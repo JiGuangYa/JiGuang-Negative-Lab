@@ -3,7 +3,43 @@ import JNLCore
 
 // MARK: - Development presets and color looks
 
+struct PresetBlend: Sendable {
+    var amount = 100.0
+    let preset: FilmAdjustments
+    var originals: [UUID: (adjustments: FilmAdjustments, converted: Bool, edited: Bool)] = [:]
+}
+
 package extension LibraryStore {
+    var presetAmount: Double? { presetBlend?.amount }
+
+    func setPresetAmount(_ value: Double) {
+        let amount = min(FilmAdjustments.presetAmounts.upperBound, max(0, value))
+        guard value.isFinite, var blend = presetBlend, blend.amount != amount,
+              registerUndo("预设强度", coalescing: "presetAmount", keepsPreset: true) else { return }
+        blend.amount = amount
+        presetBlend = blend
+        for (id, original) in blend.originals {
+            mutateAsset(id) { asset in
+                asset.adjustments = original.adjustments.applyingPreset(blend.preset, amount: amount)
+                asset.isConverted = amount > 0 || original.converted
+                asset.isEdited = amount > 0 || original.edited
+            }
+        }
+        isShowingOriginal = false
+        syncActiveDevelopmentPreset()
+        schedulePreviewRender()
+        if blend.originals.count > 1 { scheduleSelectionThumbnails() }
+    }
+
+    func scheduleSelectionThumbnails() {
+        selectionThumbnailTask?.cancel()
+        selectionThumbnailTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled else { return }
+            await self?.loadThumbnails()
+        }
+    }
+
     var builtInDevelopmentPresets: [DevelopmentPreset] {
         StudioOptions.builtInPresets
     }
@@ -159,13 +195,16 @@ package extension LibraryStore {
         guard registerUndo("应用显影预设") else { return }
         var adjustments = preset.adjustments
         let missingLook = adjustments.removeUnavailableColorLook(in: customColorLooks)
+        var blend = PresetBlend(preset: adjustments)
         for assetID in ids {
             mutateAsset(assetID) { asset in
+                blend.originals[assetID] = (asset.adjustments, asset.isConverted, asset.isEdited)
                 asset.adjustments = asset.adjustments.applyingPreset(adjustments)
                 asset.isConverted = true
                 asset.isEdited = true
             }
         }
+        presetBlend = blend
         activeDevelopmentPresetID = missingLook ? nil : id
         if missingLook { partiallyAppliedPresetID = id }
         syncActiveDevelopmentPreset()

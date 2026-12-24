@@ -26,6 +26,23 @@ private func flattened(_ sections: [[Row]]) -> [Row] {
     }
 }
 
+/// Windows has one key, Alt, for both Option and Control.
+@Test func noKeyMeansTwoThingsOnEitherPlatform() {
+    for windows in [false, true] {
+        var taken: [String: String] = [:]
+        for spec in ShortcutSpec.menu {
+            var held = spec.modifiers
+            if windows, held.contains(.control) {
+                held.remove(.control)
+                held.insert(.option)
+            }
+            let chord = "\(held.rawValue)+\(spec.key)"
+            #expect(taken[chord] == nil, "\(spec.command.id) and \(taken[chord] ?? "") share a key")
+            taken[chord] = spec.command.id
+        }
+    }
+}
+
 @Test func everyCommandHasOnePlace() {
     let rows = StudioMenu.all.flatMap { flattened($0.sections) }
     #expect(Set(rows).count == rows.count)
@@ -82,4 +99,21 @@ private func flattened(_ sections: [[Row]]) -> [Row] {
     for command in [StudioCommand.importRoll, .tether, .renameRoll, .exportRoll] {
         #expect(!store.canPerform(command, source: .roll(UUID())), "\(command.id) runs without a roll")
     }
+}
+
+@MainActor
+@Test func paletteExpandsMenusAndOnlyOffersAvailableActions() async throws {
+    let library = try await DarkroomLibrary()
+    defer { library.close() }
+    let store = library.store
+    let actions = store.menuActions(matching: "")
+    #expect(actions.allSatisfy { store.canPerform($0.command, source: $0.source) })
+    #expect(!actions.contains { $0.command == .palette || $0.command == .checkUpdates })
+    #expect(actions.first { $0.command == .rate(4) }?.shortcut?.key == "4")
+    #expect(actions.first { $0.command == .search }?.shortcut?.key == "f")
+    #expect(store.menuActions(matching: StudioMenu.Family.rating.title).contains { $0.command == .rate(4) })
+    #expect(actions.contains { $0.command == .renameRoll && $0.source == .roll(store.rolls[0].id) })
+    store.saveSnapshot(named: "Palette test")
+    #expect(store.menuActions(matching: "Palette test").contains { $0.command == .applySnapshot(store.selectedSnapshots[0].id) })
+    #expect(store.perform(.palette) && store.showsCommandPalette)
 }

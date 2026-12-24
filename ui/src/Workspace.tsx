@@ -35,9 +35,11 @@ import { Lightbox } from './Lightbox'
 import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
 import { B, Sheet, below, clamp } from './design/Controls'
-import { execute, holdMilliseconds, shortcut, takesHand, keyTitle, activeJobs, can } from './commands'
+import { execute, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can } from './commands'
+import { searchFields } from './bridge/generated/spec'
 import s from './Workspace.module.css'
 function Toolbar() {
+  useUI((s) => s.state.shortcutOverrides)
   const [menu, open] = useState<OpenMenu>()
   const jobs = useUI((s) => s.state.exportJobs),
     paused = useUI((s) => s.state.queuePaused),
@@ -47,6 +49,15 @@ function Toolbar() {
     sidebar = useUI((s) => s.sidebar),
     inspector = useUI((s) => s.inspector && s.state.rolls.length > 0),
     compare = useUI((s) => s.compare)
+  const [suggest, show] = useState(false)
+  const [choice, choose] = useState(-1)
+  const prefix = suggest && search.split('"').length % 2 ? search.match(/(?:^|\s)-?([^\s:：]+)$/)?.[1] : undefined
+  const options = prefix ? Object.keys(searchFields).filter((k) => k.startsWith(prefix.toLowerCase())) : []
+  const complete = (field: string) => {
+    const searchText = search.slice(0, -prefix!.length) + field + ':'
+    command({ type: 'browse', values: { searchText } })
+    choose(-1)
+  }
   const failed = jobs.filter((j) => j.status === 'failed').length,
     pending = jobs.filter((j) => ['queued', 'running'].includes(j.status)).length
   useEffect(() => {
@@ -86,7 +97,7 @@ function Toolbar() {
         <Action data-feature="edit.undo" icon={<ArrowUndo20Regular />} />
         <Action data-feature="edit.redo" icon={<ArrowRedo20Regular />} />
         <span className={'grow ' + s.drag} />
-        <label className={s.search}>
+        <div className={s.search}>
           <Search16Regular />
           <input
             type="search"
@@ -95,17 +106,42 @@ function Toolbar() {
             title={t('workspace.search')}
             aria-label={t('workspace.search')}
             value={search}
-            onChange={(e) => command({ type: 'browse', values: { searchText: e.target.value } })}
+            onFocus={() => show(true)}
+            onBlur={() => show(false)}
+            onChange={(e) => {
+              show(true)
+              choose(-1)
+              command({ type: 'browse', values: { searchText: e.target.value } })
+            }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing) return
+              if (options.length && ['ArrowDown', 'ArrowUp', 'Escape'].includes(e.key)) {
+                e.preventDefault()
+                if (e.key === 'Escape') show(false)
+                else choose(e.key === 'ArrowDown' ? (choice + 1) % options.length : choice <= 0 ? options.length - 1 : choice - 1)
+                return
+              }
+              if (e.key === 'Enter' && options[choice]) {
+                e.preventDefault()
+                return complete(options[choice])
+              }
               // On to the results: the arrows browse them.
               if (e.key === 'Enter' || (e.key === 'Escape' && !search)) e.currentTarget.blur()
             }}
           />
           <span aria-hidden="true">{t('search')}</span>
-        </label>
+          {!!options.length && (
+            <div className={'acrylic ' + s.fields} role="listbox" data-feature="workspace.search-fields" aria-label={t('workspace.search-fields')}>
+              {options.map((field, i) => (
+                <button className="ghost" key={field} role="option" aria-selected={i === choice} tabIndex={-1}
+                  onMouseDown={(e) => e.preventDefault()} onClick={() => complete(field)}>{field}:</button>
+              ))}
+            </div>
+          )}
+        </div>
         <B
           label={t('palette')}
-          title={t('palette') + '  ' + keyTitle('Ctrl+k')}
+          title={t('palette') + '  ' + keyOf('palette')}
           icon={<WindowConsole20Regular />}
           onClick={() => sheet('palette')}
         />

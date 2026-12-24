@@ -41,6 +41,7 @@ package struct PreviewRenderGeometry: Equatable {
     package var straightenDegrees = 0.0
     package var keystoneVertical = 0.0
     package var keystoneHorizontal = 0.0
+    package var order: GeometryOrder?
     /// Only the picture aperture is shown (sprockets hidden).
     package var showsApertureOnly = false
     /// Rendered for crop editing: the whole picture, without its crop.
@@ -58,6 +59,8 @@ package struct PreviewRenderGeometry: Equatable {
         straightenDegrees = adjustments?.resolvedStraightenDegrees ?? 0
         keystoneVertical = adjustments?.resolvedKeystoneVertical ?? 0
         keystoneHorizontal = adjustments?.resolvedKeystoneHorizontal ?? 0
+        order = adjustments?.hasGeometryCorrection == true || adjustments?.geometryOrder == .wholeScan
+            ? adjustments?.geometryOrder : nil
         showsApertureOnly = adjustments?.preserveSprockets == false
         self.isCropFrame = isCropFrame
         self.crop = crop
@@ -91,6 +94,7 @@ package final class LibraryStore {
     package var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
+            presetBlend = nil
             lightboxWillLeavePhoto(oldValue)
             isAwaitingRelinkPreview = false
             refreshedDetailSource = nil
@@ -119,7 +123,9 @@ package final class LibraryStore {
             lightboxDidShowPhoto()
         }
     }
-    package var selectedAssetIDs: Set<UUID> = []
+    package var selectedAssetIDs: Set<UUID> = [] {
+        didSet { if oldValue != selectedAssetIDs { presetBlend = nil } }
+    }
     package var selectedSection: LibrarySection = .roll {
         didSet { if oldValue != selectedSection { invalidateVisibleAssets() } }
     }
@@ -131,7 +137,15 @@ package final class LibraryStore {
     }
     package var albumDraft: SmartAlbumDraft?
     /// Counted when it is opened. Nothing changes behind the panel.
+    package var renameDraft: RenameDraft?
+    @ObservationIgnored var renameMoves: [FileRename] = []
+    @ObservationIgnored var renameDate = Date.now
     package var yearbook: Yearbook?
+    package internal(set) var shortcutOverrides: [String: ShortcutBinding] = [:]
+    package internal(set) var shortcutIssue: StudioMessage?
+    package internal(set) var currentRelease: ReleaseNotes?
+    package var releaseNotes: ReleaseNotes?
+    package var showsCommandPalette = false
     package var searchText = "" {
         didSet {
             guard oldValue != searchText else { return }
@@ -218,7 +232,8 @@ package final class LibraryStore {
     }
     // Original comparison replaces the image but keeps the development analysis.
     private var previewAnalysisIsTemporary = false
-    private var renderedAperture: NormalizedRect?
+    /// How the photo on screen is cut from its scan.
+    package private(set) var renderedFraming: ScanFraming?
     package var showFilmAnalysisOverlay = false
     package var isEditingFilmAperture = false {
         // Aperture editing shows the level frame; entering or leaving it
@@ -230,6 +245,11 @@ package final class LibraryStore {
     package private(set) var renderedPreviewGeometry = PreviewRenderGeometry()
     package var spatialEditingMode: SpatialEditingMode = .none {
         didSet {
+            switch spatialEditingMode {
+            case .radialMask, .neutralWhiteBalance: foldedSections.remove(.local)
+            case .healSpots: foldedSections.remove(.dust)
+            default: break
+            }
             // Switching photos, undo or another tool can end chart mode
             // directly; an in-flight sample must not outlive it.
             if oldValue == .colorChecker, spatialEditingMode != .colorChecker {
@@ -239,15 +259,18 @@ package final class LibraryStore {
                 isCalibratingColorChecker = false
             }
             if oldValue == .healSpots, spatialEditingMode != .healSpots {
+                showsDustView = false
                 selectedHealSpotID = nil
             }
             // Crop editing shows the whole picture; entering or leaving it
             // re-renders.
             if (oldValue == .crop) != (spatialEditingMode == .crop) {
+                perspectiveCorners = nil
                 refreshPreviewIfGeometryStale()
             }
         }
     }
+    package var perspectiveCorners: [NormalizedPoint]?
     package var cropBaseline: CropBaseline?
     /// Photos per row of the contact sheet on screen, for the up and down keys.
     package var contactColumns = 1
@@ -257,7 +280,11 @@ package final class LibraryStore {
     /// Space is down: a drag moves the photo, whatever tool is open.
     package var isHandHeld = false
     @ObservationIgnored var originalHeldSince: ContinuousClock.Instant?
-    package var selectedLocalAdjustmentID: UUID?
+    package var selectedLocalAdjustmentID: UUID? {
+        didSet { if oldValue != selectedLocalAdjustmentID { maskPartIndex = 0 } }
+    }
+    package var maskPartIndex = 0
+    package var showsMaskOverlay = false
     package var selectedHealSpotID: UUID?
     /// Spots waiting for their automatic source, drawn as provisional.
     package var pendingHealSpots: [HealSpot] = []
@@ -270,6 +297,7 @@ package final class LibraryStore {
         }
     }
     package var healSpotMode: HealSpotMode = .heal
+    package var showsDustView = false
     package var dustDetectionSensitivity: Double {
         didSet { platform.defaults.set(dustDetectionSensitivity, forKey: Self.dustSensitivityDefaultsKey) }
     }
@@ -292,7 +320,9 @@ package final class LibraryStore {
     @ObservationIgnored private var noticeAssetID: UUID?
     /// What the last finished render said by itself.
     @ObservationIgnored private var renderNotice: StudioMessage?
-    package var alert: StudioMessage?
+    package var alert: StudioMessage? {
+        didSet { if let alert { recordFailure(alert) } }
+    }
     package var statusMessage: String {
         get { statusNotice.text }
         set { statusNotice = .literal(newValue) }
@@ -302,8 +332,19 @@ package final class LibraryStore {
         set { alert = newValue.map(StudioMessage.literal) }
     }
     package var showHistogram = false
+    package var foldedSections = Set<DevelopmentSection>() {
+        didSet {
+            guard foldedSections != oldValue else { return }
+            platform.defaults.set(foldedSections.map(\.rawValue), forKey: "JNLFoldedSections")
+        }
+    }
+    package var photoScope = PhotoScope.histogram {
+        didSet { platform.defaults.set(photoScope.rawValue, forKey: "JNLPhotoScope") }
+    }
     /// Red and blue warnings over the parts of the preview at white or black.
     package var showsClippingOverlay = false
+    /// The lines over the crop.
+    package internal(set) var cropGuide = CropGuide.thirds
     package var isShowingOriginal = false
     /// See `LibraryStore+Densitometer.swift`. Never saved.
     package var showsDensitometer = false
@@ -363,7 +404,7 @@ package final class LibraryStore {
     @ObservationIgnored var contactPictures: [UUID: ContactPicture] = [:]
     @ObservationIgnored var contactPreviewTask: Task<Void, Never>?
     @ObservationIgnored var contactPreviewKey: Set<String>?
-    @ObservationIgnored var contactSheetTask: Task<Void, Never>?
+    @ObservationIgnored var contactSheetTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+WebAlbum.swift`.
     package internal(set) var webAlbum: WebAlbumSession?
     package var webAlbumRecipe: WebAlbumRecipe {
@@ -372,11 +413,14 @@ package final class LibraryStore {
             platform.defaults.set(try? JSONEncoder().encode(webAlbumRecipe), forKey: Self.webAlbumDefaultsKey)
         }
     }
-    @ObservationIgnored var webAlbumTask: Task<Void, Never>?
+    @ObservationIgnored var webAlbumTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+Level.swift`.
     package internal(set) var level: LevelSession?
     /// Width / height of the scans that were looked at.
     @ObservationIgnored var levelAspects: [UUID: Double] = [:]
+    @ObservationIgnored var turnStart: TurnStart?
+    @ObservationIgnored var frameSearchTask: Task<Void, Never>?
+    @ObservationIgnored package var frameSearchDelay: Duration = .milliseconds(400)
     @ObservationIgnored var levelTask: Task<Void, Never>?
     /// See `LibraryStore+Tethering.swift`.
     package var tetherDraft: TetherDraft?
@@ -388,7 +432,7 @@ package final class LibraryStore {
         }
     }
     @ObservationIgnored var tetherWatch = FolderWatch()
-    @ObservationIgnored var tetherTask: Task<Void, Never>?
+    @ObservationIgnored var tetherTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// When photos came in that no undo step knows about.
     @ObservationIgnored var tetherArrivals: [UUID: Date] = [:]
     @ObservationIgnored var tetherInterval = Duration.seconds(1)
@@ -418,6 +462,11 @@ package final class LibraryStore {
     // A preset applied without its missing LUT is still the user's management
     // target. Keep its original ID and filename intact for export and recovery.
     package var partiallyAppliedPresetID: UUID?
+    package var linkDevelopment = false {
+        didSet { lastUndoCoalescingKey = nil }
+    }
+    var presetBlend: PresetBlend?
+    @ObservationIgnored var selectionThumbnailTask: Task<Void, Never>?
     package var activeDevelopmentPresetID: UUID? {
         didSet { partiallyAppliedPresetID = nil }
     }
@@ -470,8 +519,8 @@ package final class LibraryStore {
     @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
     @ObservationIgnored private var cachedThumbnailTask: Task<Void, Never>?
     @ObservationIgnored private var pendingThumbnailID: UUID?
-    @ObservationIgnored var batchTask: Task<Void, Never>?
-    @ObservationIgnored var exportQueueTask: Task<Void, Never>?
+    @ObservationIgnored var batchTask: Task<Void, Never>? { didSet { updateActivity() } }
+    @ObservationIgnored var exportQueueTask: Task<Void, Never>? { didSet { updateActivity() } }
     package var exportDraftAssets: [FilmAsset] = []
     @ObservationIgnored var selectionAnchorID: UUID?
     @ObservationIgnored private var previewGeneration = 0
@@ -561,7 +610,12 @@ package final class LibraryStore {
     package let storage: LibraryStorageLocations
 
     /// The key window's undo manager, provided by the root view.
-    @ObservationIgnored package weak var undoManager: (any StudioUndoManaging)?
+    @ObservationIgnored package weak var undoManager: (any StudioUndoManaging)? {
+        didSet { if oldValue !== undoManager { clearEditHistory() } }
+    }
+    package var editHistory: [EditStep] = []
+    package var editPosition = 0
+    @ObservationIgnored var isJumpingHistory = false
     @ObservationIgnored var isApplyingUndoSnapshot = false
     /// Set when loading turned an upside-down flat-field map upright, so the
     /// launch explains the changed renders once.
@@ -569,6 +623,9 @@ package final class LibraryStore {
     @ObservationIgnored var activeDragID: UUID?
     /// The curve editor has the keyboard: arrows and Delete are for its points.
     @ObservationIgnored package var isEditingCurve = false
+    package var curveTool: CurveChannel? {
+        didSet { if curveTool != nil { foldedSections.remove(.curve) } }
+    }
     @ObservationIgnored var lastUndoCoalescingKey: String?
     @ObservationIgnored var lastUndoRegistration = Date.distantPast
 
@@ -576,6 +633,7 @@ package final class LibraryStore {
     package static let selectedRollDefaultsKey = "JNLSelectedRoll"
     package static let exportFolderDefaultsKey = "JNLExportFolder"
     package static let pasteGroupsDefaultsKey = "JNLPasteGroups"
+    package static let cropGuideDefaultsKey = "JNLCropGuide"
 
     @ObservationIgnored package var onStartupProgress: ((StartupProgress) -> Void)?
     @ObservationIgnored package private(set) var startup: Task<Void, Never>?
@@ -615,6 +673,9 @@ package final class LibraryStore {
            let order = AssetSortOrder(rawValue: raw) {
             sortOrder = order
         }
+        foldedSections = Set((defaults.stringArray(forKey: "JNLFoldedSections") ?? []).compactMap(DevelopmentSection.init(rawValue:)))
+        photoScope = defaults.string(forKey: "JNLPhotoScope").flatMap(PhotoScope.init) ?? .histogram
+        cropGuide = defaults.string(forKey: Self.cropGuideDefaultsKey).flatMap(CropGuide.init) ?? .thirds
         if defaults.object(forKey: Self.pasteGroupsDefaultsKey) != nil {
             let groups = AdjustmentSyncGroups(rawValue: defaults.integer(forKey: Self.pasteGroupsDefaultsKey))
                 .intersection(.all)
@@ -624,6 +685,8 @@ package final class LibraryStore {
            let path = defaults.string(forKey: Self.exportFolderDefaultsKey) {
             exportDestinationFolder = URL(fileURLWithPath: path, isDirectory: true)
         }
+        restoreShortcuts()
+        recordEvent(.started, detail: ProcessInfo.processInfo.operatingSystemVersionString)
         libraryWriter.observeLockLoss { [weak self] in
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()
@@ -696,39 +759,45 @@ package final class LibraryStore {
         return correction.sourceFlatFieldRevision != activeFlatFieldRevision
     }
 
-    package var effectiveFilmAperture: NormalizedRect? {
-        filmAnalysis?.effectiveAperture
+    /// The width of a photo's scan by its height, as the renderer reads it.
+    package func scanAspect(of asset: FilmAsset) -> Double {
+        if asset.id == previewAssetID, let aspect = metadata.scanAspect(of: asset) { return aspect }
+        return levelAspects[asset.id] ?? asset.filmAnalysis?.apertureLevel?.aspect
+            ?? asset.filmAnalysis?.manualApertureLevel?.aspect ?? 1.5
+    }
+
+    /// How the selected photo is cut from its scan, with the newest frame.
+    package var selectedFraming: ScanFraming? {
+        guard var asset = selectedAsset else { return nil }
+        if asset.isConverted { asset.filmAnalysis = filmAnalysis }
+        return asset.framing(aspect: scanAspect(of: asset))
     }
 
     package var isSpatialEditing: Bool { spatialEditingMode != .none }
 
     package var previewCoordinateMapper: PreviewCoordinateMapper {
-        if renderedPreviewGeometry.isOriginal {
+        if renderedPreviewGeometry.isOriginal, renderedPreviewGeometry.order == nil {
             return PreviewCoordinateMapper(
                 quarterTurns: previewOrientation.quarterTurns, horizontallyFlipped: previewOrientation.isFlipped
             )
         }
         let adjustments = selectedAsset?.adjustments ?? .neutral
         let geometry = renderedPreviewGeometry
-        let viewport: NormalizedRect
-        if geometry.showsApertureOnly, let aperture = renderedAperture {
-            viewport = aperture
-        } else {
-            viewport = NormalizedRect(x: 0, y: 0, width: 1, height: 1)
-        }
+        let isUpright = renderedFraming?.canvas != nil
         let size = previewImage?.size ?? CGSize()
         let renderedAspect = size.height > 0 ? Double(size.width / size.height) : 1
         return PreviewCoordinateMapper(
-            sourceViewport: viewport,
+            sourceViewport: renderedFraming?.window ?? .wholeFrame,
             quarterTurns: adjustments.rotationQuarterTurns ?? 0,
             horizontallyFlipped: adjustments.isHorizontallyFlipped == true,
-            straightenDegrees: geometry.straightenDegrees,
+            straightenDegrees: isUpright ? 0 : geometry.straightenDegrees,
             // Geometry correction keeps the aspect ratio, so the picture's
             // aspect is the rendered preview's before its crop.
             displayAspect: PreviewCoordinateMapper.frameAspect(renderedAspect: renderedAspect, crop: geometry.crop),
-            keystoneVertical: geometry.keystoneVertical,
-            keystoneHorizontal: geometry.keystoneHorizontal,
-            crop: geometry.crop
+            keystoneVertical: isUpright ? 0 : geometry.keystoneVertical,
+            keystoneHorizontal: isUpright ? 0 : geometry.keystoneHorizontal,
+            crop: geometry.crop,
+            level: renderedFraming?.canvas?.level
         )
     }
 
@@ -741,6 +810,16 @@ package final class LibraryStore {
     /// apply to the selection instead of the whole collection.
     package var hasMultipleSelection: Bool {
         effectiveSelectionIDs.count > 1
+    }
+
+    @ObservationIgnored private var keepingAwake = false
+
+    private func updateActivity() {
+        let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil
+            || webAlbumTask != nil || tetherTask != nil
+        guard active != keepingAwake else { return }
+        keepingAwake = active
+        platform.keepAwake(active)
     }
 
     /// Work a restart would cut short: a batch conversion, queued or running
@@ -799,18 +878,10 @@ package final class LibraryStore {
 
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty {
-            // Match roll metadata once per roll, including in cross-roll collections.
-            let matchingRollIndices = Set(rolls.indices.filter { index in
-                let roll = rolls[index]
-                return [roll.name, roll.filmStock, roll.filmCamera, roll.filmLens, roll.rollNotes,
-                        roll.ratedISO.map { "ISO \($0)" }]
-                    .contains { $0?.localizedCaseInsensitiveContains(query) == true }
-            })
+            let search = LibrarySearch(query)
+            let tests = rolls.map { search.matcher(in: $0, isMissing: isSourceMissing) }
             assets = assets.filter { asset in
-                asset.filename.localizedCaseInsensitiveContains(query)
-                    || [asset.record?.lens, asset.record?.place, asset.record?.note, asset.record?.exposedAt]
-                        .contains { $0?.localizedCaseInsensitiveContains(query) == true }
-                    || location(of: asset.id).map { matchingRollIndices.contains($0.roll) } == true
+                location(of: asset.id).map { tests[$0.roll](asset) } == true
             }
         }
         if libraryFilter.isActive {
@@ -1074,7 +1145,12 @@ package final class LibraryStore {
 
     package func importURLs(_ urls: [URL], into targetRollID: UUID? = nil) async {
         guard !refuseDuringBatch("导入") else { return }
-        let files = urls.flatMap(expandURL).filter(isSupported)
+        let originals = allAssets.map(\.url)
+        let (files, duplicates) = await Task.detached(priority: .userInitiated) {
+            let files = urls.flatMap(Self.expandURL).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
+                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            return (files, ImportDuplicates.find(in: files, originals: originals))
+        }.value
         guard !files.isEmpty else {
             alert = StudioMessage("studio.invalidImport", "没有找到支持的 RAW、JPEG、PNG、HEIC 或 TIFF 文件。")
             return
@@ -1082,8 +1158,25 @@ package final class LibraryStore {
 
         let sourceFolder = urls.first.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
         let rollName = sourceFolder?.deletingPathExtension().lastPathComponent ?? "新胶卷"
-        let sorted = files.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        let assets = await pipeline.importSources(sorted)
+        var incoming = files
+        let count = files.filter(duplicates.contains).count
+        if count > 0 {
+            let prompt = StudioPrompt(kind: .duplicateImport,
+                title: StudioMessage("studio.duplicates", "图库中已有 %@ 张照片", count),
+                accept: StudioMessage("studio.importAnyway", "仍然导入"),
+                cancel: StudioMessage("studio.skipDuplicates", "跳过重复照片"))
+            let include = await withCheckedContinuation { reply in
+                platform.prompt(prompt) { reply.resume(returning: $0 != nil) }
+            }
+            if !include { incoming.removeAll(where: duplicates.contains) }
+        }
+        let notice = StudioMessage("studio.import", "已导入 %@ 张", incoming.count)
+        let detail = count == 0 ? StudioMessage.empty : incoming.count == files.count
+            ? StudioMessage("studio.includingDuplicates", "，含重复照片 %@ 张", count)
+            : StudioMessage("studio.skippedDuplicates", "，跳过重复照片 %@ 张", count)
+        guard !incoming.isEmpty else { statusNotice = notice + detail; return }
+        guard !Task.isCancelled, !refuseDuringBatch("导入") else { return }
+        let assets = await pipeline.importSources(incoming)
         if let targetRollID {
             let profile = rolls.first { $0.id == targetRollID }?.flatFieldProfile
             if let profile, profile.isEnabled {
@@ -1118,11 +1211,14 @@ package final class LibraryStore {
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
         saveLibrary()
-        statusNotice = StudioMessage("studio.import", "已导入 %@ 张", assets.count)
+        recordEvent(.imported, source: incoming.first)
+        statusNotice = notice + detail
         await showOpenedCollection(
             firstID: firstID,
-            emptyMessage: StudioMessage("studio.filtered", "已导入 %@ 张，当前筛选条件下没有可显示的照片", assets.count)
+            emptyMessage: StudioMessage("studio.filtered", "已导入 %@ 张，当前筛选条件下没有可显示的照片", assets.count) + detail
         )
+        // Developing the first photo of a large scan can outlast the notice.
+        repeatAnswer(notice + detail)
     }
 
     package func convertSelected() {
@@ -1196,6 +1292,25 @@ package final class LibraryStore {
         }
     }
 
+    package func setMixer(_ bands: [MixerBand]) {
+        var a = FilmAdjustments.neutral
+        a.colorMixer = bands
+        updateAdjustment(\.colorMixer, a.activeMixer, actionName: "混色器")
+    }
+
+    package func toggleSection(_ section: DevelopmentSection) {
+        guard let current = selectedAsset?.adjustments, registerUndo("切换调整组") else { return }
+        let paused = DevelopmentSection.allCases.filter {
+            (current.pausedSections?.contains($0) == true) != ($0 == section)
+        }
+        isShowingOriginal = false
+        mutateSelectedAsset {
+            $0.adjustments.pausedSections = paused.isEmpty ? nil : paused
+            $0.isEdited = true
+        }
+        schedulePreviewRender()
+    }
+
     package func setExposure(_ value: Double) { updateAdjustment(\.exposure, value, actionName: "曝光") }
     package func setContrast(_ value: Double) { updateAdjustment(\.contrast, value, actionName: "对比度") }
     package func setHighlights(_ value: Double) {
@@ -1219,7 +1334,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         finishSpatialEditing(silent: true)
         guard registerUndo("切换显影方法") else { return }
-        mutateAsset(selectedAsset.id) { asset in
+        mutateSelectedAsset { asset in
             asset.adjustments.negativeConversionMethod = method
             asset.isEdited = true
         }
@@ -1537,9 +1652,7 @@ package final class LibraryStore {
     }
 
     package func sampleNeutralWhiteBalanceAtApertureCenter() {
-        let rect = effectiveFilmAperture ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
-        let center = NormalizedPoint(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2)
-        requestNeutralWhiteBalanceSample(at: center)
+        requestNeutralWhiteBalanceSample(at: selectedFraming?.scanCenter ?? .center)
     }
 
     package func setNeutralWhiteBalanceStrength(_ value: Double) {
@@ -1632,6 +1745,7 @@ package final class LibraryStore {
             saved?.version = FilmAnalysis.pendingSourceVersion
         }
         saved?.manualAperture = analysis.manualAperture
+        saved?.manualApertureLevel = analysis.manualApertureLevel
         if asset.adjustments.resolvedNegativeConversionMethod == .densityV1 { saved?.densityStatistics = nil }
         return saved
     }
@@ -1664,7 +1778,7 @@ package final class LibraryStore {
 
     package func relinkRoll(_ id: UUID, to folder: URL) async {
         guard let roll = rolls.first(where: { $0.id == id }) else { return }
-        let files = expandURL(folder).filter(isSupported)
+        let files = Self.expandURL(folder).filter(isSupported)
         let result = await pipeline.relinkedSources(
             for: roll.assets, among: files, flatFieldProfile: roll.flatFieldProfile
         )
@@ -1820,7 +1934,7 @@ package final class LibraryStore {
         forceAnalysis: Bool, generation: Int, refreshingDetail: Bool
     ) async {
         guard !Task.isCancelled, generation == previewGeneration else { return }
-        guard let asset = selectedAsset else {
+        guard var asset = selectedAsset else {
             clearPreview(message: StudioMessage("studio.noSelection", "未选择照片"))
             return
         }
@@ -1832,8 +1946,8 @@ package final class LibraryStore {
             return
         }
 
-        let variant = previewRenderVariant(of: asset)
-        let renderAsset = variant.asset
+        var variant = previewRenderVariant(of: asset)
+        var renderAsset = variant.asset
         let renderedAsOriginal = isShowingOriginal
         var renderedFingerprint = thumbnailFingerprint(for: renderAsset, original: renderedAsOriginal)
 
@@ -1848,16 +1962,30 @@ package final class LibraryStore {
             let flatField = isShowingOriginal ? nil : flatFieldProfile(for: asset)
             let rollReference = renderedFingerprint.rollDensityReference
             let previewDimension = PreviewQuality.current(in: platform.defaults).maxDimension
+            let first = renderAsset, source = asset
             async let rendered = pipeline.preview(
-                for: renderAsset,
+                for: first,
                 colorLook: look,
                 flatFieldProfile: flatField,
                 rollDensityReference: rollReference,
                 maxDimension: previewDimension,
                 forceAnalysis: forceAnalysis
             )
-            async let loadedMetadata = pipeline.metadata(for: asset)
-            let (frame, metadataValue) = try await (rendered, loadedMetadata)
+            async let loadedMetadata = pipeline.metadata(for: source)
+            var (frame, metadataValue) = try await (rendered, loadedMetadata)
+            if let analysis = frame.analysisToSave, generation == previewGeneration,
+               let aspect = metadataValue.scanAspect(of: asset),
+               let framed = keepCrop(of: asset, on: analysis, aspect: aspect) {
+                asset = framed
+                variant = previewRenderVariant(of: framed)
+                renderAsset = variant.asset
+                renderedFingerprint = thumbnailFingerprint(for: renderAsset, original: renderedAsOriginal)
+                if renderAsset.adjustments.crop != nil {
+                    frame = try await pipeline.preview(
+                        for: renderAsset, colorLook: look, flatFieldProfile: flatField, rollDensityReference: rollReference,
+                        maxDimension: previewDimension, forceAnalysis: false)
+                }
+            }
             PreviewTrace.record("rendered \(generation)")
             #if JNL_STORE_DIAGNOSTICS
             await beforePreviewCommit?()
@@ -1870,12 +1998,12 @@ package final class LibraryStore {
                 let now = previewRenderVariant(of: current)
                 let expected = PreviewRenderGeometry(
                     isOriginal: isShowingOriginal,
-                    adjustments: isShowingOriginal ? nil : now.asset.adjustments,
+                    adjustments: now.asset.adjustments,
                     isCropFrame: now.isCropFrame
                 )
                 if PreviewRenderGeometry(
                     isOriginal: renderedAsOriginal,
-                    adjustments: renderedAsOriginal ? nil : renderAsset.adjustments,
+                    adjustments: renderAsset.adjustments,
                     isCropFrame: variant.isCropFrame
                 ).hasSameLayout(as: expected) == false {
                     schedulePreviewRender()
@@ -1898,7 +2026,9 @@ package final class LibraryStore {
                 isCropFrame: variant.isCropFrame,
                 crop: frame.crop
             )
-            renderedAperture = frame.analysis?.effectiveAperture
+            var shown = renderAsset
+            shown.filmAnalysis = frame.analysis
+            renderedFraming = shown.framing(aspect: metadataValue.scanAspect(of: renderAsset) ?? 1.5)
             histogram = frame.histogram
             filmBase = frame.filmBase
             metadata = metadataValue
@@ -1921,6 +2051,9 @@ package final class LibraryStore {
                 // made during the render wins. Tone edits do not matter.
                 if let analysis = frame.analysisToSave,
                    asset.filmAnalysis != analysis,
+                   // The frame tool shows a photo of the old order the new
+                   // way before anything has been changed.
+                   renderAsset.filmAnalysis == asset.filmAnalysis,
                    let current = self.asset(withID: asset.id),
                    current.filmAnalysis == asset.filmAnalysis,
                    current.url == asset.url,
@@ -2107,6 +2240,11 @@ package final class LibraryStore {
                    latestAsset.isConverted == currentAsset.isConverted,
                    latestAsset.adjustments.resolvedNegativeConversionMethod
                     == currentAsset.adjustments.resolvedNegativeConversionMethod {
+                    if let aspect = levelAspects[assetID] ?? analysis.apertureLevel?.aspect,
+                       keepCrop(of: currentAsset, on: analysis, aspect: aspect) != nil {
+                        renderAttempts += 1
+                        continue
+                    }
                     mutateAsset(assetID) { $0.filmAnalysis = analysis }
                     saveLibrary()
                     var rendered = fingerprint
@@ -2231,7 +2369,21 @@ package final class LibraryStore {
 
     package func mutateSelectedAsset(_ mutation: (inout FilmAsset) -> Void) {
         guard let selectedAssetID else { return }
+        let before = linkDevelopment && selectedAssetIDs.count > 1 ? selectedAsset?.adjustments : nil
         mutateAsset(selectedAssetID, mutation)
+        guard let before, let after = selectedAsset?.adjustments, before != after else { return }
+        var changed = false
+        for id in effectiveSelectionIDs where id != selectedAssetID {
+            guard let current = asset(withID: id)?.adjustments else { continue }
+            let next = current.matchingChanges(from: before, to: after)
+            guard next != current else { continue }
+            mutateAsset(id) {
+                $0.adjustments = next
+                $0.isEdited = true
+            }
+            changed = true
+        }
+        if changed { scheduleSelectionThumbnails() }
     }
 
     /// Selected photos that are still visible. Actions never reach photos a
@@ -2627,7 +2779,7 @@ package final class LibraryStore {
         }
     }
 
-    private func expandURL(_ url: URL) -> [URL] {
+    private nonisolated static func expandURL(_ url: URL) -> [URL] {
         guard url.hasDirectoryPath else { return [url] }
         guard let enumerator = FileManager.default.enumerator(
             at: url,

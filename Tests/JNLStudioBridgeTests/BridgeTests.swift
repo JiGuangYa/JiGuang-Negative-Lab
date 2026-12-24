@@ -151,7 +151,7 @@ struct BridgeTests {
         defer { session.cleanup() }
         try await session.send("state")
         let url = session.root.appendingPathComponent("broken.tif")
-        try Data([1]).write(to: url)
+        try Data([0]).write(to: url) // The working scan imported next has different content.
         try await session.send("command", ["type": "import", "paths": [url.path]])
         let id = try #require(session.bridge.store.selectedAssetID)
         await session.bridge.store.awaitPreview()
@@ -833,9 +833,10 @@ extension BridgeTests {
         #expect(store.selectedAsset?.adjustments == before && store.spatialEditingMode == .crop)
         try await drag("straighten", UUID(), from: (580, 200), to: (580, 224.5))
         #expect(abs((store.selectedAsset?.adjustments.straightenDegrees ?? 0) - 5) < 0.05)
+        let turned = try #require(store.selectedAsset?.adjustments.crop?.rect)
         try await session.send("command", ["type": "crop", "id": id, "action": "nudge", "dx": 4, "dy": 0])
         crop = try #require(store.selectedAsset?.adjustments.crop?.rect)
-        #expect(abs(crop.x - 0.21) < 1e-9)
+        #expect(abs(crop.x - turned.x - 0.01) < 1e-9)
         try await session.send("command", ["type": "crop", "id": id, "action": "cancel"])
         #expect(store.selectedAsset?.adjustments.crop == before?.crop && store.spatialEditingMode == .none)
         #expect((store.selectedAsset?.adjustments.straightenDegrees ?? 0) == 0)
@@ -876,7 +877,26 @@ extension BridgeTests {
         }
         try await ratio.value
         try await dragged.value
-        #expect(store.selectedAsset?.adjustments.crop?.aspect == .ratio3x2 && session.bridge.cropTurn == nil)
+        #expect(store.selectedAsset?.adjustments.crop?.aspect == .ratio3x2 && session.bridge.commandTurn == nil)
+        // An export that follows a crop at once has that crop, and an undo
+        // after both takes back the crop, not what came before it.
+        let folder = session.root.appending(path: "Exports", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        store.schedulePreviewRender()
+        let recipe = try JSONSerialization.jsonObject(with: JSONEncoder().encode(store.exportRecipe))
+        let busy: [[String: Any]] = [
+            ["type": "crop", "id": id, "action": "ratio", "aspect": "square"],
+            ["type": "export", "ids": [id], "folder": folder.path, "recipe": recipe],
+            ["type": "undo"]
+        ]
+        let sent = busy.map { command in Task { @MainActor () -> Void in _ = try await session.send("command", command) } }
+        for command in sent { try await command.value }
+        #expect(store.exportJobs.first?.asset.adjustments.crop?.aspect == .square)
+        #expect(store.selectedAsset?.adjustments.crop?.aspect == .ratio3x2 && session.bridge.commandTurn == nil)
+        for _ in 0..<500 where !store.exportJobs.allSatisfy({ $0.status.isFinished }) {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(store.exportJobs.map(\.status) == [.completed])
         store.mutateSelectedAsset { $0.adjustments.crop = kept }
         store.finishSpatialEditing(silent: true)
         store.cropBaseline = nil
@@ -1205,5 +1225,44 @@ extension BridgeTests {
         let message = session.messages.first { $0["id"] as? String == rpc.uuidString }
         #expect((message?["error"] as? [String: Any])?["code"] as? String == "cancelled")
         #expect(session.frames.isEmpty)
+    }
+}
+
+extension BridgeTests {
+    @Test func scriptsRunStudioAndBridgeLinesWithoutOpeningTheDefaultLibrary() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let library = root.appendingPathComponent("library.json")
+        try Data("[]".utf8).write(to: library)
+        let alias = root.appendingPathComponent("link.json")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: library)
+        #expect(!StudioScript.allowed(library, defaults: [library]))
+        #expect(!StudioScript.allowed(alias, defaults: [library]))
+        let session = try await StudioScript(library: library) {
+            PortableEngine(decoder: GradientDecoder(), encoder: PortableTIFF())
+        }
+        let file = root.appendingPathComponent("test.png")
+        try Data([1]).write(to: file)
+        func run(_ command: [String: Any]) async throws -> [String: Any] {
+            let text = String(decoding: try JSONSerialization.data(withJSONObject: command), as: UTF8.self)
+            let response = await session.run(text)
+            return try #require(JSONSerialization.jsonObject(with: response) as? [String: Any])
+        }
+        let imported = try await run(["command": "importPhotos", "choose": [file.path]])
+        #expect(imported["ok"] as? Bool == true)
+        let skipped = try await run(["type": "import", "paths": [file.path]])
+        #expect(skipped["ok"] as? Bool == true)
+        let unknown = try await run(["command": "invalid"])
+        #expect(unknown["ok"] as? Bool == false)
+        let rated = try await run(["command": "rate.4"])
+        #expect(rated["ok"] as? Bool == true)
+        _ = try await run(["type": "browse", "values": ["searchText": "rating:>3"]])
+        let state = try await run(["method": "studio.state"])
+        let result = try #require(state["result"] as? [String: Any])
+        #expect((result["filteredAssets"] as? [String])?.count == 1)
+        #expect(session.close())
+        let rolls = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: library))
+        #expect(rolls.count == 1 && rolls[0].assets[0].rating == 4)
     }
 }

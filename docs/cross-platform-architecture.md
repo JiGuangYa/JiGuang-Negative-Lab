@@ -63,6 +63,10 @@ Swift code that compiles for macOS and Windows.
 - File formats (`library.json`, `presets.json`, `export-queue.json`, templates, colour
   looks, flat-field profiles) are identical on both platforms. A library written on one
   platform opens on the other (paths are relinked as today).
+- `library.json` is always a complete library that any version opens. Between two
+  complete files a large library appends its edits to `library.journal`
+  (`LibraryJournal`); every line names the checksum of the library it continues, so it
+  is ignored once that file has been replaced. A normal quit leaves no journal.
 
 ### Rendering
 

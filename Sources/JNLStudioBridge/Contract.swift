@@ -10,6 +10,7 @@ enum Method: String, Codable {
     /// One reading for the pointer. It is not part of the state, which would
     /// have to be compared again for every step the pointer makes.
     case measure = "studio.measure"
+    case curveTarget = "studio.curveTarget"
     case state = "studio.state"
     case command = "studio.command"
     case preview = "studio.preview"
@@ -102,6 +103,7 @@ package struct PixelRequest: Codable, Sendable {
     package let original: Bool
     package let region: NormalizedRect?
     package let editing: String?
+    package var maskID: UUID?
     package let draft: Bool?
     /// One side of a comparison, as a finished picture: "current" for the
     /// photo itself, or "original", "snapshot:<id>", "preset:<id>" or
@@ -126,6 +128,8 @@ struct Preferences: Codable {
     var previewQuality: PreviewQuality
     var showsFilmstrip: Bool
     var showHistogram: Bool
+    var photoScope: PhotoScope?
+    var foldedSections: [DevelopmentSection]?
     var showClipping: Bool?
     var brush: Double?
     var sensitivity: Double?
@@ -151,7 +155,10 @@ struct PreferencePatch: Codable {
     let showHistogram: Bool?
     let brush: Double?
     let sensitivity: Double?
+    let photoScope: PhotoScope?
+    let foldedSections: [DevelopmentSection]?
     let showClipping: Bool?
+    let cropGuide: CropGuide?
 }
 
 enum Maximum: String, Codable {
@@ -372,6 +379,7 @@ struct DensitometerSpotState: Codable {
 }
 
 struct LightboxState: Codable {
+    let survey: [UUID]?
     let isPlaying: Bool
     let showsOriginal: Bool
     /// The photo on screen, counted from one, and how many there are.
@@ -409,8 +417,11 @@ struct RecipeState: Codable {
 struct StudioState: Codable {
     let bridgeVersion: Int
     let revision: Int
-    let displayWidth: Int?
-    let displayHeight: Int?
+    let picture: PictureMap?
+    let wholePicture: PictureMap?
+    /// The lines over the crop, on the crop.
+    let cropGuide: CropGuide
+    let cropGuideLines: [CropGuideLine]?
     let cropWidth: Int?
     let cropHeight: Int?
     let histogram: HistogramData?
@@ -430,10 +441,14 @@ struct StudioState: Codable {
     let selectedRollID: UUID?
     let selectedSection: LibrarySection
     let searchText: String
+    let shortcutOverrides: [String: ShortcutBinding]
+    let shortcutIssue: [StudioPhrase]?
     let selectedAlbumID: UUID?
     let smartAlbums: [SmartAlbum]
     let albumDraft: AlbumDraftState?
     let yearbook: Yearbook?
+    let renameDraft: RenameDraft?
+    let releaseNotes: ReleaseNotes?
     let libraryFilter: LibraryFilter
     let sortOrder: AssetSortOrder
     var filteredAssets: [UUID]
@@ -444,6 +459,10 @@ struct StudioState: Codable {
     let colorLooks: [LookSummary]
     let activeDevelopmentPresetID: UUID?
     let pasteGroups: [String]
+    let linkDevelopment: Bool?
+    let presetAmount: Double?
+    let editHistory: [EditStep]?
+    let editPosition: Int?
     let canUndo: Bool
     let canRedo: Bool
     let adjustmentClipboard: AdjustmentClipboard?
@@ -503,7 +522,11 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case explain
+    case explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
+}
+
+struct JumpToStepCommand: Codable {
+    let id: UUID
 }
 
 struct CommandHeader: Codable {
@@ -520,6 +543,13 @@ struct PhotoTarget: Codable {
 
 struct PhotoMenu: Codable {
     let commands: [String]
+}
+
+struct CurvePress: Codable {
+    let id: UUID
+    let x: Double
+    let y: Double
+    let channel: CurveChannel
 }
 
 struct Measurement: Codable {
@@ -545,12 +575,13 @@ struct PhotoCommand: Codable {
 }
 
 enum CropAction: String, Codable {
-    case open, ratio, orientation, nudge, cancel
+    case open, ratio, orientation, nudge, cancel, perspective
 }
 
 struct CropCommand: Codable {
     let id: UUID
     let action: CropAction
+    let corners: [NormalizedPoint]?
     let aspect: CropAspectPreset?
     /// Arrow-key steps.
     let dx: Int?
@@ -618,7 +649,7 @@ struct WebAlbumCommand: Codable {
 }
 
 enum AutoLevelAction: String, Codable {
-    case photo, open, reference, include, all, apply, close
+    case photo, fit, open, reference, include, all, apply, close
 }
 
 struct AutoLevelCommand: Codable {
@@ -640,6 +671,21 @@ struct TetherCommand: Codable {
     let usesRoll: Bool?
     let includesExisting: Bool?
     let settings: TetherSettings?
+}
+
+struct ShortcutCommand: Codable {
+    let slot: String?
+    let binding: ShortcutBinding?
+    let resetAll: Bool?
+}
+
+enum RenameFilesAction: String, Codable {
+    case open, preview, apply, close
+}
+
+struct RenameFilesCommand: Codable {
+    let action: RenameFilesAction
+    let template: String?
 }
 
 enum RecipeAction: String, Codable {
@@ -707,11 +753,12 @@ struct ConsistencyCommand: Codable {
 }
 
 enum LightboxAction: String, Codable {
-    case open, close, previous, next, first, last, play, pause, compare, settings
+    case open, close, previous, next, first, last, play, pause, compare, settings, survey, focus, remove
 }
 
 struct LightboxCommand: Codable {
     let action: LightboxAction
+    let id: UUID?
     let settings: LightboxSettings?
 }
 
@@ -763,8 +810,17 @@ struct AdjustCommand: Codable {
     let group: String?
 }
 
+/// Empty, it brings back the frame that was found.
 struct ApertureCommand: Codable {
-    let rect: NormalizedRect?
+    /// The side or corner that is dragged and the frame when it was grabbed,
+    /// on the upright scan as it is shown. The distance is a share of that.
+    let handle: CropGrip?
+    let start: NormalizedRect?
+    let dx: Double?
+    let dy: Double?
+    /// The side that is set by number, seen on the photo as it is turned.
+    let edge: FilmApertureEdge?
+    let value: Double?
     let group: String?
 }
 

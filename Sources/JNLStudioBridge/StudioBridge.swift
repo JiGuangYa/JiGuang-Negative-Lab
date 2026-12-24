@@ -68,7 +68,7 @@ package final class StudioBridge {
     private var newest: [String: Int] = [:]
     private var pendingState: Task<Void, Never>?
     var cropDrag: (group: UUID, drag: CropDrag)?
-    var cropTurn: (ticket: UUID, task: Task<Void, any Error>)?
+    var commandTurn: (ticket: UUID, task: Task<Task<Void, any Error>, Never>)?
     var stateDebounce: Duration = .milliseconds(17)
     private var subscribed = false
     private var startupProgress: StartupProgress?
@@ -232,6 +232,12 @@ package final class StudioBridge {
                 return try reply(PhotoMenu(commands: store.commands.filter {
                     store.canPerform($0, source: source)
                 }.map(\.id)))
+            case .curveTarget:
+                let p = try params(CurvePress.self)
+                guard subscribed, p.id == store.selectedAssetID,
+                      let target = await store.curveTarget(at: .init(x: p.x, y: p.y), channel: p.channel)
+                else { throw StudioError.invalid }
+                return try reply(target)
             case .measure:
                 let point = try params(CanvasPoint.self)
                 guard subscribed else { throw StudioError.invalid }
@@ -273,7 +279,8 @@ package final class StudioBridge {
                 if let key = frames.first(where: { $0.value.0 == target })?.key { frames.removeValue(forKey: key)?.2.cancel() }
             case .command:
                 guard subscribed else { throw StudioError.invalid }
-                try await execute(params(CommandHeader.self).type, data: data)
+                let name = try params(CommandHeader.self).type
+                try await inTurn(waitingForPhoto: name == .crop) { [self] in try await execute(name, data: data) }
             case .preview:
                 let p = try params(PixelRequest.self)
                 PreviewTrace.record("request \(p.purpose) \(p.revision) render=\(p.renderRevision) edge=\(p.maxDimension)")
@@ -408,6 +415,9 @@ package final class StudioBridge {
         // A tile can still be visible for one publication interval after
         // Undo, replacing a strip, or removing a roll has retired its asset.
         guard var asset = store.asset(id: p.assetID) else { throw CancellationError() }
+        if let maskID = p.maskID, p.assetID == store.selectedAssetID {
+            return try await store.maskPreview(for: maskID, source: p.purpose == "maskSource")
+        }
         if p.purpose.hasPrefix("split"), let draft = store.filmStripSplitDraft,
            draft.sourceAssetID == p.assetID { return draft.previewImage }
         let thumbnail = p.purpose.hasPrefix("thumb")
@@ -426,26 +436,15 @@ package final class StudioBridge {
             }
             return image
         }
-        if p.original {
+        // Tools work on the photo as it is turned. Some need more of the scan
+        // than the finished photo shows.
+        let shows: PreviewVariant = if p.original { p.editing == nil ? .finished : .wholeNegative }
+            else if p.editing == "crop" { .cropFrame } else if p.editing == "aperture" { .wholeScan } else { .finished }
+        if p.original, shows == .finished {
             asset.adjustments = .neutral
             asset.isConverted = false
-        }
-        // The editable SVG runs in scan coordinates. During spatial editing
-        // the canvas owns orientation and clipping so its handles stay aligned.
-        let overlay = p.editing != nil
-        if p.editing == "crop" {
-            // FrameCrop uses the already oriented and corrected picture,
-            // independently of whether the final print keeps the film edge.
-            asset.adjustments.crop = nil
-            asset.adjustments.preserveSprockets = false
-        } else if overlay {
-            asset.adjustments.rotationQuarterTurns = nil
-            asset.adjustments.isHorizontallyFlipped = nil
-            asset.adjustments.straightenDegrees = nil
-            asset.adjustments.keystoneHorizontal = nil
-            asset.adjustments.keystoneVertical = nil
-            asset.adjustments.crop = nil
-            asset.adjustments.preserveSprockets = true
+        } else {
+            asset = store.variant(shows, of: asset)
         }
         let look = store.colorLook(for: asset)
         let flat = p.original ? nil : store.flatFieldProfile(for: asset)
@@ -462,11 +461,11 @@ package final class StudioBridge {
                   store.previewAnalysisSource.map({ $0 == tile.sourceIdentity }) ?? true else { throw CancellationError() }
             return tile.image
         }
-        if p.purpose == "preview", p.draft != true, !p.original, !overlay, asset.id == store.selectedAssetID {
+        if p.purpose == "preview", p.draft != true, !p.original, shows == .finished, asset.id == store.selectedAssetID {
             store.finishManualApertureEditing()
             // Leaving a mask restores the actual-pixels command. Sampling
             // modes finish themselves asynchronously after committing.
-            if [.radialMask, .healSpots, .crop].contains(store.spatialEditingMode) {
+            if p.editing == nil, [.radialMask, .healSpots, .crop].contains(store.spatialEditingMode) {
                 store.finishSpatialEditing(silent: true)
             }
             try await waitForPreview(asset.id, settlingEdit: true)

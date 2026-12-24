@@ -37,6 +37,7 @@ package final class WebPlatform: StudioPlatformServices {
     private var refreshTask: Task<Void, Never>?
     var report: ((Error) -> Void)?
     var present: ((Prompt) -> Void)?
+    var scriptReply: ((StudioPrompt) -> String?)?
     private var prompts: [(Prompt, (String?) -> Void)] = []
 
     package init(environment: [String: String], root: URL, defaults: UserDefaults,
@@ -58,6 +59,7 @@ package final class WebPlatform: StudioPlatformServices {
     }
 
     package func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void) {
+        if let scriptReply { reply(scriptReply(request)); return }
         let dto = Prompt(id: UUID(), title: request.title.parts, message: request.message.parts, accept: request.accept.parts,
                          cancel: request.cancel.parts, initialText: request.initialText?.parts, warning: request.warning)
         prompts.append((dto, reply))
@@ -86,6 +88,8 @@ package final class WebPlatform: StudioPlatformServices {
     }
     package func reveal(_ url: URL) { revealFile(url) }
     package func open(_ url: URL) { openURL(url) }
+    package var activity: (Bool) -> Void = { _ in }
+    package func keepAwake(_ active: Bool) { activity(active) }
     package func setExportBadge(_ label: String?) { badge(label) }
     package func requestAttentionIfInactive() { attention() }
 

@@ -27,6 +27,7 @@ fi
 
 mkdir -p "$macos_dir" "$resources_dir"
 cp "$bin_dir/JiGuangNegativeLab" "$macos_dir/JiGuangNegativeLab"
+cp "$bin_dir/jnl-studio-cli" "$macos_dir/jnl-studio-cli"
 cp "$project_dir/Support/Info.plist" "$contents_dir/Info.plist"
 
 set_plist_string() {
@@ -77,6 +78,7 @@ elif [[ -f "$project_dir/Support/JNLIcon.icns" ]]; then
 fi
 rm -rf "$icon_work_dir"
 
+cp "$project_dir/CHANGELOG.md" "$resources_dir/CHANGELOG.md"
 cp "$project_dir/Support/ThirdPartyNotices.md" "$resources_dir/ThirdPartyNotices.md"
 for localization_dir in "$project_dir"/Support/Localization/*.lproj(N); do
     cp -R "$localization_dir" "$resources_dir/"

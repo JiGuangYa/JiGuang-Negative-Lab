@@ -279,7 +279,11 @@ package extension LibraryStore {
         }
         do {
             let data = try Data(contentsOf: url)
-            var loaded = try JSONDecoder().decode([FilmRoll].self, from: data)
+            let edits = try LibraryJournal.replay(
+                JSONDecoder().decode([FilmRoll].self, from: data), of: data, from: LibraryJournal.location(for: url)
+            )
+            var loaded = edits.rolls
+            recoverRename(in: loaded)
             didReadLibraryIntact = true
             // Analyses and flat-field maps saved before the Core Image
             // row-order fix are mirrored; the backup keeps the file as read.
@@ -293,7 +297,7 @@ package extension LibraryStore {
             // without losing ratings, conversion state or non-destructive adjustments.
             rolls = loaded.filter { !$0.assets.isEmpty }
             libraryWriter.backUpOriginal(data)
-            if upgradedAnything { saveLibrary() }
+            if upgradedAnything || (edits.count > 0 && !isLibraryWriteProtected) { saveLibrary() }
         } catch {
             rolls = []
             guard libraryLockMessage == nil else { return }
@@ -410,7 +414,8 @@ package extension LibraryStore {
             writeLibrary()
         } else {
             // A startup backup can still be running in an unedited library.
-            libraryWriter.waitForPendingWrites()
+            let result = libraryWriter.settle()
+            if case .failure = result { finishLibrarySave(result) }
         }
         return unwrittenSideFiles.isEmpty && !hasUnwrittenExportChanges
             && (!hasUnwrittenLibraryChanges || isLibraryWriteProtected)
@@ -487,6 +492,8 @@ package extension LibraryStore {
         rolls = backup.rolls.filter { !$0.assets.isEmpty }
         writeLibrary()
         undoManager?.removeAllActions()
+        clearEditHistory()
+        clearEditHistory()
         Task { [weak self] in
             guard let self, let first = rolls.first?.id else { return }
             await selectRoll(first)

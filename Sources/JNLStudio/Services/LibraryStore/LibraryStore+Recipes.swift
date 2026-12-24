@@ -117,6 +117,7 @@ package extension LibraryStore {
         let sliders: [(AdjustmentControlSpec.ID, Double)] = [
             (.exposure, values.exposure), (.contrast, values.contrast), (.highlights, values.highlights),
             (.shadows, values.shadows), (.whites, values.whites), (.blacks, values.blacks),
+            (.highlightRollOff, values.highlightRollOff ?? 0), (.shadowRollOff, values.shadowRollOff ?? 0),
             (.temperature, values.temperature), (.tint, values.tint)
         ]
         for (id, value) in sliders where value != 0 {

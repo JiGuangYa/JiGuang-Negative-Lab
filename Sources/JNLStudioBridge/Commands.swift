@@ -33,13 +33,11 @@ extension StudioBridge {
             }
             try run(action, source)
         case .crop:
-            let c = try read(CropCommand.self)
-            try await inCropTurn(waitingForPhoto: true) { [self] in try editCrop(c) }
+            try editCrop(read(CropCommand.self))
             // Supply the resolved rectangle before the first pointer drag.
             publish()
         case .cropDrag:
-            let c = try read(CropDragCommand.self)
-            try await inCropTurn(waitingForPhoto: false) { [self] in try dragCrop(c) }
+            try dragCrop(read(CropDragCommand.self))
         case .resetGeometry: try run(.resetGeometry)
         case .prepareExport:
             if let id = try read(PrepareExportCommand.self).rollID { await s.exportRoll(id) }
@@ -133,6 +131,7 @@ extension StudioBridge {
             let c = try read(AutoLevelCommand.self)
             switch c.action {
             case .photo: try run(.autoLevel)
+            case .fit: try run(.fitFrame)
             case .open: try run(.levelRoll, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
             case .reference:
                 guard let reference = c.reference else { throw StudioError.invalid }
@@ -161,6 +160,23 @@ extension StudioBridge {
             case .newest: s.showNewestTethered()
             case .reveal: if let folder = s.tether?.folder { s.platform.reveal(folder) }
             case .close: s.endTetherSetup()
+            }
+        case .shortcut:
+            let c = try read(ShortcutCommand.self)
+            if c.resetAll == true { s.resetShortcuts() }
+            else if let slot = c.slot { s.setShortcut(slot, binding: c.binding) }
+            else { throw StudioError.invalid }
+        case .renameFiles:
+            let c = try read(RenameFilesCommand.self)
+            switch c.action {
+            case .open: try run(.renameFiles)
+            case .preview:
+                guard s.renameDraft != nil, let template = c.template else { throw StudioError.invalid }
+                s.updateRename(template)
+            case .apply:
+                guard let draft = s.renameDraft, c.template == draft.template else { throw StudioError.invalid }
+                s.applyRename()
+            case .close: s.closeRename()
             }
         case .yearbook:
             let c = try read(YearbookCommand.self)
@@ -194,6 +210,9 @@ extension StudioBridge {
             let c = try read(LightboxCommand.self)
             switch c.action {
             case .open: if s.lightbox == nil { try run(.lightbox) }
+            case .survey: try run(.survey)
+            case .focus: if let id = c.id { s.selectSurveyPhoto(id) }
+            case .remove: if let id = c.id { s.removeSurveyPhoto(id) }
             case .close: s.closeLightbox()
             case .previous: try run(.previous)
             case .next: try run(.next)
@@ -241,11 +260,21 @@ extension StudioBridge {
             publish()
         case .aperture:
             let c = try read(ApertureCommand.self)
-            if let rect = c.rect { s.withBridgeGesture(c.group) { s.setManualAperture(rect) } }
-            else { s.restoreAutomaticAperture() }
+            if let grip = c.handle, let start = c.start {
+                guard let handle = CropHandle(rawValue: grip.rawValue) else { throw StudioError.invalid }
+                s.withBridgeGesture(c.group) {
+                    s.dragAperture(handle, from: start, translation: .init(width: c.dx ?? 0, height: c.dy ?? 0),
+                                   canvas: .init(width: 1, height: 1))
+                }
+            } else if let edge = c.edge, let value = c.value {
+                s.withBridgeGesture(c.group) { s.setManualApertureInset(edge, to: value) }
+            } else {
+                s.restoreAutomaticAperture()
+            }
         case .convert: try run(.convert)
         case .reanalyze: try run(.reanalyze)
         case .reset: try run(.reset)
+        case .jumpToStep: s.jumpToStep(try read(JumpToStepCommand.self).id)
         case .undo: try run(.undo)
         case .redo: try run(.redo)
         case .copy: try run(.copy)
@@ -261,6 +290,9 @@ extension StudioBridge {
         case .flip: try run(.flip)
         case .virtualCopy: try run(.virtualCopy)
         case .dismissWarning: s.backupStatus.warning = nil
+        case .whatsNew: try run(.whatsNew)
+        case .closeNotes: s.releaseNotes = nil
+        case .revealLog: try run(.revealLog)
         case .checkUpdates:
             guard let updater, updater.canCheck else { throw StudioError.unavailable }
             update = .checking
@@ -382,7 +414,10 @@ extension StudioBridge {
             if let value = v.autoAdvance { d.set(value, forKey: AutoAdvance.defaultsKey) }
             if let value = v.showsFilmstrip { d.set(value, forKey: "JNLShowsFilmstrip") }
             if let value = v.showHistogram { d.set(value, forKey: "JNLShowHistogram"); s.showHistogram = value }
+            if let scope = v.photoScope { s.photoScope = scope }
+            if let sections = v.foldedSections { s.foldedSections = Set(sections) }
             if let value = v.showClipping, value != s.showsClippingOverlay { try run(.clipping) }
+            if let value = v.cropGuide { s.setCropGuide(value) }
             if let value = v.previewQuality {
                 d.set(value.rawValue, forKey: PreviewQuality.defaultsKey)
                 s.previewQualityDidChange()

@@ -8,7 +8,7 @@ import JNLCore
 package struct AdjustmentControlSpec: Identifiable {
     package enum ID: String, CaseIterable, Sendable {
         case chartStrength, straighten, keystoneVertical, keystoneHorizontal, exposure
-        case contrast, highlights, shadows, whites, blacks
+        case contrast, highlights, shadows, whites, blacks, highlightRollOff, shadowRollOff
         case temperature, tint, gradeHue, gradeAmount, neutralStrength
         case centerX, centerY, radiusX, radiusY, maskFeather
         case localExposure, localContrast, localSaturation, localTemperature, localTint
@@ -178,6 +178,8 @@ package struct AdjustmentControlSpec: Identifiable {
         case .shadows: store.setShadows(value)
         case .whites: store.setWhites(value)
         case .blacks: store.setBlacks(value)
+        case .highlightRollOff: store.updateAdjustment(\.highlightRollOff, value == 0 ? nil : value, actionName: title)
+        case .shadowRollOff: store.updateAdjustment(\.shadowRollOff, value == 0 ? nil : value, actionName: title)
         case .temperature: store.setTemperature(value)
         case .tint: store.setTint(value)
         case .gradeHue: store.setColorGradeHue(value, range: store.activeColorGradeRange)
@@ -258,6 +260,12 @@ package extension LibraryStore {
         case .blacks:
             return .init(.blacks, .develop, .tone, "黑色色阶", .slider, \FilmAdjustments.blacks,
                 range: -1...1, defaultValue: FilmAdjustments().blacks, format: .signedScaled)
+        case .highlightRollOff:
+            return .init(id, .develop, .tone, "高光过渡", .slider, \FilmAdjustments.highlightRollOff,
+                         range: 0...1, defaultValue: 0, format: .scaled)
+        case .shadowRollOff:
+            return .init(id, .develop, .tone, "阴影过渡", .slider, \FilmAdjustments.shadowRollOff,
+                         range: 0...1, defaultValue: 0, format: .scaled)
         case .temperature:
             return .init(.temperature, .develop, .whiteBalance, "色温", .slider, \FilmAdjustments.temperature,
                 range: -2_000...2_000, defaultValue: FilmAdjustments().temperature, format: .signedInteger)

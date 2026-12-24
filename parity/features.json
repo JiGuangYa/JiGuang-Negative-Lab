@@ -2495,6 +2495,30 @@
     ]
   },
   {
+    "id": "canvas.guide",
+    "area": "canvas",
+    "titleZh": "裁剪参考线",
+    "titleEn": "Crop guide",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLStudioTests/HabitTests.swift",
+      "ui/e2e/tilted.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.guides",
+    "area": "canvas",
+    "titleZh": "参考线叠加",
+    "titleEn": "Guide lines",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Geometry.tsx#Handles",
+    "tests": [
+      "Tests/JNLStudioTests/HabitTests.swift",
+      "ui/e2e/tilted.spec.ts"
+    ]
+  },
+  {
     "id": "canvas.aperture",
     "area": "canvas",
     "titleZh": "画幅边界",
@@ -2506,6 +2530,17 @@
       "ui/e2e/habits.spec.ts",
       "Tests/JNLStudioTests/LibraryStoreTests.swift",
       "ui/e2e-real/hands.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.frame-size",
+    "area": "canvas",
+    "titleZh": "画幅尺寸",
+    "titleEn": "Frame size",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Overlay",
+    "tests": [
+      "ui/e2e/tilted.spec.ts"
     ]
   },
   {
@@ -5649,6 +5684,19 @@
     ]
   },
   {
+    "id": "inspector.frame.fit",
+    "area": "inspector.frame",
+    "titleZh": "框到画格",
+    "titleEn": "Fit to film frame",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Frame",
+    "tests": [
+      "Tests/JNLCoreTests/FrameFinderTests.swift",
+      "Tests/JNLStudioTests/HabitTests.swift",
+      "ui/e2e/tilted.spec.ts"
+    ]
+  },
+  {
     "id": "level.show",
     "area": "level",
     "titleZh": "自动扶正面板",
@@ -5911,6 +5959,308 @@
     "tests": [
       "Tests/JNLStudioTests/TetheringTests.swift",
       "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.pause",
+    "area": "inspector",
+    "titleZh": "暂停这组调整",
+    "titleEn": "Pause adjustments",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.history",
+    "area": "inspector",
+    "titleZh": "历史记录",
+    "titleEn": "History",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.preset-amount",
+    "area": "inspector",
+    "titleZh": "预设强度",
+    "titleEn": "Preset amount",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.link-development",
+    "area": "inspector",
+    "titleZh": "同步调整所选照片",
+    "titleEn": "Link adjustments for selected photos",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.curve.target",
+    "area": "inspector",
+    "titleZh": "在照片上拖动调整曲线",
+    "titleEn": "Drag on photo to adjust curve",
+    "mac": "Sources/JNLApp/Views/Components/ToneCurveSection.swift#ToneCurveSection",
+    "windows": "ui/src/ToneCurve.tsx#ToneCurve",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.mixer",
+    "area": "inspector",
+    "titleZh": "混色器",
+    "titleEn": "Color mixer",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLRenderTests/ColorTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.highlight-roll-off",
+    "area": "inspector",
+    "titleZh": "高光过渡",
+    "titleEn": "Highlight roll-off",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLCoreTests/ToneLevelsTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.shadow-roll-off",
+    "area": "inspector",
+    "titleZh": "阴影过渡",
+    "titleEn": "Shadow roll-off",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLCoreTests/ToneLevelsTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "preview.navigator",
+    "area": "preview",
+    "titleZh": "拖动查看照片局部",
+    "titleEn": "Drag to navigate the photo",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#navigator",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLStudioTests/HabitTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "heal.contrast",
+    "area": "heal",
+    "titleZh": "突出灰尘与划痕",
+    "titleEn": "Highlight dust and scratches",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#dustSection",
+    "windows": "ui/src/Inspector.tsx#Dust",
+    "tests": [
+      "Tests/JNLCoreTests/DustViewTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.scopes",
+    "area": "inspector",
+    "titleZh": "示波器",
+    "titleEn": "Scopes",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#HistogramView",
+    "windows": "ui/src/Inspector.tsx#Histogram",
+    "tests": [
+      "Tests/JNLCoreTests/PhotoScopeTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.local.components",
+    "area": "inspector",
+    "titleZh": "蒙版区域列表与加减",
+    "titleEn": "Mask area list with add and subtract controls",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#MaskControls",
+    "windows": "ui/src/Mask.tsx#MaskControls",
+    "tests": [
+      "Tests/JNLCoreTests/CompositeMaskTests.swift",
+      "Tests/JNLStudioTests/MaskAreaTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.local.overlay",
+    "area": "inspector",
+    "titleZh": "显示蒙版",
+    "titleEn": "Show mask",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#MaskControls",
+    "windows": "ui/src/Mask.tsx#MaskControls",
+    "tests": [
+      "Tests/JNLCoreTests/CompositeMaskTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.gradient",
+    "area": "canvas",
+    "titleZh": "拖动渐变",
+    "titleEn": "Move gradient",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#GradientGuide",
+    "windows": "ui/src/Preview.tsx#Overlay",
+    "tests": [
+      "Tests/JNLCoreTests/CompositeMaskTests.swift",
+      "Tests/JNLStudioTests/MaskAreaTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.perspective",
+    "area": "canvas",
+    "titleZh": "四角裁剪",
+    "titleEn": "Perspective crop",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#cropControls",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLStudioTests/PerspectiveCropTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "heal.strokes",
+    "area": "heal",
+    "titleZh": "橙色虚线标出疑似毛发和划痕，确认后才会修复。",
+    "titleEn": "Orange dashed lines mark possible hairs and scratches. Review them before applying repairs.",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#dustSection",
+    "windows": "ui/src/Inspector.tsx#Dust",
+    "tests": [
+      "Tests/JNLCoreTests/VisibleRidgeTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "workspace.search-fields",
+    "area": "workspace",
+    "titleZh": "按字段搜索",
+    "titleEn": "Search by field",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.palette",
+    "area": "shell",
+    "titleZh": "命令面板",
+    "titleEn": "Commands",
+    "mac": "Sources/JNLApp/Views/CommandPalette.swift#CommandPalette",
+    "windows": "ui/src/Sheets.tsx#Palette",
+    "tests": [
+      "Tests/JNLStudioTests/StudioMenuTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.duplicates",
+    "area": "shell",
+    "titleZh": "检查重复照片",
+    "titleEn": "Check for duplicates",
+    "mac": "Sources/JNLApp/Services/AppKitPlatformServices.swift#AppKitPlatformServices",
+    "windows": "ui/src/Sheets.tsx#Prompt",
+    "tests": [
+      "Tests/JNLStudioTests/ImportDuplicateTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "photo.rename",
+    "area": "photo",
+    "titleZh": "重命名文件",
+    "titleEn": "Rename files",
+    "mac": "Sources/JNLApp/Views/RenameFilesView.swift#RenameFilesView",
+    "windows": "ui/src/Sheets.tsx#RenameFiles",
+    "tests": [
+      "Tests/JNLStudioTests/RenameFilesTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "lightbox.survey",
+    "area": "lightbox",
+    "titleZh": "并排选片",
+    "titleEn": "Survey",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#SurveyView",
+    "windows": "ui/src/Lightbox.tsx#Survey",
+    "tests": [
+      "Tests/JNLStudioTests/SurveyTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.shortcuts",
+    "area": "settings",
+    "titleZh": "自定快捷键",
+    "titleEn": "Customize shortcuts",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#KeyboardShortcutsView",
+    "windows": "ui/src/Sheets.tsx#Help",
+    "tests": [
+      "Tests/JNLStudioTests/ShortcutOverrideTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.whats-new",
+    "area": "shell",
+    "titleZh": "本版新功能",
+    "titleEn": "What’s new",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
+    "windows": "ui/src/Sheets.tsx#WhatsNew",
+    "tests": [
+      "Tests/JNLStudioTests/StudioLogTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.reveal-log",
+    "area": "shell",
+    "titleZh": "显示诊断日志",
+    "titleEn": "Reveal diagnostic log",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Menus.tsx#Command",
+    "tests": [
+      "Tests/JNLStudioTests/StudioLogTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.fold",
+    "area": "inspector",
+    "titleZh": "展开或收起调整组",
+    "titleEn": "Expand or collapse adjustments",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#SectionEye",
+    "windows": "ui/src/Inspector.tsx#Group",
+    "tests": [
+      "Tests/JNLStudioBridgeTests/DarkroomTests.swift",
+      "ui/e2e/development.spec.ts"
     ]
   }
 ]

@@ -42,8 +42,8 @@ export function Compare({ a, children }: { a: FilmAsset; children?: ReactNode })
     linked = useUI((s) => s.comparison!.linked) || mode !== 'sideBySide',
     token = useUI(reference),
     zoom = useUI((s) => s.zoomRequest),
-    displayWidth = useUI((s) => s.state.displayWidth ?? s.state.metadata[a.id].pixelWidth),
-    displayHeight = useUI((s) => s.state.displayHeight ?? s.state.metadata[a.id].pixelHeight)
+    displayWidth = useUI((s) => s.state.picture?.width ?? s.state.metadata[a.id].pixelWidth),
+    displayHeight = useUI((s) => s.state.picture?.height ?? s.state.metadata[a.id].pixelHeight)
   const [views, setViews] = useState<Record<Side, View>>({ current: fit, reference: fit }),
     [divider, setDivider] = useState(0.5),
     [aspects, setAspects] = useState<Record<Side, number>>({ current: 1.5, reference: 1.5 })

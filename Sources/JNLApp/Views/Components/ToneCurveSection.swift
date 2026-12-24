@@ -16,9 +16,25 @@ struct ToneCurveSection: View {
         let curve = store.toneCurve
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text(store.control(.toneCurve).title)
-                    .font(.system(size: 13, weight: .semibold))
+                SectionEye(section: .curve, heading: Text(store.control(.toneCurve).title))
                 Spacer()
+                // jnl-feature: inspector.curve.target
+                let title = text("windows.inspector.curve.target", "在照片上拖动调整曲线")
+                Button {
+                    if store.curveTool == nil {
+                        store.finishSpatialEditing(silent: true)
+                        store.isEditingFilmAperture = false
+                        store.endDensitometer()
+                        store.isShowingOriginal = false
+                        store.curveTool = channel
+                    } else { store.curveTool = nil }
+                } label: {
+                    Image(systemName: "scope")
+                }
+                .buttonStyle(.glass)
+                .tint(store.curveTool == nil ? nil : Color.accentColor)
+                .help(title)
+                .accessibilityLabel(title)
                 // jnl-feature: inspector.curve.style
                 Menu(text("curve.style", "样式")) {
                     ForEach(StudioOptions.curveStyles) { style in
@@ -46,6 +62,18 @@ struct ToneCurveSection: View {
             }
             .controlSize(.small)
 
+            if !store.foldedSections.contains(.curve) { curveControls(curve) }
+        }
+        .onChange(of: channel) {
+            selected = nil
+            if store.curveTool != nil { store.curveTool = channel }
+        }
+        .onDisappear { store.curveTool = nil }
+        .onChange(of: store.selectedAssetID) { selected = nil }
+    }
+
+    private func curveControls(_ curve: ToneCurve) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
             if store.curveChannels.count > 1 {
                 // jnl-feature: inspector.curve.channel
                 Picker(text("windows.inspector.curve.channel", "曲线通道"), selection: $picked) {
@@ -78,8 +106,6 @@ struct ToneCurveSection: View {
             }
             .font(.system(size: 10.5))
         }
-        .onChange(of: channel) { selected = nil }
-        .onChange(of: store.selectedAssetID) { selected = nil }
     }
 
     /// 0 to 255, as on the histogram of other editors.

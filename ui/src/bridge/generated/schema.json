@@ -25,6 +25,14 @@
         "$ref": "#/$defs/Measurement"
       }
     },
+    "studio.curveTarget": {
+      "params": {
+        "$ref": "#/$defs/CurvePress"
+      },
+      "result": {
+        "$ref": "#/$defs/CurveTarget"
+      }
+    },
     "studio.state": {
       "params": {
         "type": "object"
@@ -125,6 +133,12 @@
         "action": {
           "$ref": "#/$defs/CropAction"
         },
+        "corners": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
         "aspect": {
           "$ref": "#/$defs/CropAspectPreset"
         },
@@ -146,7 +160,23 @@
         "ratio",
         "orientation",
         "nudge",
-        "cancel"
+        "cancel",
+        "perspective"
+      ]
+    },
+    "NormalizedPoint": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
       ]
     },
     "CropAspectPreset": {
@@ -429,10 +459,28 @@
     "AdjustmentPatch": {
       "type": "object",
       "properties": {
+        "linkDevelopment": {
+          "type": "boolean"
+        },
+        "presetAmount": {
+          "type": "number"
+        },
+        "pausedSections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DevelopmentSection"
+          }
+        },
         "exposure": {
           "type": "number"
         },
         "contrast": {
+          "type": "number"
+        },
+        "highlightRollOff": {
+          "type": "number"
+        },
+        "shadowRollOff": {
           "type": "number"
         },
         "highlights": {
@@ -458,6 +506,12 @@
         },
         "borderTone": {
           "$ref": "#/$defs/BorderTone"
+        },
+        "colorMixer": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MixerBand"
+          }
         },
         "colorGrading": {
           "$ref": "#/$defs/ThreeWayColorGrading"
@@ -501,11 +555,43 @@
       },
       "required": []
     },
+    "DevelopmentSection": {
+      "enum": [
+        "tone",
+        "whiteBalance",
+        "curve",
+        "grading",
+        "lut",
+        "monochrome",
+        "mixer",
+        "local",
+        "dust"
+      ]
+    },
     "BorderTone": {
       "enum": [
         "warmWhite",
         "charcoal",
         "transparent"
+      ]
+    },
+    "MixerBand": {
+      "type": "object",
+      "properties": {
+        "hue": {
+          "type": "number"
+        },
+        "saturation": {
+          "type": "number"
+        },
+        "luminance": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "hue",
+        "saturation",
+        "luminance"
       ]
     },
     "ThreeWayColorGrading": {
@@ -670,21 +756,6 @@
         "sampleRadius"
       ]
     },
-    "NormalizedPoint": {
-      "type": "object",
-      "properties": {
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "x",
-        "y"
-      ]
-    },
     "RGBValue": {
       "type": "object",
       "properties": {
@@ -721,6 +792,18 @@
         },
         "tone": {
           "$ref": "#/$defs/LocalToneAdjustment"
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MaskComponent"
+          }
+        },
+        "amount": {
+          "type": "number"
+        },
+        "inverted": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -788,6 +871,45 @@
       "enum": [
         "encodedLegacy",
         "linearV1"
+      ]
+    },
+    "MaskComponent": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/MaskKind"
+        },
+        "subtract": {
+          "type": "boolean"
+        },
+        "shape": {
+          "$ref": "#/$defs/RadialMask"
+        },
+        "end": {
+          "$ref": "#/$defs/NormalizedPoint"
+        },
+        "sample": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "tolerance": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "kind",
+        "subtract",
+        "shape",
+        "end",
+        "sample",
+        "tolerance"
+      ]
+    },
+    "MaskKind": {
+      "enum": [
+        "radial",
+        "linear",
+        "luminance",
+        "color"
       ]
     },
     "NegativeConversionMethod": {
@@ -940,14 +1062,37 @@
     "ApertureCommand": {
       "type": "object",
       "properties": {
-        "rect": {
+        "handle": {
+          "$ref": "#/$defs/CropGrip"
+        },
+        "start": {
           "$ref": "#/$defs/NormalizedRect"
+        },
+        "dx": {
+          "type": "number"
+        },
+        "dy": {
+          "type": "number"
+        },
+        "edge": {
+          "$ref": "#/$defs/FilmApertureEdge"
+        },
+        "value": {
+          "type": "number"
         },
         "group": {
           "type": "string"
         }
       },
       "required": []
+    },
+    "FilmApertureEdge": {
+      "enum": [
+        "left",
+        "top",
+        "right",
+        "bottom"
+      ]
     },
     "PasteCommand": {
       "type": "object",
@@ -1302,8 +1447,20 @@
         "sensitivity": {
           "type": "number"
         },
+        "photoScope": {
+          "$ref": "#/$defs/PhotoScope"
+        },
+        "foldedSections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DevelopmentSection"
+          }
+        },
         "showClipping": {
           "type": "boolean"
+        },
+        "cropGuide": {
+          "$ref": "#/$defs/CropGuide"
         }
       },
       "required": []
@@ -1352,6 +1509,25 @@
         "standard",
         "high",
         "maximum"
+      ]
+    },
+    "PhotoScope": {
+      "enum": [
+        "histogram",
+        "waveform",
+        "parade",
+        "vectorscope"
+      ]
+    },
+    "CropGuide": {
+      "enum": [
+        "thirds",
+        "golden",
+        "diagonal",
+        "triangle",
+        "grid",
+        "center",
+        "none"
       ]
     },
     "ExportCommand": {
@@ -1835,6 +2011,9 @@
         "action": {
           "$ref": "#/$defs/LightboxAction"
         },
+        "id": {
+          "type": "string"
+        },
         "settings": {
           "$ref": "#/$defs/LightboxSettings"
         }
@@ -1854,7 +2033,10 @@
         "play",
         "pause",
         "compare",
-        "settings"
+        "settings",
+        "survey",
+        "focus",
+        "remove"
       ]
     },
     "LightboxSettings": {
@@ -2273,6 +2455,7 @@
     "AutoLevelAction": {
       "enum": [
         "photo",
+        "fit",
         "open",
         "reference",
         "include",
@@ -2361,6 +2544,69 @@
         "action"
       ]
     },
+    "JumpToStepCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
+    "RenameFilesCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RenameFilesAction"
+        },
+        "template": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "RenameFilesAction": {
+      "enum": [
+        "open",
+        "preview",
+        "apply",
+        "close"
+      ]
+    },
+    "ShortcutCommand": {
+      "type": "object",
+      "properties": {
+        "slot": {
+          "type": "string"
+        },
+        "binding": {
+          "$ref": "#/$defs/ShortcutBinding"
+        },
+        "resetAll": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    },
+    "ShortcutBinding": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "modifiers": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key",
+        "modifiers"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -2393,6 +2639,12 @@
             },
             "action": {
               "$ref": "#/$defs/CropAction"
+            },
+            "corners": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/NormalizedPoint"
+              }
             },
             "aspect": {
               "$ref": "#/$defs/CropAspectPreset"
@@ -2583,8 +2835,23 @@
             "type": {
               "const": "aperture"
             },
-            "rect": {
+            "handle": {
+              "$ref": "#/$defs/CropGrip"
+            },
+            "start": {
               "$ref": "#/$defs/NormalizedRect"
+            },
+            "dx": {
+              "type": "number"
+            },
+            "dy": {
+              "type": "number"
+            },
+            "edge": {
+              "$ref": "#/$defs/FilmApertureEdge"
+            },
+            "value": {
+              "type": "number"
             },
             "group": {
               "type": "string"
@@ -3379,6 +3646,9 @@
             "action": {
               "$ref": "#/$defs/LightboxAction"
             },
+            "id": {
+              "type": "string"
+            },
             "settings": {
               "$ref": "#/$defs/LightboxSettings"
             }
@@ -3615,6 +3885,92 @@
             "type",
             "action"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "jumpToStep"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "renameFiles"
+            },
+            "action": {
+              "$ref": "#/$defs/RenameFilesAction"
+            },
+            "template": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "shortcut"
+            },
+            "slot": {
+              "type": "string"
+            },
+            "binding": {
+              "$ref": "#/$defs/ShortcutBinding"
+            },
+            "resetAll": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "whatsNew"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "closeNotes"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "revealLog"
+            }
+          },
+          "required": [
+            "type"
+          ]
         }
       ]
     },
@@ -3728,6 +4084,55 @@
         "zone"
       ]
     },
+    "CurvePress": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "channel": {
+          "$ref": "#/$defs/CurveChannel"
+        }
+      },
+      "required": [
+        "id",
+        "x",
+        "y",
+        "channel"
+      ]
+    },
+    "CurveChannel": {
+      "enum": [
+        "master",
+        "red",
+        "green",
+        "blue"
+      ]
+    },
+    "CurveTarget": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CurvePoint"
+          }
+        },
+        "index": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "points",
+        "index"
+      ]
+    },
     "StudioState": {
       "type": "object",
       "properties": {
@@ -3737,11 +4142,20 @@
         "revision": {
           "type": "integer"
         },
-        "displayWidth": {
-          "type": "integer"
+        "picture": {
+          "$ref": "#/$defs/PictureMap"
         },
-        "displayHeight": {
-          "type": "integer"
+        "wholePicture": {
+          "$ref": "#/$defs/PictureMap"
+        },
+        "cropGuide": {
+          "$ref": "#/$defs/CropGuide"
+        },
+        "cropGuideLines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CropGuideLine"
+          }
         },
         "cropWidth": {
           "type": "integer"
@@ -3827,6 +4241,18 @@
         "searchText": {
           "type": "string"
         },
+        "shortcutOverrides": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ShortcutBinding"
+          }
+        },
+        "shortcutIssue": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "selectedAlbumID": {
           "type": "string"
         },
@@ -3841,6 +4267,12 @@
         },
         "yearbook": {
           "$ref": "#/$defs/Yearbook"
+        },
+        "renameDraft": {
+          "$ref": "#/$defs/RenameDraft"
+        },
+        "releaseNotes": {
+          "$ref": "#/$defs/ReleaseNotes"
         },
         "libraryFilter": {
           "$ref": "#/$defs/LibraryFilter"
@@ -3889,6 +4321,21 @@
           "items": {
             "type": "string"
           }
+        },
+        "linkDevelopment": {
+          "type": "boolean"
+        },
+        "presetAmount": {
+          "type": "number"
+        },
+        "editHistory": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EditStep"
+          }
+        },
+        "editPosition": {
+          "type": "integer"
         },
         "canUndo": {
           "type": "boolean"
@@ -4005,6 +4452,7 @@
       "required": [
         "bridgeVersion",
         "revision",
+        "cropGuide",
         "density",
         "stripAnalyses",
         "rolls",
@@ -4015,6 +4463,7 @@
         "selectedAssetIDs",
         "selectedSection",
         "searchText",
+        "shortcutOverrides",
         "smartAlbums",
         "libraryFilter",
         "sortOrder",
@@ -4040,6 +4489,71 @@
         "update",
         "version",
         "availableVersion"
+      ]
+    },
+    "PictureMap": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "matrix": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "inverse": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "frame": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
+        "scan": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "matrix",
+        "inverse",
+        "frame"
+      ]
+    },
+    "CropGuideLine": {
+      "type": "object",
+      "properties": {
+        "x1": {
+          "type": "number"
+        },
+        "y1": {
+          "type": "number"
+        },
+        "x2": {
+          "type": "number"
+        },
+        "y2": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x1",
+        "y1",
+        "x2",
+        "y2"
       ]
     },
     "HistogramData": {
@@ -4539,6 +5053,24 @@
     "FilmAdjustments": {
       "type": "object",
       "properties": {
+        "highlightRollOff": {
+          "type": "number"
+        },
+        "shadowRollOff": {
+          "type": "number"
+        },
+        "colorMixer": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MixerBand"
+          }
+        },
+        "pausedSections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DevelopmentSection"
+          }
+        },
         "exposure": {
           "type": "number"
         },
@@ -4614,6 +5146,9 @@
         "keystoneHorizontal": {
           "type": "number"
         },
+        "geometryOrder": {
+          "$ref": "#/$defs/GeometryOrder"
+        },
         "healSpots": {
           "type": "array",
           "items": {
@@ -4646,6 +5181,12 @@
         "gamma",
         "preserveSprockets",
         "borderTone"
+      ]
+    },
+    "GeometryOrder": {
+      "enum": [
+        "scanFirst",
+        "wholeScan"
       ]
     },
     "ToneModel": {
@@ -4690,6 +5231,12 @@
         "manualAperture": {
           "$ref": "#/$defs/NormalizedRect"
         },
+        "apertureLevel": {
+          "$ref": "#/$defs/ScanLevel"
+        },
+        "manualApertureLevel": {
+          "$ref": "#/$defs/ScanLevel"
+        },
         "densityStatistics": {
           "$ref": "#/$defs/DensityStatistics"
         },
@@ -4727,6 +5274,29 @@
         "red",
         "green",
         "blue"
+      ]
+    },
+    "ScanLevel": {
+      "type": "object",
+      "properties": {
+        "aspect": {
+          "type": "number"
+        },
+        "degrees": {
+          "type": "number"
+        },
+        "vertical": {
+          "type": "number"
+        },
+        "horizontal": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "aspect",
+        "degrees",
+        "vertical",
+        "horizontal"
       ]
     },
     "DensityStatistics": {
@@ -4842,6 +5412,9 @@
         },
         "manualAperture": {
           "$ref": "#/$defs/NormalizedRect"
+        },
+        "manualApertureLevel": {
+          "$ref": "#/$defs/ScanLevel"
         }
       },
       "required": [
@@ -4937,6 +5510,30 @@
         "mayHaveInfraredChannel",
         "orientedPixelWidth",
         "orientedPixelHeight"
+      ]
+    },
+    "StudioPhrase": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "argumentKeys": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "key",
+        "arguments"
       ]
     },
     "AlbumDraftState": {
@@ -5076,6 +5673,73 @@
         "unknown"
       ]
     },
+    "RenameDraft": {
+      "type": "object",
+      "properties": {
+        "template": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RenameRow"
+          }
+        },
+        "offline": {
+          "type": "integer"
+        },
+        "conflict": {
+          "type": "boolean"
+        },
+        "canApply": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "template",
+        "rows",
+        "offline",
+        "conflict",
+        "canApply"
+      ]
+    },
+    "RenameRow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "before": {
+          "type": "string"
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "before",
+        "after"
+      ]
+    },
+    "ReleaseNotes": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "lines"
+      ]
+    },
     "Preferences": {
       "type": "object",
       "properties": {
@@ -5093,6 +5757,15 @@
         },
         "showHistogram": {
           "type": "boolean"
+        },
+        "photoScope": {
+          "$ref": "#/$defs/PhotoScope"
+        },
+        "foldedSections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DevelopmentSection"
+          }
         },
         "showClipping": {
           "type": "boolean"
@@ -5260,6 +5933,29 @@
         "title",
         "domainMin",
         "domainMax"
+      ]
+    },
+    "EditStep": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "date": {
+          "type": "number"
+        },
+        "position": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "date",
+        "position"
       ]
     },
     "AdjustmentClipboard": {
@@ -5604,30 +6300,6 @@
       "required": [
         "title",
         "value"
-      ]
-    },
-    "StudioPhrase": {
-      "type": "object",
-      "properties": {
-        "key": {
-          "type": "string"
-        },
-        "arguments": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "argumentKeys": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "key",
-        "arguments"
       ]
     },
     "ConsistencyState": {
@@ -6105,6 +6777,12 @@
     "LightboxState": {
       "type": "object",
       "properties": {
+        "survey": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "isPlaying": {
           "type": "boolean"
         },
@@ -6239,6 +6917,9 @@
           "$ref": "#/$defs/NormalizedRect"
         },
         "editing": {
+          "type": "string"
+        },
+        "maskID": {
           "type": "string"
         },
         "draft": {

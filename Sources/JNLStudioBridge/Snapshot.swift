@@ -56,7 +56,7 @@ extension StudioBridge {
     }
 
     func missingLook(for asset: FilmAsset) -> Bool {
-        asset.adjustments.colorLookID != nil && store.colorLook(for: asset) == nil
+        asset.adjustments.rendered.colorLookID != nil && store.colorLook(for: asset) == nil
     }
 
     private func albumSuggestions(for album: SmartAlbum) -> [String: [String]] {
@@ -121,17 +121,19 @@ extension StudioBridge {
         let prefs = Preferences(appearance: Appearance(rawValue: defaults.string(forKey: "JNLAppearance") ?? "") ?? .dark,
             autoAdvance: defaults.bool(forKey: AutoAdvance.defaultsKey), previewQuality: PreviewQuality.current(in: defaults),
             showsFilmstrip: defaults.bool(forKey: "JNLShowsFilmstrip"), showHistogram: s.showHistogram,
+            photoScope: s.photoScope, foldedSections: DevelopmentSection.allCases.filter(s.foldedSections.contains),
             showClipping: s.showsClippingOverlay,
             brush: s.healBrushRadius, sensitivity: s.dustDetectionSensitivity,
             layout: defaults.data(forKey: Self.layoutKey).flatMap { try? JSONDecoder().decode(WorkspaceLayout.self, from: $0) })
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
-        let size = s.previewAssetID == s.selectedAssetID && s.detailPixelSize.width > 0 ? s.detailPixelSize : nil
+        let picture = s.pictureMap(whole: false)
         let crop = s.previewAssetID == s.selectedAssetID ? s.cropFramePixelSize : nil
         return StudioState(bridgeVersion: bridgeVersion, revision: revision,
-            displayWidth: size.map { Int($0.width) }, displayHeight: size.map { Int($0.height) },
+            picture: picture, wholePicture: s.pictureMap(whole: true),
+            cropGuide: s.cropGuide, cropGuideLines: s.spatialEditingMode == .crop ? s.cropGuideLines : nil,
             cropWidth: crop.map { Int($0.width) }, cropHeight: crop.map { Int($0.height) },
-            histogram: size != nil && s.showHistogram ? s.histogram : nil,
+            histogram: picture != nil && s.showHistogram ? s.histogram : nil,
             healProposals: s.selectedAsset?.adjustments.resolvedHealSpots.filter(\.needsReview).map(\.id),
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
@@ -139,17 +141,19 @@ extension StudioBridge {
             rolls: s.rolls, missingOriginals: missing, degraded: degraded, renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
+            shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,
             selectedAlbumID: s.selectedAlbumID, smartAlbums: s.smartAlbums,
             albumDraft: s.albumDraft.map { draft in
                 .init(album: draft.album, isNew: draft.isNew, count: s.photos(in: draft.album).count, canSave: s.canSaveAlbumDraft,
                       suggestions: albumSuggestions(for: draft.album))
             },
-            yearbook: s.yearbook,
+            yearbook: s.yearbook, renameDraft: s.renameDraft, releaseNotes: s.releaseNotes,
             libraryFilter: s.libraryFilter, sortOrder: s.sortOrder, filteredAssets: s.filteredAssets.map(\.id),
             counts: counts, preferences: prefs, developmentPresets: s.allDevelopmentPresets,
             filmStripTemplates: s.allFilmStripTemplates, colorLooks: s.customColorLooks.map(LookSummary.init),
             activeDevelopmentPresetID: s.activeDevelopmentPresetID,
             pasteGroups: pasteOptions.compactMap { s.pasteGroups.contains($0.1) ? $0.0 : nil },
+            linkDevelopment: s.linkDevelopment, presetAmount: s.presetAmount, editHistory: s.editHistory, editPosition: s.editPosition,
             canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
             exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,
             exportRecipe: s.exportRecipe, exportPlans: s.exportPlans, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",
@@ -182,7 +186,7 @@ extension StudioBridge {
             },
             lightbox: s.lightbox.flatMap { session in
                 guard let position = s.lightboxPosition, let asset = s.selectedAsset else { return nil }
-                return .init(isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
+                return .init(survey: session.isSurvey ? s.lightboxPhotos : nil, isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
                              details: s.lightboxDetails(for: asset), mark: session.mark)
             }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePausedForSave,
             batch: s.isBatchRunning ? s.batchState : nil, libraryFolderURL: s.libraryFolderURL,

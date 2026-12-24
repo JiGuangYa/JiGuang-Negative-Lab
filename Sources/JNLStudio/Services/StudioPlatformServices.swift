@@ -4,7 +4,7 @@ import Foundation
 /// The host provides only the modal presentation and the user's answer.
 package struct StudioPrompt {
     package enum Kind {
-        case emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
+        case duplicateImport, emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
         case saveExportPlan, renameExportPlan, deleteExportPlan
         case saveSnapshot, renameSnapshot, deleteAlbum
         case removeFlatField, replaceStrip, saveTemplate, deleteTemplate, quitWithoutSaving, quitReadOnly
@@ -38,6 +38,7 @@ package protocol StudioPlatformServices: AnyObject {
     func preserveCopy(of original: URL, at destination: URL) throws
     func reveal(_ url: URL)
     func open(_ url: URL)
+    func keepAwake(_ active: Bool)
     func setExportBadge(_ label: String?)
     func requestAttentionIfInactive()
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void)

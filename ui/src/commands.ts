@@ -1,5 +1,6 @@
 import {
   client,
+  subscribe,
   get,
   ui,
   command,
@@ -23,7 +24,7 @@ import type {
   CropAspectPreset,
 } from './bridge/generated/studio'
 import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeScales, type MenuRow } from './bridge/generated/spec'
-import { snapshotLimits } from './bridge/generated/spec'
+import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
@@ -39,6 +40,7 @@ const features: Record<string, string> = {
   newAlbum: 'album.new',
   editAlbum: 'album.edit',
   deleteAlbum: 'album.delete',
+  renameFiles: 'photo.rename',
   yearbook: 'yearbook.show',
   copy: 'edit.copy',
   paste: 'edit.paste',
@@ -51,6 +53,7 @@ const features: Record<string, string> = {
   clipping: 'preview.clipping',
   densitometer: 'preview.densitometer',
   consistency: 'consistency.show',
+  survey: 'lightbox.survey',
   lightbox: 'lightbox.open',
   slideshow: 'lightbox.play',
   lightboxBackdrop: 'lightbox.backdrop',
@@ -62,6 +65,7 @@ const features: Record<string, string> = {
   virtualCopy: 'version.create',
   selectAll: 'contact.all',
   deselect: 'contact.clear',
+  palette: 'palette',
   search: 'workspace.search',
   reveal: 'contact.reveal',
   convert: 'edit.convert',
@@ -76,7 +80,11 @@ const features: Record<string, string> = {
   level: 'inspector.frame.line',
   autoLevel: 'inspector.frame.level',
   levelRoll: 'level.show',
+  fitFrame: 'inspector.frame.fit',
+  'cropGuide.next': 'canvas.guide',
   shortcuts: 'shell.help',
+  whatsNew: 'shell.whats-new',
+  revealLog: 'shell.reveal-log',
   settings: 'shell.settings',
   checkUpdates: 'update.check',
   undo: 'edit.undo',
@@ -159,32 +167,46 @@ export const shortcuts: Record<string, string> = {}
 export const lightboxKeys: Record<string, string> = {}
 /** The same for an open crop: Escape discards it and the arrows nudge it. */
 export const cropKeys: Record<string, string> = {}
-for (const { key, modifiers, id, scope } of shortcutSpecs) {
-  const chord =
-    (modifiers & 1 ? 'Ctrl+' : '') +
-    (modifiers & 12 ? 'Alt+' : '') +
-    (modifiers & 2 ? 'Shift+' : '') +
-    (keyNames[key] ?? key)
-  const name = id.startsWith('rate.')
-    ? 'rating' + id.slice(5)
-    : id.startsWith('label.')
-      ? 'label' + id.slice(6)
-      : id.startsWith('nudgeCrop.')
-        ? id
-        : modifiers & 2 && ['previous', 'next', 'previousRow', 'nextRow', 'first', 'last'].includes(id)
-          ? id + 'Range'
-          : features[id]
-  if (!name) throw Error('No action for ' + id)
-  if (scope === 'lightbox') lightboxKeys[chord] = name
-  else if (scope === 'crop') cropKeys[chord] = name
-  else shortcuts[chord] = name
+export const shortcutSlots: Record<string, string> = {}
+let installed = ''
+function installKeys() {
+  const overrides = get().state.shortcutOverrides
+  const next = JSON.stringify(overrides ?? {})
+  if (installed === next) return
+  installed = next
+  for (const table of [shortcuts, lightboxKeys, cropKeys, shortcutSlots])
+    for (const key of Object.keys(table)) delete table[key]
+  for (const spec of shortcutSpecs) {
+    const { id, scope, slot } = spec
+    const { key, modifiers } = overrides?.[slot] ?? spec
+    const chord =
+      (modifiers & 1 ? 'Ctrl+' : '') +
+      (modifiers & 12 ? 'Alt+' : '') +
+      (modifiers & 2 ? 'Shift+' : '') +
+      (keyNames[key] ?? key)
+    const name = id.startsWith('rate.')
+      ? 'rating' + id.slice(5)
+      : id.startsWith('label.')
+        ? 'label' + id.slice(6)
+        : id.startsWith('nudgeCrop.')
+          ? id
+          : modifiers & 2 && ['previous', 'next', 'previousRow', 'nextRow', 'first', 'last'].includes(id)
+            ? id + 'Range'
+            : features[id]
+    if (!name) throw Error('No action for ' + id)
+    if (slot) shortcutSlots[(scope === 'lightbox' ? 'lightbox:' : '') + chord] = slot
+    if (scope === 'lightbox') lightboxKeys[chord] = name
+    else if (scope === 'crop') cropKeys[chord] = name
+    else shortcuts[chord] = name
+  }
+  Object.assign(shortcuts, {
+    'Ctrl+y': 'edit.redo',
+    Backspace: shortcuts.Delete,
+    'Ctrl+Backspace': shortcuts['Ctrl+Delete'],
+  })
 }
-Object.assign(shortcuts, {
-  'Ctrl+k': 'palette',
-  'Ctrl+y': 'edit.redo',
-  Backspace: shortcuts.Delete,
-  'Ctrl+Backspace': shortcuts['Ctrl+Delete'],
-})
+installKeys()
+subscribe(installKeys)
 export const menus = Object.fromEntries(menuSpecs.map(({ id, sections }) => [id, sections]))
 /** The control a submenu of choices stands for. */
 export const pickers: Record<string, string> = {
@@ -192,6 +214,7 @@ export const pickers: Record<string, string> = {
   label: 'contact.label',
   presets: 'preset.choose',
   ratio: 'inspector.frame.ratio',
+  guide: 'canvas.guide',
   orientation: 'library.orientation',
 }
 export const rowFeature = (row: MenuRow) =>
@@ -367,6 +390,8 @@ export function can(name: string) {
     case 'shell.filmstrip':
       return state.rolls.length > 0
     case 'album.new':
+    case 'photo.rename':
+      return !!a && !trash && !busy && !state.protection && !state.tether?.session && !activeJobs()
     case 'yearbook.show':
       return state.rolls.length > 0
     case 'album.edit':
@@ -406,10 +431,12 @@ export function can(name: string) {
       return editable && (a?.snapshots?.length ?? 0) < snapshotLimits.count
     case 'version.create':
       return !!a && !trash && !busy
+    case 'lightbox.survey':
+      return !state.lightbox && !trash && state.selectedAssetIDs.length >= 2 && state.selectedAssetIDs.length <= 9
     case 'lightbox.open':
       return !!state.lightbox || state.filteredAssets.length > 0
     case 'lightbox.play':
-      return state.lightbox ? state.lightbox.count > 1 : state.filteredAssets.length > 0
+      return state.lightbox ? !state.lightbox.survey && state.lightbox.count > 1 : state.filteredAssets.length > 0
     case 'lightbox.previous':
       return (state.lightbox?.position ?? 0) > 1
     case 'lightbox.next':
@@ -483,6 +510,7 @@ export function can(name: string) {
     case 'inspector.develop.chart':
     case 'inspector.frame.crop':
     case 'inspector.frame.ratio':
+    case 'inspector.frame.fit':
     case 'inspector.frame.bounds':
     case 'inspector.frame.manual':
     case 'inspector.frame.auto':
@@ -676,6 +704,10 @@ export function execute(name: string, keyboard = false) {
       })
     case 'shell.settings':
       return sheet('settings')
+    case 'shell.whats-new':
+      return void command({ type: 'whatsNew' })
+    case 'shell.reveal-log':
+      return void command({ type: 'revealLog' })
     case 'shell.help':
       return sheet('help')
     case 'shell.about':
@@ -708,6 +740,12 @@ export function execute(name: string, keyboard = false) {
     case 'library.empty':
       return studioPrompt(t(name), () => simple('empty'), t('safe'))
     case 'edit.finish':
+      if (s.tool === 'crop' && s.perspective && a) {
+        return client.invoke('studio.command', { type: 'crop', id: a.id, action: 'perspective', corners: s.perspective })
+          .then(() => {
+            if (get().perspective === s.perspective) ui({ perspective: undefined, tool: 'none' })
+          }).catch(fail)
+      }
       if (s.tool === 'none' && !comparing(s) && state.densitometer)
         return void command({ type: 'densitometer', action: 'toggle' })
       return ui(s.tool === 'none' ? { comparison: undefined } : { tool: 'none' })
@@ -747,6 +785,15 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'autoLevel', action: 'open' })
     case 'inspector.frame.level':
       return void command({ type: 'autoLevel', action: 'photo' })
+    case 'inspector.frame.fit':
+      return void command({ type: 'autoLevel', action: 'fit' })
+    case 'canvas.guide':
+      return void command({
+        type: 'preferences',
+        values: { cropGuide: cropGuides[(cropGuides.indexOf(state.cropGuide) + 1) % cropGuides.length] },
+      })
+    case 'photo.rename':
+      return void command({ type: 'renameFiles', action: 'open' })
     case 'yearbook.show':
       return void command({ type: 'yearbook', action: 'open' })
     case 'album.new':
@@ -756,6 +803,8 @@ export function execute(name: string, keyboard = false) {
       return albumAction(name, state.selectedAlbumID!)
     case 'record.open':
       return void command({ type: 'frameLog', action: 'open' })
+    case 'lightbox.survey':
+      return lightbox('survey')
     case 'lightbox.open':
     case 'lightbox.close':
       return lightbox(state.lightbox ? 'close' : 'open')
@@ -872,6 +921,7 @@ export function execute(name: string, keyboard = false) {
       return ui({
         tool: 'radialMask',
         mask: mask.id,
+        maskPart: 0,
         tab: 'local',
         inspector: true,
         compare: false,

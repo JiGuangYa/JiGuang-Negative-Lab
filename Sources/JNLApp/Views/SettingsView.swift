@@ -162,37 +162,91 @@ private struct ExportSettingsView: View {
 
 // jnl-feature: shell.help
 // jnl-feature: settings.help
+// jnl-feature: settings.shortcuts
 struct KeyboardShortcutsView: View {
-    private let groups = ShortcutSpec.helpGroups
+    @Environment(LibraryStore.self) private var store
+    @State private var recording: String?
+    @State private var monitor: Any?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                ForEach(groups, id: \.0) { group in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(group.0)
-                            .font(.headline)
-                        ForEach(group.1, id: \.0) { item in
-                            HStack {
-                                Text(item.0)
-                                    .font(.system(.body, design: .rounded).weight(.medium))
-                                    .frame(width: 130, alignment: .leading)
-                                Text(item.1)
-                                    .foregroundStyle(AppTheme.secondaryLabel)
-                                Spacer()
-                            }
-                        }
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .jnlPanel(cornerRadius: 12)
+        VStack(alignment: .leading) {
+            HStack {
+                Text(L10n.catalogueTitle("windows.settings.shortcuts", fallback: "自定快捷键")).font(.headline)
+                Spacer()
+                Button(L10n.catalogueTitle("shortcut.resetAll", fallback: "全部还原")) {
+                    stop()
+                    store.resetShortcuts()
                 }
-                Text("单键快捷键只在主窗口且未输入文字时生效，不会干扰搜索框和重命名。")
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.secondaryLabel)
+                .disabled(store.shortcutOverrides.isEmpty)
             }
-            .padding(4)
+            .padding([.top, .horizontal], 16)
+            if let issue = store.shortcutIssue { Text(issue.text).foregroundStyle(.orange).padding(.horizontal, 16) }
+            List {
+                section(L10n.catalogueTitle("shortcut.menu", fallback: "菜单"), ShortcutSpec.menu)
+                section(L10n.catalogueTitle("shortcut.workspace", fallback: "浏览"), ShortcutSpec.workspace.filter { $0.scope == .workspace })
+                section(L10n.catalogueTitle("help.lightbox", fallback: "灯箱"), ShortcutSpec.workspace.filter { $0.scope == .lightbox })
+                section(L10n.catalogueTitle("help.canvas", fallback: "画面工具"), ShortcutSpec.workspace.filter {
+                    $0.scope == .crop || $0.scope == .heal
+                })
+                Text(L10n.catalogueTitle("help.space", fallback: "按住空格") + " · " + L10n.catalogueTitle("help.hand", fallback: "拖动画面"))
+                Text(L10n.catalogueTitle("help.cropDrag", fallback: "裁剪保持形状或从中心缩放"))
+            }
         }
-        .frame(minHeight: 420)
+        .frame(minHeight: 420, maxHeight: 540)
+        .onDisappear { stop() }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { _ in stop() }
+    }
+
+    private func section(_ name: String, _ specs: [ShortcutSpec]) -> some View {
+        Section(name) {
+            ForEach(specs.indices, id: \.self) { index in
+                let spec = specs[index]
+                HStack {
+                    Text(store.title(for: spec.command)).lineLimit(1)
+                    Spacer()
+                    if let slot = spec.slot {
+                        Button(recording == slot ? L10n.catalogueTitle("shortcut.record", fallback: "请按键…")
+                               : spec.resolved(store.shortcutOverrides).display) {
+                            record(slot)
+                        }
+                        .monospaced()
+                        Button(L10n.catalogueTitle("shortcut.reset", fallback: "还原")) {
+                            stop()
+                            store.setShortcut(slot, binding: nil)
+                        }
+                        .disabled(store.shortcutOverrides[slot] == nil)
+                    } else {
+                        Text(spec.display).monospaced().foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        recording = nil
+    }
+
+    private func record(_ slot: String) {
+        stop()
+        recording = slot
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            nonisolated(unsafe) let event = event
+            MainActor.assumeIsolated {
+                stop()
+                guard event.keyCode != 53 else { return }
+                let flags = event.modifierFlags
+                var modifiers: ShortcutSpec.Modifiers = []
+                if flags.contains(.command) { modifiers.insert(.command) }
+                if flags.contains(.shift) { modifiers.insert(.shift) }
+                if flags.contains(.option) { modifiers.insert(.option) }
+                if flags.contains(.control) { modifiers.insert(.control) }
+                let key = event.characters(byApplyingModifiers: []) ?? ""
+                store.setShortcut(slot, binding: .init(key: key, modifiers: modifiers.rawValue))
+            }
+            return nil
+        }
     }
 }

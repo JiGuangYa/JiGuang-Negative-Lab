@@ -48,7 +48,15 @@ struct FilmPreviewView: View {
                         .padding(.top, 6)
                         .allowsHitTesting(false)
                 }
-                Spacer()
+                if viewport.zoomScale > 1, !store.isComparing, let image = store.previewImage {
+                    GeometryReader { proxy in
+                        navigator(image, available: proxy.size)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
+                    .padding(.vertical, 10)
+                } else {
+                    Spacer()
+                }
                 if store.previewImage != nil, !store.isComparing {
                     previewControls
                 }
@@ -134,39 +142,54 @@ struct FilmPreviewView: View {
                     Color.black.opacity(0.36)
 
                     ZStack {
-                        Image(nsImage: (store.detailPreviewImage ?? image).nsImage)
-                            .resizable()
-                            .interpolation(.high)
-                            .frame(width: fittedSize.width, height: fittedSize.height)
-
-                        if let region = store.detailRegion {
-                            let rect = region.rect
-                            Image(decorative: region.image.cgImage, scale: 1)
+                        ZStack {
+                            Image(nsImage: (store.detailPreviewImage ?? image).nsImage)
                                 .resizable()
                                 .interpolation(.high)
-                                .frame(width: rect.width * fittedSize.width, height: rect.height * fittedSize.height)
-                                .offset(
-                                    x: (rect.midX - 0.5) * fittedSize.width,
-                                    y: (rect.midY - 0.5) * fittedSize.height
-                                )
-                                .allowsHitTesting(false)
-                        }
-
-                        if store.showsClippingOverlay {
-                            ClippingOverlayImage(image: store.detailPreviewImage ?? image)
                                 .frame(width: fittedSize.width, height: fittedSize.height)
+
+                            if store.showsDustView {
+                                DustOverlayImage(image: store.detailPreviewImage ?? image, sensitivity: store.dustDetectionSensitivity)
+                                    .frame(width: fittedSize.width, height: fittedSize.height)
+                            }
+                            if let region = store.detailRegion {
+                                let rect = region.rect
+                                Image(decorative: region.image.cgImage, scale: 1)
+                                    .resizable()
+                                    .interpolation(.high)
+                                    .overlay {
+                                        if store.showsDustView {
+                                            DustOverlayImage(image: region.image, sensitivity: store.dustDetectionSensitivity)
+                                        }
+                                    }
+                                    .frame(width: rect.width * fittedSize.width, height: rect.height * fittedSize.height)
+                                    .offset(
+                                        x: (rect.midX - 0.5) * fittedSize.width,
+                                        y: (rect.midY - 0.5) * fittedSize.height
+                                    )
+                                    .allowsHitTesting(false)
+                            }
+
+                            if store.showsClippingOverlay && !store.showsDustView {
+                                ClippingOverlayImage(image: store.detailPreviewImage ?? image)
+                                    .frame(width: fittedSize.width, height: fittedSize.height)
+                            }
+                            if store.showsDensitometer { DensitometerTint() }
                         }
-                        if store.showsDensitometer { DensitometerTint() }
+                        // Beside a tilted scan there is no photo.
+                        .clipShape(ScanShape(corners: store.scanOutline))
 
                         if let guide = store.analysisGuideRect {
                             // Straightening and keystone push the frame edge
                             // past the crop; keep the guide on the photo.
-                            // Editing waits for the level, uncropped picture.
-                            if store.previewCoordinateMapper.hasKeystone {
+                            // Editing waits for the whole, upright scan.
+                            if store.isEditingFilmAperture {
+                                if store.renderedPreviewGeometry.order == .wholeScan {
+                                    ApertureOverlay(guide: guide, canvas: fittedSize, zoom: viewport.zoomScale)
+                                }
+                            } else if store.previewCoordinateMapper.hasKeystone {
                                 keystoneGuide(guide, canvas: fittedSize)
                                     .clipped()
-                            } else if store.isEditingFilmAperture, store.previewCoordinateMapper.straightenRadians == 0 {
-                                ApertureOverlay(guide: guide, canvas: fittedSize, zoom: viewport.zoomScale)
                             } else {
                                 analysisGuide(guide, canvas: fittedSize)
                                     .frame(width: fittedSize.width, height: fittedSize.height)
@@ -193,12 +216,26 @@ struct FilmPreviewView: View {
                             }
 
                             if store.spatialEditingMode == .crop, store.renderedPreviewGeometry.isCropFrame {
-                                CropOverlay(canvas: fittedSize, stage: stage)
+                                if let corners = store.perspectiveCorners {
+                                    PerspectiveGuide(corners: corners, canvas: fittedSize)
+                                } else {
+                                    CropOverlay(canvas: fittedSize, stage: stage)
+                                }
                             }
 
                             if let adjustment = store.selectedLocalAdjustment,
                                store.spatialEditingMode == .radialMask {
-                                radialMaskGuide(adjustment, canvas: fittedSize)
+                                if store.showsMaskOverlay {
+                                    MaskTint(entry: adjustment)
+                                        .frame(width: fittedSize.width, height: fittedSize.height)
+                                }
+                                if let part = store.selectedPart {
+                                    if part.kind == .linear {
+                                        GradientGuide(part: part, canvas: fittedSize)
+                                    } else if part.kind == .radial {
+                                        radialMaskGuide(adjustment, shape: part.shape, canvas: fittedSize)
+                                    }
+                                }
                             }
                         }
 
@@ -251,6 +288,12 @@ struct FilmPreviewView: View {
                         })
                         .pointerStyle(store.isHandHeld ? .grabIdle : store.isDensitometerReady ? .rectSelection : nil)
 
+                    if let channel = store.curveTool, !store.isHandHeld, !store.isSpatialEditing,
+                       !store.isEditingFilmAperture, !store.isShowingOriginal, !store.showsDensitometer {
+                        CurveTargetOverlay(viewport: viewport, stage: stage, channel: channel)
+                            .frame(width: fittedSize.width, height: fittedSize.height)
+                            .id(channel)
+                    }
                     if store.isDensitometerReady {
                         DensitometerOverlay(viewport: viewport, stage: stage)
                             .frame(width: fittedSize.width, height: fittedSize.height)
@@ -363,17 +406,17 @@ struct FilmPreviewView: View {
 
     // jnl-feature: canvas.mask
     private func radialMaskGuide(
-        _ adjustment: RadialLocalAdjustment,
+        _ adjustment: RadialLocalAdjustment, shape: RadialMask,
         canvas: CGSize
     ) -> some View {
         let mapper = store.previewCoordinateMapper
-        let displayCenter = mapper.displayPoint(forSourcePoint: adjustment.mask.center)
+        let displayCenter = mapper.displayPoint(forSourcePoint: shape.center)
         let displayRadii = mapper.displayRadii(
             forSourceRadii: NormalizedPoint(
-                x: adjustment.mask.radiusX,
-                y: adjustment.mask.radiusY
+                x: shape.radiusX,
+                y: shape.radiusY
             ),
-            at: adjustment.mask.center
+            at: shape.center
         )
         let width = max(30, canvas.width * displayRadii.x * 2)
         let height = max(30, canvas.height * displayRadii.y * 2)
@@ -406,20 +449,20 @@ struct FilmPreviewView: View {
         }
         .frame(width: canvas.width, height: canvas.height)
         .contentShape(Rectangle())
-        .gesture(radialMaskDragGesture(adjustment, canvas: canvas))
+        .gesture(radialMaskDragGesture(shape, canvas: canvas))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(adjustment.name)径向蒙版")
-        .accessibilityValue("中心横向 \(Int(adjustment.mask.center.x * 100))%，纵向 \(Int(adjustment.mask.center.y * 100))%")
+        .accessibilityValue("中心横向 \(Int(shape.center.x * 100))%，纵向 \(Int(shape.center.y * 100))%")
         .help("拖动移动蒙版；右侧滑杆可精确调整中心、大小和羽化")
     }
 
     // jnl-feature: canvas.radius
     private func radialMaskDragGesture(
-        _ adjustment: RadialLocalAdjustment,
+        _ shape: RadialMask,
         canvas: CGSize
     ) -> some Gesture {
         DragGesture(minimumDistance: 0)
-            .editing($maskDrag, in: store, startingAt: { _ in adjustment.mask }) { value, start in
+            .editing($maskDrag, in: store, startingAt: { _ in shape }) { value, start in
                 store.dragLocalMask(
                     start, startLocation: value.startLocation, location: value.location,
                     translation: value.translation, canvas: canvas
@@ -501,6 +544,30 @@ struct FilmPreviewView: View {
         guard source.width > 0, source.height > 0 else { return bounds }
         let scale = min(bounds.width / source.width, bounds.height / source.height)
         return CGSize(width: source.width * scale, height: source.height * scale)
+    }
+
+    // jnl-feature: preview.navigator
+    private func navigator(_ image: StudioImage, available: CGSize) -> some View {
+        let size = aspectFit(image.size, inside: CGSize(
+            width: max(1, min(156, available.width * 0.32)), height: max(1, min(112, available.height - 10))
+        ))
+        let rect = viewport.visibleRect
+        return Image(nsImage: image.nsImage)
+            .resizable()
+            .frame(width: size.width, height: size.height)
+            .overlay(alignment: .topLeading) {
+                Rectangle().strokeBorder(.white, lineWidth: 1.5)
+                    .shadow(color: .black, radius: 1)
+                    .frame(width: rect.width * size.width, height: rect.height * size.height)
+                    .offset(x: rect.minX * size.width, y: rect.minY * size.height)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+                viewport.navigate(to: CGPoint(x: value.location.x / size.width, y: value.location.y / size.height))
+            })
+            .padding(5)
+            .glassEffect(.regular, in: .rect(cornerRadius: 9))
+            .help(L10n.catalogueTitle("windows.preview.navigator", fallback: "拖动查看照片局部"))
     }
 
     private var previewHeader: some View {
@@ -627,6 +694,33 @@ struct FilmPreviewView: View {
     @ViewBuilder
     // jnl-feature: canvas.dimensions
     private var cropControls: some View {
+        // jnl-feature: canvas.perspective
+        Button { store.togglePerspective() } label: {
+            Image(systemName: "viewfinder.rectangular")
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .help(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"))
+        .accessibilityLabel(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"))
+        if store.perspectiveCorners == nil {
+            ordinaryCropControls
+        } else {
+            Text(L10n.catalogueTitle("windows.crop.corners", fallback: "拖动四角对准矩形"))
+                .font(.caption)
+        }
+        // jnl-feature: canvas.cancel
+        Button("取消") { store.cancelCropEditing() }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .help(store.title(for: .cancelCrop) + "（Esc）")
+        Button("完成") { store.perform(.finishEditing) }
+            .buttonStyle(.glassProminent)
+            .controlSize(.small)
+            .keyboardShortcut(.defaultAction)
+    }
+
+    @ViewBuilder
+    private var ordinaryCropControls: some View {
         Menu {
             ForEach(StudioOptions.cropRatios) { preset in
                 Button {
@@ -660,19 +754,28 @@ struct FilmPreviewView: View {
         .disabled(!store.cropSupportsOrientation)
         .help("切换横向 / 竖向（X）")
         .accessibilityLabel("切换裁剪方向")
+        // jnl-feature: canvas.guide
+        Menu {
+            ForEach(CropGuide.allCases, id: \.self) { guide in
+                Button {
+                    store.perform(.cropGuide(guide))
+                } label: {
+                    if store.cropGuide == guide { Label(guide.title, systemImage: "checkmark") } else { Text(guide.title) }
+                }
+            }
+        } label: {
+            Image(systemName: "grid")
+        }
+        .menuStyle(.button)
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .fixedSize()
+        .help(StudioMenu.Family.guide.title + "（O）")
+        .accessibilityLabel(StudioMenu.Family.guide.title)
         Button("复位") { store.resetCrop() }
             .buttonStyle(.glass)
             .controlSize(.small)
             .disabled(store.selectedAsset?.adjustments.crop == nil)
-        // jnl-feature: canvas.cancel
-        Button("取消") { store.cancelCropEditing() }
-            .buttonStyle(.glass)
-            .controlSize(.small)
-            .help(store.title(for: .cancelCrop) + "（Esc）")
-        Button("完成") { store.finishSpatialEditing() }
-            .buttonStyle(.glassProminent)
-            .controlSize(.small)
-            .keyboardShortcut(.defaultAction)
     }
 
     // jnl-feature: preview.status
@@ -1053,6 +1156,41 @@ struct PreviewScrollMonitor: NSViewRepresentable {
     }
 }
 
+private struct DustOverlayImage: View {
+    let image: StudioImage
+    let sensitivity: Double
+    @State private var overlay: CGImage?
+
+    private struct Request: Equatable {
+        let image: ObjectIdentifier
+        let sensitivity: Double
+    }
+
+    var body: some View {
+        ZStack {
+            if let overlay {
+                Image(decorative: overlay, scale: 1).resizable().interpolation(.none)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .task(id: Request(image: ObjectIdentifier(image), sensitivity: sensitivity)) {
+            let source = image.cgImage
+            let task = Task.detached(priority: .userInitiated) { [sensitivity] () -> CGImage? in
+                guard source.bitsPerPixel == 32, source.bitsPerComponent == 8,
+                      source.alphaInfo == .premultipliedLast, let data = source.dataProvider?.data as Data? else { return nil }
+                let pixels = data.withUnsafeBytes {
+                    DustView.overlay(rgba: $0, width: source.width, height: source.height,
+                                     rowBytes: source.bytesPerRow, sensitivity: sensitivity)
+                }
+                return pixels.isEmpty ? nil : CGImage.overlay(pixels, width: source.width, height: source.height)
+            }
+            let result = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+            if !Task.isCancelled { overlay = result }
+        }
+    }
+}
+
 /// Red over blown highlights and blue over blocked shadows of the picture on
 /// screen. The scan runs off the main actor; the previous warning stays up
 /// until the new one is ready so it does not flicker while a slider moves.
@@ -1140,6 +1278,19 @@ private struct StraightenLineOverlay: View {
     }
 }
 
+/// The scan inside the upright rectangle around it.
+private struct ScanShape: Shape {
+    let corners: [NormalizedPoint]?
+
+    func path(in rect: CGRect) -> Path {
+        guard let corners else { return Path(rect) }
+        return Path { path in
+            path.addLines(corners.map { CGPoint(x: rect.minX + $0.x * rect.width, y: rect.minY + $0.y * rect.height) })
+            path.closeSubpath()
+        }
+    }
+}
+
 /// The film frame with its sides and corners to take hold of, anywhere along
 /// their length. The gesture belongs to the photo, which stays put. Measured
 /// against the frame, which moves with the pointer, every step would take
@@ -1166,6 +1317,9 @@ private struct ApertureOverlay: View {
         Canvas { context, _ in
             // Drawn beyond the photo, since a frame may reach its very edge.
             context.translateBy(x: Self.margin, y: Self.margin)
+            var shade = ScanShape(corners: store.scanOutline).path(in: CGRect(origin: .zero, size: canvas))
+            shade.addRect(rect)
+            context.fill(shade, with: .color(.black.opacity(drag?.start == nil ? 0.5 : 0.35)), style: FillStyle(eoFill: true))
             context.stroke(Path(rect), with: .color(.black.opacity(0.35)), lineWidth: 3.2 * unit)
             context.stroke(Path(rect), with: .color(AppTheme.accent), lineWidth: 1.6 * unit)
             let arm = min(16 * unit, rect.width / 4, rect.height / 4)
@@ -1190,6 +1344,12 @@ private struct ApertureOverlay: View {
         .frame(width: canvas.width + 2 * Self.margin, height: canvas.height + 2 * Self.margin)
         .allowsHitTesting(false)
         .frame(width: canvas.width, height: canvas.height)
+        // jnl-feature: canvas.frame-size
+        .overlay {
+            OverlayReadout(text: store.apertureSizeLabel)
+                .scaleEffect(unit)
+                .position(x: rect.midX, y: rect.maxY - 18 * unit)
+        }
         // Only the border takes the pointer. The rest of the photo keeps its
         // double click and scrolling.
         .contentShape(Path(rect).strokedPath(StrokeStyle(lineWidth: 32 * unit, lineJoin: .round)))
@@ -1485,8 +1645,24 @@ private struct HealSpotOverlay: View {
     }
 }
 
-/// The crop rectangle on the whole picture: darkened outside, rule of
-/// thirds inside, corner and edge handles. Dragging inside moves it;
+private struct OverlayReadout: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .monospacedDigit()
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7)
+            .frame(height: 20)
+            .background(.black.opacity(0.55), in: Capsule())
+            .fixedSize()
+            .allowsHitTesting(false)
+    }
+}
+
+/// The crop rectangle on the whole picture: darkened outside, lines to
+/// compose inside, corner and edge handles. Dragging inside moves it;
 /// double-clicking finishes.
 // jnl-feature: canvas.crop
 private struct CropOverlay: View {
@@ -1496,6 +1672,7 @@ private struct CropOverlay: View {
     let stage: CGRect
     @GestureState private var drag: JNLStudio.DragSession<CropDrag>?
     @State private var hovered: CropDragTarget?
+    @State private var pointerAt = CGPoint.zero
 
     private var isTurning: Bool { drag?.start.target == .straighten }
 
@@ -1513,19 +1690,15 @@ private struct CropOverlay: View {
                 shade.addRect(rect)
                 context.fill(shade, with: .color(.black.opacity(0.58)), style: FillStyle(eoFill: true))
 
-                // Thirds to compose, a fine grid to find the horizon.
-                var thirds = Path()
-                let parts = isTurning ? 9 : 3
-                for index in 1..<parts {
-                    let x = rect.minX + rect.width * CGFloat(index) / CGFloat(parts)
-                    let y = rect.minY + rect.height * CGFloat(index) / CGFloat(parts)
-                    thirds.move(to: CGPoint(x: x, y: rect.minY))
-                    thirds.addLine(to: CGPoint(x: x, y: rect.maxY))
-                    thirds.move(to: CGPoint(x: rect.minX, y: y))
-                    thirds.addLine(to: CGPoint(x: rect.maxX, y: y))
+                // Lines to compose, a fine grid to find the horizon.
+                // jnl-feature: canvas.guides
+                var guides = Path()
+                for line in isTurning ? CropGuide.turning : store.cropGuideLines {
+                    guides.move(to: CGPoint(x: rect.minX + rect.width * line.x1, y: rect.minY + rect.height * line.y1))
+                    guides.addLine(to: CGPoint(x: rect.minX + rect.width * line.x2, y: rect.minY + rect.height * line.y2))
                 }
-                context.stroke(thirds, with: .color(.black.opacity(0.35)), lineWidth: 1.6)
-                context.stroke(thirds, with: .color(.white.opacity(0.75)), lineWidth: 0.6)
+                context.stroke(guides, with: .color(.black.opacity(0.35)), lineWidth: 1.6)
+                context.stroke(guides, with: .color(.white.opacity(0.75)), lineWidth: 0.6)
                 context.stroke(Path(rect), with: .color(.black.opacity(0.4)), lineWidth: 2.4)
                 context.stroke(Path(rect), with: .color(.white), lineWidth: 1)
 
@@ -1552,19 +1725,11 @@ private struct CropOverlay: View {
             }
             .allowsHitTesting(false)
 
-            Text(isTurning ? String(format: "%+.1f°", store.selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0)
-                 : store.cropSizeLabel(for: crop))
-                .font(.system(size: 10, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-                .padding(.horizontal, 7)
-                .frame(height: 20)
-                .background(.black.opacity(0.55), in: Capsule())
-                .position(
-                    x: min(max(rect.midX, 70), canvas.width - 70),
-                    y: rect.maxY + 16 < canvas.height ? rect.maxY + 16 : max(rect.minY + 16, 12)
-                )
-                .allowsHitTesting(false)
+            // While something is dragged the number is where the eyes are.
+            OverlayReadout(text: isTurning
+                ? String(format: "%+.1f°", store.selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0)
+                : store.cropSizeLabel(for: crop))
+                .position(readoutPosition(rect))
         }
         .frame(width: canvas.width, height: canvas.height)
         .contentShape(Path(stage))
@@ -1579,6 +1744,16 @@ private struct CropOverlay: View {
         .accessibilityLabel("裁剪框")
         .accessibilityValue(store.cropSizeLabel(for: crop))
         .accessibilityHint("拖动四角或四边调整，拖动框内移动")
+    }
+
+    private func readoutPosition(_ rect: CGRect) -> CGPoint {
+        if let drag, drag.start.target != .move {
+            let at = pointerAt
+            return CGPoint(x: min(max(at.x, stage.minX + 70), stage.maxX - 70),
+                           y: at.y - 30 > stage.minY + 12 ? at.y - 30 : at.y + 34)
+        }
+        return CGPoint(x: min(max(rect.midX, 70), canvas.width - 70),
+                       y: rect.maxY + 16 < canvas.height ? rect.maxY + 16 : max(rect.minY + 16, 12))
     }
 
     private func pointer(_ target: CropDragTarget?) -> PointerStyle? {
@@ -1596,8 +1771,169 @@ private struct CropOverlay: View {
                 store.cropDrag(store.cropDragTarget(at: value.startLocation, rect: rect), from: value.startLocation)
             }) { value, origin in
                 let keys = NSEvent.modifierFlags
+                pointerAt = value.location
                 store.dragCrop(origin, to: value.location, canvas: canvas,
                                keepsShape: keys.contains(.shift), fromCenter: keys.contains(.option))
             }
+    }
+}
+
+private struct CurveTargetOverlay: View {
+    @Environment(LibraryStore.self) private var store
+    let viewport: PreviewViewport
+    let stage: CGRect
+    let channel: CurveChannel
+    @State private var group: UUID?
+    @State private var target: CurveTarget?
+    @State private var pointer: CGPoint?
+    @State private var delta = 0.0
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            if let pointer, let target {
+                let point = target.moving(by: delta)[target.index]
+                Text("\(ToneCurveSection.level(point.x)) → \(ToneCurveSection.level(point.y))")
+                    .font(.caption.monospacedDigit())
+                    .padding(6)
+                    .background(.regularMaterial, in: Capsule())
+                    .position(x: min(stage.maxX - 50, pointer.x + 56), y: max(stage.minY + 18, pointer.y - 22))
+            }
+        }
+        .contentShape(Path(stage))
+        .pointerStyle(.rectSelection)
+        .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+            if pointer == nil {
+                let point = viewport.photoPoint(value.startLocation)
+                guard CGRect(origin: .zero, size: viewport.fittedSize).contains(point) else { return }
+                let start = NormalizedPoint(x: point.x / viewport.fittedSize.width, y: point.y / viewport.fittedSize.height)
+                let id = UUID()
+                group = id
+                target = nil
+                Task {
+                    let pick = await store.curveTarget(at: start, channel: channel)
+                    guard group == id, store.curveTool == channel else { return }
+                    target = pick
+                    apply()
+                }
+            }
+            pointer = value.location
+            delta = -value.translation.height / max(1, stage.height)
+            apply()
+        }.onEnded { _ in pointer = nil })
+        .onDisappear { group = nil }
+    }
+
+    private func apply() {
+        guard let target, let group, delta != 0 || store.toneCurve[channel] != target.points else { return }
+        if delta == 0, store.toneCurve[channel].count != target.points.count { return }
+        store.withBridgeGesture(group.uuidString) {
+            store.setCurvePoints(target.moving(by: delta), channel: channel)
+        }
+    }
+}
+
+private struct MaskTint: View {
+    @Environment(LibraryStore.self) private var store
+    let entry: RadialLocalAdjustment
+    @State private var coverage: StudioImage?
+
+    var body: some View {
+        ZStack {
+            if let coverage {
+                Color.red.opacity(0.55).mask {
+                    Image(decorative: coverage.cgImage, scale: 1).resizable().luminanceToAlpha()
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .task(id: entry) {
+            let image = try? await store.maskPreview(for: entry.id, source: false)
+            if !Task.isCancelled { coverage = image }
+        }
+    }
+}
+
+// jnl-feature: canvas.gradient
+private struct GradientGuide: View {
+    @Environment(LibraryStore.self) private var store
+    let part: MaskComponent
+    let canvas: CGSize
+    @GestureState private var drag: JNLStudio.DragSession<MaskComponent>?
+
+    var body: some View {
+        let mapper = store.previewCoordinateMapper
+        let a = mapper.displayPoint(forSourcePoint: part.shape.center)
+        let b = mapper.displayPoint(forSourcePoint: part.end)
+        let angle = atan2((b.y - a.y) * canvas.height, (b.x - a.x) * canvas.width)
+        ZStack {
+            ForEach(0..<3) { i in
+                let t = Double(i) / 2
+                let x = (a.x + (b.x - a.x) * t) * canvas.width
+                let y = (a.y + (b.y - a.y) * t) * canvas.height
+                Rectangle().fill(.white.opacity(i == 1 ? 0.5 : 0.9))
+                    .frame(width: 1, height: 2 * hypot(canvas.width, canvas.height))
+                    .rotationEffect(.radians(angle)).position(x: x, y: y)
+                    .allowsHitTesting(false)
+                Circle().fill(i == 0 ? Color.white : i == 1 ? AppTheme.accent : Color.black)
+                    .overlay(Circle().stroke(.white, lineWidth: 1))
+                    .frame(width: 14, height: 14)
+                    .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("gradient"))
+                        .editing($drag, in: store, startingAt: { _ in part }) { value, start in
+                            func moved(_ p: NormalizedPoint) -> NormalizedPoint {
+                                let d = mapper.displayPoint(forSourcePoint: p)
+                                return mapper.sourcePoint(forDisplayPoint: .init(
+                                    x: d.x + value.translation.width / canvas.width,
+                                    y: d.y + value.translation.height / canvas.height))
+                            }
+                            store.editMaskPart {
+                                if i != 2 { $0.shape.center = moved(start.shape.center) }
+                                if i != 0 { $0.end = moved(start.end) }
+                            }
+                        })
+                    .position(x: x, y: y)
+            }
+        }
+        .shadow(color: .black, radius: 1)
+        .frame(width: canvas.width, height: canvas.height)
+        .coordinateSpace(name: "gradient")
+        .clipped()
+    }
+}
+
+private struct PerspectiveGuide: View {
+    @Environment(LibraryStore.self) private var store
+    let corners: [NormalizedPoint]
+    let canvas: CGSize
+
+    var body: some View {
+        let points = corners.map { CGPoint(x: $0.x * canvas.width, y: $0.y * canvas.height) }
+        ZStack {
+            Canvas { context, size in
+                var quad = Path()
+                quad.addLines(points)
+                quad.closeSubpath()
+                var shade = Path(CGRect(origin: .zero, size: size))
+                shade.addPath(quad)
+                context.fill(shade, with: .color(.black.opacity(0.56)), style: FillStyle(eoFill: true))
+                context.stroke(quad, with: .color(.white), lineWidth: 1.5)
+            }
+            ForEach(points.indices, id: \.self) { i in
+                Circle().fill(.white)
+                    .overlay(Circle().stroke(AppTheme.accent, lineWidth: 2))
+                    .frame(width: 14, height: 14)
+                    .shadow(radius: 2)
+                    .padding(6)
+                    .contentShape(Rectangle())
+                    .position(points[i])
+                    .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("perspective")).onChanged { value in
+                        store.perspectiveCorners?[i] = NormalizedPoint(
+                            x: value.location.x / canvas.width, y: value.location.y / canvas.height
+                        ).clamped()
+                    })
+            }
+        }
+        .frame(width: canvas.width, height: canvas.height)
+        .coordinateSpace(name: "perspective")
     }
 }

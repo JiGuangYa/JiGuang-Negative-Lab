@@ -269,6 +269,10 @@ export const commands = [
     "title": "command.yearbook"
   },
   {
+    "id": "renameFiles",
+    "title": "command.renameFiles"
+  },
+  {
     "id": "recoverLibrary",
     "title": "command.recoverLibrary"
   },
@@ -323,6 +327,10 @@ export const commands = [
   {
     "id": "search",
     "title": "command.search"
+  },
+  {
+    "id": "palette",
+    "title": "command.palette"
   },
   {
     "id": "favorite",
@@ -457,6 +465,10 @@ export const commands = [
     "title": "command.level"
   },
   {
+    "id": "fitFrame",
+    "title": "command.fitFrame"
+  },
+  {
     "id": "resetGeometry",
     "title": "command.resetGeometry"
   },
@@ -475,6 +487,14 @@ export const commands = [
   {
     "id": "shortcuts",
     "title": "command.shortcuts"
+  },
+  {
+    "id": "whatsNew",
+    "title": "command.whatsNew"
+  },
+  {
+    "id": "revealLog",
+    "title": "command.revealLog"
   },
   {
     "id": "revealLibrary",
@@ -503,6 +523,10 @@ export const commands = [
   {
     "id": "lightbox",
     "title": "command.lightbox"
+  },
+  {
+    "id": "survey",
+    "title": "command.survey"
   },
   {
     "id": "slideshow",
@@ -707,6 +731,38 @@ export const commands = [
   {
     "id": "cropRatio.free",
     "title": "command.cropRatio"
+  },
+  {
+    "id": "cropGuide.next",
+    "title": "command.cropGuide"
+  },
+  {
+    "id": "cropGuide.thirds",
+    "title": "command.cropGuide"
+  },
+  {
+    "id": "cropGuide.golden",
+    "title": "command.cropGuide"
+  },
+  {
+    "id": "cropGuide.diagonal",
+    "title": "command.cropGuide"
+  },
+  {
+    "id": "cropGuide.triangle",
+    "title": "command.cropGuide"
+  },
+  {
+    "id": "cropGuide.grid",
+    "title": "command.cropGuide"
+  },
+  {
+    "id": "cropGuide.center",
+    "title": "command.cropGuide"
+  },
+  {
+    "id": "cropGuide.none",
+    "title": "command.cropGuide"
   },
   {
     "id": "nudgeCrop.-1.0",
@@ -1053,6 +1109,32 @@ export const controls = [
     "section": "tone",
     "tab": "develop",
     "title": "inspector.blacks"
+  },
+  {
+    "defaultValue": 0,
+    "format": "scaled",
+    "id": "highlightRollOff",
+    "kind": "slider",
+    "range": [
+      0,
+      1
+    ],
+    "section": "tone",
+    "tab": "develop",
+    "title": "inspector.highlightRollOff"
+  },
+  {
+    "defaultValue": 0,
+    "format": "scaled",
+    "id": "shadowRollOff",
+    "kind": "slider",
+    "range": [
+      0,
+      1
+    ],
+    "section": "tone",
+    "tab": "develop",
+    "title": "inspector.shadowRollOff"
   },
   {
     "defaultValue": 200,
@@ -1577,6 +1659,15 @@ export const controls = [
     "title": "inspector.toneCurve"
   }
 ]
+export const cropGuides = [
+  "thirds",
+  "golden",
+  "diagonal",
+  "triangle",
+  "grid",
+  "center",
+  "none"
+] as const
 export const curveChannels = [
   "master",
   "red",
@@ -1808,7 +1899,14 @@ export const loupeScales = [
   2,
   4
 ]
+export const maskKinds = [
+  "radial",
+  "linear",
+  "luminance",
+  "color"
+] as const
 export const maskLimit = 8
+export const maskPartLimit = 8
 export const mattes = [
   "white",
   "warmWhite",
@@ -1951,6 +2049,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "lightbox"
         },
         {
+          "command": "survey"
+        },
+        {
           "command": "slideshow"
         }
       ],
@@ -1963,6 +2064,16 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "densitometer"
+        },
+        {
+          "menu": "guide",
+          "sections": [
+            [
+              {
+                "choices": "guides"
+              }
+            ]
+          ]
         }
       ]
     ]
@@ -2095,6 +2206,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "split"
+        },
+        {
+          "command": "renameFiles"
         },
         {
           "command": "reveal"
@@ -2245,6 +2359,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "sections": [
             [
               {
+                "command": "fitFrame"
+              },
+              {
                 "command": "reanalyze"
               }
             ],
@@ -2291,16 +2408,43 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       [
         {
           "command": "shortcuts"
+        },
+        {
+          "command": "palette"
         }
       ],
       [
         {
+          "command": "whatsNew"
+        },
+        {
           "command": "checkUpdates"
+        }
+      ],
+      [
+        {
+          "command": "revealLog"
         }
       ]
     ]
   }
 ]
+export const mixerHues = [
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "aqua",
+  "blue",
+  "purple",
+  "magenta"
+] as const
+export const photoScopes = [
+  "histogram",
+  "waveform",
+  "parade",
+  "vectorscope"
+] as const
 export const presetKeys = {
   "9A000001-4A4E-4C42-9000-000000000001": "studio.smooth",
   "9A000002-4A4E-4C42-9000-000000000002": "studio.sun",
@@ -2349,6 +2493,11 @@ export const ranges = {
     0.08,
     0.001
   ],
+  "highlightRollOff": [
+    0,
+    1,
+    0.01
+  ],
   "highlights": [
     -1,
     1,
@@ -2389,10 +2538,20 @@ export const ranges = {
     0.3,
     0.01
   ],
+  "mixer": [
+    -1,
+    1,
+    0.01
+  ],
   "paper": [
     -1,
     1,
     0.01
+  ],
+  "presetAmount": [
+    0,
+    200,
+    1
   ],
   "quality": [
     0.5,
@@ -2403,6 +2562,11 @@ export const ranges = {
     0.0008,
     0.15,
     0.001
+  ],
+  "shadowRollOff": [
+    0,
+    1,
+    0.01
   ],
   "shadows": [
     -1,
@@ -2461,6 +2625,40 @@ export const recordFields = [
   "place",
   "note"
 ] as const
+export const searchFields = {
+  "camera": "camera",
+  "date": "date",
+  "filename": "filename",
+  "imported": "imported",
+  "is": "state",
+  "iso": "iso",
+  "label": "colorLabel",
+  "lens": "lens",
+  "note": "note",
+  "place": "place",
+  "rating": "rating",
+  "roll": "roll",
+  "stock": "stock",
+  "地点": "place",
+  "备注": "note",
+  "导入日期": "imported",
+  "感光度": "iso",
+  "拍摄日期": "date",
+  "文件名": "filename",
+  "日期": "date",
+  "星级": "rating",
+  "是": "state",
+  "机身": "camera",
+  "标签": "colorLabel",
+  "状态": "state",
+  "相机": "camera",
+  "胶卷": "roll",
+  "胶片": "stock",
+  "胶片型号": "stock",
+  "色标": "colorLabel",
+  "评分": "rating",
+  "镜头": "lens"
+}
 export const shapes = [
   "border",
   "portrait",
@@ -2493,589 +2691,708 @@ export const shortcutSpecs = [
     "id": "importPhotos",
     "key": "i",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.importPhotos.i"
   },
   {
     "id": "tether",
     "key": "t",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.tether.t"
   },
   {
     "id": "exportSelection",
     "key": "e",
     "modifiers": 3,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.exportSelection.e"
   },
   {
     "id": "exportQueue",
     "key": "j",
     "modifiers": 3,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.exportQueue.j"
   },
   {
     "id": "contactSheet",
     "key": "p",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.contactSheet.p"
   },
   {
     "id": "copy",
     "key": "c",
     "modifiers": 3,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.copy.c"
   },
   {
     "id": "paste",
     "key": "v",
     "modifiers": 3,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.paste.v"
   },
   {
     "id": "selectivePaste",
     "key": "v",
     "modifiers": 7,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.selectivePaste.v"
   },
   {
     "id": "inspector",
     "key": "i",
     "modifiers": 5,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.inspector.i"
   },
   {
     "id": "filmstrip",
     "key": "f",
     "modifiers": 5,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.filmstrip.f"
   },
   {
     "id": "actualPixels",
     "key": "0",
     "modifiers": 5,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.actualPixels.0"
   },
   {
     "id": "selectAll",
     "key": "a",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.selectAll.a"
   },
   {
     "id": "deselect",
     "key": "a",
     "modifiers": 3,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.deselect.a"
+  },
+  {
+    "id": "palette",
+    "key": "k",
+    "modifiers": 1,
+    "scope": "menu",
+    "slot": "menu.palette.k"
   },
   {
     "id": "search",
     "key": "f",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.search.f"
   },
   {
     "id": "reveal",
     "key": "r",
     "modifiers": 3,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.reveal.r"
   },
   {
     "id": "trash",
     "key": "delete",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.trash.delete"
   },
   {
     "id": "convert",
     "key": "n",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.convert.n"
   },
   {
     "id": "neutralBalance",
     "key": "w",
     "modifiers": 9,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.neutralBalance.w"
   },
   {
     "id": "addMask",
     "key": "m",
     "modifiers": 9,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.addMask.m"
   },
   {
     "id": "finishEditing",
     "key": "escape",
     "modifiers": 0,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": ""
   },
   {
     "id": "savePreset",
     "key": "s",
     "modifiers": 3,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.savePreset.s"
   },
   {
     "id": "saveSnapshot",
     "key": "s",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.saveSnapshot.s"
   },
   {
     "id": "virtualCopy",
     "key": "'",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.virtualCopy.'"
   },
   {
     "id": "batch",
     "key": "n",
     "modifiers": 3,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.batch.n"
   },
   {
     "id": "cancelBatch",
     "key": ".",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.cancelBatch.."
   },
   {
     "id": "compare",
     "key": "\\",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.compare.\\"
   },
   {
     "id": "rotateLeft",
     "key": "[",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.rotateLeft.["
   },
   {
     "id": "rotateRight",
     "key": "]",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.rotateRight.]"
   },
   {
     "id": "level",
     "key": "l",
     "modifiers": 5,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.level.l"
   },
   {
     "id": "autoLevel",
     "key": "l",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.autoLevel.l"
   },
   {
     "id": "levelRoll",
     "key": "l",
     "modifiers": 3,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.levelRoll.l"
+  },
+  {
+    "id": "fitFrame",
+    "key": "f",
+    "modifiers": 3,
+    "scope": "menu",
+    "slot": "menu.fitFrame.f"
   },
   {
     "id": "shortcuts",
     "key": "/",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.shortcuts./"
   },
   {
     "id": "histogram",
     "key": "h",
     "modifiers": 3,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.histogram.h"
   },
   {
     "id": "consistency",
     "key": "k",
     "modifiers": 3,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": "menu.consistency.k"
   },
   {
     "id": "undo",
     "key": "z",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": ""
   },
   {
     "id": "redo",
     "key": "z",
     "modifiers": 3,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": ""
   },
   {
     "id": "sidebar",
     "key": "s",
     "modifiers": 9,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": ""
   },
   {
     "id": "settings",
     "key": ",",
     "modifiers": 1,
-    "scope": "menu"
+    "scope": "menu",
+    "slot": ""
   },
   {
     "id": "nudgeCrop.-1.0",
     "key": "left",
     "modifiers": 0,
-    "scope": "crop"
+    "scope": "crop",
+    "slot": ""
   },
   {
     "id": "nudgeCrop.1.0",
     "key": "right",
     "modifiers": 0,
-    "scope": "crop"
+    "scope": "crop",
+    "slot": ""
   },
   {
     "id": "nudgeCrop.0.-1",
     "key": "up",
     "modifiers": 0,
-    "scope": "crop"
+    "scope": "crop",
+    "slot": ""
   },
   {
     "id": "nudgeCrop.0.1",
     "key": "down",
     "modifiers": 0,
-    "scope": "crop"
+    "scope": "crop",
+    "slot": ""
   },
   {
     "id": "nudgeCrop.-10.0",
     "key": "left",
     "modifiers": 2,
-    "scope": "crop"
+    "scope": "crop",
+    "slot": ""
   },
   {
     "id": "nudgeCrop.10.0",
     "key": "right",
     "modifiers": 2,
-    "scope": "crop"
+    "scope": "crop",
+    "slot": ""
   },
   {
     "id": "nudgeCrop.0.-10",
     "key": "up",
     "modifiers": 2,
-    "scope": "crop"
+    "scope": "crop",
+    "slot": ""
   },
   {
     "id": "nudgeCrop.0.10",
     "key": "down",
     "modifiers": 2,
-    "scope": "crop"
+    "scope": "crop",
+    "slot": ""
   },
   {
     "id": "cancelCrop",
     "key": "escape",
     "modifiers": 0,
-    "scope": "crop"
+    "scope": "crop",
+    "slot": ""
   },
   {
     "id": "previousRow",
     "key": "up",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": ""
   },
   {
     "id": "nextRow",
     "key": "down",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": ""
   },
   {
     "id": "previousRow",
     "key": "up",
     "modifiers": 2,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": ""
   },
   {
     "id": "nextRow",
     "key": "down",
     "modifiers": 2,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": ""
   },
   {
     "id": "previous",
     "key": "left",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": ""
   },
   {
     "id": "next",
     "key": "right",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": ""
   },
   {
     "id": "previous",
     "key": "left",
     "modifiers": 2,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": ""
   },
   {
     "id": "next",
     "key": "right",
     "modifiers": 2,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": ""
   },
   {
     "id": "first",
     "key": "home",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": ""
   },
   {
     "id": "last",
     "key": "end",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": ""
   },
   {
     "id": "first",
     "key": "home",
     "modifiers": 2,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": ""
   },
   {
     "id": "last",
     "key": "end",
     "modifiers": 2,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": ""
   },
   {
     "id": "favorite",
     "key": ".",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.favorite.."
   },
   {
     "id": "favorite",
     "key": "p",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.favorite.p"
   },
   {
     "id": "compare",
     "key": "\\",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": ""
   },
   {
     "id": "zoom",
     "key": "z",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.zoom.z"
   },
   {
     "id": "clipping",
     "key": "j",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.clipping.j"
   },
   {
     "id": "densitometer",
     "key": "d",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.densitometer.d"
   },
   {
     "id": "compareWipe",
     "key": "y",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.compareWipe.y"
   },
   {
     "id": "compareSideBySide",
     "key": "c",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.compareSideBySide.c"
   },
   {
     "id": "lightbox",
     "key": "f",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.lightbox.f"
   },
   {
     "id": "crop",
     "key": "r",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.crop.r"
   },
   {
     "id": "heal",
     "key": "q",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.heal.q"
   },
   {
     "id": "cropOrientation",
     "key": "x",
     "modifiers": 0,
-    "scope": "crop"
+    "scope": "crop",
+    "slot": ""
+  },
+  {
+    "id": "cropGuide.next",
+    "key": "o",
+    "modifiers": 0,
+    "scope": "crop",
+    "slot": ""
   },
   {
     "id": "finishEditing",
     "key": "return",
     "modifiers": 0,
-    "scope": "crop"
+    "scope": "crop",
+    "slot": ""
   },
   {
     "id": "brushSmaller",
     "key": "[",
     "modifiers": 0,
-    "scope": "heal"
+    "scope": "heal",
+    "slot": ""
   },
   {
     "id": "brushLarger",
     "key": "]",
     "modifiers": 0,
-    "scope": "heal"
+    "scope": "heal",
+    "slot": ""
   },
   {
     "id": "removeSpot",
     "key": "delete",
     "modifiers": 0,
-    "scope": "heal"
+    "scope": "heal",
+    "slot": ""
   },
   {
     "id": "trash",
     "key": "delete",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": ""
   },
   {
     "id": "rate.0",
     "key": "0",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.rate.0.0"
   },
   {
     "id": "rate.1",
     "key": "1",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.rate.1.1"
   },
   {
     "id": "rate.2",
     "key": "2",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.rate.2.2"
   },
   {
     "id": "rate.3",
     "key": "3",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.rate.3.3"
   },
   {
     "id": "rate.4",
     "key": "4",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.rate.4.4"
   },
   {
     "id": "rate.5",
     "key": "5",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.rate.5.5"
   },
   {
     "id": "label.1",
     "key": "6",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.label.1.6"
   },
   {
     "id": "label.3",
     "key": "7",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.label.3.7"
   },
   {
     "id": "label.4",
     "key": "8",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.label.4.8"
   },
   {
     "id": "label.5",
     "key": "9",
     "modifiers": 0,
-    "scope": "workspace"
+    "scope": "workspace",
+    "slot": "workspace.label.5.9"
   },
   {
     "id": "previous",
     "key": "a",
     "modifiers": 0,
-    "scope": "lightbox"
+    "scope": "lightbox",
+    "slot": "lightbox.previous.a"
   },
   {
     "id": "next",
     "key": "d",
     "modifiers": 0,
-    "scope": "lightbox"
+    "scope": "lightbox",
+    "slot": "lightbox.next.d"
   },
   {
     "id": "previous",
     "key": "up",
     "modifiers": 0,
-    "scope": "lightbox"
+    "scope": "lightbox",
+    "slot": ""
   },
   {
     "id": "next",
     "key": "down",
     "modifiers": 0,
-    "scope": "lightbox"
+    "scope": "lightbox",
+    "slot": ""
   },
   {
     "id": "previous",
     "key": "pageup",
     "modifiers": 0,
-    "scope": "lightbox"
+    "scope": "lightbox",
+    "slot": ""
   },
   {
     "id": "next",
     "key": "pagedown",
     "modifiers": 0,
-    "scope": "lightbox"
+    "scope": "lightbox",
+    "slot": ""
   },
   {
     "id": "favorite",
     "key": "w",
     "modifiers": 0,
-    "scope": "lightbox"
+    "scope": "lightbox",
+    "slot": "lightbox.favorite.w"
   },
   {
     "id": "slideshow",
     "key": "s",
     "modifiers": 0,
-    "scope": "lightbox"
+    "scope": "lightbox",
+    "slot": "lightbox.slideshow.s"
   },
   {
     "id": "lightboxBackdrop",
     "key": "b",
     "modifiers": 0,
-    "scope": "lightbox"
+    "scope": "lightbox",
+    "slot": "lightbox.lightboxBackdrop.b"
   },
   {
     "id": "lightboxDetails",
     "key": "i",
     "modifiers": 0,
-    "scope": "lightbox"
+    "scope": "lightbox",
+    "slot": "lightbox.lightboxDetails.i"
   },
   {
     "id": "loupeScale",
     "key": "z",
     "modifiers": 0,
-    "scope": "lightbox"
+    "scope": "lightbox",
+    "slot": "lightbox.loupeScale.z"
   },
   {
     "id": "lightbox",
     "key": "escape",
     "modifiers": 0,
-    "scope": "lightbox"
+    "scope": "lightbox",
+    "slot": ""
   }
 ]
 export const sizes = [

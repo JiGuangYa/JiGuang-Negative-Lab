@@ -63,6 +63,24 @@ struct PortableParity {
             $0.toneCurve = ToneCurve(master: CurveStyle.strong.points, red: bend)
             $0.monochrome = MonochromeSettings(filter: .orange, toning: .sepia)
         }
+        variant("roll-off") {
+            $0.highlightRollOff = 0.8
+            $0.shadowRollOff = 0.6
+            $0.exposure = 0.7
+        }
+        variant("eight-colour") {
+            $0.colorMixer = MixerHue.allCases.indices.map { index in
+                MixerBand(hue: index.isMultiple(of: 2) ? 0.32 : -0.27,
+                          saturation: index < 3 ? 0.48 : -0.38, luminance: index < 4 ? -0.16 : 0.22)
+            }
+        }
+        variant("paused-groups") {
+            $0.exposure = 2
+            $0.colorMixer = [MixerBand(hue: 1)]
+            $0.monochrome = MonochromeSettings(filter: .orange)
+            $0.toneCurve = ToneCurve(master: CurveStyle.strong.points)
+            $0.pausedSections = DevelopmentSection.allCases
+        }
         variant("transparent") { $0.borderTone = .transparent }
         variant("straighten") { $0.straightenDegrees = 6.3 }
         variant("keystone") {
@@ -90,6 +108,90 @@ struct PortableParity {
             $0.straightenDegrees = -3.7
             $0.keystoneHorizontal = 0.25
             $0.rotationQuarterTurns = 1
+        }
+        // The whole scan is turned first, then the frame is cut upright.
+        func level(_ name: String, _ degrees: Double, _ change: (inout FilmAdjustments) -> Void = { _ in }) {
+            variant("level-" + name) {
+                $0.geometryOrder = .scanFirst
+                $0.straightenDegrees = degrees
+                change(&$0)
+            }
+        }
+        level("edge", 4.2)
+        level("cut", -3.1) { $0.preserveSprockets = false }
+        level("whole", 5) { $0.geometryOrder = .wholeScan }
+        level("whole-keystone", 2) {
+            $0.geometryOrder = .wholeScan
+            $0.keystoneVertical = 0.3
+        }
+        // Core Image reduces a keystone in a way of its own, half a step of
+        // 255 away on the raster the frame is found on. That is enough to
+        // move an edge by one of its 128 columns, so the frame is given here.
+        all[all.count - 1].asset.filmAnalysis = .fallback
+        all[all.count - 1].asset.filmAnalysis?.setManualAperture(
+            .init(x: 0.14, y: 0.18, width: 0.53, height: 0.65), on: ScanLevel(aspect: 1.5, degrees: 2, vertical: 0.3))
+        level("whole-cut", -4) {
+            $0.geometryOrder = .wholeScan
+            $0.preserveSprockets = false
+            $0.rotationQuarterTurns = 1
+        }
+        // The negative beside the finished picture keeps its framing.
+        for order in [GeometryOrder.scanFirst, .wholeScan] {
+            level("negative-\(order.rawValue)", 3.7) {
+                $0.geometryOrder = order
+                $0.isHorizontallyFlipped = true
+                $0.crop = FrameCrop(aspect: .free, rect: NormalizedRect(x: 0.15, y: 0.1, width: 0.6, height: 0.7))
+            }
+            all[all.count - 1].asset.isConverted = false
+        }
+        level("keystone", 0) {
+            $0.keystoneVertical = 0.31
+            $0.keystoneHorizontal = -0.22
+        }
+        level("turned", 2.6) {
+            $0.rotationQuarterTurns = 3
+            $0.isHorizontallyFlipped = true
+            $0.keystoneVertical = 0.2
+            $0.preserveSprockets = false
+        }
+        level("legacy", 3.3) { $0.negativeConversionMethod = nil }
+        level("masked-crop", -4.4) {
+            $0.crop = FrameCrop(aspect: .square)
+            $0.rotationQuarterTurns = 1
+        }
+        level("crop", 6) {
+            $0.crop = FrameCrop(aspect: .free, rect: NormalizedRect(x: 0.1, y: 0.2, width: 0.7, height: 0.6))
+            $0.preserveSprockets = false
+        }
+        level("local", 3) {
+            $0.localAdjustments = [RadialLocalAdjustment(
+                name: "A", mask: RadialMask(center: NormalizedPoint(x: 0.4, y: 0.55), radiusX: 0.2, radiusY: 0.3),
+                tone: LocalToneAdjustment(exposure: 0.8, saturation: 0.3))]
+        }
+        for kind in [MaskKind.linear, .luminance, .color] {
+            level("component-" + kind.rawValue, 3.7) {
+                $0.rotationQuarterTurns = 1
+                $0.isHorizontallyFlipped = true
+                $0.keystoneVertical = 0.17
+                $0.localAdjustments = [RadialLocalAdjustment(
+                    tone: LocalToneAdjustment(exposure: 1.2, saturation: 0.3),
+                    components: [
+                        MaskComponent(kind: kind, end: NormalizedPoint(x: 0.7, y: 0.24), tolerance: 0.42),
+                        MaskComponent(subtract: true, shape: RadialMask(radiusX: 0.14, radiusY: 0.2))
+                    ], amount: 0.74, inverted: kind == .color)]
+            }
+        }
+        for name in ["level-measured-refresh", "level-manual-refresh"] {
+            var measured = base
+            measured.name = name
+            measured.asset.adjustments.geometryOrder = .scanFirst
+            measured.asset.adjustments.straightenDegrees = 3.4
+            measured.asset.filmAnalysis = .fallback
+            if name == "level-manual-refresh" {
+                measured.asset.filmAnalysis?.setManualAperture(
+                    .init(x: 0.14, y: 0.16, width: 0.7, height: 0.64), on: ScanLevel(aspect: 1.5, degrees: 1.2))
+            }
+            all.append(measured)
         }
         var manual = base
         manual.name = "manual-aperture-refresh"
@@ -219,7 +321,7 @@ struct PortableParity {
                     source: try await engine.decodeFixture(asset), adjustments: asset.adjustments,
                     isConverted: asset.isConverted, analysis: asset.filmAnalysis)
             }
-            request.forceAnalysis = scenario.name == "manual-aperture-refresh"
+            request.forceAnalysis = scenario.name.hasSuffix("-refresh")
             request.sourceCrop = asset.sourceCrop
             request.flatField = scenario.flatFieldProfile
             request.colorLook = scenario.colorLook?.cube

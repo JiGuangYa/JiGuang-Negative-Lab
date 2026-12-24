@@ -1,7 +1,7 @@
 import { useRef, type ReactNode } from 'react'
-import { useUI, current, command, sheet, get, client, confirmAction, fail } from './store'
+import { useUI, current, command, get, client, confirmAction, fail } from './store'
 import { language, presetText, t } from './i18n'
-import { menuSpecs, labels, ratios, type MenuRow } from './bridge/generated/spec'
+import { menuSpecs, labels, ratios, cropGuides, type MenuRow } from './bridge/generated/spec'
 import type { CropAspectPreset } from './bridge/generated/studio'
 import { can, checked, cropTo, execute, keyOf, mark, menus, pickers, rollInView, rowFeature, rowTitle } from './commands'
 import { activeSnapshot } from './Inspector'
@@ -77,7 +77,6 @@ function CommandMenu({ name, point, close, turn }: OpenMenu & { close: () => voi
       )}
       {name === 'help' && (
         <>
-          <MenuItem label={t('palette')} hint={keyOf('palette')} onClick={() => sheet('palette')} />
           <MenuItem data-feature="shell.about" label={t('shell.about')} onClick={() => execute('shell.about')} />
         </>
       )}
@@ -126,6 +125,8 @@ function Command({ row }: { row: MenuRow }) {
   }
   // These have no other control, so the parity check finds them here.
   switch (name) {
+    case 'shell.reveal-log':
+      return <MenuItem {...props} data-feature="shell.reveal-log" />
     case 'shell.histogram':
       return <MenuItem {...props} data-feature="shell.histogram" />
     case 'contact.all':
@@ -146,9 +147,10 @@ function Command({ row }: { row: MenuRow }) {
 function Choices({ of }: { of: string }) {
   const a = useUI(current),
     roll = useUI(rollInView),
+    guide = useUI((s) => s.state.cropGuide),
     presets = useUI((s) => s.state.developmentPresets),
     preset = useUI((s) => s.state.activeDevelopmentPresetID)
-  const picker = { ratings: 'contact.rating', labels: 'contact.label', ratios: 'inspector.frame.ratio', orientations: 'library.orientation' }[of] ?? 'preset.save'
+  const picker = { ratings: 'contact.rating', labels: 'contact.label', ratios: 'inspector.frame.ratio', guides: 'canvas.guide', orientations: 'library.orientation' }[of] ?? 'preset.save'
   const enabled = useUI(() => can(picker))
   const choice = (key: string | number, label: string, on: boolean, pick: () => void, look?: ReactNode, hint?: string) => (
     <MenuItem key={key} radio label={label} checked={on} disabled={!enabled} onClick={pick} hint={hint}>
@@ -167,6 +169,10 @@ function Choices({ of }: { of: string }) {
     case 'ratios':
       return (Object.keys(ratios) as CropAspectPreset[]).map((aspect) =>
         choice(aspect, t(aspect), a?.adjustments.crop?.aspect === aspect, () => cropTo(aspect)),
+      )
+    case 'guides':
+      return cropGuides.map((cropGuide) =>
+        choice(cropGuide, t('crop.guide.' + cropGuide), cropGuide === guide, () => command({ type: 'preferences', values: { cropGuide } })),
       )
     case 'orientations':
       return (['camera', 'ignore'] as const).map((policy) =>

@@ -19,7 +19,7 @@ package enum StudioCommand: Hashable, Sendable {
     case editAlbum
     case deleteAlbum
     /// What was shot, on which film and with which camera.
-    case yearbook
+    case yearbook, renameFiles
     case recoverLibrary
     case copy
     case paste
@@ -34,7 +34,7 @@ package enum StudioCommand: Hashable, Sendable {
     case nextRow
     case selectAll
     case deselect
-    case search
+    case search, palette
     case rate(Int)
     case label(FilmColorLabel)
     case favorite
@@ -70,19 +70,23 @@ package enum StudioCommand: Hashable, Sendable {
     case level
     /// The photo in view, or a look at the selected ones; a whole roll.
     case autoLevel, levelRoll
+    /// Straightens by the edges of the exposed frame and cuts along them.
+    case fitFrame
     case resetGeometry
     case crop
     case cropRatio(CropAspectPreset)
     case resetCrop
+    /// The lines over the crop; nil takes the next kind.
+    case cropGuide(CropGuide?)
     case calibrate
-    case shortcuts
+    case shortcuts, whatsNew, revealLog
     case revealLibrary
     case histogram
     case overlay
     case clipping
     case densitometer
     case consistency
-    case lightbox
+    case lightbox, survey
     case slideshow
     case lightboxBackdrop
     case lightboxDetails
@@ -142,6 +146,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .editAlbum: "editAlbum"
         case .deleteAlbum: "deleteAlbum"
         case .yearbook: "yearbook"
+        case .renameFiles: "renameFiles"
         case .recoverLibrary: "recoverLibrary"
         case .copy: "copy"
         case .paste: "paste"
@@ -156,6 +161,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .selectAll: "selectAll"
         case .deselect: "deselect"
         case .search: "search"
+        case .palette: "palette"
         case .rate: "rate"
         case .label: "label"
         case .favorite: "favorite"
@@ -190,13 +196,17 @@ package enum StudioCommand: Hashable, Sendable {
         case .flip: "flip"
         case .level: "level"
         case .autoLevel: "autoLevel"
+        case .fitFrame: "fitFrame"
         case .levelRoll: "levelRoll"
         case .resetGeometry: "resetGeometry"
         case .crop: "crop"
         case .cropRatio: "cropRatio"
+        case .cropGuide: "cropGuide"
         case .resetCrop: "resetCrop"
         case .calibrate: "calibrate"
         case .shortcuts: "shortcuts"
+        case .whatsNew: "whatsNew"
+        case .revealLog: "revealLog"
         case .revealLibrary: "revealLibrary"
         case .histogram: "histogram"
         case .overlay: "overlay"
@@ -204,6 +214,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .densitometer: "densitometer"
         case .consistency: "consistency"
         case .lightbox: "lightbox"
+        case .survey: "survey"
         case .slideshow: "slideshow"
         case .lightboxBackdrop: "lightboxBackdrop"
         case .lightboxDetails: "lightboxDetails"
@@ -256,6 +267,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .rate(let rating): action + "." + String(rating)
         case .label(let label): action + "." + String(label.rawValue)
         case .cropRatio(let preset): action + "." + preset.rawValue
+        case .cropGuide(let guide): action + "." + (guide?.rawValue ?? "next")
         case .nudgeCrop(let dx, let dy): "\(action).\(dx).\(dy)"
         case .rawPolicy(let policy): action + "." + policy.rawValue
         case .applyPreset(let id), .applyTemplate(let id), .exportTemplate(let id), .deleteTemplate(let id),
@@ -283,15 +295,15 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .tether, .exportSelection, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .recoverLibrary, .copy, .paste,
+            .importPhotos, .tether, .exportSelection, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .recoverLibrary, .copy, .paste,
             .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
-            .selectAll, .deselect, .search, .favorite, .split, .virtualCopy, .reveal, .restore,
+            .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore,
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
-            .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .level,
-            .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .revealLibrary,
-            .histogram, .overlay, .clipping, .densitometer, .consistency, .lightbox, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
+            .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .level, .fitFrame,
+            .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .whatsNew, .revealLog, .revealLibrary,
+            .histogram, .overlay, .clipping, .densitometer, .consistency, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
@@ -300,6 +312,7 @@ package extension LibraryStore {
         result += StudioOptions.ratings.map(StudioCommand.rate)
         result += StudioOptions.colorLabels.map(StudioCommand.label)
         result += StudioOptions.cropRatios.map(StudioCommand.cropRatio)
+        result += [.cropGuide(nil)] + CropGuide.allCases.map { .cropGuide($0) }
         result += Self.cropNudges
         result += StudioOptions.orientationPolicies.map(StudioCommand.rawPolicy)
         result += allDevelopmentPresets.map { .applyPreset($0.id) }
@@ -329,7 +342,7 @@ package extension LibraryStore {
     /// for by key. Nil when silence is the natural answer.
     func refusal(of command: StudioCommand) -> StudioMessage? {
         switch command {
-        case .crop, .heal, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite: break
+        case .crop, .heal, .fitFrame, .editAperture, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite: break
         default: return nil
         }
         if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
@@ -381,6 +394,7 @@ package extension LibraryStore {
         case .newAlbum: L10n.catalogueTitle("command.newAlbum", fallback: "新建智能相簿…")
         case .editAlbum: L10n.catalogueTitle("command.editAlbum", fallback: "编辑相簿条件…")
         case .deleteAlbum: L10n.catalogueTitle("command.deleteAlbum", fallback: "删除相簿…")
+        case .renameFiles: L10n.catalogueTitle("command.renameFiles", fallback: "重命名文件…")
         case .yearbook: L10n.catalogueTitle("command.yearbook", fallback: "胶片年鉴…")
         case .recoverLibrary: "恢复图库…"
         case .copy: "拷贝显影设置"
@@ -395,6 +409,7 @@ package extension LibraryStore {
         case .nextRow: L10n.catalogueTitle("command.nextRow", fallback: "下一行")
         case .selectAll: "全选可见照片"
         case .deselect: "取消选择"
+        case .palette: L10n.catalogueTitle("command.palette", fallback: "命令面板")
         case .search: L10n.catalogueTitle("command.search", fallback: "搜索照片")
         case .rate(let value): value == 0 ? "无评分（0）" : String(repeating: "★", count: min(5, max(0, value))) + "（\(value)）"
         case .label(let label): label.keyboardDigit.map { "\(label.title)（\(String($0))）" } ?? label.title
@@ -433,12 +448,16 @@ package extension LibraryStore {
         case .flip: "水平翻转"
         case .level: "画线拉直…"
         case .autoLevel: L10n.catalogueTitle("command.autoLevel", fallback: "自动扶正")
+        case .fitFrame: L10n.catalogueTitle("command.fitFrame", fallback: "框到画格")
         case .levelRoll: L10n.catalogueTitle("command.levelRoll", fallback: "整卷自动扶正…")
         case .resetGeometry: "清除拉直与梯形校正"
         case .crop: spatialEditingMode == .crop ? "完成裁剪" : "裁剪…"
         case .cropRatio(let preset): preset.title
+        case .cropGuide(let guide): guide?.title ?? L10n.catalogueTitle("command.cropGuide", fallback: "切换裁剪参考线")
         case .resetCrop: "清除裁剪"
         case .calibrate: "色卡校准…"
+        case .whatsNew: L10n.catalogueTitle("command.whatsNew", fallback: "本版新功能")
+        case .revealLog: L10n.catalogueTitle("command.revealLog", fallback: "显示诊断日志")
         case .shortcuts: "JiGuang Negative Lab 快捷键"
         case .revealLibrary: "打开图库文件夹"
         case .histogram: "显示直方图"
@@ -446,6 +465,7 @@ package extension LibraryStore {
         case .clipping: L10n.catalogueTitle("command.clipping", fallback: "溢出警告")
         case .densitometer: L10n.catalogueTitle("command.densitometer", fallback: "密度计")
         case .consistency: L10n.catalogueTitle("command.consistency", fallback: "整卷一致性")
+        case .survey: L10n.catalogueTitle("command.survey", fallback: "并排选片")
         case .lightbox: lightbox == nil
             ? L10n.catalogueTitle("command.lightbox", fallback: "灯箱看片")
             : L10n.catalogueTitle("windows.lightbox.close", fallback: "退出灯箱")
@@ -541,6 +561,7 @@ package extension LibraryStore {
         case .previousRow, .nextRow: source == .keyboard || !filteredAssets.isEmpty
         case .selectAll: !filteredAssets.isEmpty
         case .deselect: selectedAssetCount > 0
+        case .palette: hasLayout
         case .search: !rolls.isEmpty
         case .rate(let value): canMark && StudioOptions.ratings.contains(value)
         case .label: canMark
@@ -569,7 +590,7 @@ package extension LibraryStore {
         case .renamePreset: canDeleteActiveDevelopmentPreset && !isBatchRunning
         case .deletePreset: canDeleteActiveDevelopmentPreset && !isBatchRunning
         case .reanalyze: canDevelopSelection && selectedAsset?.isConverted == true && !isBatchRunning
-        case .editAperture: filmAnalysis != nil && selectedAsset?.adjustments.preserveSprockets == true && !isBatchRunning
+        case .editAperture: filmAnalysis != nil && selectedAsset?.isConverted == true && canDevelopSelection && !isBatchRunning
         case .automaticAperture: filmAnalysis?.isManuallyAdjusted == true && !isBatchRunning
         case .batch: !batchConversionCandidates.isEmpty && !isBatchRunning
         case .cancelBatch: isBatchRunning
@@ -579,13 +600,17 @@ package extension LibraryStore {
         case .flip: canDevelopSelection && !isBatchRunning
         case .level: canDevelopSelection && !isBatchRunning && previewImage != nil
         case .autoLevel: canLevelSelection
+        case .fitFrame: canFitFrame
         case .levelRoll:
             if case .roll(let id) = source { canLevel(roll: id) } else { canLevelRoll }
         case .resetGeometry: selectedAsset?.adjustments.hasGeometryCorrection == true && !isBatchRunning
         case .crop: (canEditCrop || spatialEditingMode == .crop) && !isBatchRunning
         case .cropRatio: canEditCrop && !isBatchRunning
         case .resetCrop: selectedAsset?.adjustments.crop != nil && !isBatchRunning
+        case .cropGuide: true
         case .calibrate: canCalibrateColorChecker && !isBatchRunning
+        case .whatsNew: currentRelease != nil
+        case .revealLog: true
         case .shortcuts: true
         case .revealLibrary: true
         case .histogram: true
@@ -595,11 +620,13 @@ package extension LibraryStore {
             if case .roll(let id) = source { canShowFrameLog(ofRoll: id) } else { canShowFrameLog() }
         case .newAlbum: canEditAlbums && !rolls.isEmpty
         case .editAlbum, .deleteAlbum: canEditAlbums && album(for: source) != nil
+        case .renameFiles: canRenameFiles
         case .yearbook: canShowYearbook
         case .consistency:
             if case .roll = source { roll?.assets.contains { $0.trashedAt == nil } == true } else { canShowConsistency }
+        case .survey: canSurvey
         case .lightbox: lightbox != nil || canOpenLightbox
-        case .slideshow: lightbox == nil ? canOpenLightbox : lightboxPhotos.count > 1
+        case .slideshow: lightbox == nil ? canOpenLightbox : lightbox?.isSurvey != true && lightboxPhotos.count > 1
         case .lightboxBackdrop, .lightboxDetails, .loupeScale: lightbox != nil
         case .compareWipe, .compareSideBySide: canCompare
         case .saveSnapshot: canSaveSnapshot
@@ -677,6 +704,7 @@ package extension LibraryStore {
         case .webAlbum: if let roll { beginWebAlbum(ofRoll: roll.id) } else { beginWebAlbum() }
         case .frameLog: showFrameLog(ofRoll: roll?.id)
         case .newAlbum: newAlbum()
+        case .renameFiles: beginRename()
         case .yearbook: showYearbook()
         case .editAlbum: if let album = album(for: source) { editAlbum(album.id) }
         case .deleteAlbum: if let album = album(for: source) { deleteAlbumWithConfirmation(album.id) }
@@ -699,6 +727,7 @@ package extension LibraryStore {
         case .nextRow: Task { await self.selectAdjacentRow(down: true, extendingSelection: extending) }
         case .selectAll: selectAllVisible()
         case .deselect: clearSelection()
+        case .palette: showsCommandPalette = true
         case .search: searchRequest &+= 1
         case .rate(let value): setRating(value)
         case .label(let label): setColorLabel(label)
@@ -716,7 +745,8 @@ package extension LibraryStore {
         case .heal: toggleHealSpotEditing()
         case .detectDust: detectDust()
         case .finishEditing:
-            if isSpatialEditing { finishSpatialEditing() } else if isComparing { endComparison() } else { endDensitometer() }
+            if let perspectiveCorners { applyPerspective(perspectiveCorners) }
+            else if isSpatialEditing { finishSpatialEditing() } else if isComparing { endComparison() } else { endDensitometer() }
         case .savePreset: saveCurrentDevelopmentPresetWithPrompt()
         case .importPresets: importDevelopmentPresetWithPanel()
         case .shareRecipe: beginSharingRecipe()
@@ -740,12 +770,16 @@ package extension LibraryStore {
         case .flip: flipSelectionHorizontally()
         case .level: beginStraightenLine()
         case .autoLevel: levelSelection()
+        case .fitFrame: fitFrame()
         case .levelRoll: if let roll { beginLevel(ofRoll: roll.id) } else { beginLevelRoll() }
         case .resetGeometry: resetGeometryCorrection()
         case .crop: toggleCropEditing()
         case .cropRatio(let preset): setCropAspect(preset)
+        case .cropGuide(let guide): setCropGuide(guide ?? cropGuide.next)
         case .resetCrop: resetCrop()
         case .calibrate: beginColorCheckerCalibration()
+        case .whatsNew: releaseNotes = currentRelease
+        case .revealLog: revealLog()
         case .shortcuts: return false // Host UI
         case .revealLibrary: platform.reveal(libraryFolderURL)
         case .histogram: showHistogram.toggle()
@@ -753,6 +787,7 @@ package extension LibraryStore {
         case .clipping: toggleClippingOverlay()
         case .densitometer: toggleDensitometer()
         case .consistency: if let roll { showConsistency(ofRoll: roll.id) } else { toggleConsistency() }
+        case .survey: openLightbox(survey: true)
         case .lightbox: toggleLightbox()
         case .slideshow: toggleSlideshow()
         case .lightboxBackdrop:

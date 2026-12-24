@@ -28,12 +28,15 @@ cat > Package.swift <<'EOF'
 // swift-tools-version: 6.3
 import PackageDescription
 let package = Package(name: "Fixture", targets: [
-    .executableTarget(name: "JiGuangNegativeLab", path: "Sources/JNLApp", exclude: ["Kernels"])
+    .executableTarget(name: "JiGuangNegativeLab", path: "Sources/JNLApp", exclude: ["Kernels"]),
+    .executableTarget(name: "jnl-studio-cli", path: "Sources/JNLStudioCLI")
 ])
 EOF
 config_source=Sources/JNLApp/Services/UpdateInstaller.swift
 print 'enum UpdateConfiguration { static let publicKey = "0123456789abcdef0123456789abcdef0123456789A=" }' > "$config_source"
 print 'print(UpdateConfiguration.publicKey)' > Sources/JNLApp/main.swift
+mkdir -p Sources/JNLStudioCLI
+print 'print("cli")' > Sources/JNLStudioCLI/main.swift
 cat > scripts/update-signing.swift <<'EOF'
 precondition(CommandLine.arguments.last == "public-key")
 print("0123456789abcdef0123456789abcdef0123456789A=")

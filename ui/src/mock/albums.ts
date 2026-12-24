@@ -1,3 +1,4 @@
+import { labels, searchFields } from '../bridge/generated/spec'
 import { albumField, needsValue } from '../bridge/helpers'
 import type { FilmAsset, FilmRoll, SmartAlbum, SmartAlbumField, SmartAlbumRule, StudioState } from '../bridge/generated/studio'
 
@@ -69,4 +70,44 @@ export function draftState(s: StudioState, album: SmartAlbum, isNew: boolean) {
     suggestions: Object.fromEntries(album.rules.map(({ field }) =>
       [field, [...new Set((known[field] ?? []).filter((v): v is string => !!v))].sort()])),
   }
+}
+
+export function searchQuery(query: string, missing: Set<string>) {
+  const fields: Record<string, string> = searchFields
+  const rules: ((a: FilmAsset, r: FilmRoll) => boolean)[] = []
+  const plain: string[] = [], phrases: string[] = []
+  for (const token of query.toLowerCase().match(/(?:[^\s"]+|"[^"]*")+/g) ?? []) {
+    const m = token.match(/^(-?)([^:：]+)[:：](.+)$/)
+    const field = m && fields[m[2]] as SmartAlbumField
+    if (!m || !field) {
+      if (/^".+"$/.test(token)) phrases.push(token.slice(1, -1))
+      else plain.push(token)
+      continue
+    }
+    const rule = newRule(field)
+    rule.value = m[3].replace(/^"(.*)"$/, '$1')
+    rule.comparison = albumField(field).isText ? 'contains' : 'equals'
+    if (field === 'rating' || field === 'iso') {
+      const n = rule.value.match(/^(>=?|<=?|=)?(\d+)$/)
+      if (!n) { plain.push(token); continue }
+      const op = n[1] ?? ''
+      rule.comparison = op.startsWith('>') ? 'atLeast' : op.startsWith('<') ? 'atMost' : 'equals'
+      rule.value = String(+n[2] + (op === '>' ? 1 : op === '<' ? -1 : 0))
+    }
+    if (field === 'state' && ['favorite', '收藏', '已收藏'].includes(rule.value)) rule.field = 'favorite'
+    if (field === 'colorLabel') {
+      const i = ['无', '红', '橙', '黄', '绿', '蓝', '紫'].indexOf(rule.value.replace(/色$/, ''))
+      if (i >= 0) rule.value = String(i)
+      else if (labels.includes(rule.value)) rule.value = String(labels.indexOf(rule.value))
+    }
+    const choices = albumField(rule.field).choices
+    if (!complete(rule) || (choices.length && !choices.includes(rule.value))) {
+      plain.push(token)
+      continue
+    }
+    const match = matcher({ id: '', name: '', matchesAll: true, rules: [rule] }, missing)
+    rules.push((a, r) => match(a, r) !== !!m[1])
+  }
+  if (plain.length) phrases.push(plain.join(' '))
+  return { phrases, rules }
 }

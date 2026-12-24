@@ -48,6 +48,13 @@ package extension StudioSourceReader {
 }
 
 package extension ImageMetadata {
+    /// The width of the scan by its height, before the photo's own turns.
+    func scanAspect(of asset: FilmAsset) -> Double? {
+        guard orientedPixelWidth > 0, orientedPixelHeight > 0 else { return nil }
+        let aspect = Double(orientedPixelWidth) / Double(orientedPixelHeight)
+        return FrameOrientation(asset.adjustments).quarterTurns % 2 == 1 ? 1 / aspect : aspect
+    }
+
     func oriented(for asset: FilmAsset) -> ImageMetadata {
         var value = self
         if let crop = asset.sourceCrop?.clamped() {
@@ -63,7 +70,14 @@ package extension ImageMetadata {
         }
         value.orientedPixelWidth = value.pixelWidth
         value.orientedPixelHeight = value.pixelHeight
-        if asset.adjustments.hasGeometryCorrection, value.pixelWidth > 0, value.pixelHeight > 0 {
+        if asset.adjustments.geometryOrder != nil, asset.adjustments.hasGeometryCorrection {
+            // What a whole scan without empty corners shows.
+            var whole = asset
+            whole.isConverted = false
+            let size = StudioGeometry.detailPixelSize(metadata: value, asset: whole, cropped: false)
+            value.pixelWidth = Int(size.width)
+            value.pixelHeight = Int(size.height)
+        } else if asset.adjustments.hasGeometryCorrection, value.pixelWidth > 0, value.pixelHeight > 0 {
             let scale = asset.adjustments.geometryCorrection(
                 aspect: Double(value.pixelWidth) / Double(value.pixelHeight)
             ).cropScale

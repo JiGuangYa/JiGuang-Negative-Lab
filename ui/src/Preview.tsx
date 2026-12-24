@@ -1,3 +1,4 @@
+import { useCurveTool } from './ToneCurve'
 import { tintGlass } from './design/luminance'
 import { useLayoutEffect, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
@@ -25,19 +26,22 @@ import {
   LayoutColumnTwo20Regular,
   FullScreenMaximize20Regular,
 } from '@fluentui/react-icons'
-import { get, ui, useUI, client, current, command, revise, fail, notice, subscribeDraft } from './store'
+import { get, ui, useUI, client, current, command, fail, notice, subscribeDraft } from './store'
 import { mark, execute, can } from './commands'
 import { Action } from './Action'
 import { t } from './i18n'
-import { B, clamp, Rating, Menu, Dot, Colors, below, type Position } from './design/Controls'
+import { B, clamp, Rating, Menu, Dot, Colors, Pick, below, type Position } from './design/Controls'
 import { upload } from './bridge/client'
-import type { CropGrip, FilmAsset, NormalizedPoint as Point, NormalizedRect as Rect } from './bridge/generated/studio'
-import { quality, frame, full, spotLimit, strokeLimit } from './bridge/generated/spec'
-import { at, edgesOf, Handles, resized, within, inset, type Handle } from './Geometry'
+import type { CropGrip, CropGuide, CropGuideLine, FilmAsset, NormalizedPoint as Point, PictureMap } from './bridge/generated/studio'
+import { cropGuides, quality, full, spotLimit, strokeLimit } from './bridge/generated/spec'
+import { at, Handles, type Handle } from './Geometry'
+import { around, flipY, inside, reach, through } from './bridge/picture'
 import { spot } from './bridge/helpers'
 import { useSize } from './Library'
-import { analyzeHistogram, Ratio, samplePreview } from './Inspector'
+import { analyzeHistogram, Ratio, samplePreview, sampleScope } from './Inspector'
 import { FilmMark } from './design/FilmMark'
+import { MaskTint, editPart, parts, sampleMask } from './Mask'
+import { paintDust } from './DustView'
 import { paintClipping } from './Clipping'
 import { DensitometerLayer, measure, useZoneTint } from './Densitometer'
 import { Compare } from './Compare'
@@ -106,7 +110,14 @@ function Notice() {
   const message = useUI((s) =>
     s.sheet || s.prompt || s.error || s.imports || s.state.batch || (s.state.protection && s.toast === t('studio.readonly')) ? undefined : s.toast,
   )
-  const action = useUI((s) => s.toastAction)
+  const action = useUI((s) => s.toastAction),
+    count = useUI((s) => s.toastCount),
+    seen = !!message
+  useEffect(() => {
+    if (!seen || !action) return
+    const timer = window.setTimeout(() => ui({ toast: undefined, toastAction: undefined }), 9000)
+    return () => window.clearTimeout(timer)
+  }, [seen, action, count])
   if (!message) return null
   return (
     <div role="status" className={'acrylic ' + s.notice}>
@@ -157,19 +168,23 @@ const hasEdges = (mode: string) => ['aperture', 'crop', 'colorChecker'].includes
 // Dust is hunted and grey is picked zoomed in.
 const keepsZoom = (mode: string) => ['none', 'healSpots', 'neutralWhiteBalance'].includes(mode)
 const initialCorners = [
-  { x: 0.19, y: 0.71 },
-  { x: 0.79, y: 0.71 },
-  { x: 0.79, y: 0.27 },
-  { x: 0.19, y: 0.27 },
+  { x: 0.19, y: 0.29 },
+  { x: 0.79, y: 0.29 },
+  { x: 0.79, y: 0.73 },
+  { x: 0.19, y: 0.73 },
 ]
-// SVG handles use source coordinates (y up). FrameCrop is normalized
-// against the corrected, oriented picture with a top-left origin.
-const flipY = (rect: Rect) => ({ ...rect, y: 1 - rect.y - rect.height })
+// A fine net to find the horizon while the photo is turned.
+const net: CropGuideLine[] = Array.from({ length: 8 }, (_, i) => (i + 1) / 9).flatMap((v) => [
+  { x1: v, y1: 0, x2: v, y2: 1 },
+  { x1: 0, y1: v, x2: 1, y2: v },
+])
+const signed = (degrees: number) => (degrees < 0 ? '−' : '+') + Math.abs(degrees).toFixed(1) + '°'
 function Photo({ a }: { a: FilmAsset }) {
   const [ref, size] = useSize<HTMLDivElement>(),
     [head, headSize] = useSize<HTMLDivElement>(),
     [bar, barSize] = useSize<HTMLDivElement>(),
     canvas = useRef<HTMLCanvasElement>(null),
+    mini = useRef<HTMLCanvasElement>(null),
     detail = useRef<HTMLCanvasElement>(null),
     warning = useRef<HTMLCanvasElement>(null),
     detailWarning = useRef<HTMLCanvasElement>(null),
@@ -178,18 +193,30 @@ function Photo({ a }: { a: FilmAsset }) {
     overlay = useUI((s) => s.overlay),
     d = a.adjustments,
     compare = useUI((s) => s.compare)
-  const original =
-    compare || mode === 'densityFilmBase' || mode === 'densityMaximum' || mode === 'colorChecker'
+  // These pick on the film itself and need all of it, as it was scanned.
+  const sampling = mode === 'densityFilmBase' || mode === 'densityMaximum' || mode === 'colorChecker',
+    original = compare || sampling
   const q = useUI((s) => s.state.preferences.previewQuality),
     m = useUI((s) => s.state.metadata[a.id]),
     renderRevision = useUI((s) => s.state.renderRevisions[a.id])
   const degraded = useUI((s) => s.state.degraded[a.id])
+  const perspective = useUI((s) => s.perspective)
+  useEffect(() => {
+    if (mode !== 'crop' && get().perspective) ui({ perspective: undefined })
+  }, [mode])
+  const maskOverlay = useUI((s) => s.maskOverlay)
   const clipping = useUI((s) => !!s.state.preferences.showClipping)
-  const warn = useRef(clipping)
+  const dust = useUI((s) => s.tool === 'healSpots' && s.dustView ? s.sensitivity : undefined)
+  useEffect(() => {
+    if (mode !== 'healSpots' && get().dustView) ui({ dustView: false })
+  }, [mode])
+  const warn = useRef({ clipping, dust })
   // Painted together with the pixels it describes, so a draft frame during a
   // drag never shows the warning of the previous one.
   function paintWarning(source: HTMLCanvasElement, target: HTMLCanvasElement) {
-    if (warn.current && source.width) paintClipping(source, target)
+    if (!source.width || !source.height) return
+    if (warn.current.dust !== undefined) paintDust(source, target, warn.current.dust)
+    else if (warn.current.clipping) paintClipping(source, target)
   }
   const [loading, load] = useState(true),
     [failed, setFailed] = useState(false),
@@ -199,55 +226,40 @@ function Photo({ a }: { a: FilmAsset }) {
     [corners, setCorners] = useState(initialCorners)
   const zoom = useUI((s) => s.zoomRequest),
     real = useUI((s) => !!s.state.enabledCommands),
-    editing = real && mode !== 'straightenLine' && (mode !== 'none' || overlay) ? mode : undefined,
+    editing = mode !== 'none' && mode !== 'straightenLine' ? mode : undefined,
     cropFrame = editing === 'crop',
-    rendered = real && (!editing || cropFrame) && !original,
     cropWidth = useUI((s) => s.state.cropWidth),
     cropHeight = useUI((s) => s.state.cropHeight),
-    displayWidth = useUI((s) => s.state.displayWidth),
-    displayHeight = useUI((s) => s.state.displayHeight),
+    // Studio turns and cuts the picture. Here it only has to know where a
+    // point of the scan ends up on it.
+    picture = useUI((s) => s.state.picture),
+    wholePicture = useUI((s) => s.state.wholePicture),
+    map = compare ? undefined : sampling || mode === 'aperture' ? wholePicture : picture,
     turned = !!((d.rotationQuarterTurns ?? 0) % 2),
-    sourceWidth = real ? (turned ? m.orientedPixelHeight : m.orientedPixelWidth) || m.pixelWidth : m.pixelWidth,
-    sourceHeight = real ? (turned ? m.orientedPixelWidth : m.orientedPixelHeight) || m.pixelHeight : m.pixelHeight,
-    width = (cropFrame ? cropWidth : rendered && displayWidth) || sourceWidth,
-    height = (cropFrame ? cropHeight : rendered && displayHeight) || sourceHeight,
-    turn = compare || rendered ? 0 : (d.rotationQuarterTurns ?? 0),
-    odd = !!(turn % 2)
-  const ap = cropFrame ? full : a.filmAnalysis?.manualAperture ?? a.filmAnalysis?.aperture ?? frame
-  const crop = within(ap, d.crop?.rect ?? full)
-  const viewport =
-    rendered || original || !a.isConverted || mode === 'aperture'
-      ? full
-      : mode === 'crop'
-        ? ap
-        : overlay
-          ? full
-          : d.preserveSprockets
-            ? full
-            : crop
-  const w = width * viewport.width,
-    h = height * viewport.height
+    // Compared is the scan as it lies on the disk.
+    lying = compare && turned,
+    w = (cropFrame ? cropWidth : map?.width) || (lying ? m.orientedPixelHeight : m.orientedPixelWidth) || m.pixelWidth,
+    h = (cropFrame ? cropHeight : map?.height) || (lying ? m.orientedPixelWidth : m.orientedPixelHeight) || m.pixelHeight,
+    turn = compare ? 0 : (d.rotationQuarterTurns ?? 0)
   const margin = hasEdges(mode) ? Math.max(56, barSize.height + 28, headSize.height + 26) : 56
   const scale = Math.max(
     0.001,
-    Math.min((size.width - 32) / (odd ? h : w), (size.height - 2 * margin) / (odd ? w : h)),
+    Math.min((size.width - 32) / w, (size.height - 2 * margin) / h),
   )
   const actual = 1 / (scale * devicePixelRatio),
     max = Math.max(6, actual)
-  const px = width * scale,
-    py = height * scale
+  const px = w * scale,
+    py = h * scale
   const pan = useRef<{ x: number; y: number } | undefined>(undefined)
-  const shownWidth = (odd ? h : w) * scale,
-    shownHeight = (odd ? w : h) * scale
   // The photo always covers the place it has unzoomed, so it cannot be lost.
   const bounded = (v: View): View => {
     if (!size.width) return v
     const z = v.actual ? Math.max(1, actual) : clamp(v.z, 1, max),
-      x = (shownWidth * (z - 1)) / 2,
-      y = (shownHeight * (z - 1)) / 2
+      x = (px * (z - 1)) / 2,
+      y = (py * (z - 1)) / 2
     return { z, x: clamp(v.x, -x, x), y: clamp(v.y, -y, y), actual: v.actual }
   }
-  const view = useMemo(() => bounded(raw), [raw, size, actual, max, shownWidth, shownHeight])
+  const view = useMemo(() => bounded(raw), [raw, size, actual, max, px, py])
   // Wheel events can outrun rendering; each one builds on the last.
   const live = useRef(view)
   live.current = view
@@ -299,14 +311,22 @@ function Photo({ a }: { a: FilmAsset }) {
   const hand = useUI((s) => s.hand)
   // Crop drags go to Studio as they are made on screen; it owns the geometry.
   const cropping = useRef<{ move: (e: { clientX: number; clientY: number; shiftKey: boolean; altKey: boolean }) => void; end: () => void } | undefined>(undefined)
-  const [turning, turnPhoto] = useState(false)
+  const [grabbed, grab] = useState<CropGrip>(),
+    turning = grabbed === 'straighten',
+    // While something is dragged its number is where the eyes are.
+    readout = useRef<HTMLDivElement>(null)
+  const readAt = (e: { clientX: number; clientY: number }) => {
+    const b = ref.current!.getBoundingClientRect(),
+      y = e.clientY - b.y
+    if (readout.current)
+      readout.current.style.translate =
+        clamp(e.clientX - b.x, 60, b.width - 60) + 'px ' + (y > 64 ? y - 34 : y + 34) + 'px'
+  }
   function startCrop(grip: CropGrip, e: PointerEvent) {
     e.stopPropagation()
     e.preventDefault()
-    const b = ref.current!.querySelector('svg')!.getBoundingClientRect(),
-      left = b.x + ap.x * b.width,
-      top = b.y + (1 - ap.y - ap.height) * b.height
-    const point = (p: { clientX: number; clientY: number }) => ({ x: p.clientX - left, y: p.clientY - top })
+    const b = ref.current!.querySelector('svg')!.getBoundingClientRect()
+    const point = (p: { clientX: number; clientY: number }) => ({ x: p.clientX - b.x, y: p.clientY - b.y })
     const group = crypto.randomUUID(),
       start = point(e)
     let last = { clientX: e.clientX, clientY: e.clientY, shiftKey: e.shiftKey, altKey: e.altKey },
@@ -315,7 +335,7 @@ function Photo({ a }: { a: FilmAsset }) {
       frame = 0
       void command({
         type: 'cropDrag', id: a.id, group, grip, start, point: point(last),
-        width: ap.width * b.width, height: ap.height * b.height, keepsShape: last.shiftKey, fromCenter: last.altKey,
+        width: b.width, height: b.height, keepsShape: last.shiftKey, fromCenter: last.altKey,
       })
     }
     const move = (p: typeof last) => {
@@ -336,13 +356,14 @@ function Photo({ a }: { a: FilmAsset }) {
         document.removeEventListener('keydown', key)
         document.removeEventListener('keyup', key)
         cropping.current = undefined
-        turnPhoto(false)
+        grab(undefined)
         if (!frame) return
         cancelAnimationFrame(frame)
         send()
       },
     }
-    turnPhoto(grip === 'straighten')
+    grab(grip)
+    readAt(e)
     ref.current!.setPointerCapture(e.pointerId)
   }
   useEffect(() => () => cropping.current?.end(), [])
@@ -372,6 +393,7 @@ function Photo({ a }: { a: FilmAsset }) {
         { assetID: a.id, renderRevision: get().state.renderRevisions[a.id], original, purpose: 'preview', editing, draft: true, maxDimension: 320 },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
+          paintNavigator()
           paintWarning(canvas.current!, warning.current!)
           paintTint()
         },
@@ -396,11 +418,13 @@ function Photo({ a }: { a: FilmAsset }) {
         { assetID: a.id, renderRevision, original, purpose: 'preview', editing, maxDimension: quality[q] },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
+          paintNavigator()
           paintWarning(canvas.current!, warning.current!)
           paintTint()
           // The real backend sends its own histogram; the canvas sample then only tints the glass.
-          sample.current = rendered && !cropFrame ? samplePreview(canvas.current!) : analyzeHistogram(canvas.current!)
-          if (!ref.current!.dataset.moving) tintGlass(ref.current!, sample.current, viewport)
+          sample.current = real && !original && !cropFrame && mode !== 'aperture' ? samplePreview(canvas.current!) : analyzeHistogram(canvas.current!)
+          sampleScope(sample.current)
+          if (!ref.current!.dataset.moving) tintGlass(ref.current!, sample.current)
           setFailed(false)
           load(false)
         },
@@ -415,7 +439,7 @@ function Photo({ a }: { a: FilmAsset }) {
       cancelAnimationFrame(handle)
       cancel?.()
     }
-  }, [a.id, renderRevision, original, q, editing, rendered, settled, attempt])
+  }, [a.id, renderRevision, original, q, editing, settled, attempt])
   useLayoutEffect(() => {
     const el = detail.current!,
       warned = detailWarning.current!
@@ -423,7 +447,7 @@ function Photo({ a }: { a: FilmAsset }) {
     if (loading || failed || view.z <= 1 || Math.max(px, py) * view.z * devicePixelRatio <= quality[q]) return
     let cancel: (() => void) | undefined
     const timer = setTimeout(() => {
-      // Map the visible window back into source space, including rotation and mirror.
+      // The part of the picture in view, measured from its bottom left.
       const b = ref.current!.getBoundingClientRect(),
         svg = ref.current!.querySelector('svg')!
       const points = [b.left, b.right].flatMap((x) => [b.top, b.bottom].map((y) => at(svg, x, y)))
@@ -466,22 +490,40 @@ function Photo({ a }: { a: FilmAsset }) {
     }
   }, [loading, failed, view, a.id, renderRevision, original, px, py, q, editing, settled])
   useLayoutEffect(() => {
-    warn.current = clipping
+    warn.current = { clipping, dust }
     if (loading) return
     paintWarning(canvas.current!, warning.current!)
     if (!detail.current!.hidden) paintWarning(detail.current!, detailWarning.current!)
-  }, [clipping])
+  }, [clipping, dust])
   // The densitometer reads the finished picture, not what a tool shows.
+  const bend = useCurveTool(a.id, size.height)
+  const bending = !!bend.channel && mode === 'none' && !overlay && !original && !compare
+  const local = (e: PointerEvent) => {
+    const box = ref.current!.getBoundingClientRect()
+    return { x: e.clientX - box.x, y: e.clientY - box.y }
+  }
   const metered = useUI((s) => s.state.densitometer),
-    metering = !!metered && mode === 'none' && !overlay && !original && !loading && !failed
+    metering = !bending && !!metered && mode === 'none' && !overlay && !original && !loading && !failed
   const { tint, tinted, paintTint } = useZoneTint(canvas, metering)
   const pointer = useRef<{ clientX: number; clientY: number }>(undefined),
     pressed = useRef<{ x: number; y: number }>(undefined)
   const onStage = {
-    x: size.width / 2 + view.x - (shownWidth * view.z) / 2,
-    y: size.height / 2 + view.y - (shownHeight * view.z) / 2,
-    width: shownWidth * view.z,
-    height: shownHeight * view.z,
+    x: size.width / 2 + view.x - (px * view.z) / 2,
+    y: size.height / 2 + view.y - (py * view.z) / 2,
+    width: px * view.z,
+    height: py * view.z,
+  }
+  const miniScale = Math.min(156 / w, size.width * 0.32 / w, 112 / h, Math.max(1, size.height - headSize.height - barSize.height - 64) / h)
+  function paintNavigator() {
+    const el = mini.current
+    if (el && canvas.current) el.getContext('2d')!.drawImage(canvas.current, 0, 0, el.width, el.height)
+  }
+  const navigating = view.z > 1 && !loading && !failed
+  useLayoutEffect(paintNavigator, [navigating, w, h, miniScale])
+  const navigate = (e: PointerEvent<HTMLCanvasElement>) => {
+    const b = e.currentTarget.getBoundingClientRect()
+    go({ ...view, x: (0.5 - (e.clientX - b.left) / b.width) * onStage.width,
+      y: (0.5 - (e.clientY - b.top) / b.height) * onStage.height })
   }
   const spotAt = (e: { clientX: number; clientY: number }) => {
     const b = ref.current!.getBoundingClientRect()
@@ -502,7 +544,7 @@ function Photo({ a }: { a: FilmAsset }) {
     previousView.current = view
     const idle = setTimeout(() => {
       delete el.dataset.moving
-      if (sample.current) tintGlass(el, sample.current, viewport)
+      if (sample.current) tintGlass(el, sample.current)
     }, 140)
     return () => clearTimeout(idle)
   }, [
@@ -512,27 +554,16 @@ function Photo({ a }: { a: FilmAsset }) {
     mode,
     a.adjustments,
     original,
-    viewport.x,
-    viewport.y,
-    viewport.width,
-    viewport.height,
+    px,
+    py,
   ])
-  const active = mode !== 'none'
-  const angle = original || rendered ? 0 : (d.straightenDegrees ?? 0),
-    v = original || rendered ? 0 : (d.keystoneVertical ?? 0),
-    k = original || rendered ? 0 : (d.keystoneHorizontal ?? 0)
-  const geometry =
-    angle || v || k
-      ? 'translate(50%,50%) perspective(' +
-        Math.max(px, py) * 2 +
-        'px) rotateX(' +
-        -v * 24 +
-        'deg) rotateY(' +
-        k * 24 +
-        'deg) rotate(' +
-        angle +
-        'deg) translate(-50%,-50%)'
-      : ''
+  const active = mode !== 'none',
+    guide = useUI((s) => s.state.cropGuide)
+  const cropRect = d.crop?.rect ?? full,
+    dimensions = Math.round(w * cropRect.width) + ' × ' + Math.round(h * cropRect.height)
+  // Beside a tilted scan there is no photo.
+  const outline = map === wholePicture ? map?.scan : undefined
+  const ringSize = map && brushSize(map, brush, { width: px, height: py }) * view.z
   return (
     <>
       <div
@@ -544,8 +575,8 @@ function Photo({ a }: { a: FilmAsset }) {
         data-hand={hand || undefined}
         data-tool={mode}
         data-metering={metering || undefined}
-        style={{ cursor: active || metering ? undefined : view.z === 1 ? 'zoom-in' : 'grab' }}
-        onDoubleClick={(e) => (mode === 'crop' ? ui({ tool: 'none' }) : !active && !metering && toggleZoom(...fromMiddle(e)))}
+        style={{ cursor: bending ? 'crosshair' : active || metering ? undefined : view.z === 1 ? 'zoom-in' : 'grab' }}
+        onDoubleClick={(e) => (mode === 'crop' ? execute('edit.finish') : !bending && !active && !metering && toggleZoom(...fromMiddle(e)))}
         onClick={(e) => {
           const from = pressed.current
           pressed.current = undefined
@@ -557,6 +588,14 @@ function Photo({ a }: { a: FilmAsset }) {
         onPointerDownCapture={(e) => {
           // React also reports the menu of a spot here, which is not on the photo.
           if (!e.currentTarget.contains(e.target as Node)) return
+          // The hint has been read, and it may lie on the edge to be grabbed.
+          if (hasEdges(mode) && get().toast) ui({ toast: undefined, toastAction: undefined })
+          if (bending && !hand && e.button === 0) {
+            e.stopPropagation()
+            e.currentTarget.setPointerCapture(e.pointerId)
+            bend.start(spotAt(e), local(e))
+            return
+          }
           if (e.button === 0) pressed.current = { x: e.clientX, y: e.clientY }
           // Space or the wheel button moves the photo under any tool.
           const onSpot = (e.target as Element).closest('[data-feature="preview.densitometer.spot"]')
@@ -568,10 +607,12 @@ function Photo({ a }: { a: FilmAsset }) {
           }
         }}
         onPointerDown={(e) => {
-          if (mode === 'crop' && e.button === 0) startCrop('straighten', e)
+          if (mode === 'crop' && !perspective && e.button === 0) startCrop('straighten', e)
         }}
         onPointerMove={(e) => {
+          if (bending) bend.move(local(e))
           cropping.current?.move(e)
+          if (cropping.current) readAt(e)
           pointer.current = { clientX: e.clientX, clientY: e.clientY }
           if (metering) measure(pan.current || hand ? undefined : spotAt(e))
           if (pan.current) go({ ...live.current, x: e.clientX - pan.current.x, y: e.clientY - pan.current.y })
@@ -587,6 +628,7 @@ function Photo({ a }: { a: FilmAsset }) {
           if (ring.current) ring.current.hidden = true
         }}
         onLostPointerCapture={() => {
+          bend.end()
           pan.current = undefined
           cropping.current?.end()
         }}
@@ -596,61 +638,75 @@ function Photo({ a }: { a: FilmAsset }) {
           style={{
             width: px,
             height: py,
-            transform:
-              'translate(' +
-              view.x +
-              'px,' +
-              view.y +
-              'px) scale(' +
-              view.z +
-              ') scaleX(' +
-              (!rendered && !compare && d.isHorizontallyFlipped ? -1 : 1) +
-              ') rotate(' +
-              turn * 90 +
-              'deg) translate(' +
-              -100 * (viewport.x + viewport.width / 2) +
-              '%,' +
-              -100 * (1 - viewport.y - viewport.height / 2) +
-              '%) ' +
-              geometry,
+            transform: `translate(${view.x}px,${view.y}px) scale(${view.z}) translate(-50%,-50%)`,
           }}
         >
           {/* The handles of a tool reach over the edge of the picture. */}
-          <div className={s.picture} style={{ clipPath: inset(viewport) }}>
+          <div className={s.picture} style={{ clipPath: outline && `polygon(${outline.map((p) => p.x * 100 + '% ' + p.y * 100 + '%').join(',')})` }}>
           <canvas ref={canvas} />
-          <div className={s.warning} data-feature="preview.clipping" hidden={!clipping}>
+          <div className={s.warning} data-feature="preview.clipping" hidden={!clipping && dust === undefined}>
             <canvas ref={warning} />
           </div>
           <canvas ref={detail} hidden />
-          <div className={s.warning} hidden={!clipping}>
+          <div className={s.warning} hidden={!clipping && dust === undefined}>
             <canvas ref={detailWarning} hidden />
           </div>
+          {maskOverlay && mode === 'radialMask' && !original && <MaskTint a={a} />}
           <div className={s.warning} hidden={!tinted}>
             <canvas ref={tint} />
           </div>
           </div>
           <Overlay
             a={a}
-            aperture={ap}
+            map={map}
             corners={corners}
             setCorners={setCorners}
-            aspect={sourceWidth / sourceHeight}
             size={{ width: px * view.z, height: py * view.z }}
             startCrop={startCrop}
             turning={turning}
           />
         </div>
+        {bending && bend.label && (
+          <output className={s.curveReadout}
+            style={{ left: Math.min(size.width - 96, bend.label.x + 14), top: Math.max(0, bend.label.y - 32) }}>
+            {bend.label.text}
+          </output>
+        )}
         {metering && <DensitometerLayer stage={size} photo={onStage} spot={spotAt} />}
+        {grabbed && grabbed !== 'move' && (
+          <div ref={readout} className={s.readout + ' ' + s.held}>
+            {turning ? signed(d.straightenDegrees ?? 0) : dimensions}
+          </div>
+        )}
         {mode === 'healSpots' && (
           <div
             ref={ring}
             hidden
             className={s.ring}
             data-feature="heal.ring"
-            style={{ width: 2 * brush * py * view.z, height: 2 * brush * py * view.z }}
+            style={{ width: ringSize, height: ringSize }}
           />
         )}
       </div>
+      {navigating && (
+        <div data-feature="preview.navigator" className={s.navigator + ' floating'} style={{ top: headSize.height + 24 }}>
+          <canvas ref={mini} title={t('preview.navigator')}
+            width={Math.ceil(w * miniScale * devicePixelRatio)} height={Math.ceil(h * miniScale * devicePixelRatio)}
+            style={{ width: w * miniScale, height: h * miniScale }}
+            onPointerDown={(e) => {
+              e.currentTarget.setPointerCapture(e.pointerId)
+              navigate(e)
+            }}
+            onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) navigate(e) }}
+          />
+          <span style={{
+            left: 5 + Math.max(0, -onStage.x) / view.z / scale * miniScale,
+            top: 5 + Math.max(0, -onStage.y) / view.z / scale * miniScale,
+            right: 5 + Math.max(0, onStage.x + onStage.width - size.width) / view.z / scale * miniScale,
+            bottom: 5 + Math.max(0, onStage.y + onStage.height - size.height) / view.z / scale * miniScale,
+          }} />
+        </div>
+      )}
       {failed && (
         <div className={'acrylic stack ' + s.retry}>
           <strong>{t('unavailable')}</strong>
@@ -684,14 +740,32 @@ function Photo({ a }: { a: FilmAsset }) {
           <div className="floating wrap">
             {mode === 'crop' ? (
               <>
-                <span data-feature="canvas.dimensions">
-                  {turning
-                    ? (d.straightenDegrees ?? 0).toFixed(1) + '°'
-                    : Math.round(width * crop.width) + ' × ' + Math.round(height * crop.height)}
-                </span>
-                <Ratio a={a} />
-                <Action data-feature="inspector.frame.orientation" />
-                <Action data-feature="inspector.frame.clear" />
+                <B data-feature="canvas.perspective" active={!!perspective} onClick={() => {
+                  const { x, y, width: w, height: h } = cropRect
+                  ui({ perspective: perspective ? undefined : [
+                    { x: x + 0.12 * w, y: y + 0.12 * h }, { x: x + 0.88 * w, y: y + 0.12 * h },
+                    { x: x + 0.88 * w, y: y + 0.88 * h }, { x: x + 0.12 * w, y: y + 0.88 * h },
+                  ] })
+                }} />
+                {perspective ? <span>{t('crop.corners')}</span> : (
+                  <>
+                    <span data-feature="canvas.dimensions">
+                      {turning ? signed(d.straightenDegrees ?? 0) : dimensions}
+                    </span>
+                    <Ratio a={a} />
+                    <Action data-feature="inspector.frame.orientation" />
+                    <Pick
+                      data-feature="canvas.guide"
+                      compact
+                      title={t('canvas.guide')}
+                      options={cropGuides as readonly CropGuide[]}
+                      value={guide}
+                      format={(value) => t('crop.guide.' + value)}
+                      change={(cropGuide) => command({ type: 'preferences', values: { cropGuide } })}
+                    />
+                    <Action data-feature="inspector.frame.clear" />
+                  </>
+                )}
               </>
             ) : (
               <span>{t('tool.' + mode)}</span>
@@ -707,7 +781,7 @@ function Photo({ a }: { a: FilmAsset }) {
                   data-feature="inspector.develop.calibrate"
                   primary
                   onClick={() => {
-                    void command({ type: 'sample', mode, points: corners })
+                    if (map) void command({ type: 'sample', mode, points: corners.map((p) => through(map.inverse, p)) })
                     ui({ tool: 'none' })
                   }}
                 />
@@ -716,7 +790,7 @@ function Photo({ a }: { a: FilmAsset }) {
             {mode === 'crop' && <Action data-feature="canvas.cancel">{t('cancel')}</Action>}
             <B
               primary={mode === 'crop'}
-              onClick={() => ui({ tool: 'none' })}
+              onClick={() => mode === 'crop' ? execute('edit.finish') : ui({ tool: 'none' })}
               label={t(
                 [
                   'colorChecker',
@@ -816,22 +890,29 @@ function Photo({ a }: { a: FilmAsset }) {
     </>
   )
 }
+type Size = { width: number; height: number }
+/** The width of the brush on a picture of this size. Its radius is a share of
+ *  the scan's shorter side. */
+function brushSize(map: PictureMap, radius: number, size: Size) {
+  const r = reach(map.matrix, through(map.inverse, { x: 0.5, y: 0.5 }), size)
+  return 2 * radius * Math.min(r.x, r.y)
+}
+/** What a tool draws over the picture. Studio keeps points as they lie on the
+ *  scan; `map` leads from there to the picture and back. */
 function Overlay({
   a,
-  aperture: ap,
+  map,
   corners,
   setCorners,
-  aspect,
   size,
   startCrop,
   turning,
 }: {
   a: FilmAsset
-  aperture: Rect
+  map?: PictureMap
   corners: Point[]
   setCorners: (p: Point[]) => void
-  aspect: number
-  size: { width: number; height: number }
+  size: Size
   startCrop: (grip: CropGrip, e: PointerEvent) => void
   turning: boolean
 }) {
@@ -841,39 +922,59 @@ function Overlay({
     overlay = useUI((s) => s.overlay),
     compare = useUI((s) => s.compare),
     mask = useUI((s) => s.mask),
-    selected = useUI((s) => s.spot)
+    maskPart = useUI((s) => s.maskPart ?? 0),
+    selected = useUI((s) => s.spot),
+    perspective = useUI((s) => s.perspective),
+    guides = useUI((s) => s.state.cropGuideLines)
   const [path, draw] = useState<Point[]>([]),
-    d = a.adjustments
-  const point = (e: PointerEvent) => at(ref.current!, e.clientX, e.clientY)
+    d = a.adjustments,
+    whole = useUI((s) => s.state.wholePicture)
+  // Measured from the top left of the picture, like everything drawn here.
+  const point = (e: PointerEvent) => {
+    const p = at(ref.current!, e.clientX, e.clientY)
+    return { x: p.x, y: 1 - p.y }
+  }
   const capture = (e: PointerEvent, fn: (p: Point, done: boolean) => void) => {
     e.stopPropagation()
     e.preventDefault()
     ref.current!.setPointerCapture(e.pointerId)
     drag.current = fn
   }
-  const pts = (p: Point[]) => p.map((v) => v.x + ',' + (1 - v.y)).join(' ')
+  const onScan = (p: Point) => {
+    const at = through(map!.inverse, p)
+    return { x: clamp(at.x), y: clamp(at.y) }
+  }
+  // In pixels of the screen, so that circles are round.
+  const onScreen = (p: Point) => {
+    const at = through(map!.matrix, p)
+    return { x: at.x * size.width, y: at.y * size.height }
+  }
+  const line = (points: Point[]) => points.map((p) => p.x + ',' + p.y).join(' ')
+  const pixels = `scale(${1 / Math.max(1, size.width)} ${1 / Math.max(1, size.height)})`
+  const frame = map && around(map.frame)
   function handle(key: Handle, e: PointerEvent) {
     if (mode === 'crop') {
       if (e.button === 0) startCrop(key, e)
-    } else if (mode === 'aperture') {
-      const start = point(e),
+    } else if (mode === 'aperture' && frame && key !== 'move') {
+      const from = point(e),
+        start = frame,
         group = crypto.randomUUID()
-      capture(e, (v) => {
-        const rect = edgesOf(key as Exclude<Handle, 'move'>).reduce((r, edge) => resized(r, edge, v, start, 0.06), ap)
-        void command({ type: 'aperture', rect, group })
-      })
+      capture(e, (v) => void command({ type: 'aperture', handle: key, start, dx: v.x - from.x, dy: v.y - from.y, group }))
     }
   }
   function start(e: PointerEvent) {
-    if (mode === 'none' || e.button !== 0) return
+    if (mode === 'none' || e.button !== 0 || !map) return
     const p = point(e)
+    if (mode === 'radialMask') {
+      const entry = d.localAdjustments?.find((item) => item.id === mask) ?? d.localAdjustments?.[0]
+      if (!entry || !inside(map.frame, p)) return
+      const all = parts(entry), index = Math.min(maskPart, all.length - 1)
+      if (all[index].kind === 'luminance' || all[index].kind === 'color') sampleMask(a, entry.id, index, p)
+      return
+    }
     if (mode === 'densityFilmBase' || mode === 'densityMaximum' || mode === 'neutralWhiteBalance') {
-      if (
-        mode === 'neutralWhiteBalance' &&
-        (p.x < ap.x || p.x > ap.x + ap.width || p.y < ap.y || p.y > ap.y + ap.height)
-      )
-        return notice(t('inside'))
-      void command({ type: 'sample', mode, points: [p] })
+      if (mode === 'neutralWhiteBalance' && !inside(map.frame, p)) return notice(t('inside'))
+      void command({ type: 'sample', mode, points: [onScan(p)] })
       ui({ tool: 'none' })
       return
     }
@@ -882,7 +983,7 @@ function Overlay({
         draw(done ? [] : [p, v])
         if (done) {
           const bounds = ref.current!.getBoundingClientRect()
-          const dx = (v.x - p.x) * bounds.width, dy = (p.y - v.y) * bounds.height
+          const dx = (v.x - p.x) * bounds.width, dy = (v.y - p.y) * bounds.height
           if (Math.hypot(dx, dy) < 12) return notice(t('shortLine'))
           void command({ type: 'level', assetID: a.id, dx, dy })
           ui({ tool: 'none' })
@@ -890,9 +991,10 @@ function Overlay({
       })
     }
     if (mode === 'healSpots') {
-      const points = [p]
-      capture(e, (v, done) => {
-        const last = points.at(-1)!,
+      const points = [onScan(p)]
+      capture(e, (to, done) => {
+        const v = onScan(to),
+          last = points.at(-1)!,
           distance = Math.hypot(v.x - last.x, v.y - last.y)
         const steps = Math.min(strokeLimit - points.length, Math.ceil(distance / Math.max(0.001, get().brush * 0.5)))
         if (distance > 0.0005)
@@ -914,18 +1016,11 @@ function Overlay({
       })
     }
   }
-  const real = useUI((s) => !!s.state.enabledCommands)
-  const corrected = real && mode === 'crop'
-  const selectedCrop = d.crop
-  const rect = within(ap, corrected && selectedCrop ? flipY(selectedCrop.rect) : selectedCrop?.rect ?? full)
-  const rendered = real && mode === 'none' && !overlay
-  const showCrop = mode === 'crop',
-    guide = mode === 'aperture' || (overlay && !compare && mode === 'none')
-  const refs = [
-    d.densityCalibration?.filmBase?.point,
-    d.densityCalibration?.maximumDensity?.point,
-    d.neutralWhiteBalance?.point,
-  ]
+  const samples = {
+    densityFilmBase: d.densityCalibration?.filmBase?.point,
+    densityMaximum: d.densityCalibration?.maximumDensity?.point,
+    neutralWhiteBalance: d.neutralWhiteBalance?.point,
+  }[mode as string]
   return (
     <svg
       className={s.overlay}
@@ -943,260 +1038,275 @@ function Overlay({
         draw([])
       }}
     >
-      {!rendered && !compare && (showCrop || (d.crop && d.preserveSprockets && mode === 'none')) && (
-        <path
-          fillRule="evenodd"
-          d={
-            'M' +
-            ap.x +
-            ' ' +
-            (1 - ap.y) +
-            'h' +
-            ap.width +
-            'v-' +
-            ap.height +
-            'h-' +
-            ap.width +
-            'Z M' +
-            rect.x +
-            ' ' +
-            (1 - rect.y) +
-            'h' +
-            rect.width +
-            'v-' +
-            rect.height +
-            'h-' +
-            rect.width +
-            'Z'
-          }
-          fill={showCrop ? '#06070ba8' : d.borderTone === 'warmWhite' ? '#fff4df' : '#19191b'}
+      {mode === 'crop' && perspective && (
+        <g data-perspective="">
+          <path fillRule="evenodd" fill="#06070b90" d={'M0 0h1v1h-1ZM' + perspective.map((p) => p.x + ' ' + p.y).join('L') + 'Z'} />
+          <polygon points={line(perspective)} fill="none" stroke="white" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          <g transform={pixels}>
+            {perspective.map((p, i) => (
+              <circle key={i} cx={p.x * size.width} cy={p.y * size.height} r="8"
+                fill="white" stroke="var(--accent)" strokeWidth="2" style={{ cursor: 'move' }}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return
+                  const from = point(e)
+                  capture(e, (v) => ui({ perspective: perspective.map((corner, j) => i === j
+                    ? { x: clamp(p.x + v.x - from.x), y: clamp(p.y + v.y - from.y) } : corner) }))
+                }}
+              />
+            ))}
+          </g>
+        </g>
+      )}
+      {mode === 'crop' && !perspective && (
+        <>
+          <path fillRule="evenodd" d={'M0 0h1v1h-1Z' + outlined(d.crop?.rect ?? full)} fill="#06070ba8" />
+          <g data-feature="canvas.crop">
+            <Handles rect={flipY(d.crop?.rect ?? full)} crop start={handle} size={size} lines={turning ? net : guides} />
+          </g>
+        </>
+      )}
+      {mode === 'aperture' && frame && (
+        <g data-feature="canvas.aperture" color="#68dcfd">
+          <path
+            fillRule="evenodd"
+            d={'M' + (map === whole && map.scan ? map.scan.map((p) => p.x + ' ' + p.y).join('L') : '0 0H1V1H0') + 'Z' + outlined(frame)}
+            fill="#00000080"
+            pointerEvents="none"
+          />
+          <Handles rect={flipY(frame)} start={handle} size={size} />
+          <g transform={pixels} pointerEvents="none">
+            <foreignObject x={(frame.x + frame.width / 2) * size.width - 70} y={(frame.y + frame.height) * size.height - 34} width="140" height="22">
+              <div className={s.readout} data-feature="canvas.frame-size">
+                {Math.round(frame.width * map.width) + ' × ' + Math.round(frame.height * map.height)}
+              </div>
+            </foreignObject>
+          </g>
+        </g>
+      )}
+      {overlay && !compare && mode === 'none' && map && (
+        <polygon
+          data-bounds
+          points={line(map.frame)}
+          fill="none"
+          stroke="#68dcfd"
+          strokeWidth="1.5"
+          strokeDasharray="7 5"
+          vectorEffect="non-scaling-stroke"
+          pointerEvents="none"
         />
       )}
-      {showCrop && (
-        <g data-feature="canvas.crop">
-          <Handles rect={rect} crop start={handle} size={size} parts={turning ? 9 : 3} />
-        </g>
-      )}
-      {guide && (
-        <g
-          data-feature="canvas.aperture"
-          color="#68dcfd"
-          pointerEvents={mode === 'aperture' ? 'auto' : 'none'}
-        >
-          <Handles rect={ap} start={handle} size={size} turned={!!((d.rotationQuarterTurns ?? 0) % 2)} mirrored={d.isHorizontallyFlipped} />
-        </g>
-      )}
-      {/* Samples are often taken on the film edge, right where the handles are. */}
-      {!rendered && !compare && mode !== 'aperture' && (
-        <g data-feature="canvas.sample" style={{ pointerEvents: 'none' }}>
-          {refs.map(
-            (p, i) =>
-              p && (
-                <circle
+      {map && (
+        <g transform={pixels}>
+          {samples && (
+            <circle
+              data-feature="canvas.sample"
+              cx={onScreen(samples).x}
+              cy={onScreen(samples).y}
+              r="6"
+              stroke="white"
+              fill="#005f85"
+              strokeWidth="1.5"
+              pointerEvents="none"
+            />
+          )}
+          {mode === 'colorChecker' && (
+            <g data-feature="canvas.chart">
+              <polygon
+                points={line(corners.map((p) => ({ x: p.x * size.width, y: p.y * size.height })))}
+                fill="none"
+                stroke="white"
+                strokeDasharray="8 5"
+                strokeWidth="1.5"
+              />
+              {corners.map((p, i) => (
+                <g
                   key={i}
-                  cx={p.x}
-                  cy={1 - p.y}
-                  r=".011"
-                  stroke="white"
-                  fill="#005f85"
-                  strokeWidth=".003"
-                />
-              ),
+                  onPointerDown={(e) => {
+                    const from = point(e)
+                    capture(e, (v) => setCorners(corners.map((c, n) => (i === n ? { x: clamp(p.x + v.x - from.x), y: clamp(p.y + v.y - from.y) } : c))))
+                  }}
+                  transform={`translate(${p.x * size.width} ${p.y * size.height})`}
+                  style={{ cursor: 'move' }}
+                >
+                  <ellipse rx="15" ry="15" fill="#162e39" stroke="white" strokeWidth="1.2" />
+                  <text y="4.5" textAnchor="middle" fill="white" fontSize="13">
+                    {[1, 6, 24, 19][i]}
+                  </text>
+                </g>
+              ))}
+            </g>
+          )}
+          {mode === 'radialMask' &&
+            d.localAdjustments?.map((item, i) => {
+              if (mask && d.localAdjustments?.some((m) => m.id === mask) ? item.id !== mask : i !== 0) return null
+              const all = parts(item), index = Math.min(maskPart, all.length - 1), part = all[index]
+              if (part.kind === 'linear') {
+                const a = onScreen(part.shape.center), b = onScreen(part.end)
+                const angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI
+                const length = Math.hypot(size.width, size.height)
+                const gradient = (e: PointerEvent, handle: number) => {
+                  const group = crypto.randomUUID(), from = point(e)
+                  capture(e, (v) => {
+                    const moved = (p: Point) => onScan({ x: p.x / size.width + v.x - from.x, y: p.y / size.height + v.y - from.y })
+                    editPart(item.id, index, {
+                      shape: { ...part.shape, center: handle === 2 ? part.shape.center : moved(a) },
+                      end: handle === 0 ? part.end : moved(b),
+                    }, group)
+                  })
+                }
+                return (
+                  <g key={item.id} data-feature="canvas.gradient" stroke="white" style={{ filter: 'drop-shadow(0 1px 1px #000)' }}>
+                    {[0, 1, 2].map((j) => (
+                      <g key={j} transform={`translate(${a.x + (b.x - a.x) * j / 2} ${a.y + (b.y - a.y) * j / 2}) rotate(${angle})`}>
+                        <line y1={-length} y2={length} opacity={j === 1 ? 0.5 : 0.9} pointerEvents="none" />
+                        <circle r="7" fill={['white', 'var(--accent)', 'black'][j]} style={{ cursor: 'move' }}
+                          onPointerDown={(e) => gradient(e, j)} />
+                      </g>
+                    ))}
+                  </g>
+                )
+              }
+              if (part.kind !== 'radial') return null
+              const m = part.shape,
+                odd = !!((d.rotationQuarterTurns ?? 0) % 2),
+                // Photos of older versions turned their masks with the picture.
+                angle = d.geometryOrder ? 0 : (d.straightenDegrees ?? 0),
+                scale = reach(map.matrix, m.center, size),
+                c = onScreen(m.center),
+                along = m.radiusX * scale.x,
+                up = m.radiusY * scale.y,
+                [rx, ry] = odd ? [up, along] : [along, up]
+              const spin = (x: number, y: number, by: number) => {
+                const r = (by * Math.PI) / 180
+                return { x: x * Math.cos(r) - y * Math.sin(r), y: x * Math.sin(r) + y * Math.cos(r) }
+              }
+              function move(e: PointerEvent, radius = false) {
+                const group = crypto.randomUUID()
+                ui({ mask: item.id })
+                // What is grabbed stays under the pointer where it was grabbed.
+                const from = point(e)
+                capture(e, (v) => {
+                  const by = { x: (v.x - from.x) * size.width, y: (v.y - from.y) * size.height }
+                  let changed: Partial<typeof m>
+                  if (radius) {
+                    const out = spin(by.x, by.y, -angle),
+                      across = Math.abs(rx + out.x),
+                      down = Math.abs(ry + out.y)
+                    changed = {
+                      radiusX: clamp((odd ? down : across) / scale.x, 0.015),
+                      radiusY: clamp((odd ? across : down) / scale.y, 0.015),
+                    }
+                  } else changed = { center: onScan({ x: (c.x + by.x) / size.width, y: (c.y + by.y) / size.height }) }
+                  editPart(item.id, index, { shape: { ...m, ...changed } }, group)
+                })
+              }
+              return (
+                <g
+                  key={item.id}
+                  transform={`translate(${c.x} ${c.y}) rotate(${angle})`}
+                  stroke={(mask ? mask === item.id : i === 0) ? '#fff' : '#8ce7ff'}
+                  strokeWidth="1.5"
+                  fill="#0a182444"
+                  style={{ cursor: 'move' }}
+                >
+                  <ellipse rx={rx} ry={ry} fill="#ffffff09" onPointerDown={(e) => move(e)} />
+                  <ellipse
+                    rx={rx * (1 - m.feather)}
+                    ry={ry * (1 - m.feather)}
+                    fill="none"
+                    strokeDasharray="7 5"
+                    pointerEvents="none"
+                  />
+                  <circle data-feature="canvas.mask" r="9" onPointerDown={(e) => move(e)} />
+                  <rect
+                    data-feature="canvas.radius"
+                    style={{ cursor: 'nwse-resize' }}
+                    x={rx - 8}
+                    y={ry - 8}
+                    width="16"
+                    height="16"
+                    rx="4"
+                    onPointerDown={(e) => move(e, true)}
+                  />
+                </g>
+              )
+            })}
+          {mode === 'healSpots' && (
+            <g data-feature="canvas.heal">
+              {d.healSpots?.map((h) => {
+                const c = onScreen(h.points[0]),
+                  source = onScreen(h.source),
+                  scale = reach(map.matrix, h.points[0], size),
+                  r = h.radius * Math.min(scale.x, scale.y)
+                function move(e: PointerEvent, ofSource = false) {
+                  const from = point(e),
+                    group = crypto.randomUUID()
+                  ui({ spot: h.id })
+                  capture(e, (v) => {
+                    if (v.x === from.x && v.y === from.y) return
+                    const held = through(map!.matrix, ofSource ? h.source : h.points[0])
+                    void command({
+                      type: 'heal', action: ofSource ? 'source' : 'move', assetID: a.id,
+                      id: h.id, point: onScan({ x: held.x + v.x - from.x, y: held.y + v.y - from.y }), group,
+                    })
+                  })
+                }
+                return (
+                  <g
+                    key={h.id}
+                    stroke={h.isPendingReview ? '#ffba57' : selected === h.id ? '#fff' : '#66e5fd'}
+                    strokeDasharray={h.isEnabled ? undefined : '5 3.5'}
+                    strokeWidth="1.5"
+                    style={{ cursor: 'move' }}
+                    fill="#022a4633"
+                  >
+                    {/* A speck is smaller than a hand is steady: 7 px around it count. */}
+                    <circle cx={c.x} cy={c.y} r={Math.max(r, 7)} fill="transparent" stroke="none" onPointerDown={(e) => move(e)} />
+                    <polyline
+                      points={line(h.points.map(onScreen))}
+                      fill="none"
+                      strokeWidth={r * 2}
+                      opacity=".38"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      onPointerDown={(e) => move(e)}
+                    />
+                    <circle data-feature="canvas.spot" cx={c.x} cy={c.y} r={r} onPointerDown={(e) => move(e)} />
+                    {selected === h.id && (
+                      <>
+                        <polyline points={line([c, source])} strokeWidth="1" />
+                        <circle cx={source.x} cy={source.y} r={Math.max(r, 9)} fill="transparent" stroke="none" onPointerDown={(e) => move(e, true)} />
+                        <circle
+                          data-feature="canvas.source"
+                          cx={source.x}
+                          cy={source.y}
+                          r={r}
+                          strokeDasharray="4 2.5"
+                          onPointerDown={(e) => move(e, true)}
+                        />
+                      </>
+                    )}
+                  </g>
+                )
+              })}
+            </g>
+          )}
+          {path.length > 0 && (
+            <polyline
+              data-feature="canvas.line"
+              fill="none"
+              points={line(mode === 'healSpots' ? path.map(onScreen) : path.map((p) => ({ x: p.x * size.width, y: p.y * size.height })))}
+              stroke="white"
+              strokeWidth={mode === 'straightenLine' ? 2.5 : brushSize(map, get().brush, size)}
+              strokeOpacity={mode === 'straightenLine' ? 1 : 0.7}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           )}
         </g>
-      )}
-      {mode === 'colorChecker' && (
-        <g data-feature="canvas.chart">
-          <polygon
-            points={pts(corners)}
-            fill="none"
-            stroke="white"
-            strokeDasharray=".01 .006"
-            strokeWidth=".003"
-          />
-          {corners.map((p, i) => (
-            <g
-              key={i}
-              onPointerDown={(e) => {
-                const from = point(e)
-                capture(e, (v) => setCorners(corners.map((c, n) => (i === n ? { x: clamp(p.x + v.x - from.x), y: clamp(p.y + v.y - from.y) } : c))))
-              }}
-              style={{ cursor: 'move' }}
-            >
-              <ellipse
-                cx={p.x}
-                cy={1 - p.y}
-                rx=".023"
-                ry=".034"
-                fill="#162e39"
-                stroke="white"
-                strokeWidth=".002"
-              />
-              <text x={p.x} y={1.01 - p.y} textAnchor="middle" fill="white" fontSize=".03">
-                {[1, 6, 24, 19][i]}
-              </text>
-            </g>
-          ))}
-        </g>
-      )}
-      {mode === 'radialMask' &&
-        d.localAdjustments?.map((item, i) => {
-          const m = item.mask,
-            c = m.center
-          function move(e: PointerEvent, radius = false) {
-            const group = crypto.randomUUID()
-            ui({ mask: item.id })
-            // What is grabbed stays under the pointer where it was grabbed.
-            const start = point(e)
-            const held = radius
-              ? { x: c.x + m.radiusX - start.x, y: c.y - m.radiusY - start.y }
-              : { x: c.x - start.x, y: c.y - start.y }
-            capture(e, (v) => {
-              const at = { x: v.x + held.x, y: v.y + held.y }
-              const mask = radius
-                ? { radiusX: clamp(Math.abs(at.x - c.x), 0.015), radiusY: clamp(Math.abs(at.y - c.y), 0.015) }
-                : { center: { x: clamp(at.x), y: clamp(at.y) } }
-              revise(
-                'localAdjustments',
-                (all) => all?.map((l) => (l.id === item.id ? { ...l, mask: { ...l.mask, ...mask } } : l)),
-                group,
-              )
-            })
-          }
-          return (
-            <g
-              key={item.id}
-              stroke={(mask ? mask === item.id : i === 0) ? '#fff' : '#8ce7ff'}
-              strokeWidth=".003"
-              fill="#0a182444"
-              style={{ cursor: 'move' }}
-            >
-              <ellipse
-                cx={c.x}
-                cy={1 - c.y}
-                rx={m.radiusX}
-                ry={m.radiusY}
-                fill="#ffffff09"
-                onPointerDown={(e) => move(e)}
-              />
-              <ellipse
-                cx={c.x}
-                cy={1 - c.y}
-                rx={m.radiusX * (1 - m.feather)}
-                ry={m.radiusY * (1 - m.feather)}
-                fill="none"
-                strokeDasharray=".01 .008"
-                pointerEvents="none"
-              />
-              <ellipse
-                data-feature="canvas.mask"
-                cx={c.x}
-                cy={1 - c.y}
-                rx=".015"
-                ry=".022"
-                onPointerDown={(e) => move(e)}
-              />
-              <rect
-                data-feature="canvas.radius"
-                style={{ cursor: 'nwse-resize' }}
-                x={c.x + m.radiusX - 0.012}
-                y={1 - c.y + m.radiusY - 0.018}
-                width=".024"
-                height=".036"
-                onPointerDown={(e) => move(e, true)}
-              />
-            </g>
-          )
-        })}
-      {mode === 'healSpots' && (
-        <g data-feature="canvas.heal">
-          {d.healSpots?.map((h) => {
-            const c = h.points[0]
-            function move(e: PointerEvent, source = false) {
-              const start = point(e),
-                group = crypto.randomUUID()
-              ui({ spot: h.id })
-              capture(e, (v) => {
-                if (v.x === start.x && v.y === start.y) return
-                const shift = (p: Point) => ({ x: clamp(p.x + v.x - start.x), y: clamp(p.y + v.y - start.y) })
-                void command({
-                  type: 'heal', action: source ? 'source' : 'move', assetID: a.id,
-                  id: h.id, point: shift(source ? h.source : c), group,
-                })
-              })
-            }
-            return (
-              <g
-                key={h.id}
-                stroke={h.isPendingReview ? '#ffba57' : selected === h.id ? '#fff' : '#66e5fd'}
-                strokeDasharray={h.isEnabled ? undefined : '.006 .004'}
-                strokeWidth=".0028"
-                style={{ cursor: 'move' }}
-                fill="#022a4633"
-              >
-                {/* A speck is smaller than a hand is steady: 7 px around it count. */}
-                <ellipse
-                  cx={c.x}
-                  cy={1 - c.y}
-                  rx={Math.max(h.radius / aspect, 7 / size.width)}
-                  ry={Math.max(h.radius, 7 / size.height)}
-                  fill="transparent"
-                  stroke="none"
-                  onPointerDown={(e) => move(e)}
-                />
-                <polyline
-                  points={pts(h.points)}
-                  strokeWidth={h.radius * 1.5}
-                  opacity=".38"
-                  strokeLinecap="round"
-                  onPointerDown={(e) => move(e)}
-                />
-                <ellipse
-                  data-feature="canvas.spot"
-                  cx={c.x}
-                  cy={1 - c.y}
-                  rx={h.radius / aspect}
-                  ry={h.radius}
-                  onPointerDown={(e) => move(e)}
-                />
-                {selected === h.id && (
-                  <>
-                    <polyline points={pts([c, h.source])} strokeWidth=".0015" />
-                    <ellipse
-                      cx={h.source.x}
-                      cy={1 - h.source.y}
-                      rx={Math.max(h.radius / aspect, 9 / size.width)}
-                      ry={Math.max(h.radius, 9 / size.height)}
-                      fill="transparent"
-                      stroke="none"
-                      onPointerDown={(e) => move(e, true)}
-                    />
-                    <ellipse
-                      data-feature="canvas.source"
-                      cx={h.source.x}
-                      cy={1 - h.source.y}
-                      rx={h.radius / aspect}
-                      ry={h.radius}
-                      strokeDasharray=".005 .003"
-                      onPointerDown={(e) => move(e, true)}
-                    />
-                  </>
-                )}
-              </g>
-            )
-          })}
-        </g>
-      )}
-      {path.length > 0 && (
-        <polyline
-          data-feature="canvas.line"
-          fill="none"
-          points={pts(path)}
-          stroke="white"
-          strokeWidth={mode === 'straightenLine' ? 0.004 : get().brush}
-          strokeLinecap="round"
-        />
       )}
     </svg>
   )
 }
+const outlined = (r: { x: number; y: number; width: number; height: number }) =>
+  `M${r.x} ${r.y}h${r.width}v${r.height}h${-r.width}Z`

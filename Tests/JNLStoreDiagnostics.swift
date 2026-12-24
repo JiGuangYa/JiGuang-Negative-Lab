@@ -4600,7 +4600,7 @@ struct JNLStoreDiagnostics {
         let frameIDs = exportTarget.assets.map(\.id)
         await store.selectAsset(frameIDs[0])
         try await waitUntil("画幅分析") { store.filmAnalysis != nil && !store.isRendering }
-        let automatic = try requireValue(store.effectiveFilmAperture, "缺少自动画幅")
+        let automatic = try requireValue(store.filmAnalysis?.effectiveAperture, "缺少自动画幅")
         store.setManualAperture(NormalizedRect(
             x: automatic.x + 0.03,
             y: automatic.y + 0.03,

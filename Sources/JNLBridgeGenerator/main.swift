@@ -28,7 +28,7 @@ private func generate() throws {
         return spec
     }
     let shortcuts: [[String: Any]] = (ShortcutSpec.menu + ShortcutSpec.workspace).map {
-        ["id": $0.command.id, "key": $0.key, "modifiers": $0.modifiers.rawValue, "scope": String(describing: $0.scope)]
+        ["id": $0.command.id, "slot": $0.slot ?? "", "key": $0.key, "modifiers": $0.modifiers.rawValue, "scope": String(describing: $0.scope)]
     }
     func row(_ item: StudioMenu.Item) -> [String: Any] {
         switch item {
@@ -74,7 +74,9 @@ private func generate() throws {
             ["id": style.rawValue, "points": style.points.map { ["x": $0.x, "y": $0.y] }] as [String: Any]
         },
         "curveLimits": ["points": Double(ToneCurve.maximumPoints), "gap": ToneCurve.minimumGap, "drop": CurveDrag.dropDistance],
-        "filters": options.monochromeFilters.map(\.rawValue), "tonings": options.monochromeTonings.map(\.rawValue),
+        "maskKinds": MaskKind.allCases.map(\.rawValue), "maskPartLimit": MaskComponent.limit,
+        "photoScopes": PhotoScope.allCases.map(\.rawValue),
+        "cropGuides": CropGuide.allCases.map(\.rawValue), "filters": options.monochromeFilters.map(\.rawValue), "tonings": options.monochromeTonings.map(\.rawValue),
         "tokens": options.namingTokens.map(\.key), "groups": pasteOptions.map { $0.0 },
         "archiveLimits": ["equipment": FilmRollArchive.equipmentLimit, "notes": FilmRollArchive.notesLimit,
                           "minISO": FilmRollArchive.isoRange.lowerBound, "maxISO": FilmRollArchive.isoRange.upperBound],
@@ -88,6 +90,7 @@ private func generate() throws {
         "lightboxIntervals": LightboxSettings.intervals.map { Int($0) }, "loupeScales": LightboxSettings.loupeScales,
         "lightboxSettings": try JSONSerialization.jsonObject(with: JSONEncoder().encode(LightboxSettings())),
         "recordFields": FrameRecordField.allCases.map(\.rawValue),
+        "searchFields": LibrarySearch.fields.mapValues(\.rawValue),
         "albumFields": SmartAlbumField.allCases.map { field in
             ["id": field.rawValue, "comparisons": field.comparisons.map(\.rawValue), "choices": field.choices, "isText": field.isText]
                 as [String: Any]
@@ -97,7 +100,8 @@ private func generate() throws {
         "snapshotLimits": ["count": DevelopmentSnapshot.maximumCount, "name": DevelopmentSnapshot.nameLimit],
         "stripCounts": Array(options.stripCounts),
         "stripBatchModes": FilmStripBatchMode.allCases.map(\.rawValue),
-        "stripRanges": ["inset": limits(options.stripInsets), "gap": limits(options.stripGaps),
+        "mixerHues": MixerHue.allCases.map(\.rawValue),
+        "stripRanges": ["mixer": limits(MixerBand.limits, step: 0.01), "presetAmount": limits(FilmAdjustments.presetAmounts, step: 1), "inset": limits(options.stripInsets), "gap": limits(options.stripGaps),
                         "cross": limits(options.stripCrossInsets),
                         "margin": limits(options.frameMargin, step: options.frameMarginStep), "quality": limits(options.quality, step: options.qualityStep)]
     ]

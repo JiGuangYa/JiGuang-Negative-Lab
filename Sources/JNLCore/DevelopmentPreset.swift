@@ -8,9 +8,52 @@ public enum BorderTone: String, CaseIterable, Codable, Hashable, Identifiable, S
     public var id: String { rawValue }
 }
 
+public enum DevelopmentSection: String, Codable, CaseIterable, Sendable {
+    case tone, whiteBalance, curve, grading, lut, monochrome, mixer, local, dust
+}
+
 /// Non-destructive settings shared by the macOS library and future Windows UI.
 /// Aperture analysis remains separate because it is specific to each source frame.
 public struct FilmAdjustments: Codable, Hashable, Sendable {
+    public var highlightRollOff: Double?
+    public var shadowRollOff: Double?
+    public var colorMixer: [MixerBand]?
+    public var pausedSections: [DevelopmentSection]?
+
+    /// Pause only at render time. Snapshots and versions keep the original settings.
+    public var rendered: Self {
+        guard let pausedSections else { return self }
+        var a = self
+        for section in pausedSections {
+            switch section {
+            case .tone:
+                a.exposure = 0
+                a.contrast = 0
+                a.highlightRollOff = nil
+                a.shadowRollOff = nil
+                a.highlights = 0
+                a.shadows = 0
+                a.whites = 0
+                a.blacks = 0
+                a.gamma = 1
+                a.saturation = 0
+            case .whiteBalance:
+                a.temperature = 0
+                a.tint = 0
+                a.neutralWhiteBalance = nil
+            case .curve: a.toneCurve = nil
+            case .grading: a.colorGrading = nil
+            case .lut: a.colorLookID = nil
+            case .monochrome: a.monochrome = nil
+            case .mixer: a.colorMixer = nil
+            case .local: a.localAdjustments = nil
+            case .dust: a.healSpots = nil
+            }
+        }
+        a.pausedSections = nil
+        return a
+    }
+
     public var exposure: Double
     public var contrast: Double
     public var highlights: Double
@@ -47,6 +90,9 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// Keystone correction (−1...1); optional so older libraries decode.
     public var keystoneVertical: Double?
     public var keystoneHorizontal: Double?
+    /// Missing in libraries before 0.29, where the frame was cut before the
+    /// scan was turned.
+    public var geometryOrder: GeometryOrder?
     /// Dust and scratch repairs in source coordinates. Per-frame only;
     /// optional so libraries before 0.18 decode unchanged.
     public var healSpots: [HealSpot]?
@@ -90,7 +136,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         crop: FrameCrop? = nil,
         toneModel: ToneModel? = .levelsV1,
         monochrome: MonochromeSettings? = nil,
-        toneCurve: ToneCurve? = nil
+        toneCurve: ToneCurve? = nil,
+        geometryOrder: GeometryOrder? = nil
     ) {
         self.exposure = exposure
         self.contrast = contrast
@@ -121,6 +168,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.toneModel = toneModel
         self.monochrome = monochrome
         self.toneCurve = toneCurve
+        self.geometryOrder = geometryOrder
     }
 
     public static let neutral = FilmAdjustments(
@@ -141,11 +189,13 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// Applies a reusable look without changing per-frame orientation.
     public func applyingPreset(_ preset: FilmAdjustments) -> FilmAdjustments {
         var applied = preset
+        applied.pausedSections = pausedSections
         applied.rotationQuarterTurns = rotationQuarterTurns
         applied.isHorizontallyFlipped = isHorizontallyFlipped
         applied.straightenDegrees = straightenDegrees
         applied.keystoneVertical = keystoneVertical
         applied.keystoneHorizontal = keystoneHorizontal
+        applied.geometryOrder = geometryOrder
         applied.healSpots = healSpots
         applied.crop = crop
         applied.neutralWhiteBalance = neutralWhiteBalance
@@ -165,6 +215,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         result.straightenDegrees = other.straightenDegrees
         result.keystoneVertical = other.keystoneVertical
         result.keystoneHorizontal = other.keystoneHorizontal
+        result.geometryOrder = other.geometryOrder
         result.crop = other.crop
         result.healSpots = other.healSpots
         return result
@@ -216,10 +267,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         toneModel ?? .offsetLegacy
     }
 
-    /// The levels curve to render, or nil when the legacy model applies or
-    /// the curve changes nothing.
+    /// Both renderers skip the table entirely when it changes nothing.
     public var toneLevels: ToneLevels? {
-        guard resolvedToneModel == .levelsV1 else { return nil }
         let levels = ToneLevels(self)
         return levels.isIdentity ? nil : levels
     }
@@ -228,11 +277,13 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// Development presets may safely retain global look settings only.
     public var reusablePresetAdjustments: FilmAdjustments {
         var reusable = self
+        reusable.pausedSections = nil
         reusable.rotationQuarterTurns = nil
         reusable.isHorizontallyFlipped = nil
         reusable.straightenDegrees = nil
         reusable.keystoneVertical = nil
         reusable.keystoneHorizontal = nil
+        reusable.geometryOrder = nil
         reusable.healSpots = nil
         reusable.crop = nil
         reusable.neutralWhiteBalance = nil

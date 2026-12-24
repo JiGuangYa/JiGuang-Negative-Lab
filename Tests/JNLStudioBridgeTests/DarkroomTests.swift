@@ -6,6 +6,117 @@ import JNLStudio
 
 @MainActor
 struct DarkroomTests {
+    @Test func developmentControlsAndHistory() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        func adjust(_ values: [String: Any], group: UUID = UUID()) async throws {
+            let response = try await session.send("command", [
+                "type": "adjust", "id": id.uuidString, "values": values, "group": group.uuidString
+            ])
+            #expect(response?["ok"] as? Bool == true)
+        }
+        let preset = store.builtInDevelopmentPresets[1]
+        try await session.send("command", ["type": "preset", "action": "apply", "id": preset.id.uuidString])
+        let start = try #require(session.bridge.snapshot().editHistory?.last)
+        let group = UUID()
+        try await adjust(["presetAmount": 30], group: group)
+        try await adjust(["presetAmount": 140], group: group)
+        let blended = session.bridge.snapshot()
+        #expect(blended.presetAmount == 140 && blended.editPosition == start.position + 1)
+        try await adjust(["highlightRollOff": 0.3])
+        try await adjust(["shadowRollOff": 0.2])
+        try await adjust(["colorMixer": [["hue": 0.2, "saturation": -0.1, "luminance": 0.05]]])
+        try await adjust(["pausedSections": ["mixer"]])
+        let paused = try #require(store.selectedAsset?.adjustments)
+        #expect(paused.activeMixer?[0].hue == 0.2 && paused.rendered.activeMixer == nil)
+        #expect(paused.highlightRollOff == 0.3 && paused.shadowRollOff == 0.2)
+        let end = try #require(session.bridge.snapshot().editHistory?.last)
+        #expect(session.bridge.snapshot().presetAmount == nil)
+        try await session.send("command", ["type": "jumpToStep", "id": start.id.uuidString])
+        #expect(store.presetAmount == 100 && session.bridge.snapshot().canRedo)
+        try await session.send("command", ["type": "jumpToStep", "id": end.id.uuidString])
+        #expect(store.selectedAsset?.adjustments == paused)
+        let saved = try #require(store.saveSnapshot(named: "A"))
+        store.toggleSection(.mixer)
+        store.applySnapshot(saved)
+        #expect(store.selectedAsset?.adjustments == paused)
+        store.createVirtualCopies()
+        #expect(store.selectedAsset?.id != id && store.selectedAsset?.adjustments == paused)
+        try await session.send("command", ["type": "select", "mode": "all"])
+        let current = try #require(store.selectedAssetID)
+        try await session.send("command", ["type": "adjust", "id": current.uuidString, "values": ["linkDevelopment": true]])
+        #expect(session.bridge.snapshot().linkDevelopment == true)
+        store.setExposure(1.3)
+        #expect(store.filteredAssets.allSatisfy { $0.adjustments.exposure == 1.3 })
+    }
+
+    @Test func curveTargetReadsBeforeTheChosenCurve() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        await store.awaitPreview()
+        func level(_ channel: String) async throws -> CurvePoint {
+            let answer = try await session.send("curveTarget", [
+                "id": id.uuidString, "x": 0.54, "y": 0.48, "channel": channel
+            ])
+            let data = try JSONSerialization.data(withJSONObject: #require(answer?["result"]))
+            let target = try JSONDecoder().decode(CurveTarget.self, from: data)
+            return target.points[target.index]
+        }
+        let red = try await level("red")
+        let master = try await level("master")
+        let down = [CurvePoint(0, 0), CurvePoint(1, 0.6)]
+        store.setToneCurve(ToneCurve(master: down))
+        let masterAfter = try await level("master")
+        #expect(masterAfter.x == master.x && masterAfter.y < master.y)
+        store.setToneCurve(ToneCurve(master: down, red: down))
+        let redAfter = try await level("red")
+        #expect(redAfter.x == red.x && redAfter.y < red.y)
+        #expect(try await level("master").x < master.x)
+    }
+
+    @Test func foldedSectionsFollowTools() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        await store.awaitPreview()
+        #expect(session.bridge.snapshot().preferences.foldedSections == [])
+        let before = store.editPosition
+        let folded = ["tone", "curve", "local", "dust"]
+        try await session.send("command", ["type": "preferences", "values": ["foldedSections": folded]])
+        #expect(session.bridge.snapshot().preferences.foldedSections == [.tone, .curve, .local, .dust])
+        let saved = session.platform.defaults.stringArray(forKey: "JNLFoldedSections") ?? []
+        #expect(Set(saved) == Set(folded))
+        let restored = try Session()
+        defer { restored.cleanup() }
+        restored.platform.defaults.set(saved, forKey: "JNLFoldedSections")
+        _ = try await restored.load()
+        #expect(restored.bridge.store.foldedSections == store.foldedSections)
+        store.beginHealSpotEditing()
+        #expect(store.foldedSections == [.tone, .curve, .local])
+        store.spatialEditingMode = .radialMask
+        store.curveTool = .master
+        #expect(session.bridge.snapshot().preferences.foldedSections == [.tone])
+        #expect(session.platform.defaults.stringArray(forKey: "JNLFoldedSections") == ["tone"])
+        #expect(store.editPosition == before)
+        try await session.send("command", ["type": "preferences", "values": ["foldedSections": [String]()]])
+        #expect(store.foldedSections.isEmpty)
+    }
+
+    @Test func scopePreferenceReachesClient() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        for scope in PhotoScope.allCases {
+            try await session.send("command", ["type": "preferences", "values": ["photoScope": scope.rawValue]])
+            #expect(session.bridge.snapshot().preferences.photoScope == scope)
+        }
+    }
+
     @Test func clippingToggleAndMeasuredShareReachTheClient() async throws {
         let session = try Session()
         defer { session.cleanup() }
@@ -88,5 +199,62 @@ struct DarkroomTests {
         #expect(try await compare("current", 15, ["region": ["x": 0.5, "y": 0.5, "width": 0.5, "height": 0.5]])?["ok"] as? Bool == true)
         #expect(try await compare("snapshot:" + UUID().uuidString, 12)?["ok"] as? Bool == false)
         #expect(try await compare("nonsense", 13)?["ok"] as? Bool == false)
+    }
+}
+
+extension DarkroomTests {
+    @Test func maskOverlayAndSampleUseTheUnadjustedInput() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let asset = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        await store.renderSelectedPreview()
+        store.addRadialLocalAdjustment()
+        let id = try #require(store.selectedLocalAdjustmentID)
+        store.editMaskPart { $0.kind = .linear }
+        store.addMaskPart(subtract: true)
+        #expect(store.selectedLocalAdjustment?.parts.count == 2)
+        #expect(store.selectedPart?.subtract == true)
+        store.setMaskAmount(0.6)
+        store.invertMask(true)
+        await store.awaitPreview()
+        let overlay = try await store.maskPreview(for: id, source: false)
+        let pixels = try store.pipeline.raster(overlay)
+        #expect(pixels.rgba[0] <= 154)
+        #expect(pixels.color(pixels.width / 2, pixels.height / 2).red > 0.5)
+        store.editMaskPart { $0.kind = .color }
+        await store.awaitPreview()
+        await store.sampleMask(at: .center)
+        let sample = try #require(store.selectedPart?.sample)
+        store.setLocalExposure(2)
+        await store.awaitPreview()
+        await store.sampleMask(at: .center)
+        #expect(store.selectedPart?.sample == sample)
+        try await session.send("preview", [
+            "assetID": asset.uuidString, "purpose": "maskCoverage", "maskID": id.uuidString,
+            "revision": 401, "original": false, "maxDimension": 512
+        ])
+        for _ in 0..<200 where !session.frames.contains(401) { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(session.frames.contains(401))
+    }
+}
+
+extension DarkroomTests {
+    @Test func perspectiveCornersCrossTheBridge() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let asset = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        await store.renderSelectedPreview()
+        try await session.send("command", ["type": "crop", "action": "open", "id": asset.uuidString])
+        await store.awaitPreview()
+        let corners = [["x": 0.28, "y": 0.3], ["x": 0.72, "y": 0.3], ["x": 0.75, "y": 0.7], ["x": 0.25, "y": 0.7]]
+        let response = try await session.send("command", ["type": "crop", "action": "perspective", "id": asset.uuidString, "corners": corners])
+        #expect(response?["ok"] as? Bool == true)
+        #expect(store.spatialEditingMode == .none)
+        #expect(store.selectedAsset?.adjustments.crop != nil)
+        #expect(store.selectedAsset?.adjustments.hasGeometryCorrection == true)
     }
 }

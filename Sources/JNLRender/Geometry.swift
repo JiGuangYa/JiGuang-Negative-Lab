@@ -31,6 +31,9 @@ public struct RenderRect: Equatable, Sendable {
     var integral: Self {
         Self(x: floor(x), y: floor(y), width: ceil(maxX) - floor(x), height: ceil(maxY) - floor(y))
     }
+    func shrunk(_ by: Double) -> Self {
+        Self(x: x + by, y: y + by, width: width - 2 * by, height: height - 2 * by)
+    }
     func intersection(_ other: Self) -> Self {
         let l = max(x, other.x)
         let b = max(y, other.y)
@@ -68,9 +71,9 @@ extension FilmAdjustments {
 struct CropWindow: Sendable {
     let corners: [SIMD2<Double>]
     let bounds: RenderRect
-    init?(_ scan: Scan, _ a: FilmAdjustments, _ aperture: NormalizedRect) {
-        let w = Double(scan.width)
-        let h = Double(scan.height)
+    init?(_ scan: RenderRect, _ a: FilmAdjustments, _ aperture: NormalizedRect) {
+        let w = scan.width
+        let h = scan.height
         let aw = w * aperture.width
         let ah = h * aperture.height
         let aspect = a.turns % 2 == 0 ? aw / ah : ah / aw
@@ -105,6 +108,8 @@ struct CropWindow: Sendable {
 
 struct Geometry: Sendable {
     let source: RenderRect
+    /// The part of `source` that is shown, where it is not turned any more.
+    let picture: RenderRect
     let turns: Int
     let flip: Bool
     let correction: GeometryCorrection
@@ -114,10 +119,12 @@ struct Geometry: Sendable {
     let crop: NormalizedRect?
     let originX, originY: Double
 
-    init(_ scan: Scan, _ a: FilmAdjustments, _ aperture: NormalizedRect, converted: Bool) {
-        var frame = scan.extent
-        if !a.preserveSprockets {
-            let r = RenderRect(x: aperture.x, y: aperture.y, width: aperture.width, height: aperture.height)
+    /// `scan` is upright and `a` holds what is still to be done to it.
+    init(_ scan: RenderRect, _ a: FilmAdjustments, _ framing: ScanFraming, converted: Bool) {
+        var frame = scan
+        if !a.preserveSprockets || framing.canvas != nil {
+            let window = framing.window
+            let r = RenderRect(x: window.x, y: window.y, width: window.width, height: window.height)
                 .scaled(frame.width, frame.height)
             let left = ceil(r.x - 0.001)
             let bottom = ceil(r.y - 0.001)
@@ -166,6 +173,25 @@ struct Geometry: Sendable {
             originY = oy
             crop = nil
         }
+        picture = correction.isIdentity
+            ? Self.shown(frame, turns: turns, flip: flip, x: offsetX, y: offsetY, width: width, height: height) : frame
+    }
+
+    /// A cut from the turned photo, on the scan.
+    private static func shown(
+        _ frame: RenderRect, turns: Int, flip: Bool, x: Double, y: Double, width: Int, height: Int
+    ) -> RenderRect {
+        let (w, h) = turns % 2 == 0 ? (frame.width, frame.height) : (frame.height, frame.width)
+        let right = w - x - Double(width), bottom = h - y - Double(height)
+        // The margins on all four sides, in the photo's own order.
+        let (l, r) = flip ? (right, x) : (x, right)
+        let (left, top, far, low) = switch turns {
+        case 1: (y, r, bottom, l)
+        case 2: (r, bottom, l, y)
+        case 3: (bottom, l, y, r)
+        default: (l, y, r, bottom)
+        }
+        return RenderRect(x: frame.x + left, y: frame.y + low, width: frame.width - left - far, height: frame.height - top - low)
     }
 
     /// Top-first output pixel centres to bottom-first scan pixel indices.
@@ -239,7 +265,16 @@ struct OutputPlan: Sendable {
             shiftX = 0
             shiftY = h - Double(full.height)
         } else {
-            let bounds = RenderRect(x: ox * scale, y: oy * scale, width: w, height: h).integral
+            var bounds = RenderRect(x: ox * scale, y: oy * scale, width: w, height: h)
+            // A cut that starts between two pixels would touch one more than
+            // the limit allows.
+            let pixels = bounds.shrunk(1e-6).integral
+            if scale < 1, max(pixels.width, pixels.height) > target {
+                ox = 0
+                oy = 0
+                bounds = RenderRect(x: 0, y: 0, width: w, height: h).shrunk(1e-6)
+            }
+            bounds = bounds.integral
             full = RenderSize(width: Int(bounds.width), height: Int(bounds.height))
             shiftX = bounds.x - ox * scale
             shiftY = h + oy * scale - bounds.maxY

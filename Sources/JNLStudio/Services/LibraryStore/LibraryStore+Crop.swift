@@ -23,25 +23,13 @@ package extension LibraryStore {
         return Double(frame.width / frame.height)
     }
 
-    /// Pixel size of that picture at full resolution, when known: the
-    /// aperture of the oriented scan, then the straighten/keystone crop
-    /// computed for the aperture's own aspect, as the export renders it.
+    /// Pixel size of that picture at full resolution, when known.
     var cropFramePixelSize: CGSize? {
-        let width = metadata.orientedPixelWidth > 0 ? metadata.orientedPixelWidth : metadata.pixelWidth
-        let height = metadata.orientedPixelHeight > 0 ? metadata.orientedPixelHeight : metadata.pixelHeight
-        guard width > 0, height > 0 else { return nil }
-        let aperture = (selectedAsset?.isConverted == true ? effectiveFilmAperture : nil)
-            ?? NormalizedRect(x: 0, y: 0, width: 1, height: 1)
-        let turns = ((selectedAsset?.adjustments.rotationQuarterTurns ?? 0) % 4 + 4) % 4
-        // `metadata` is already oriented; the aperture is in source axes.
-        let frameWidth = Double(width) * (turns % 2 == 0 ? aperture.width : aperture.height)
-        let frameHeight = Double(height) * (turns % 2 == 0 ? aperture.height : aperture.width)
-        guard frameWidth > 0, frameHeight > 0 else { return nil }
-        let scale = selectedAsset?.adjustments.geometryCorrection(aspect: frameWidth / frameHeight).cropScale ?? 1
-        return CGSize(
-            width: (frameWidth * scale).rounded(.down),
-            height: (frameHeight * scale).rounded(.down)
-        )
+        guard var asset = selectedAsset, max(metadata.orientedPixelWidth, metadata.pixelWidth) > 0 else { return nil }
+        if asset.isConverted { asset.filmAnalysis = filmAnalysis }
+        asset.adjustments.preserveSprockets = false
+        asset.adjustments.crop = nil
+        return StudioGeometry.detailPixelSize(metadata: metadata, asset: asset)
     }
 
     var selectedCropIsEffective: Bool {
@@ -143,22 +131,22 @@ package struct CropDrag {
     package let target: CropDragTarget
     let start: CGPoint
     let degrees: Double
+    /// The picture `crop` was taken from. It can be found again meanwhile.
+    let framing: ScanFraming?
 }
 
 /// The crop as it was when the tool was opened, for Escape.
 package struct CropBaseline {
-    let assetID: UUID
-    let crop: FrameCrop?
-    let straightenDegrees: Double?
-    let quarterTurns: Int
-    let flipped: Bool
+    let asset: FilmAsset
 
-    init(_ asset: FilmAsset) {
-        assetID = asset.id
-        crop = asset.adjustments.crop
-        straightenDegrees = asset.adjustments.straightenDegrees
-        quarterTurns = asset.adjustments.rotationQuarterTurns ?? 0
-        flipped = asset.adjustments.isHorizontallyFlipped == true
+    init(_ asset: FilmAsset) { self.asset = asset }
+
+    /// The framing then, on a photo that may have been rotated or mirrored
+    /// since.
+    func framing(for now: FilmAdjustments) -> FilmAdjustments {
+        var old = asset.adjustments
+        old.applyOrientation(FrameOrientation(old).inverse.followed(by: FrameOrientation(now)))
+        return old
     }
 }
 
@@ -170,6 +158,12 @@ package extension LibraryStore {
             ?? FrameCrop(aspect: .free, orientation: .matching(aspect: frameAspect))
         crop.rect = crop.resolvedRect(frameAspect: frameAspect)
         return crop
+    }
+
+    /// Relative to the crop.
+    var cropGuideLines: [CropGuideLine] {
+        let rect = currentCrop.rect
+        return cropGuide.lines(aspect: cropFrameAspect * rect.width / max(0.000_001, rect.height))
     }
 
     func cropSizeLabel(for crop: FrameCrop) -> String {
@@ -219,7 +213,12 @@ package extension LibraryStore {
 
     func cropDrag(_ target: CropDragTarget, from start: CGPoint) -> CropDrag {
         CropDrag(crop: currentCrop, target: target, start: start,
-                 degrees: selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0)
+                 degrees: selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0, framing: cropFraming)
+    }
+
+    private var cropFraming: ScanFraming? {
+        guard renderedPreviewGeometry.isCropFrame, selectedAsset?.adjustments.geometryOrder != nil else { return nil }
+        return renderedFraming
     }
 
     /// The side that was grabbed keeps its distance to the pointer. A locked
@@ -228,7 +227,12 @@ package extension LibraryStore {
     func dragCrop(_ origin: CropDrag, to location: CGPoint, canvas: CGSize,
                   keepsShape: Bool = false, fromCenter: Bool = false) {
         guard spatialEditingMode == .crop else { return }
-        let start = origin.crop
+        var start = origin.crop
+        if case .straighten = origin.target {} else if let old = origin.framing, let new = cropFraming, old != new,
+                                                      let adjustments = selectedAsset?.adjustments {
+            start = start.following(from: old, to: new, quarterTurns: adjustments.rotationQuarterTurns ?? 0,
+                                    horizontallyFlipped: adjustments.isHorizontallyFlipped == true)
+        }
         let width = max(canvas.width, 1)
         let height = max(canvas.height, 1)
         let dx = Double((location.x - origin.start.x) / width)
@@ -268,25 +272,69 @@ package extension LibraryStore {
         // crop it started from still counts.
         let baseline = cropBaseline
         cropBaseline = nil
-        guard let baseline, let adjustments = selectedAsset?.adjustments, baseline.assetID == selectedAssetID,
-              adjustments.crop != baseline.crop || adjustments.straightenDegrees != baseline.straightenDegrees,
-              registerUndo("放弃裁剪")
-        else {
+        guard let baseline, let asset = selectedAsset, baseline.asset.id == asset.id else {
             if spatialEditingMode == .crop { finishSpatialEditing() }
             return
         }
-        let turns = adjustments.rotationQuarterTurns ?? 0, flipped = adjustments.isHorizontallyFlipped == true
-        mutateSelectedAsset { asset in
-            asset.adjustments.crop = baseline.crop?.reoriented(
-                fromQuarterTurns: baseline.quarterTurns, flipped: baseline.flipped,
-                toQuarterTurns: turns, flipped: flipped
-            )
-            asset.adjustments.straightenDegrees = baseline.straightenDegrees
+        let old = baseline.framing(for: asset.adjustments)
+        let isTurned = old.straightenDegrees != asset.adjustments.straightenDegrees
+        guard isTurned || old.crop != asset.adjustments.crop, registerUndo("放弃裁剪") else {
+            if spatialEditingMode == .crop { finishSpatialEditing() }
+            return
         }
+        frameSearchTask?.cancel()
+        mutateSelectedAsset { asset in
+            asset.adjustments.crop = old.crop
+            guard isTurned else { return }
+            asset.adjustments.straightenDegrees = old.straightenDegrees
+            asset.adjustments.geometryOrder = old.geometryOrder
+            asset.filmAnalysis = baseline.asset.filmAnalysis
+        }
+        if isTurned { filmAnalysis = baseline.asset.filmAnalysis }
         if spatialEditingMode == .crop { finishSpatialEditing(silent: true) }
         syncActiveDevelopmentPreset()
         schedulePreviewRender()
         saveLibrary()
         statusNotice = StudioMessage("studio.cancelledCrop", "已放弃这次裁剪，撤销可找回")
+    }
+}
+
+package extension LibraryStore {
+    func togglePerspective() {
+        if perspectiveCorners != nil { perspectiveCorners = nil; return }
+        let r = currentCrop.rect
+        let x = r.width * 0.12, y = r.height * 0.12
+        perspectiveCorners = [.init(x: r.x + x, y: r.y + y), .init(x: r.maxX - x, y: r.y + y),
+                              .init(x: r.maxX - x, y: r.maxY - y), .init(x: r.x + x, y: r.maxY - y)]
+    }
+
+    @discardableResult
+    func applyPerspective(_ corners: [NormalizedPoint]) -> Bool {
+        guard spatialEditingMode == .crop, canEditCrop, previewShowsSelectedPhoto, var photo = selectedAsset,
+              corners.count == 4, corners.allSatisfy({ $0 == $0.clamped() }) else { return false }
+        photo.filmAnalysis = filmAnalysis
+        let aspect = scanAspect(of: photo)
+        let mapper = variant(.cropFrame, of: photo).displayMapper(aspect: aspect)
+        let scan = corners.map(mapper.unclampedSourcePoint(forDisplayPoint:))
+        photo.adoptScanFirst(aspect: aspect)
+        guard let corrected = PerspectiveCrop.solve(scan: scan, aspect: aspect,
+                                                    adjustments: photo.adjustments, analysis: photo.filmAnalysis) else {
+            statusNotice = StudioMessage("windows.crop.unreachable", "无法在校正范围内拉正，请调整四角")
+            return false
+        }
+        guard registerUndo(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪")) else { return false }
+        turnStart = nil
+        cropBaseline = nil
+        mutateSelectedAsset {
+            $0.adjustments = corrected
+            $0.filmAnalysis = photo.filmAnalysis
+            $0.isEdited = true
+        }
+        filmAnalysis = photo.filmAnalysis
+        finishSpatialEditing()
+        syncActiveDevelopmentPreset()
+        schedulePreviewRender()
+        measureWhenSettled(photo.id)
+        return true
     }
 }

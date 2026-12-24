@@ -36,6 +36,10 @@ static BOOL isolated;
 
 void jnl_wake(void) { PostMessageW(shell.hwnd, WM_APP + 3, 0, 0); }
 
+void jnl_keep_awake(int32_t active) {
+    SetThreadExecutionState(ES_CONTINUOUS | (active ? ES_SYSTEM_REQUIRED : 0));
+}
+
 void jnl_attention(void) {
     FLASHWINFO info = { sizeof(info), shell.hwnd, FLASHW_TRAY, 2, 0 };
     if (GetForegroundWindow() != shell.hwnd) FlashWindowEx(&info);

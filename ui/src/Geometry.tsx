@@ -1,4 +1,4 @@
-import type { NormalizedPoint as Point, NormalizedRect as Rect } from './bridge/generated/studio'
+import type { CropGuideLine, NormalizedPoint as Point, NormalizedRect as Rect } from './bridge/generated/studio'
 import { clamp } from './design/Controls'
 export type Edge = 'left' | 'right' | 'top' | 'bottom'
 export type Handle = Edge | 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight' | 'move'
@@ -6,16 +6,6 @@ export function at(el: SVGSVGElement, x: number, y: number) {
   const p = new DOMPoint(x, y).matrixTransform(el.getScreenCTM()!.inverse())
   return { x: clamp(p.x), y: clamp(1 - p.y) }
 }
-const around = ['top', 'right', 'bottom', 'left'] as const
-/** The side of the scan one sees at `edge` of a turned and then mirrored photo. */
-export function sourceEdge(edge: Edge, turns = 0, mirrored = false): Edge {
-  const upright = { left: 'right', right: 'left', top: 'top', bottom: 'bottom' } as const
-  const at = around.indexOf(mirrored ? upright[edge] : edge)
-  return around[(((at - turns) % 4) + 4) % 4]
-}
-/** A corner moves its two sides. */
-export const edgesOf = (h: Exclude<Handle, 'move'>) =>
-  (['top', 'bottom', 'left', 'right'] as const).filter((edge) => h.toLowerCase().includes(edge))
 /** One edge of a frame outline. What was grabbed keeps its distance to the pointer. */
 export function resized(r: Rect, edge: Edge, p: Point, start: Point, min = 0.05): Rect {
   const dx = p.x - start.x,
@@ -40,22 +30,17 @@ export function resized(r: Rect, edge: Edge, p: Point, start: Point, min = 0.05)
 export function Handles({
   rect: r,
   crop = false,
-  turned = false,
-  mirrored = false,
   start,
   size,
-  parts = 3,
+  lines,
 }: {
   rect: Rect
   crop?: boolean
-  /** By a quarter, so the pointer over a side has to turn too. */
-  turned?: boolean
-  mirrored?: boolean
   start: (h: Handle, e: React.PointerEvent) => void
   /** The picture on screen, so grips keep their size and shape. */
   size: { width: number; height: number }
-  /** Thirds to compose, a finer grid to find the horizon. */
-  parts?: number
+  /** Drawn over the rectangle, measured from its top left. */
+  lines?: CropGuideLine[]
 }) {
   const sx = 1 / Math.max(1, size.width),
     sy = 1 / Math.max(1, size.height)
@@ -63,17 +48,15 @@ export function Handles({
     y = 1 - r.y - r.height,
     w = r.width,
     h = r.height
-  const [across, down] = turned ? ['ns', 'ew'] : ['ew', 'ns'],
-    [falling, rising] = turned !== mirrored ? ['nesw', 'nwse'] : ['nwse', 'nesw']
   const handles: [Handle, number, number, string][] = [
-    ['left', 0, 0.5, across],
-    ['right', 1, 0.5, across],
-    ['top', 0.5, 0, down],
-    ['bottom', 0.5, 1, down],
-    ['topLeft', 0, 0, falling],
-    ['topRight', 1, 0, rising],
-    ['bottomLeft', 0, 1, rising],
-    ['bottomRight', 1, 1, falling],
+    ['left', 0, 0.5, 'ew'],
+    ['right', 1, 0.5, 'ew'],
+    ['top', 0.5, 0, 'ns'],
+    ['bottom', 0.5, 1, 'ns'],
+    ['topLeft', 0, 0, 'nwse'],
+    ['topRight', 1, 0, 'nesw'],
+    ['bottomLeft', 0, 1, 'nesw'],
+    ['bottomRight', 1, 1, 'nwse'],
   ]
   return (
     <g>
@@ -89,17 +72,24 @@ export function Handles({
         style={{ cursor: crop ? 'move' : 'inherit' }}
         onPointerDown={(e) => crop && start('move', e)}
       />
-      {crop &&
-        Array.from({ length: parts - 1 }, (_, i) => (i + 1) / parts).map((v) => (
-          <path
-            key={v}
-            d={'M ' + (x + v * w) + ' ' + y + ' v ' + h + ' M ' + x + ' ' + (y + v * h) + ' h ' + w}
-            stroke="white"
-            opacity=".72"
-            vectorEffect="non-scaling-stroke"
-            strokeWidth="1"
-          />
-        ))}
+      {!!lines?.length && (
+        <g data-feature="canvas.guides" pointerEvents="none">
+          {['#0006', '#fffb'].map((stroke, i) =>
+            lines.map((l, n) => (
+              <line
+                key={i + '/' + n}
+                x1={x + l.x1 * w}
+                y1={y + l.y1 * h}
+                x2={x + l.x2 * w}
+                y2={y + l.y2 * h}
+                stroke={stroke}
+                vectorEffect="non-scaling-stroke"
+                strokeWidth={i ? 1 : 2.4}
+              />
+            )),
+          )}
+        </g>
+      )}
       {/* An edge can be taken anywhere along its length. */}
       {handles.slice(0, 4).map(([edge, a, b, cursor]) => (
         <rect
@@ -149,9 +139,4 @@ export function within(outer: Rect, inner: Rect) {
     width: inner.width * outer.width,
     height: inner.height * outer.height,
   }
-}
-export function inset(r: Rect) {
-  return (
-    'inset(' + [1 - r.y - r.height, 1 - r.x - r.width, r.y, r.x].map((v) => v * 100 + '%').join(' ') + ')'
-  )
 }

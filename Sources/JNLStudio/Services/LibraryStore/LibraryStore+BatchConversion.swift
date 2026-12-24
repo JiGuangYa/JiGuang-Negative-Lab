@@ -95,6 +95,7 @@ package extension LibraryStore {
         let completed = batchState.completed
         batchState = .idle
         batchTask = nil
+        recordEvent(.converted)
 
         let completionMessage: StudioMessage
         if wasCancelled {

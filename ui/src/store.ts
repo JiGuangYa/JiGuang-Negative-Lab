@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import type {
+  CurveChannel,
   DensityReading,
   StudioState,
   StateDelta,
@@ -40,12 +41,14 @@ export function createStore<T extends object>(initial: T) {
 type SpatialEditingMode = StudioMode | 'aperture'
 export type Sheet =
   | 'settings'
+  | 'whatsNew'
   | 'help'
   | 'export'
   | 'contact'
   | 'recipe'
   | 'log'
   | 'album'
+  | 'renameFiles'
   | 'yearbook'
   | 'web'
   | 'level'
@@ -63,7 +66,9 @@ export interface UI {
   assets: Map<UUID, FilmAsset>
   rollFor: Map<UUID, FilmRoll>
   tab: Tab
+  curveTool?: CurveChannel
   tool: SpatialEditingMode
+  perspective?: { x: number; y: number }[]
   sheet?: Sheet
   sidebar: boolean
   inspector: boolean
@@ -82,9 +87,11 @@ export interface UI {
   updateProgress?: UpdateProgress
   /** What the button inside the notice does. */
   toastAction?: NoticeAction
+  toastCount: number
   error?: string
   prompt?: {
     title: string
+    duplicates?: boolean
     confirmLabel?: string
     cancelLabel?: string
     message?: string
@@ -93,9 +100,12 @@ export interface UI {
     accept: (text: string) => void
   }
   brush: number
+  dustView?: boolean
   sensitivity: number
   mode: 'heal' | 'clone'
   mask?: UUID
+  maskPart?: number
+  maskOverlay?: boolean
   spot?: UUID
   /** What the densitometer reads under the pointer, relative to the picture. */
   pointed?: { x: number; y: number; reading?: DensityReading }
@@ -105,6 +115,7 @@ const store = createStore<UI>({
   assets: new Map(),
   rollFor: new Map(),
   tab: 'develop',
+  toastCount: 0,
   tool: 'none',
   sidebar: true,
   inspector: true,
@@ -116,7 +127,7 @@ const store = createStore<UI>({
   sensitivity: 0.5,
   mode: 'heal',
 })
-export const { use: useUI, set: ui, get } = store
+export const { use: useUI, set: ui, get, subscribe } = store
 export const current = (s: UI) => s.assets.get(s.state.selectedAssetID ?? '')
 export const currentRoll = (s: UI) => s.rollFor.get(s.state.selectedAssetID ?? '')
 function reuseInputs(old: FilmAsset | undefined, asset: FilmAsset) {
@@ -184,6 +195,10 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
   if (state.tether?.draft && !prev.state.tether?.draft) patch.sheet = 'tether'
   if (!state.tether?.draft && prev.state.tether?.draft && prev.sheet === 'tether') patch.sheet = undefined
+  if (state.releaseNotes && !prev.state.releaseNotes) patch.sheet = 'whatsNew'
+  if (!state.releaseNotes && prev.state.releaseNotes && prev.sheet === 'whatsNew') patch.sheet = undefined
+  if (state.renameDraft && !prev.state.renameDraft) patch.sheet = 'renameFiles'
+  if (!state.renameDraft && prev.state.renameDraft && prev.sheet === 'renameFiles') patch.sheet = undefined
   if (state.yearbook && !prev.state.yearbook) patch.sheet = 'yearbook'
   if (state.albumDraft && !prev.state.albumDraft) patch.sheet = 'album'
   // A saved album closes its editor.
@@ -197,6 +212,9 @@ export function receive(state: StudioState, delta?: StateDelta) {
       tool: 'none',
       overlay: false,
       mask: undefined,
+      perspective: undefined,
+      maskPart: 0,
+      maskOverlay: false,
       spot: undefined,
     })
   if (state.protection === 'damaged' && prev.state.protection !== 'damaged') patch.sheet = 'recover'
@@ -232,6 +250,7 @@ export function connect(c: Client) {
     const respond = (text?: string) => void c.invoke('studio.respond', { id: p.id, text }).catch(fail)
     ui({
       prompt: {
+        duplicates: p.title[0]?.key === 'studio.duplicates',
         title: studioText(p.title),
         message: studioText(p.message),
         confirmLabel: studioText(p.accept),
@@ -288,10 +307,10 @@ export const defaultLayout: WorkspaceLayout = {
 }
 let timer = 0
 export function notice(toast: string, toastAction?: NoticeAction) {
-  ui({ toast, toastAction })
   clearTimeout(timer)
-  // Something to press stays long enough to be reached.
-  timer = window.setTimeout(() => ui({ toast: undefined, toastAction: undefined }), toastAction ? 9000 : 3200)
+  ui({ toast, toastAction, toastCount: get().toastCount + 1 })
+  // A button waits in the preview until it can be seen and reached.
+  if (!toastAction) timer = window.setTimeout(() => ui({ toast: undefined }), 3200)
 }
 // Inputs and draft requests share an ordered transport. A slider must not
 // wait for a React commit and the next coalesced state before drawing.

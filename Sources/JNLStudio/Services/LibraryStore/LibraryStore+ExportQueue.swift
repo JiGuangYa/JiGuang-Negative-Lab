@@ -280,8 +280,9 @@ package extension LibraryStore {
 
     private func runExportQueue() async {
         var analysedRolls = Set<UUID>()
-        // Count what this run did, not what earlier ones left in the list.
-        let earlier = Set(exportJobs.filter { $0.status.isFinished }.map(\.id))
+        // Count what this run did: the list keeps what earlier ones left and
+        // may be cleared while the last file is still being recorded.
+        var completed = 0, failed = 0
         while canWriteExportQueue, let queuedIndex = exportJobs.firstIndex(where: { $0.status == .queued }) {
             var index = queuedIndex
             adoptRelinkedSource(forJobAt: index)
@@ -348,6 +349,7 @@ package extension LibraryStore {
                     guard persistRunningJob(at: current) else { return }
                 }
                 exportJobs[current].status = .completed
+                completed += 1
                 lastExportedFile = exportJobs[current].destinationURL
                 // Starts with what was known before rendering (a missing LUT).
                 var warnings = [job.failureMessage].compactMap { $0 }
@@ -368,6 +370,7 @@ package extension LibraryStore {
                     exportJobs[current].status = .cancelled
                 } else {
                     exportJobs[current].status = .failed
+                    failed += 1
                     exportJobs[current].failureMessage = error.localizedDescription
                 }
                 exportJobs[current].finishedAt = .now
@@ -379,8 +382,6 @@ package extension LibraryStore {
             if Task.isCancelled { break }
         }
 
-        let completed = exportJobs.filter { $0.status == .completed && !earlier.contains($0.id) }.count
-        let failed = exportJobs.filter { $0.status == .failed && !earlier.contains($0.id) }.count
         exportQueueTask = nil
         if let lock = libraryWriter.lockNotice {
             statusNotice = lock
@@ -392,6 +393,7 @@ package extension LibraryStore {
             statusNotice = StudioMessage("studio.failed", "导出队列完成，%@ 项失败", failed)
             requestAttentionIfInactive()
         } else if completed > 0 {
+            recordEvent(.exported)
             statusNotice = StudioMessage("studio.done", "导出队列完成，共 %@ 项", completed)
             requestAttentionIfInactive()
         }

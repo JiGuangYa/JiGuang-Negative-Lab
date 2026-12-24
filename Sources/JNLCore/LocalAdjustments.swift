@@ -79,6 +79,11 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
     /// The picture crop applied last (top-left, normalized to the corrected
     /// picture), or nil when the preview shows the whole picture.
     public var crop: NormalizedRect?
+    /// The turn of the whole scan, for photos whose frame is cut from the
+    /// upright scan. The viewport then lies on that, and the three angles
+    /// above are zero.
+    public let level: ScanLevel?
+    private let canvas: ScanCanvas?
     private var correction: GeometryCorrection
 
     public init(
@@ -89,8 +94,11 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         displayAspect: Double = 1,
         keystoneVertical: Double = 0,
         keystoneHorizontal: Double = 0,
-        crop: NormalizedRect? = nil
+        crop: NormalizedRect? = nil,
+        level: ScanLevel? = nil
     ) {
+        self.level = level
+        canvas = level.map(ScanCanvas.init)
         let viewport = sourceViewport.clamped()
         self.sourceViewport = viewport.width > 0.000_001 && viewport.height > 0.000_001
             ? viewport
@@ -131,9 +139,23 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         return aspect * crop.height / crop.width
     }
 
+    /// The whole way from the scan (bottom-left origin) to the displayed
+    /// picture (top-left origin) and back, as row-major projective transforms.
+    public var matrices: (toPicture: [Double], toScan: [Double]) {
+        // Scan corners can lie beyond the aperture. Going from the four
+        // display corners avoids snapping them onto the edges of the frame.
+        let corners = [(0.0, 0.0), (1, 0), (1, 1), (0, 1)].map { corner -> (x: Double, y: Double) in
+            let p = unclampedSourcePoint(forDisplayPoint: NormalizedPoint(x: corner.0, y: corner.1))
+            return (x: p.x, y: p.y)
+        }
+        let inverse = Homography.unitSquare(to: corners)
+        return (inverse.inverted.m, inverse.m)
+    }
+
     /// Width / height of the source image in pixels, derived from the
     /// displayed aspect, the viewport and the quarter turns.
     public var sourceAspect: Double {
+        if let level { return level.aspect }
         let oriented = quarterTurns % 2 == 0 ? displayAspect : 1 / displayAspect
         return oriented * sourceViewport.height / sourceViewport.width
     }
@@ -193,7 +215,7 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
     /// Source (bottom-left) → oriented (top-left, pre-correction) point.
     public func orientedPoint(forSourcePoint sourcePoint: NormalizedPoint) -> NormalizedPoint {
         let viewport = sourceViewport
-        let source = sourcePoint.clamped()
+        let source = canvas?.point(forScanPoint: sourcePoint.clamped()) ?? sourcePoint.clamped()
         let local = NormalizedPoint(
             x: (source.x - viewport.x) / viewport.width,
             y: (source.y - viewport.y) / viewport.height
@@ -215,10 +237,11 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
             )
             .verticallyFlipped()
         let viewport = sourceViewport
-        return NormalizedPoint(
+        let point = NormalizedPoint(
             x: viewport.x + local.x * viewport.width,
             y: viewport.y + local.y * viewport.height
-        ).clamped()
+        )
+        return (canvas?.scanPoint(for: point) ?? point).clamped()
     }
 
     /// Oriented (top-left, pre-correction) → displayed point. Points in the
@@ -253,10 +276,11 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         let local = orientedPoint(forDisplayPoint: displayPoint)
             .unclampedUnoriented(quarterTurns: quarterTurns, horizontallyFlipped: horizontallyFlipped)
         let viewport = sourceViewport
-        return NormalizedPoint(
+        let point = NormalizedPoint(
             x: viewport.x + local.x * viewport.width,
             y: viewport.y + (1 - local.y) * viewport.height
         )
+        return canvas?.scanPoint(for: point) ?? point
     }
 
     /// Ellipse radii in top-left rendered-preview coordinates, measured along
@@ -268,8 +292,9 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         at sourceCenter: NormalizedPoint? = nil
     ) -> NormalizedPoint {
         let scale = localScale(at: sourceCenter)
-        let horizontal = max(0, sourceRadii.x) / sourceViewport.width
-        let vertical = max(0, sourceRadii.y) / sourceViewport.height
+        let radii = canvas?.radii(forScanRadii: sourceRadii, at: sourceCenter ?? .center) ?? sourceRadii
+        let horizontal = max(0, radii.x) / sourceViewport.width
+        let vertical = max(0, radii.y) / sourceViewport.height
         let cropWidth = crop?.width ?? 1
         let cropHeight = crop?.height ?? 1
         return quarterTurns % 2 == 0
@@ -284,16 +309,10 @@ public struct PreviewCoordinateMapper: Hashable, Sendable {
         let scale = localScale(at: sourceCenter)
         let horizontal = max(0, displayRadii.x) * (crop?.width ?? 1) / scale.x
         let vertical = max(0, displayRadii.y) * (crop?.height ?? 1) / scale.y
-        if quarterTurns % 2 == 0 {
-            return NormalizedPoint(
-                x: horizontal * sourceViewport.width,
-                y: vertical * sourceViewport.height
-            )
-        }
-        return NormalizedPoint(
-            x: vertical * sourceViewport.width,
-            y: horizontal * sourceViewport.height
-        )
+        let radii = quarterTurns % 2 == 0
+            ? NormalizedPoint(x: horizontal * sourceViewport.width, y: vertical * sourceViewport.height)
+            : NormalizedPoint(x: vertical * sourceViewport.width, y: horizontal * sourceViewport.height)
+        return canvas?.scanRadii(forRadii: radii, at: sourceCenter ?? .center) ?? radii
     }
 }
 
@@ -471,6 +490,53 @@ public struct LocalToneAdjustment: Codable, Hashable, Sendable {
     }
 }
 
+public enum MaskKind: String, Codable, CaseIterable, Sendable {
+    case radial, linear, luminance, color
+}
+
+/// Positions are on the original scan. The ellipse centre is also the
+/// full-strength end of a gradient. Range samples are display RGB.
+public struct MaskComponent: Codable, Hashable, Sendable {
+    public static let limit = 8
+    public var kind: MaskKind
+    public var subtract: Bool
+    public var shape: RadialMask
+    public var end: NormalizedPoint
+    public var sample: RGBValue
+    public var tolerance: Double
+
+    public init(kind: MaskKind = .radial, subtract: Bool = false, shape: RadialMask = RadialMask(),
+                end: NormalizedPoint = NormalizedPoint(x: 0.5, y: 0.2),
+                sample: RGBValue = RGBValue(red: 0.5, green: 0.5, blue: 0.5), tolerance: Double = 0.25) {
+        self.kind = kind
+        self.subtract = subtract
+        self.shape = shape.clamped
+        self.end = end.clamped()
+        self.sample = sample.clamped
+        self.tolerance = min(1, max(0.01, finiteOr(tolerance, fallback: 0.25)))
+    }
+
+    public var clamped: Self {
+        Self(kind: kind, subtract: subtract, shape: shape, end: end, sample: sample, tolerance: tolerance)
+    }
+
+    public func weight(at point: NormalizedPoint, color: RGBValue, aspect: Double) -> Double {
+        switch kind {
+        case .radial: return shape.weight(at: point)
+        case .linear:
+            let x = (end.x - shape.center.x) * aspect, y = end.y - shape.center.y
+            let projection = (point.x - shape.center.x) * aspect * x + (point.y - shape.center.y) * y
+            return clampUnit(1 - projection / max(1e-10, x * x + y * y))
+        case .luminance, .color:
+            let r = color.red - sample.red, g = color.green - sample.green, b = color.blue - sample.blue
+            let distance = kind == .luminance ? abs(0.2126 * r + 0.7152 * g + 0.0722 * b)
+                : sqrt((r * r + g * g + b * b) / 3)
+            let v = clampUnit(1 - distance / max(0.01, tolerance))
+            return v * v * (3 - 2 * v)
+        }
+    }
+}
+
 public struct RadialLocalAdjustment: Codable, Hashable, Identifiable, Sendable {
     public static let maximumCount = 8
 
@@ -479,23 +545,54 @@ public struct RadialLocalAdjustment: Codable, Hashable, Identifiable, Sendable {
     public var isEnabled: Bool
     public var mask: RadialMask
     public var tone: LocalToneAdjustment
+    /// Absent on a single ellipse from an older library.
+    public var components: [MaskComponent]?
+    public var amount: Double?
+    public var inverted: Bool?
+
+    public var parts: [MaskComponent] {
+        if let components, !components.isEmpty { return components }
+        return [MaskComponent(shape: mask)]
+    }
+
+    public var usesSingleEllipse: Bool {
+        components == nil && (amount ?? 1) == 1 && inverted != true
+    }
+
+    public func weight(at point: NormalizedPoint, color: RGBValue, aspect: Double = 1) -> Double {
+        var result = 0.0
+        if let components, !components.isEmpty {
+            for part in components.prefix(MaskComponent.limit) {
+                let value = part.weight(at: point, color: color, aspect: aspect)
+                result = part.subtract ? result * (1 - value) : max(result, value)
+            }
+        } else {
+            result = mask.weight(at: point)
+        }
+        return (inverted == true ? 1 - result : result) * clampUnit(amount ?? 1)
+    }
 
     public init(
         id: UUID = UUID(),
         name: String = "径向蒙版",
         isEnabled: Bool = true,
         mask: RadialMask = RadialMask(),
-        tone: LocalToneAdjustment = LocalToneAdjustment()
+        tone: LocalToneAdjustment = LocalToneAdjustment(),
+        components: [MaskComponent]? = nil, amount: Double? = nil, inverted: Bool? = nil
     ) {
         self.id = id
         self.name = name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "径向蒙版" : name
         self.isEnabled = isEnabled
         self.mask = mask.clamped
         self.tone = tone.clamped
+        self.components = components?.prefix(MaskComponent.limit).map(\.clamped)
+        self.amount = amount.map(clampUnit)
+        self.inverted = inverted
     }
 
     public var clamped: RadialLocalAdjustment {
-        RadialLocalAdjustment(id: id, name: name, isEnabled: isEnabled, mask: mask, tone: tone)
+        RadialLocalAdjustment(id: id, name: name, isEnabled: isEnabled, mask: mask, tone: tone,
+                              components: components, amount: amount, inverted: inverted)
     }
 }
 
@@ -565,7 +662,7 @@ public enum LocalAdjustmentProcessor {
 
         for entry in masks {
             let safe = entry.clamped
-            let weight = safe.mask.weight(at: point)
+            let weight = safe.weight(at: point, color: result.clamped)
             guard weight > 0 else { continue }
             let colorWeight = weight * (
                 1 - protection * SkinToneProtection.confidence(for: result)

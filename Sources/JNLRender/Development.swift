@@ -96,8 +96,13 @@ struct Local: Sendable {
     let linear: Bool
     let feather, ev, contrast, saturation: Float
     let shift: RGB
-    init(_ entry: RadialLocalAdjustment) {
+    let composite: RadialLocalAdjustment?
+    let aspect: Double
+
+    init(_ entry: RadialLocalAdjustment, aspect: Double = 1) {
         let safe = entry.clamped
+        composite = safe.usesSingleEllipse ? nil : safe
+        self.aspect = aspect
         let m = safe.mask
         let t = safe.tone
         center = SIMD2(Float(m.center.x), Float(m.center.y))
@@ -113,11 +118,18 @@ struct Local: Sendable {
     }
 
     func apply(_ c: RGB, at point: SIMD2<Float>, protection: Float) -> RGB {
-        let delta = (point - center) / radii
-        let d = (delta * delta).sum()
-        if d >= 1 { return c }
-        let t = feather <= 0.000001 ? 1 : min(1, (1 - sqrt(d)) / feather)
-        let weight = t * t * (3 - 2 * t)
+        let weight: Float
+        if let composite {
+            let p = NormalizedPoint(x: Double(point.x), y: Double(point.y))
+            weight = Float(composite.weight(at: p, color: Curve.encode(c.bounded).value, aspect: aspect))
+            if weight <= 0 { return c }
+        } else {
+            let delta = (point - center) / radii
+            let d = (delta * delta).sum()
+            if d >= 1 { return c }
+            let t = feather <= 0.000001 ? 1 : min(1, (1 - sqrt(d)) / feather)
+            weight = t * t * (3 - 2 * t)
+        }
         var colorWeight = weight
         if protection > 0 {
             colorWeight *=
@@ -171,6 +183,7 @@ struct Processing: Sendable {
     let wb: RGB?
     let tone: GlobalTone
     let masks: [Local]
+    let mixer: ColorMixer?
     let grade: Grade?
     let monochrome: Monochrome?
     let curve: ToneTable?
@@ -182,11 +195,15 @@ struct Processing: Sendable {
     let window: CropWindow?
     let width, height: Float
 
-    init(_ request: RenderRequest, scan: Scan, analysis: FilmAnalysis?, aperture: NormalizedRect) {
-        let a = request.adjustments
-        let revision = scan.field?.revision
-        width = Float(scan.width)
-        height = Float(scan.height)
+    private let lastX, lastY: Int
+
+    init(_ request: RenderRequest, upright: UprightScan, analysis: FilmAnalysis?, aperture: NormalizedRect) {
+        let a = upright.canvas == nil ? request.adjustments : request.adjustments.afterLevelling
+        let revision = upright.repairs.scan.field?.revision
+        width = Float(upright.width)
+        height = Float(upright.height)
+        lastX = upright.width - 1
+        lastY = upright.height - 1
         apertureMin = SIMD2(Float(aperture.x), Float(aperture.y))
         apertureMax = apertureMin + SIMD2(Float(aperture.width), Float(aperture.height))
         development = analysis.map { Developer($0, a, revision, request.rollReference) }
@@ -196,10 +213,12 @@ struct Processing: Sendable {
             wb = nil
         }
         tone = GlobalTone(a)
+        let maskAspect = Double(width) / Double(height)
         masks =
             analysis == nil
-            ? [] : a.resolvedLocalAdjustments.filter { $0.isEnabled && !$0.tone.isNeutral }.map(Local.init)
+            ? [] : a.localAdjustments(on: upright.canvas).filter { $0.isEnabled && !$0.tone.isNeutral }.map { Local($0, aspect: maskAspect) }
         protection = analysis == nil ? 0 : Float(a.resolvedSkinProtection)
+        mixer = a.activeMixer.map(ColorMixer.init)
         grade = Grade(a.resolvedColorGrading)
         monochrome = a.activeMonochrome.map(Monochrome.init)
         curve = a.toneCurveTable.map(ToneTable.init)
@@ -209,7 +228,12 @@ struct Processing: Sendable {
         paper = RGB(color.linearPaperColor)
         edge = a.preserveSprockets && analysis != nil
         finalMatte = edge && a.resolvedNegativeConversionMethod == .densityV1
-        window = edge ? CropWindow(scan, a, aperture) : nil
+        window = edge ? CropWindow(upright.extent, a, aperture) : nil
+    }
+
+    /// The nearest pixel of the picture.
+    @inline(__always) func within(_ x: Int, _ y: Int) -> (Int, Int) {
+        (min(lastX, max(0, x)), min(lastY, max(0, y)))
     }
 
     func matte(_ raw: RGB) -> RGB {
@@ -238,6 +262,7 @@ struct Processing: Sendable {
         if inside, let wb { c = Curve.decode((Curve.encode(c) * wb).bounded) }
         c = tone.apply(c)
         if inside { for mask in masks { c = mask.apply(c, at: uv, protection: protection) } }
+        if let mixer, inside || !edge { c = mixer.apply(c) }
         if let monochrome, inside || !edge { c = monochrome.filter(c) }
         return c
     }

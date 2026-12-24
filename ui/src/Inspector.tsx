@@ -1,6 +1,9 @@
 import { ScrollViewer } from './design/ScrollViewer'
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
 import {
+  ChevronRight12Regular,
+  Eye20Regular,
+  EyeOff20Regular,
   Eyedropper20Regular,
   Eyedropper20Filled,
   Options20Regular,
@@ -41,9 +44,11 @@ import { execute, can, cropTo, keyTitle, mark, pick, rollAction } from './comman
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
 import { compare, comparing, reference, versions, versionTitle } from './comparison'
 import { Thumbnail } from './Library'
-import { sourceEdge, type Edge } from './Geometry'
-import { defaults, ranges, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
+import type { Edge } from './Geometry'
+import { around } from './bridge/picture'
+import { photoScopes, defaults, ranges, mixerHues, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
+  DevelopmentSection,
   FilmAsset,
   FilmRoll,
   RollArchiveField,
@@ -51,9 +56,9 @@ import type {
   ThreeWayColorGrading,
   CropAspectPreset,
   HealProperties,
-  NormalizedRect,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
+import { MaskControls, parts, editPart } from './Mask'
 import { ToneCurveGroup } from './ToneCurve'
 import { clippingOf, percentage } from './Clipping'
 import { DensitometerPanel } from './Densitometer'
@@ -84,12 +89,32 @@ export function analyzeHistogram(canvas: HTMLCanvasElement) {
   histogram.dispatchEvent(new Event('draw'))
   return sample
 }
+let scopeSample: ImageData | undefined
+export function sampleScope(sample: ImageData) {
+  scopeSample = sample
+  histogram.dispatchEvent(new Event('scope'))
+}
 function Histogram() {
+  const scope = useUI((s) => s.state.preferences.photoScope ?? 'histogram')
   const data = useUI((s) => !s.compare && s.tool === 'none' && !s.overlay ? s.state.histogram : undefined)
   const ref = useRef<HTMLCanvasElement>(null)
   const [sampled, setSampled] = useState(sampledClipping)
   const clipping = data?.clipping ?? (data ? undefined : sampled)
   useEffect(() => {
+    if (scope !== 'histogram') {
+      const worker = new Worker(new URL('./PhotoScope.worker.ts', import.meta.url), { type: 'module' })
+      const render = () => {
+        setSampled(sampledClipping)
+        if (scopeSample) worker.postMessage({ sample: scopeSample, scope })
+      }
+      worker.onmessage = ({ data }) => ref.current?.getContext('2d')?.putImageData(data, 0, 0)
+      render()
+      histogram.addEventListener('scope', render)
+      return () => {
+        worker.terminate()
+        histogram.removeEventListener('scope', render)
+      }
+    }
     function draw() {
       setSampled(sampledClipping)
       const ctx = ref.current!.getContext('2d')!
@@ -120,16 +145,20 @@ function Histogram() {
     draw()
     histogram.addEventListener('draw', draw)
     return () => histogram.removeEventListener('draw', draw)
-  }, [data])
+  }, [data, scope])
   return (
     <div className={s.hist}>
+      <Pick data-feature="inspector.scopes" value={scope} options={photoScopes} format={(v) => t('scope.' + v)}
+        change={(photoScope) => command({ type: 'preferences', values: { photoScope } })} />
       <canvas
+        key={scope}
+        data-scope={scope}
         data-feature="inspector.histogram"
         role="img"
         ref={ref}
-        aria-label={t('inspector.histogram')}
-        width="512"
-        height="136"
+        aria-label={t('scope.' + scope)}
+        width={scope === 'histogram' ? 512 : 288}
+        height={scope === 'histogram' ? 136 : 96}
       />
       <div className={s.clipping} data-feature="inspector.clipping">
         <ClippingButton zone="shadows" any={clipping?.shadows} full={clipping?.blockedShadows} />
@@ -155,14 +184,46 @@ function ClippingButton({ zone, any = 0, full = 0 }: { zone: 'shadows' | 'highli
     </B>
   )
 }
-export function Group({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
+function foldSection(section: DevelopmentSection, fold: boolean) {
+  const current = get().state.preferences.foldedSections ?? []
+  if (current.includes(section) === fold) return
+  const foldedSections = fold ? [...current, section] : current.filter((k) => k !== section)
+  void command({ type: 'preferences', values: { foldedSections } })
+}
+
+function SectionEye({ section }: { section: DevelopmentSection }) {
+  const paused = useUI((s) => current(s)?.adjustments.pausedSections?.includes(section) ?? false)
   return (
-    <section className={s.group}>
+    <B
+      data-feature="inspector.pause"
+      data-section={section}
+      icon={paused ? <EyeOff20Regular /> : <Eye20Regular />}
+      label={t(paused ? 'inspector.resume' : 'inspector.pause')}
+      active={paused}
+      onClick={() => revise('pausedSections', (v = []) => v.includes(section) ? v.filter((k) => k !== section) : [...v, section])}
+    />
+  )
+}
+export function Group({ title, extra, children, section }: {
+  title: string; extra?: ReactNode; children: ReactNode; section?: DevelopmentSection
+}) {
+  const folded = useUI((s) => !!section && !!s.state.preferences.foldedSections?.includes(section))
+  return (
+    <section className={s.group} data-folded={section && folded}>
       <div className="row">
-        <h2 className="grow">{t(title)}</h2>
+        {section && <SectionEye section={section} />}
+        <h2 className="grow">
+          {section ? (
+            <button type="button" className={s.fold} data-feature="inspector.fold" data-section={section}
+              aria-expanded={!folded} data-tip={t('inspector.fold')} onClick={() => foldSection(section, !folded)}>
+              {t(title)}
+              <ChevronRight12Regular aria-hidden />
+            </button>
+          ) : t(title)}
+        </h2>
         {extra}
       </div>
-      {children}
+      {section ? <div className={s.body} inert={folded}>{children}</div> : children}
     </section>
   )
 }
@@ -173,9 +234,16 @@ export function Inspector() {
     tool = useUI((s) => s.tool),
     trash = useUI((s) => s.state.selectedSection === 'trash'),
     multi = useUI((s) => s.state.selectedAssetIDs.length > 1),
+    linked = useUI((s) => !!s.state.linkDevelopment),
     missing = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
     busy = useUI((s) => !!s.state.batch)
   const ref = useRef<HTMLDivElement>(null)
+  const curveTool = useUI((s) => s.curveTool), mask = useUI((s) => s.mask)
+  useEffect(() => {
+    if (tool === 'healSpots') foldSection('dust', false)
+    else if (tool === 'radialMask' || tool === 'neutralWhiteBalance') foldSection('local', false)
+    else if (curveTool) foldSection('curve', false)
+  }, [tool, curveTool, mask])
   useLayoutEffect(() => {
     if (ref.current) ref.current.scrollTop = 0
   }, [tab, a?.id])
@@ -202,12 +270,22 @@ export function Inspector() {
         value={'inspector.' + tab}
         change={(key) => ui({ tab: key.split('.')[1] as Tab, tool: 'none' })}
       />
-      <ScrollViewer className={s.scroll} viewport={ref}>
+      {multi && a && !trash && (
+        <div className={s.linked} data-linked={linked}>
+          <Check data-feature="inspector.link-development" value={linked} disabled={busy || missing}
+            change={(linkDevelopment) => command({ type: 'adjust', id: a.id, values: { linkDevelopment } })} />
+        </div>
+      )}
+      <ScrollViewer className={s.scroll} viewport={ref} onScroll={({ currentTarget: view }) => {
+        // Keep the current viewport when folding near the end of the panel.
+        const content = view.firstElementChild as HTMLElement
+        content.style.minHeight = view.scrollTop && tab !== 'info' && tab !== 'frame' ? view.scrollTop + view.clientHeight + 'px' : ''
+      }}>
         {!a ? (
           <p>{t('preview.select')}</p>
         ) : (
           <>
-            {multi && <p data-feature="inspector.multi">{t('inspector.multi')}</p>}
+            {multi && !linked && <p data-feature="inspector.multi">{t('inspector.multi')}</p>}
             {trash && <p data-feature="inspector.trash">{t('inspector.trash')}</p>}
             {missing && <Action data-feature="library.relink" />}
             <fieldset key={tab} disabled={(busy || missing || trash) && tab !== 'info'}>
@@ -250,6 +328,7 @@ export function Presets() {
   )
 }
 function Develop({ a }: Photo) {
+  const amount = useUI((s) => s.state.presetAmount)
   const d = a.adjustments,
     cal = d.densityCalibration,
     roll = useUI(currentRoll)!,
@@ -411,6 +490,11 @@ function Develop({ a }: Photo) {
       </Group>
       <Group title="preset.choose">
         <Presets />
+        {amount !== undefined && (
+          <Slider data-feature="inspector.preset-amount" value={amount} range={ranges.presetAmount} reset={100}
+            label={t('inspector.preset-amount') + ' (%)'}
+            change={(presetAmount, group) => command({ type: 'adjust', id: a.id, values: { presetAmount }, group })} />
+        )}
         {missing ? (
           <small data-feature="preset.missing" className="warn">
             {t('preset.missing')}
@@ -445,16 +529,18 @@ function Develop({ a }: Photo) {
       </Group>
       <Versions a={a} />
       <Snapshots a={a} />
-      <Group title="tone" extra={<Action className="ghost" data-feature="edit.reset" />}>
+      <Group section="tone" title="tone" extra={<Action className="ghost" data-feature="edit.reset" />}>
         <Slider data-feature="inspector.develop.exposure" {...tone('exposure')} />
         <Slider data-feature="inspector.develop.contrast" {...tone('contrast')} />
         <Slider data-feature="inspector.develop.highlights" {...tone('highlights')} />
         <Slider data-feature="inspector.develop.shadows" {...tone('shadows')} />
         <Slider data-feature="inspector.develop.whites" {...tone('whites')} />
         <Slider data-feature="inspector.develop.blacks" {...tone('blacks')} />
+        <Slider data-feature="inspector.highlight-roll-off" {...tone('highlightRollOff')} />
+        <Slider data-feature="inspector.shadow-roll-off" {...tone('shadowRollOff')} />
       </Group>
       <ToneCurveGroup a={a} />
-      <Group title="white">
+      <Group section="whiteBalance" title="white">
         <Slider
           data-feature="inspector.develop.temperature"
           track="linear-gradient(90deg,#60aaff,#ffc171)"
@@ -466,9 +552,32 @@ function Develop({ a }: Photo) {
           {...tone('tint')}
         />
       </Group>
+      {/* Last, because it grows with every edit and would push the controls away. */}
+      <EditHistory />
     </div>
   )
 }
+function EditHistory() {
+  const steps = useUI((s) => s.state.editHistory),
+    position = useUI((s) => s.state.editPosition ?? 0)
+  return (
+    <div data-feature="inspector.history">
+      <Group title="inspector.history">
+        <div className={s.history}>
+          {steps?.slice().reverse().map((step) => (
+            <button key={step.id} className="ghost" aria-current={step.position === position}
+              data-future={step.position > position} onClick={() => command({ type: 'jumpToStep', id: step.id })}>
+              {step.position === position && <CheckmarkCircle20Filled />}
+              <span className="grow">{step.name}</span>
+              <time>{new Date((step.date + 978307200) * 1000).toLocaleTimeString(language)}</time>
+            </button>
+          ))}
+        </div>
+      </Group>
+    </div>
+  )
+}
+
 function Versions({ a }: Photo) {
   const items = versions(a, useUI(currentRoll)),
     visible = useUI((s) => s.state.filteredAssets),
@@ -582,6 +691,36 @@ function Snapshots({ a }: Photo) {
     </Group>
   )
 }
+const swatches = ['#ef5252', '#f88a35', '#f5d145', '#52c76e', '#36cecb', '#5496ff', '#9f78ee', '#ec62ad']
+function Mixer({ a }: Photo) {
+  const [selected, select] = useState(0)
+  const zero = { hue: 0, saturation: 0, luminance: 0 }
+  const bands = a.adjustments.colorMixer
+  return (
+    <div data-feature="inspector.mixer">
+      <Group section="mixer" title="inspector.mixer" extra={
+        <B icon={<ArrowCounterclockwise20Regular />} label={t('mixer.reset')}
+          disabled={!bands?.length} onClick={() => adjust({ colorMixer: [] })} />
+      }>
+        <div className={s.swatches}>
+          {mixerHues.map((hue, i) => (
+            <B key={hue} label={t('mixer.' + hue)} active={selected === i} onClick={() => select(i)}>
+              <i style={{ background: swatches[i] }} />
+            </B>
+          ))}
+        </div>
+        {(['hue', 'saturation', 'luminance'] as const).map((key) => (
+          <Slider key={key} label={t('mixer.' + key)} range={ranges.mixer} value={bands?.[selected]?.[key] ?? 0}
+            change={(v, group) => revise('colorMixer', (current) => mixerHues.map((_, i) => {
+              const band = current?.[i] ?? zero
+              return i === selected ? { ...band, [key]: v } : band
+            }), group)} />
+        ))}
+      </Group>
+    </div>
+  )
+}
+
 function Color({ a }: Photo) {
   const d = a.adjustments,
     looks = useUI((s) => s.state.colorLooks),
@@ -600,8 +739,9 @@ function Color({ a }: Photo) {
   const look = looks.find((l) => l.id === d.colorLookID)
   return (
     <div data-feature="inspector.color">
+      <Mixer a={a} />
       <Group
-        title="grade"
+        section="grading" title="grade"
         extra={
           <B
             data-feature="inspector.color.reset"
@@ -635,7 +775,7 @@ function Color({ a }: Photo) {
           change={(v, g) => wheel(range).change({ ...grading[range], amount: v }, g)}
         />
       </Group>
-      <Group title="inspector.color.lut" extra={look && <Badge>{look.cube.size}³</Badge>}>
+      <Group section="lut" title="inspector.color.lut" extra={look && <Badge>{look.cube.size}³</Badge>}>
         <Pick
           compact
           data-feature="inspector.color.lut"
@@ -693,7 +833,7 @@ function Monochrome({ a }: Photo) {
   const set = (values: Partial<MonochromeSettings>, g?: string) =>
     revise('monochrome', (v) => ({ ...(v ?? colour), ...values }), g)
   return (
-    <Group title="monochrome">
+    <Group section="monochrome" title="monochrome">
       <Check
         data-feature="inspector.color.mono"
         value={mono.isEnabled}
@@ -752,6 +892,8 @@ function Local({ a }: Photo) {
     masks = d.localAdjustments ?? [],
     maskID = useUI((s) => s.mask),
     m = masks.find((m) => m.id === maskID) ?? masks[0],
+    partIndex = useUI((s) => Math.min(s.maskPart ?? 0, m ? parts(m).length - 1 : 0)),
+    part = m && parts(m)[partIndex],
     mode = useUI((s) => s.tool)
   function update(change: (item: RadialLocalAdjustment) => Partial<RadialLocalAdjustment>, g?: string) {
     revise('localAdjustments', (all) => all?.map((item) => (item.id === m.id ? { ...item, ...change(item) } : item)), g)
@@ -760,14 +902,11 @@ function Local({ a }: Photo) {
     const center = key === 'x' || key === 'y',
       radius = key.startsWith('radius')
     return {
-      value: center ? m.mask.center[key] : m.mask[key],
+      value: center ? part.shape.center[key] : part.shape[key],
       reset: center ? 0.5 : key === 'radiusX' ? 0.24 : key === 'radiusY' ? 0.32 : 0.55,
       range: radius ? ranges.localRadius : ranges.amount,
       change: (v: number, g?: string) =>
-        update(
-          ({ mask }) => ({ mask: { ...mask, ...(center ? { center: { ...mask.center, [key]: v } } : { [key]: v }) } }),
-          g,
-        ),
+        editPart(m.id, partIndex, { shape: { ...part.shape, ...(center ? { center: { ...part.shape.center, [key]: v } } : { [key]: v }) } }, g),
     }
   }
   function tone(key: 'exposure' | 'contrast' | 'saturation' | 'temperature' | 'tint') {
@@ -779,7 +918,7 @@ function Local({ a }: Photo) {
   }
   return (
     <div data-feature="inspector.local">
-      <Group title="local" extra={mode !== 'none' && <Action data-feature="edit.finish" />}>
+      <Group section="local" title="local" extra={mode !== 'none' && <Action data-feature="edit.finish" />}>
         <div className={s.two}>
           <Action data-feature="inspector.local.sample" active={mode === 'neutralWhiteBalance'} />
           <Action data-feature="inspector.local.add" />
@@ -821,7 +960,7 @@ function Local({ a }: Photo) {
                 <B
                   key={item.id}
                   active={m === item}
-                  onClick={() => ui({ mask: item.id, tool: 'radialMask' })}
+                  onClick={() => ui({ mask: item.id, maskPart: 0, tool: 'radialMask' })}
                 >
                   {t('studio.maskName', index + 1)}
                 </B>
@@ -838,15 +977,20 @@ function Local({ a }: Photo) {
                 icon={<Delete20Regular />}
                 onClick={() => {
                   revise('localAdjustments', (all) => all?.filter((item) => item.id !== m.id))
-                  ui({ mask: undefined, tool: masks.length > 1 ? 'radialMask' : 'none' })
+                  ui({ mask: undefined, maskPart: 0, tool: masks.length > 1 ? 'radialMask' : 'none' })
                 }}
               />
             </div>
-            <Slider data-feature="inspector.local.x" {...geometry('x')} />
-            <Slider data-feature="inspector.local.y" {...geometry('y')} />
-            <Slider data-feature="inspector.local.rx" {...geometry('radiusX')} />
-            <Slider data-feature="inspector.local.ry" {...geometry('radiusY')} />
-            <Slider data-feature="inspector.local.feather" {...geometry('feather')} />
+            <MaskControls entry={m} />
+            {part.kind === 'radial' && (
+              <>
+                <Slider data-feature="inspector.local.x" {...geometry('x')} />
+                <Slider data-feature="inspector.local.y" {...geometry('y')} />
+                <Slider data-feature="inspector.local.rx" {...geometry('radiusX')} />
+                <Slider data-feature="inspector.local.ry" {...geometry('radiusY')} />
+                <Slider data-feature="inspector.local.feather" {...geometry('feather')} />
+              </>
+            )}
             <hr />
             <div className="row">
               <h3 className="grow">{t('maskTone')}</h3>
@@ -885,6 +1029,7 @@ function Dust({ a }: Photo) {
     h = spots.find((p) => p.id === id),
     brush = useUI((s) => s.brush),
     mode = useUI((s) => s.mode),
+    dustView = useUI((s) => !!s.dustView),
     sensitivity = useUI((s) => s.sensitivity),
     ir = useUI((s) => s.state.metadata[a.id].mayHaveInfraredChannel),
     editing = useUI((s) => s.tool === 'healSpots')
@@ -892,7 +1037,7 @@ function Dust({ a }: Photo) {
     command({ type: 'heal', assetID: a.id, action: 'properties', id, values, group })
   return (
     <div data-section="healSpots">
-      <Group title="dust" extra={<Badge>{spots.length}</Badge>}>
+      <Group section="dust" title="dust" extra={<Badge>{spots.length}</Badge>}>
         <div className={s.two}>
           <Action
             data-feature="heal.brush"
@@ -921,8 +1066,12 @@ function Dust({ a }: Photo) {
           reset={0.5}
           change={(sensitivity) => command({type: 'preferences', values: {sensitivity}})}
         />
+        {editing && <Check data-feature="heal.contrast" value={dustView} change={(dustView) => ui({ dustView })} />}
         {spots.some((h) => h.isPendingReview) && (
           <>
+            {spots.some((h) => h.isPendingReview && h.points.length > 1) && (
+              <small data-feature="heal.strokes">{t('heal.strokes')}</small>
+            )}
             {editing ? (
               <small className="warn">{t('review')}</small>
             ) : (
@@ -1014,35 +1163,19 @@ function Frame({ a }: Photo) {
     p = r.flatFieldProfile
   const d = a.adjustments,
     analysis = a.filmAnalysis,
-    ap = analysis?.manualAperture ?? analysis?.aperture ?? frame,
+    whole = useUI((s) => s.state.wholePicture),
     tool = useUI((s) => s.tool),
     overlay = useUI((s) => s.overlay)
-  /** Named after the sides one sees, also on a turned or mirrored photo. */
-  function inset(shown: Edge) {
-    const edge = sourceEdge(shown, d.rotationQuarterTurns, d.isHorizontallyFlipped)
-    const { x, y, width: w, height: h } = ap,
-      values = { left: x, right: 1 - x - w, top: 1 - y - h, bottom: y }
+  /** Named after the sides one sees, on the upright scan. */
+  function inset(edge: Edge) {
+    const { x, y, width, height } = whole ? around(whole.frame) : frame,
+      values = { left: x, right: 1 - x - width, top: y, bottom: 1 - y - height },
+      opposite = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const
     return {
-      value: values[edge],
-      range: [
-        0,
-        1 - values[({ left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const)[edge]] - 0.06,
-        0.001,
-      ] as const,
+      value: Math.round(values[edge] * 1000) / 1000,
+      range: [0, 1 - values[opposite[edge]] - 0.06, 0.001] as const,
       reset: edge === 'left' || edge === 'right' ? frame.x : frame.y,
-      change: (v: number, group?: string) => {
-        const rect: NormalizedRect = {
-          ...ap,
-          ...(edge === 'left'
-            ? { x: v, width: w + x - v }
-            : edge === 'right'
-              ? { width: 1 - x - v }
-              : edge === 'bottom'
-                ? { y: v, height: h + y - v }
-                : { height: 1 - y - v }),
-        }
-        void command({ type: 'aperture', rect, group })
-      },
+      change: (value: number, group?: string) => void command({ type: 'aperture', edge, value, group }),
     }
   }
   return (
@@ -1073,9 +1206,10 @@ function Frame({ a }: Photo) {
               </span>
             </small>
           )}
+          <Action primary data-feature="inspector.frame.fit" />
           <div className={s.two}>
-            <Action data-feature="inspector.frame.bounds" active={overlay} />
             <Action data-feature="inspector.frame.manual" active={tool === 'aperture'} />
+            <Action data-feature="inspector.frame.bounds" active={overlay} />
             <Action data-feature="inspector.frame.auto" />
             <Action data-feature="inspector.frame.reanalyze" />
           </div>
@@ -1109,7 +1243,7 @@ function Frame({ a }: Photo) {
         </div>
         <Slider
           data-feature="inspector.frame.straighten"
-          value={d.straightenDegrees ?? 0}
+          value={Math.round((d.straightenDegrees ?? 0) * 10) / 10}
           range={ranges.straightenDegrees}
           change={(straightenDegrees, g) => adjust({ straightenDegrees }, g)}
         />

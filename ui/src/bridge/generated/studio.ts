@@ -5,6 +5,7 @@ export interface Methods extends HostMethods {
   "studio.hello": [{}, Hello]
   "studio.photoMenu": [PhotoTarget, PhotoMenu]
   "studio.measure": [CanvasPoint, Measurement]
+  "studio.curveTarget": [CurvePress, CurveTarget]
   "studio.state": [{}, StudioState]
   "studio.command": [StudioCommand, void]
   "studio.preview": [PixelRequest, void]
@@ -29,11 +30,16 @@ export interface PhotoCommand {
 export interface CropCommand {
   id: string
   action: CropAction
+  corners?: NormalizedPoint[]
   aspect?: CropAspectPreset
   dx?: number
   dy?: number
 }
-export type CropAction = "open" | "ratio" | "orientation" | "nudge" | "cancel"
+export type CropAction = "open" | "ratio" | "orientation" | "nudge" | "cancel" | "perspective"
+export interface NormalizedPoint {
+  x: number
+  y: number
+}
 export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free"
 export interface CropDragCommand {
   id: string
@@ -99,8 +105,13 @@ export interface AdjustCommand {
   group?: string
 }
 export interface AdjustmentPatch {
+  linkDevelopment?: boolean
+  presetAmount?: number
+  pausedSections?: DevelopmentSection[]
   exposure?: number
   contrast?: number
+  highlightRollOff?: number
+  shadowRollOff?: number
   highlights?: number
   shadows?: number
   whites?: number
@@ -109,6 +120,7 @@ export interface AdjustmentPatch {
   tint?: number
   preserveSprockets?: boolean
   borderTone?: BorderTone
+  colorMixer?: MixerBand[]
   colorGrading?: ThreeWayColorGrading
   monochrome?: MonochromeSettings
   toneCurve?: ToneCurve
@@ -122,7 +134,13 @@ export interface AdjustmentPatch {
   keystoneHorizontal?: number
   crop?: FrameCrop
 }
+export type DevelopmentSection = "tone" | "whiteBalance" | "curve" | "grading" | "lut" | "monochrome" | "mixer" | "local" | "dust"
 export type BorderTone = "warmWhite" | "charcoal" | "transparent"
+export interface MixerBand {
+  hue: number
+  saturation: number
+  luminance: number
+}
 export interface ThreeWayColorGrading {
   shadows: TonalColorAdjustment
   midtones: TonalColorAdjustment
@@ -160,10 +178,6 @@ export interface NeutralWhiteBalance {
   sampleRadius: number
   sourceFlatFieldRevision?: string
 }
-export interface NormalizedPoint {
-  x: number
-  y: number
-}
 export interface RGBValue {
   red: number
   green: number
@@ -175,6 +189,9 @@ export interface RadialLocalAdjustment {
   isEnabled: boolean
   mask: RadialMask
   tone: LocalToneAdjustment
+  components?: MaskComponent[]
+  amount?: number
+  inverted?: boolean
 }
 export interface RadialMask {
   center: NormalizedPoint
@@ -191,6 +208,15 @@ export interface LocalToneAdjustment {
   exposureModel?: LocalExposureModel
 }
 export type LocalExposureModel = "encodedLegacy" | "linearV1"
+export interface MaskComponent {
+  kind: MaskKind
+  subtract: boolean
+  shape: RadialMask
+  end: NormalizedPoint
+  sample: RGBValue
+  tolerance: number
+}
+export type MaskKind = "radial" | "linear" | "luminance" | "color"
 export type NegativeConversionMethod = "densityV1" | "adaptiveLegacy"
 export interface DensityCalibration {
   filmBase?: DensityReference
@@ -232,9 +258,15 @@ export interface NormalizedRect {
   height: number
 }
 export interface ApertureCommand {
-  rect?: NormalizedRect
+  handle?: CropGrip
+  start?: NormalizedRect
+  dx?: number
+  dy?: number
+  edge?: FilmApertureEdge
+  value?: number
   group?: string
 }
+export type FilmApertureEdge = "left" | "top" | "right" | "bottom"
 export interface PasteCommand {
   groups: string[]
 }
@@ -320,7 +352,10 @@ export interface PreferencePatch {
   showHistogram?: boolean
   brush?: number
   sensitivity?: number
+  photoScope?: PhotoScope
+  foldedSections?: DevelopmentSection[]
   showClipping?: boolean
+  cropGuide?: CropGuide
 }
 export interface WorkspaceLayout {
   sidebar: boolean
@@ -332,6 +367,8 @@ export interface WorkspaceLayout {
 }
 export type Appearance = "dark" | "light" | "system" | "contrast"
 export type PreviewQuality = "standard" | "high" | "maximum"
+export type PhotoScope = "histogram" | "waveform" | "parade" | "vectorscope"
+export type CropGuide = "thirds" | "golden" | "diagonal" | "triangle" | "grid" | "center" | "none"
 export interface ExportCommand {
   recipe: ExportRecipe
   folder: string
@@ -440,9 +477,10 @@ export type ConsistencyAction = "open" | "close" | "select" | "outliers"
 export type RollConsistencyIssue = "dimBase" | "brightBase" | "underexposed" | "overexposed" | "warm" | "cool" | "green" | "magenta"
 export interface LightboxCommand {
   action: LightboxAction
+  id?: string
   settings?: LightboxSettings
 }
-export type LightboxAction = "open" | "close" | "previous" | "next" | "first" | "last" | "play" | "pause" | "compare" | "settings"
+export type LightboxAction = "open" | "close" | "previous" | "next" | "first" | "last" | "play" | "pause" | "compare" | "settings" | "survey" | "focus" | "remove"
 export interface LightboxSettings {
   backdrop: LightboxBackdrop
   showsDetails: boolean
@@ -533,7 +571,7 @@ export interface AutoLevelCommand {
   reference?: LevelReference
   value?: boolean
 }
-export type AutoLevelAction = "photo" | "open" | "reference" | "include" | "all" | "apply" | "close"
+export type AutoLevelAction = "photo" | "fit" | "open" | "reference" | "include" | "all" | "apply" | "close"
 export type LevelReference = "automatic" | "picture" | "frame"
 export interface TetherCommand {
   action: TetherAction
@@ -552,6 +590,23 @@ export interface TetherSettings {
 }
 export interface ExplainCommand {
   action: string
+}
+export interface JumpToStepCommand {
+  id: string
+}
+export interface RenameFilesCommand {
+  action: RenameFilesAction
+  template?: string
+}
+export type RenameFilesAction = "open" | "preview" | "apply" | "close"
+export interface ShortcutCommand {
+  slot?: string
+  binding?: ShortcutBinding
+  resetAll?: boolean
+}
+export interface ShortcutBinding {
+  key: string
+  modifiers: number
 }
 export interface Hello {
   version: string
@@ -582,11 +637,24 @@ export interface DensityReading {
   zone: number
   density?: RGBValue
 }
+export interface CurvePress {
+  id: string
+  x: number
+  y: number
+  channel: CurveChannel
+}
+export type CurveChannel = "master" | "red" | "green" | "blue"
+export interface CurveTarget {
+  points: CurvePoint[]
+  index: number
+}
 export interface StudioState {
   bridgeVersion: number
   revision: number
-  displayWidth?: number
-  displayHeight?: number
+  picture?: PictureMap
+  wholePicture?: PictureMap
+  cropGuide: CropGuide
+  cropGuideLines?: CropGuideLine[]
   cropWidth?: number
   cropHeight?: number
   histogram?: HistogramData
@@ -606,10 +674,14 @@ export interface StudioState {
   selectedRollID?: string
   selectedSection: LibrarySection
   searchText: string
+  shortcutOverrides: Record<string, ShortcutBinding>
+  shortcutIssue?: StudioPhrase[]
   selectedAlbumID?: string
   smartAlbums: SmartAlbum[]
   albumDraft?: AlbumDraftState
   yearbook?: Yearbook
+  renameDraft?: RenameDraft
+  releaseNotes?: ReleaseNotes
   libraryFilter: LibraryFilter
   sortOrder: AssetSortOrder
   filteredAssets: string[]
@@ -620,6 +692,10 @@ export interface StudioState {
   colorLooks: LookSummary[]
   activeDevelopmentPresetID?: string
   pasteGroups: string[]
+  linkDevelopment?: boolean
+  presetAmount?: number
+  editHistory?: EditStep[]
+  editPosition?: number
   canUndo: boolean
   canRedo: boolean
   adjustmentClipboard?: AdjustmentClipboard
@@ -654,6 +730,20 @@ export interface StudioState {
   version: string
   availableVersion: string
   enabledCommands?: string[]
+}
+export interface PictureMap {
+  width: number
+  height: number
+  matrix: number[]
+  inverse: number[]
+  frame: NormalizedPoint[]
+  scan?: NormalizedPoint[]
+}
+export interface CropGuideLine {
+  x1: number
+  y1: number
+  x2: number
+  y2: number
 }
 export interface HistogramData {
   red: number[]
@@ -782,6 +872,10 @@ export interface FilmAsset {
   record?: FrameRecord
 }
 export interface FilmAdjustments {
+  highlightRollOff?: number
+  shadowRollOff?: number
+  colorMixer?: MixerBand[]
+  pausedSections?: DevelopmentSection[]
   exposure: number
   contrast: number
   highlights: number
@@ -806,12 +900,14 @@ export interface FilmAdjustments {
   straightenDegrees?: number
   keystoneVertical?: number
   keystoneHorizontal?: number
+  geometryOrder?: GeometryOrder
   healSpots?: HealSpot[]
   crop?: FrameCrop
   toneModel?: ToneModel
   monochrome?: MonochromeSettings
   toneCurve?: ToneCurve
 }
+export type GeometryOrder = "scanFirst" | "wholeScan"
 export type ToneModel = "offsetLegacy" | "levelsV1"
 export interface FilmAnalysis {
   version: number
@@ -825,6 +921,8 @@ export interface FilmAnalysis {
   filmBaseSampleCount: number
   analyzedAt: number
   manualAperture?: NormalizedRect
+  apertureLevel?: ScanLevel
+  manualApertureLevel?: ScanLevel
   densityStatistics?: DensityStatistics
   sourceFlatFieldRevision?: string
 }
@@ -832,6 +930,12 @@ export interface FilmBaseColor {
   red: number
   green: number
   blue: number
+}
+export interface ScanLevel {
+  aspect: number
+  degrees: number
+  vertical: number
+  horizontal: number
 }
 export interface DensityStatistics {
   filmBaseLinear: RGBValue
@@ -866,6 +970,7 @@ export interface DevelopmentSnapshot {
   adjustments: FilmAdjustments
   isConverted: boolean
   manualAperture?: NormalizedRect
+  manualApertureLevel?: ScanLevel
 }
 export interface FrameRecord {
   number?: string
@@ -892,6 +997,11 @@ export interface ImageMetadata {
   mayHaveInfraredChannel: boolean
   orientedPixelWidth: number
   orientedPixelHeight: number
+}
+export interface StudioPhrase {
+  key: string
+  arguments: string[]
+  argumentKeys?: Record<string, string>
 }
 export interface AlbumDraftState {
   album: SmartAlbum
@@ -924,12 +1034,30 @@ export interface YearbookSection {
   bars: YearbookBar[]
   unknown: number
 }
+export interface RenameDraft {
+  template: string
+  rows: RenameRow[]
+  offline: number
+  conflict: boolean
+  canApply: boolean
+}
+export interface RenameRow {
+  id: string
+  before: string
+  after: string
+}
+export interface ReleaseNotes {
+  version: string
+  lines: string[]
+}
 export interface Preferences {
   appearance: Appearance
   autoAdvance: boolean
   previewQuality: PreviewQuality
   showsFilmstrip: boolean
   showHistogram: boolean
+  photoScope?: PhotoScope
+  foldedSections?: DevelopmentSection[]
   showClipping?: boolean
   brush?: number
   sensitivity?: number
@@ -971,6 +1099,12 @@ export interface CubeSummary {
   title: string
   domainMin: RGBValue
   domainMax: RGBValue
+}
+export interface EditStep {
+  id: string
+  name: string
+  date: number
+  position: number
 }
 export interface AdjustmentClipboard {
   adjustments: FilmAdjustments
@@ -1057,11 +1191,6 @@ export type RecipeMode = "share" | "open"
 export interface RecipeValue {
   title: StudioPhrase[]
   value: StudioPhrase[]
-}
-export interface StudioPhrase {
-  key: string
-  arguments: string[]
-  argumentKeys?: Record<string, string>
 }
 export interface ConsistencyState {
   rollID: string
@@ -1179,6 +1308,7 @@ export interface RecordState {
   exposureValue?: string
 }
 export interface LightboxState {
+  survey?: string[]
   isPlaying: boolean
   showsOriginal: boolean
   position: number
@@ -1213,6 +1343,7 @@ export interface PixelRequest {
   original: boolean
   region?: NormalizedRect
   editing?: string
+  maskID?: string
   draft?: boolean
   reference?: string
   frame?: ExportFrame
@@ -1345,3 +1476,9 @@ export type StudioCommand =
   | ({ type: "autoLevel" } & AutoLevelCommand)
   | ({ type: "tether" } & TetherCommand)
   | ({ type: "explain" } & ExplainCommand)
+  | ({ type: "jumpToStep" } & JumpToStepCommand)
+  | ({ type: "renameFiles" } & RenameFilesCommand)
+  | ({ type: "shortcut" } & ShortcutCommand)
+  | ({ type: "whatsNew" })
+  | ({ type: "closeNotes" })
+  | ({ type: "revealLog" })

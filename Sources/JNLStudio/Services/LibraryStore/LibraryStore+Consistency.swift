@@ -17,6 +17,8 @@ struct ConsistencyMeasurement {
         let orientation: RAWSourceOrientation?
         let crop: NormalizedRect?
         let aperture: NormalizedRect?
+        /// The turn it was measured on.
+        let level: ScanLevel?
         let flatFieldRevision: UUID?
     }
 
@@ -121,7 +123,7 @@ package extension LibraryStore {
 
     private func consistencySource(_ asset: FilmAsset, _ roll: FilmRoll) -> ConsistencyMeasurement.Source {
         .init(url: asset.url, orientation: asset.rawSourceOrientation, crop: asset.sourceCrop,
-              aperture: asset.filmAnalysis?.manualAperture, flatFieldRevision: roll.flatFieldProfile?.effectiveRenderRevision)
+              aperture: asset.filmAnalysis?.manualAperture, level: asset.adjustments.scanLevel(aspect: 1.5), flatFieldRevision: roll.flatFieldProfile?.effectiveRenderRevision)
     }
 
     /// What the library already knows, if it was measured under the current

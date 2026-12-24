@@ -5,8 +5,13 @@ import JNLStudio
 /// Only editable fields can enter from the web. Computed analysis, matrices,
 /// gain values and orientation policy always come from Studio.
 struct AdjustmentPatch: Codable {
+    let linkDevelopment: Bool?
+    let presetAmount: Double?
+    let pausedSections: [DevelopmentSection]?
     let exposure: Double?
     let contrast: Double?
+    let highlightRollOff: Double?
+    let shadowRollOff: Double?
     let highlights: Double?
     let shadows: Double?
     let whites: Double?
@@ -15,6 +20,7 @@ struct AdjustmentPatch: Codable {
     let tint: Double?
     let preserveSprockets: Bool?
     let borderTone: BorderTone?
+    let colorMixer: [MixerBand]?
     let colorGrading: ThreeWayColorGrading?
     let monochrome: MonochromeSettings?
     let toneCurve: ToneCurve?
@@ -30,20 +36,22 @@ struct AdjustmentPatch: Codable {
 }
 
 extension StudioBridge {
-    /// Crop commands act in the order they were made although some wait for
-    /// the photo first: Escape right after a ratio gives that ratio up, and a
-    /// drag right after it has that ratio. A drag alone never waits.
-    func inCropTurn(waitingForPhoto: Bool, _ body: @escaping @MainActor () throws -> Void) async throws {
-        guard waitingForPhoto || cropTurn != nil else { return try body() }
-        let earlier = cropTurn?.task, ticket = UUID()
+    /// Commands act in the order they were made although a crop waits for the
+    /// photo first: Escape right after a ratio gives that ratio up, a drag
+    /// right after it has that ratio, and an export right after it has the
+    /// crop. Nothing waits while no crop does, and a command that takes its
+    /// time holds up the next ones only until its first pause.
+    func inTurn(waitingForPhoto: Bool = false, _ body: @escaping @MainActor () async throws -> Void) async throws {
+        guard waitingForPhoto || commandTurn != nil else { return try await body() }
+        let earlier = commandTurn?.task, ticket = UUID()
         let turn = Task {
-            _ = await earlier?.result
+            _ = await earlier?.value
             if waitingForPhoto { await store.awaitPreview() }
-            defer { if cropTurn?.ticket == ticket { cropTurn = nil } }
-            try body()
+            defer { if commandTurn?.ticket == ticket { commandTurn = nil } }
+            return Task.immediate { try await body() }
         }
-        cropTurn = (ticket, turn)
-        try await turn.value
+        commandTurn = (ticket, turn)
+        try await turn.value.value
     }
 
     func editCrop(_ command: CropCommand) throws {
@@ -60,6 +68,11 @@ extension StudioBridge {
         case .orientation: s.toggleCropOrientation()
         case .nudge: s.nudgeCrop(dx: command.dx ?? 0, dy: command.dy ?? 0)
         case .cancel: s.cancelCropEditing()
+        case .perspective:
+            guard let corners = command.corners, corners.count == 4 else { throw StudioError.invalid }
+            guard s.applyPerspective(corners) else {
+                throw StudioError.localized("crop.unreachable", StudioMessage("windows.crop.unreachable", "无法在校正范围内拉正，请调整四角"))
+            }
         }
     }
 
@@ -139,16 +152,26 @@ extension StudioBridge {
         guard clear.isSubset(of: ["colorLookID", "neutralWhiteBalance", "densityCalibration", "colorGrading",
                                    "crop", "localAdjustments", "toneCurve"]) else { throw StudioError.invalid }
         if let masks = v.localAdjustments {
-            guard masks.count <= RadialLocalAdjustment.maximumCount, Set(masks.map(\.id)).count == masks.count
+            guard masks.allSatisfy({ ($0.components?.count ?? 0) <= MaskComponent.limit }),
+                  masks.count <= RadialLocalAdjustment.maximumCount, Set(masks.map(\.id)).count == masks.count
             else { throw StudioError.invalid }
         }
         let scalars: [(AdjustmentControlSpec.ID, Double?)] = [
             (.exposure, v.exposure), (.contrast, v.contrast), (.highlights, v.highlights), (.shadows, v.shadows),
+            (.highlightRollOff, v.highlightRollOff), (.shadowRollOff, v.shadowRollOff),
             (.whites, v.whites), (.blacks, v.blacks), (.temperature, v.temperature), (.tint, v.tint),
             (.straighten, v.straightenDegrees), (.keystoneHorizontal, v.keystoneHorizontal),
             (.keystoneVertical, v.keystoneVertical), (.skinProtection, v.skinProtection)
         ]
         s.withBridgeGesture(command.group) {
+            if let linked = v.linkDevelopment { s.linkDevelopment = linked }
+            if let amount = v.presetAmount { s.setPresetAmount(amount) }
+            if let sections = v.pausedSections {
+                for section in DevelopmentSection.allCases where
+                    sections.contains(section) != (asset.adjustments.pausedSections?.contains(section) == true) {
+                    s.toggleSection(section)
+                }
+            }
             for (key, value) in scalars { if let value { s.control(key).set(value, in: s) } }
             if let method = v.negativeConversionMethod { s.setNegativeConversionMethod(method) }
             if let value = v.preserveSprockets { s.setPreserveSprockets(value) }
@@ -163,6 +186,7 @@ extension StudioBridge {
             }
             if clear.contains("toneCurve") { s.resetToneCurve() }
             if let curve = v.toneCurve { s.setToneCurve(curve, coalescing: command.group) }
+            if let bands = v.colorMixer { s.setMixer(bands) }
             if let grading = v.colorGrading {
                 for range in StudioOptions.tonalRanges { s.setColorGrade(grading[range].clamped, range: range) }
             }

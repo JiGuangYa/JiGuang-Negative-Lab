@@ -13,6 +13,13 @@
   margin-inline: 12px;
   width: calc(100% - 24px);
 }
+.hist > label {
+  height: 32px;
+  margin-bottom: 4px;
+}
+.hist > canvas[data-scope='vectorscope'] {
+  object-fit: contain;
+}
 .hist > canvas {
   display: block;
   width: 100%;
@@ -24,7 +31,7 @@
 }
 .clipping {
   position: absolute;
-  inset: 5px 5px auto;
+  inset: 41px 5px auto;
   display: flex;
   justify-content: space-between;
   pointer-events: none;
@@ -110,7 +117,9 @@
   animation: appear var(--normal) var(--enter);
 }
 .group > :global(.row),
-.group > :global(.wrap) {
+.group > :global(.wrap),
+.body > :global(.row),
+.body > :global(.wrap) {
   flex-wrap: wrap;
 }
 .group button:not(:global(.icon)) {
@@ -216,4 +225,89 @@
 }
 .measured span {
   display: block;
+}
+
+.history {
+  max-height: 180px;
+  overflow-y: auto;
+}
+.history button {
+  width: 100%;
+  text-align: start;
+  font-size: 12px;
+}
+.history button[data-future='true'] {
+  opacity: 0.55;
+}
+.history time {
+  font-variant-numeric: tabular-nums;
+}
+
+.linked {
+  padding: 6px 10px;
+  margin-inline: 10px;
+  border-radius: 6px;
+}
+.linked[data-linked='true'] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  font-weight: 600;
+}
+
+.swatches {
+  display: flex;
+  justify-content: space-between;
+}
+.swatches button {
+  min-width: 0;
+  width: 26px;
+  height: 26px;
+  padding: 3px;
+  border-radius: 50%;
+  background: transparent;
+  border-color: transparent;
+}
+.swatches i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+.swatches button[aria-pressed='true'] {
+  border-color: currentColor;
+}
+
+.inspector .group h2 button.fold {
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  gap: 4px;
+}
+.group h2 button.fold:hover {
+  color: var(--accent);
+}
+.fold svg {
+  font-size: 12px;
+  transition: transform var(--fast) var(--travel);
+}
+.fold[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.group[data-folded] {
+  transition: gap var(--fast) var(--travel);
+}
+.group[data-folded='true'] {
+  gap: 0;
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  interpolate-size: allow-keywords;
+  transition: height var(--fast) var(--travel), opacity var(--fast), visibility var(--fast);
+}
+.body[inert] {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  visibility: hidden;
 }
