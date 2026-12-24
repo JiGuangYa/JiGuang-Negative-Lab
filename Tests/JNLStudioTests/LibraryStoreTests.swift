@@ -272,7 +272,8 @@ final class LibraryStoreTests {
 
     private func waitUntil(
         _ label: String,
-        timeout: Duration = .seconds(20),
+        // A preview takes a build machine that runs every suite at once up to 20 s.
+        timeout: Duration = .seconds(60),
         _ condition: @MainActor () -> Bool
     ) async throws {
         let clock = ContinuousClock()
