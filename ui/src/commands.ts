@@ -39,6 +39,7 @@ const features: Record<string, string> = {
   newAlbum: 'album.new',
   editAlbum: 'album.edit',
   deleteAlbum: 'album.delete',
+  renameFiles: 'photo.rename',
   yearbook: 'yearbook.show',
   copy: 'edit.copy',
   paste: 'edit.paste',
@@ -370,6 +371,8 @@ export function can(name: string) {
     case 'shell.filmstrip':
       return state.rolls.length > 0
     case 'album.new':
+    case 'photo.rename':
+      return !!a && !trash && !busy && !state.protection && !state.tether?.session && !activeJobs()
     case 'yearbook.show':
       return state.rolls.length > 0
     case 'album.edit':
@@ -758,6 +761,8 @@ export function execute(name: string, keyboard = false) {
         type: 'preferences',
         values: { cropGuide: cropGuides[(cropGuides.indexOf(state.cropGuide) + 1) % cropGuides.length] },
       })
+    case 'photo.rename':
+      return void command({ type: 'renameFiles', action: 'open' })
     case 'yearbook.show':
       return void command({ type: 'yearbook', action: 'open' })
     case 'album.new':

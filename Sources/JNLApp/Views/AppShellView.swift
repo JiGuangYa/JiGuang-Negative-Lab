@@ -118,6 +118,13 @@ struct AppShellView: View {
             showsFilmstrip: $showsFilmstrip,
             columnVisibility: $columnVisibility
         ))
+        .sheet(isPresented: Binding(
+            get: { store.renameDraft != nil },
+            set: { if !$0 { store.closeRename() } }
+        )) {
+            RenameFilesView()
+                .workspaceAlert(store, in: .sheet)
+        }
         .sheet(isPresented: $store.showsCommandPalette, onDismiss: runPendingCommand) {
             CommandPalette(inspector: showsInspector, filmstrip: showsFilmstrip) { action in
                 pendingCommand = action
@@ -492,7 +499,7 @@ extension View {
         var active: AlertHost {
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil
-                || store.tetherDraft != nil { return .sheet }
+                || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

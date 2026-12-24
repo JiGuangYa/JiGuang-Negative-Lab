@@ -639,6 +639,42 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       }
+      case 'renameFiles': {
+        if (c.action === 'close') return patch({ renameDraft: undefined })
+        const template = c.template ?? '{roll}-{seq}'
+        const rows = []
+        const seen = new Set<string>(), targets = new Set<string>()
+        const originals = new Set(s.rolls.flatMap((r) => r.assets.map((a) => a.url.toLowerCase())))
+        let offline = 0, conflict = false
+        for (const id of s.filteredAssets) {
+          if (!selected.has(id)) continue
+          const r = s.rolls.find((r) => r.assets.some((a) => a.id === id))!
+          const item = r.assets.find((a) => a.id === id)!
+          if (seen.has(item.url)) continue
+          seen.add(item.url)
+          if (s.missingOriginals.includes(id)) { offline++; continue }
+          const before = item.url.split(/[\\/]/).pop()!
+          const after: string = filename({ ...item, filename: before }, r, rows.length + 1,
+            { ...s.exportRecipe, filenameTemplate: template, filenameSuffix: '' }).replace(/\.[^.]+$/, before.slice(before.lastIndexOf('.')))
+          rows.push({ id, before, after })
+          const path = (item.url.slice(0, -before.length) + after).toLowerCase()
+          if (targets.has(path) || (before !== after && originals.has(path))) conflict = true
+          targets.add(path)
+        }
+        const canApply = !!template.trim() && !conflict && rows.some((r) => r.before !== r.after)
+        if (c.action !== 'apply') return patch({ renameDraft: { template, offline, rows, conflict, canApply } })
+        if (!canApply || template !== s.renameDraft?.template) return
+        const files = new Map(rows.map((row) => [s.rolls.flatMap((r) => r.assets).find((a) => a.id === row.id)!.url, row]))
+        s.rolls = s.rolls.map((r) => ({ ...r, assets: r.assets.map((a) => {
+          const row = files.get(a.url)
+          if (!row) return a
+          return { ...a, url: a.url.slice(0, -row.before.length) + row.after,
+            filename: row.after.replace(/\.[^.]+$/, '') + a.filename.slice(row.before.lastIndexOf('.')) }
+        }) }))
+        s.renameDraft = undefined
+        refresh = true
+        break
+      }
       case 'yearbook': {
         if (c.action === 'close') return patch({ yearbook: undefined })
         if (c.action === 'open') return patch({ yearbook: yearbook(s, c.year) })

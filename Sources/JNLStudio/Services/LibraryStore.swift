@@ -134,6 +134,9 @@ package final class LibraryStore {
     }
     package var albumDraft: SmartAlbumDraft?
     /// Counted when it is opened. Nothing changes behind the panel.
+    package var renameDraft: RenameDraft?
+    @ObservationIgnored var renameMoves: [FileRename] = []
+    @ObservationIgnored var renameDate = Date.now
     package var yearbook: Yearbook?
     package var showsCommandPalette = false
     package var searchText = "" {

@@ -269,6 +269,10 @@ export const commands = [
     "title": "command.yearbook"
   },
   {
+    "id": "renameFiles",
+    "title": "command.renameFiles"
+  },
+  {
     "id": "recoverLibrary",
     "title": "command.recoverLibrary"
   },
@@ -2154,6 +2158,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "split"
+        },
+        {
+          "command": "renameFiles"
         },
         {
           "command": "reveal"

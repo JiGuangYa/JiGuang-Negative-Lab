@@ -438,6 +438,7 @@ struct StudioState: Codable {
     let smartAlbums: [SmartAlbum]
     let albumDraft: AlbumDraftState?
     let yearbook: Yearbook?
+    let renameDraft: RenameDraft?
     let libraryFilter: LibraryFilter
     let sortOrder: AssetSortOrder
     var filteredAssets: [UUID]
@@ -507,7 +508,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case explain
+    case explain, renameFiles
 }
 
 struct CommandHeader: Codable {
@@ -644,6 +645,15 @@ struct TetherCommand: Codable {
     let usesRoll: Bool?
     let includesExisting: Bool?
     let settings: TetherSettings?
+}
+
+enum RenameFilesAction: String, Codable {
+    case open, preview, apply, close
+}
+
+struct RenameFilesCommand: Codable {
+    let action: RenameFilesAction
+    let template: String?
 }
 
 enum RecipeAction: String, Codable {

@@ -561,6 +561,11 @@ export interface TetherSettings {
 export interface ExplainCommand {
   action: string
 }
+export interface RenameFilesCommand {
+  action: RenameFilesAction
+  template?: string
+}
+export type RenameFilesAction = "open" | "preview" | "apply" | "close"
 export interface Hello {
   version: string
   build: number
@@ -620,6 +625,7 @@ export interface StudioState {
   smartAlbums: SmartAlbum[]
   albumDraft?: AlbumDraftState
   yearbook?: Yearbook
+  renameDraft?: RenameDraft
   libraryFilter: LibraryFilter
   sortOrder: AssetSortOrder
   filteredAssets: string[]
@@ -958,6 +964,18 @@ export interface YearbookSection {
   kind: YearbookKind
   bars: YearbookBar[]
   unknown: number
+}
+export interface RenameDraft {
+  template: string
+  rows: RenameRow[]
+  offline: number
+  conflict: boolean
+  canApply: boolean
+}
+export interface RenameRow {
+  id: string
+  before: string
+  after: string
 }
 export interface Preferences {
   appearance: Appearance
@@ -1380,3 +1398,4 @@ export type StudioCommand =
   | ({ type: "autoLevel" } & AutoLevelCommand)
   | ({ type: "tether" } & TetherCommand)
   | ({ type: "explain" } & ExplainCommand)
+  | ({ type: "renameFiles" } & RenameFilesCommand)

@@ -69,7 +69,7 @@ package struct StudioMenu: Identifiable, Sendable {
             // take the key on macOS.
             [.command(.selectAll), .command(.deselect)],
             [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite)],
-            [.command(.virtualCopy), .command(.split), .command(.reveal)],
+            [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal)],
             [.command(.trash), .command(.restore), .command(.emptyTrash)],
         ]),
         .init(id: .develop, sections: [

@@ -85,6 +85,10 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
     await load(page, q)
   }
   await load(page)
+  await page.locator('nav button').nth(4).click()
+  await page.getByRole('menuitem', { name: /重命名文件|Rename files/ }).click()
+  await expect(feature(page, 'photo.rename')).toBeVisible()
+  await esc()
   await use('shell.import')
   await use('shell.import')
   await use('shell.duplicates')

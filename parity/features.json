@@ -5996,5 +5996,17 @@
       "Tests/JNLStudioTests/ImportDuplicateTests.swift",
       "ui/e2e/library-tools.spec.ts"
     ]
+  },
+  {
+    "id": "photo.rename",
+    "area": "photo",
+    "titleZh": "重命名文件",
+    "titleEn": "Rename files",
+    "mac": "Sources/JNLApp/Views/RenameFilesView.swift#RenameFilesView",
+    "windows": "ui/src/Sheets.tsx#RenameFiles",
+    "tests": [
+      "Tests/JNLStudioTests/RenameFilesTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
   }
 ]

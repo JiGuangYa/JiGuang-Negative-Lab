@@ -163,6 +163,18 @@ extension StudioBridge {
             case .reveal: if let folder = s.tether?.folder { s.platform.reveal(folder) }
             case .close: s.endTetherSetup()
             }
+        case .renameFiles:
+            let c = try read(RenameFilesCommand.self)
+            switch c.action {
+            case .open: try run(.renameFiles)
+            case .preview:
+                guard s.renameDraft != nil, let template = c.template else { throw StudioError.invalid }
+                s.updateRename(template)
+            case .apply:
+                guard let draft = s.renameDraft, c.template == draft.template else { throw StudioError.invalid }
+                s.applyRename()
+            case .close: s.closeRename()
+            }
         case .yearbook:
             let c = try read(YearbookCommand.self)
             switch c.action {

@@ -1890,3 +1890,11 @@
 "windows.studio.skipDuplicates" = "Skip duplicates";
 "windows.studio.includingDuplicates" = ", including %@ duplicates";
 "windows.studio.skippedDuplicates" = ", skipped %@ duplicates";
+"windows.photo.rename" = "Rename files";
+"command.renameFiles" = "Rename files…";
+"windows.rename.offline" = "Offline originals skipped (%@)";
+"windows.rename.conflict" = "A name is already in use or an original is unavailable. Check the template.";
+"windows.studio.renameChanged" = "Files have changed. Review the names again.";
+"windows.studio.renamedFiles" = "Renamed %@ files, skipped %@ offline originals";
+"windows.studio.rollbackFailed" = "Some names could not be restored. Check the folder and relink the originals.";
+"windows.studio.renameFailed" = "Could not rename files. Check names, permissions and library status.";

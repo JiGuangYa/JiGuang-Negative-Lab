@@ -2399,6 +2399,28 @@
         "action"
       ]
     },
+    "RenameFilesCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RenameFilesAction"
+        },
+        "template": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "RenameFilesAction": {
+      "enum": [
+        "open",
+        "preview",
+        "apply",
+        "close"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -3668,6 +3690,24 @@
             "type",
             "action"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "renameFiles"
+            },
+            "action": {
+              "$ref": "#/$defs/RenameFilesAction"
+            },
+            "template": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
         }
       ]
     },
@@ -3903,6 +3943,9 @@
         },
         "yearbook": {
           "$ref": "#/$defs/Yearbook"
+        },
+        "renameDraft": {
+          "$ref": "#/$defs/RenameDraft"
         },
         "libraryFilter": {
           "$ref": "#/$defs/LibraryFilter"
@@ -5243,6 +5286,55 @@
         "kind",
         "bars",
         "unknown"
+      ]
+    },
+    "RenameDraft": {
+      "type": "object",
+      "properties": {
+        "template": {
+          "type": "string"
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RenameRow"
+          }
+        },
+        "offline": {
+          "type": "integer"
+        },
+        "conflict": {
+          "type": "boolean"
+        },
+        "canApply": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "template",
+        "rows",
+        "offline",
+        "conflict",
+        "canApply"
+      ]
+    },
+    "RenameRow": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "before": {
+          "type": "string"
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "before",
+        "after"
       ]
     },
     "Preferences": {

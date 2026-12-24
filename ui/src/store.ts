@@ -46,6 +46,7 @@ export type Sheet =
   | 'recipe'
   | 'log'
   | 'album'
+  | 'renameFiles'
   | 'yearbook'
   | 'web'
   | 'level'
@@ -185,6 +186,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
   if (state.tether?.draft && !prev.state.tether?.draft) patch.sheet = 'tether'
   if (!state.tether?.draft && prev.state.tether?.draft && prev.sheet === 'tether') patch.sheet = undefined
+  if (state.renameDraft && !prev.state.renameDraft) patch.sheet = 'renameFiles'
+  if (!state.renameDraft && prev.state.renameDraft && prev.sheet === 'renameFiles') patch.sheet = undefined
   if (state.yearbook && !prev.state.yearbook) patch.sheet = 'yearbook'
   if (state.albumDraft && !prev.state.albumDraft) patch.sheet = 'album'
   // A saved album closes its editor.

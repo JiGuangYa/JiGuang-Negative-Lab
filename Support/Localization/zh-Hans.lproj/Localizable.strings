@@ -1890,3 +1890,11 @@
 "windows.studio.skipDuplicates" = "跳过重复照片";
 "windows.studio.includingDuplicates" = "，含重复照片 %@ 张";
 "windows.studio.skippedDuplicates" = "，跳过重复照片 %@ 张";
+"windows.photo.rename" = "重命名文件";
+"command.renameFiles" = "重命名文件…";
+"windows.rename.offline" = "跳过离线原片 %@ 个";
+"windows.rename.conflict" = "文件名冲突或原片不可用，请更改模板。";
+"windows.studio.renameChanged" = "文件已更改，请重新核对文件名。";
+"windows.studio.renamedFiles" = "已重命名 %@ 个文件，跳过离线原片 %@ 个";
+"windows.studio.rollbackFailed" = "部分原片无法恢复原名，请检查文件夹并重新定位。";
+"windows.studio.renameFailed" = "无法重命名，请检查文件名、权限和图库状态。";

@@ -585,6 +585,43 @@ function Settings() {
     </Sheet>
   )
 }
+function RenameFiles() {
+  const draft = useUI((s) => s.state.renameDraft)
+  const [template, set] = useState(draft?.template ?? '')
+  if (!draft) return null
+  const close = () => command({ type: 'renameFiles', action: 'close' })
+  const preview = (template: string) => {
+    set(template)
+    command({ type: 'renameFiles', action: 'preview', template })
+  }
+  const enabled = draft.canApply && template === draft.template
+  const apply = () => {
+    if (enabled) command({ type: 'renameFiles', action: 'apply', template })
+  }
+  return (
+    <Sheet data-feature="photo.rename" title={t('photo.rename')} close={close} onEnter={apply} width={560}
+      footer={<><B primary label={t('photo.rename')} onClick={apply} disabled={!enabled} /><B label={t('cancel')} onClick={close} /></>}>
+      <label className="row">
+        {t('export.template')}
+        <input type="text" className="grow" autoFocus maxLength={160} value={template} onChange={(e) => preview(e.target.value)} />
+      </label>
+      <div className="wrap">
+        {tokens.map((key) => (
+          <B key={key} label={t('token.' + key)} title={'{' + key + '}'} onClick={() => preview(appendToken(template, key))} />
+        ))}
+      </div>
+      <div className={s.names}>
+        {draft.rows.map((row) => (
+          <div key={row.id}>
+            <span className="cut" title={row.before}>{row.before}</span>→<span className="cut" title={row.after}>{row.after}</span>
+          </div>
+        ))}
+      </div>
+      {draft.conflict && <p role="alert" className="danger">{t('rename.conflict')}</p>}
+      <small>{t('rename.offline', draft.offline)}</small>
+    </Sheet>
+  )
+}
 function Palette() {
   const [query, search] = useState(''),
     [index, select] = useState(0)
@@ -724,6 +761,8 @@ export function Sheets() {
       return <Level />
     case 'tether':
       return <Tether />
+    case 'renameFiles':
+      return <RenameFiles />
     case 'yearbook':
       return <Yearbook />
     case 'queue':
