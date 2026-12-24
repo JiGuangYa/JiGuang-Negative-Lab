@@ -63,6 +63,24 @@ struct PortableParity {
             $0.toneCurve = ToneCurve(master: CurveStyle.strong.points, red: bend)
             $0.monochrome = MonochromeSettings(filter: .orange, toning: .sepia)
         }
+        variant("roll-off") {
+            $0.highlightRollOff = 0.8
+            $0.shadowRollOff = 0.6
+            $0.exposure = 0.7
+        }
+        variant("eight-colour") {
+            $0.colorMixer = MixerHue.allCases.indices.map { index in
+                MixerBand(hue: index.isMultiple(of: 2) ? 0.32 : -0.27,
+                          saturation: index < 3 ? 0.48 : -0.38, luminance: index < 4 ? -0.16 : 0.22)
+            }
+        }
+        variant("paused-groups") {
+            $0.exposure = 2
+            $0.colorMixer = [MixerBand(hue: 1)]
+            $0.monochrome = MonochromeSettings(filter: .orange)
+            $0.toneCurve = ToneCurve(master: CurveStyle.strong.points)
+            $0.pausedSections = DevelopmentSection.allCases
+        }
         variant("transparent") { $0.borderTone = .transparent }
         variant("straighten") { $0.straightenDegrees = 6.3 }
         variant("keystone") {

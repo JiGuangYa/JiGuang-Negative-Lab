@@ -256,6 +256,7 @@ extension StudioBridge {
         case .convert: try run(.convert)
         case .reanalyze: try run(.reanalyze)
         case .reset: try run(.reset)
+        case .jumpToStep: s.jumpToStep(try read(JumpToStepCommand.self).id)
         case .undo: try run(.undo)
         case .redo: try run(.redo)
         case .copy: try run(.copy)

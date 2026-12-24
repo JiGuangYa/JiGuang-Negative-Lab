@@ -169,9 +169,20 @@ function source(job: Work) {
   return image
 }
 function render(job: Work) {
-  const { asset: a, request, mono, flat, look } = job,
-    d = a.adjustments,
-    img = source(job),
+  const { asset: a, request, mono, flat } = job,
+    d = { ...a.adjustments },
+    look = d.pausedSections?.includes('lut') ? -1 : job.look
+  for (const group of d.pausedSections ?? []) {
+    if (group === 'tone') Object.assign(d, { highlightRollOff: 0, shadowRollOff: 0, exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, gamma: 1, saturation: 0 })
+    if (group === 'whiteBalance') Object.assign(d, { temperature: 0, tint: 0, neutralWhiteBalance: undefined })
+    if (group === 'curve') d.toneCurve = undefined
+    if (group === 'mixer') d.colorMixer = undefined
+    if (group === 'grading') d.colorGrading = undefined
+    if (group === 'monochrome') d.monochrome = undefined
+    if (group === 'local') d.localAdjustments = undefined
+    if (group === 'dust') d.healSpots = undefined
+  }
+  const img = source(job),
     clip = a.sourceCrop ?? full,
     scan = { width: img.width * clip.width, height: img.height * clip.height },
     region = flipY(request.region ?? full),
@@ -289,9 +300,26 @@ function render(job: Work) {
       r = (r + (r - l * 255) * sat) * gain + level + temp + bias + protect * (tone[0] + lut)
       g = (g + (g - l * 255) * sat) * gain + level - tint + protect * tone[1]
       b = (b + (b - l * 255) * sat) * gain + level - temp + protect * (tone[2] - lut)
+      if (d.shadowRollOff || d.highlightRollOff) {
+        const toe = (d.shadowRollOff ?? 0) * 102, shoulder = (d.highlightRollOff ?? 0) * 102
+        const roll = (x: number) => toe && x < toe ? toe / (2 - x / toe)
+          : shoulder && x > 255 - shoulder ? 255 - shoulder / (2 - (255 - x) / shoulder) : x
+        r = roll(r)
+        g = roll(g)
+        b = roll(b)
+      }
       if (wb) {
         r *= 1 + (wb.gains.red - 1) * wb.strength
         b *= 1 + (wb.gains.blue - 1) * wb.strength
+      }
+      if (d.colorMixer?.length) {
+        const h = (Math.atan2(1.732 * (g - b), 2 * r - g - b) * 180 / Math.PI + 360) % 360
+        const band = d.colorMixer[[15, 45, 85, 150, 205, 255, 305, 340, 361].findIndex((end) => h < end) % 8]
+        if (band) {
+          const light = (r + g + b) / 3, lift = Math.min(1, (Math.max(r, g, b) - Math.min(r, g, b)) / 32) * band.luminance * 48
+          const mix = (v: number, x: number, y: number) => v + (v - light) * band.saturation + (x - y) * band.hue * 0.3 + lift
+          ;[r, g, b] = [mix(r, b, g), mix(g, r, b), mix(b, g, r)]
+        }
       }
       if (mono || sat <= -1) r = g = b = 0.26 * r + 0.62 * g + 0.12 * b
       if (print) r = g = b = print.weights[0] * r + print.weights[1] * g + print.weights[2] * b

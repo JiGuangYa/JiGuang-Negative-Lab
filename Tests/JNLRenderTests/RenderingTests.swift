@@ -206,6 +206,22 @@ func testAnalysis() -> FilmAnalysis {
         }
     }
 
+    @Test func pausedDustAndLook() throws {
+        for target: RenderTarget in [.thumbnail(), .preview(longEdge: 120), .export(.archivalTIFF)] {
+            var r = RenderRequest(source: try testScan(), adjustments: .neutral, analysis: testAnalysis(), target: target)
+            let reference = try Renderer.render(r).image.data
+            r.adjustments.healSpots = [HealSpot(points: [.center], source: .init(x: 0.2, y: 0.3))]
+            r.adjustments.colorLookID = UUID()
+            r.adjustments.pausedSections = [.dust, .lut]
+            #expect(try Renderer.render(r).image.data == reference)
+            r.colorLook = try CubeLUT(title: "blue", size: 2,
+                                      values: Array(repeating: .init(red: 0, green: 0, blue: 1), count: 8))
+            #expect(try Renderer.render(r).image.data == reference)
+            r.adjustments.pausedSections = [.dust]
+            #expect(try Renderer.render(r).image.data != reference)
+        }
+    }
+
     @Test func streamedExport() throws {
         var r = RenderRequest(source: try testScan(320, 180), adjustments: .neutral, analysis: testAnalysis())
         r.adjustments.healSpots = [

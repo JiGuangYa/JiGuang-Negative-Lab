@@ -5960,5 +5960,101 @@
       "Tests/JNLStudioTests/TetheringTests.swift",
       "ui/e2e/tether.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.pause",
+    "area": "inspector",
+    "titleZh": "暂停这组调整",
+    "titleEn": "Pause adjustments",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.history",
+    "area": "inspector",
+    "titleZh": "历史记录",
+    "titleEn": "History",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.preset-amount",
+    "area": "inspector",
+    "titleZh": "预设强度",
+    "titleEn": "Preset amount",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.link-development",
+    "area": "inspector",
+    "titleZh": "同步调整所选照片",
+    "titleEn": "Link adjustments for selected photos",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.curve.target",
+    "area": "inspector",
+    "titleZh": "在照片上拖动调整曲线",
+    "titleEn": "Drag on photo to adjust curve",
+    "mac": "Sources/JNLApp/Views/Components/ToneCurveSection.swift#ToneCurveSection",
+    "windows": "ui/src/ToneCurve.tsx#ToneCurve",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryStoreTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.mixer",
+    "area": "inspector",
+    "titleZh": "混色器",
+    "titleEn": "Color mixer",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLRenderTests/ColorTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.highlight-roll-off",
+    "area": "inspector",
+    "titleZh": "高光过渡",
+    "titleEn": "Highlight roll-off",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLCoreTests/ToneLevelsTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.shadow-roll-off",
+    "area": "inspector",
+    "titleZh": "阴影过渡",
+    "titleEn": "Shadow roll-off",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "Tests/JNLCoreTests/ToneLevelsTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
   }
 ]

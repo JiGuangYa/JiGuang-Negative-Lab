@@ -6,6 +6,78 @@ import JNLStudio
 
 @MainActor
 struct DarkroomTests {
+    @Test func developmentControlsAndHistory() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        func adjust(_ values: [String: Any], group: UUID = UUID()) async throws {
+            let response = try await session.send("command", [
+                "type": "adjust", "id": id.uuidString, "values": values, "group": group.uuidString
+            ])
+            #expect(response?["ok"] as? Bool == true)
+        }
+        let preset = store.builtInDevelopmentPresets[1]
+        try await session.send("command", ["type": "preset", "action": "apply", "id": preset.id.uuidString])
+        let start = try #require(session.bridge.snapshot().editHistory?.last)
+        let group = UUID()
+        try await adjust(["presetAmount": 30], group: group)
+        try await adjust(["presetAmount": 140], group: group)
+        let blended = session.bridge.snapshot()
+        #expect(blended.presetAmount == 140 && blended.editPosition == start.position + 1)
+        try await adjust(["highlightRollOff": 0.3])
+        try await adjust(["shadowRollOff": 0.2])
+        try await adjust(["colorMixer": [["hue": 0.2, "saturation": -0.1, "luminance": 0.05]]])
+        try await adjust(["pausedSections": ["mixer"]])
+        let paused = try #require(store.selectedAsset?.adjustments)
+        #expect(paused.activeMixer?[0].hue == 0.2 && paused.rendered.activeMixer == nil)
+        #expect(paused.highlightRollOff == 0.3 && paused.shadowRollOff == 0.2)
+        let end = try #require(session.bridge.snapshot().editHistory?.last)
+        #expect(session.bridge.snapshot().presetAmount == nil)
+        try await session.send("command", ["type": "jumpToStep", "id": start.id.uuidString])
+        #expect(store.presetAmount == 100 && session.bridge.snapshot().canRedo)
+        try await session.send("command", ["type": "jumpToStep", "id": end.id.uuidString])
+        #expect(store.selectedAsset?.adjustments == paused)
+        let saved = try #require(store.saveSnapshot(named: "A"))
+        store.toggleSection(.mixer)
+        store.applySnapshot(saved)
+        #expect(store.selectedAsset?.adjustments == paused)
+        store.createVirtualCopies()
+        #expect(store.selectedAsset?.id != id && store.selectedAsset?.adjustments == paused)
+        try await session.send("command", ["type": "select", "mode": "all"])
+        let current = try #require(store.selectedAssetID)
+        try await session.send("command", ["type": "adjust", "id": current.uuidString, "values": ["linkDevelopment": true]])
+        #expect(session.bridge.snapshot().linkDevelopment == true)
+        store.setExposure(1.3)
+        #expect(store.filteredAssets.allSatisfy { $0.adjustments.exposure == 1.3 })
+    }
+
+    @Test func curveTargetReadsBeforeTheChosenCurve() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        await store.awaitPreview()
+        func level(_ channel: String) async throws -> CurvePoint {
+            let answer = try await session.send("curveTarget", [
+                "id": id.uuidString, "x": 0.54, "y": 0.48, "channel": channel
+            ])
+            let data = try JSONSerialization.data(withJSONObject: #require(answer?["result"]))
+            let target = try JSONDecoder().decode(CurveTarget.self, from: data)
+            return target.points[target.index]
+        }
+        let red = try await level("red")
+        let master = try await level("master")
+        let down = [CurvePoint(0, 0), CurvePoint(1, 0.6)]
+        store.setToneCurve(ToneCurve(master: down))
+        let masterAfter = try await level("master")
+        #expect(masterAfter.x == master.x && masterAfter.y < master.y)
+        store.setToneCurve(ToneCurve(master: down, red: down))
+        let redAfter = try await level("red")
+        #expect(redAfter.x == red.x && redAfter.y < red.y)
+        #expect(try await level("master").x < master.x)
+    }
+
     @Test func clippingToggleAndMeasuredShareReachTheClient() async throws {
         let session = try Session()
         defer { session.cleanup() }

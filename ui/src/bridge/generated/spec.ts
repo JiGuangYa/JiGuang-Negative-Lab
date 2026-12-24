@@ -1091,6 +1091,32 @@ export const controls = [
     "title": "inspector.blacks"
   },
   {
+    "defaultValue": 0,
+    "format": "scaled",
+    "id": "highlightRollOff",
+    "kind": "slider",
+    "range": [
+      0,
+      1
+    ],
+    "section": "tone",
+    "tab": "develop",
+    "title": "inspector.highlightRollOff"
+  },
+  {
+    "defaultValue": 0,
+    "format": "scaled",
+    "id": "shadowRollOff",
+    "kind": "slider",
+    "range": [
+      0,
+      1
+    ],
+    "section": "tone",
+    "tab": "develop",
+    "title": "inspector.shadowRollOff"
+  },
+  {
     "defaultValue": 200,
     "format": "signedInteger",
     "id": "temperature",
@@ -2359,6 +2385,16 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
     ]
   }
 ]
+export const mixerHues = [
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "aqua",
+  "blue",
+  "purple",
+  "magenta"
+] as const
 export const presetKeys = {
   "9A000001-4A4E-4C42-9000-000000000001": "studio.smooth",
   "9A000002-4A4E-4C42-9000-000000000002": "studio.sun",
@@ -2407,6 +2443,11 @@ export const ranges = {
     0.08,
     0.001
   ],
+  "highlightRollOff": [
+    0,
+    1,
+    0.01
+  ],
   "highlights": [
     -1,
     1,
@@ -2447,10 +2488,20 @@ export const ranges = {
     0.3,
     0.01
   ],
+  "mixer": [
+    -1,
+    1,
+    0.01
+  ],
   "paper": [
     -1,
     1,
     0.01
+  ],
+  "presetAmount": [
+    0,
+    200,
+    1
   ],
   "quality": [
     0.5,
@@ -2461,6 +2512,11 @@ export const ranges = {
     0.0008,
     0.15,
     0.001
+  ],
+  "shadowRollOff": [
+    0,
+    1,
+    0.01
   ],
   "shadows": [
     -1,

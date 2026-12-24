@@ -292,6 +292,150 @@ final class LibraryStoreTests {
         return value
     }
 
+    private func editingStore(_ undo: StudioUndoHistory) async throws -> LibraryStore {
+        let assets = try (1...3).map {
+            FilmAsset(url: try writeSampleNegative(to: root.appendingPathComponent("photo-\($0).png")))
+        }
+        let roll = FilmRoll(name: "胶卷", sourceFolder: root, assets: assets)
+        try JSONEncoder().encode([roll]).write(to: root.appendingPathComponent("library.json"))
+        let store = makeStore()
+        try await waitUntil("图库载入") { store.selectedAssetID != nil }
+        store.undoManager = undo
+        return store
+    }
+
+    @Test func mixerEdits() async throws {
+        let undo = StudioUndoHistory()
+        let store = try await editingStore(undo)
+        store.selectAllVisible()
+        store.linkDevelopment = true
+        let bands = [MixerBand(hue: 2, saturation: -0.25)]
+        store.setMixer(bands)
+        #expect(store.filteredAssets.allSatisfy { $0.adjustments.activeMixer?.first?.hue == 1 })
+        let copied = FilmAdjustments.neutral.pasting(store.filteredAssets[0].adjustments, groups: .colorGrading)
+        #expect(copied.activeMixer?.first?.saturation == -0.25)
+        store.toggleSection(.mixer)
+        #expect(store.selectedAsset?.adjustments.rendered.activeMixer == nil)
+        undo.undo()
+        #expect(store.selectedAsset?.adjustments.rendered.activeMixer?.count == 8)
+    }
+
+    @Test func targetedCurve() async throws {
+        let undo = StudioUndoHistory()
+        let store = try await editingStore(undo)
+        let start = ToneCurve(red: CurveStyle.strong.points)
+        store.setToneCurve(start)
+        let pick = await store.curveTarget(at: .init(x: 0.5, y: 0.5), channel: .red)
+        let target = try #require(pick)
+        #expect(abs(target.points[target.index].x - 0.2) < 0.001)
+        let group = UUID().uuidString
+        for delta in [0.05, 0.1, 0.2] {
+            store.withBridgeGesture(group) { store.setCurvePoints(target.moving(by: delta), channel: .red) }
+        }
+        #expect(store.toneCurve.master == ToneCurve.line && store.toneCurve.red.count == 5)
+        undo.undo()
+        #expect(store.toneCurve == start)
+    }
+
+    @Test func linkedDevelopment() async throws {
+        let undo = StudioUndoHistory()
+        let store = try await editingStore(undo)
+        store.setContrast(0.35)
+        store.selectAllVisible()
+        let initial = store.filteredAssets.map(\.adjustments)
+        store.linkDevelopment = true
+        store.setExposure(1.5)
+        #expect(store.filteredAssets.allSatisfy { $0.adjustments.exposure == 1.5 })
+        #expect(store.filteredAssets.map(\.adjustments.contrast) == initial.map(\.contrast))
+        undo.undo()
+        #expect(store.filteredAssets.map(\.adjustments) == initial)
+        var target = FilmAdjustments(straightenDegrees: 1)
+        target.toneCurve = ToneCurve(red: CurveStyle.soft.points)
+        var edited = FilmAdjustments(straightenDegrees: 5)
+        edited.toneCurve = ToneCurve(master: CurveStyle.strong.points)
+        edited.pausedSections = [.local, .dust, .grading]
+        let result = target.matchingChanges(from: FilmAdjustments(), to: edited)
+        #expect(result.straightenDegrees == 1 && result.pausedSections == [.grading])
+        #expect(result.toneCurve?.red == target.toneCurve?.red && result.toneCurve?.master == edited.toneCurve?.master)
+    }
+
+    @Test func presetAmount() async throws {
+        let undo = StudioUndoHistory()
+        let store = try await editingStore(undo)
+        store.setExposure(-1.8)
+        store.selectAllVisible()
+        let originals = store.filteredAssets.map(\.adjustments)
+        let preset = store.builtInDevelopmentPresets[1]
+        store.applyDevelopmentPreset(preset.id)
+        let group = UUID().uuidString
+        store.withBridgeGesture(group) {
+            store.setPresetAmount(0)
+            #expect(store.filteredAssets.map(\.adjustments) == originals)
+            store.setPresetAmount(200)
+        }
+        #expect(store.filteredAssets.first?.adjustments.exposure == 2)
+        undo.undo()
+        #expect(store.presetAmount == 100)
+        #expect(store.filteredAssets.allSatisfy { $0.adjustments.matchesPreset(preset.adjustments) })
+        store.setContrast(0.3)
+        #expect(store.presetAmount == nil)
+        undo.undo()
+        #expect(store.presetAmount == 100)
+        store.setRating(4)
+        #expect(store.presetAmount == nil)
+        var look = FilmAdjustments.neutral
+        look.toneCurve = ToneCurve(master: CurveStyle.strong.points)
+        look.colorGrading = ThreeWayColorGrading(shadows: .init(hueDegrees: 270, amount: 0.6))
+        look.colorLookID = UUID()
+        let half = FilmAdjustments.neutral.applyingPreset(look, amount: 50)
+        #expect(half.colorLookID == look.colorLookID && half.colorGrading?.shadows.amount == 0.3)
+        #expect(abs((half.toneCurve?.master[1].y ?? 0) - 0.21) < 1e-6)
+    }
+
+    @Test func historyJumps() async throws {
+        let undo = StudioUndoHistory()
+        let store = try await editingStore(undo)
+        step(undo) { store.setRating(3) }
+        step(undo) {
+            store.setExposure(0.8)
+            store.setExposure(1.2)
+        }
+        step(undo) { store.setTemperature(-600) }
+        #expect(store.editHistory.count == 3)
+        let first = store.editHistory[0], last = store.editHistory[2]
+        #expect(first.date <= last.date && last.name == "色温")
+        store.jumpToStep(first.id)
+        #expect(store.editPosition == 1 && store.selectedAsset?.adjustments.exposure != 1.2)
+        store.jumpToStep(last.id)
+        #expect(store.editPosition == 3 && store.selectedAsset?.adjustments.temperature == -600)
+        undo.undo()
+        store.setRating(2)
+        #expect(!undo.canRedo && store.editHistory.last?.id != last.id)
+        for i in 0...200 { store.setRating(i % 5) }
+        #expect(store.editHistory.count == 200)
+        undo.removeAllActions()
+        #expect(store.editHistory.isEmpty && store.editPosition == 0)
+    }
+
+    @Test func pausedSections() async throws {
+        let undo = StudioUndoHistory()
+        let store = try await editingStore(undo)
+        let original = try #require(store.selectedAsset?.adjustments)
+        store.toggleSection(.tone)
+        let paused = try #require(store.selectedAsset?.adjustments)
+        #expect(paused.rendered.exposure == 0 && paused.rendered.gamma == 1)
+        #expect(paused.exposure == original.exposure && paused.matchesPreset(original))
+        #expect(paused.reusablePresetAdjustments.pausedSections == nil)
+        store.copyAdjustments()
+        #expect(store.adjustmentClipboard?.adjustments.pausedSections == nil)
+        undo.undo()
+        #expect(store.selectedAsset?.adjustments == original)
+        var all = FilmAdjustments(colorLookID: UUID(), toneCurve: ToneCurve(master: CurveStyle.soft.points))
+        all.pausedSections = DevelopmentSection.allCases
+        #expect(all.rendered == .neutral)
+        #expect(all.applyingPreset(original).pausedSections == all.pausedSections)
+    }
+
     @Test func editingAndObservation() async throws {
         let images = try (1...4).map { index in
             try writeSampleNegative(to: root.appendingPathComponent(String(format: "frame-%02d.png", index)))

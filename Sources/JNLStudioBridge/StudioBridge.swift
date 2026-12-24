@@ -232,6 +232,12 @@ package final class StudioBridge {
                 return try reply(PhotoMenu(commands: store.commands.filter {
                     store.canPerform($0, source: source)
                 }.map(\.id)))
+            case .curveTarget:
+                let p = try params(CurvePress.self)
+                guard subscribed, p.id == store.selectedAssetID,
+                      let target = await store.curveTarget(at: .init(x: p.x, y: p.y), channel: p.channel)
+                else { throw StudioError.invalid }
+                return try reply(target)
             case .measure:
                 let point = try params(CanvasPoint.self)
                 guard subscribed else { throw StudioError.invalid }

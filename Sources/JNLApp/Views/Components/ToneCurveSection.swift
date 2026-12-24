@@ -16,9 +16,27 @@ struct ToneCurveSection: View {
         let curve = store.toneCurve
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
+                SectionEye(section: .curve)
                 Text(store.control(.toneCurve).title)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
+                // jnl-feature: inspector.curve.target
+                let title = text("windows.inspector.curve.target", "在照片上拖动调整曲线")
+                Button {
+                    if store.curveTool == nil {
+                        store.finishSpatialEditing(silent: true)
+                        store.isEditingFilmAperture = false
+                        store.endDensitometer()
+                        store.isShowingOriginal = false
+                        store.curveTool = channel
+                    } else { store.curveTool = nil }
+                } label: {
+                    Image(systemName: "scope")
+                }
+                .buttonStyle(.glass)
+                .tint(store.curveTool == nil ? nil : Color.accentColor)
+                .help(title)
+                .accessibilityLabel(title)
                 // jnl-feature: inspector.curve.style
                 Menu(text("curve.style", "样式")) {
                     ForEach(StudioOptions.curveStyles) { style in
@@ -78,7 +96,11 @@ struct ToneCurveSection: View {
             }
             .font(.system(size: 10.5))
         }
-        .onChange(of: channel) { selected = nil }
+        .onChange(of: channel) {
+            selected = nil
+            if store.curveTool != nil { store.curveTool = channel }
+        }
+        .onDisappear { store.curveTool = nil }
         .onChange(of: store.selectedAssetID) { selected = nil }
     }
 

@@ -100,6 +100,8 @@ extension Renderer {
         sampleRadius: Double = 0.012
     ) throws -> NeutralWhiteBalance {
         guard request.isConverted else { throw RenderError.requiresConversion }
+        var request = request
+        request.adjustments = request.adjustments.rendered
         let scan = try Scan(request)
         let analysis = try analyze(request, scan: scan, refresh: false)
         let framing = scan.framing(request.adjustments, analysis)

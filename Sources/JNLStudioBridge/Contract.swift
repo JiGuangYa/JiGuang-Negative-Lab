@@ -10,6 +10,7 @@ enum Method: String, Codable {
     /// One reading for the pointer. It is not part of the state, which would
     /// have to be compared again for every step the pointer makes.
     case measure = "studio.measure"
+    case curveTarget = "studio.curveTarget"
     case state = "studio.state"
     case command = "studio.command"
     case preview = "studio.preview"
@@ -448,6 +449,10 @@ struct StudioState: Codable {
     let colorLooks: [LookSummary]
     let activeDevelopmentPresetID: UUID?
     let pasteGroups: [String]
+    let linkDevelopment: Bool?
+    let presetAmount: Double?
+    let editHistory: [EditStep]?
+    let editPosition: Int?
     let canUndo: Bool
     let canRedo: Bool
     let adjustmentClipboard: AdjustmentClipboard?
@@ -507,7 +512,11 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case explain
+    case explain, jumpToStep
+}
+
+struct JumpToStepCommand: Codable {
+    let id: UUID
 }
 
 struct CommandHeader: Codable {
@@ -524,6 +533,13 @@ struct PhotoTarget: Codable {
 
 struct PhotoMenu: Codable {
     let commands: [String]
+}
+
+struct CurvePress: Codable {
+    let id: UUID
+    let x: Double
+    let y: Double
+    let channel: CurveChannel
 }
 
 struct Measurement: Codable {

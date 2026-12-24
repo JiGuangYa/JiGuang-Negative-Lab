@@ -45,6 +45,8 @@ public struct ToneLevels: Hashable, Sendable {
     public var whites: Double
     /// −1...1
     public var blacks: Double
+    private var shoulder = 0.0
+    private var toe = 0.0
 
     public init(highlights: Double, whites: Double, blacks: Double) {
         self.highlights = min(1, max(0, highlights.isFinite ? highlights : 0))
@@ -53,16 +55,17 @@ public struct ToneLevels: Hashable, Sendable {
     }
 
     public init(_ adjustments: FilmAdjustments) {
-        self.init(
-            highlights: adjustments.highlights,
-            whites: adjustments.whites,
-            blacks: adjustments.blacks
-        )
+        // On older photos the legacy offsets are already in the image.
+        let levels = adjustments.resolvedToneModel == .levelsV1
+        self.init(highlights: levels ? adjustments.highlights : 0,
+                  whites: levels ? adjustments.whites : 0, blacks: levels ? adjustments.blacks : 0)
+        shoulder = 0.4 * min(1, max(0, adjustments.highlightRollOff ?? 0))
+        toe = 0.4 * min(1, max(0, adjustments.shadowRollOff ?? 0))
     }
 
     /// True when the curve changes nothing and can be skipped.
     public var isIdentity: Bool {
-        highlights == 0 && whites == 0 && blacks == 0
+        highlights == 0 && whites == 0 && blacks == 0 && shoulder == 0 && toe == 0
     }
 
     /// Maps an sRGB-encoded value. Not clipped; see the type's description.
@@ -75,7 +78,12 @@ public struct ToneLevels: Hashable, Sendable {
         let offset = whites * Self.whiteReach * value * value
             + blacks * Self.blackReach * distance * distance
             + highlights * Self.highlightReach * hump
-        return encoded + offset
+        let x = encoded + offset
+        // A reciprocal tail meets the line at distance w from the end
+        // with value w and slope 1. Mirror it at white for the shoulder.
+        if toe > 0, x < toe { return toe / (2 - x / toe) }
+        if shoulder > 0, x > 1 - shoulder { return 1 - shoulder / (2 - (1 - x) / shoulder) }
+        return x
     }
 
     /// The curve sampled at `count` evenly spaced inputs across

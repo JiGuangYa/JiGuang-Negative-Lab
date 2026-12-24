@@ -5,8 +5,13 @@ import JNLStudio
 /// Only editable fields can enter from the web. Computed analysis, matrices,
 /// gain values and orientation policy always come from Studio.
 struct AdjustmentPatch: Codable {
+    let linkDevelopment: Bool?
+    let presetAmount: Double?
+    let pausedSections: [DevelopmentSection]?
     let exposure: Double?
     let contrast: Double?
+    let highlightRollOff: Double?
+    let shadowRollOff: Double?
     let highlights: Double?
     let shadows: Double?
     let whites: Double?
@@ -15,6 +20,7 @@ struct AdjustmentPatch: Codable {
     let tint: Double?
     let preserveSprockets: Bool?
     let borderTone: BorderTone?
+    let colorMixer: [MixerBand]?
     let colorGrading: ThreeWayColorGrading?
     let monochrome: MonochromeSettings?
     let toneCurve: ToneCurve?
@@ -144,11 +150,20 @@ extension StudioBridge {
         }
         let scalars: [(AdjustmentControlSpec.ID, Double?)] = [
             (.exposure, v.exposure), (.contrast, v.contrast), (.highlights, v.highlights), (.shadows, v.shadows),
+            (.highlightRollOff, v.highlightRollOff), (.shadowRollOff, v.shadowRollOff),
             (.whites, v.whites), (.blacks, v.blacks), (.temperature, v.temperature), (.tint, v.tint),
             (.straighten, v.straightenDegrees), (.keystoneHorizontal, v.keystoneHorizontal),
             (.keystoneVertical, v.keystoneVertical), (.skinProtection, v.skinProtection)
         ]
         s.withBridgeGesture(command.group) {
+            if let linked = v.linkDevelopment { s.linkDevelopment = linked }
+            if let amount = v.presetAmount { s.setPresetAmount(amount) }
+            if let sections = v.pausedSections {
+                for section in DevelopmentSection.allCases where
+                    sections.contains(section) != (asset.adjustments.pausedSections?.contains(section) == true) {
+                    s.toggleSection(section)
+                }
+            }
             for (key, value) in scalars { if let value { s.control(key).set(value, in: s) } }
             if let method = v.negativeConversionMethod { s.setNegativeConversionMethod(method) }
             if let value = v.preserveSprockets { s.setPreserveSprockets(value) }
@@ -163,6 +178,7 @@ extension StudioBridge {
             }
             if clear.contains("toneCurve") { s.resetToneCurve() }
             if let curve = v.toneCurve { s.setToneCurve(curve, coalescing: command.group) }
+            if let bands = v.colorMixer { s.setMixer(bands) }
             if let grading = v.colorGrading {
                 for range in StudioOptions.tonalRanges { s.setColorGrade(grading[range].clamped, range: range) }
             }

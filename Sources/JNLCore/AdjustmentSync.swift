@@ -83,6 +83,8 @@ extension FilmAdjustments {
         if groups.contains(.tone) {
             result.exposure = source.exposure
             result.contrast = source.contrast
+            result.highlightRollOff = source.highlightRollOff
+            result.shadowRollOff = source.shadowRollOff
             result.highlights = source.highlights
             result.shadows = source.shadows
             result.whites = source.whites
@@ -95,6 +97,7 @@ extension FilmAdjustments {
             result.tint = source.tint
         }
         if groups.contains(.colorGrading) {
+            result.colorMixer = source.activeMixer
             let grading = source.colorGrading
             result.colorGrading = grading?.isNeutral == true ? nil : grading
         }
@@ -162,6 +165,78 @@ extension FilmAdjustments {
                 return copy.clamped
             }
             result.healSpots = spots.isEmpty ? nil : spots
+        }
+        return result
+    }
+}
+
+public extension FilmAdjustments {
+    /// An edit in the inspector changes only the controls that moved. Never
+    /// replace a neighbour's framing, samples, calibration, masks or repairs.
+    func matchingChanges(from old: Self, to new: Self) -> Self {
+        var result = self
+        func copy<T: Equatable>(_ key: WritableKeyPath<Self, T>) {
+            if old[keyPath: key] != new[keyPath: key] { result[keyPath: key] = new[keyPath: key] }
+        }
+        for (key, _) in SharedRecipe.ranges { copy(key) }
+        copy(\.highlightRollOff)
+        copy(\.shadowRollOff)
+        copy(\.toneModel)
+        copy(\.negativeConversionMethod)
+        copy(\.skinProtection)
+        copy(\.colorLookID)
+        copy(\.borderTone)
+        if let before = old.neutralWhiteBalance, let after = new.neutralWhiteBalance,
+           before.strength != after.strength {
+            result.neutralWhiteBalance?.strength = after.strength
+        }
+        if old.colorMixer != new.colorMixer {
+            let a = old.mixerBands, b = new.mixerBands
+            var bands = mixerBands
+            for i in bands.indices {
+                if a[i].hue != b[i].hue { bands[i].hue = b[i].hue }
+                if a[i].saturation != b[i].saturation { bands[i].saturation = b[i].saturation }
+                if a[i].luminance != b[i].luminance { bands[i].luminance = b[i].luminance }
+            }
+            result.colorMixer = bands
+            result.colorMixer = result.activeMixer
+        }
+        if old.colorGrading != new.colorGrading {
+            var wheels = resolvedColorGrading
+            for range in TonalRange.allCases {
+                let a = old.resolvedColorGrading[range], b = new.resolvedColorGrading[range]
+                if a.hueDegrees != b.hueDegrees { wheels[range].hueDegrees = b.hueDegrees }
+                if a.amount != b.amount { wheels[range].amount = b.amount }
+            }
+            result.colorGrading = wheels.isNeutral ? nil : wheels
+        }
+        if old.toneCurve != new.toneCurve {
+            var curve = toneCurve ?? ToneCurve()
+            let a = old.toneCurve ?? ToneCurve(), b = new.toneCurve ?? ToneCurve()
+            for channel in CurveChannel.allCases where a[channel] != b[channel] {
+                curve[channel] = b[channel]
+            }
+            result.toneCurve = curve == ToneCurve() ? nil : curve
+        }
+        if old.monochrome != new.monochrome {
+            let off = MonochromeSettings(isEnabled: false)
+            let a = old.monochrome ?? off, b = new.monochrome ?? off
+            var mono = monochrome ?? off
+            if a.isEnabled != b.isEnabled { mono.isEnabled = b.isEnabled }
+            if a.filter != b.filter { mono.filter = b.filter }
+            if a.filterStrength != b.filterStrength { mono.filterStrength = b.filterStrength }
+            if a.toning != b.toning { mono.toning = b.toning }
+            if a.toningStrength != b.toningStrength { mono.toningStrength = b.toningStrength }
+            if a.paperWarmth != b.paperWarmth { mono.paperWarmth = b.paperWarmth }
+            result.monochrome = mono == off ? nil : mono
+        }
+        if old.pausedSections != new.pausedSections {
+            let changed = Set(old.pausedSections ?? []).symmetricDifference(new.pausedSections ?? [])
+                .subtracting([.dust, .local])
+            let paused = DevelopmentSection.allCases.filter {
+                (changed.contains($0) ? new.pausedSections : pausedSections)?.contains($0) == true
+            }
+            result.pausedSections = paused.isEmpty ? nil : paused
         }
         return result
     }

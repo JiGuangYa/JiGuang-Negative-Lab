@@ -1,6 +1,8 @@
 import { ScrollViewer } from './design/ScrollViewer'
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
 import {
+  Eye20Regular,
+  EyeOff20Regular,
   Eyedropper20Regular,
   Eyedropper20Filled,
   Options20Regular,
@@ -43,8 +45,9 @@ import { compare, comparing, reference, versions, versionTitle } from './compari
 import { Thumbnail } from './Library'
 import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
-import { defaults, ranges, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
+import { defaults, ranges, mixerHues, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
+  DevelopmentSection,
   FilmAsset,
   FilmRoll,
   RollArchiveField,
@@ -155,10 +158,26 @@ function ClippingButton({ zone, any = 0, full = 0 }: { zone: 'shadows' | 'highli
     </B>
   )
 }
-export function Group({ title, extra, children }: { title: string; extra?: ReactNode; children: ReactNode }) {
+function SectionEye({ section }: { section: DevelopmentSection }) {
+  const paused = useUI((s) => current(s)?.adjustments.pausedSections?.includes(section) ?? false)
+  return (
+    <B
+      data-feature="inspector.pause"
+      data-section={section}
+      icon={paused ? <EyeOff20Regular /> : <Eye20Regular />}
+      label={t(paused ? 'inspector.resume' : 'inspector.pause')}
+      active={paused}
+      onClick={() => revise('pausedSections', (v = []) => v.includes(section) ? v.filter((k) => k !== section) : [...v, section])}
+    />
+  )
+}
+export function Group({ title, extra, children, section }: {
+  title: string; extra?: ReactNode; children: ReactNode; section?: DevelopmentSection
+}) {
   return (
     <section className={s.group}>
       <div className="row">
+        {section && <SectionEye section={section} />}
         <h2 className="grow">{t(title)}</h2>
         {extra}
       </div>
@@ -173,6 +192,7 @@ export function Inspector() {
     tool = useUI((s) => s.tool),
     trash = useUI((s) => s.state.selectedSection === 'trash'),
     multi = useUI((s) => s.state.selectedAssetIDs.length > 1),
+    linked = useUI((s) => !!s.state.linkDevelopment),
     missing = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
     busy = useUI((s) => !!s.state.batch)
   const ref = useRef<HTMLDivElement>(null)
@@ -202,12 +222,18 @@ export function Inspector() {
         value={'inspector.' + tab}
         change={(key) => ui({ tab: key.split('.')[1] as Tab, tool: 'none' })}
       />
+      {multi && a && !trash && (
+        <div className={s.linked} data-linked={linked}>
+          <Check data-feature="inspector.link-development" value={linked} disabled={busy || missing}
+            change={(linkDevelopment) => command({ type: 'adjust', id: a.id, values: { linkDevelopment } })} />
+        </div>
+      )}
       <ScrollViewer className={s.scroll} viewport={ref}>
         {!a ? (
           <p>{t('preview.select')}</p>
         ) : (
           <>
-            {multi && <p data-feature="inspector.multi">{t('inspector.multi')}</p>}
+            {multi && !linked && <p data-feature="inspector.multi">{t('inspector.multi')}</p>}
             {trash && <p data-feature="inspector.trash">{t('inspector.trash')}</p>}
             {missing && <Action data-feature="library.relink" />}
             <fieldset key={tab} disabled={(busy || missing || trash) && tab !== 'info'}>
@@ -250,6 +276,7 @@ export function Presets() {
   )
 }
 function Develop({ a }: Photo) {
+  const amount = useUI((s) => s.state.presetAmount)
   const d = a.adjustments,
     cal = d.densityCalibration,
     roll = useUI(currentRoll)!,
@@ -411,6 +438,11 @@ function Develop({ a }: Photo) {
       </Group>
       <Group title="preset.choose">
         <Presets />
+        {amount !== undefined && (
+          <Slider data-feature="inspector.preset-amount" value={amount} range={ranges.presetAmount} reset={100}
+            label={t('inspector.preset-amount') + ' (%)'}
+            change={(presetAmount, group) => command({ type: 'adjust', id: a.id, values: { presetAmount }, group })} />
+        )}
         {missing ? (
           <small data-feature="preset.missing" className="warn">
             {t('preset.missing')}
@@ -445,16 +477,19 @@ function Develop({ a }: Photo) {
       </Group>
       <Versions a={a} />
       <Snapshots a={a} />
-      <Group title="tone" extra={<Action className="ghost" data-feature="edit.reset" />}>
+      <EditHistory />
+      <Group section="tone" title="tone" extra={<Action className="ghost" data-feature="edit.reset" />}>
         <Slider data-feature="inspector.develop.exposure" {...tone('exposure')} />
         <Slider data-feature="inspector.develop.contrast" {...tone('contrast')} />
         <Slider data-feature="inspector.develop.highlights" {...tone('highlights')} />
         <Slider data-feature="inspector.develop.shadows" {...tone('shadows')} />
         <Slider data-feature="inspector.develop.whites" {...tone('whites')} />
         <Slider data-feature="inspector.develop.blacks" {...tone('blacks')} />
+        <Slider data-feature="inspector.highlight-roll-off" {...tone('highlightRollOff')} />
+        <Slider data-feature="inspector.shadow-roll-off" {...tone('shadowRollOff')} />
       </Group>
       <ToneCurveGroup a={a} />
-      <Group title="white">
+      <Group section="whiteBalance" title="white">
         <Slider
           data-feature="inspector.develop.temperature"
           track="linear-gradient(90deg,#60aaff,#ffc171)"
@@ -469,6 +504,27 @@ function Develop({ a }: Photo) {
     </div>
   )
 }
+function EditHistory() {
+  const steps = useUI((s) => s.state.editHistory),
+    position = useUI((s) => s.state.editPosition ?? 0)
+  return (
+    <div data-feature="inspector.history">
+      <Group title="inspector.history">
+        <div className={s.history}>
+          {steps?.slice().reverse().map((step) => (
+            <button key={step.id} className="ghost" aria-current={step.position === position}
+              data-future={step.position > position} onClick={() => command({ type: 'jumpToStep', id: step.id })}>
+              {step.position === position && <CheckmarkCircle20Filled />}
+              <span className="grow">{step.name}</span>
+              <time>{new Date((step.date + 978307200) * 1000).toLocaleTimeString(language)}</time>
+            </button>
+          ))}
+        </div>
+      </Group>
+    </div>
+  )
+}
+
 function Versions({ a }: Photo) {
   const items = versions(a, useUI(currentRoll)),
     visible = useUI((s) => s.state.filteredAssets),
@@ -582,6 +638,36 @@ function Snapshots({ a }: Photo) {
     </Group>
   )
 }
+const swatches = ['#ef5252', '#f88a35', '#f5d145', '#52c76e', '#36cecb', '#5496ff', '#9f78ee', '#ec62ad']
+function Mixer({ a }: Photo) {
+  const [selected, select] = useState(0)
+  const zero = { hue: 0, saturation: 0, luminance: 0 }
+  const bands = a.adjustments.colorMixer
+  return (
+    <div data-feature="inspector.mixer">
+      <Group section="mixer" title="inspector.mixer" extra={
+        <B icon={<ArrowCounterclockwise20Regular />} label={t('mixer.reset')}
+          disabled={!bands?.length} onClick={() => adjust({ colorMixer: [] })} />
+      }>
+        <div className={s.swatches}>
+          {mixerHues.map((hue, i) => (
+            <B key={hue} label={t('mixer.' + hue)} active={selected === i} onClick={() => select(i)}>
+              <i style={{ background: swatches[i] }} />
+            </B>
+          ))}
+        </div>
+        {(['hue', 'saturation', 'luminance'] as const).map((key) => (
+          <Slider key={key} label={t('mixer.' + key)} range={ranges.mixer} value={bands?.[selected]?.[key] ?? 0}
+            change={(v, group) => revise('colorMixer', (current) => mixerHues.map((_, i) => {
+              const band = current?.[i] ?? zero
+              return i === selected ? { ...band, [key]: v } : band
+            }), group)} />
+        ))}
+      </Group>
+    </div>
+  )
+}
+
 function Color({ a }: Photo) {
   const d = a.adjustments,
     looks = useUI((s) => s.state.colorLooks),
@@ -600,8 +686,9 @@ function Color({ a }: Photo) {
   const look = looks.find((l) => l.id === d.colorLookID)
   return (
     <div data-feature="inspector.color">
+      <Mixer a={a} />
       <Group
-        title="grade"
+        section="grading" title="grade"
         extra={
           <B
             data-feature="inspector.color.reset"
@@ -635,7 +722,7 @@ function Color({ a }: Photo) {
           change={(v, g) => wheel(range).change({ ...grading[range], amount: v }, g)}
         />
       </Group>
-      <Group title="inspector.color.lut" extra={look && <Badge>{look.cube.size}³</Badge>}>
+      <Group section="lut" title="inspector.color.lut" extra={look && <Badge>{look.cube.size}³</Badge>}>
         <Pick
           compact
           data-feature="inspector.color.lut"
@@ -693,7 +780,7 @@ function Monochrome({ a }: Photo) {
   const set = (values: Partial<MonochromeSettings>, g?: string) =>
     revise('monochrome', (v) => ({ ...(v ?? colour), ...values }), g)
   return (
-    <Group title="monochrome">
+    <Group section="monochrome" title="monochrome">
       <Check
         data-feature="inspector.color.mono"
         value={mono.isEnabled}
@@ -779,7 +866,7 @@ function Local({ a }: Photo) {
   }
   return (
     <div data-feature="inspector.local">
-      <Group title="local" extra={mode !== 'none' && <Action data-feature="edit.finish" />}>
+      <Group section="local" title="local" extra={mode !== 'none' && <Action data-feature="edit.finish" />}>
         <div className={s.two}>
           <Action data-feature="inspector.local.sample" active={mode === 'neutralWhiteBalance'} />
           <Action data-feature="inspector.local.add" />
@@ -892,7 +979,7 @@ function Dust({ a }: Photo) {
     command({ type: 'heal', assetID: a.id, action: 'properties', id, values, group })
   return (
     <div data-section="healSpots">
-      <Group title="dust" extra={<Badge>{spots.length}</Badge>}>
+      <Group section="dust" title="dust" extra={<Badge>{spots.length}</Badge>}>
         <div className={s.two}>
           <Action
             data-feature="heal.brush"

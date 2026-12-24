@@ -5,6 +5,7 @@ export interface Methods extends HostMethods {
   "studio.hello": [{}, Hello]
   "studio.photoMenu": [PhotoTarget, PhotoMenu]
   "studio.measure": [CanvasPoint, Measurement]
+  "studio.curveTarget": [CurvePress, CurveTarget]
   "studio.state": [{}, StudioState]
   "studio.command": [StudioCommand, void]
   "studio.preview": [PixelRequest, void]
@@ -99,8 +100,13 @@ export interface AdjustCommand {
   group?: string
 }
 export interface AdjustmentPatch {
+  linkDevelopment?: boolean
+  presetAmount?: number
+  pausedSections?: DevelopmentSection[]
   exposure?: number
   contrast?: number
+  highlightRollOff?: number
+  shadowRollOff?: number
   highlights?: number
   shadows?: number
   whites?: number
@@ -109,6 +115,7 @@ export interface AdjustmentPatch {
   tint?: number
   preserveSprockets?: boolean
   borderTone?: BorderTone
+  colorMixer?: MixerBand[]
   colorGrading?: ThreeWayColorGrading
   monochrome?: MonochromeSettings
   toneCurve?: ToneCurve
@@ -122,7 +129,13 @@ export interface AdjustmentPatch {
   keystoneHorizontal?: number
   crop?: FrameCrop
 }
+export type DevelopmentSection = "tone" | "whiteBalance" | "curve" | "grading" | "lut" | "monochrome" | "mixer" | "local" | "dust"
 export type BorderTone = "warmWhite" | "charcoal" | "transparent"
+export interface MixerBand {
+  hue: number
+  saturation: number
+  luminance: number
+}
 export interface ThreeWayColorGrading {
   shadows: TonalColorAdjustment
   midtones: TonalColorAdjustment
@@ -561,6 +574,9 @@ export interface TetherSettings {
 export interface ExplainCommand {
   action: string
 }
+export interface JumpToStepCommand {
+  id: string
+}
 export interface Hello {
   version: string
   build: number
@@ -589,6 +605,17 @@ export interface DensityReading {
   lightness: number
   zone: number
   density?: RGBValue
+}
+export interface CurvePress {
+  id: string
+  x: number
+  y: number
+  channel: CurveChannel
+}
+export type CurveChannel = "master" | "red" | "green" | "blue"
+export interface CurveTarget {
+  points: CurvePoint[]
+  index: number
 }
 export interface StudioState {
   bridgeVersion: number
@@ -630,6 +657,10 @@ export interface StudioState {
   colorLooks: LookSummary[]
   activeDevelopmentPresetID?: string
   pasteGroups: string[]
+  linkDevelopment?: boolean
+  presetAmount?: number
+  editHistory?: EditStep[]
+  editPosition?: number
   canUndo: boolean
   canRedo: boolean
   adjustmentClipboard?: AdjustmentClipboard
@@ -806,6 +837,10 @@ export interface FilmAsset {
   record?: FrameRecord
 }
 export interface FilmAdjustments {
+  highlightRollOff?: number
+  shadowRollOff?: number
+  colorMixer?: MixerBand[]
+  pausedSections?: DevelopmentSection[]
   exposure: number
   contrast: number
   highlights: number
@@ -1006,6 +1041,12 @@ export interface CubeSummary {
   title: string
   domainMin: RGBValue
   domainMax: RGBValue
+}
+export interface EditStep {
+  id: string
+  name: string
+  date: number
+  position: number
 }
 export interface AdjustmentClipboard {
   adjustments: FilmAdjustments
@@ -1380,3 +1421,4 @@ export type StudioCommand =
   | ({ type: "autoLevel" } & AutoLevelCommand)
   | ({ type: "tether" } & TetherCommand)
   | ({ type: "explain" } & ExplainCommand)
+  | ({ type: "jumpToStep" } & JumpToStepCommand)

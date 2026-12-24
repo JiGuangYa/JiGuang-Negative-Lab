@@ -217,3 +217,51 @@
 .measured span {
   display: block;
 }
+
+.history {
+  max-height: 180px;
+  overflow-y: auto;
+}
+.history button {
+  width: 100%;
+  text-align: start;
+  font-size: 12px;
+}
+.history button[data-future='true'] {
+  opacity: 0.55;
+}
+.history time {
+  font-variant-numeric: tabular-nums;
+}
+
+.linked {
+  padding: 6px 10px;
+  margin-inline: 10px;
+  border-radius: 6px;
+}
+.linked[data-linked='true'] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  font-weight: 600;
+}
+
+.swatches {
+  display: flex;
+  justify-content: space-between;
+}
+.swatches button {
+  min-width: 0;
+  width: 26px;
+  height: 26px;
+  padding: 3px;
+  border-radius: 50%;
+  background: transparent;
+  border-color: transparent;
+}
+.swatches i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+.swatches button[aria-pressed='true'] {
+  border-color: currentColor;
+}

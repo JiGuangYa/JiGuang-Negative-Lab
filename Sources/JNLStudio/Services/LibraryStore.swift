@@ -94,6 +94,7 @@ package final class LibraryStore {
     package var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
+            presetBlend = nil
             lightboxWillLeavePhoto(oldValue)
             isAwaitingRelinkPreview = false
             refreshedDetailSource = nil
@@ -122,7 +123,9 @@ package final class LibraryStore {
             lightboxDidShowPhoto()
         }
     }
-    package var selectedAssetIDs: Set<UUID> = []
+    package var selectedAssetIDs: Set<UUID> = [] {
+        didSet { if oldValue != selectedAssetIDs { presetBlend = nil } }
+    }
     package var selectedSection: LibrarySection = .roll {
         didSet { if oldValue != selectedSection { invalidateVisibleAssets() } }
     }
@@ -427,6 +430,11 @@ package final class LibraryStore {
     // A preset applied without its missing LUT is still the user's management
     // target. Keep its original ID and filename intact for export and recovery.
     package var partiallyAppliedPresetID: UUID?
+    package var linkDevelopment = false {
+        didSet { lastUndoCoalescingKey = nil }
+    }
+    var presetBlend: PresetBlend?
+    @ObservationIgnored var selectionThumbnailTask: Task<Void, Never>?
     package var activeDevelopmentPresetID: UUID? {
         didSet { partiallyAppliedPresetID = nil }
     }
@@ -570,7 +578,12 @@ package final class LibraryStore {
     package let storage: LibraryStorageLocations
 
     /// The key window's undo manager, provided by the root view.
-    @ObservationIgnored package weak var undoManager: (any StudioUndoManaging)?
+    @ObservationIgnored package weak var undoManager: (any StudioUndoManaging)? {
+        didSet { if oldValue !== undoManager { clearEditHistory() } }
+    }
+    package var editHistory: [EditStep] = []
+    package var editPosition = 0
+    @ObservationIgnored var isJumpingHistory = false
     @ObservationIgnored var isApplyingUndoSnapshot = false
     /// Set when loading turned an upside-down flat-field map upright, so the
     /// launch explains the changed renders once.
@@ -578,6 +591,7 @@ package final class LibraryStore {
     @ObservationIgnored var activeDragID: UUID?
     /// The curve editor has the keyboard: arrows and Delete are for its points.
     @ObservationIgnored package var isEditingCurve = false
+    package var curveTool: CurveChannel?
     @ObservationIgnored var lastUndoCoalescingKey: String?
     @ObservationIgnored var lastUndoRegistration = Date.distantPast
 
@@ -1213,6 +1227,25 @@ package final class LibraryStore {
         }
     }
 
+    package func setMixer(_ bands: [MixerBand]) {
+        var a = FilmAdjustments.neutral
+        a.colorMixer = bands
+        updateAdjustment(\.colorMixer, a.activeMixer, actionName: "混色器")
+    }
+
+    package func toggleSection(_ section: DevelopmentSection) {
+        guard let current = selectedAsset?.adjustments, registerUndo("切换调整组") else { return }
+        let paused = DevelopmentSection.allCases.filter {
+            (current.pausedSections?.contains($0) == true) != ($0 == section)
+        }
+        isShowingOriginal = false
+        mutateSelectedAsset {
+            $0.adjustments.pausedSections = paused.isEmpty ? nil : paused
+            $0.isEdited = true
+        }
+        schedulePreviewRender()
+    }
+
     package func setExposure(_ value: Double) { updateAdjustment(\.exposure, value, actionName: "曝光") }
     package func setContrast(_ value: Double) { updateAdjustment(\.contrast, value, actionName: "对比度") }
     package func setHighlights(_ value: Double) {
@@ -1236,7 +1269,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         finishSpatialEditing(silent: true)
         guard registerUndo("切换显影方法") else { return }
-        mutateAsset(selectedAsset.id) { asset in
+        mutateSelectedAsset { asset in
             asset.adjustments.negativeConversionMethod = method
             asset.isEdited = true
         }
@@ -2271,7 +2304,21 @@ package final class LibraryStore {
 
     package func mutateSelectedAsset(_ mutation: (inout FilmAsset) -> Void) {
         guard let selectedAssetID else { return }
+        let before = linkDevelopment && selectedAssetIDs.count > 1 ? selectedAsset?.adjustments : nil
         mutateAsset(selectedAssetID, mutation)
+        guard let before, let after = selectedAsset?.adjustments, before != after else { return }
+        var changed = false
+        for id in effectiveSelectionIDs where id != selectedAssetID {
+            guard let current = asset(withID: id)?.adjustments else { continue }
+            let next = current.matchingChanges(from: before, to: after)
+            guard next != current else { continue }
+            mutateAsset(id) {
+                $0.adjustments = next
+                $0.isEdited = true
+            }
+            changed = true
+        }
+        if changed { scheduleSelectionThumbnails() }
     }
 
     /// Selected photos that are still visible. Actions never reach photos a

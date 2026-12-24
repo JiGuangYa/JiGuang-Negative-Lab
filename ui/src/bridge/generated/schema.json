@@ -25,6 +25,14 @@
         "$ref": "#/$defs/Measurement"
       }
     },
+    "studio.curveTarget": {
+      "params": {
+        "$ref": "#/$defs/CurvePress"
+      },
+      "result": {
+        "$ref": "#/$defs/CurveTarget"
+      }
+    },
     "studio.state": {
       "params": {
         "type": "object"
@@ -429,10 +437,28 @@
     "AdjustmentPatch": {
       "type": "object",
       "properties": {
+        "linkDevelopment": {
+          "type": "boolean"
+        },
+        "presetAmount": {
+          "type": "number"
+        },
+        "pausedSections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DevelopmentSection"
+          }
+        },
         "exposure": {
           "type": "number"
         },
         "contrast": {
+          "type": "number"
+        },
+        "highlightRollOff": {
+          "type": "number"
+        },
+        "shadowRollOff": {
           "type": "number"
         },
         "highlights": {
@@ -458,6 +484,12 @@
         },
         "borderTone": {
           "$ref": "#/$defs/BorderTone"
+        },
+        "colorMixer": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MixerBand"
+          }
         },
         "colorGrading": {
           "$ref": "#/$defs/ThreeWayColorGrading"
@@ -501,11 +533,43 @@
       },
       "required": []
     },
+    "DevelopmentSection": {
+      "enum": [
+        "tone",
+        "whiteBalance",
+        "curve",
+        "grading",
+        "lut",
+        "monochrome",
+        "mixer",
+        "local",
+        "dust"
+      ]
+    },
     "BorderTone": {
       "enum": [
         "warmWhite",
         "charcoal",
         "transparent"
+      ]
+    },
+    "MixerBand": {
+      "type": "object",
+      "properties": {
+        "hue": {
+          "type": "number"
+        },
+        "saturation": {
+          "type": "number"
+        },
+        "luminance": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "hue",
+        "saturation",
+        "luminance"
       ]
     },
     "ThreeWayColorGrading": {
@@ -2399,6 +2463,17 @@
         "action"
       ]
     },
+    "JumpToStepCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -3668,6 +3743,21 @@
             "type",
             "action"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "jumpToStep"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
         }
       ]
     },
@@ -3779,6 +3869,55 @@
         "blue",
         "lightness",
         "zone"
+      ]
+    },
+    "CurvePress": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        },
+        "channel": {
+          "$ref": "#/$defs/CurveChannel"
+        }
+      },
+      "required": [
+        "id",
+        "x",
+        "y",
+        "channel"
+      ]
+    },
+    "CurveChannel": {
+      "enum": [
+        "master",
+        "red",
+        "green",
+        "blue"
+      ]
+    },
+    "CurveTarget": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CurvePoint"
+          }
+        },
+        "index": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "points",
+        "index"
       ]
     },
     "StudioState": {
@@ -3951,6 +4090,21 @@
           "items": {
             "type": "string"
           }
+        },
+        "linkDevelopment": {
+          "type": "boolean"
+        },
+        "presetAmount": {
+          "type": "number"
+        },
+        "editHistory": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EditStep"
+          }
+        },
+        "editPosition": {
+          "type": "integer"
         },
         "canUndo": {
           "type": "boolean"
@@ -4667,6 +4821,24 @@
     "FilmAdjustments": {
       "type": "object",
       "properties": {
+        "highlightRollOff": {
+          "type": "number"
+        },
+        "shadowRollOff": {
+          "type": "number"
+        },
+        "colorMixer": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MixerBand"
+          }
+        },
+        "pausedSections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DevelopmentSection"
+          }
+        },
         "exposure": {
           "type": "number"
         },
@@ -5429,6 +5601,29 @@
         "title",
         "domainMin",
         "domainMax"
+      ]
+    },
+    "EditStep": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "date": {
+          "type": "number"
+        },
+        "position": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "date",
+        "position"
       ]
     },
     "AdjustmentClipboard": {

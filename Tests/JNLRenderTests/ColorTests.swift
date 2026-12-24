@@ -5,6 +5,26 @@ import Testing
 @testable import JNLRender
 
 @Suite struct ColorTests {
+    @Test func eightColourMixer() {
+        var a = FilmAdjustments.neutral
+        a.colorMixer = [MixerBand(hue: 0.6, saturation: 0.4, luminance: 0.2)]
+        let mixer = ColorMixer(a.mixerBands)
+        for grey: Float in [-0.4, 0, 0.35, 1, 2] {
+            let c = RGB(repeating: grey)
+            #expect(mixer.apply(c) == c)
+        }
+        #expect(mixer.apply(RGB(0, 1, 0)) == RGB(0, 1, 0))
+        #expect(mixer.apply(RGB(1, 0, 0)) != RGB(1, 0, 0))
+        let v = mixer.apply(RGB(1.5, -0.1, 0.05))
+        #expect(v.max() > 1 && v.min() < 0)
+        let all = ColorMixer(Array(repeating: MixerBand(hue: 0.5), count: 8))
+        for angle in 0...360 { #expect(all.adjustment(Float(angle)).x == 0.5) }
+        #expect(abs(mixer.adjustment(0).x - mixer.adjustment(360).x) < 1e-6)
+        a.pausedSections = [.mixer]
+        #expect(a.rendered.activeMixer == nil && a.activeMixer != nil)
+        #expect(FilmAdjustments.neutral.applyingPreset(a, amount: 200).mixerBands[0].hue == 1)
+    }
+
     @Test func primariesAndTransfer() {
         #expect(abs(RGBColor.decode(0.5) - 0.21404114) < 1e-6)
         #expect(abs(RGBColor.decode(0.5, space: .adobeRGB1998) - 0.2177555) < 1e-6)

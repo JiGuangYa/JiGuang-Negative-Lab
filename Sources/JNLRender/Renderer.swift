@@ -13,6 +13,9 @@ struct Pipeline: Sendable {
     let artwork: FrameArtwork?
 
     init(_ request: RenderRequest) throws {
+        var request = request
+        if request.adjustments.pausedSections?.contains(.lut) == true { request.colorLook = nil }
+        request.adjustments = request.adjustments.rendered
         let a = request.adjustments
         guard
             [

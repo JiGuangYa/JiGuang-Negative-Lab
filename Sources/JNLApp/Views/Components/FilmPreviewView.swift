@@ -257,6 +257,12 @@ struct FilmPreviewView: View {
                         })
                         .pointerStyle(store.isHandHeld ? .grabIdle : store.isDensitometerReady ? .rectSelection : nil)
 
+                    if let channel = store.curveTool, !store.isHandHeld, !store.isSpatialEditing,
+                       !store.isEditingFilmAperture, !store.isShowingOriginal, !store.showsDensitometer {
+                        CurveTargetOverlay(viewport: viewport, stage: stage, channel: channel)
+                            .frame(width: fittedSize.width, height: fittedSize.height)
+                            .id(channel)
+                    }
                     if store.isDensitometerReady {
                         DensitometerOverlay(viewport: viewport, stage: stage)
                             .frame(width: fittedSize.width, height: fittedSize.height)
@@ -1661,5 +1667,60 @@ private struct CropOverlay: View {
                 store.dragCrop(origin, to: value.location, canvas: canvas,
                                keepsShape: keys.contains(.shift), fromCenter: keys.contains(.option))
             }
+    }
+}
+
+private struct CurveTargetOverlay: View {
+    @Environment(LibraryStore.self) private var store
+    let viewport: PreviewViewport
+    let stage: CGRect
+    let channel: CurveChannel
+    @State private var group: UUID?
+    @State private var target: CurveTarget?
+    @State private var pointer: CGPoint?
+    @State private var delta = 0.0
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            if let pointer, let target {
+                let point = target.moving(by: delta)[target.index]
+                Text("\(ToneCurveSection.level(point.x)) → \(ToneCurveSection.level(point.y))")
+                    .font(.caption.monospacedDigit())
+                    .padding(6)
+                    .background(.regularMaterial, in: Capsule())
+                    .position(x: min(stage.maxX - 50, pointer.x + 56), y: max(stage.minY + 18, pointer.y - 22))
+            }
+        }
+        .contentShape(Path(stage))
+        .pointerStyle(.rectSelection)
+        .gesture(DragGesture(minimumDistance: 0).onChanged { value in
+            if pointer == nil {
+                let point = viewport.photoPoint(value.startLocation)
+                guard CGRect(origin: .zero, size: viewport.fittedSize).contains(point) else { return }
+                let start = NormalizedPoint(x: point.x / viewport.fittedSize.width, y: point.y / viewport.fittedSize.height)
+                let id = UUID()
+                group = id
+                target = nil
+                Task {
+                    let pick = await store.curveTarget(at: start, channel: channel)
+                    guard group == id, store.curveTool == channel else { return }
+                    target = pick
+                    apply()
+                }
+            }
+            pointer = value.location
+            delta = -value.translation.height / max(1, stage.height)
+            apply()
+        }.onEnded { _ in pointer = nil })
+        .onDisappear { group = nil }
+    }
+
+    private func apply() {
+        guard let target, let group, delta != 0 || store.toneCurve[channel] != target.points else { return }
+        if delta == 0, store.toneCurve[channel].count != target.points.count { return }
+        store.withBridgeGesture(group.uuidString) {
+            store.setCurvePoints(target.moving(by: delta), channel: channel)
+        }
     }
 }

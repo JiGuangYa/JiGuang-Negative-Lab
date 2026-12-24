@@ -1,4 +1,6 @@
+import { line, takePoint } from '../bridge/curve'
 import type {
+  CurvePress,
   StudioCommand,
   StudioState,
   FilmAsset,
@@ -11,7 +13,7 @@ import type {
   FrameRecord,
   UpdatePhase,
 } from '../bridge/generated/studio'
-import { archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ratios, stocks } from '../bridge/generated/spec'
+import { archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ranges, ratios, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -53,6 +55,7 @@ type Snapshot = Pick<
   | 'filmStripTemplates'
   | 'selectedAssetIDs'
   | 'selectedAssetID'
+  | 'presetAmount'
   | 'activeDevelopmentPresetID'
   | 'missingOriginals'
 >
@@ -64,6 +67,7 @@ const snapshot = ({
   selectedAssetIDs,
   selectedAssetID,
   activeDevelopmentPresetID,
+  presetAmount,
   missingOriginals,
 }: StudioState): Snapshot => ({
   rolls,
@@ -73,6 +77,7 @@ const snapshot = ({
   selectedAssetIDs,
   selectedAssetID,
   activeDevelopmentPresetID,
+  presetAmount,
   missingOriginals,
 })
 // Virtual copies share the frame and the dust repairs, as mutateAsset does.
@@ -137,6 +142,7 @@ export function mock(q: URLSearchParams): Transport {
   let anchor = state.selectedAssetID,
     group: string | undefined,
     worker: Worker | undefined
+  let blend: { before: FilmRoll[]; preset: FilmAdjustments } | undefined
   const undo: Snapshot[] = [],
     redo: Snapshot[] = []
   const notice = (message: string) =>
@@ -334,6 +340,10 @@ export function mock(q: URLSearchParams): Transport {
     }
     tick()
   }
+  function applyingPreset(d: FilmAdjustments, preset: FilmAdjustments) {
+    const { negativeConversionMethod, densityCalibration, skinProtection } = d
+    return { ...paste(d, preset), negativeConversionMethod, densityCalibration, skinProtection }
+  }
   function run(c: StudioCommand) {
     const s = { ...state }
     const selected = new Set(s.selectedAssetIDs),
@@ -382,6 +392,7 @@ export function mock(q: URLSearchParams): Transport {
       case 'explain':
         return
       case 'select': {
+        s.presetAmount = undefined
         if (c.row) {
           const columns = c.columns ?? 1, index = s.filteredAssets.indexOf(focus ?? ''), last = s.filteredAssets.length - 1
           const next = c.row === 'up' ? index - columns
@@ -894,7 +905,7 @@ export function mock(q: URLSearchParams): Transport {
           patch({
             adjustmentClipboard: {
               sourceFilename: a.filename,
-              adjustments: a.adjustments,
+              adjustments: { ...a.adjustments, pausedSections: undefined },
               sourceWasConverted: a.isConverted,
             },
           })
@@ -920,6 +931,20 @@ export function mock(q: URLSearchParams): Transport {
           cb.sourceWasConverted &&
             c.groups.some((k) => !['orientation', 'border', 'crop', 'heal'].includes(k)),
         )
+        break
+      }
+      case 'jumpToStep': {
+        const target = s.editHistory?.find((step) => step.id === c.id)?.position
+        if (target === undefined) return
+        while (undo.length !== target) {
+          const [from, to] = target < undo.length ? [undo, redo] : [redo, undo]
+          const entry = from.pop()
+          if (!entry) break
+          to.push(snapshot(s))
+          Object.assign(s, entry)
+        }
+        refresh = true
+        record = false
         break
       }
       case 'undo':
@@ -981,10 +1006,34 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       case 'adjust': {
-        edit(
-          () => ({ ...c.values, ...Object.fromEntries((c.clear ?? []).map((key) => [key, undefined])) }),
-          new Set([c.id]),
-        )
+        if (c.values.linkDevelopment !== undefined) return patch({ linkDevelopment: c.values.linkDevelopment })
+        const amount = c.values.presetAmount
+        if (amount !== undefined && blend) {
+          const { before, preset } = blend
+          const originals = new Map(before.flatMap((r) => r.assets.map((item) => [item.id, item])))
+          change((item) => {
+            const start = originals.get(item.id)!
+            if (!amount) return { adjustments: start.adjustments, isConverted: start.isConverted, isEdited: start.isEdited }
+            const d = applyingPreset(start.adjustments, preset)
+            for (const key of ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temperature', 'tint', 'gamma', 'saturation'] as const) {
+              const v = start.adjustments[key]
+              const [min, max] = key === 'gamma' ? [0.4, 2] : key === 'saturation' ? [-1, 1] : ranges[key]
+              d[key] = clamp(v + (d[key] - v) * amount / 100, min, max)
+            }
+            for (const key of ['highlightRollOff', 'shadowRollOff'] as const) {
+              const v = start.adjustments[key] ?? 0
+              d[key] = clamp(v + ((d[key] ?? 0) - v) * amount / 100) || undefined
+            }
+            return { adjustments: d, isConverted: true, isEdited: true }
+          })
+          s.presetAmount = amount
+          break
+        }
+        const values = { ...c.values, ...Object.fromEntries((c.clear ?? []).map((key) => [key, undefined])) }
+        const linked = s.linkDevelopment && Object.keys(values).every((k) =>
+          !['localAdjustments', 'neutralWhiteBalance', 'densityCalibration', 'straightenDegrees', 'keystoneHorizontal',
+            'keystoneVertical', 'crop', 'preserveSprockets'].includes(k))
+        edit(() => values, linked ? selected : new Set([c.id]))
         refresh = !a?.isEdited
         break
       }
@@ -1316,7 +1365,9 @@ export function mock(q: URLSearchParams): Transport {
       case 'preset': {
         const preset = s.developmentPresets.find((p) => p.id === c.id)
         if (c.action === 'apply' && preset) {
-          edit((d) => paste(d, preset.adjustments), selected, true)
+          blend = { before: s.rolls, preset: preset.adjustments }
+          s.presetAmount = 100
+          edit((d) => applyingPreset(d, preset.adjustments), selected, true)
           s.activeDevelopmentPresetID = c.id
         }
         if (c.action === 'save' || c.action === 'import') {
@@ -1605,6 +1656,7 @@ export function mock(q: URLSearchParams): Transport {
       case 'recover':
         if (c.mode === 'new') {
           undo.length = redo.length = 0
+          s.editHistory = []
           return publish(makeLibrary(new URLSearchParams('empty')), true)
         }
         return patch({ protection: c.mode === 'readonly' ? 'readonly' : undefined })
@@ -1638,15 +1690,22 @@ export function mock(q: URLSearchParams): Transport {
         throw Error(String(exhaustive))
       }
     }
+    if (record && !(c.type === 'preset' && c.action === 'apply') &&
+        !(c.type === 'adjust' && c.values.presetAmount !== undefined)) s.presetAmount = undefined
     s.rolls = shareFraming(s.rolls, state.rolls)
     const nextGroup = 'group' in c ? c.group : undefined
     if (record && (!nextGroup || nextGroup !== group)) {
       undo.push(snapshot(state))
       redo.length = 0
-      if (undo.length > 80) undo.shift()
+      const name = c.type === 'adjust' ? Object.keys(c.values)[0] ?? t('inspector.develop') : c.type
+      s.editHistory = [...(s.editHistory ?? []).slice(0, undo.length - 1), { id: id(), date: now(), name, position: undo.length }]
+      if (undo.length > 200) {
+        undo.shift()
+        s.editHistory = s.editHistory.slice(1).map((step, i) => ({ ...step, position: i + 1 }))
+      }
     }
     group = nextGroup
-    publish({ ...s, canUndo: undo.length > 0, canRedo: redo.length > 0 }, refresh)
+    publish({ ...s, editPosition: undo.length, canUndo: undo.length > 0, canRedo: redo.length > 0 }, refresh)
   }
   // The simulated counterpart of LibraryStore.comparisonRender.
   function compared(a: FilmAsset, reference?: string): FilmAsset | undefined {
@@ -1664,7 +1723,7 @@ export function mock(q: URLSearchParams): Transport {
     }
     if (kind === 'preset') {
       const item = state.developmentPresets.find((x) => x.id === key)
-      return item && { ...a, isConverted: true, adjustments: { ...paste(d, item.adjustments), ...framing } }
+      return item && { ...a, isConverted: true, adjustments: { ...applyingPreset(d, item.adjustments), ...framing } }
     }
     return { ...a, isConverted: false, adjustments: { ...defaults, ...framing } }
   }
@@ -1780,6 +1839,16 @@ export function mock(q: URLSearchParams): Transport {
         let result: unknown
         switch (method) {
           case 'studio.photoMenu': result = { commands: [] }; break
+          case 'studio.curveTarget': {
+            const { x, y, channel, id } = params as CurvePress
+            const a = state.rolls.flatMap((r) => r.assets).find((v) => v.id === id)
+            const points = a?.adjustments.toneCurve?.[channel] ?? line
+            const sample = reading(x, y, state)!
+            const at = { x: sample[channel === 'master' ? 'green' : channel] / 255, y: 0.5 }
+            const point = takePoint(at, points, 0)
+            result = point?.at(at) ?? { points, index: 0 }
+            break
+          }
           case 'studio.measure': {
             const { x, y } = params as { x: number; y: number }
             result = { reading: reading(x, y, state) }

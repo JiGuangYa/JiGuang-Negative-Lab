@@ -56,7 +56,7 @@ extension StudioBridge {
     }
 
     func missingLook(for asset: FilmAsset) -> Bool {
-        asset.adjustments.colorLookID != nil && store.colorLook(for: asset) == nil
+        asset.adjustments.rendered.colorLookID != nil && store.colorLook(for: asset) == nil
     }
 
     private func albumSuggestions(for album: SmartAlbum) -> [String: [String]] {
@@ -151,6 +151,7 @@ extension StudioBridge {
             filmStripTemplates: s.allFilmStripTemplates, colorLooks: s.customColorLooks.map(LookSummary.init),
             activeDevelopmentPresetID: s.activeDevelopmentPresetID,
             pasteGroups: pasteOptions.compactMap { s.pasteGroups.contains($0.1) ? $0.0 : nil },
+            linkDevelopment: s.linkDevelopment, presetAmount: s.presetAmount, editHistory: s.editHistory, editPosition: s.editPosition,
             canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
             exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,
             exportRecipe: s.exportRecipe, exportPlans: s.exportPlans, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",

@@ -1,3 +1,4 @@
+import { useCurveTool } from './ToneCurve'
 import { tintGlass } from './design/luminance'
 import { useLayoutEffect, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
@@ -471,8 +472,14 @@ function Photo({ a }: { a: FilmAsset }) {
     if (!detail.current!.hidden) paintWarning(detail.current!, detailWarning.current!)
   }, [clipping])
   // The densitometer reads the finished picture, not what a tool shows.
+  const bend = useCurveTool(a.id, size.height)
+  const bending = !!bend.channel && mode === 'none' && !overlay && !original && !compare
+  const local = (e: PointerEvent) => {
+    const box = ref.current!.getBoundingClientRect()
+    return { x: e.clientX - box.x, y: e.clientY - box.y }
+  }
   const metered = useUI((s) => s.state.densitometer),
-    metering = !!metered && mode === 'none' && !overlay && !original && !loading && !failed
+    metering = !bending && !!metered && mode === 'none' && !overlay && !original && !loading && !failed
   const { tint, tinted, paintTint } = useZoneTint(canvas, metering)
   const pointer = useRef<{ clientX: number; clientY: number }>(undefined),
     pressed = useRef<{ x: number; y: number }>(undefined)
@@ -532,8 +539,8 @@ function Photo({ a }: { a: FilmAsset }) {
         data-hand={hand || undefined}
         data-tool={mode}
         data-metering={metering || undefined}
-        style={{ cursor: active || metering ? undefined : view.z === 1 ? 'zoom-in' : 'grab' }}
-        onDoubleClick={(e) => (mode === 'crop' ? ui({ tool: 'none' }) : !active && !metering && toggleZoom(...fromMiddle(e)))}
+        style={{ cursor: bending ? 'crosshair' : active || metering ? undefined : view.z === 1 ? 'zoom-in' : 'grab' }}
+        onDoubleClick={(e) => (mode === 'crop' ? ui({ tool: 'none' }) : !bending && !active && !metering && toggleZoom(...fromMiddle(e)))}
         onClick={(e) => {
           const from = pressed.current
           pressed.current = undefined
@@ -547,6 +554,12 @@ function Photo({ a }: { a: FilmAsset }) {
           if (!e.currentTarget.contains(e.target as Node)) return
           // The hint has been read, and it may lie on the edge to be grabbed.
           if (hasEdges(mode) && get().toast) ui({ toast: undefined, toastAction: undefined })
+          if (bending && !hand && e.button === 0) {
+            e.stopPropagation()
+            e.currentTarget.setPointerCapture(e.pointerId)
+            bend.start(spotAt(e), local(e))
+            return
+          }
           if (e.button === 0) pressed.current = { x: e.clientX, y: e.clientY }
           // Space or the wheel button moves the photo under any tool.
           const onSpot = (e.target as Element).closest('[data-feature="preview.densitometer.spot"]')
@@ -561,6 +574,7 @@ function Photo({ a }: { a: FilmAsset }) {
           if (mode === 'crop' && e.button === 0) startCrop('straighten', e)
         }}
         onPointerMove={(e) => {
+          if (bending) bend.move(local(e))
           cropping.current?.move(e)
           if (cropping.current) readAt(e)
           pointer.current = { clientX: e.clientX, clientY: e.clientY }
@@ -578,6 +592,7 @@ function Photo({ a }: { a: FilmAsset }) {
           if (ring.current) ring.current.hidden = true
         }}
         onLostPointerCapture={() => {
+          bend.end()
           pan.current = undefined
           cropping.current?.end()
         }}
@@ -614,6 +629,12 @@ function Photo({ a }: { a: FilmAsset }) {
             turning={turning}
           />
         </div>
+        {bending && bend.label && (
+          <output className={s.curveReadout}
+            style={{ left: Math.min(size.width - 96, bend.label.x + 14), top: Math.max(0, bend.label.y - 32) }}>
+            {bend.label.text}
+          </output>
+        )}
         {metering && <DensitometerLayer stage={size} photo={onStage} spot={spotAt} />}
         {grabbed && grabbed !== 'move' && (
           <div ref={readout} className={s.readout + ' ' + s.held}>

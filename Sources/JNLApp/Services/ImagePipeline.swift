@@ -73,8 +73,9 @@ private struct HealPreviewKey: Equatable {
     var extent = CGRect.zero
 
     init?(asset: FilmAsset, dimension: CGFloat?, source: PreviewSourceIdentity?) {
-        guard let dimension, let repairs = asset.adjustments.healSpots, !repairs.isEmpty else { return nil }
-        spots = asset.adjustments.resolvedHealSpots.filter(\.isEnabled)
+        let adjustments = asset.adjustments.rendered
+        guard let dimension, let repairs = adjustments.healSpots, !repairs.isEmpty else { return nil }
+        spots = adjustments.resolvedHealSpots.filter(\.isEnabled)
         guard !spots.isEmpty, let identity = source ?? PreviewSourceIdentity(asset) else { return nil }
         self.source = identity
         self.dimension = dimension
@@ -476,6 +477,8 @@ actor ImagePipeline: StudioSourceReader {
         defer { context.clearCaches() }
         try Task.checkCancellation()
         guard asset.isConverted else { throw ImagePipelineError.whiteBalanceRequiresConversion }
+        var asset = asset
+        asset.adjustments = asset.adjustments.rendered
         let source = try preparedSource(
             for: asset,
             flatFieldProfile: flatFieldProfile,
@@ -1506,6 +1509,9 @@ actor ImagePipeline: StudioSourceReader {
         forceAnalysis: Bool = false,
         rollDensityReference: RollDensityReference? = nil
     ) throws -> ProcessedFrame {
+        var asset = asset
+        let colorLook = asset.adjustments.pausedSections?.contains(.lut) == true ? nil : colorLook
+        asset.adjustments = asset.adjustments.rendered
         let status = RenderStatus(missingStep: prepared.flatFieldFailure)
         var repairs: PreviewRepairs?
         // Dust is repaired on the linear scan, so the repair follows every
@@ -1623,6 +1629,9 @@ actor ImagePipeline: StudioSourceReader {
         // sees. It never leaves a cast on the black-and-white picture.
         let monochrome = adjustments.activeMonochrome
         let limitsToAperture = adjustments.preserveSprockets && analysis != nil
+        if let bands = adjustments.activeMixer {
+            image = applyColorMixer(bands, to: image, aperture: aperture, limitToAperture: limitsToAperture, status: status)
+        }
         if let monochrome {
             image = applyMonochrome(
                 to: image, weights: monochrome.weights, aperture: aperture,
@@ -2180,6 +2189,21 @@ actor ImagePipeline: StudioSourceReader {
         ) ?? status.fallback("黑白", to: image)
     }
 
+    private func applyColorMixer(
+        _ bands: [MixerBand], to image: CIImage, aperture: NormalizedRect, limitToAperture: Bool, status: RenderStatus
+    ) -> CIImage {
+        let extent = image.extent
+        var arguments: [Any] = [image]
+        for (band, center) in zip(bands, MixerHue.centers) {
+            arguments.append(CIVector(x: band.hue, y: band.saturation, z: band.luminance, w: center))
+        }
+        arguments.append(CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height))
+        arguments.append(CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height))
+        arguments.append(limitToAperture ? 1.0 : 0.0)
+        return PipelineKernels.shared.colorMixer?.apply(extent: extent, arguments: arguments)
+            ?? status.fallback("混色器", to: image)
+    }
+
     private func applyToneCurve(
         to image: CIImage, table: [RGBValue], aperture: NormalizedRect, limitToAperture: Bool, status: RenderStatus
     ) -> CIImage {
@@ -2671,6 +2695,7 @@ struct PipelineKernels: Sendable {
     let healReplace: CIColorKernel?
     let outputLuma: CIColorKernel?
     let outputSharpen: CIColorKernel?
+    let colorMixer: CIColorKernel?
     let toneCurve: CIColorKernel?
 
     /// Functions that failed to load; empty in a healthy build.
@@ -2705,6 +2730,7 @@ struct PipelineKernels: Sendable {
         healReplace = kernel("jnlHealReplace")
         outputLuma = kernel("jnlOutputLuma")
         outputSharpen = kernel("jnlOutputSharpen")
+        colorMixer = kernel("jnlColorMixer")
         toneCurve = kernel("jnlToneCurve")
         unavailableFunctions = unavailable
     }

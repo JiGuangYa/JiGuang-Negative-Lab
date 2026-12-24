@@ -14,8 +14,28 @@ extension InspectorTab {
     }
 }
 
+// jnl-feature: inspector.pause
+struct SectionEye: View {
+    @Environment(LibraryStore.self) private var store
+    let section: DevelopmentSection
+
+    var body: some View {
+        let paused = store.selectedAsset?.adjustments.pausedSections?.contains(section) == true
+        let title = paused ? L10n.catalogueTitle("windows.inspector.resume", fallback: "恢复这组调整")
+            : L10n.catalogueTitle("windows.inspector.pause", fallback: "暂停这组调整")
+        Button { store.toggleSection(section) } label: {
+            Image(systemName: paused ? "eye.slash" : "eye")
+                .foregroundStyle(paused ? Color.accentColor : Color.secondary)
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
+    }
+}
+
 struct InspectorView: View {
     @Environment(LibraryStore.self) private var store
+    @State private var amountDrag = UUID()
     @AppStorage("JNLInspectorTab") private var tab: InspectorTab = .develop
 
     var body: some View {
@@ -35,6 +55,21 @@ struct InspectorView: View {
                     .padding(.horizontal, 14)
                     .padding(.top, 10)
                     .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            // jnl-feature: inspector.link-development
+            if store.selectedAssetCount > 1, store.selectedSection != .trash {
+                @Bindable var store = store
+                Toggle(isOn: $store.linkDevelopment) {
+                    Label(L10n.catalogueTitle("windows.inspector.link-development", fallback: "同步调整所选照片"),
+                          systemImage: store.linkDevelopment ? "link" : "link.badge.plus")
+                        .foregroundStyle(store.linkDevelopment ? Color.accentColor : Color.primary)
+                }
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                .font(.callout.weight(.medium))
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
             }
 
             Picker("检查器分区", selection: $tab) {
@@ -88,6 +123,7 @@ struct InspectorView: View {
             Divider()
             versionSection.disabled(store.inspectorEditingDisabled)
             snapshotSection.disabled(store.inspectorEditingDisabled)
+            historySection
             Divider()
             adjustmentSection.disabled(store.inspectorEditingDisabled)
             Divider()
@@ -95,6 +131,8 @@ struct InspectorView: View {
         // jnl-feature: inspector.color
         case .color:
             sourceBanner
+            MixerSection().disabled(store.inspectorEditingDisabled)
+            Divider()
             colorLabSection.disabled(store.inspectorEditingDisabled)
             Divider()
             monochromeSection.disabled(store.inspectorEditingDisabled)
@@ -154,7 +192,7 @@ struct InspectorView: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .jnlPanel(cornerRadius: 11)
-        } else if store.selectedAssetCount > 1 {
+        } else if store.selectedAssetCount > 1 && !store.linkDevelopment {
             Label("已选择 \(store.selectedAssetCount) 张：预设、型号建议、LUT、旋转和粘贴会应用到全部所选；滑杆只调整当前照片。", systemImage: "square.stack.3d.up.fill")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(AppTheme.accent)
@@ -1019,6 +1057,22 @@ struct InspectorView: View {
             .disabled(!store.control(.preset).isEnabled(in: store))
             .accessibilityLabel("显影预设：\(store.activeDevelopmentPreset?.name ?? "未选择")")
 
+            // jnl-feature: inspector.preset-amount
+            if let amount = store.presetAmount {
+                let label = L10n.catalogueTitle("windows.inspector.preset-amount", fallback: "预设强度")
+                HStack {
+                    Text(label)
+                    Slider(value: Binding(get: { amount }, set: { value in
+                        store.withBridgeGesture(amountDrag.uuidString) { store.setPresetAmount(value) }
+                    }), in: FilmAdjustments.presetAmounts, step: 1) { active in
+                        if !active { amountDrag = UUID() }
+                    }
+                    .accessibilityLabel(label)
+                    Text("\(Int(amount))%").monospacedDigit()
+                }
+                .font(.caption)
+            }
+
             HStack(spacing: 7) {
                 Button {
                     // jnl-feature: preset.save
@@ -1452,9 +1506,37 @@ struct InspectorView: View {
         .background(AppTheme.accent.opacity(0.055), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
     }
 
+    // jnl-feature: inspector.history
+    private var historySection: some View {
+        DisclosureGroup(L10n.catalogueTitle("windows.inspector.history", fallback: "历史记录")) {
+            ScrollView {
+                LazyVStack(spacing: 2) {
+                    ForEach(store.editHistory.reversed()) { step in
+                        Button { store.jumpToStep(step.id) } label: {
+                            HStack {
+                                Image(systemName: "checkmark").opacity(step.position == store.editPosition ? 1 : 0)
+                                Text(step.name).lineLimit(1)
+                                Spacer()
+                                Text(step.date, format: .dateTime.hour().minute().second()).monospacedDigit()
+                            }
+                            .padding(.vertical, 4)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .opacity(step.position > store.editPosition ? 0.5 : 1)
+                    }
+                }
+            }
+            .frame(maxHeight: 200)
+            .font(.caption)
+        }
+        .disabled(store.editHistory.isEmpty || store.isBatchRunning)
+    }
+
     private var adjustmentSection: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack {
+                SectionEye(section: .tone)
                 Text("基础调整")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -1497,9 +1579,16 @@ struct InspectorView: View {
                     store.control(.blacks), value: adjustments.blacks, store: store
                 )
 
-                Text("白平衡")
-                    .font(.system(size: 12.5, weight: .semibold))
-                    .padding(.top, 3)
+                // jnl-feature: inspector.highlight-roll-off
+                AdjustmentSlider(store.control(.highlightRollOff), value: adjustments.highlightRollOff ?? 0, store: store)
+                // jnl-feature: inspector.shadow-roll-off
+                AdjustmentSlider(store.control(.shadowRollOff), value: adjustments.shadowRollOff ?? 0, store: store)
+
+                HStack {
+                    SectionEye(section: .whiteBalance)
+                    Text("白平衡").font(.system(size: 12.5, weight: .semibold))
+                }
+                .padding(.top, 3)
 
                 AdjustmentSlider(
                     // jnl-feature: inspector.develop.temperature
@@ -1522,6 +1611,7 @@ struct InspectorView: View {
     private var colorLabSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
+                SectionEye(section: .grading)
                 Text("色彩实验室")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -1594,6 +1684,7 @@ struct InspectorView: View {
             let lookName = look?.name ?? (unavailable ? "LUT 不可用" : "无 LUT")
             HStack {
                 // jnl-feature: inspector.color.lut
+                SectionEye(section: .lut)
                 Text(store.control(.lut).title)
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
@@ -1699,6 +1790,7 @@ struct InspectorView: View {
     private var localCorrectionSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
+                SectionEye(section: .local)
                 Text("局部校正")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -2049,6 +2141,7 @@ struct InspectorView: View {
         let hasInfrared = store.metadata.mayHaveInfraredChannel
         return VStack(alignment: .leading, spacing: 9) {
             HStack {
+                SectionEye(section: .dust)
                 Text("除尘")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -2252,6 +2345,7 @@ struct InspectorView: View {
             let settings = store.monochromeSettings
             HStack {
                 // jnl-feature: inspector.color.mono
+                SectionEye(section: .monochrome)
                 Text(store.control(.monochrome).title)
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -2764,5 +2858,66 @@ private struct HistogramView: View {
             path.addLine(to: CGPoint(x: x, y: y))
         }
         context.stroke(path, with: .color(color), lineWidth: 1.25)
+    }
+}
+
+// jnl-feature: inspector.mixer
+private struct MixerSection: View {
+    @Environment(LibraryStore.self) private var store
+    @State private var selected = 0
+    @State private var drag = UUID()
+    private let colors: [Color] = [.red, .orange, .yellow, .green, .cyan, .blue, .purple, .pink]
+
+    var body: some View {
+        let bands = store.selectedAsset?.adjustments.mixerBands ?? FilmAdjustments.neutral.mixerBands
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                SectionEye(section: .mixer)
+                Text(L10n.catalogueTitle("windows.inspector.mixer", fallback: "混色器"))
+                    .font(.system(size: 13, weight: .semibold))
+                Spacer()
+                Button { store.setMixer([]) } label: { Image(systemName: "arrow.counterclockwise") }
+                    .buttonStyle(.glass)
+                    .disabled(bands.allSatisfy { $0 == MixerBand() })
+                    .help(L10n.catalogueTitle("windows.mixer.reset", fallback: "重置混色器"))
+            }
+            HStack {
+                ForEach(MixerHue.allCases.indices, id: \.self) { i in
+                    let name = L10n.catalogueTitle("windows.mixer." + MixerHue.allCases[i].rawValue, fallback: "")
+                    Button { selected = i } label: {
+                        Circle().fill(colors[i]).frame(width: 16, height: 16).padding(3)
+                            .overlay(Circle().strokeBorder(i == selected ? Color.primary : Color.clear, lineWidth: 1.5))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                    .help(name)
+                    .accessibilityLabel(name)
+                    .accessibilityAddTraits(selected == i ? .isSelected : [])
+                }
+            }
+            control(\.hue, "hue", bands)
+            control(\.saturation, "saturation", bands)
+            control(\.luminance, "luminance", bands)
+        }
+        .controlSize(.small)
+    }
+
+    private func control(_ key: WritableKeyPath<MixerBand, Double>, _ name: String, _ bands: [MixerBand]) -> some View {
+        let title = L10n.catalogueTitle("windows.mixer." + name, fallback: "")
+        let value = bands[selected][keyPath: key]
+        return HStack {
+            Text(title).frame(minWidth: 38, alignment: .leading)
+            Slider(value: Binding(get: { value }, set: { next in
+                var updated = store.selectedAsset?.adjustments.mixerBands ?? bands
+                updated[selected][keyPath: key] = next
+                store.withBridgeGesture(drag.uuidString) { store.setMixer(updated) }
+            }), in: MixerBand.limits, step: 0.01) { active in
+                if !active { drag = UUID() }
+            }
+            .accessibilityLabel(title)
+            Text(value, format: .number.precision(.fractionLength(2)))
+                .monospacedDigit().frame(width: 42, alignment: .trailing)
+        }
+        .font(.caption)
     }
 }

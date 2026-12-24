@@ -6,6 +6,32 @@ import Testing
 struct ToneLevelsTests {
     private static let positions: [Double] = [-1, -0.5, 0, 0.5, 1]
 
+    @Test func rollOff() throws {
+        var a = FilmAdjustments.neutral
+        #expect(a.toneLevels == nil)
+        a.highlightRollOff = 0.5
+        a.shadowRollOff = 0.5
+        let levels = try #require(a.toneLevels)
+        #expect(levels.apply(0.5) == 0.5)
+        #expect(levels.apply(-1) > 0 && levels.apply(2) < 1)
+        for join in [0.2, 0.8] {
+            let step = 1e-6
+            let slope = (levels.apply(join + step) - levels.apply(join - step)) / (2 * step)
+            #expect(abs(slope - 1) < 0.00001)
+        }
+        for n in -100...200 {
+            let x = Double(n) / 100
+            #expect(levels.apply(x) < levels.apply(x + 0.01))
+        }
+        a.toneModel = nil
+        a.whites = 0.5
+        #expect(a.toneLevels == levels)
+        #expect(FilmAdjustments.neutral.applyingPreset(a, amount: 200).shadowRollOff == 1)
+        #expect(FilmAdjustments.neutral.pasting(a, groups: .tone).highlightRollOff == 0.5)
+        a.pausedSections = [.tone]
+        #expect(a.rendered.toneLevels == nil)
+    }
+
     @Test("Neutral sliders leave every value unchanged")
     func neutralIsIdentity() {
         let levels = ToneLevels(highlights: 0, whites: 0, blacks: 0)

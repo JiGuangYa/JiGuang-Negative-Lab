@@ -3,7 +3,49 @@ import JNLCore
 
 // MARK: - Undo and redo
 
+package struct EditStep: Codable, Identifiable, Sendable {
+    package let id: UUID
+    package let name: String
+    package let date: Date
+    package let position: Int
+}
+
 package extension LibraryStore {
+    func clearEditHistory() {
+        presetBlend = nil
+        editHistory = []
+        editPosition = 0
+        lastUndoCoalescingKey = nil
+    }
+
+    /// Only the visible list is bounded. The manager can still undo older edits.
+    func recordStep(_ name: String) -> Int {
+        editHistory.removeAll { $0.position > editPosition }
+        if undoManager?.continuesGroup == true, editHistory.last?.position == editPosition {
+            editHistory.removeLast()
+        } else {
+            editPosition += 1
+        }
+        editHistory.append(EditStep(id: UUID(), name: name, date: .now, position: editPosition))
+        if editHistory.count > 200 { editHistory.removeFirst() }
+        return editPosition
+    }
+
+    func jumpToStep(_ id: UUID) {
+        guard !isBatchRunning, let undoManager,
+              let target = editHistory.first(where: { $0.id == id })?.position else { return }
+        isJumpingHistory = true
+        defer {
+            isJumpingHistory = false
+            answer(statusNotice)
+        }
+        while editPosition != target {
+            let before = editPosition
+            if target < before { undoManager.undo() } else { undoManager.redo() }
+            if before == editPosition { break }
+        }
+    }
+
     func withBridgeGesture(_ group: String?, _ update: () -> Void) {
         activeDragID = group.flatMap(UUID.init(uuidString:))
         defer { activeDragID = nil }
@@ -34,7 +76,8 @@ package extension LibraryStore {
         _ actionName: String,
         coalescing key: String? = nil,
         snapshotRolls: [FilmRoll]? = nil,
-        remembersRAWPolicy: Bool = false
+        remembersRAWPolicy: Bool = false,
+        keepsPreset: Bool = false
     ) -> Bool {
         if isBatchRunning {
             let message = StudioMessage("studio.converting", "批量去色罩进行中，请在完成或取消后再修改。评分、色标和收藏不受影响。")
@@ -42,6 +85,7 @@ package extension LibraryStore {
             if showingError == nil { alert = message }
             return false
         }
+        defer { if !keepsPreset { presetBlend = nil } }
         guard !isApplyingUndoSnapshot, let undoManager else { return true }
         let now = Date.now
         let key = key.map { control in activeDragID.map { "\($0)|\(control)" } ?? control }
@@ -56,8 +100,9 @@ package extension LibraryStore {
         var snapshot = makeUndoSnapshot()
         if let snapshotRolls { snapshot.rolls = snapshotRolls }
         if remembersRAWPolicy { snapshot.lastRAWPolicy = lastRAWPolicy }
+        let step = recordStep(actionName)
         undoManager.record(self) { store in
-            store.applyUndoSnapshot(snapshot, actionName: actionName)
+            store.applyUndoSnapshot(snapshot, actionName: actionName, step: step)
         }
         undoManager.setActionName(actionName)
         return true
@@ -66,6 +111,7 @@ package extension LibraryStore {
     private func makeUndoSnapshot() -> LibraryUndoSnapshot {
         LibraryUndoSnapshot(
             takenAt: .now,
+            presetBlend: presetBlend,
             rolls: rolls,
             colorLooks: customColorLooks,
             presets: customDevelopmentPresets,
@@ -77,15 +123,16 @@ package extension LibraryStore {
         )
     }
 
-    private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String) {
+    private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String, step: Int) {
         var current = makeUndoSnapshot()
         if let policy = snapshot.lastRAWPolicy {
             current.lastRAWPolicy = lastRAWPolicy
             lastRAWPolicy = policy
         }
         let isUndoing = undoManager?.isUndoing == true
+        editPosition = isUndoing ? step - 1 : step
         undoManager?.record(self) { store in
-            store.applyUndoSnapshot(current, actionName: actionName)
+            store.applyUndoSnapshot(current, actionName: actionName, step: step)
         }
         undoManager?.setActionName(actionName)
 
@@ -159,6 +206,8 @@ package extension LibraryStore {
         selectedAssetIDs = selection
         selectedAssetID = primary
         selectionAnchorID = primary
+        // A filter can hide some of the original targets while moving through history.
+        presetBlend = snapshot.presetBlend.flatMap { selection == Set($0.originals.keys) ? $0 : nil }
         filmAnalysis = selectedAsset?.filmAnalysis
         // Taking back one crop drag or dust stroke must not put the tool away.
         if let asset = selectedAsset, asset.id == focus, asset.isConverted {
@@ -174,6 +223,7 @@ package extension LibraryStore {
 
         let message = StudioMessage.history(isUndoing, actionName)
         statusNotice = message
+        guard !isJumpingHistory else { return }
         Task { [weak self] in
             guard let self else { return }
             if selectedAssetID != nil {
@@ -191,6 +241,7 @@ package extension LibraryStore {
 /// unchanged rolls and assets share storage with the live library.
 private struct LibraryUndoSnapshot: Sendable {
     var takenAt: Date
+    var presetBlend: PresetBlend?
     var lastRAWPolicy: RAWOrientationPolicy?
     var rolls: [FilmRoll]
     /// Merge catalog changes so undo preserves later imports and preset edits.
