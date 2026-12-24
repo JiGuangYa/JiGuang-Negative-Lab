@@ -728,7 +728,8 @@ package extension LibraryStore {
         case .heal: toggleHealSpotEditing()
         case .detectDust: detectDust()
         case .finishEditing:
-            if isSpatialEditing { finishSpatialEditing() } else if isComparing { endComparison() } else { endDensitometer() }
+            if let perspectiveCorners { applyPerspective(perspectiveCorners) }
+            else if isSpatialEditing { finishSpatialEditing() } else if isComparing { endComparison() } else { endDensitometer() }
         case .savePreset: saveCurrentDevelopmentPresetWithPrompt()
         case .importPresets: importDevelopmentPresetWithPanel()
         case .shareRecipe: beginSharingRecipe()

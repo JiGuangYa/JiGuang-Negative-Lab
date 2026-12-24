@@ -192,6 +192,10 @@ function Photo({ a }: { a: FilmAsset }) {
     m = useUI((s) => s.state.metadata[a.id]),
     renderRevision = useUI((s) => s.state.renderRevisions[a.id])
   const degraded = useUI((s) => s.state.degraded[a.id])
+  const perspective = useUI((s) => s.perspective)
+  useEffect(() => {
+    if (mode !== 'crop' && get().perspective) ui({ perspective: undefined })
+  }, [mode])
   const maskOverlay = useUI((s) => s.maskOverlay)
   const clipping = useUI((s) => !!s.state.preferences.showClipping)
   const dust = useUI((s) => s.tool === 'healSpots' && s.dustView ? s.sensitivity : undefined)
@@ -558,7 +562,7 @@ function Photo({ a }: { a: FilmAsset }) {
         data-tool={mode}
         data-metering={metering || undefined}
         style={{ cursor: active || metering ? undefined : view.z === 1 ? 'zoom-in' : 'grab' }}
-        onDoubleClick={(e) => (mode === 'crop' ? ui({ tool: 'none' }) : !active && !metering && toggleZoom(...fromMiddle(e)))}
+        onDoubleClick={(e) => (mode === 'crop' ? execute('edit.finish') : !active && !metering && toggleZoom(...fromMiddle(e)))}
         onClick={(e) => {
           const from = pressed.current
           pressed.current = undefined
@@ -583,7 +587,7 @@ function Photo({ a }: { a: FilmAsset }) {
           }
         }}
         onPointerDown={(e) => {
-          if (mode === 'crop' && e.button === 0) startCrop('straighten', e)
+          if (mode === 'crop' && !perspective && e.button === 0) startCrop('straighten', e)
         }}
         onPointerMove={(e) => {
           cropping.current?.move(e)
@@ -708,21 +712,32 @@ function Photo({ a }: { a: FilmAsset }) {
           <div className="floating wrap">
             {mode === 'crop' ? (
               <>
-                <span data-feature="canvas.dimensions">
-                  {turning ? signed(d.straightenDegrees ?? 0) : dimensions}
-                </span>
-                <Ratio a={a} />
-                <Action data-feature="inspector.frame.orientation" />
-                <Pick
-                  data-feature="canvas.guide"
-                  compact
-                  title={t('canvas.guide')}
-                  options={cropGuides as readonly CropGuide[]}
-                  value={guide}
-                  format={(value) => t('crop.guide.' + value)}
-                  change={(cropGuide) => command({ type: 'preferences', values: { cropGuide } })}
-                />
-                <Action data-feature="inspector.frame.clear" />
+                <B data-feature="canvas.perspective" active={!!perspective} onClick={() => {
+                  const { x, y, width: w, height: h } = cropRect
+                  ui({ perspective: perspective ? undefined : [
+                    { x: x + 0.12 * w, y: y + 0.12 * h }, { x: x + 0.88 * w, y: y + 0.12 * h },
+                    { x: x + 0.88 * w, y: y + 0.88 * h }, { x: x + 0.12 * w, y: y + 0.88 * h },
+                  ] })
+                }} />
+                {perspective ? <span>{t('crop.corners')}</span> : (
+                  <>
+                    <span data-feature="canvas.dimensions">
+                      {turning ? signed(d.straightenDegrees ?? 0) : dimensions}
+                    </span>
+                    <Ratio a={a} />
+                    <Action data-feature="inspector.frame.orientation" />
+                    <Pick
+                      data-feature="canvas.guide"
+                      compact
+                      title={t('canvas.guide')}
+                      options={cropGuides as readonly CropGuide[]}
+                      value={guide}
+                      format={(value) => t('crop.guide.' + value)}
+                      change={(cropGuide) => command({ type: 'preferences', values: { cropGuide } })}
+                    />
+                    <Action data-feature="inspector.frame.clear" />
+                  </>
+                )}
               </>
             ) : (
               <span>{t('tool.' + mode)}</span>
@@ -747,7 +762,7 @@ function Photo({ a }: { a: FilmAsset }) {
             {mode === 'crop' && <Action data-feature="canvas.cancel">{t('cancel')}</Action>}
             <B
               primary={mode === 'crop'}
-              onClick={() => ui({ tool: 'none' })}
+              onClick={() => mode === 'crop' ? execute('edit.finish') : ui({ tool: 'none' })}
               label={t(
                 [
                   'colorChecker',
@@ -881,6 +896,7 @@ function Overlay({
     mask = useUI((s) => s.mask),
     maskPart = useUI((s) => s.maskPart ?? 0),
     selected = useUI((s) => s.spot),
+    perspective = useUI((s) => s.perspective),
     guides = useUI((s) => s.state.cropGuideLines)
   const [path, draw] = useState<Point[]>([]),
     d = a.adjustments,
@@ -994,7 +1010,26 @@ function Overlay({
         draw([])
       }}
     >
-      {mode === 'crop' && (
+      {mode === 'crop' && perspective && (
+        <g data-perspective="">
+          <path fillRule="evenodd" fill="#06070b90" d={'M0 0h1v1h-1ZM' + perspective.map((p) => p.x + ' ' + p.y).join('L') + 'Z'} />
+          <polygon points={line(perspective)} fill="none" stroke="white" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+          <g transform={pixels}>
+            {perspective.map((p, i) => (
+              <circle key={i} cx={p.x * size.width} cy={p.y * size.height} r="8"
+                fill="white" stroke="var(--accent)" strokeWidth="2" style={{ cursor: 'move' }}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return
+                  const from = point(e)
+                  capture(e, (v) => ui({ perspective: perspective.map((corner, j) => i === j
+                    ? { x: clamp(p.x + v.x - from.x), y: clamp(p.y + v.y - from.y) } : corner) }))
+                }}
+              />
+            ))}
+          </g>
+        </g>
+      )}
+      {mode === 'crop' && !perspective && (
         <>
           <path fillRule="evenodd" d={'M0 0h1v1h-1Z' + outlined(d.crop?.rect ?? full)} fill="#06070ba8" />
           <g data-feature="canvas.crop">

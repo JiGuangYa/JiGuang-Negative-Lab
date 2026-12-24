@@ -156,6 +156,8 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await use('inspector.frame.manual')
   await esc()
   await key('r')
+  await use('canvas.perspective')
+  await expect(page.locator('[data-perspective] circle')).toHaveCount(4)
   await use('canvas.cancel')
   await use('heal.brush')
   await use('heal.contrast')

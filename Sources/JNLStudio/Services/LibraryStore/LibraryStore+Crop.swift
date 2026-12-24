@@ -298,3 +298,43 @@ package extension LibraryStore {
         statusNotice = StudioMessage("studio.cancelledCrop", "已放弃这次裁剪，撤销可找回")
     }
 }
+
+package extension LibraryStore {
+    func togglePerspective() {
+        if perspectiveCorners != nil { perspectiveCorners = nil; return }
+        let r = currentCrop.rect
+        let x = r.width * 0.12, y = r.height * 0.12
+        perspectiveCorners = [.init(x: r.x + x, y: r.y + y), .init(x: r.maxX - x, y: r.y + y),
+                              .init(x: r.maxX - x, y: r.maxY - y), .init(x: r.x + x, y: r.maxY - y)]
+    }
+
+    @discardableResult
+    func applyPerspective(_ corners: [NormalizedPoint]) -> Bool {
+        guard spatialEditingMode == .crop, canEditCrop, previewShowsSelectedPhoto, var photo = selectedAsset,
+              corners.count == 4, corners.allSatisfy({ $0 == $0.clamped() }) else { return false }
+        photo.filmAnalysis = filmAnalysis
+        let aspect = scanAspect(of: photo)
+        let mapper = variant(.cropFrame, of: photo).displayMapper(aspect: aspect)
+        let scan = corners.map(mapper.unclampedSourcePoint(forDisplayPoint:))
+        photo.adoptScanFirst(aspect: aspect)
+        guard let corrected = PerspectiveCrop.solve(scan: scan, aspect: aspect,
+                                                    adjustments: photo.adjustments, analysis: photo.filmAnalysis) else {
+            statusNotice = StudioMessage("windows.crop.unreachable", "无法在校正范围内拉正，请调整四角")
+            return false
+        }
+        guard registerUndo(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪")) else { return false }
+        turnStart = nil
+        cropBaseline = nil
+        mutateSelectedAsset {
+            $0.adjustments = corrected
+            $0.filmAnalysis = photo.filmAnalysis
+            $0.isEdited = true
+        }
+        filmAnalysis = photo.filmAnalysis
+        finishSpatialEditing()
+        syncActiveDevelopmentPreset()
+        schedulePreviewRender()
+        measureWhenSettled(photo.id)
+        return true
+    }
+}

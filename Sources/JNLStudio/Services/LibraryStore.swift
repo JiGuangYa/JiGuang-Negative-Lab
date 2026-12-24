@@ -249,10 +249,12 @@ package final class LibraryStore {
             // Crop editing shows the whole picture; entering or leaving it
             // re-renders.
             if (oldValue == .crop) != (spatialEditingMode == .crop) {
+                perspectiveCorners = nil
                 refreshPreviewIfGeometryStale()
             }
         }
     }
+    package var perspectiveCorners: [NormalizedPoint]?
     package var cropBaseline: CropBaseline?
     /// Photos per row of the contact sheet on screen, for the up and down keys.
     package var contactColumns = 1

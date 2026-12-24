@@ -1905,3 +1905,6 @@
 "windows.inspector.local.components" = "Mask areas";
 "windows.inspector.local.overlay" = "Show mask";
 "windows.canvas.gradient" = "Move gradient";
+"windows.crop.corners" = "Drag the corners onto a rectangle";
+"windows.crop.unreachable" = "Cannot straighten within the correction limits. Adjust the four corners.";
+"windows.canvas.perspective" = "Perspective crop";

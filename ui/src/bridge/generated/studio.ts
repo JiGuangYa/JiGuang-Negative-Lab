@@ -29,11 +29,16 @@ export interface PhotoCommand {
 export interface CropCommand {
   id: string
   action: CropAction
+  corners?: NormalizedPoint[]
   aspect?: CropAspectPreset
   dx?: number
   dy?: number
 }
-export type CropAction = "open" | "ratio" | "orientation" | "nudge" | "cancel"
+export type CropAction = "open" | "ratio" | "orientation" | "nudge" | "cancel" | "perspective"
+export interface NormalizedPoint {
+  x: number
+  y: number
+}
 export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free"
 export interface CropDragCommand {
   id: string
@@ -159,10 +164,6 @@ export interface NeutralWhiteBalance {
   strength: number
   sampleRadius: number
   sourceFlatFieldRevision?: string
-}
-export interface NormalizedPoint {
-  x: number
-  y: number
 }
 export interface RGBValue {
   red: number

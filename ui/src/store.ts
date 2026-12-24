@@ -64,6 +64,7 @@ export interface UI {
   rollFor: Map<UUID, FilmRoll>
   tab: Tab
   tool: SpatialEditingMode
+  perspective?: { x: number; y: number }[]
   sheet?: Sheet
   sidebar: boolean
   inspector: boolean
@@ -200,6 +201,7 @@ export function receive(state: StudioState, delta?: StateDelta) {
       tool: 'none',
       overlay: false,
       mask: undefined,
+      perspective: undefined,
       maskPart: 0,
       maskOverlay: false,
       spot: undefined,

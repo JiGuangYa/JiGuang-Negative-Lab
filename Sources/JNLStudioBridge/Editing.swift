@@ -60,6 +60,11 @@ extension StudioBridge {
         case .orientation: s.toggleCropOrientation()
         case .nudge: s.nudgeCrop(dx: command.dx ?? 0, dy: command.dy ?? 0)
         case .cancel: s.cancelCropEditing()
+        case .perspective:
+            guard let corners = command.corners, corners.count == 4 else { throw StudioError.invalid }
+            guard s.applyPerspective(corners) else {
+                throw StudioError.localized("crop.unreachable", StudioMessage("windows.crop.unreachable", "无法在校正范围内拉正，请调整四角"))
+            }
         }
     }
 

@@ -1905,3 +1905,6 @@
 "windows.inspector.local.components" = "蒙版区域";
 "windows.inspector.local.overlay" = "显示蒙版";
 "windows.canvas.gradient" = "拖动渐变";
+"windows.crop.corners" = "拖动四角对准矩形";
+"windows.crop.unreachable" = "无法在校正范围内拉正，请调整四角";
+"windows.canvas.perspective" = "四角裁剪";

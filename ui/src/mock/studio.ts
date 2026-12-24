@@ -31,7 +31,7 @@ import {
 } from './library'
 import type { Transport, Receive } from '../bridge/client'
 import { simulatedLayout } from './strip'
-import { dragged } from './crop'
+import { dragged, perspectiveCrop } from './crop'
 import { drawnFrame, guideLines, pictureOf, place } from './geometry'
 import { around } from '../bridge/picture'
 import { clamp } from '../design/Controls'
@@ -830,6 +830,14 @@ export function mock(q: URLSearchParams): Transport {
           if (!kept || (kept.crop === before && kept.straightenDegrees === straightenDegrees)) return
           edit(() => kept, current)
           notice(t('studio.cancelledCrop'))
+          break
+        }
+        if (c.action === 'perspective' && c.corners) {
+          const m = s.metadata[a.id]
+          const result = perspectiveCrop(a, { width: m.pixelWidth, height: m.pixelHeight }, c.corners)
+          if (!result) throw Error(t('crop.unreachable'))
+          edit(() => result, current)
+          cropBaseline = undefined
           break
         }
         if (c.action === 'nudge') {

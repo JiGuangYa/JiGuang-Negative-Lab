@@ -125,6 +125,12 @@
         "action": {
           "$ref": "#/$defs/CropAction"
         },
+        "corners": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
         "aspect": {
           "$ref": "#/$defs/CropAspectPreset"
         },
@@ -146,7 +152,23 @@
         "ratio",
         "orientation",
         "nudge",
-        "cancel"
+        "cancel",
+        "perspective"
+      ]
+    },
+    "NormalizedPoint": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
       ]
     },
     "CropAspectPreset": {
@@ -668,21 +690,6 @@
         "gains",
         "strength",
         "sampleRadius"
-      ]
-    },
-    "NormalizedPoint": {
-      "type": "object",
-      "properties": {
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "x",
-        "y"
       ]
     },
     "RGBValue": {
@@ -2493,6 +2500,12 @@
             },
             "action": {
               "$ref": "#/$defs/CropAction"
+            },
+            "corners": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/NormalizedPoint"
+              }
             },
             "aspect": {
               "$ref": "#/$defs/CropAspectPreset"

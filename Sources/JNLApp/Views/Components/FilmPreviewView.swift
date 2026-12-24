@@ -216,7 +216,11 @@ struct FilmPreviewView: View {
                             }
 
                             if store.spatialEditingMode == .crop, store.renderedPreviewGeometry.isCropFrame {
-                                CropOverlay(canvas: fittedSize, stage: stage)
+                                if let corners = store.perspectiveCorners {
+                                    PerspectiveGuide(corners: corners, canvas: fittedSize)
+                                } else {
+                                    CropOverlay(canvas: fittedSize, stage: stage)
+                                }
                             }
 
                             if let adjustment = store.selectedLocalAdjustment,
@@ -684,6 +688,33 @@ struct FilmPreviewView: View {
     @ViewBuilder
     // jnl-feature: canvas.dimensions
     private var cropControls: some View {
+        // jnl-feature: canvas.perspective
+        Button { store.togglePerspective() } label: {
+            Image(systemName: "viewfinder.rectangular")
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .help(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"))
+        .accessibilityLabel(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"))
+        if store.perspectiveCorners == nil {
+            ordinaryCropControls
+        } else {
+            Text(L10n.catalogueTitle("windows.crop.corners", fallback: "拖动四角对准矩形"))
+                .font(.caption)
+        }
+        // jnl-feature: canvas.cancel
+        Button("取消") { store.cancelCropEditing() }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .help(store.title(for: .cancelCrop) + "（Esc）")
+        Button("完成") { store.perform(.finishEditing) }
+            .buttonStyle(.glassProminent)
+            .controlSize(.small)
+            .keyboardShortcut(.defaultAction)
+    }
+
+    @ViewBuilder
+    private var ordinaryCropControls: some View {
         Menu {
             ForEach(StudioOptions.cropRatios) { preset in
                 Button {
@@ -739,15 +770,6 @@ struct FilmPreviewView: View {
             .buttonStyle(.glass)
             .controlSize(.small)
             .disabled(store.selectedAsset?.adjustments.crop == nil)
-        // jnl-feature: canvas.cancel
-        Button("取消") { store.cancelCropEditing() }
-            .buttonStyle(.glass)
-            .controlSize(.small)
-            .help(store.title(for: .cancelCrop) + "（Esc）")
-        Button("完成") { store.finishSpatialEditing() }
-            .buttonStyle(.glassProminent)
-            .controlSize(.small)
-            .keyboardShortcut(.defaultAction)
     }
 
     // jnl-feature: preview.status
@@ -1814,5 +1836,42 @@ private struct GradientGuide: View {
         .shadow(color: .black, radius: 1)
         .frame(width: canvas.width, height: canvas.height)
         .clipped()
+    }
+}
+
+private struct PerspectiveGuide: View {
+    @Environment(LibraryStore.self) private var store
+    let corners: [NormalizedPoint]
+    let canvas: CGSize
+
+    var body: some View {
+        let points = corners.map { CGPoint(x: $0.x * canvas.width, y: $0.y * canvas.height) }
+        ZStack {
+            Canvas { context, size in
+                var quad = Path()
+                quad.addLines(points)
+                quad.closeSubpath()
+                var shade = Path(CGRect(origin: .zero, size: size))
+                shade.addPath(quad)
+                context.fill(shade, with: .color(.black.opacity(0.56)), style: FillStyle(eoFill: true))
+                context.stroke(quad, with: .color(.white), lineWidth: 1.5)
+            }
+            ForEach(points.indices, id: \.self) { i in
+                Circle().fill(.white)
+                    .overlay(Circle().stroke(AppTheme.accent, lineWidth: 2))
+                    .frame(width: 14, height: 14)
+                    .shadow(radius: 2)
+                    .padding(6)
+                    .contentShape(Rectangle())
+                    .position(points[i])
+                    .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named("perspective")).onChanged { value in
+                        store.perspectiveCorners?[i] = NormalizedPoint(
+                            x: value.location.x / canvas.width, y: value.location.y / canvas.height
+                        ).clamped()
+                    })
+            }
+        }
+        .frame(width: canvas.width, height: canvas.height)
+        .coordinateSpace(name: "perspective")
     }
 }

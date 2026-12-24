@@ -138,3 +138,22 @@ extension DarkroomTests {
         #expect(session.frames.contains(401))
     }
 }
+
+extension DarkroomTests {
+    @Test func perspectiveCornersCrossTheBridge() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let asset = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        await store.renderSelectedPreview()
+        try await session.send("command", ["type": "crop", "action": "open", "id": asset.uuidString])
+        await store.awaitPreview()
+        let corners = [["x": 0.28, "y": 0.3], ["x": 0.72, "y": 0.3], ["x": 0.75, "y": 0.7], ["x": 0.25, "y": 0.7]]
+        let response = try await session.send("command", ["type": "crop", "action": "perspective", "id": asset.uuidString, "corners": corners])
+        #expect(response?["ok"] as? Bool == true)
+        #expect(store.spatialEditingMode == .none)
+        #expect(store.selectedAsset?.adjustments.crop != nil)
+        #expect(store.selectedAsset?.adjustments.hasGeometryCorrection == true)
+    }
+}

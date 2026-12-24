@@ -6032,5 +6032,17 @@
       "Tests/JNLCoreTests/CompositeMaskTests.swift",
       "ui/e2e/canvas-tools.spec.ts"
     ]
+  },
+  {
+    "id": "canvas.perspective",
+    "area": "canvas",
+    "titleZh": "四角裁剪",
+    "titleEn": "Perspective crop",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#cropControls",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLStudioTests/PerspectiveCropTests.swift",
+      "ui/e2e/canvas-tools.spec.ts"
+    ]
   }
 ]

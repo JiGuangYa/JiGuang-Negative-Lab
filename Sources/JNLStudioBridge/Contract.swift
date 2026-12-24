@@ -552,12 +552,13 @@ struct PhotoCommand: Codable {
 }
 
 enum CropAction: String, Codable {
-    case open, ratio, orientation, nudge, cancel
+    case open, ratio, orientation, nudge, cancel, perspective
 }
 
 struct CropCommand: Codable {
     let id: UUID
     let action: CropAction
+    let corners: [NormalizedPoint]?
     let aspect: CropAspectPreset?
     /// Arrow-key steps.
     let dx: Int?
