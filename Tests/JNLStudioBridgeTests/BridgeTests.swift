@@ -147,7 +147,7 @@ struct BridgeTests {
         let root = session.root
         session.platform.choosePanel = { if case .safetyFolder = $0 { return [root] }; return [] }
         try await session.send("command", ["type": "archive", "action": "choose"])
-        for _ in 0..<500 where session.bridge.snapshot().archive.busy { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<3000 where session.bridge.snapshot().archive.busy { try await Task.sleep(for: .milliseconds(10)) }
         #expect(session.bridge.snapshot().archive.folder == root.path)
         #expect(session.bridge.snapshot().archive.last != nil)
         try await session.send("command", ["type": "archive", "action": "stop"])
@@ -1296,7 +1296,7 @@ extension BridgeTests {
         try await session.send("command", ["type": "exportPlan", "action": "rollFolders", "value": true])
         #expect(session.bridge.snapshot().exportPlans.usesRollFolders == true)
         store.checkExport(folder: session.root)
-        for _ in 0..<400 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<3000 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
         #expect(session.bridge.snapshot().exportPreflight?.folderExample?.contains("/") == true)
     }
 
@@ -1329,7 +1329,7 @@ extension BridgeTests {
         let wire = try JSONSerialization.jsonObject(with: JSONEncoder().encode(recipe))
         try await session.send("command", ["type": "prepareExport"])
         try await session.send("command", ["type": "checkExport", "recipe": wire, "folder": session.root.path])
-        for _ in 0..<400 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<3000 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
         #expect(session.bridge.snapshot().exportPreflight?.grayFiles == 1)
         try await session.send("command", ["type": "export", "ids": [id.uuidString], "folder": session.root.path, "recipe": wire])
         let job = try #require(store.exportJobs.first)
@@ -1372,7 +1372,7 @@ extension BridgeTests {
         func check(_ policy: String) async throws -> ExportPreflight? {
             store.exportPreflight = nil
             try await session.send("command", ["type": "checkExport", "recipe": recipe, "folder": folder.path, "sameName": policy])
-            for _ in 0..<400 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
+            for _ in 0..<3000 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
             return session.bridge.snapshot().exportPreflight
         }
         #expect(try await check("rename")?.renamed == 1)

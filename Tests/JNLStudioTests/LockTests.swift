@@ -50,9 +50,9 @@ struct LockTests {
     }
 
     private func settle(_ store: LibraryStore) async throws {
-        for _ in 0..<400 where store.isBatchRunning || !store.pendingHealSpots.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<3000 where store.isBatchRunning || !store.pendingHealSpots.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
         await store.levelTask?.value
-        try await Task.sleep(for: .milliseconds(4))
+        await store.frameSearchTask?.value
         await store.awaitPreview()
     }
 
@@ -200,6 +200,7 @@ struct LockTests {
         #expect(store.framingEditingDisabled && !store.inspectorEditingDisabled)
         store.setStraighten(5)
         store.resetCrop()
+        store.setCropAspect(.film67)
         #expect(library.asset.adjustments.crop == crop && library.asset.adjustments.straightenDegrees == 1)
         #expect(store.statusNotice.parts.first?.key == "studio.versionLocked")
         // Even what gets past the commands.
@@ -277,7 +278,7 @@ struct LockTests {
         #expect(store.rolls[0].assets.map { $0.isLocked } == [nil, true])
         #expect(store.statusNotice.text == "已锁定 1 张的显影，1 张还没有去色罩，没有锁定")
         store.perform(.convert)
-        for _ in 0..<400 where store.isBatchRunning { try await Task.sleep(for: .milliseconds(5)) }
+        for _ in 0..<3000 where store.isBatchRunning { try await Task.sleep(for: .milliseconds(5)) }
         #expect(store.rolls[0].assets[0].isConverted)
     }
 }

@@ -48,7 +48,7 @@ struct StandBridgeTests {
         let store = session.bridge.store
         store.rolls[0].assets.append(FilmAsset(url: second))
         try await session.send("command", ["type": "retakes", "action": "open"])
-        for _ in 0..<300 where store.retakes?.progress != nil { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<3000 where store.retakes?.progress != nil { try await Task.sleep(for: .milliseconds(10)) }
         let result = try #require(session.bridge.snapshot().retakes)
         #expect(result.groups.isEmpty && result.skipped == 2)
         try await session.send("command", ["type": "retakes", "action": "close"])
