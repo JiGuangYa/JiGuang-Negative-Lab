@@ -44,7 +44,8 @@ private enum PlainJPEG {
         var file: [UInt8] = [0xff, 0xd8, 0xff, 0xc0, 0, 11, 8]
         file += size
         file += [1, 1, 0x11, 0, 0xff, 0xda, 0, 2]
-        for index in 0..<width * height { file.append(min(254, source[index * 4 + 1])) }
+        let gray = rgba.count == width * height
+        for index in 0..<width * height { file.append(min(254, source[gray ? index : index * 4 + 1])) }
         file += [0xff, 0xd9]
         return Data(file)
     }
@@ -109,6 +110,75 @@ final class Session {
 
 @MainActor
 struct BridgeTests {
+    @Test func safetyCardCopiesToBothChosenFolders() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let camera = session.root.appendingPathComponent("Card/DCIM/100CAM")
+        let extra = session.root.appendingPathComponent("Extra")
+        for folder in [camera, extra] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let original = camera.appendingPathComponent("01.tif")
+        try Data([9, 8]).write(to: original)
+        var destinations = [session.root, extra]
+        session.platform.choosePanel = { _ in [destinations.removeFirst()] }
+        let importing = Task { @MainActor () -> Void in
+            _ = try await session.send("command", ["type": "import", "paths": [original.path]])
+        }
+        for (index, key) in ["card.title", "card.confirm"].enumerated() {
+            for _ in 0..<500 where session.messages.count(where: { $0["event"] as? String == "studio.prompt" }) == index {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            let payload = try #require(session.messages.last { $0["event"] as? String == "studio.prompt" }?["payload"])
+            let prompt = try JSONDecoder().decode(Prompt.self, from: JSONSerialization.data(withJSONObject: payload))
+            #expect(prompt.title.first?.key == key)
+            try await session.send("respond", ["id": prompt.id.uuidString, "text": "", "alternative": index == 1])
+        }
+        try await importing.value
+        for folder in [session.root, extra] {
+            #expect(try Data(contentsOf: folder.appendingPathComponent("100CAM/01.tif")) == Data([9, 8]))
+        }
+        #expect(session.bridge.store.activeRolls.count == 2)
+    }
+
+    @Test func safetyArchivePickerAndSchedule() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let root = session.root
+        session.platform.choosePanel = { if case .safetyFolder = $0 { return [root] }; return [] }
+        try await session.send("command", ["type": "archive", "action": "choose"])
+        for _ in 0..<3000 where session.bridge.snapshot().archive.busy { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(session.bridge.snapshot().archive.folder == root.path)
+        #expect(session.bridge.snapshot().archive.last != nil)
+        try await session.send("command", ["type": "archive", "action": "stop"])
+        #expect(session.bridge.snapshot().archive.folder == nil)
+    }
+
+    @Test func safetyHistoryOpensOnlyForALiveRoll() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        let id = try #require(store.selectedRollID)
+        try await session.send("command", ["type": "rollHistory", "action": "open", "rollID": id.uuidString])
+        #expect(session.bridge.snapshot().rollHistory?.rollID == id)
+        try await session.send("command", ["type": "rollHistory", "action": "close"])
+        #expect(session.bridge.snapshot().rollHistory == nil)
+    }
+
+    @Test func findOriginalsUsesTheFolderPicker() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        try FileManager.default.removeItem(at: #require(store.selectedAsset?.url))
+        store.refreshSourceAvailability()
+        var chosen = false
+        session.platform.choosePanel = { if case .relink = $0 { chosen = true }; return [] }
+        try await session.send("command", ["type": "findOriginals"])
+        #expect(chosen && store.missingOriginalCount == 1)
+    }
+
     @Test func handshakeAndErrors() async throws {
         let session = try Session()
         defer { session.cleanup() }
@@ -386,6 +456,8 @@ struct BridgeTests {
         try await session.send("command", ["type": "frameLog", "action": "set", "id": id.uuidString, "field": "date", "text": "soon"])
         log = try #require(session.bridge.snapshot().frameLog)
         #expect(log.isWarning && log.notice?.first?.arguments.first == "soon" && log.notice?.first?.argumentKeys == ["1": "record.date"])
+        try await session.send("command", ["type": "frameLog", "action": "fillDates", "text": "2008-01-02"])
+        #expect(session.bridge.snapshot().frameLog?.rows.first?.values[1] == "2008-01-02")
         #expect(try await session.send("command", ["type": "frameLog", "action": "set", "text": "x"])?["ok"] as? Bool == false)
         try await session.send("command", ["type": "frameLog", "action": "close"])
         #expect(session.bridge.snapshot().frameLog == nil)
@@ -997,6 +1069,28 @@ extension BridgeTests {
         #expect(store.selectedAssetRoll?.isSlide == true && store.selectedAssetRoll?.assets.allSatisfy { $0.isSlide == true } == true)
         try await session.send("command", ["type": "roll", "id": roll.uuidString, "action": "negative"])
         #expect(store.selectedAssetRoll?.isSlide == nil && store.selectedAsset?.isSlide == nil)
+        try await session.send("command", ["type": "treatAsBlackAndWhite"])
+        #expect(store.selectedAsset?.filmKind == .blackAndWhite && store.selectedAssetRoll?.kind == .negative)
+        try await session.send("command", ["type": "roll", "id": roll.uuidString, "action": "blackAndWhite"])
+        #expect(store.selectedAssetRoll?.kind == .blackAndWhite)
+    }
+
+    @Test func aLockedPhotoIsRefusedAndUnlocked() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        try await session.send("command", ["type": "lock"])
+        #expect(store.selectedAsset?.isLocked == true)
+        #expect(try await session.send("command", ["type": "adjust", "id": id.uuidString, "values": ["exposure": 1]])?["ok"] as? Bool == false)
+        #expect(try await session.send("command", ["type": "reset"])?["ok"] as? Bool == false)
+        try await session.send("command", ["type": "browse", "values": ["libraryFilter": [
+            "minimumRating": 0, "favoritesOnly": false, "developmentState": "any", "lockedOnly": true
+        ]]])
+        #expect(store.libraryFilter.lockedOnly == true && store.filteredAssets.map(\.id) == [id])
+        try await session.send("command", ["type": "lock", "unlock": id.uuidString])
+        #expect(store.selectedAsset?.isLocked == nil && store.canPerform(.reset))
     }
 
     @Test func oneStepGeometryResetAndComposition() async throws {
@@ -1029,6 +1123,10 @@ extension BridgeTests {
         #expect(flipped.rect.x < 0.2)
         try await session.send("command", ["type": "crop", "id": id, "action": "ratio", "aspect": "free"])
         #expect(store.selectedAsset?.adjustments.crop?.rect == flipped.rect)
+        try await session.send("command", ["type": "crop", "id": id, "action": "ratio", "aspect": "film67"])
+        #expect(store.selectedAsset?.adjustments.crop?.preset == .film67)
+        try await session.send("command", ["type": "undo"])
+        #expect(store.selectedAsset?.adjustments.crop?.preset == .free)
     }
 
     @Test func cropGesturesFollowTheSharedGeometry() async throws {
@@ -1210,6 +1308,76 @@ extension BridgeTests {
         #expect(session.bridge.snapshot().exportDraftIDs == [id])
     }
 
+    @Test func rollSubfoldersReachThePreflight() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        try await session.send("command", ["type": "prepareExport"])
+        try await session.send("command", ["type": "exportPlan", "action": "rollFolders", "value": true])
+        #expect(session.bridge.snapshot().exportPlans.usesRollFolders == true)
+        store.checkExport(folder: session.root)
+        for _ in 0..<3000 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(session.bridge.snapshot().exportPreflight?.folderExample?.contains("/") == true)
+    }
+
+    @Test func previousExportOnlyOpensTheSheetToReview() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        let quick = ["type": "prepareExport", "previous": true] as [String: Any]
+        try await session.send("command", quick)
+        #expect(session.bridge.snapshot().exportSetupReason?.first?.key == "studio.firstExport")
+        try await session.send("command", ["type": "export", "ids": [id.uuidString], "folder": session.root.path,
+                                           "recipe": JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe.standardJPEG))])
+        try await session.send("command", quick)
+        #expect(session.bridge.snapshot().exportDraftIDs == nil && session.bridge.snapshot().exportJobs.count == 2)
+    }
+
+    @Test func grayPreflightMatchesTheQueuedRecipe() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset {
+            $0.isConverted = true
+            $0.adjustments.monochrome = MonochromeSettings()
+            $0.adjustments.preserveSprockets = false
+        }
+        let recipe = ExportRecipe(format: .tiff, bitDepth: .sixteen, colorSpace: .displayP3, grayscale: true)
+        let wire = try JSONSerialization.jsonObject(with: JSONEncoder().encode(recipe))
+        try await session.send("command", ["type": "prepareExport"])
+        try await session.send("command", ["type": "checkExport", "recipe": wire, "folder": session.root.path])
+        for _ in 0..<3000 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(session.bridge.snapshot().exportPreflight?.grayFiles == 1)
+        try await session.send("command", ["type": "export", "ids": [id.uuidString], "folder": session.root.path, "recipe": wire])
+        let job = try #require(store.exportJobs.first)
+        #expect(job.recipe.grayscale == true && job.recipe.colorSpace == .sRGB)
+        #expect(store.exportRecipe == recipe)
+        store.recordExport(job)
+        #expect(session.bridge.snapshot().changedExports.isEmpty)
+        store.exportRecipe.grayscale = nil
+        #expect(session.bridge.snapshot().changedExports == [id])
+    }
+
+    @Test func retryFailedPreservesCancelledJobs() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        let asset = try #require(store.selectedAsset)
+        store.isExportQueuePausedForSave = true
+        store.exportJobs = [ExportJobStatus.failed, .cancelled, .failed].enumerated().map { i, status in
+            ExportJob(asset: asset, destinationURL: session.root.appendingPathComponent("file-\(i).jpg"),
+                      recipe: .standardJPEG, status: status)
+        }
+        try await session.send("command", ["type": "queue", "action": "retryFailed"])
+        #expect(session.bridge.snapshot().exportJobs.map(\.status) == [.queued, .cancelled, .queued])
+    }
+
     @Test func theExportPanelIsToldWhatHappensToExistingFiles() async throws {
         let session = try Session()
         defer { session.cleanup() }
@@ -1226,7 +1394,7 @@ extension BridgeTests {
         func check(_ policy: String) async throws -> ExportPreflight? {
             store.exportPreflight = nil
             try await session.send("command", ["type": "checkExport", "recipe": recipe, "folder": folder.path, "sameName": policy])
-            for _ in 0..<400 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
+            for _ in 0..<3000 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
             return session.bridge.snapshot().exportPreflight
         }
         #expect(try await check("rename")?.renamed == 1)

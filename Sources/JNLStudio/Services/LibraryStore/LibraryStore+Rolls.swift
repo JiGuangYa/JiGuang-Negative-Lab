@@ -19,6 +19,8 @@ package extension LibraryStore {
             lastRAWPolicy = policy
             return
         }
+        let previous = rolls[index].resolvedRAWOrientationPolicy
+        guard !refuseLocked(rolls[index].assets.filter { $0.defaultOrientation(for: previous) != $0.defaultOrientation(for: policy) }) else { return }
         guard registerUndo("更改本卷 RAW 方向", remembersRAWPolicy: true) else { return }
         let active = selectedAssetRoll?.id == rollID && selectedAsset?.rawSourceOrientation == .sensor
             && selectedAsset?.rawEXIFOrientation != 1
@@ -77,14 +79,14 @@ package extension LibraryStore {
 
     func applySelectedFilmStockRecommendation() {
         guard selectedSection != .trash, let profile = recommendedFilmStockProfile else { return }
-        let ids = effectiveSelectionIDs
+        let selected = effectiveSelectionIDs, ids = changeable(selected, orSay: true)
         guard !ids.isEmpty else { return }
         isShowingOriginal = false
-        guard registerUndo("应用胶片型号建议") else { return }
+        guard registerUndo("应用胶片型号建议", changing: ids) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 let currentLookID = asset.adjustments.colorLookID
-                asset.adjustments = asset.adjustments.applyingPreset(profile.recommendedAdjustments)
+                asset.takeLook(asset.adjustments.applyingPreset(profile.recommendedAdjustments))
                 asset.adjustments.colorLookID = currentLookID
                 asset.markDeveloped()
                 asset.isEdited = true
@@ -92,9 +94,9 @@ package extension LibraryStore {
         }
         syncActiveDevelopmentPreset()
         saveLibrary()
-        answer(ids.count > 1
+        answer((selected.count > 1
             ? StudioMessage("studio.recommendations", "已对 %@ 张应用 %@ 建议", ids.count, profile.name)
-            : StudioMessage("studio.recommendation", "已应用 %@ 建议", profile.name))
+            : StudioMessage("studio.recommendation", "已应用 %@ 建议", profile.name)) + leftAlone(of: selected))
     }
 
     func moveSelectionToTrash() {

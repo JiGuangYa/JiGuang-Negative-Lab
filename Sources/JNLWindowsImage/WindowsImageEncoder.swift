@@ -40,7 +40,7 @@ package enum WindowsImageEncoder {
             defer { jnl_writer_close(writer) }
             try check(file.path.withCString(encodedAs: UTF16.self) { path in
                 profile.withUnsafeBytes { bytes in
-                    jnl_writer_create(path, 0, UInt32(raster.width), UInt32(raster.height), 8, Float(quality),
+                    jnl_writer_create(path, 0, UInt32(raster.width), UInt32(raster.height), 8, 0, Float(quality),
                                       bytes.bindMemory(to: UInt8.self).baseAddress, UInt32(bytes.count), &writer)
                 }
             })
@@ -62,28 +62,39 @@ package enum WindowsImageEncoder {
         version: String?, kind: Int32, sourceURL: URL? = nil
     ) throws -> Bool {
         var request = input
+        let recipe = recipe.forOutput(input.adjustments, isConverted: input.isConverted && !input.isSlide, hasColorLook: input.colorLook != nil)
+        let gray = recipe.grayscale == true
         request.target = .export(recipe)
-        let profile = ICCProfile.data(for: recipe.colorSpace)
+        let profile = recipe.outputProfile
         let rows = 64
         var writer: OpaquePointer?
-        let camera = try (kind == 0 ? sourceURL : nil).map { try CameraEXIF(source: $0) }
-        let catalog = recipe.embedded(metadata)
+        var catalog = recipe.embedded(metadata)
+        let dated = catalog?.originalTime != nil
+        let camera = try (kind == 0 || (kind == 1 && dated) ? sourceURL : nil).map { try CameraEXIF(source: $0) }
+        if dated, let scan = camera?.scanTime { catalog?.digitizedAt = scan }
         var exif = Data()
         func check(_ status: Int32) throws {
-            if status < 0 { throw WindowsImageDecoderError.windowsImagingFailure(status) }
+            // These HRESULTs come specifically from writing the destination.
+            // Preserve the underlying storage fault for the shared queue.
+            switch UInt32(bitPattern: status) {
+            case 0x8003_0070, 0x8007_0070, 0x8007_0027: throw CocoaError(.fileWriteOutOfSpace)
+            case 0x8003_0005, 0x8007_0005, 0x8007_0013: throw CocoaError(.fileWriteNoPermission)
+            default:
+                if status < 0 { throw WindowsImageDecoderError.windowsImagingFailure(status) }
+            }
         }
         func start(_ width: Int, _ height: Int) throws {
             guard width <= Int(UInt32.max) / 8 / rows, height <= Int(UInt32.max) else {
                 throw RenderError.invalidImage
             }
-            if let camera {
+            if kind == 0, let camera = camera ?? (dated ? CameraEXIF() : nil) {
                 exif = camera.segment(width: width, height: height, colorSpace: recipe.colorSpace,
-                                      catalog: catalog, version: version)
+                                      catalog: catalog, version: version, gray: gray)
             }
             try check(url.path.withCString(encodedAs: UTF16.self) { path in
                 profile.withUnsafeBytes { bytes in
                     jnl_writer_create(path, kind, UInt32(width), UInt32(height), Int32(recipe.bitDepth.rawValue),
-                                      Float(recipe.jpegQuality), bytes.bindMemory(to: UInt8.self).baseAddress,
+                                      gray ? 1 : 0, Float(recipe.jpegQuality), bytes.bindMemory(to: UInt8.self).baseAddress,
                                       UInt32(bytes.count), &writer)
                 }
             })
@@ -138,7 +149,7 @@ package enum WindowsImageEncoder {
         try Task.checkCancellation()
         let packet = catalog.map { XMP.packet($0, version: version) }
         guard packet != nil || !exif.isEmpty || kind == 2 else { return true }
-        return try XMP.embed(packet ?? Data(), at: url, kind: kind, exif: exif,
+        return try XMP.embed(packet ?? Data(), at: url, kind: kind, exif: exif, dates: catalog,
                              fields: [(315, catalog?.creator), (33432, catalog?.rights)])
     }
 }

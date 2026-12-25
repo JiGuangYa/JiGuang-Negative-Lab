@@ -313,8 +313,13 @@ struct SidebarView: View {
             // jnl-feature: library.roll-menu
             // jnl-feature: library.add
             rollCommand(.importRoll, roll)
-            // jnl-feature: library.tether
-            rollCommand(.tether, roll)
+            Menu(StudioMenu.Family.copyStand.title) {
+                // jnl-feature: library.tether
+                rollCommand(.tether, roll)
+                rollCommand(.scanRigs, roll)
+                Divider()
+                rollCommand(.retakes, roll)
+            }
             Menu("RAW 方向") {
                 ForEach(StudioOptions.orientationPolicies, id: \.self) { policy in
                     Button {
@@ -339,18 +344,25 @@ struct SidebarView: View {
             Menu(StudioMenu.Family.rollFilmKind.title) {
                 // jnl-feature: library.negatives
                 rollKind(.treatAsNegative, roll)
+                // jnl-feature: library.black-and-white
+                rollKind(.treatAsBlackAndWhite, roll)
                 // jnl-feature: library.slides
                 rollKind(.treatAsSlide, roll)
+                Divider()
+                rollCommand(.filmStock, roll)
             }
             Divider()
             // jnl-feature: library.batch
             rollCommand(.convertRoll, roll)
             // jnl-feature: library.level
             rollCommand(.levelRoll, roll)
-            // jnl-feature: library.whites
-            rollCommand(.rollWhites, roll)
-            // jnl-feature: library.consistency
-            rollCommand(.consistency, roll)
+            Menu(StudioMenu.Family.evenness.title) {
+                // jnl-feature: library.consistency
+                rollCommand(.consistency, roll)
+                Divider()
+                // jnl-feature: library.whites
+                rollCommand(.rollWhites, roll)
+            }
             Divider()
             Menu(StudioMenu.Family.rollOutput.title) {
                 // jnl-feature: library.export
@@ -368,12 +380,15 @@ struct SidebarView: View {
             Divider()
             // jnl-feature: library.rename
             rollCommand(.renameRoll, roll)
-            rollCommand(.filmStock, roll)
             rollCommand(.findNewPhotos, roll)
-            // jnl-feature: library.relink
-            rollCommand(.relinkRoll, roll)
-            // jnl-feature: library.folder
-            if roll.sourceFolder != nil { rollCommand(.revealRoll, roll) }
+            Menu(StudioMenu.Family.sources.title) {
+                // jnl-feature: library.relink
+                rollCommand(.relinkRoll, roll)
+                // jnl-feature: library.folder
+                if roll.sourceFolder != nil { rollCommand(.revealRoll, roll) }
+            }
+            // jnl-feature: library.history
+            rollCommand(.rollHistory, roll)
             Divider()
             // jnl-feature: library.remove
             rollCommand(.removeRoll, roll, role: .destructive)

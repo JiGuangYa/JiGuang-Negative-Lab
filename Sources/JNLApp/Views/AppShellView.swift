@@ -187,19 +187,19 @@ struct AppShellView: View {
     private var detailToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             Menu {
-                Button("一键去色罩当前照片") { store.perform(.convert) }
+                Button(store.title(for: .convert)) { store.perform(.convert) }
                     .disabled(!store.canPerform(.convert))
-                Button(store.batchConversionTitle) { store.perform(.batch) }
+                Button(store.title(for: .batch)) { store.perform(.batch) }
                     .disabled(!store.canPerform(.batch))
                 Divider()
                 Button("重新分析画幅与片基") { store.perform(.reanalyze) }
                     .disabled(!store.canPerform(.reanalyze))
             } label: {
-                Label("去色罩", systemImage: "wand.and.stars")
+                Label(store.title(for: .convert), systemImage: "wand.and.stars")
             } primaryAction: {
                 store.perform(.convert)
             }
-            .help("一键去色罩（⌘N）；展开可批量处理")
+            .help(store.title(for: .convert) + "（⌘N）")
             .disabled(!store.showsConversionActions)
 
             Button {
@@ -232,12 +232,17 @@ struct AppShellView: View {
             }
             .help(store.exportQueueHelp)
 
-            Button {
-                store.exportSelection()
+            // jnl-feature: export.previous
+            Menu {
+                Button(store.title(for: .exportPrevious)) { store.perform(.exportPrevious) }
+                    .help(store.previousExportSummary ?? store.title(for: .exportPrevious))
+                Button(store.title(for: .exportSelection)) { store.exportSelection() }
             } label: {
                 Label("导出", systemImage: "square.and.arrow.up")
+            } primaryAction: {
+                store.exportSelection()
             }
-            .help(store.selectedAssetCount > 1 ? "导出所选 \(store.selectedAssetCount) 张（⇧⌘E）" : "导出（⇧⌘E）")
+            .help(store.previousExportSummary ?? store.title(for: .exportSelection))
             .disabled(!store.canPerform(.exportSelection))
         }
 
@@ -469,11 +474,20 @@ private struct RollSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .sheet(isPresented: Binding(get: { store.lightCheck != nil }, set: { if !$0 { store.closeLightCheck() } })) {
+                LightCheckView().workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(get: { store.retakes != nil }, set: { if !$0, store.retakes != nil { store.closeRetakes() } })) {
+                RetakesView().environment(store.thumbnailCache).workspaceAlert(store, in: .sheet)
+            }
             .sheet(isPresented: Binding(get: { store.stockDraft != nil }, set: { if !$0 { store.stockDraft = nil } })) {
                 FilmStockView().workspaceAlert(store, in: .sheet)
             }
             .sheet(isPresented: Binding(get: { store.moveDraft != nil }, set: { if !$0 { store.closeMove() } })) {
                 MoveRollView().workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(get: { store.rollHistory?.fromSettings == false }, set: { if !$0 { store.closeRollHistory() } })) {
+                RollHistoryView()
             }
             .sheet(isPresented: Binding(get: { store.newPhotosDraft != nil }, set: { if !$0 { store.closeNewPhotos() } })) {
                 NewPhotosView().workspaceAlert(store, in: .sheet)
@@ -500,6 +514,14 @@ private struct RollSheets: ViewModifier {
                 WebAlbumView()
                     .environment(store)
                     .environment(store.thumbnailCache)
+                    .workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(
+                get: { store.scanRigPanel != nil },
+                set: { if !$0 { store.closeScanRigs() } }
+            )) {
+                ScanRigView()
+                    .environment(store)
                     .workspaceAlert(store, in: .sheet)
             }
             .sheet(isPresented: Binding(
@@ -672,7 +694,7 @@ extension View {
             if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil { return .sheet }
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.printMap != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil || store.match != nil
-                || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
+                || store.lightCheck != nil || store.retakes != nil || store.scanRigPanel != nil || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

@@ -32,12 +32,23 @@ package extension LibraryStore {
         return StudioGeometry.detailPixelSize(metadata: metadata, asset: asset)
     }
 
+    var nearCropFormat: CropAspectPreset? {
+        guard let size = cropFramePixelSize, size.height > 0 else { return nil }
+        return .nearestFilm(to: Double(size.width / size.height))
+    }
+
+    var filmRatios: [CropAspectPreset] {
+        let film = StudioOptions.cropRatios.filter { $0.gate != nil }
+        guard let near = nearCropFormat else { return film }
+        return [near] + film.filter { $0 != near }
+    }
+
     var selectedCropIsEffective: Bool {
         selectedAsset?.adjustments.crop?.isEffective(frameAspect: cropFrameAspect) == true
     }
 
     func beginCropEditing() {
-        guard canEditCrop, !refuseDuringBatch("裁剪") else { return }
+        guard canEditCrop, !refuseHeld(framing: true) else { return }
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
         isEditingFilmAperture = false
@@ -62,7 +73,7 @@ package extension LibraryStore {
         let updated: FrameCrop
         if let current = selectedAsset?.adjustments.crop {
             // From a free crop, keep the box's own landscape/portrait shape.
-            let shape = current.aspect == .free
+            let shape = current.preset == .free
                 ? CropOrientation.matching(aspect: current.rect.width * frameAspect / max(0.000_001, current.rect.height))
                 : current.orientation
             updated = current.changing(aspect: preset, orientation: shape, frameAspect: frameAspect)
@@ -81,7 +92,7 @@ package extension LibraryStore {
 
     func toggleCropOrientation() {
         guard canEditCrop, let crop = selectedAsset?.adjustments.crop,
-              crop.aspect != .free, crop.aspect != .square else { return }
+              crop.preset != .free, crop.preset != .square else { return }
         applyCrop(
             crop.changing(orientation: crop.orientation.toggled, frameAspect: cropFrameAspect),
             actionName: "切换裁剪方向"
@@ -95,14 +106,14 @@ package extension LibraryStore {
     }
 
     func resetCrop() {
-        guard selectedAsset?.adjustments.crop != nil else { return }
+        guard selectedAsset?.adjustments.crop != nil, !refuseHeld(framing: true) else { return }
         applyCrop(nil, actionName: "清除裁剪")
         statusNotice = StudioMessage("studio.clearedCrop", "已清除裁剪")
     }
 
     private func applyCrop(_ crop: FrameCrop?, actionName: String, coalescing: String? = nil) {
         guard selectedAssetID != nil, selectedAsset?.adjustments.crop != crop else { return }
-        guard registerUndo(actionName, coalescing: coalescing) else { return }
+        guard registerUndo(actionName, coalescing: coalescing, changing: photoInView, framing: true) else { return }
         mutateSelectedAsset { asset in
             asset.adjustments.crop = crop
             asset.isEdited = true
@@ -167,11 +178,11 @@ package extension LibraryStore {
     }
 
     func cropSizeLabel(for crop: FrameCrop) -> String {
-        guard let frame = cropFramePixelSize else { return crop.aspect.title }
+        guard let frame = cropFramePixelSize else { return crop.preset.title }
         let rect = crop.resolvedRect(frameAspect: cropFrameAspect)
         let width = Int((Double(frame.width) * rect.width).rounded())
         let height = Int((Double(frame.height) * rect.height).rounded())
-        return "\(crop.aspect.title) · \(width) × \(height)"
+        return "\(crop.preset.title) · \(width) × \(height)"
     }
 
     /// The part of the crop overlay under a point; `rect` is the crop on the
@@ -278,7 +289,7 @@ package extension LibraryStore {
         }
         let old = baseline.framing(for: asset.adjustments)
         let isTurned = old.straightenDegrees != asset.adjustments.straightenDegrees
-        guard isTurned || old.crop != asset.adjustments.crop, registerUndo("放弃裁剪") else {
+        guard isTurned || old.crop != asset.adjustments.crop, registerUndo("放弃裁剪", changing: photoInView, framing: true) else {
             if spatialEditingMode == .crop { finishSpatialEditing() }
             return
         }
@@ -322,7 +333,7 @@ package extension LibraryStore {
             statusNotice = StudioMessage("windows.crop.unreachable", "无法在校正范围内拉正，请调整四角")
             return false
         }
-        guard registerUndo(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪")) else { return false }
+        guard registerUndo(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"), changing: photoInView, framing: true) else { return false }
         turnStart = nil
         cropBaseline = nil
         mutateSelectedAsset {

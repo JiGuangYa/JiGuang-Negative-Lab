@@ -14,6 +14,7 @@ package struct DevelopmentSnapshot: Identifiable, Codable, Hashable, Sendable {
     package var adjustments: FilmAdjustments
     package var isConverted: Bool
     package var isSlide: Bool?
+    package var isBlackAndWhite: Bool?
     /// Only the user's aperture. Measurements always follow the current file.
     package var manualAperture: NormalizedRect?
     /// The turn of the scan it was drawn on.
@@ -26,6 +27,7 @@ package struct DevelopmentSnapshot: Identifiable, Codable, Hashable, Sendable {
         adjustments = Self.settled(asset.adjustments)
         isConverted = asset.isConverted
         isSlide = asset.isSlide
+        isBlackAndWhite = asset.isBlackAndWhite
         manualAperture = asset.filmAnalysis?.manualAperture
         manualApertureLevel = asset.filmAnalysis?.manualApertureLevel
     }
@@ -34,6 +36,7 @@ package struct DevelopmentSnapshot: Identifiable, Codable, Hashable, Sendable {
         adjustments = Self.settled(asset.adjustments)
         isConverted = asset.isConverted
         isSlide = asset.isSlide
+        isBlackAndWhite = asset.isBlackAndWhite
         manualAperture = asset.filmAnalysis?.manualAperture
         manualApertureLevel = asset.filmAnalysis?.manualApertureLevel
         updatedAt = .now
@@ -41,10 +44,12 @@ package struct DevelopmentSnapshot: Identifiable, Codable, Hashable, Sendable {
 
     package func matches(_ asset: FilmAsset) -> Bool {
         adjustments == Self.settled(asset.adjustments) && isConverted == asset.isConverted
-            && isSlide == asset.isSlide
+            && isSlide == asset.isSlide && isBlackAndWhite == asset.isBlackAndWhite
             && manualAperture == asset.filmAnalysis?.manualAperture
             && manualApertureLevel == asset.filmAnalysis?.manualApertureLevel
     }
+
+    package var filmKind: FilmKind { isSlide == true ? .slide : isBlackAndWhite == true ? .blackAndWhite : .negative }
 
     /// Control characters and surrounding blanks never reach the library.
     package static func cleanName(_ raw: String) -> String {

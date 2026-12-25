@@ -35,21 +35,23 @@ import { TetherBar } from './Tether'
 import { Lightbox } from './Lightbox'
 import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
-import { B, Sheet, below, clamp } from './design/Controls'
-import { execute, stripKey, fineTune, printerKeys, printerStep, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can } from './commands'
+import { B, Menu, Sheet, below, clamp } from './design/Controls'
+import { execute, stripKey, fineTune, printerKeys, printerStep, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can, convertTitle } from './commands'
 import { searchFields } from './bridge/generated/spec'
 import s from './Workspace.module.css'
 function Toolbar() {
   useUI((s) => s.state.shortcutOverrides)
   const [menu, open] = useState<OpenMenu>()
   const jobs = useUI((s) => s.state.exportJobs),
+    previous = useUI((s) => s.state.previousExportSummary),
     paused = useUI((s) => s.state.queuePaused),
     protection = useUI((s) => s.state.protection),
     search = useUI((s) => s.state.searchText),
     strip = useUI((s) => s.state.preferences.showsFilmstrip && !s.photoOnly),
     sidebar = useUI((s) => s.sidebar && !s.photoOnly),
     inspector = useUI((s) => s.inspector && !s.photoOnly && !isEmpty(s)),
-    compare = useUI((s) => s.compare)
+    compare = useUI((s) => s.compare),
+    convert = useUI((s) => convertTitle(s))
   const [suggest, show] = useState(false)
   const [choice, choose] = useState(-1)
   const prefix = suggest && search.split('"').length % 2 ? search.match(/(?:^|\s)-?([^\s:：]+)$/)?.[1] : undefined
@@ -84,7 +86,13 @@ function Toolbar() {
     <header className={s.title}>
       <div className={'row ' + s.bar} data-jnl-titlebar="">
         <img width="16" height="16" src="./icon.png" alt="" title={t('app')} />
-        <MenuBar menu={menu} open={open} />
+        <MenuBar menu={menu?.name === 'export' ? undefined : menu} open={open} />
+        {menu?.name === 'export' && (
+          <Menu role="menu" label={t('export')} point={menu.point} close={() => open(undefined)}>
+            <Action menu data-feature="export.previous" />
+            <Action menu data-feature="export.setup" />
+          </Menu>
+        )}
         <i />
         <Action
           data-feature="shell.sidebar"
@@ -157,11 +165,11 @@ function Toolbar() {
         />
         <span className="grow" />
         <div className={s.convert}>
-          <Action data-feature="edit.convert" icon={<Wand20Regular />}>
-            <span>{t('edit.convert')}</span>
+          <Action data-feature="edit.convert" label={convert} icon={<Wand20Regular />}>
+            <span>{convert}</span>
           </Action>
           <B
-            label={t('edit.batch')}
+            label={t('convertMore')}
             icon={<ChevronDown20Regular />}
             onClick={(e) => open(menu?.point.trigger === e.currentTarget ? undefined : { name: 'convert', point: below(e.currentTarget) })}
           />
@@ -185,9 +193,15 @@ function Toolbar() {
             </b>
           )}
         </span>
-        <Action data-feature="export.setup" primary icon={<ArrowExport20Regular />}>
-          <span>{t('export')}</span>
-        </Action>
+        <div className={s.convert}>
+          <Action data-feature="export.setup" primary icon={<ArrowExport20Regular />}>
+            <span>{t('export')}</span>
+          </Action>
+          <B label={t('export.previous')} title={previous ?? t('export.previous')} aria-haspopup="menu"
+            aria-expanded={menu?.name === 'export'} icon={<ChevronDown20Regular />} disabled={!can('export.previous')}
+            onClick={(e) => open(menu?.name === 'export' ? undefined : { name: 'export', point: below(e.currentTarget) })}
+          />
+        </div>
         <i />
         <Action
           data-feature="shell.inspector"

@@ -49,8 +49,11 @@ package protocol ScanEncoder: ScanExporter {
 package extension ScanEncoder {
     func export(_ request: RenderRequest, to file: URL, recipe: ExportRecipe,
                 metadata: ExportMetadata?, sourceURL: URL) throws -> Bool {
-        try encode(to: file, recipe: recipe, metadata: metadata) { consume in
-            try Renderer.streamExport(request, consume)
+        let output = recipe.forOutput(request.adjustments, isConverted: request.isConverted && !request.isSlide, hasColorLook: request.colorLook != nil)
+        var input = request
+        input.target = .export(output)
+        return try encode(to: file, recipe: output, metadata: metadata) { consume in
+            try Renderer.streamExport(input, consume)
         }
     }
 }

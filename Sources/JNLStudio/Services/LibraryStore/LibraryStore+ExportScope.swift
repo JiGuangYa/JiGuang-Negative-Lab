@@ -44,9 +44,28 @@ package extension LibraryStore {
 
     /// Opens the export settings for the photos that are ready. The panel
     /// names the others. When none is ready, says what has to happen first.
-    func beginExport(_ photos: [FilmAsset]) { beginExport(photos, offersConversion: true) }
+    func beginExport(_ photos: [FilmAsset], previous: Bool = false) {
+        beginExport(photos, offersConversion: true, previous: previous)
+    }
 
-    private func beginExport(_ photos: [FilmAsset], offersConversion: Bool) {
+    var exportDateNotice: StudioMessage {
+        let dates = exportDraftAssets.compactMap { $0.record?.exposedAt }
+        guard let date = dates.first else {
+            return StudioMessage("export.noDate", "未填写拍摄日期，保留原有的翻拍日期")
+        }
+        if dates.count == exportDraftAssets.count, dates.allSatisfy({ $0 == date }) {
+            return StudioMessage("export.oneDate", "拍摄日期：%@（来自拍摄记录）", date)
+        }
+        return StudioMessage("export.manyDates", "%@ 张照片使用拍摄记录中的日期，共 %@ 张", dates.count, exportDraftAssets.count)
+    }
+
+    var previousExportSummary: String? {
+        guard let previousExport else { return nil }
+        return ([ExportPlan.suggestedName(for: previousExport.recipe)] + exportPlans.active.map(\.name))
+            .joined(separator: " + ") + " → " + previousExport.folder.lastPathComponent
+    }
+
+    private func beginExport(_ photos: [FilmAsset], offersConversion: Bool, previous: Bool = false) {
         if let protection = exportQueueProtectionNotice {
             alert = protection
             return
@@ -54,18 +73,29 @@ package extension LibraryStore {
         let scope = exportScope(of: photos)
         guard !scope.ready.isEmpty else {
             if !scope.skipped.undeveloped.isEmpty {
-                if offersConversion { offerConversion(of: scope.skipped, for: photos.map(\.id)) }
+                if isBatchRunning {
+                    statusNotice = StudioMessage("studio.waitForBatch", "批量去色罩完成后再试")
+                } else if offersConversion { offerConversion(of: scope.skipped, for: photos.map(\.id)) }
             } else if !scope.skipped.offline.isEmpty {
                 alert = StudioMessage("studio.exportOffline", "%@ 张照片的原片都已离线，无法导出。请先重新定位原片。", scope.skipped.offline.count)
             }
             return
         }
+        exportSetupReason = nil
         exportDraftAssets = scope.ready
         exportDraftSkipped = scope.skipped
         if exportDestinationFolder == nil {
             exportDestinationFolder = storage.exportDestination ?? platform.defaultExportFolder
         }
         endCastView()
+        if previous, let last = previousExport {
+            exportRecipe = last.recipe
+            exportDestinationFolder = last.folder
+            exportSameName = last.policy
+            enqueueExportDraft(quick: true)
+            return
+        }
+        if previous { exportSetupReason = StudioMessage("studio.firstExport", "首次导出，请先确认设置和保存位置。") }
         isShowingExportSetup = true
     }
 

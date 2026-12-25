@@ -76,6 +76,14 @@ struct ContactSheetView: View {
         .navigationSubtitle(store.collectionSubtitle)
         .toolbar {
             ToolbarItemGroup {
+                if store.selectedSection == .missingOriginals {
+                    // jnl-feature: library.find-originals
+                    Button(store.title(for: .findOriginals), systemImage: "folder.badge.questionmark") {
+                        store.perform(.findOriginals)
+                    }
+                    .disabled(!store.canPerform(.findOriginals))
+                    .help(store.refusal(of: .findOriginals)?.text ?? store.title(for: .findOriginals))
+                }
                 filterMenu
                 sortMenu
             }
@@ -188,8 +196,11 @@ struct ContactSheetView: View {
             photoCommand(.copy, asset)
             photoCommand(.paste, asset)
             Menu(StudioMenu.Family.filmKind.title) {
-                photoKind(.treatAsNegative, asset, isOn: asset.isSlide != true)
-                photoKind(.treatAsSlide, asset, isOn: asset.isSlide == true)
+                photoKind(.treatAsNegative, asset, isOn: asset.filmKind == .negative)
+                photoKind(.treatAsBlackAndWhite, asset, isOn: asset.filmKind == .blackAndWhite)
+                photoKind(.treatAsSlide, asset, isOn: asset.filmKind == .slide)
+                Divider()
+                photoCommand(.lock, asset)
             }
             photoCommand(.reuse, asset)
             photoCommand(.autoBalance, asset)
@@ -204,10 +215,13 @@ struct ContactSheetView: View {
                 photoCommand(.virtualCopy, asset)
                 // jnl-feature: contact.reveal
                 photoCommand(.reveal, asset)
-                photoCommand(.exportSelection, asset)
-                // jnl-feature: export.changed
-                if store.canPerform(.reexportChanged, source: .photo(asset.id)) {
-                    photoCommand(.reexportChanged, asset)
+                Menu(L10n.catalogueTitle("windows.menu.photoOutput", fallback: "导出")) {
+                    photoCommand(.exportSelection, asset)
+                    photoCommand(.exportPrevious, asset)
+                    // jnl-feature: export.changed
+                    if store.canPerform(.reexportChanged, source: .photo(asset.id)) {
+                        photoCommand(.reexportChanged, asset)
+                    }
                 }
             }
             Divider()
@@ -279,6 +293,10 @@ struct ContactSheetView: View {
             }
             // jnl-feature: contact.favorites
             Toggle("仅显示收藏", isOn: $store.libraryFilter.favoritesOnly)
+            // jnl-feature: contact.locked-only
+            Toggle(L10n.catalogueTitle("windows.contact.locked-only", fallback: "仅显示锁定"), isOn: Binding {
+                store.libraryFilter.lockedOnly == true
+            } set: { store.libraryFilter.lockedOnly = $0 ? true : nil })
             Divider()
             // jnl-feature: contact.reset
             Button(store.title(for: .clearFilter)) { store.perform(.clearFilter) }
@@ -467,6 +485,13 @@ private struct ContactSheetCell: View {
                     }
                     .foregroundStyle(.yellow)
                     .layoutPriority(-1)
+                }
+                if asset.isLocked == true {
+                    // jnl-feature: contact.locked
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 8))
+                        .foregroundStyle(AppTheme.secondaryLabel)
+                        .help(L10n.catalogueTitle("windows.contact.locked", fallback: "已锁定"))
                 }
                 if asset.isFavorite {
                     Image(systemName: "heart.fill")

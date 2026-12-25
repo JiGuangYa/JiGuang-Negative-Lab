@@ -8,6 +8,7 @@ import SwiftUI
 struct FrameLogView: View {
     @Environment(LibraryStore.self) private var store
     @State private var draft: Draft?
+    @State private var rollDate = ""
     /// Buttons do not take the focus, but still act on the cell in use.
     @State private var current: Cell?
     @FocusState private var focus: Cell?
@@ -79,6 +80,18 @@ struct FrameLogView: View {
                 Button(L10n.catalogueTitle("windows.record.numbering", fallback: "依次编号")) { renumber(session) }
             }
             Divider().frame(height: 20)
+            // jnl-feature: record.fill-dates
+            HStack(spacing: 6) {
+                TextField(FrameRecordField.date.title, text: $rollDate, prompt: Text("2026-10-03"))
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .monospacedDigit()
+                    .frame(width: 112)
+                    .onSubmit { applyDay() }
+                Button(L10n.catalogueTitle("record.fill-dates", fallback: "补齐本卷日期")) { applyDay() }
+                    .disabled(rollDate.isEmpty)
+            }
+            .help(L10n.catalogueTitle("record.fillDatesHelp", fallback: "输入日期，只填写本卷空白的拍摄日期"))
             // jnl-feature: record.fill
             Button(L10n.catalogueTitle("windows.record.fill", fallback: "向下填充"), systemImage: "arrow.down.to.line") { fill() }
                 .keyboardShortcut("d")
@@ -94,6 +107,11 @@ struct FrameLogView: View {
         commit()
         store.numberFrames(FrameNumbering(start: start ?? session.numbering.start,
                                           isDescending: isDescending ?? session.numbering.isDescending))
+    }
+
+    private func applyDay() {
+        commit()
+        store.fillMissingDates(rollDate)
     }
 
     private func fill() {

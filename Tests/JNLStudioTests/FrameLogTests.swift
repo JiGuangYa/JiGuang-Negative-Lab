@@ -16,6 +16,34 @@ struct FrameLogTests {
         return url
     }
 
+    @Test func fillOnlyMissingDatesAndFreezeInFilmOrder() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png"])
+        defer { library.close() }
+        let store = library.store, frames = ids(library)
+        store.showFrameLog()
+        store.numberFrames(FrameNumbering(start: 3, isDescending: true))
+        store.setRecord(.date, "1996-02-28 08:03", for: [frames[1]])
+        store.fillMissingDates("1995-02-29")
+        #expect(store.frameLog?.isWarning == true)
+        store.fillMissingDates("1996-02-29")
+        #expect(store.frameLogRows.map { $0.values[1] } == ["1996-02-29", "1996-02-28 08:03", "1996-02-29"])
+        store.endFrameLog()
+        library.undo()
+        #expect(store.rolls[0].assets.map { $0.record?.exposedAt } == [nil, "1996-02-28 08:03", nil])
+        store.showFrameLog()
+        store.fillMissingDates("1996-02-29")
+        store.endFrameLog()
+        store.selectAllVisible()
+        store.exportSelection()
+        #expect(store.exportDateNotice.parts.first?.key == "export.manyDates")
+        store.enqueueExportDraft()
+        store.setRecord(.date, "2001-07-01", for: [frames[0]])
+        await store.exportQueueTask?.value
+        let times = frames.map { id in store.exportJobs.first { $0.asset.id == id }?.metadata?.originalTime }
+        #expect(times == ["1996:02:29 12:00:02", "1996:02:28 08:03:00", "1996:02:29 12:00:00"])
+        #expect(store.asset(withID: frames[2])?.record?.exposedAt == "1996-02-29")
+    }
+
     @Test func notesBelongToTheExposureAndItsCopies() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png", "C.png", "D.png"])
         defer { library.close() }

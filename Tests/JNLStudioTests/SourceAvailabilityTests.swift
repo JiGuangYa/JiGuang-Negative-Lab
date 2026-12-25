@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 import JNLCore
 import Observation
@@ -14,13 +15,20 @@ private final class Disk: Sendable {
         var isHung = false
     }
     let state = Mutex(State())
+    // The main actor has the main queue everywhere, but on Windows and Linux
+    // not always the main thread.
+    private nonisolated(unsafe) static let isMain = {
+        let key = DispatchSpecificKey<Bool>()
+        DispatchQueue.main.setSpecific(key: key, value: true)
+        return key
+    }()
 
     var probe: SourceProbe {
         SourceProbe(exists: { self.answer($0) }, identity: { self.answer($0.url) ? PreviewSourceIdentity($0) : nil })
     }
 
     private func answer(_ url: URL) -> Bool {
-        let isMain = Thread.isMainThread
+        let isMain = DispatchQueue.getSpecific(key: Self.isMain) == true
         state.withLock {
             $0.asked.append(url.lastPathComponent)
             if isMain { $0.asksOnMain += 1 }

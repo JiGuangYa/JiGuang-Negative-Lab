@@ -62,6 +62,7 @@ final class AppKitPlatformServices: StudioPlatformServices {
             }
         }
         alert.addButton(withTitle: request.accept.text)
+        // jnl-feature: shell.card-import
         // jnl-feature: shell.import-folders
         if let alternative = request.alternative {
             alert.addButton(withTitle: alternative.text)
@@ -79,6 +80,14 @@ final class AppKitPlatformServices: StudioPlatformServices {
 
     func choose(_ request: StudioPanel) -> [URL] {
         switch request {
+        case .safetyFolder(let title, let previous):
+            let panel = NSOpenPanel()
+            panel.title = title
+            panel.directoryURL = previous
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.canCreateDirectories = true
+            return panel.runModal() == .OK ? panel.urls : []
         case .exportFolder(let exportDestinationFolder):
             let panel = NSOpenPanel()
             panel.title = "选择导出文件夹"
@@ -130,6 +139,12 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.canChooseFiles = true
             panel.allowsMultipleSelection = false
             return panel.runModal() == .OK ? panel.urls : []
+        case .lightReport(let filename):
+            let panel = NSSavePanel()
+            panel.title = L10n.catalogueTitle("light.title", fallback: "翻拍光源体检")
+            panel.allowedContentTypes = [.plainText]
+            panel.nameFieldStringValue = filename
+            return panel.runModal() == .OK ? panel.url.map { [$0] } ?? [] : []
         case .exportFrameLog(let filename):
             let panel = NSSavePanel()
             panel.title = L10n.catalogueTitle("record.saveTitle", fallback: "导出拍摄记录")

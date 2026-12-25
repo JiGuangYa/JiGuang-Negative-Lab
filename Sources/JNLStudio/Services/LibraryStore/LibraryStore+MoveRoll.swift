@@ -165,6 +165,7 @@ package extension LibraryStore {
                 flatFieldProfile: common(\.flatFieldProfile) ?? nil
             )
             roll.isSlide = common(\.isSlide) ?? nil
+            roll.isBlackAndWhite = common(\.isBlackAndWhite) ?? nil
             target = roll.id
             result.insert(roll, at: sources.last! + 1)
         }
@@ -209,6 +210,19 @@ package extension LibraryStore {
             .compactMap { $1 > 0 ? MoveWarning(kind: $0, count: $1) : nil }
     }
 
+    /// The photos that look different with the flat field or the direction of
+    /// their new roll.
+    private func turned(by move: (rolls: [FilmRoll], target: UUID)) -> [FilmAsset] {
+        guard let goal = move.rolls.first(where: { $0.id == move.target }) else { return [] }
+        return rolls.filter { $0.id != goal.id }.flatMap { roll in
+            let changesField = roll.flatFieldProfile?.effectiveRenderRevision != goal.flatFieldProfile?.effectiveRenderRevision
+            return roll.assets.filter { asset in
+                moveIDs.contains(asset.id) && (changesField || asset.defaultOrientation(for: roll.resolvedRAWOrientationPolicy)
+                    != asset.defaultOrientation(for: goal.resolvedRAWOrientationPolicy))
+            }
+        }
+    }
+
     /// One undoable step. Returns once the grid shows the result.
     func applyMove() async {
         guard let draft = moveDraft, !draft.isMoving, canChangeRolls("移动照片") else { return }
@@ -230,6 +244,10 @@ package extension LibraryStore {
             }
         }
         guard let result = moved(draft), libraryWriter.canWrite() else { return }
+        guard !refuseLocked(turned(by: result)) else {
+            alert = statusNotice
+            return
+        }
         let next = neighbour(ofRemoved: moveIDs)
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()

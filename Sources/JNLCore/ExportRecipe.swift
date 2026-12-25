@@ -106,6 +106,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     public var maxLongEdge: Int?
     /// Write rating, label, title and film information as XMP. nil = on.
     public var embedsMetadata: Bool?
+    /// Request a single channel only for neutral black-and-white prints.
+    public var grayscale: Bool?
     /// Optional `ExportFilenameTemplate`; nil keeps the source filename.
     public var filenameTemplate: String?
     /// Optional gallery margin; nil exports the bare picture.
@@ -126,6 +128,7 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         filenameSuffix: String = "-JNL",
         maxLongEdge: Int? = nil,
         embedsMetadata: Bool? = nil,
+        grayscale: Bool? = nil,
         filenameTemplate: String? = nil,
         frame: ExportFrame? = nil,
         sharpening: ExportSharpening? = nil
@@ -137,6 +140,7 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         self.filenameSuffix = filenameSuffix
         self.maxLongEdge = maxLongEdge
         self.embedsMetadata = embedsMetadata
+        self.grayscale = grayscale == true ? true : nil
         self.filenameTemplate = filenameTemplate
         self.frame = frame
         self.sharpening = sharpening
@@ -173,6 +177,7 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         var result = preset
         result.filenameTemplate = filenameTemplate
         result.embedsMetadata = embedsMetadata
+        result.grayscale = grayscale
         result.frame = frame
         result.sharpening = sharpening
         return result
@@ -182,6 +187,7 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     /// free-form values safe to persist and use as filenames.
     public var normalized: ExportRecipe {
         var value = self
+        if value.grayscale == false { value.grayscale = nil }
         if value.format == .jpeg {
             value.bitDepth = .eight
         }
@@ -197,6 +203,27 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     }
 
     public var fileExtension: String { format.fileExtension }
+
+    /// Grading and looks follow the monochrome conversion. All film edge
+    /// tones and the non-white gallery boards contain some colour as well.
+    /// Keep the selected RGB space for every ineligible picture.
+    public func forOutput(_ adjustments: FilmAdjustments, isConverted: Bool, hasColorLook: Bool) -> Self {
+        guard grayscale == true else { return self }
+        var result = self
+        let a = adjustments.rendered
+        if let mono = a.activeMonochrome, mono.print == nil, a.resolvedColorGrading.isNeutral,
+           (!hasColorLook || adjustments.pausedSections?.contains(.lut) == true),
+           !(isConverted && a.preserveSprockets), (frame?.matte ?? .white) == .white {
+            result.colorSpace = .sRGB
+        } else {
+            result.grayscale = nil
+        }
+        return result
+    }
+
+    public var outputProfile: Data {
+        grayscale == true ? ICCProfile.gray : ICCProfile.data(for: colorSpace)
+    }
 
     private static func sanitizedSuffix(_ value: String) -> String {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -268,6 +295,13 @@ public enum ExportFilenameTemplate {
             .split(whereSeparator: { $0 == " " || $0 == "\t" })
             .joined(separator: " ")
             .trimmingCharacters(in: CharacterSet(charactersIn: " ."))
-        return String(collapsed.prefix(120))
+        let safe = String(collapsed.prefix(120)).trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+        // Windows device names are reserved even with a suffix like ".jpg".
+        let stem = safe.prefix { $0 != "." }.trimmingCharacters(in: .whitespaces).uppercased()
+        if ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(stem)
+            || (["COM", "LPT"].contains(String(stem.prefix(3))) && stem.count == 4 && "123456789¹²³".contains(stem.last!)) {
+            return "_" + safe
+        }
+        return safe
     }
 }

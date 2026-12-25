@@ -157,7 +157,7 @@ private extension LibraryStore {
     }
 
     func negativeKind(_ asset: FilmAsset, _ roll: FilmRoll, _ statistics: DensityStatistics?) -> NegativeKind {
-        if isBlackAndWhiteFilm(asset, statistics: statistics) == true { return .blackAndWhite }
+        if asset.isBlackAndWhite == true || isBlackAndWhiteFilm(asset, statistics: statistics) == true { return .blackAndWhite }
         let name = roll.filmStock.lowercased()
         if ["vision", "ecn", "eterna"].contains(where: name.contains) { return .cinema }
         return filmFamily(named: roll.filmStock) == nil ? .unknown : .color

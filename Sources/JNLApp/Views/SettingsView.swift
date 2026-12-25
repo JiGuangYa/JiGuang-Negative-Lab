@@ -106,14 +106,79 @@ private struct GeneralSettingsView: View {
                         .foregroundStyle(AppTheme.secondaryLabel)
                 }
                 .onAppear { store.backupStatus.refresh() }
-                Text("JNL 只保存链接与非破坏参数，不复制、不修改原片。每天自动保留一份最近可读的图库备份 \(store.backupStatus.filename)。若图库无法读取，JNL 不会覆盖它，并可从备份恢复。")
+                if let roll = store.activeRoll(store.selectedRollID) ?? store.activeRolls.first {
+                    LabeledContent(roll.name) {
+                        Button(safetyText("library.history", "恢复到以前…")) {
+                            store.openRollHistory(roll.id, fromSettings: true)
+                        }
+                        .disabled(!store.canPerform(.rollHistory, source: .roll(roll.id)))
+                    }
+                    .sheet(isPresented: Binding(get: { store.rollHistory?.fromSettings == true }, set: { if !$0 { store.closeRollHistory() } })) {
+                        RollHistoryView()
+                    }
+                }
+                Text(safetyText("history.keep", "按天保留最近一周的图库，再按周保留八周。空间不足时至少保留三份。备份不含原片。"))
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
+            ArchiveSettings()
         }
         .formStyle(.grouped)
         .onChange(of: appearance) { _, value in AppAppearance.apply(value) }
         .onChange(of: previewQuality) { _, _ in store.previewQualityDidChange() }
+    }
+}
+
+// jnl-feature: settings.archive
+private struct ArchiveSettings: View {
+    @Environment(LibraryStore.self) private var store
+
+    var body: some View {
+        let state = store.archive
+        Section(safetyText("settings.archive", "另外备份到硬盘")) {
+            Text(safetyText("archive.help", "选择文件夹后，每天备份图库、预设、分帧模板、LUT、相簿、翻拍台设置和导出队列。不含原片。"))
+                .font(.caption).foregroundStyle(.secondary)
+            if let folder = state.folder {
+                Text(folder).textSelection(.enabled).lineLimit(2).truncationMode(.middle)
+                if let date = state.last {
+                    LabeledContent(safetyText("settings.backup", "最近备份")) {
+                        Text(date.formatted(date: .abbreviated, time: .shortened))
+                    }
+                }
+                if state.sameVolume {
+                    Text(safetyText("archive.same", "与图库在同一磁盘上。建议选择另一块硬盘。")).foregroundStyle(.orange)
+                }
+                if state.overdue {
+                    Text(safetyText("archive.overdue", "已一周未能备份，请连接备份硬盘并检查剩余空间。")).foregroundStyle(.orange)
+                }
+            }
+            if state.busy || state.pending {
+                HStack {
+                    if state.busy {
+                        ProgressView(safetyText("archive.busy", "正在核对备份…")).controlSize(.small)
+                    } else {
+                        Text(safetyText("archive.pending", "备份已核对。请退出并重新打开 JNL 以恢复图库。"))
+                    }
+                    Spacer()
+                    Button(store.title(for: .cancelArchive)) { store.cancelArchive() }
+                }
+            } else {
+                HStack {
+                    Button(safetyText("archive.choose", "选择备份文件夹…")) { store.chooseBackupFolder() }
+                        .disabled(!store.canPerform(.backupNow))
+                    if state.folder != nil {
+                        Button(store.title(for: .backupNow)) { store.perform(.backupNow) }
+                            .disabled(!store.canPerform(.backupNow))
+                        Button(safetyText("archive.stop", "停止每日备份")) { store.stopDailyBackup() }
+                    }
+                }
+                if let reason = store.refusal(of: .backupNow) {
+                    Text(reason.text).font(.caption).foregroundStyle(.secondary)
+                }
+                Button(store.title(for: .restoreArchive)) { store.perform(.restoreArchive) }
+                    .disabled(!store.canPerform(.restoreArchive))
+            }
+        }
     }
 }
 
@@ -145,6 +210,7 @@ private struct ExportSettingsView: View {
                         Text(space.title).tag(space)
                     }
                 }
+                GrayscaleExportToggle(recipe: $store.exportRecipe)
                 Picker("输出尺寸", selection: $store.exportRecipe.maxLongEdge) {
                     Text("原始尺寸").tag(Int?.none)
                     ForEach(StudioOptions.longEdges, id: \.self) { edge in

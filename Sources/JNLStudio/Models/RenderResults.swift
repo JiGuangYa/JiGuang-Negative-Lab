@@ -24,7 +24,7 @@ package enum ImagePipelineError: StudioMessageError {
         switch self {
         case .unsupportedImage(let url): StudioMessage("studio.unsupported", "无法读取图像：%@", url.lastPathComponent)
         case .renderFailed: StudioMessage("studio.render", "图像渲染失败")
-        case .whiteBalanceRequiresConversion: StudioMessage("studio.balanceFirst", "请先完成一键去色罩，再取样白平衡")
+        case .whiteBalanceRequiresConversion: StudioMessage("studio.balanceFirst", "请先完成去色罩，再取样白平衡")
         case .invalidWhiteBalanceSample: StudioMessage("studio.badSample", "该区域过暗或已过曝，请选择有细节的中性区域")
         case .whiteBalanceSampleOutsideAperture: StudioMessage("studio.outside", "白平衡只能在主体画幅内取样")
         case .invalidDensityReferenceSample: StudioMessage("studio.badDensity", "该区域信号过低、过曝或无效，请改选均匀片基区域")

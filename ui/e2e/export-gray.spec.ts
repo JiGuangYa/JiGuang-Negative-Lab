@@ -1,0 +1,26 @@
+import { expect, test } from '@playwright/test'
+import { click, feature, load, tab } from './helpers'
+
+test('only neutral prints export to a single channel', async ({ page }) => {
+  await load(page, 'lang=en')
+  await tab(page, 'frame')
+  await feature(page, 'inspector.frame.sprockets').locator('input').uncheck()
+  await tab(page, 'color')
+  await click(page, 'inspector.color.mono')
+  await page.keyboard.press('Control+Shift+e')
+  const dialog = page.getByRole('dialog')
+  await expect(feature(page, 'export.grayscale').locator('input')).not.toBeChecked()
+  await click(page, 'export.grayscale')
+  await expect(dialog).toContainText('1 grayscale, 0 RGB')
+  await click(page, 'export.archive')
+  await expect(feature(page, 'export.grayscale').locator('input')).toBeChecked()
+  await feature(page, 'export.plan.select').locator('input').check()
+  await expect(dialog).toContainText('1 grayscale, 1 RGB')
+  await click(page, 'export.enqueue')
+  await click(page, 'queue.show')
+  await expect(dialog).toContainText('Grayscale')
+  await page.keyboard.press('Escape')
+  await feature(page, 'inspector.color.toning').selectOption('sepia')
+  await page.keyboard.press('Control+Shift+e')
+  await expect(dialog).toContainText('0 grayscale, 2 RGB')
+})

@@ -1,5 +1,60 @@
 [
   {
+    "id": "export.grayscale",
+    "area": "export",
+    "titleZh": "黑白照片存为灰度",
+    "titleEn": "Save black-and-white photos as grayscale",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#GrayscaleExportToggle",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "ui/e2e/export-gray.spec.ts"
+    ]
+  },
+  {
+    "id": "export.roll-folders",
+    "area": "export",
+    "titleZh": "每卷一个子文件夹",
+    "titleEn": "One subfolder per roll",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "ui/e2e/export-folders.spec.ts"
+    ]
+  },
+  {
+    "id": "export.previous",
+    "area": "export",
+    "titleZh": "按上次设置导出",
+    "titleEn": "Export with Previous Settings",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
+    "windows": "ui/src/Workspace.tsx#Workspace",
+    "tests": [
+      "ui/e2e/export-previous.spec.ts"
+    ]
+  },
+  {
+    "id": "queue.move-waiting",
+    "area": "queue",
+    "titleZh": "换个文件夹",
+    "titleEn": "Change folder",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
+    "windows": "ui/src/Sheets.tsx#Queue",
+    "tests": [
+      "ui/e2e/export-recovery.spec.ts"
+    ]
+  },
+  {
+    "id": "queue.retry-failed",
+    "area": "queue",
+    "titleZh": "全部重试",
+    "titleEn": "Retry all",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
+    "windows": "ui/src/Sheets.tsx#Queue",
+    "tests": [
+      "ui/e2e/export-recovery.spec.ts"
+    ]
+  },
+  {
     "id": "shell.menu",
     "area": "shell",
     "titleZh": "应用菜单",
@@ -445,12 +500,24 @@
   {
     "id": "library.negatives",
     "area": "library",
-    "titleZh": "整卷按负片处理",
-    "titleEn": "Treat roll as negatives",
+    "titleZh": "整卷按彩色负片处理",
+    "titleEn": "Treat roll as color negatives",
     "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
     "windows": "ui/src/Library.tsx#Library",
     "tests": [
       "ui/e2e/slides.spec.ts"
+    ]
+  },
+  {
+    "id": "library.black-and-white",
+    "area": "library",
+    "titleZh": "整卷按黑白负片处理",
+    "titleEn": "Treat roll as black-and-white negatives",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "ui/e2e/black-and-white.spec.ts",
+      "Tests/JNLStudioTests/BlackAndWhiteFilmTests.swift"
     ]
   },
   {
@@ -788,6 +855,30 @@
     "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "contact.locked-only",
+    "area": "contact",
+    "titleZh": "仅显示锁定",
+    "titleEn": "Locked only",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "ui/e2e/lock.spec.ts",
+      "Tests/JNLStudioTests/LockTests.swift"
+    ]
+  },
+  {
+    "id": "contact.locked",
+    "area": "contact",
+    "titleZh": "锁定标记",
+    "titleEn": "Lock badge",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "ui/e2e/lock.spec.ts",
+      "Tests/JNLStudioTests/LockTests.swift"
     ]
   },
   {
@@ -1241,12 +1332,14 @@
   {
     "id": "edit.convert",
     "area": "edit",
-    "titleZh": "一键去色罩",
-    "titleEn": "Convert",
+    "titleZh": "去色罩（所选照片）",
+    "titleEn": "Convert the selected photos",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/batch.spec.ts",
+      "Tests/JNLStudioTests/ConvertSelectionTests.swift"
     ]
   },
   {
@@ -1263,12 +1356,36 @@
   {
     "id": "edit.negative",
     "area": "edit",
-    "titleZh": "按负片处理",
-    "titleEn": "Treat as negative",
+    "titleZh": "按彩色负片处理",
+    "titleEn": "Treat as color negative",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
     "windows": "ui/src/Menus.tsx#CommandMenu",
     "tests": [
       "ui/e2e/slides.spec.ts"
+    ]
+  },
+  {
+    "id": "edit.black-and-white",
+    "area": "edit",
+    "titleZh": "按黑白负片处理",
+    "titleEn": "Treat as black-and-white negative",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
+    "tests": [
+      "ui/e2e/black-and-white.spec.ts",
+      "Tests/JNLStudioTests/BlackAndWhiteFilmTests.swift"
+    ]
+  },
+  {
+    "id": "edit.lock",
+    "area": "edit",
+    "titleZh": "锁定显影",
+    "titleEn": "Lock development",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
+    "tests": [
+      "ui/e2e/lock.spec.ts",
+      "Tests/JNLStudioTests/LockTests.swift"
     ]
   },
   {
@@ -1285,8 +1402,8 @@
   {
     "id": "edit.batch",
     "area": "edit",
-    "titleZh": "批量去色罩",
-    "titleEn": "Batch convert",
+    "titleZh": "整卷去色罩",
+    "titleEn": "Convert the whole roll",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
     "windows": "ui/src/Menus.tsx#CommandMenu",
     "tests": [
@@ -1559,6 +1676,30 @@
     "tests": [
       "ui/e2e/parity.spec.ts",
       "ui/e2e/workflows.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.waiting",
+    "area": "inspector",
+    "titleZh": "批量处理时照样修图",
+    "titleEn": "Edit while a batch runs",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "ui/e2e/batch.spec.ts",
+      "Tests/JNLStudioTests/BatchEditingTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.locked",
+    "area": "inspector",
+    "titleZh": "显影已锁定",
+    "titleEn": "Development is locked",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "ui/e2e/lock.spec.ts",
+      "Tests/JNLStudioTests/LockTests.swift"
     ]
   },
   {
@@ -2854,6 +2995,18 @@
     ]
   },
   {
+    "id": "inspector.frame.formats",
+    "area": "inspector",
+    "titleZh": "底片画幅",
+    "titleEn": "Film formats",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#crop",
+    "windows": "ui/src/Inspector.tsx#Ratio",
+    "tests": [
+      "Tests/JNLCoreTests/FrameCropTests.swift",
+      "ui/e2e/stand.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.frame.ratio",
     "area": "inspector.frame",
     "titleZh": "裁剪比例",
@@ -3654,6 +3807,18 @@
     "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "export.exposure-date",
+    "area": "export",
+    "titleZh": "导出拍摄日期",
+    "titleEn": "Export exposure dates",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLExportWriterTests/ExportWriterTests.swift",
+      "ui/e2e/export-dates.spec.ts"
     ]
   },
   {
@@ -5328,6 +5493,45 @@
     ]
   },
   {
+    "id": "consistency.groups",
+    "area": "consistency",
+    "titleZh": "光线分组",
+    "titleEn": "Group by light",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#LightGroupsView",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "ui/e2e/light-groups.spec.ts",
+      "Tests/JNLStudioTests/LightGroupsStoreTests.swift",
+      "Tests/JNLCoreTests/LightGroupsTests.swift"
+    ]
+  },
+  {
+    "id": "consistency.groups.select",
+    "area": "consistency",
+    "titleZh": "选中一组光线相近的画格",
+    "titleEn": "Select a group",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#selectLightGroup",
+    "windows": "ui/src/Consistency.tsx#Lights",
+    "tests": [
+      "ui/e2e/light-groups.spec.ts",
+      "Tests/JNLStudioTests/LightGroupsStoreTests.swift",
+      "Tests/JNLCoreTests/LightGroupsTests.swift"
+    ]
+  },
+  {
+    "id": "consistency.groups.match",
+    "area": "consistency",
+    "titleZh": "同步到整组",
+    "titleEn": "Match the group",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#matchLightGroup",
+    "windows": "ui/src/Consistency.tsx#Lights",
+    "tests": [
+      "ui/e2e/light-groups.spec.ts",
+      "Tests/JNLStudioTests/LightGroupsStoreTests.swift",
+      "Tests/JNLCoreTests/LightGroupsTests.swift"
+    ]
+  },
+  {
     "id": "consistency.table",
     "area": "consistency",
     "titleZh": "以表格显示数值",
@@ -5781,6 +5985,18 @@
     "tests": [
       "Tests/JNLStudioTests/FrameLogTests.swift",
       "ui/e2e/frame-log.spec.ts"
+    ]
+  },
+  {
+    "id": "record.fill-dates",
+    "area": "record",
+    "titleZh": "补齐本卷日期",
+    "titleEn": "Fill missing dates",
+    "mac": "Sources/JNLApp/Views/FrameLogView.swift#FrameLogView",
+    "windows": "ui/src/FrameLog.tsx#FrameLog",
+    "tests": [
+      "Tests/JNLStudioTests/FrameLogTests.swift",
+      "ui/e2e/export-dates.spec.ts"
     ]
   },
   {
@@ -6889,6 +7105,42 @@
     ]
   },
   {
+    "id": "rig.retakes",
+    "area": "rig",
+    "titleZh": "查找重复翻拍",
+    "titleEn": "Find retakes",
+    "mac": "Sources/JNLApp/Views/Components/RetakesView.swift#RetakesView",
+    "windows": "ui/src/Retakes.tsx#Retakes",
+    "tests": [
+      "Tests/JNLCoreTests/RetakeFinderTests.swift",
+      "ui/e2e/stand.spec.ts"
+    ]
+  },
+  {
+    "id": "rig.light",
+    "area": "rig",
+    "titleZh": "翻拍光源体检",
+    "titleEn": "Copy stand lighting",
+    "mac": "Sources/JNLApp/Views/Components/LightCheckView.swift#LightCheckView",
+    "windows": "ui/src/LightCheck.tsx#LightCheckPanel",
+    "tests": [
+      "Tests/JNLCoreTests/FlatFieldHealthTests.swift",
+      "ui/e2e/stand.spec.ts"
+    ]
+  },
+  {
+    "id": "rig.setup",
+    "area": "rig",
+    "titleZh": "翻拍台设置",
+    "titleEn": "Copy stand settings",
+    "mac": "Sources/JNLApp/Views/Components/ScanRigView.swift#ScanRigView",
+    "windows": "ui/src/ScanRigs.tsx#ScanRigs",
+    "tests": [
+      "Tests/JNLStudioTests/ScanRigTests.swift",
+      "ui/e2e/stand.spec.ts"
+    ]
+  },
+  {
     "id": "tether.setup",
     "area": "tether",
     "titleZh": "联机翻拍设置",
@@ -7324,6 +7576,18 @@
     ]
   },
   {
+    "id": "shell.card-import",
+    "area": "shell",
+    "titleZh": "从存储卡拷入",
+    "titleEn": "Copy and verify originals from a card",
+    "mac": "Sources/JNLApp/Services/AppKitPlatformServices.swift#AppKitPlatformServices",
+    "windows": "ui/src/Sheets.tsx#Prompt",
+    "tests": [
+      "Tests/JNLStudioTests/CardCopyTests.swift",
+      "ui/e2e/safety.spec.ts"
+    ]
+  },
+  {
     "id": "shell.import-folders",
     "area": "shell",
     "titleZh": "按文件夹分卷导入",
@@ -7597,6 +7861,40 @@
     "tests": [
       "ui/e2e/failures.spec.ts",
       "Tests/JNLStudioTests/BatchFailureTests.swift"
+    ]
+  },
+  {
+    "id": "library.find-originals",
+    "area": "library",
+    "titleZh": "换盘后一次找回",
+    "titleEn": "Find originals across rolls",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "ui/e2e/safety.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.archive",
+    "area": "settings",
+    "titleZh": "备份图库到另一块硬盘",
+    "titleEn": "Back up the library to another drive",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#ArchiveSettings",
+    "windows": "ui/src/Sheets.tsx#ArchiveSettings",
+    "tests": [
+      "ui/e2e/safety.spec.ts",
+      "Tests/JNLStudioTests/LibraryArchiveTests.swift"
+    ]
+  },
+  {
+    "id": "library.history",
+    "area": "library",
+    "titleZh": "图库回到某一天",
+    "titleEn": "Restore a roll by date",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "ui/e2e/safety.spec.ts"
     ]
   }
 ]

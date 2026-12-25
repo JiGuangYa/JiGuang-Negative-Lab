@@ -17,6 +17,7 @@ import {
   isEmpty,
   opened,
   notice,
+  waiting, held as holds,
 } from './store'
 import { t } from './i18n'
 import type {
@@ -33,14 +34,26 @@ import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeSc
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
-import { balanceable, developed, monochrome } from './film'
+import { balanceable, developed, filmKind, monochrome } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
+const kinds = {
+  'edit.negative': 'negative', 'edit.black-and-white': 'blackAndWhite', 'edit.slide': 'slide',
+  'library.negatives': 'negative', 'library.black-and-white': 'blackAndWhite', 'library.slides': 'slide',
+} as const
 const features: Record<string, string> = {
   importPhotos: 'shell.import',
   cancelImport: 'shell.cancel-import',
+  backupNow: 'archive.now',
+  restoreArchive: 'archive.restore',
+  cancelArchive: 'archive.cancel',
+  findOriginals: 'library.find-originals',
+  lightCheck: 'rig.light',
+  retakes: 'rig.retakes',
+  scanRigs: 'rig.setup',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
+  exportPrevious: 'export.previous',
   reexportChanged: 'export.changed',
   exportQueue: 'queue.show',
   contactSheet: 'print.sheet',
@@ -73,6 +86,7 @@ const features: Record<string, string> = {
   negativeHealth: 'inspector.negative',
   densitometer: 'preview.densitometer',
   consistency: 'consistency.show',
+  lightGroups: 'consistency.groups',
   rollWhites: 'consistency.whites',
   survey: 'lightbox.survey',
   lightbox: 'lightbox.open',
@@ -149,8 +163,10 @@ const features: Record<string, string> = {
   importTemplates: 'split.import-templates',
   deletePreset: 'preset.delete',
   renamePreset: 'preset.rename',
+  lock: 'edit.lock',
   treatAsSlide: 'edit.slide',
   treatAsNegative: 'edit.negative',
+  treatAsBlackAndWhite: 'edit.black-and-white',
   reanalyze: 'inspector.frame.reanalyze',
   editAperture: 'inspector.frame.manual',
   automaticAperture: 'inspector.frame.auto',
@@ -169,6 +185,7 @@ const rollFeatures: Record<string, string> = {
   tether: 'library.tether',
   treatAsSlide: 'library.slides',
   treatAsNegative: 'library.negatives',
+  treatAsBlackAndWhite: 'library.black-and-white',
   convertRoll: 'library.batch',
   exportRoll: 'library.export',
   reexportChanged: 'library.export-changed',
@@ -176,6 +193,7 @@ const rollFeatures: Record<string, string> = {
   webAlbum: 'library.web-album',
   renameRoll: 'library.rename',
   filmStock: 'library.stock',
+  rollHistory: 'library.history',
   findNewPhotos: 'library.new-photos',
   relinkRoll: 'library.relink',
   revealRoll: 'library.folder',
@@ -275,11 +293,36 @@ export const rowTitle = (row: MenuRow) =>
     : row.command === 'checkUpdates' ? 'update.check'
       : row.roll === 'tether' ? 'command.tetherRoll'
         : row.command === 'tether' && get().state.tether?.session ? 'command.tetherStop'
-          : 'command.' + (row.command ?? row.roll)
+          : row.command === 'lock' && lockedAll(get()) ? 'command.unlock'
+            : 'command.' + (row.command ?? row.roll)
+const plain = (s: UI) => {
+  const f = s.state.libraryFilter
+  return !s.state.searchText.trim() && !f.minimumRating && !f.colorLabel && !f.favoritesOnly && !f.lockedOnly && f.developmentState === 'any' && !f.exportState
+}
+/** Negatives among these photos that are still to be developed. */
+const pending = (s: UI, ids: string[]) =>
+  ids.filter((id) => {
+    const a = s.assets.get(id)
+    return !!a && !developed(a) && !s.state.missingOriginals.includes(id)
+  }).length
+/** Follows the selection, with the number of photos that change. */
+export function convertTitle(s: UI, prefix = 'edit.') {
+  const count = s.state.selectedAssetIDs.length > 1 && s.state.selectedSection !== 'trash' ? pending(s, s.state.selectedAssetIDs) : 0
+  return count ? t(prefix + 'convertCount', count) : t(prefix + 'convert')
+}
+/** Everything on screen: the whole roll unless something hides part of it. */
+function batchTitle(s: UI) {
+  const count = s.state.selectedSection === 'trash' ? 0 : pending(s, s.state.filteredAssets),
+    key = 'command.batch' + (s.state.selectedSection === 'roll' && plain(s) ? 'Roll' : '')
+  return count ? t(key + 'Count', count) : t(key)
+}
 /** The text of a row. One names the photo it takes its settings from. */
 export const rowLabel = (row: MenuRow) => {
+  if (row.command === 'convert') return convertTitle(get(), 'command.')
+  if (row.command === 'batch') return batchTitle(get())
   const { state, assets } = get(),
     from = row.command === 'reuse' && assets.get(state.lastDevelopedID ?? '')
+  if (row.command === 'cancelArchive' && state.archive.pending) return t('archive.discard')
   return from ? t('command.reuseFrom', from.filename) : t(rowTitle(row))
 }
 /** Everything the menus hold, with the way there, for the command palette. */
@@ -436,6 +479,9 @@ export const activeJobs = () => get().state.exportJobs.some((j) => ['queued', 'r
 export const rollInView = (s: UI) =>
   currentRoll(s) ??
   (s.state.selectedSection === 'roll' ? s.state.rolls.find((r) => r.id === s.state.selectedRollID) : undefined)
+export function canFindRetakes(r?: FilmRoll) {
+  return !!r && !r.removedAt && r.assets.filter((a) => !a.trashedAt && !a.copyOf && !a.sourceAssetID && !a.isSlide).length >= 2
+}
 export function canRoll(name: string, any = rollInView(get())) {
   // A removed roll can only be restored, from its photos.
   const r = any && isActive(any) ? any : undefined
@@ -444,6 +490,8 @@ export function canRoll(name: string, any = rollInView(get())) {
   switch (name) {
     case 'library.tether':
       return !!r && !tether?.session
+    case 'library.history':
+      return !!r && !batch && !get().importing && !get().state.protection
     case 'library.folder':
       return !!(r?.sourceFolder ?? r?.assets[0])
     case 'library.records':
@@ -451,11 +499,12 @@ export function canRoll(name: string, any = rollInView(get())) {
     case 'library.consistency':
       return photos.some((a) => !a.isSlide)
     case 'library.whites':
-      return !batch && photos.some((a) => a.isConverted && !a.isSlide)
+      return !batch && photos.some((a) => a.isConverted && filmKind(a) === 'negative')
     case 'library.slides':
-    case 'library.negatives': {
-      const slide = name === 'library.slides'
-      return !!r && !batch && (!!r.isSlide !== slide || r.assets.some((a) => !!a.isSlide !== slide))
+    case 'library.negatives':
+    case 'library.black-and-white': {
+      const kind = kinds[name]
+      return !!r && !batch && (filmKind(r) !== kind || r.assets.some((a) => filmKind(a) !== kind))
     }
     case 'library.level':
     case 'library.contact-sheet':
@@ -494,6 +543,7 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'compare.wipe': return comparing(s) && layout(s) === 'wipe'
     case 'compare.side': return comparing(s) && layout(s) === 'sideBySide'
     case 'consistency.show': return !!state.consistency
+    case 'consistency.groups': return !!state.consistency?.lights
     case 'contact.favorite': return !!current(s)?.isFavorite
     case 'inspector.frame.crop': return s.tool === 'crop'
     case 'heal.brush': return s.tool === 'healSpots'
@@ -501,11 +551,25 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'library.group-none':
     case 'library.group-year':
     case 'library.group-stock': return state.rollList.grouping === name.slice(14)
-    case 'edit.slide': return !!current(s)?.isSlide
-    case 'edit.negative': return !!current(s) && !current(s)!.isSlide
-    case 'library.slides': return !!rollInView(s)?.isSlide
-    case 'library.negatives': return !!rollInView(s) && !rollInView(s)!.isSlide
+    case 'edit.slide':
+    case 'edit.negative':
+    case 'edit.black-and-white': return !!current(s) && filmKind(current(s)!) === kinds[name]
+    case 'library.slides':
+    case 'library.negatives':
+    case 'library.black-and-white': return !!rollInView(s) && filmKind(rollInView(s)!) === kinds[name]
   }
+}
+/** Photos of a roll that is still being developed: its colours settle at the end. */
+const exportWaits = (s: UI, ids: string[]) => {
+  const rolls = new Set((s.state.batch?.waiting ?? []).map((id) => s.rollFor.get(id)?.id))
+  return !!s.state.batch && ids.some((id) => rolls.has(s.rollFor.get(id)?.id))
+}
+/** Changes what all versions of a photo have in common. */
+const shared = /^(edit\.(slide|negative|black-and-white)|heal\.|inspector\.frame\.|preview\.hud\.(rotate|flip))/
+/** Those that can be locked are, so the command unlocks. */
+export const lockedAll = (s: UI, ids = s.state.selectedAssetIDs) => {
+  const photos = ids.map((id) => s.assets.get(id)).filter((x) => !!x && developed(x) && !waiting(s, x.id))
+  return photos.length > 0 && photos.every((x) => x!.isLocked)
 }
 export function can(name: string) {
   if (rollRows.has(name)) return canRoll(name)
@@ -514,7 +578,12 @@ export function can(name: string) {
     a = current(s),
     busy = !!state.batch,
     trash = state.selectedSection === 'trash',
-    editable = !!a && !busy && !trash && !state.missingOriginals.includes(a.id)
+    framing = shared.test(name),
+    /** Nothing selected can change: it is locked, or the batch has not come to it. */
+    held = !!a && state.selectedAssetIDs.every((id) => holds(s, id, framing)),
+    editable = !!a && !holds(s, a.id, framing) && !trash && !state.missingOriginals.includes(a.id),
+    /** Looked at, compared and kept, whether it is locked or not. */
+    viewable = !!a && !waiting(s, a.id) && !trash && !state.missingOriginals.includes(a.id)
   if (fineTuning(name) || name === 'edit.printer-keys') return editable
   if (name === 'edit.test-strip' && !state.enabledCommands) {
     const paused = a?.adjustments.pausedSections ?? []
@@ -558,9 +627,9 @@ export function can(name: string) {
     case 'album.delete':
       return state.selectedSection === 'smartAlbum'
     case 'edit.undo':
-      return (state.canUndo || !!state.testStrip) && !busy
+      return state.canUndo || !!state.testStrip
     case 'edit.redo':
-      return state.canRedo && !busy
+      return state.canRedo
     case 'contact.all':
       return !!state.filteredAssets.length
     case 'contact.clear':
@@ -577,19 +646,22 @@ export function can(name: string) {
       return !!state.sharing
     case 'edit.paste':
     case 'edit.selective':
-      return !!state.adjustmentClipboard && editable
+      return !!state.adjustmentClipboard && !!a && !held && !trash && !state.missingOriginals.includes(a.id)
     case 'edit.convert':
-      return editable && !a?.isSlide
+      return (state.selectedAssetIDs.length < 2 ? !held : !busy) && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && !s.assets.get(id)!.isSlide && !state.missingOriginals.includes(id))
     case 'edit.slide':
     case 'edit.negative':
-      return !!a && !busy && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id)?.isSlide !== (name === 'edit.slide'))
+    case 'edit.black-and-white':
+      return !!a && !held && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && filmKind(s.assets.get(id)!) !== kinds[name])
+    case 'edit.lock':
+      return !!a && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && developed(s.assets.get(id)!) && !waiting(s, id))
     case 'edit.reuse':
-      return !!state.lastDevelopedID && !busy && !trash && state.selectedAssetIDs.some((id) => id !== state.lastDevelopedID)
+      return !!state.lastDevelopedID && !held && !trash && state.selectedAssetIDs.some((id) => id !== state.lastDevelopedID)
     case 'inspector.develop.auto-balance':
     case 'inspector.develop.roll-headroom':
-      return !!a && !busy && !trash && state.selectedAssetIDs.some((id) => balanceable(s.assets.get(id)))
+      return !!a && !held && !trash && state.selectedAssetIDs.some((id) => balanceable(s.assets.get(id)))
     case 'match.show':
-      return !!a && developed(a) && !busy && !trash && state.selectedAssetIDs.some((id) => id !== a.id && s.assets.has(id) && developed(s.assets.get(id)!))
+      return !!a && developed(a) && !waiting(s, a.id) && !trash && state.selectedAssetIDs.some((id) => id !== a.id && s.assets.has(id) && developed(s.assets.get(id)!))
     case 'edit.cancel':
       return busy
     case 'edit.finish':
@@ -620,9 +692,11 @@ export function can(name: string) {
       return state.rolls.filter(isActive).length > 1
     case 'compare.wipe':
     case 'compare.side':
-      return editable
+      return viewable
+    case 'preset.save':
+      return viewable
     case 'snapshot.save':
-      return editable && (a?.snapshots?.length ?? 0) < snapshotLimits.count
+      return viewable && (a?.snapshots?.length ?? 0) < snapshotLimits.count
     case 'version.create':
       return !!a && !trash && !busy
     case 'lightbox.survey':
@@ -644,12 +718,14 @@ export function can(name: string) {
     case 'inspector.frame.level':
       return !!a && editable
     case 'level.show':
-      return !busy && !trash && !!currentRoll(s)?.assets.some((x) => !x.trashedAt)
+      return !trash && !!currentRoll(s)?.assets.some((x) => !x.trashedAt && !holds(s, x.id, true))
     case 'consistency.whites':
       return canRoll('library.whites')
     case 'consistency.show':
+    case 'consistency.groups':
       return !!state.consistency || !!currentRoll(s)?.assets.some((x) => !x.trashedAt)
     case 'edit.batch':
+      return !busy && !trash && pending(s, state.filteredAssets) > 0
     case 'print.sheet':
       return !busy && !trash && state.filteredAssets.length > 0
     case 'webalbum.show':
@@ -666,34 +742,48 @@ export function can(name: string) {
       return ['readonly', 'damaged'].includes(state.protection ?? '')
     case 'update.check':
       return state.update !== 'checking'
+    case 'rig.light':
+      return !!currentRoll(s)?.flatFieldProfile
+    case 'rig.retakes':
+      return !trash && canFindRetakes(rollInView(s))
+    case 'rig.setup':
     case 'tether.setup':
       return true
     case 'shell.import':
       return !busy && !s.importing
+    case 'archive.now':
+      return !state.protection && !state.archive.pending && !state.archive.busy
+    case 'archive.restore':
+      return state.protection !== 'locked' && !state.archive.pending && !state.archive.busy
+    case 'archive.cancel':
+      return state.archive.busy || state.archive.pending
+    case 'library.find-originals':
+      return !busy && !s.importing && !!state.missingOriginals.length
     case 'shell.cancel-import':
       return state.enabledCommands ? true : !!s.importing && !s.importing.isCancelling
     case 'preset.import':
     case 'split.import-templates':
       return !busy
     case 'recipe.share':
-      return editable && developed(a!)
+      return viewable && developed(a!)
     case 'recipe.open':
-      return !busy && !trash
+      return !trash
     case 'split.export-template': {
       const template = state.stripLayout?.templateID
       return !!template && !busy &&
         (!state.enabledCommands || state.enabledCommands.includes('exportTemplate.' + template))
     }
+    case 'export.previous':
     case 'export.setup':
       return (
         !!a &&
         !trash &&
-        !busy &&
+        !exportWaits(s, state.selectedAssetIDs) &&
         state.protection !== 'locked' &&
         state.selectedAssetIDs.length > 0
       )
     case 'export.changed':
-      return !busy && !trash && changedPhotos(state).length > 0
+      return !trash && changedPhotos(state).length > 0 && !exportWaits(s, changedPhotos(state))
     case 'preset.rename':
     case 'preset.delete':
     case 'preset.update':
@@ -705,7 +795,7 @@ export function can(name: string) {
     case 'preview.hud.next':
       return state.filteredAssets.indexOf(a?.id ?? '') < state.filteredAssets.length - 1
     case 'inspector.frame.split':
-      return editable && !a?.sourceAssetID
+      return viewable && !busy && !a?.sourceAssetID
     case 'inspector.local.add':
       return editable && developed(a!) && (a!.adjustments.localAdjustments?.length ?? 0) < maskLimit
     case 'inspector.local.edges':
@@ -727,8 +817,9 @@ export function can(name: string) {
     case 'inspector.frame.bounds':
     case 'inspector.frame.manual':
     case 'inspector.frame.auto':
-    case 'inspector.frame.reanalyze':
       return editable && !!a?.isConverted
+    case 'inspector.frame.reanalyze':
+      return editable && !busy && !!a?.isConverted
     default:
       return !/^(inspector|edit|preset|heal|preview.hud)\./.test(name) || editable
   }
@@ -766,6 +857,9 @@ export function rollAction(name: string, r: FilmRoll) {
     case 'library.negatives':
       void update('negative')
       break
+    case 'library.black-and-white':
+      void update('blackAndWhite')
+      break
     case 'library.export':
       void command({ type: 'prepareExport', rollID: r.id })
       break
@@ -795,6 +889,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.stock':
       void command({ type: 'filmStock', action: 'open', rollID: r.id })
+      break
+    case 'library.history':
+      void command({ type: 'rollHistory', action: 'open', rollID: r.id })
       break
     case 'library.new-photos':
       void command({ type: 'newPhotos', action: 'open', rollID: r.id })
@@ -890,6 +987,7 @@ export function execute(name: string, keyboard = false) {
       | 'flip'
       | 'virtualCopy'
       | 'cancelBatch'
+      | 'findOriginals'
       | 'cancelImport'
       | 'cancelShare'
       | 'copyPhotos'
@@ -940,6 +1038,12 @@ export function execute(name: string, keyboard = false) {
   switch (name) {
     case 'shell.import':
       return pick('import', (_, paths) => command({ type: 'import', paths }))
+    case 'rig.light':
+      return void command({ type: 'lightCheck', action: 'open' })
+    case 'rig.retakes':
+      return void command({ type: 'retakes', action: 'open' })
+    case 'rig.setup':
+      return void command({ type: 'scanRigs', action: 'open' })
     case 'tether.setup':
       return void command({ type: 'tether', action: state.tether?.session ? 'stop' : 'open' })
     case 'shell.photo-only':
@@ -1013,8 +1117,12 @@ export function execute(name: string, keyboard = false) {
       return simple('restoreRoll')
     case 'edit.slide':
       return void command({ type: 'treatAsSlide' })
+    case 'edit.lock':
+      return void command({ type: 'lock' })
     case 'edit.negative':
       return void command({ type: 'treatAsNegative' })
+    case 'edit.black-and-white':
+      return void command({ type: 'treatAsBlackAndWhite' })
     case 'inspector.develop.auto-balance':
       ui({ compare: false, tool: 'none' })
       return simple('autoBalance')
@@ -1074,6 +1182,14 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'batch' })
     case 'edit.cancel':
       return simple('cancelBatch')
+    case 'archive.now':
+      return void command({ type: 'archive', action: 'now' })
+    case 'archive.restore':
+      return void command({ type: 'archive', action: 'restore' })
+    case 'archive.cancel':
+      return void command({ type: 'archive', action: 'cancel' })
+    case 'library.find-originals':
+      return simple('findOriginals')
     case 'shell.cancel-import':
       return simple('cancelImport')
     case 'edit.copy':
@@ -1100,6 +1216,8 @@ export function execute(name: string, keyboard = false) {
       return sheet('selective')
     case 'export.setup':
       return void command({ type: 'prepareExport' })
+    case 'export.previous':
+      return void command({ type: 'prepareExport', previous: true })
     case 'export.changed':
       return void command({ type: 'prepareExport', changed: true })
     case 'print.sheet':
@@ -1153,6 +1271,8 @@ export function execute(name: string, keyboard = false) {
       return lightboxSettings({ loupeScale: after(loupeScales, state.lightboxSettings.loupeScale) })
     case 'consistency.whites':
       return void command({ type: 'consistency', action: 'whites', rollID: rollInView(get())?.id })
+    case 'consistency.groups':
+      return void command({ type: 'consistency', action: 'groups' })
     case 'consistency.show':
       return void command({ type: 'consistency', action: state.consistency ? 'close' : 'open' })
     case 'queue.show':

@@ -32,6 +32,7 @@ package struct ShortcutSpec: Sendable {
         .init(.importPhotos, "i", [.command]),
         .init(.tether, "t", [.command]),
         .init(.exportSelection, "e", [.command, .shift]),
+        .init(.exportPrevious, "e", [.command, .shift, .option]),
         .init(.exportQueue, "j", [.command, .shift]),
         .init(.contactSheet, "p", [.command]),
         .init(.copyPhotos, "c", [.command, .option]),
