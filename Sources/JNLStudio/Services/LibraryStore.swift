@@ -388,6 +388,9 @@ package final class LibraryStore {
     }
     /// Red and blue warnings over the parts of the preview at white or black.
     package var showsClippingOverlay = false
+    /// See `LibraryStore+CastView.swift`. Never saved.
+    package var showsCastView = false
+    @ObservationIgnored var castHold: CastHold?
     /// The lines over the crop.
     package internal(set) var cropGuide = CropGuide.thirds
     package var isShowingOriginal = false
@@ -1933,6 +1936,7 @@ package final class LibraryStore {
             comparison?.isSwapped.toggle()
             return
         }
+        endCastView()
         if !isShowingOriginal {
             finishSpatialEditing(silent: true)
             isEditingFilmAperture = false

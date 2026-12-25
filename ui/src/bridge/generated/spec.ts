@@ -297,6 +297,28 @@ export const captions = [
   "date",
   "number"
 ] as const
+export const castView = {
+  "fade": [
+    0.16,
+    0.32
+  ],
+  "gain": [
+    4
+  ],
+  "grayLimit": [
+    0.12
+  ],
+  "shares": [
+    0.02,
+    0.004
+  ],
+  "tones": [
+    0.05,
+    0.35,
+    0.65,
+    0.97
+  ]
+}
 export const clipping = {
   "channelOpacity": 118,
   "fullOpacity": 230,
@@ -637,6 +659,10 @@ export const commands = [
   {
     "id": "clipping",
     "title": "command.clipping"
+  },
+  {
+    "id": "castView",
+    "title": "command.castView"
   },
   {
     "id": "densitometer",
@@ -2252,6 +2278,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "clipping"
         },
         {
+          "command": "castView"
+        },
+        {
           "command": "densitometer"
         },
         {
@@ -3539,6 +3568,13 @@ export const shortcutSpecs = [
     "modifiers": 0,
     "scope": "workspace",
     "slot": "workspace.densitometer.d"
+  },
+  {
+    "id": "castView",
+    "key": "g",
+    "modifiers": 0,
+    "scope": "workspace",
+    "slot": "workspace.castView.g"
   },
   {
     "id": "compareWipe",

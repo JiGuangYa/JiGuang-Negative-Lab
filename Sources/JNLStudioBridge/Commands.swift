@@ -252,6 +252,9 @@ extension StudioBridge {
             case .clear: s.clearDensitometerSpots()
             case .zone: s.highlightDensitometerZone(c.zone)
             }
+        case .castView:
+            let on = try read(CastViewCommand.self).on ?? !s.isCastViewOn
+            if !on { s.endCastView() } else if !s.isCastViewOn { try run(.castView) }
         case .lightbox:
             let c = try read(LightboxCommand.self)
             switch c.action {

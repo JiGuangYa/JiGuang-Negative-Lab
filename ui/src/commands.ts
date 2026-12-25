@@ -30,7 +30,7 @@ import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeSc
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
-import { developed } from './film'
+import { developed, monochrome } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const features: Record<string, string> = {
@@ -62,6 +62,7 @@ const features: Record<string, string> = {
   actualPixels: 'preview.detail',
   histogram: 'shell.histogram',
   clipping: 'preview.clipping',
+  castView: 'preview.cast',
   densitometer: 'preview.densitometer',
   consistency: 'consistency.show',
   rollWhites: 'consistency.whites',
@@ -330,7 +331,7 @@ export function printerStep(e: KeyboardEvent) {
 }
 /** Everything else puts the test strip away without a change. */
 const staysInStrip = (name: string) =>
-  ['edit.test-strip', 'edit.finish', 'shell.palette', 'shell.help', 'shell.settings', 'shell.sidebar', 'shell.inspector',
+  ['edit.test-strip', 'preview.cast', 'edit.finish', 'shell.palette', 'shell.help', 'shell.settings', 'shell.sidebar', 'shell.inspector',
     'shell.filmstrip', 'shell.histogram', 'workspace.search'].includes(name)
 /** The strip takes every key; nothing happens behind it. */
 export function stripKey(e: KeyboardEvent): boolean {
@@ -354,6 +355,7 @@ export function stripKey(e: KeyboardEvent): boolean {
       return run(strip.focus === 4 ? { action: 'finish' } : { action: 'take', index: strip.focus })
   }
   if (shortcuts[e.key.toLowerCase()] === 'edit.test-strip') return run({ action: 'finish' })
+  if (shortcuts[e.key.toLowerCase()] === 'preview.cast') return false
   return e.key.length === 1 || e.key === 'Delete' || e.key === 'Backspace'
 }
 export function shortcut(e: KeyboardEvent) {
@@ -379,6 +381,10 @@ export function shortcut(e: KeyboardEvent) {
   if (['smaller', 'larger'].includes(name) && get().tool !== 'healSpots') return
   if (name === 'contact.trash' && get().tool === 'healSpots') return e.ctrlKey ? undefined : 'heal.delete'
   return name
+}
+/** The magnified cast is never compared with anything. */
+function endCast() {
+  if (get().state.castView) void command({ type: 'castView', on: false })
 }
 /** Counts through the lightbox also without the keyboard. */
 export function mark(
@@ -446,6 +452,7 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'shell.filmstrip': return state.preferences.showsFilmstrip
     case 'shell.histogram': return state.preferences.showHistogram
     case 'preview.clipping': return state.preferences.showClipping
+    case 'preview.cast': return !!state.castView
     case 'preview.densitometer': return !!state.densitometer
     case 'edit.printer-keys': return showsPrinter(s)
     case 'edit.test-strip': return !!s.state.testStrip
@@ -538,6 +545,9 @@ export function can(name: string) {
       return busy
     case 'edit.finish':
       return s.tool !== 'none' || comparing(s) || !!state.densitometer || showsPrinter(s) || !!state.testStrip
+    case 'preview.cast':
+      return !!a && developed(a) && !monochrome(a) && !s.compare && !comparing(s) && !state.lightbox &&
+        !state.missingOriginals.includes(a.id)
     case 'preview.densitometer':
       return !!state.densitometer || (!!a && !comparing(s) && !state.lightbox)
     case 'canvas.cancel':
@@ -853,6 +863,8 @@ export function execute(name: string, keyboard = false) {
         type: 'preferences',
         values: { showClipping: !state.preferences.showClipping },
       })
+    case 'preview.cast':
+      return void command({ type: 'castView', on: !state.castView })
     case 'preview.densitometer':
       if (!state.densitometer) ui({ compare: false, tool: 'none', inspector: true })
       return void command({ type: 'densitometer', action: 'toggle' })
@@ -1026,11 +1038,14 @@ export function execute(name: string, keyboard = false) {
       return simple('flip')
     case 'preview.compare':
       if (state.lightbox) return lightbox('compare')
+      endCast()
       if (comparing(s)) return ui({ comparison: { ...s.comparison!, swapped: !s.comparison!.swapped } })
       return ui({ compare: !s.compare, tool: 'none' })
     case 'compare.wipe':
+      endCast()
       return toggle('wipe')
     case 'compare.side':
+      endCast()
       return toggle('sideBySide')
     case 'snapshot.save':
       return studioPrompt(

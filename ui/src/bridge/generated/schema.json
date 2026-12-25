@@ -2650,6 +2650,15 @@
         "playsSound"
       ]
     },
+    "CastViewCommand": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    },
     "MovePhotosCommand": {
       "type": "object",
       "properties": {
@@ -4277,6 +4286,20 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "castView"
+            },
+            "on": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "movePhotos"
             },
             "action": {
@@ -4992,6 +5015,9 @@
         },
         "densitometer": {
           "$ref": "#/$defs/DensitometerState"
+        },
+        "castView": {
+          "type": "boolean"
         },
         "autoLevel": {
           "$ref": "#/$defs/AutoLevelState"

@@ -615,6 +615,9 @@ export interface TetherSettings {
   followsNewest: boolean
   playsSound: boolean
 }
+export interface CastViewCommand {
+  on?: boolean
+}
 export interface MovePhotosCommand {
   action: MovePhotosAction
   rollID?: string
@@ -793,6 +796,7 @@ export interface StudioState {
   consistency?: ConsistencyState
   failures?: FailuresState
   densitometer?: DensitometerState
+  castView?: boolean
   autoLevel?: AutoLevelState
   tether?: TetherState
   frameLog?: FrameLogState
@@ -1707,6 +1711,7 @@ export type StudioCommand =
   | ({ type: "densitometer" } & DensitometerCommand)
   | ({ type: "autoLevel" } & AutoLevelCommand)
   | ({ type: "tether" } & TetherCommand)
+  | ({ type: "castView" } & CastViewCommand)
   | ({ type: "movePhotos" } & MovePhotosCommand)
   | ({ type: "filmStock" } & FilmStockCommand)
   | ({ type: "newPhotos" } & NewPhotosCommand)

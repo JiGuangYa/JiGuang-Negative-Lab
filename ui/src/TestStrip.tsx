@@ -5,6 +5,7 @@ import { B } from './design/Controls'
 import { upload } from './bridge/client'
 import { useSize } from './Library'
 import type { FilmAsset, TestStripCell, TestStripPage, TestStripState, TestStripStep } from './bridge/generated/studio'
+import { CastBadge, CastLayer } from './CastBadge'
 import s from './TestStrip.module.css'
 
 const gap = 8
@@ -23,7 +24,8 @@ export function TestStrip({ a, state }: { a: FilmAsset; state: TestStripState })
     grid = useRef<HTMLDivElement>(null),
     width = useUI((s) => s.state.picture?.width ?? s.state.metadata[a.id].pixelWidth),
     height = useUI((s) => s.state.picture?.height ?? s.state.metadata[a.id].pixelHeight),
-    mono = !!a.adjustments.monochrome?.isEnabled
+    mono = !!a.adjustments.monochrome?.isEnabled,
+    cast = useUI((s) => !!s.state.castView)
   const scale = Math.max(0.001, Math.min((size.width - 28 - 2 * gap) / 3 / width, (size.height - 128 - 2 * gap) / 3 / height))
   // The focus follows the arrow keys, wherever they were pressed.
   useEffect(() => {
@@ -46,7 +48,10 @@ export function TestStrip({ a, state }: { a: FilmAsset; state: TestStripState })
         <B label={t('cancel')} data-tip={t('testStrip.cancel') + ' (Esc)'} onClick={() => strip({ action: 'close' })} />
         <B primary label={t('done')} data-tip={t('testStrip.finish')} onClick={() => strip({ action: 'finish' })} />
       </div>
-      <small className={'floating ' + s.hint}>{t('testStrip.hint')}</small>
+      <div className={s.head}>
+        {cast && <CastBadge />}
+        <small className={'floating ' + s.hint}>{t('testStrip.hint')}</small>
+      </div>
     </div>
   )
 }
@@ -115,6 +120,7 @@ function Cell({ a, cell, index, page, focused }: {
     >
       {/* A picture of another setting must not stay under these numbers. */}
       <canvas ref={canvas} hidden={!isAvailable || shown !== key} />
+      <CastLayer source={canvas} version={isAvailable && shown === key && key} />
       {!isAvailable ? <span className={s.empty}>{t('testStrip.end')}</span>
         : failed === key ? <span className={s.empty}>{t('testStrip.failed')}</span>
         : shown !== key && <progress className={s.wait} aria-hidden />}

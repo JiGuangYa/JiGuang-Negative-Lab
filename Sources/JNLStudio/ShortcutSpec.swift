@@ -90,6 +90,7 @@ package struct ShortcutSpec: Sendable {
             .init(.favorite, ".", scope: .workspace), .init(.favorite, "p", scope: .workspace),
             .init(.compare, "\\", scope: .workspace), .init(.zoom, "z", scope: .workspace),
             .init(.clipping, "j", scope: .workspace), .init(.densitometer, "d", scope: .workspace),
+            .init(.castView, "g", scope: .workspace),
             .init(.compareWipe, "y", scope: .workspace),
             .init(.compareSideBySide, "c", scope: .workspace), .init(.lightbox, "f", scope: .workspace),
             .init(.crop, "r", scope: .workspace), .init(.heal, "q", scope: .workspace),
@@ -170,6 +171,7 @@ package extension LibraryStore {
         case .previous, .next, .previousRow, .nextRow, .nudgeCrop, .brushSmaller, .brushLarger: break
         case _ where repeating: return true
         case .compare: originalHeldSince = .now
+        case .castView: holdCastView(key)
         default: break
         }
         return perform(spec.command, source: .keyboard, extending: modifiers == .shift)
@@ -183,6 +185,7 @@ package extension LibraryStore {
     @discardableResult
     func routeShortcutRelease(_ key: String) -> Bool {
         if printerHold?.key == key { printerHold = nil }
+        if releaseCastView(key) { return true }
         switch key {
         case "space":
             defer { isHandHeld = false }

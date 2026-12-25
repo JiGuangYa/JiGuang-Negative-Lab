@@ -89,6 +89,10 @@
 .warning canvas {
   image-rendering: pixelated;
 }
+/* A picture of its own, not marks on one. */
+.warning[data-cast] canvas {
+  image-rendering: auto;
+}
 .overlay {
   overflow: visible;
   touch-action: none;

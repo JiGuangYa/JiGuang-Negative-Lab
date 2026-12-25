@@ -35,6 +35,8 @@ import {
   CopyAdd20Regular,
   QrCode20Regular,
   ClipboardPaste20Regular,
+  Drop16Filled,
+  Drop16Regular,
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
 import { language, presetText, t } from './i18n'
@@ -165,6 +167,7 @@ function Histogram() {
       />
       <div className={s.clipping} data-feature="inspector.clipping">
         <ClippingButton zone="shadows" any={clipping?.shadows} full={clipping?.blockedShadows} />
+        <CastButton />
         <ClippingButton zone="highlights" any={clipping?.highlights} full={clipping?.blownHighlights} />
       </div>
     </div>
@@ -185,6 +188,12 @@ function ClippingButton({ zone, any = 0, full = 0 }: { zone: 'shadows' | 'highli
       <i aria-hidden="true" />
       {any > 0 && <span>{percentage(any)}</span>}
     </B>
+  )
+}
+function CastButton() {
+  const on = useUI((s) => !!s.state.castView)
+  return (
+    <Action data-feature="preview.cast" className={s.cast} active={on} icon={on ? <Drop16Filled /> : <Drop16Regular />} />
   )
 }
 function foldSection(section: DevelopmentSection, fold: boolean) {

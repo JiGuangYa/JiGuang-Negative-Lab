@@ -96,6 +96,7 @@ struct AppShellView: View {
             if note.object as? NSWindow === hostWindow {
                 store.isHandHeld = false
                 store.printerHold = nil
+                store.dropCastHold()
             }
         }
         .background(WindowReader(window: $hostWindow))

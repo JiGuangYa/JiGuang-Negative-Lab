@@ -51,6 +51,10 @@
   font-size: 11px;
   font-variant-numeric: tabular-nums;
 }
+.clipping button.cast {
+  --zone: #ffffff;
+  padding: 0 4px;
+}
 .clipping button.highlights {
   --zone: #ff6b78;
 }

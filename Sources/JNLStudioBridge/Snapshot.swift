@@ -187,6 +187,7 @@ extension StudioBridge {
                 spots: s.densitometerSpots.map { .init(id: $0.id, x: $0.point.x, y: $0.point.y, reading: $0.reading) },
                 range: s.densitometerRange, base: s.densitometerBase?.origin
             ),
+            castView: s.isCastViewOn ? true : nil,
             autoLevel: autoLevelState(),
             tether: tetherState(),
             frameLog: s.frameLog.map {

@@ -2988,10 +2988,30 @@ private struct HistogramView: View {
             warning(clipping.shadows, blocked: clipping.blockedShadows, color: .blue,
                     title: L10n.catalogueTitle("windows.clipping.shadows", fallback: "暗部溢出"))
             Spacer()
+            castButton
+            Spacer()
             warning(clipping.highlights, blocked: clipping.blownHighlights, color: .red,
                     title: L10n.catalogueTitle("windows.clipping.highlights", fallback: "高光溢出"))
         }
         .padding(5)
+    }
+
+    // jnl-feature: preview.cast
+    private var castButton: some View {
+        let title = store.title(for: .castView)
+        return Button { store.perform(.castView) } label: {
+            Image(systemName: store.isCastViewOn ? "drop.fill" : "drop")
+                .font(.system(size: 9, weight: .semibold))
+                .padding(.horizontal, 6)
+                .frame(height: 16)
+                .background(store.isCastViewOn ? .white.opacity(0.28) : .black.opacity(0.22), in: .capsule)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .disabled(!store.canPerform(.castView))
+        .help("\(title)（G）")
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(store.isCastViewOn ? .isSelected : [])
     }
 
     private func warning(_ any: Double, blocked: Double, color: Color, title: String) -> some View {

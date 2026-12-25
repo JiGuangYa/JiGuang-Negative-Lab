@@ -19,6 +19,7 @@ struct FilmPreviewView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(\.displayScale) private var displayScale
     @State private var viewport = PreviewViewport()
+    @State private var castReading: CastReading?
     @GestureState private var maskDrag: JNLStudio.DragSession<RadialMask>?
     @GestureState private var panStart: CGSize?
     @GestureState private var zoomStart: (scale: CGFloat, offset: CGSize)?
@@ -181,6 +182,10 @@ struct FilmPreviewView: View {
                                 DustOverlayImage(image: store.detailPreviewImage ?? image, sensitivity: store.dustDetectionSensitivity)
                                     .frame(width: fittedSize.width, height: fittedSize.height)
                             }
+                            if store.isCastViewOn && !store.showsDustView {
+                                CastOverlayImage(image: store.detailPreviewImage ?? image) { castReading = $0 }
+                                    .frame(width: fittedSize.width, height: fittedSize.height)
+                            }
                             if let region = store.detailRegion {
                                 let rect = region.rect
                                 Image(decorative: region.image.cgImage, scale: 1)
@@ -189,6 +194,8 @@ struct FilmPreviewView: View {
                                     .overlay {
                                         if store.showsDustView {
                                             DustOverlayImage(image: region.image, sensitivity: store.dustDetectionSensitivity)
+                                        } else if store.isCastViewOn {
+                                            CastOverlayImage(image: region.image)
                                         }
                                     }
                                     .frame(width: rect.width * fittedSize.width, height: rect.height * fittedSize.height)
@@ -212,6 +219,7 @@ struct FilmPreviewView: View {
                             Image(nsImage: preset.image.nsImage)
                                 .resizable()
                                 .interpolation(.high)
+                                .overlay { if store.isCastViewOn { CastOverlayImage(image: preset.image) } }
                                 .aspectRatio(contentMode: .fit)
                                 .frame(width: fittedSize.width, height: fittedSize.height)
                                 .background(AppTheme.canvas)
@@ -627,6 +635,10 @@ struct FilmPreviewView: View {
                         .padding(.horizontal, 10)
                         .frame(height: 28)
                         .glassEffect(.regular, in: .capsule)
+                    }
+
+                    if store.isCastViewOn {
+                        CastBadge(reading: store.testStrip == nil ? castReading : nil)
                     }
 
                     if store.spatialEditingMode != .none || store.isEditingFilmAperture {

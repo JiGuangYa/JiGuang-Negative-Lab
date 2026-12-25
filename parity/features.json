@@ -3932,6 +3932,32 @@
     ]
   },
   {
+    "id": "preview.cast",
+    "area": "preview",
+    "titleZh": "放大偏色",
+    "titleEn": "Magnify color cast",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#HistogramView",
+    "windows": "ui/src/Inspector.tsx#CastButton",
+    "tests": [
+      "ui/e2e/cast-view.spec.ts",
+      "Tests/JNLStudioTests/CastViewTests.swift",
+      "Tests/JNLCoreTests/CastViewTests.swift"
+    ]
+  },
+  {
+    "id": "preview.cast-reading",
+    "area": "preview",
+    "titleZh": "偏色读数",
+    "titleEn": "Color cast reading",
+    "mac": "Sources/JNLApp/Views/Components/CastBadge.swift#CastBadge",
+    "windows": "ui/src/CastBadge.tsx#CastBadge",
+    "tests": [
+      "ui/e2e/cast-view.spec.ts",
+      "Tests/JNLStudioTests/CastViewTests.swift",
+      "Tests/JNLCoreTests/CastViewTests.swift"
+    ]
+  },
+  {
     "id": "compare.wipe",
     "area": "compare",
     "titleZh": "拉帘对比",

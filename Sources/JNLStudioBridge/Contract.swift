@@ -539,6 +539,8 @@ struct StudioState: Codable {
     let consistency: ConsistencyState?
     let failures: FailuresState?
     let densitometer: DensitometerState?
+    /// Casts are shown at four times their strength.
+    let castView: Bool?
     let autoLevel: AutoLevelState?
     let tether: TetherState?
     let frameLog: FrameLogState?
@@ -585,7 +587,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures
+    case castView, movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures
 }
 
 enum TestStripAction: String, Codable {
@@ -653,6 +655,11 @@ struct DensitometerCommand: Codable {
     let x: Double?
     let y: Double?
     let zone: Int?
+}
+
+struct CastViewCommand: Codable {
+    /// Switches over without it.
+    let on: Bool?
 }
 
 struct PhotoCommand: Codable {

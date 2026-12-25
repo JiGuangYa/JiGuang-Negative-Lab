@@ -53,7 +53,7 @@ import { changeTether } from './tether'
 import { adapt, complete, draftState, newRule, picture } from './albums'
 import * as film from './processing'
 import { yearbook } from './yearbook'
-import { developed, neutralTones } from '../film'
+import { developed, monochrome, neutralTones } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 type Snapshot = Pick<
@@ -253,6 +253,8 @@ export function mock(q: URLSearchParams): Transport {
       const moved = previous.selectedAssetID !== state.selectedAssetID
       state.densitometer = densitometer(moved ? { ...state, densitometer: { ...state.densitometer, spots: [] } } : state)
     }
+    const seen = photos.find((x) => x.id === state.selectedAssetID)
+    if (state.lightbox || state.exportDraftIDs || !seen || !(seen.isConverted || seen.isSlide) || monochrome(seen)) state.castView = undefined
     if (state.lightbox) {
       const selected = state.selectedAssetID,
         ids = lightboxPhotos(state),
@@ -1075,6 +1077,8 @@ export function mock(q: URLSearchParams): Transport {
         show({ smartAlbums: [...rest, saved].sort((x, y) => x.name.localeCompare(y.name)), selectedSection: 'smartAlbum', selectedAlbumID: saved.id })
         return notice(t('studio.albumSaved', saved.name))
       }
+      case 'castView':
+        return patch({ castView: (c.on ?? !s.castView) || undefined })
       case 'densitometer':
         return patch({ densitometer: densitometer(s, c) })
       case 'consistency': {

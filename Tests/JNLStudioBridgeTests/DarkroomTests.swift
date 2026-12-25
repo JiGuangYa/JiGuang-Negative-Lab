@@ -223,6 +223,26 @@ struct DarkroomTests {
         #expect(!session.bridge.store.showsClippingOverlay)
     }
 
+    @Test func theMagnifiedCastReachesTheClientAndIsNotSaved() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        await store.awaitPreview()
+        let revision = session.bridge.snapshot().renderRevisions[id.uuidString]
+        #expect(session.bridge.snapshot().castView == nil)
+        try await session.send("command", ["type": "castView", "on": true])
+        try await session.send("command", ["type": "castView", "on": true])
+        #expect(session.bridge.snapshot().castView == true)
+        #expect(session.bridge.snapshot().renderRevisions[id.uuidString] == revision)
+        try await session.send("command", ["type": "castView"])
+        #expect(session.bridge.snapshot().castView == nil)
+        try await session.send("command", ["type": "castView", "on": false])
+        store.setMonochrome(true)
+        #expect(try await session.send("command", ["type": "castView", "on": true])?["ok"] as? Bool == false)
+    }
+
     @Test func snapshotCommandsAnswerPromptsAndReachTheLibrary() async throws {
         let session = try Session()
         defer { session.cleanup() }
