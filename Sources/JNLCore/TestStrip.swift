@@ -3,36 +3,36 @@ import Foundation
 // A darkroom test strip: the same photo nine times, each a step further, with
 // the present setting in the middle.
 
-package enum TestStripPage: String, Codable, CaseIterable, Sendable {
+public enum TestStripPage: String, Codable, CaseIterable, Sendable {
     /// Cooler to warmer across, greener to more magenta down.
     case color
     /// Darker to lighter across, softer to harder down.
     case tone
 }
 
-package enum TestStripStep: String, Codable, CaseIterable, Sendable {
+public enum TestStripStep: String, Codable, CaseIterable, Sendable {
     case small, medium, large
 }
 
-package struct TestStripValues: Codable, Hashable, Sendable {
-    package var exposure: Double
-    package var contrast: Double
-    package var temperature: Double
-    package var tint: Double
+public struct TestStripValues: Codable, Hashable, Sendable {
+    public var exposure: Double
+    public var contrast: Double
+    public var temperature: Double
+    public var tint: Double
 
-    package init(exposure: Double, contrast: Double, temperature: Double, tint: Double) {
+    public init(exposure: Double, contrast: Double, temperature: Double, tint: Double) {
         self.exposure = exposure
         self.contrast = contrast
         self.temperature = temperature
         self.tint = tint
     }
 
-    package init(_ adjustments: FilmAdjustments) {
+    public init(_ adjustments: FilmAdjustments) {
         self.init(exposure: adjustments.exposure, contrast: adjustments.contrast,
                   temperature: adjustments.temperature, tint: adjustments.tint)
     }
 
-    package func apply(to adjustments: inout FilmAdjustments) {
+    public func apply(to adjustments: inout FilmAdjustments) {
         adjustments.exposure = exposure
         adjustments.contrast = contrast
         adjustments.temperature = temperature
@@ -41,7 +41,7 @@ package struct TestStripValues: Codable, Hashable, Sendable {
 
     /// The nine settings row by row. Beyond the end of a slider there is
     /// nothing to choose; such a cell repeats the one before it.
-    package func cells(_ page: TestStripPage, _ step: TestStripStep) -> [TestStripCell] {
+    public func cells(_ page: TestStripPage, _ step: TestStripStep) -> [TestStripCell] {
         var seen: Set<TestStripValues> = [self]
         var cells = [TestStripCell](repeating: .init(values: self, isAvailable: true), count: 9)
         // Those next to the middle come first.
@@ -68,12 +68,12 @@ package struct TestStripValues: Codable, Hashable, Sendable {
     }
 }
 
-package struct TestStripCell: Codable, Equatable, Sendable {
-    package let values: TestStripValues
-    package let isAvailable: Bool
+public struct TestStripCell: Codable, Equatable, Sendable {
+    public let values: TestStripValues
+    public let isAvailable: Bool
 }
 
-package extension TestStripStep {
+public extension TestStripStep {
     var exposure: Double { self == .small ? 0.1 : self == .medium ? 0.25 : 0.5 }
     var contrast: Double { self == .small ? 0.04 : self == .medium ? 0.08 : 0.16 }
     var temperature: Double { self == .small ? 100 : self == .medium ? 250 : 500 }
