@@ -6340,6 +6340,9 @@ extension JNLStoreDiagnostics {
             assets.append(edge)
         }
         let store = try await openLibrary(at: dir, assets: assets)
+        // Balancing renders the photo again with the base of the roll, which
+        // would hide the mismatch this is about.
+        (store.balancesColour, store.keepsQuietScenes) = (false, false)
         try await waitUntil("首次转换前的预览") { store.previewAssetID == asset.id && !store.isRendering }
         try await checkNativeSampling(store, asset: asset)
         store.clearDetailPreview()
@@ -6381,6 +6384,7 @@ extension JNLStoreDiagnostics {
     private static func checkExportBeforePreview(folder: URL, asset: FilmAsset, visible: CGRect) async throws {
         let dir = folder.appendingPathComponent("export-first")
         let store = try await openLibrary(at: dir, assets: [asset])
+        (store.balancesColour, store.keepsQuietScenes) = (false, false)
         try await waitUntil("导出补测前的预览") { store.previewAssetID == asset.id && !store.isRendering }
         var gate: CheckedContinuation<Void, Never>?
         store.beforePreviewCommit = { await withCheckedContinuation { gate = $0 } }
