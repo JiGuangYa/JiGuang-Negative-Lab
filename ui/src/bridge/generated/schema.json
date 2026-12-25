@@ -3272,6 +3272,17 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "findOriginals"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "copy"
             }
           },
@@ -8231,6 +8242,9 @@
         },
         "isCancelling": {
           "type": "boolean"
+        },
+        "activity": {
+          "type": "string"
         }
       },
       "required": [

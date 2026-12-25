@@ -715,6 +715,10 @@ export const commands = [
     "title": "command.removeSpot"
   },
   {
+    "id": "findOriginals",
+    "title": "command.findOriginals"
+  },
+  {
     "id": "relinkPhoto",
     "title": "command.relinkPhoto"
   },
@@ -2145,6 +2149,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         }
       ],
       [
+        {
+          "command": "findOriginals"
+        },
         {
           "command": "revealLibrary"
         },

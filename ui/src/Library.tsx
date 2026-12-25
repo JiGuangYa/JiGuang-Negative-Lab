@@ -25,6 +25,7 @@ import {
   Delete20Regular,
   Delete20Filled,
   Filter20Filled,
+  FolderSearch20Regular,
   FolderProhibited20Regular,
   FolderProhibited20Filled,
   VideoClip20Regular,
@@ -452,6 +453,9 @@ export function Contact({ strip = false }: { strip?: boolean }) {
             <h1 className="cut" data-tip={title}>{title}</h1>
             <small>{t(ids.length === 1 ? 'frame' : 'frames', ids.length)}</small>
           </div>
+          {section === 'missingOriginals' && (
+            <Action data-feature="library.find-originals" icon={<FolderSearch20Regular />} />
+          )}
           <B
             data-feature="contact.filter"
             icon={<Filter20Regular />}

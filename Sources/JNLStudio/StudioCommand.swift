@@ -128,6 +128,7 @@ package enum StudioCommand: Hashable, Sendable {
     case brushSmaller
     case brushLarger
     case removeSpot
+    case findOriginals
     case relinkPhoto
     case importRoll
     case rawPolicy(RAWOrientationPolicy)
@@ -271,6 +272,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .brushSmaller: "brushSmaller"
         case .brushLarger: "brushLarger"
         case .removeSpot: "removeSpot"
+        case .findOriginals: "findOriginals"
         case .relinkPhoto: "relinkPhoto"
         case .importRoll: "importRoll"
         case .rawPolicy: "rawPolicy"
@@ -338,7 +340,7 @@ package extension LibraryStore {
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .whatsNew, .revealLog, .revealLibrary,
             .histogram, .overlay, .clipping, .densitometer, .consistency, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
-            .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
+            .brushSmaller, .brushLarger, .removeSpot, .findOriginals, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .filmStock, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
             .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys,
         ]
@@ -378,7 +380,9 @@ package extension LibraryStore {
         switch command {
         case .convert, .reanalyze: break
         case .calibrate: if selectedAsset?.isSlide != true { return nil }
-        case .importPhotos:
+        case .findOriginals where missingOriginalCount == 0:
+            return StudioMessage("studio.noOffline", safetyText("studio.noOffline", "没有离线原片"))
+        case .findOriginals, .relinkRoll, .relinkPhoto, .importPhotos:
             return isImporting ? importRefusal : isBatchRunning ? StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") : nil
         case .reuse: return reuseRefusal
         case .printerKeys, .fineTune: return developmentRefusal
@@ -583,6 +587,7 @@ package extension LibraryStore {
         case .brushSmaller: "缩小画笔"
         case .brushLarger: "放大画笔"
         case .removeSpot: "删除所选除尘点"
+        case .findOriginals: safetyText("library.find-originals", "找回原片…")
         case .relinkPhoto: "重新定位所在胶卷…"
         case .importRoll: "导入照片到本卷…"
         case .rawPolicy(let policy): policy.title
@@ -638,7 +643,7 @@ package extension LibraryStore {
                 return selectedAssetIDs.contains(id) ? canReuseDevelopment : id != source
             case .rate(let value): return StudioOptions.ratings.contains(value)
             case .label, .favorite, .copy, .trash: return true
-            case .relinkPhoto: return isSourceMissing(asset)
+            case .relinkPhoto: return !isBatchRunning && !isImporting && isSourceMissing(asset)
             case .split: return !isBatchRunning && !isAnalyzingFilmStrip && !asset.isVirtualFrame && !isSourceMissing(asset)
             case .virtualCopy: return !isBatchRunning
             case .treatAsSlide, .treatAsNegative:
@@ -784,7 +789,9 @@ package extension LibraryStore {
         case .convertRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && !$0.isDeveloped } == true
         case .exportRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil } == true
         case .renameRoll: roll != nil && !isBatchRunning
-        case .relinkRoll, .filmStock: roll != nil && !isBatchRunning
+        case .findOriginals: !isBatchRunning && !isImporting && missingOriginalCount > 0
+        case .relinkRoll: roll != nil && !isBatchRunning && !isImporting
+        case .filmStock: roll != nil && !isBatchRunning
         case .findNewPhotos: roll.flatMap(newPhotosFolder(of:)) != nil && !isBatchRunning && !isImporting && !isLibraryWriteProtected
         case .revealRoll: roll?.sourceFolder != nil
         case .removeRoll: roll != nil && !isBatchRunning
@@ -971,6 +978,7 @@ package extension LibraryStore {
         case .brushSmaller: stepHealBrushRadius(larger: false)
         case .brushLarger: stepHealBrushRadius(larger: true)
         case .removeSpot: removeSelectedHealSpot()
+        case .findOriginals: chooseOriginals()
         case .relinkPhoto: if let photo { relinkRollContainingAsset(photo) }
         case .importRoll: if let roll { importWithPanel(into: roll.id) }
         case .rawPolicy(let policy): if let roll { setRAWOrientationPolicy(policy, for: roll.id) }

@@ -2225,3 +2225,11 @@
 "windows.shell.import-progress" = "Import progress";
 "windows.shell.convert-import" = "Convert what was imported";
 "windows.shell.duplicates-trash" = "Restore from Trash";
+"command.findOriginals" = "Find originals…";
+"windows.library.find-originals" = "Find originals…";
+"windows.studio.noOffline" = "All originals are online.";
+"windows.studio.locating" = "Checking originals…";
+"windows.studio.located" = "Originals found · Rolls %@ · Photos %@";
+"windows.studio.locationsOnly" = "Only links in the library will change. Files will stay where they are.";
+"windows.studio.linkTogether" = "Relink all";
+"windows.studio.linkOne" = "Only this roll";

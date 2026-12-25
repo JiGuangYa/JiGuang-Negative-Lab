@@ -6811,5 +6811,16 @@
       "ui/e2e/failures.spec.ts",
       "Tests/JNLStudioTests/BatchFailureTests.swift"
     ]
+  },
+  {
+    "id": "library.find-originals",
+    "area": "library",
+    "titleZh": "换盘后一次找回",
+    "titleEn": "Find originals across rolls",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "ui/e2e/safety.spec.ts"
+    ]
   }
 ]

@@ -702,10 +702,10 @@ struct FilmPreviewView: View {
                         .frame(width: 90)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(progress.total.map { "\(progress.completed) / \($0)" }
-                            ?? L10n.catalogueTitle("windows.import.searching", fallback: "正在查找照片…"))
+                            ?? safetyText(progress.activity ?? "import.searching", "正在查找照片…"))
                             .font(.system(size: 10.5, weight: .semibold))
                             .monospacedDigit()
-                        if progress.total != nil {
+                        if !progress.filename.isEmpty {
                             Text(progress.filename)
                                 .font(.system(size: 9.5))
                                 .foregroundStyle(AppTheme.secondaryLabel)

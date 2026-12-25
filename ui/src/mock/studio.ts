@@ -1703,6 +1703,23 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       }
+      case 'findOriginals': {
+        const ids = new Set(s.missingOriginals)
+        const rolls = s.rolls.filter((r) => !r.removedAt && r.assets.some((x) => ids.has(x.id)))
+        if (!checked) {
+          promptReply = (accepted) => { if (accepted) run(c, true) }
+          receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+            id: id(), title: [{ key: 'studio.located', arguments: [String(rolls.length), String(ids.size)] }],
+            message: [{ key: 'studio.locationsOnly', arguments: [] }], accept: [{ key: 'studio.linkTogether', arguments: [] }],
+            cancel: [{ key: 'studio.cancel', arguments: [] }], warning: false,
+          } })
+          return
+        }
+        change((x) => ({ url: 'file:///New/' + x.filename }), ids)
+        s.missingOriginals = []
+        notice(t('studio.linked', ids.size, 0, 0))
+        break
+      }
       case 'roll': {
         const r = s.rolls.find((item) => item.id === c.id)!
         const result: FilmRoll = { ...r }

@@ -36,6 +36,7 @@ import { developed } from './film'
 const features: Record<string, string> = {
   importPhotos: 'shell.import',
   cancelImport: 'shell.cancel-import',
+  findOriginals: 'library.find-originals',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
   reexportChanged: 'export.changed',
@@ -595,6 +596,8 @@ export function can(name: string) {
       return true
     case 'shell.import':
       return !busy && !s.importing
+    case 'library.find-originals':
+      return !busy && !s.importing && !!state.missingOriginals.length
     case 'shell.cancel-import':
       return state.enabledCommands ? true : !!s.importing && !s.importing.isCancelling
     case 'preset.import':
@@ -789,6 +792,7 @@ export function execute(name: string, keyboard = false) {
       | 'flip'
       | 'virtualCopy'
       | 'cancelBatch'
+      | 'findOriginals'
       | 'cancelImport'
       | 'checkUpdates'
       | 'reanalyze',
@@ -935,6 +939,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'batch' })
     case 'edit.cancel':
       return simple('cancelBatch')
+    case 'library.find-originals':
+      return simple('findOriginals')
     case 'shell.cancel-import':
       return simple('cancelImport')
     case 'edit.copy':

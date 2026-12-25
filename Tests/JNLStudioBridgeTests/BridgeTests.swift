@@ -109,6 +109,19 @@ final class Session {
 
 @MainActor
 struct BridgeTests {
+    @Test func findOriginalsUsesTheFolderPicker() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        try FileManager.default.removeItem(at: #require(store.selectedAsset?.url))
+        store.refreshSourceAvailability()
+        var chosen = false
+        session.platform.choosePanel = { if case .relink = $0 { chosen = true }; return [] }
+        try await session.send("command", ["type": "findOriginals"])
+        #expect(chosen && store.missingOriginalCount == 1)
+    }
+
     @Test func handshakeAndErrors() async throws {
         let session = try Session()
         defer { session.cleanup() }

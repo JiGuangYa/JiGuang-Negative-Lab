@@ -1607,6 +1607,7 @@ export interface ImportProgress {
   total?: number
   filename: string
   isCancelling: boolean
+  activity?: string
 }
 export interface StartupProgress {
   phase: StartupPhase
@@ -1656,6 +1657,7 @@ export type StudioCommand =
   | ({ type: "reset" })
   | ({ type: "undo" })
   | ({ type: "redo" })
+  | ({ type: "findOriginals" })
   | ({ type: "copy" })
   | ({ type: "trash" })
   | ({ type: "restore" })

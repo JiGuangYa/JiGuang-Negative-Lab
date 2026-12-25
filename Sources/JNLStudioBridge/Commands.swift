@@ -348,6 +348,7 @@ extension StudioBridge {
         case .restoreRoll: try run(.restoreRoll)
         case .empty: try run(.emptyTrash)
         case .cancelBatch: try run(.cancelBatch)
+        case .findOriginals: try run(.findOriginals)
         case .cancelImport: try run(.cancelImport)
         case .syncDensity: s.synchronizeDensityCalibrationToCurrentRoll()
         case .syncChart: s.synchronizeColorChartToCurrentRoll()

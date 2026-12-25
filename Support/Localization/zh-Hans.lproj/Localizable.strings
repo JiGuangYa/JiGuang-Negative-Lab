@@ -2225,3 +2225,11 @@
 "windows.shell.import-progress" = "导入进度";
 "windows.shell.convert-import" = "导入后去色罩";
 "windows.shell.duplicates-trash" = "从回收站恢复";
+"command.findOriginals" = "找回原片…";
+"windows.library.find-originals" = "找回原片…";
+"windows.studio.noOffline" = "没有离线原片";
+"windows.studio.locating" = "正在核对原片…";
+"windows.studio.located" = "在新位置找到 %@ 卷、%@ 张原片";
+"windows.studio.locationsOnly" = "只更新图库中的位置，不移动文件。";
+"windows.studio.linkTogether" = "一起找回";
+"windows.studio.linkOne" = "只找回这一卷";

@@ -1945,7 +1945,7 @@ package final class LibraryStore {
     }
 
     package func relinkRollWithPanel(_ id: UUID) {
-        guard !refuseDuringBatch("重新定位原片") else { return }
+        guard !refuseDuringBatch("重新定位原片"), !refuseDuringImport() else { return }
         guard let rollIndex = rolls.firstIndex(where: { $0.id == id }) else { return }
 
         guard let folder = platform.choose(.relink(rolls[rollIndex].name)).first else { return }
@@ -1954,38 +1954,13 @@ package final class LibraryStore {
     }
 
     package func relinkRoll(_ id: UUID, to folder: URL) async {
-        guard let roll = rolls.first(where: { $0.id == id }) else { return }
-        let files = Self.expandURL(folder).filter(isSupported)
-        let result = await pipeline.relinkedSources(
-            for: roll.assets, among: files, flatFieldProfile: roll.flatFieldProfile
-        )
-        // Metadata reads can outlive an undo, a new import or a second relink.
-        guard let index = rolls.firstIndex(where: { $0.id == id }),
-              rolls[index].flatFieldProfile == roll.flatFieldProfile,
-              rolls[index].assets.elementsEqual(roll.assets, by: { $0.id == $1.id && $0.url == $1.url }) else {
-            alert = StudioMessage("studio.relinkChanged", "核对期间胶卷内容已更改，请重新定位原片。")
-            return
-        }
-        guard !result.matches.isEmpty else {
-            statusNotice = result.notice
-            alert = result.notice
-            return
-        }
-        guard registerUndo("重新定位原片") else { return }
-        var updated = rolls[index]
-        for i in updated.assets.indices {
-            guard let match = result.matches[updated.assets[i].id] else { continue }
-            updated.assets[i].relink(to: match.url, info: match.info, changed: match.changed)
-            thumbnails.removeValue(forKey: updated.assets[i].id)
-        }
-        // Photos moved here from another roll have a folder of their own.
-        let isElsewhere = result.matches.count * 2 < updated.assets.count
-            && updated.sourceFolder.map { FileManager.default.fileExists(atPath: $0.path) } == true
-        if !isElsewhere { updated.sourceFolder = folder }
+        await findOriginals(in: folder, rollID: id)
+    }
+
+    func finishRelink(_ result: SourceRelinking) async {
         if filmStripSplitDraft?.targetSourceAssetIDs.contains(where: { result.matches[$0] != nil }) == true {
             filmStripSplitDraft = nil
         }
-        rolls[index] = updated
         refreshSourceAvailability()
         if let selectedAssetID, result.matches[selectedAssetID] != nil {
             // The ID and orientation can survive a change of pixels.
@@ -2979,7 +2954,7 @@ package final class LibraryStore {
         }
     }
 
-    private nonisolated static func expandURL(_ url: URL) -> [URL] {
+    nonisolated static func expandURL(_ url: URL) -> [URL] {
         guard url.hasDirectoryPath else { return [url] }
         guard let enumerator = FileManager.default.enumerator(
             at: url,
