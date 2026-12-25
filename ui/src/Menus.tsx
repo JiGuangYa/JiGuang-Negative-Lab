@@ -141,6 +141,8 @@ function Command({ row }: { row: MenuRow }) {
       return <MenuItem {...props} data-feature="edit.batch" />
     case 'update.check':
       return <MenuItem {...props} data-feature="update.check" />
+    case 'edit.lock':
+      return <MenuItem {...props} data-feature="edit.lock" />
     case 'edit.slide':
       return <MenuItem {...props} radio data-feature="edit.slide" />
     case 'edit.negative':

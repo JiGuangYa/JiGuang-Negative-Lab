@@ -20,6 +20,7 @@ package extension LibraryStore {
             alert = StudioMessage("studio.chooseRoll", "请先选择一个胶卷中的照片")
             return
         }
+        guard !refuseLocked(rolls[rollIndex].assets) else { return }
         guard let referenceURL = reference ?? platform.choose(.flatField).first else { return }
         guard isSupported(referenceURL) else {
             alert = StudioMessage("studio.flatType", "平场图必须是 JNL 支持的 RAW、TIFF、PNG、HEIC 或 JPEG 图像")
@@ -57,7 +58,7 @@ package extension LibraryStore {
                     }
                     invalidateDensityReferenceSampling()
                     invalidateWhiteBalanceSampling()
-                    guard registerUndo("导入平场校正") else { return }
+                    guard !refuseLocked(rolls[currentIndex].assets), registerUndo("导入平场校正") else { return }
                     rolls[currentIndex].flatFieldProfile = profile
                     reportedFlatFieldThumbnailErrors.removeValue(forKey: targetRollID)
                     saveLibrary()
@@ -82,7 +83,7 @@ package extension LibraryStore {
     func setFlatFieldEnabled(_ enabled: Bool) {
         guard let asset = selectedAsset,
               let index = rollIndex(containing: asset.id),
-              rolls[index].flatFieldProfile != nil else { return }
+              rolls[index].flatFieldProfile != nil, !refuseLocked(rolls[index].assets) else { return }
         let rollID = rolls[index].id
         invalidateDensityReferenceSampling()
         invalidateWhiteBalanceSampling()
@@ -102,7 +103,7 @@ package extension LibraryStore {
     func removeFlatFieldWithConfirmation() {
         guard let asset = selectedAsset,
               let index = rollIndex(containing: asset.id),
-              let profile = rolls[index].flatFieldProfile else { return }
+              let profile = rolls[index].flatFieldProfile, !refuseLocked(rolls[index].assets) else { return }
         platform.prompt(.init(
             kind: .removeFlatField,
             title: StudioMessage("studio.removeFlat", "移除本卷平场校正？"),
@@ -111,7 +112,7 @@ package extension LibraryStore {
             warning: true
         )) { [weak self] input in
             guard let self, input != nil, let index = rollIndex(containing: asset.id),
-                  rolls[index].flatFieldProfile == profile else { return }
+                  rolls[index].flatFieldProfile == profile, !refuseLocked(rolls[index].assets) else { return }
             let rollID = rolls[index].id
             invalidateDensityReferenceSampling()
             invalidateWhiteBalanceSampling()
@@ -276,7 +277,7 @@ package extension LibraryStore {
                       self.asset(withID: assetID)?.adjustments.neutralWhiteBalance == balance
                 else { continue }
                 measured.strength = balance.strength
-                mutateAsset(assetID) { $0.adjustments.neutralWhiteBalance = measured }
+                mutateAsset(assetID, keepsLook: true) { $0.adjustments.neutralWhiteBalance = measured }
                 changedIDs.insert(assetID)
             }
             summary.photosNeedingNewSamples += (rolls.first { $0.id == rollID }?.assets ?? [])
@@ -368,7 +369,7 @@ package extension LibraryStore {
         with replacement: DensityReference
     ) -> Bool {
         guard let asset = asset(withID: assetID), Self.densityReference(kind, of: asset) == expected else { return false }
-        mutateAsset(assetID) { stored in
+        mutateAsset(assetID, keepsLook: true) { stored in
             stored.adjustments.densityCalibration = Self.setting(kind, to: replacement, in: stored.adjustments.densityCalibration)
         }
         return true

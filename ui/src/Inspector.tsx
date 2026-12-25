@@ -38,10 +38,11 @@ import {
   ClipboardPaste20Regular,
   Drop16Filled,
   Drop16Regular,
+  LockClosed20Regular,
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
 import { language, presetText, studioText, t } from './i18n'
-import { ui, useUI, waiting, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
+import { ui, useUI, waiting, locked, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
 import { execute, can, convertTitle, cropTo, keyTitle, mark, pick, rollAction } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
@@ -250,7 +251,10 @@ export function Inspector() {
     multi = useUI((s) => s.state.selectedAssetIDs.length > 1),
     linked = useUI((s) => !!s.state.linkDevelopment),
     missing = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
-    busy = useUI((s) => waiting(s))
+    busy = useUI((s) => waiting(s)),
+    own = useUI((s) => locked(s)),
+    /** Another version is locked, and with it what all of them share. */
+    shared = useUI((s) => !own && locked(s, undefined, true))
   const ref = useRef<HTMLDivElement>(null)
   const curveTool = useUI((s) => s.curveTool), mask = useUI((s) => s.mask)
   useEffect(() => {
@@ -306,7 +310,14 @@ export function Inspector() {
             {trash && <p data-feature="inspector.trash">{t('inspector.trash')}</p>}
             {missing && <Action data-feature="library.relink" />}
             {busy && <p role="status" data-feature="inspector.waiting">{t('inspector.waiting')}</p>}
-            <fieldset key={tab} disabled={(busy || missing || trash || strip) && tab !== 'info'}>
+            {!busy && !trash && !missing && (own || (shared && (tab === 'frame' || tab === 'local'))) && (
+              <div className={s.locked} role="status" data-feature="inspector.locked">
+                <LockClosed20Regular />
+                <span className="grow">{t(own ? 'inspector.locked' : 'inspector.versionLocked')}</span>
+                {own && <B label={t('command.unlock')} onClick={() => command({ type: 'lock', unlock: a.id })}>{t('export.notice.unlock')}</B>}
+              </div>
+            )}
+            <fieldset key={tab} disabled={(busy || missing || trash || strip || (own && tab !== 'develop') || (shared && tab === 'frame')) && tab !== 'info'}>
               {tab === 'develop' ? (
                 <Develop a={a} />
               ) : tab === 'color' ? (
@@ -362,6 +373,7 @@ function Develop({ a }: Photo) {
   const max = cal?.maximumDensity && !stale ? (cal.maximumDensity.isRollWhite ? 'roll' : 'manual') : status?.maximumSource
   return (
     <div data-feature="inspector.develop">
+      <fieldset className={s.part} disabled={!!a.isLocked}>
       {a.isSlide ? (
         <Group title="conversion" extra={<Badge>{t('slide')}</Badge>}>
           <p>{t('slide.hint')}</p>
@@ -567,8 +579,10 @@ function Develop({ a }: Photo) {
           </Action>
         </div>
       </Group>
+      </fieldset>
       <Versions a={a} />
       <Snapshots a={a} />
+      <fieldset className={s.part} disabled={!!a.isLocked}>
       <Group section="tone" title="tone" extra={<Action className="ghost" data-feature="edit.reset" />}>
         <Slider data-feature="inspector.develop.exposure" {...tone('exposure')} />
         <Slider data-feature="inspector.develop.contrast" {...tone('contrast')} />
@@ -612,6 +626,7 @@ function Develop({ a }: Photo) {
           !d.neutralWhiteBalance && filmKind(a) === 'negative' && <Action data-feature="inspector.develop.auto-balance" />
         )}
       </Group>
+      </fieldset>
       {/* Last, because it grows with every edit and would push the controls away. */}
       <EditHistory />
     </div>
@@ -1130,8 +1145,9 @@ function Dust({ a }: Photo) {
     editing = useUI((s) => s.tool === 'healSpots')
   const update = (values: HealProperties, group?: string) =>
     command({ type: 'heal', assetID: a.id, action: 'properties', id, values, group })
+  const shared = useUI((s) => locked(s, a.id, true))
   return (
-    <div data-section="healSpots">
+    <fieldset data-section="healSpots" disabled={shared}>
       <Group section="dust" title="dust" extra={<Badge>{spots.length}</Badge>}>
         <div className={s.two}>
           <Action
@@ -1238,7 +1254,7 @@ function Dust({ a }: Photo) {
         )}
         <p>{t('healHint')}</p>
       </Group>
-    </div>
+    </fieldset>
   )
 }
 export function Ratio({ a }: Photo) {

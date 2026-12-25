@@ -70,9 +70,10 @@ package extension LibraryStore {
     /// coalescing key within a short window (one slider or handle drag) form
     /// a single undo step.
     /// `changing` names the photos a step changes, and `picture` whether they
-    /// look different afterwards. A step that names none may change anything.
+    /// look different afterwards, `framing` when it is in what the versions of a
+    /// photo share. A step that names none may change anything.
     /// Returns false — and the caller must not mutate — when a running batch
-    /// still has one of them before it, or when none are named. What the batch
+    /// still has one of them before it, one of them is locked, or when none are named. What the batch
     /// writes after the step is kept when the step is undone, see `BatchLog`.
     @discardableResult
     func registerUndo(
@@ -82,11 +83,15 @@ package extension LibraryStore {
         remembersRAWPolicy: Bool = false,
         keepsPreset: Bool = false,
         changing photos: [UUID]? = nil,
-        picture: Bool = true
+        picture: Bool = true,
+        framing: Bool = false
     ) -> Bool {
         if let photos {
-            if photos.contains(where: isWaiting) {
-                statusNotice = waitingRefusal
+            let reason = photos.lazy.compactMap { [self] in
+                picture ? hold(on: $0, framing: framing) : isWaiting($0) ? waitingRefusal : nil
+            }.first
+            if let reason {
+                statusNotice = reason
                 return false
             }
         } else if isBatchRunning {

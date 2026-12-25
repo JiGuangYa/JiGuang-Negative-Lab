@@ -71,7 +71,7 @@ package struct StudioMenu: Identifiable, Sendable {
             // Not in the edit menu: its Select All, which is for text, would
             // take the key on macOS.
             [.command(.selectAll), .command(.deselect)],
-            [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite),
+            [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite), .command(.lock),
              .submenu(.filmKind, [[.command(.treatAsNegative), .command(.treatAsBlackAndWhite), .command(.treatAsSlide)]])],
             [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal),
              .submenu(.move, [[.command(.goToRoll)], [.command(.moveToRoll), .command(.splitRoll)]])],

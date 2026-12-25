@@ -56,7 +56,7 @@ test('every selected photo is marked from the photo menu and leaves the negative
   const before = Number(await pending.textContent())
   await page.keyboard.press('Control+a')
   await page.locator('[data-feature="contact.select"]').first().click({ button: 'right' })
-  await submenu(page, 'filmKind').hover()
+  await submenu(page, 'filmKindLock').hover()
   await page.getByRole('menuitemradio', { name: 'Treat as slide film' }).click()
   await expect(page.locator('[data-feature="contact.negative"]')).toHaveCount(0)
   await expect.poll(async () => Number((await pending.textContent()) || 0)).toBeLessThan(before)

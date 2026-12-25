@@ -51,7 +51,7 @@ package extension LibraryStore {
         printer != nil && testStrip == nil && lightbox == nil && !isSpatialEditing && !isEditingFilmAperture && canFineTune
     }
 
-    var canFineTune: Bool { canDevelopSelection && !isPhotoWaiting }
+    var canFineTune: Bool { canDevelopSelection && !isPhotoHeld() }
 
     func togglePrinterKeys() {
         if showsPrinterKeys { return endPrinterKeys() }

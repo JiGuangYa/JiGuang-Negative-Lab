@@ -264,7 +264,7 @@ package extension LibraryStore {
     func refusal(of target: PaletteTarget) -> StudioMessage? {
         guard target == .preset || target == .stock else { return nil }
         if target == .stock, isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
-        if target == .preset, isSelectionWaiting { return waitingRefusal }
+        if target == .preset, let hold = selectionHold() { return hold }
         if target == .stock {
             guard let roll = rollInView, roll.removedAt == nil, !isLibraryWriteProtected else {
                 return StudioMessage("studio.openRollFirst", "先打开一卷胶卷")

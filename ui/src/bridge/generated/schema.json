@@ -572,6 +572,9 @@
         },
         "exportState": {
           "$ref": "#/$defs/ExportState"
+        },
+        "lockedOnly": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -630,6 +633,15 @@
         },
         "isFavorite": {
           "type": "boolean"
+        }
+      },
+      "required": []
+    },
+    "LockCommand": {
+      "type": "object",
+      "properties": {
+        "unlock": {
+          "type": "string"
         }
       },
       "required": []
@@ -3355,6 +3367,20 @@
           "required": [
             "type",
             "value"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "lock"
+            },
+            "unlock": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
           ]
         },
         {
@@ -6276,6 +6302,9 @@
         },
         "otherDevelopment": {
           "$ref": "#/$defs/ParkedDevelopment"
+        },
+        "isLocked": {
+          "type": "boolean"
         },
         "lastExport": {
           "$ref": "#/$defs/ExportRecord"
@@ -9236,7 +9265,9 @@
         "convertRoll",
         "convertAll",
         "reanalyze",
-        "blackAndWhite"
+        "blackAndWhite",
+        "unlock",
+        "locked"
       ]
     },
     "Prompt": {

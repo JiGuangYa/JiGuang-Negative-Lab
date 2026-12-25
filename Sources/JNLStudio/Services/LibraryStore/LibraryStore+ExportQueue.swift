@@ -220,7 +220,11 @@ package extension LibraryStore {
     /// What a tap on the notice of a finished export or batch does.
     var exportNotice: ExportNotice? {
         if !openBatchFailures.isEmpty, statusNotice.parts.contains(where: { BatchFailures.notices.contains($0.key) }) { return .failures }
+        if statusNotice.parts.contains(where: { ["studio.leftLocked", "studio.rollLocked"].contains($0.key) }) {
+            return canSelectSkippedLocked ? .locked : nil
+        }
         return switch statusNotice.parts.first?.key {
+        case "studio.photoLocked": isSelectionLocked ? .unlock : nil
         case "studio.done": lastExportedFile == nil ? nil : .reveal
         case "studio.failed": .queue
         case "studio.import":
@@ -245,6 +249,8 @@ package extension LibraryStore {
         case .undo: perform(.undo)
         case .reanalyze: perform(.reanalyze)
         case .blackAndWhite: if let lastStockRoll { perform(.treatAsBlackAndWhite, source: .roll(lastStockRoll)) }
+        case .unlock: setLocked(false, effectiveSelectionIDs)
+        case .locked: selectSkippedLocked()
         case .convertRoll, .convertAll: convertImport()
         case nil: break
         }

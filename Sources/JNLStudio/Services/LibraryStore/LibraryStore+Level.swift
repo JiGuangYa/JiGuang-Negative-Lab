@@ -21,6 +21,8 @@ package struct LevelSession: Equatable, Sendable {
     package let title: String
     /// Photos whose originals are offline.
     package let leftOut: Int
+    /// Locked photos, which stay as they are.
+    fileprivate let locked: [UUID]
     package fileprivate(set) var reference = LevelReference.automatic
     package fileprivate(set) var frames: [Frame]
 
@@ -46,14 +48,14 @@ package struct LevelSession: Equatable, Sendable {
 
 package extension LibraryStore {
     private func canLevel(_ assets: [FilmAsset]) -> Bool {
-        selectedSection != .trash && assets.contains { $0.trashedAt == nil && !isWaiting($0.id) }
+        selectedSection != .trash && assets.contains { $0.trashedAt == nil && !isHeld($0.id, framing: true) }
     }
 
     var canLevelSelection: Bool { canLevel(selectedAssets) && (selectedAssetCount > 1 || previewImage != nil) }
     var canLevelRoll: Bool { rollInView.map { canLevel($0.assets) } == true }
 
     func canLevel(roll id: UUID) -> Bool {
-        rolls.first { $0.id == id }?.assets.contains { $0.trashedAt == nil && !isWaiting($0.id) } == true
+        rolls.first { $0.id == id }?.assets.contains { $0.trashedAt == nil && !isHeld($0.id, framing: true) } == true
     }
 
     // MARK: One photo
@@ -95,7 +97,7 @@ package extension LibraryStore {
             statusNotice = StudioMessage("studio.levelAlready", "照片已经是正的")
             return
         }
-        guard !refuseWaiting() else { return }
+        guard !refuseHeld(framing: true) else { return }
         setStraighten(reading.degrees)
         let angle = Self.text(level: (selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0) - current)
         statusNotice = reading.reference == .picture
@@ -110,7 +112,7 @@ package extension LibraryStore {
 
     // MARK: Along the film frame
 
-    var canFitFrame: Bool { canDevelopSelection && !isSelectionWaiting && selectedAssets.contains(where: \.isConverted) }
+    var canFitFrame: Bool { canDevelopSelection && !isSelectionHeld(framing: true) && selectedAssets.contains(where: \.isConverted) }
 
     /// Finds the exposed frame on every selected photo, sets it upright and
     /// cuts along it, in one step for undo.
@@ -120,8 +122,9 @@ package extension LibraryStore {
         // Versions of a photo share its framing.
         var seen = Set<UUID>()
         let photos = selectedAssets.filter {
-            $0.isConverted && $0.trashedAt == nil && !isSourceMissing($0) && !isWaiting($0.id) && seen.insert($0.familyID).inserted
+            $0.isConverted && $0.trashedAt == nil && !isSourceMissing($0) && !isHeld($0.id, framing: true) && seen.insert($0.familyID).inserted
         }
+        let locked = selectedAssets.filter { isHeld($0.id, framing: true) }.map(\.id)
         guard !photos.isEmpty else {
             statusNotice = StudioMessage("studio.levelOffline", "原片不在线，暂时不能自动扶正")
             return nil
@@ -144,7 +147,7 @@ package extension LibraryStore {
                     missed.append(.init(photo, .failure(error)))
                 }
             }
-            await self?.fit(found, missed: missed, of: photos.count)
+            await self?.fit(found, missed: missed, of: photos.count, locked: locked)
         }
         levelTask = task
         return task
@@ -162,7 +165,7 @@ package extension LibraryStore {
     }
 
     private func fit(
-        _ found: [(photo: FilmAsset, frame: FrameFinder.Result)], missed: [BatchFailures.Photo], of count: Int
+        _ found: [(photo: FilmAsset, frame: FrameFinder.Result)], missed: [BatchFailures.Photo], of count: Int, locked: [UUID]
     ) async {
         // The photo may have been turned or mirrored while it was looked at.
         let ready = found.filter { asset(withID: $0.photo.id)?.adjustments.hasSameLevelFraming(as: $0.photo.adjustments) == true }
@@ -180,7 +183,7 @@ package extension LibraryStore {
                 : StudioMessage("studio.fitNone", "%@ 张照片都没有找到清楚的画格边缘", count)
             return
         }
-        guard registerUndo("框到画格", changing: ready.map(\.photo.id)) else { return }
+        guard registerUndo("框到画格", changing: ready.map(\.photo.id), framing: true) else { return }
         frameSearchTask?.cancel()
         isShowingOriginal = false
         var turned = 0.0
@@ -199,7 +202,7 @@ package extension LibraryStore {
                 : StudioMessage("studio.fittedTurned", "已框到画格，扶正 %@", Self.text(level: turned))
             : leftOut == 0 ? StudioMessage("studio.fittedAll", "已把 %@ 张框到画格", ready.count)
                 : StudioMessage("studio.fittedSome", "已把 %@ 张框到画格，%@ 张没有找到清楚的边缘", ready.count, leftOut)
-        answer(message)
+        answer(message + leftLocked(locked))
     }
 
     // MARK: Several photos
@@ -215,7 +218,7 @@ package extension LibraryStore {
     private func beginLevel(_ assets: [FilmAsset]) {
         // Versions of a photo share its framing.
         var seen = Set<UUID>()
-        let photos = assets.filter { $0.trashedAt == nil && !isWaiting($0.id) && seen.insert($0.familyID).inserted }
+        let photos = assets.filter { $0.trashedAt == nil && !isHeld($0.id, framing: true) && seen.insert($0.familyID).inserted }
         let ready = photos.filter { !isSourceMissing($0) }
         guard !ready.isEmpty else {
             alert = StudioMessage("studio.levelOffline", "原片不在线，暂时不能自动扶正")
@@ -225,6 +228,7 @@ package extension LibraryStore {
         isEditingFilmAperture = false
         level = LevelSession(
             title: contactSheetLabel(for: ready).title, leftOut: photos.count - ready.count,
+            locked: assets.filter { $0.trashedAt == nil && isHeld($0.id, framing: true) }.map(\.id),
             frames: ready.map { .init(id: $0.id, current: $0.adjustments.resolvedStraightenDegrees) }
         )
         levelTask?.cancel()
@@ -263,8 +267,8 @@ package extension LibraryStore {
     /// Turns the chosen frames, in one step for undo.
     func applyLevel() {
         guard let session = level else { return }
-        let frames = session.included.filter { !isWaiting($0.id) }
-        guard !frames.isEmpty, registerUndo("自动扶正", changing: frames.map(\.id)) else { return }
+        let frames = session.included.filter { !isHeld($0.id, framing: true) }
+        guard !frames.isEmpty, registerUndo("自动扶正", changing: frames.map(\.id), framing: true) else { return }
         endLevel()
         for frame in frames {
             guard let reading = session.reading(frame) else { continue }
@@ -279,7 +283,7 @@ package extension LibraryStore {
         syncActiveDevelopmentPreset()
         isShowingOriginal = false
         saveLibrary()
-        statusNotice = StudioMessage("studio.levelled", "已扶正 %@ 张", frames.count)
+        statusNotice = StudioMessage("studio.levelled", "已扶正 %@ 张", frames.count) + leftLocked(session.locked)
         schedulePreviewRender()
         Task { [weak self] in await self?.loadThumbnails(beforePreview: false) }
     }

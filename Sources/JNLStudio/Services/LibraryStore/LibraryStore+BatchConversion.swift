@@ -20,7 +20,7 @@ package extension LibraryStore {
 
     /// Negatives that are here, so there is something to develop or measure.
     internal var canConvertSelection: Bool {
-        guard selectedSection != .trash, !isBatchRunning || !hasMultipleSelection && !isPhotoWaiting else { return false }
+        guard selectedSection != .trash, hasMultipleSelection ? !isBatchRunning : !isPhotoHeld() else { return false }
         return selectedAssets.contains { $0.isSlide != true && !isSourceMissing($0) }
     }
 
@@ -86,7 +86,8 @@ package extension LibraryStore {
     /// Developed photos whose frame and film base are to be found afresh, one
     /// step like the batch. Hand-drawn frames and sampled points stay.
     internal func measureAgain(_ ids: [UUID]) {
-        guard !batchState.isRunning, registerUndo("重新分析画幅与片基") else { return }
+        let left = leftAlone(of: ids), ids = changeable(ids, orSay: true)
+        guard !batchState.isRunning, !ids.isEmpty, registerUndo("重新分析画幅与片基") else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 asset.filmAnalysis?.densityStatistics = nil
@@ -94,7 +95,7 @@ package extension LibraryStore {
             }
         }
         if let selectedAssetID, ids.contains(selectedAssetID) { filmAnalysis?.densityStatistics = nil }
-        startConversion(of: ids)
+        startConversion(of: ids, skipped: left)
     }
 
     func cancelBatchOperation() {

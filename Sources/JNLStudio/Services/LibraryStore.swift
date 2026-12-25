@@ -326,6 +326,8 @@ package final class LibraryStore {
     package var lastExportedFile: URL?
     /// The roll whose film was named last.
     var lastStockRoll: UUID?
+    /// The locked photos that the last command left out.
+    var skippedLocked: [UUID] = []
     /// Incremented to put the cursor into the search field.
     package var searchRequest = 0
     /// Space is down: a drag moves the photo, whatever tool is open.
@@ -1815,7 +1817,7 @@ package final class LibraryStore {
             }
         }
         saveLibrary()
-        answer(StudioMessage("studio.syncDensity", "已将密度参考同步到当前胶卷 %@ 张（同一灯源与相机曝光）", ids.count))
+        answer(StudioMessage("studio.syncDensity", "已将密度参考同步到当前胶卷 %@ 张（同一灯源与相机曝光）", ids.count) + leftAlone(of: rolls[rollIndex].assets.map(\.id)))
     }
 
     package func beginNeutralWhiteBalanceSampling() {
@@ -2735,13 +2737,15 @@ package final class LibraryStore {
         enqueuePreview(delay: .search)
     }
 
-    package func refreshEditedSelection(message: StudioMessage, of targets: Set<UUID>? = nil, counting: Bool = true) {
-        let selected = targets ?? effectiveSelectionIDs, ids = changeable(selected)
+    package func refreshEditedSelection(
+        message: StudioMessage, of targets: Set<UUID>? = nil, counting: Bool = true, framing: Bool = false, left: StudioMessage? = nil
+    ) {
+        let selected = targets ?? effectiveSelectionIDs, ids = changeable(selected, framing: framing)
         guard !ids.isEmpty else { return }
         isShowingOriginal = false
         saveLibrary()
 
-        answer((counting && ids.count > 1 ? message + StudioMessage("studio.count", "（%@ 张）", ids.count) : message) + leftAlone(of: selected))
+        answer((counting && ids.count > 1 ? message + StudioMessage("studio.count", "（%@ 张）", ids.count) : message) + (left ?? leftAlone(of: selected, framing: framing)))
     }
 
     package func clearPreview(message: StudioMessage) {
@@ -2857,24 +2861,36 @@ package final class LibraryStore {
         }
     }
 
-    package func mutateAsset(_ id: UUID, _ mutation: (inout FilmAsset) -> Void) {
+    package func mutateAsset(_ id: UUID, keepsLook: Bool = false, _ mutation: (inout FilmAsset) -> Void) {
         guard let location = location(of: id) else { return }
         let family = copyFamilies.isEmpty ? nil : copyFamilies[rolls[location.roll].assets[location.asset].familyID]
         let before = family == nil ? nil : rolls[location.roll].assets[location.asset]
         let contribution = Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset])
         let compared = showsConsistency ? rolls[location.roll].assets[location.asset] : nil
         let development = id == selectedAssetID ? rolls[location.roll].assets[location.asset].adjustments : nil
+        // The commands leave locked photos out. Whatever gets here all the
+        // same must not change them.
+        let isLocked = rolls[location.roll].assets[location.asset].isLocked == true
+        let lockedCopies = family?.filter { $0 != id && self.asset(withID: $0)?.isLocked == true } ?? []
+        let original = !keepsLook && (isLocked || !lockedCopies.isEmpty) ? rolls[location.roll].assets[location.asset] : nil
         // Editing one asset in place never moves another, so the location
         // index stays valid; only derived collections are invalidated.
         isMutatingAssetInPlace = true
         mutation(&rolls[location.roll].assets[location.asset])
+        if let original {
+            if isLocked, rolls[location.roll].assets[location.asset].isLocked == true {
+                rolls[location.roll].assets[location.asset].keepDevelopment(of: original)
+            } else if !lockedCopies.isEmpty, !rolls[location.roll].assets[location.asset].keepsFraming(of: original) {
+                rolls[location.roll].assets[location.asset].shareFraming(of: original)
+            }
+        }
         isMutatingAssetInPlace = false
         if let development { noteDevelopment(of: id, from: development, to: rolls[location.roll].assets[location.asset].adjustments) }
         if let family, let before {
             let asset = rolls[location.roll].assets[location.asset]
             // Virtual copies differ in development only.
             if !before.sharesFraming(with: asset) {
-                for member in family where member != id {
+                for member in family where member != id && (keepsLook || !lockedCopies.contains(member)) {
                     mutateCopy(member) { $0.shareFraming(of: asset) }
                 }
             }

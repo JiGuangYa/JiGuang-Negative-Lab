@@ -244,13 +244,12 @@ package struct LibraryFilter: Equatable, Sendable, Codable {
     package var favoritesOnly = false
     package var developmentState: DevelopmentStateFilter = .any
     package var exportState: ExportState?
+    package var lockedOnly: Bool?
 
-    package var isActive: Bool {
-        minimumRating > 0 || colorLabel != nil || favoritesOnly || developmentState != .any || exportState != nil
-    }
+    package var isActive: Bool { activeCount > 0 }
 
     package var activeCount: Int {
-        [minimumRating > 0, colorLabel != nil, favoritesOnly, developmentState != .any, exportState != nil]
+        [minimumRating > 0, colorLabel != nil, favoritesOnly, developmentState != .any, exportState != nil, lockedOnly == true]
             .filter { $0 }.count
     }
 
@@ -263,6 +262,7 @@ package struct LibraryFilter: Equatable, Sendable, Codable {
                 result.colorLabel = nil
             }
             if !frame.isFavorite { result.favoritesOnly = false }
+            if frame.isLocked != true { result.lockedOnly = nil }
             if !result.matches(frame) { result.developmentState = .any }
             if !result.matches(frame) { result.exportState = nil }
         }
@@ -277,6 +277,7 @@ package struct LibraryFilter: Equatable, Sendable, Codable {
         if asset.rating < minimumRating { return false }
         if let colorLabel, FilmColorLabel(storedValue: asset.colorLabel) != colorLabel { return false }
         if favoritesOnly, !asset.isFavorite { return false }
+        if lockedOnly == true, asset.isLocked != true { return false }
         switch developmentState {
         case .any: return true
         case .converted: return asset.isDeveloped
@@ -573,6 +574,9 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     package var otherMonochrome: MonochromeSettings?
     /// The settings the photo had as the other kind of film.
     package var otherDevelopment: ParkedDevelopment?
+    /// Finished: how it looks stays as it is until it is unlocked. Stored
+    /// only when true; copies and frames of the photo have their own.
+    package var isLocked: Bool?
     /// The last file made from this photo. Missing before 0.31 and until one
     /// was exported.
     package var lastExport: ExportRecord?
@@ -758,6 +762,30 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
             && filmAnalysis?.manualAperture == other.filmAnalysis?.manualAperture
             && filmAnalysis?.manualApertureLevel == other.filmAnalysis?.manualApertureLevel
             && filmAnalysis?.apertureLevel == other.filmAnalysis?.apertureLevel
+    }
+
+    /// Whether the other one was given the same crop, repairs and frame by
+    /// hand or by a command. What was only measured does not count.
+    package func keepsFraming(of other: FilmAsset) -> Bool {
+        adjustments == adjustments.withFraming(of: other.adjustments)
+            && filmAnalysis?.manualAperture == other.filmAnalysis?.manualAperture
+            && filmAnalysis?.manualApertureLevel == other.filmAnalysis?.manualApertureLevel
+    }
+
+    /// Gives a locked photo back how it looked.
+    package mutating func keepDevelopment(of before: FilmAsset) {
+        adjustments = before.adjustments
+        isConverted = before.isConverted
+        isEdited = before.isEdited
+        isSlide = before.isSlide
+        isBlackAndWhite = before.isBlackAndWhite
+        otherMonochrome = before.otherMonochrome
+        otherDevelopment = before.otherDevelopment
+        cropBeforeRAWPolicyChange = before.cropBeforeRAWPolicyChange
+        let old = before.filmAnalysis
+        if old?.densityStatistics != nil && filmAnalysis?.densityStatistics == nil
+            || old?.manualAperture != filmAnalysis?.manualAperture
+            || old?.manualApertureLevel != filmAnalysis?.manualApertureLevel { filmAnalysis = old }
     }
 
     package var sourceFilename: String {

@@ -143,9 +143,13 @@ package extension LibraryStore {
         }
     }
 
+    private func photos(using look: ColorLook) -> [FilmAsset] {
+        allAssets.filter { $0.adjustments.colorLookID == look.id }
+    }
+
     func deleteColorLook(_ look: ColorLook) {
         guard canEditSideFile(.looks), customColorLooks.contains(where: { $0.id == look.id }),
-              !refuseDuringBatch("删除 LUT") else { return }
+              !refuseDuringBatch("删除 LUT"), !refuseLocked(photos(using: look)) else { return }
         var presets = customDevelopmentPresets
         let affectsPresets = presets.reconcileColorLooks(deleting: [look.id])
         guard !affectsPresets || canEditSideFile(.presets) else { return }

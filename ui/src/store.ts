@@ -166,6 +166,15 @@ export const waiting = (s: UI, id = s.state.selectedAssetID) => {
   const family = s.assets.get(id)?.copyOf ?? id
   return list.some((other) => other === id || (s.assets.get(other)?.copyOf ?? other) === family)
 }
+/** Finished: nothing changes how it looks. The versions of a photo share its
+ * framing, so for that one locked version holds them all. */
+export const locked = (s: UI, id = s.state.selectedAssetID, framing = false) => {
+  const a = s.assets.get(id ?? '')
+  if (!a || a.isLocked || !framing) return !!a?.isLocked
+  const family = a.copyOf ?? a.id
+  return !!s.rollFor.get(a.id)?.assets.some((x) => x.isLocked && (x.copyOf ?? x.id) === family)
+}
+export const held = (s: UI, id = s.state.selectedAssetID, framing = false) => waiting(s, id) || locked(s, id, framing)
 export const currentRoll = (s: UI) => s.rollFor.get(s.state.selectedAssetID ?? '')
 function reuseInputs(old: FilmAsset | undefined, asset: FilmAsset) {
   if (old && JSON.stringify(asset.adjustments) === JSON.stringify(old.adjustments))

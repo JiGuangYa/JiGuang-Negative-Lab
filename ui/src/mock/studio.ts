@@ -308,7 +308,9 @@ export function mock(q: URLSearchParams): Transport {
   readNegative()
   /** What the button of the import notice converts, while it is shown. */
   let imported: string[] = []
+  let offered: NoticeAction | undefined
   const notice = (message: string, action?: NoticeAction) => {
+    offered = action
     if (!action?.startsWith('convert')) imported = []
     receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message: [{ key: 'studio.literal', arguments: [message] }], action } })
   }
@@ -554,7 +556,21 @@ export function mock(q: URLSearchParams): Transport {
     } else if (offline.length) notice(t('studio.exportOffline', offline.length))
   }
   const taken = (s: StudioState): Snapshot => ({ ...snapshot(s), mark: { log: written, count: written.length } })
-  const held = (s: StudioState, id?: string) => !!id && !!s.batch?.waiting.includes(id)
+  const photo = (s: StudioState, id?: string) => s.rolls.flatMap((r) => r.assets).find((x) => x.id === id)
+  const queued = (s: StudioState, id?: string) => !!id && !!s.batch?.waiting.includes(id)
+  /** Which photos may change, as `hold(on:framing:)` decides it in Swift. */
+  const held = (s: StudioState, id?: string, framing = false) => {
+    const a = photo(s, id)
+    if (!a || queued(s, id) || a.isLocked) return !!a
+    return framing && s.rolls.some((r) => r.assets.some((x) => x.isLocked && (x.copyOf ?? x.id) === (a.copyOf ?? a.id)))
+  }
+  let skipped: string[] = []
+  /** What a command adds about the photos it left alone. */
+  const leftLocked = (s: StudioState, ids: Iterable<string>, framing = false) => {
+    const all = [...ids].filter((id) => held(s, id, framing) && !queued(s, id))
+    if (all.length) skipped = all
+    return all.length ? t('studio.leftLocked', all.length) : ''
+  }
   let written: Written[] = []
   function batch(rollID?: string, photos?: string[], completion?: () => void, untouched = '') {
     if (state.batch) return
@@ -677,11 +693,15 @@ export function mock(q: URLSearchParams): Transport {
           : r,
       )
     }
+    function refuse(id?: string) {
+      if (queued(s, id)) return notice(t('studio.photoWaiting'))
+      notice(t(photo(s, id)?.isLocked ? 'studio.photoLocked' : 'studio.versionLocked'), photo(s, id)?.isLocked ? 'unlock' : undefined)
+    }
     function edit(fn: (d: FilmAdjustments, a: FilmAsset) => Partial<FilmAdjustments>, targets = selected, develop = false) {
       const ids = new Set([...targets].filter((id) => !held(s, id)))
       if (targets.size && !ids.size) {
         record = false
-        return notice(t('studio.photoWaiting'))
+        return refuse([...targets][0])
       }
       change(
         (item) => ({
@@ -1283,6 +1303,7 @@ export function mock(q: URLSearchParams): Transport {
           if (f.minimumRating && !rules.some((r) => r.field === 'rating' && r.comparison === 'atLeast' && r.value === String(f.minimumRating))) rules.push({ ...newRule('rating'), value: String(f.minimumRating) })
           if (f.colorLabel !== undefined) rules.push({ ...newRule('colorLabel'), value: String(f.colorLabel) })
           if (f.favoritesOnly) rules.push(newRule('favorite'))
+          if (f.lockedOnly) rules.push({ ...newRule('state'), value: 'locked' })
           if (f.developmentState !== 'any')
             rules.push({ ...newRule('state'), comparison: f.developmentState === 'converted' ? 'equals' as const : 'differs' as const })
           return open(draftState(s, { id: crypto.randomUUID().toUpperCase(), name: '', matchesAll: true, rules: rules.length ? rules : [newRule('rating')] }, true, search.leftOut))
@@ -1567,6 +1588,18 @@ export function mock(q: URLSearchParams): Transport {
         if (next && c.advance && selected.size === 1 && s.preferences.autoAdvance) choose([next])
         break
       }
+      case 'lock': {
+        const ids = c.unlock ? [c.unlock] : s.selectedAssetIDs,
+          photos = ids.map((x) => photo(s, x)!).filter((x) => developed(x) && !queued(s, x.id)),
+          on = !c.unlock && !photos.every((x) => x.isLocked),
+          targets = photos.filter((x) => !!x.isLocked !== on).map((x) => x.id)
+        if (!targets.length) return
+        change(() => ({ isLocked: on || undefined }), new Set(targets))
+        const left = on ? ids.filter((x) => !developed(photo(s, x)!)).length : 0
+        notice((ids.length === 1 ? t(on ? 'studio.lockedOne' : 'studio.unlockedOne') : t(on ? 'studio.lockedCount' : 'studio.unlockedCount', targets.length))
+          + (left ? t('studio.lockUndeveloped', left) : ''))
+        break
+      }
       case 'preferences': {
         // Studio keeps these in its settings.
         if (c.values.foldedSections) globalThis.sessionStorage?.setItem('jnl.mock.folded', JSON.stringify(c.values.foldedSections))
@@ -1641,8 +1674,9 @@ export function mock(q: URLSearchParams): Transport {
             c.groups.some((k) => !['orientation', 'border', 'crop', 'heal'].includes(k)),
         )
         {
-          const queued = [...selected].filter((id) => held(s, id)).length
-          if (queued && queued < selected.size) notice(t('studio.pastedSome', selected.size - queued) + t('studio.leftWaiting', queued))
+          const late = [...selected].filter((id) => queued(s, id)).length, count = [...selected].filter((id) => held(s, id)).length
+          if (count && count < selected.size)
+            notice(t('studio.pastedSome', selected.size - count) + (late ? t('studio.leftWaiting', late) : '') + leftLocked(s, selected), late < count ? 'locked' : undefined)
         }
         break
       }
@@ -1767,10 +1801,12 @@ export function mock(q: URLSearchParams): Transport {
       case 'treatAsBlackAndWhite': {
         const kind = c.type === 'treatAsSlide' ? 'slide' : c.type === 'treatAsNegative' ? 'negative' : 'blackAndWhite',
           items = s.rolls.flatMap((r) => r.assets).filter((x) => selected.has(x.id) && filmKind(x) !== kind)
-        if (!items.length || items.every((x) => held(s, x.id)) || s.selectedSection === 'trash') return
-        treat(items.filter((x) => !held(s, x.id)), kind)
-        notice(items.length === 1 ? t(`studio.${kind}One`)
-          : t(`studio.${kind}Count`, items.length))
+        const free = items.filter((x) => !held(s, x.id, true))
+        if (!items.length || s.selectedSection === 'trash') return
+        if (!free.length) return refuse(items[0].id)
+        treat(free, kind)
+        const left = leftLocked(s, items.map((x) => x.id), true)
+        notice((items.length === 1 ? t(`studio.${kind}One`) : t(`studio.${kind}Count`, free.length)) + left, left ? 'locked' : undefined)
         break
       }
       case 'convert':
@@ -1956,7 +1992,7 @@ export function mock(q: URLSearchParams): Transport {
             copyIndex = Math.max(0, ...members.map((x) => x.copyIndex ?? 0)) + 1,
             master = members.find((x) => !x.copyOf) ?? original
           const copy: FilmAsset = {
-            ...original, id: key, copyIndex, copyOf: original.copyOf ?? original.id, snapshots: undefined,
+            ...original, id: key, copyIndex, copyOf: original.copyOf ?? original.id, isLocked: undefined, snapshots: undefined,
             filename: master.filename.replace(/(\.[^.]+)$/, '-' + t('version.suffix') + copyIndex + '$1'),
           }
           const last = r.assets.findLastIndex((x) => members.includes(x))
@@ -2114,8 +2150,9 @@ export function mock(q: URLSearchParams): Transport {
             const kind = c.action
             result.isSlide = kind === 'slide' || undefined
             result.isBlackAndWhite = kind === 'blackAndWhite' || undefined
-            result.assets = r.assets.map((x) => treatedAs(x, kind))
-            notice(t(`studio.${kind}Roll`, r.name))
+            const left = leftLocked(s, r.assets.filter((x) => filmKind(x) !== kind).map((x) => x.id), true)
+            result.assets = r.assets.map((x) => (held(s, x.id, true) ? x : treatedAs(x, kind)))
+            notice(t(`studio.${kind}Roll`, r.name) + left, left ? 'locked' : undefined)
             break
           }
           case 'enable':
@@ -2576,6 +2613,12 @@ export function mock(q: URLSearchParams): Transport {
         return
       }
       case 'queue': {
+        if (c.action === 'follow' && offered === 'unlock') return run({ type: 'lock' })
+        if (c.action === 'follow' && offered === 'locked') {
+          const ids = skipped.filter((x) => s.filteredAssets.includes(x))
+          if (ids.length) choose(ids, ids[0])
+          return publish(s)
+        }
         if (c.action === 'follow' && stockRoll) {
           const id = stockRoll
           stockRoll = undefined

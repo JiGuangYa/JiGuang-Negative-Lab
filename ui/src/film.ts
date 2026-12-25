@@ -29,6 +29,7 @@ export const spokenName = (a: FilmAsset, at: { index: number; count: number; rol
     a.rating > 0 && t('contact.spoken.rating', a.rating),
     a.colorLabel > 0 && t('contact.spoken.label', t('label' + a.colorLabel)),
     a.isFavorite && t('contact.favorite'),
+    a.isLocked && t('contact.locked'),
     at.offline && t('contact.offline'),
     a.isSlide ? t('slide') : !developed(a) && t('contact.negative'),
     at.changed && t('contact.changed'),

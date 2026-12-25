@@ -68,7 +68,7 @@ struct Progress: Codable {
 }
 
 enum NoticeAction: String, Codable {
-    case reveal, queue, failures, undo, convertRoll, convertAll, reanalyze, blackAndWhite
+    case reveal, queue, failures, undo, convertRoll, convertAll, reanalyze, blackAndWhite, unlock, locked
 }
 
 enum FailuresAction: String, Codable {
@@ -661,7 +661,7 @@ struct StateDelta: Codable {
 
 enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
-    case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo
+    case select, browse, mark, lock, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo
     case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
@@ -690,6 +690,11 @@ struct FineTuneCommand: Codable {
     let fine: Bool?
     /// One press of the key.
     let group: UUID?
+}
+
+/// The selection either way, or this photo unlocked.
+struct LockCommand: Codable {
+    let unlock: UUID?
 }
 
 struct JumpToStepCommand: Codable {

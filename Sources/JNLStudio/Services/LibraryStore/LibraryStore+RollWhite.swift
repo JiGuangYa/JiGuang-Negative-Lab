@@ -65,7 +65,7 @@ package extension LibraryStore {
     internal func takeRollWhites(for ids: Set<UUID>) -> Int {
         var taken = 0
         for roll in rolls where roll.assets.contains(where: { ids.contains($0.id) }) {
-            let changes = rollWhites(of: roll, for: ids)
+            let changes = rollWhites(of: roll, for: ids).filter { !isHeld($0.key) }
             apply(changes)
             taken += changes.values.reduce(0) { $0 + ($1 == nil ? 0 : 1) }
         }
@@ -106,8 +106,10 @@ package extension LibraryStore {
     func takeRollWhites(ofRoll id: UUID? = nil) {
         guard canTakeRollWhites(ofRoll: id),
               let roll = id.map({ id in rolls.first { $0.id == id } }) ?? rollInView else { return }
-        let changes = rollWhites(of: roll)
+        let all = rollWhites(of: roll), changes = all.filter { !isHeld($0.key) }
+        let left = leftLocked(all.keys.filter { changes[$0] == nil })
         guard !changes.isEmpty else {
+            if !all.isEmpty { _ = refuseLocked(all.keys.compactMap(asset(withID:))); return }
             answer(StudioMessage("studio.whitesEven", "不用校正：每张都有可靠的白色，或同卷可比较的画格不足 3 张"))
             return
         }

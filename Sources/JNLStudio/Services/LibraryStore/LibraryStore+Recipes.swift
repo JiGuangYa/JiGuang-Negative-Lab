@@ -351,7 +351,7 @@ package extension LibraryStore {
         asset.markDeveloped()
     }
 
-    var canApplyRecipe: Bool { openedAdjustments != nil && canDevelopSelection && !isSelectionWaiting }
+    var canApplyRecipe: Bool { openedAdjustments != nil && canDevelopSelection && !isSelectionHeld() }
 
     func applyRecipe() {
         guard canApplyRecipe, let values = openedAdjustments, let shared = recipe?.opened else { return }

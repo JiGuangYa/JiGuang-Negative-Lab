@@ -187,10 +187,12 @@ struct ContactSheetView: View {
             photoCommand(.copyPhotos, asset)
             photoCommand(.copy, asset)
             photoCommand(.paste, asset)
-            Menu(StudioMenu.Family.filmKind.title) {
+            Menu(L10n.catalogueTitle("windows.menu.filmKindLock", fallback: "底片类型与锁定")) {
                 photoKind(.treatAsNegative, asset, isOn: asset.filmKind == .negative)
                 photoKind(.treatAsBlackAndWhite, asset, isOn: asset.filmKind == .blackAndWhite)
                 photoKind(.treatAsSlide, asset, isOn: asset.filmKind == .slide)
+                Divider()
+                photoCommand(.lock, asset)
             }
             photoCommand(.reuse, asset)
             photoCommand(.autoBalance, asset)
@@ -280,6 +282,10 @@ struct ContactSheetView: View {
             }
             // jnl-feature: contact.favorites
             Toggle("仅显示收藏", isOn: $store.libraryFilter.favoritesOnly)
+            // jnl-feature: contact.locked-only
+            Toggle(L10n.catalogueTitle("windows.contact.locked-only", fallback: "仅显示锁定"), isOn: Binding {
+                store.libraryFilter.lockedOnly == true
+            } set: { store.libraryFilter.lockedOnly = $0 ? true : nil })
             Divider()
             // jnl-feature: contact.reset
             Button(store.title(for: .clearFilter)) { store.perform(.clearFilter) }
@@ -468,6 +474,13 @@ private struct ContactSheetCell: View {
                     }
                     .foregroundStyle(.yellow)
                     .layoutPriority(-1)
+                }
+                if asset.isLocked == true {
+                    // jnl-feature: contact.locked
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 8))
+                        .foregroundStyle(AppTheme.secondaryLabel)
+                        .help(L10n.catalogueTitle("windows.contact.locked", fallback: "已锁定"))
                 }
                 if asset.isFavorite {
                     Image(systemName: "heart.fill")

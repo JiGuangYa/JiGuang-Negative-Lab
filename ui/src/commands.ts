@@ -17,7 +17,7 @@ import {
   isEmpty,
   opened,
   notice,
-  waiting,
+  waiting, held as holds,
 } from './store'
 import { t } from './i18n'
 import type {
@@ -150,6 +150,7 @@ const features: Record<string, string> = {
   importTemplates: 'split.import-templates',
   deletePreset: 'preset.delete',
   renamePreset: 'preset.rename',
+  lock: 'edit.lock',
   treatAsSlide: 'edit.slide',
   treatAsNegative: 'edit.negative',
   treatAsBlackAndWhite: 'edit.black-and-white',
@@ -278,10 +279,11 @@ export const rowTitle = (row: MenuRow) =>
     : row.command === 'checkUpdates' ? 'update.check'
       : row.roll === 'tether' ? 'command.tetherRoll'
         : row.command === 'tether' && get().state.tether?.session ? 'command.tetherStop'
-          : 'command.' + (row.command ?? row.roll)
+          : row.command === 'lock' && lockedAll(get()) ? 'command.unlock'
+            : 'command.' + (row.command ?? row.roll)
 const plain = (s: UI) => {
   const f = s.state.libraryFilter
-  return !s.state.searchText.trim() && !f.minimumRating && !f.colorLabel && !f.favoritesOnly && f.developmentState === 'any' && !f.exportState
+  return !s.state.searchText.trim() && !f.minimumRating && !f.colorLabel && !f.favoritesOnly && !f.lockedOnly && f.developmentState === 'any' && !f.exportState
 }
 /** Negatives among these photos that are still to be developed. */
 const pending = (s: UI, ids: string[]) =>
@@ -539,6 +541,13 @@ const exportWaits = (s: UI, ids: string[]) => {
   const rolls = new Set((s.state.batch?.waiting ?? []).map((id) => s.rollFor.get(id)?.id))
   return !!s.state.batch && ids.some((id) => rolls.has(s.rollFor.get(id)?.id))
 }
+/** Changes what all versions of a photo have in common. */
+const shared = /^(edit\.(slide|negative|black-and-white)|heal\.|inspector\.frame\.|preview\.hud\.(rotate|flip))/
+/** Those that can be locked are, so the command unlocks. */
+export const lockedAll = (s: UI, ids = s.state.selectedAssetIDs) => {
+  const photos = ids.map((id) => s.assets.get(id)).filter((x) => !!x && developed(x) && !waiting(s, x.id))
+  return photos.length > 0 && photos.every((x) => x!.isLocked)
+}
 export function can(name: string) {
   if (rollRows.has(name)) return canRoll(name)
   const s = get(),
@@ -546,9 +555,12 @@ export function can(name: string) {
     a = current(s),
     busy = !!state.batch,
     trash = state.selectedSection === 'trash',
-    /** Nothing selected can change before the batch has come to it. */
-    held = busy && state.selectedAssetIDs.every((id) => waiting(s, id)),
-    editable = !!a && !waiting(s, a.id) && !trash && !state.missingOriginals.includes(a.id)
+    framing = shared.test(name),
+    /** Nothing selected can change: it is locked, or the batch has not come to it. */
+    held = !!a && state.selectedAssetIDs.every((id) => holds(s, id, framing)),
+    editable = !!a && !holds(s, a.id, framing) && !trash && !state.missingOriginals.includes(a.id),
+    /** Looked at, compared and kept, whether it is locked or not. */
+    viewable = !!a && !waiting(s, a.id) && !trash && !state.missingOriginals.includes(a.id)
   if (fineTuning(name) || name === 'edit.printer-keys') return editable
   if (name === 'edit.test-strip' && !state.enabledCommands) {
     const paused = a?.adjustments.pausedSections ?? []
@@ -613,11 +625,13 @@ export function can(name: string) {
     case 'edit.selective':
       return !!state.adjustmentClipboard && !!a && !held && !trash && !state.missingOriginals.includes(a.id)
     case 'edit.convert':
-      return (!busy || (state.selectedAssetIDs.length < 2 && !held)) && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && !s.assets.get(id)!.isSlide && !state.missingOriginals.includes(id))
+      return (state.selectedAssetIDs.length < 2 ? !held : !busy) && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && !s.assets.get(id)!.isSlide && !state.missingOriginals.includes(id))
     case 'edit.slide':
     case 'edit.negative':
     case 'edit.black-and-white':
       return !!a && !held && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && filmKind(s.assets.get(id)!) !== kinds[name])
+    case 'edit.lock':
+      return !!a && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && developed(s.assets.get(id)!) && !waiting(s, id))
     case 'edit.reuse':
       return !!state.lastDevelopedID && !held && !trash && state.selectedAssetIDs.some((id) => id !== state.lastDevelopedID)
     case 'inspector.develop.auto-balance':
@@ -650,9 +664,11 @@ export function can(name: string) {
       return state.rolls.length > 0
     case 'compare.wipe':
     case 'compare.side':
-      return editable
+      return viewable
+    case 'preset.save':
+      return viewable
     case 'snapshot.save':
-      return editable && (a?.snapshots?.length ?? 0) < snapshotLimits.count
+      return viewable && (a?.snapshots?.length ?? 0) < snapshotLimits.count
     case 'version.create':
       return !!a && !trash && !busy
     case 'lightbox.survey':
@@ -674,7 +690,7 @@ export function can(name: string) {
     case 'inspector.frame.level':
       return !!a && editable
     case 'level.show':
-      return !trash && !!currentRoll(s)?.assets.some((x) => !x.trashedAt && !waiting(s, x.id))
+      return !trash && !!currentRoll(s)?.assets.some((x) => !x.trashedAt && !holds(s, x.id, true))
     case 'consistency.whites':
       return canRoll('library.whites')
     case 'consistency.show':
@@ -708,7 +724,7 @@ export function can(name: string) {
     case 'split.import-templates':
       return !busy
     case 'recipe.share':
-      return editable && developed(a!)
+      return viewable && developed(a!)
     case 'recipe.open':
       return !trash
     case 'split.export-template': {
@@ -737,7 +753,7 @@ export function can(name: string) {
     case 'preview.hud.next':
       return state.filteredAssets.indexOf(a?.id ?? '') < state.filteredAssets.length - 1
     case 'inspector.frame.split':
-      return editable && !busy && !a?.sourceAssetID
+      return viewable && !busy && !a?.sourceAssetID
     case 'inspector.local.add':
       return editable && developed(a!) && (a!.adjustments.localAdjustments?.length ?? 0) < maskLimit
     case 'inspector.local.edges':
@@ -1049,6 +1065,8 @@ export function execute(name: string, keyboard = false) {
       return simple('restoreRoll')
     case 'edit.slide':
       return void command({ type: 'treatAsSlide' })
+    case 'edit.lock':
+      return void command({ type: 'lock' })
     case 'edit.negative':
       return void command({ type: 'treatAsNegative' })
     case 'edit.black-and-white':

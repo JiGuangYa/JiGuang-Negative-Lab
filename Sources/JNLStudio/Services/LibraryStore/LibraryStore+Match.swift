@@ -66,7 +66,7 @@ package extension LibraryStore {
     nonisolated static let matchDimension: CGFloat = 400
 
     private func isMatchable(_ asset: FilmAsset) -> Bool {
-        asset.isDeveloped && asset.trashedAt == nil && !isSourceMissing(asset) && !isWaiting(asset.id)
+        asset.isDeveloped && asset.trashedAt == nil && !isSourceMissing(asset) && !isHeld(asset.id)
     }
 
     internal func matchRefusal(targets: [FilmAsset]) -> StudioMessage? {
@@ -153,7 +153,7 @@ package extension LibraryStore {
         syncActiveDevelopmentPreset()
         isShowingOriginal = false
         saveLibrary()
-        answer(StudioMessage("studio.matched", "已按参考照片统一 %@ 张", changes.count))
+        answer(StudioMessage("studio.matched", "已按参考照片统一 %@ 张", changes.count) + leftAlone(of: effectiveSelectionIDs.subtracting(photoInView)))
     }
 
     // MARK: Pictures

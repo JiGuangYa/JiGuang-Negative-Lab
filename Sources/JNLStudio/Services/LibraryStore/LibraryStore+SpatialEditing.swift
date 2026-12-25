@@ -264,7 +264,7 @@ package extension LibraryStore {
         proposed.setManualAperture(aperture, on: level)
         guard !proposed.frame(on: level).isApproximatelyEqual(to: analysis.frame(on: level)) else { return }
         invalidateWhiteBalanceSampling()
-        guard registerUndo("手动画幅", coalescing: "aperture|\(asset.id)", changing: photoInView) else { return }
+        guard registerUndo("手动画幅", coalescing: "aperture|\(asset.id)", changing: photoInView, framing: true) else { return }
         analysis.setManualAperture(aperture, on: level)
         if asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
             analysis.densityStatistics = nil
@@ -377,7 +377,7 @@ package extension LibraryStore {
         else { return }
 
         invalidateWhiteBalanceSampling()
-        guard registerUndo("恢复自动画幅", changing: photoInView) else { return }
+        guard registerUndo("恢复自动画幅", changing: photoInView, framing: true) else { return }
         let aspect = scanAspect(of: asset)
         if isEditingFilmAperture || asset.adjustments.geometryOrder != nil {
             var upright = asset

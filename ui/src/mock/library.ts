@@ -319,6 +319,7 @@ export function browse(s: StudioState) {
       if (
         a.rating < filter.minimumRating ||
         (filter.favoritesOnly && !a.isFavorite) ||
+        (filter.lockedOnly && !a.isLocked) ||
         (filter.colorLabel !== undefined && filter.colorLabel !== a.colorLabel) ||
         (filter.exportState !== undefined && filter.exportState !== exportState(a)) ||
         (filter.developmentState !== 'any' && (filter.developmentState === 'converted') !== developed(a))

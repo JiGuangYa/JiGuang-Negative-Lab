@@ -369,6 +369,8 @@ extension StudioBridge {
                 s.restoreAutomaticAperture()
             }
         case .convert: try run(.convert)
+        case .lock:
+            if let id = try read(LockCommand.self).unlock { s.setLocked(false, [id]) } else { try run(.lock) }
         case .treatAsSlide: try run(.treatAsSlide)
         case .treatAsNegative: try run(.treatAsNegative)
         case .treatAsBlackAndWhite: try run(.treatAsBlackAndWhite)

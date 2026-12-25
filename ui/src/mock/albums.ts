@@ -43,7 +43,7 @@ export function matcher(album: SmartAlbum, missing: Set<string>) {
         push: r.processing?.push,
         favorite: value, imported: undefined,
         state: { converted: developed(a), edited: a.isEdited, monochrome: !!a.adjustments.monochrome, offline: missing.has(a.id),
-          unexported: exportState(a) === 'never', exported: exportState(a) === 'current', outdated: exportState(a) === 'changed' }[value] ? value : '',
+          unexported: exportState(a) === 'never', exported: exportState(a) === 'current', outdated: exportState(a) === 'changed', locked: !!a.isLocked }[value] ? value : '',
       }[field]
       if (field === 'favorite') return a.isFavorite === (comparison === 'equals')
       if (field === 'imported') return true
@@ -91,7 +91,7 @@ export function draftState(s: StudioState, album: SmartAlbum, isNew: boolean, le
 }
 
 const states: Record<string, string> = {
-  未导出: 'unexported', 导出后未改: 'exported', 'up-to-date': 'exported', 导出后改过: 'outdated', changed: 'outdated',
+  未导出: 'unexported', 导出后未改: 'exported', 'up-to-date': 'exported', 导出后改过: 'outdated', changed: 'outdated', 锁定: 'locked', 已锁定: 'locked',
 }
 export function searchQuery(query: string, missing: Set<string>) {
   const fields: Record<string, string> = searchFields

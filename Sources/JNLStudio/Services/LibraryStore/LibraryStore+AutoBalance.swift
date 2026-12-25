@@ -75,7 +75,7 @@ package extension LibraryStore {
     }
 
     private func apply(_ changes: [UUID: Balance]) {
-        for (id, change) in changes {
+        for (id, change) in changes where !isHeld(id) {
             mutateAsset(id) { asset in
                 asset.adjustments.neutralWhiteBalance = change.balance
                 if change.headroom != asset.adjustments.densityCalibration?.whiteHeadroom {
@@ -96,12 +96,12 @@ package extension LibraryStore {
     }
 
     var balanceablePhotos: [FilmAsset] {
-        selectedAssets.filter { isBalanceable($0) && !isWaiting($0.id) }
+        selectedAssets.filter { isBalanceable($0) && !isHeld($0.id) }
     }
 
     internal var balanceRefusal: StudioMessage? {
         if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
-        if isSelectionWaiting { return waitingRefusal }
+        if let hold = selectionHold() { return hold }
         if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
         guard balanceablePhotos.isEmpty else { return nil }
         if selectedAsset?.isSlide == true { return StudioMessage("studio.notForSlides", "反转片不去色罩，这一步只用于负片") }
@@ -130,6 +130,7 @@ package extension LibraryStore {
             return answer(StudioMessage("studio.balanceMeasure", "这些照片由旧版本分析，先选中整卷重新分析画幅与片基"))
         }
         let ids = Set(photos.map(\.id))
+        let left = leftAlone(of: effectiveSelectionIDs)
         let changes = balances(for: ids, colour: true, tone: false, replacing: true)
         guard !changes.isEmpty else {
             let isSet = photos.contains { $0.adjustments.neutralWhiteBalance?.isAutomatic == true }
@@ -139,7 +140,7 @@ package extension LibraryStore {
         finishSpatialEditing(silent: true)
         guard registerUndo("自动白平衡", changing: Array(changes.keys)) else { return }
         apply(changes)
-        refreshEditedSelection(message: StudioMessage("studio.balanced", "已自动校正 %@ 张的偏色", changes.count) + skippedBlackAndWhite(of: all))
+        refreshEditedSelection(message: StudioMessage("studio.balanced", "已自动校正 %@ 张的偏色", changes.count) + skippedBlackAndWhite(of: all), left: left)
     }
 
     func setWhiteHeadroom(_ value: Double) {
@@ -192,6 +193,6 @@ package extension LibraryStore {
                 asset.isEdited = true
             }
         }
-        refreshEditedSelection(message: StudioMessage("studio.headroomTaken", "已按本卷设定 %@ 张的白点余量", changes.count))
+        refreshEditedSelection(message: StudioMessage("studio.headroomTaken", "已按本卷设定 %@ 张的白点余量", changes.count), left: leftAlone(of: effectiveSelectionIDs))
     }
 }

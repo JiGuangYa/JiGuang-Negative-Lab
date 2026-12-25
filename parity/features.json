@@ -719,6 +719,30 @@
     ]
   },
   {
+    "id": "contact.locked-only",
+    "area": "contact",
+    "titleZh": "仅显示锁定",
+    "titleEn": "Locked only",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "ui/e2e/lock.spec.ts",
+      "Tests/JNLStudioTests/LockTests.swift"
+    ]
+  },
+  {
+    "id": "contact.locked",
+    "area": "contact",
+    "titleZh": "锁定标记",
+    "titleEn": "Lock badge",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "ui/e2e/lock.spec.ts",
+      "Tests/JNLStudioTests/LockTests.swift"
+    ]
+  },
+  {
     "id": "contact.reset",
     "area": "contact",
     "titleZh": "清除筛选与搜索",
@@ -1214,6 +1238,18 @@
     ]
   },
   {
+    "id": "edit.lock",
+    "area": "edit",
+    "titleZh": "锁定显影",
+    "titleEn": "Lock development",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
+    "tests": [
+      "ui/e2e/lock.spec.ts",
+      "Tests/JNLStudioTests/LockTests.swift"
+    ]
+  },
+  {
     "id": "edit.reset",
     "area": "edit",
     "titleZh": "重置调整",
@@ -1513,6 +1549,18 @@
     "tests": [
       "ui/e2e/batch.spec.ts",
       "Tests/JNLStudioTests/BatchEditingTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.locked",
+    "area": "inspector",
+    "titleZh": "显影已锁定",
+    "titleEn": "Development is locked",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "ui/e2e/lock.spec.ts",
+      "Tests/JNLStudioTests/LockTests.swift"
     ]
   },
   {

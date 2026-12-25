@@ -981,6 +981,24 @@ extension BridgeTests {
         #expect(store.selectedAssetRoll?.kind == .blackAndWhite)
     }
 
+    @Test func aLockedPhotoIsRefusedAndUnlocked() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        try await session.send("command", ["type": "lock"])
+        #expect(store.selectedAsset?.isLocked == true)
+        #expect(try await session.send("command", ["type": "adjust", "id": id.uuidString, "values": ["exposure": 1]])?["ok"] as? Bool == false)
+        #expect(try await session.send("command", ["type": "reset"])?["ok"] as? Bool == false)
+        try await session.send("command", ["type": "browse", "values": ["libraryFilter": [
+            "minimumRating": 0, "favoritesOnly": false, "developmentState": "any", "lockedOnly": true
+        ]]])
+        #expect(store.libraryFilter.lockedOnly == true && store.filteredAssets.map(\.id) == [id])
+        try await session.send("command", ["type": "lock", "unlock": id.uuidString])
+        #expect(store.selectedAsset?.isLocked == nil && store.canPerform(.reset))
+    }
+
     @Test func oneStepGeometryResetAndComposition() async throws {
         let session = try Session()
         defer { session.cleanup() }

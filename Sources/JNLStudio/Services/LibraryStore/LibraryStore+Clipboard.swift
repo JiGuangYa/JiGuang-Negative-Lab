@@ -12,7 +12,7 @@ package extension LibraryStore {
         adjustmentClipboard != nil
             && selectedSection != .trash
             && !effectiveSelectionIDs.isEmpty
-            && !isSelectionWaiting
+            && !isSelectionHeld()
     }
 
     func copyAdjustments() {
@@ -94,7 +94,7 @@ package extension LibraryStore {
         return effectiveSelectionIDs.subtracting([lastDevelopedPhoto.id])
     }
 
-    var canReuseDevelopment: Bool { !isSelectionWaiting && !reuseTargets.isEmpty }
+    var canReuseDevelopment: Bool { !isSelectionHeld() && !reuseTargets.isEmpty }
 
     /// Leaves the clipboard alone, and the photo it comes from stays the last
     /// one, so the next frames can follow it as well.

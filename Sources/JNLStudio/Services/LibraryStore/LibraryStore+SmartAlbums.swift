@@ -53,6 +53,7 @@ package extension LibraryStore {
         if libraryFilter.minimumRating > 0 { rules.append(.init(.rating, .atLeast, String(libraryFilter.minimumRating))) }
         if let label = libraryFilter.colorLabel { rules.append(.init(.colorLabel, .equals, String(label.rawValue))) }
         if libraryFilter.favoritesOnly { rules.append(.init(.favorite)) }
+        if libraryFilter.lockedOnly == true { rules.append(.init(.state, .equals, SmartAlbumState.locked.rawValue)) }
         if libraryFilter.developmentState != .any {
             rules.append(.init(.state, libraryFilter.developmentState == .converted ? .equals : .differs, SmartAlbumState.converted.rawValue))
         }

@@ -57,6 +57,7 @@ package extension LibraryStore {
             parts.append(phrase("contact.spoken.label", "%@色标", phrase("label\(label.rawValue)", label.title)))
         }
         if asset.isFavorite { parts.append(phrase("contact.favorite", "收藏")) }
+        if asset.isLocked == true { parts.append(phrase("contact.locked", "已锁定")) }
         if isSourceMissing(asset) { parts.append(phrase("contact.offline", "原片已离线")) }
         if asset.isSlide == true { parts.append(phrase("slide", "反转片")) }
         else if !asset.isDeveloped { parts.append(phrase("contact.negative", "负片")) }
@@ -75,7 +76,7 @@ package extension LibraryStore {
     var canCompareSelected: Bool { selectedAsset != nil && !isRendering }
     var showsConversionActions: Bool { selectedAsset != nil || !batchConversionCandidates.isEmpty }
     var previewNavigationLocked: Bool { isEditingFilmAperture || isSpatialEditing }
-    var previewToolsLocked: Bool { isPhotoWaiting || isEditingFilmAperture || selectedSection == .trash }
+    var previewToolsLocked: Bool { isPhotoHeld(framing: true) || isEditingFilmAperture || selectedSection == .trash }
     var cropSupportsOrientation: Bool {
         guard let crop = selectedAsset?.adjustments.crop else { return false }
         return crop.aspect != .free && crop.aspect != .square
@@ -83,7 +84,7 @@ package extension LibraryStore {
 
     var previewEditingLocked: Bool {
         isRendering
-            || isPhotoWaiting
+            || isPhotoHeld(framing: true)
             || selectedSection == .trash
             || isEditingFilmAperture
             || isSpatialEditing

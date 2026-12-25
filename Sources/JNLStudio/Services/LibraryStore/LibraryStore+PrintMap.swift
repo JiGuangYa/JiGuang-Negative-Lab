@@ -36,11 +36,11 @@ package extension LibraryStore {
     /// The photos of the selection that can take one more mask.
     private var edgeTargets: [FilmAsset] {
         selectedAssets.filter {
-            $0.isDeveloped && !isSourceMissing($0) && !isWaiting($0.id) && $0.adjustments.resolvedLocalAdjustments.count < RadialLocalAdjustment.maximumCount
+            $0.isDeveloped && !isSourceMissing($0) && !isHeld($0.id) && $0.adjustments.resolvedLocalAdjustments.count < RadialLocalAdjustment.maximumCount
         }
     }
 
-    var canBurnEdges: Bool { canDevelopSelection && !isAwaitingRelinkPreview && !isSelectionWaiting && !edgeTargets.isEmpty }
+    var canBurnEdges: Bool { canDevelopSelection && !isAwaitingRelinkPreview && !isSelectionHeld() && !edgeTargets.isEmpty }
 
     var burnEdgesRefusal: StudioMessage? {
         if let refusal = developmentRefusal { return refusal }
@@ -78,7 +78,7 @@ package extension LibraryStore {
         saveLibrary()
         schedulePreviewRender()
         let message = StudioMessage("studio.edgesBurned", L10n.catalogueTitle("windows.studio.edgesBurned", fallback: "已压暗四边 −0.3 EV，可以在局部蒙版里调整"))
-        statusNotice = targets.count > 1 ? message + StudioMessage("studio.count", "（%@ 张）", targets.count) : message
+        statusNotice = (targets.count > 1 ? message + StudioMessage("studio.count", "（%@ 张）", targets.count) : message) + leftAlone(of: effectiveSelectionIDs)
     }
 
     // MARK: Areas

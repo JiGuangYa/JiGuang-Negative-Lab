@@ -13,7 +13,7 @@ package struct StudioPhrase: Codable, Equatable, Sendable {
 /// cross the bridge, so each host can format them in its own language.
 /// Where the notice of finished work leads.
 package enum ExportNotice: String, Codable, Sendable {
-    case reveal, queue, failures, undo, convertRoll, convertAll, reanalyze, blackAndWhite
+    case reveal, queue, failures, undo, convertRoll, convertAll, reanalyze, blackAndWhite, unlock, locked
 
     package var title: String {
         switch self {
@@ -25,6 +25,8 @@ package enum ExportNotice: String, Codable, Sendable {
         case .convertAll: L10n.catalogueTitle("export.notice.convertAll", fallback: "全部去色罩")
         case .reanalyze: L10n.catalogueTitle("export.notice.reanalyze", fallback: "重新分析")
         case .blackAndWhite: L10n.catalogueTitle("export.notice.blackAndWhite", fallback: "按黑白处理")
+        case .unlock: L10n.catalogueTitle("export.notice.unlock", fallback: "解锁")
+        case .locked: L10n.catalogueTitle("export.notice.locked", fallback: "选中它们")
         }
     }
 }

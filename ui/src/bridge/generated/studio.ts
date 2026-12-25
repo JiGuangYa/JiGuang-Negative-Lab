@@ -129,6 +129,7 @@ export interface LibraryFilter {
   favoritesOnly: boolean
   developmentState: DevelopmentStateFilter
   exportState?: ExportState
+  lockedOnly?: boolean
 }
 export type FilmColorLabel = 0 | 1 | 2 | 3 | 4 | 5 | 6
 export type DevelopmentStateFilter = "any" | "converted" | "unconverted"
@@ -141,6 +142,9 @@ export interface MarkValues {
   rating?: number
   colorLabel?: number
   isFavorite?: boolean
+}
+export interface LockCommand {
+  unlock?: string
 }
 export interface AdjustCommand {
   id: string
@@ -1057,6 +1061,7 @@ export interface FilmAsset {
   isBlackAndWhite?: boolean
   otherMonochrome?: MonochromeSettings
   otherDevelopment?: ParkedDevelopment
+  isLocked?: boolean
   lastExport?: ExportRecord
 }
 export interface FilmAdjustments {
@@ -1788,7 +1793,7 @@ export interface Notice {
   message: StudioPhrase[]
   action?: NoticeAction
 }
-export type NoticeAction = "reveal" | "queue" | "failures" | "undo" | "convertRoll" | "convertAll" | "reanalyze" | "blackAndWhite"
+export type NoticeAction = "reveal" | "queue" | "failures" | "undo" | "convertRoll" | "convertAll" | "reanalyze" | "blackAndWhite" | "unlock" | "locked"
 export interface Prompt {
   id: string
   title: StudioPhrase[]
@@ -1817,6 +1822,7 @@ export type StudioCommand =
   | ({ type: "select" } & SelectCommand)
   | ({ type: "browse" } & BrowseCommand)
   | ({ type: "mark" } & MarkCommand)
+  | ({ type: "lock" } & LockCommand)
   | ({ type: "adjust" } & AdjustCommand)
   | ({ type: "aperture" } & ApertureCommand)
   | ({ type: "convert" })

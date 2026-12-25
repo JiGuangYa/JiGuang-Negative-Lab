@@ -19,6 +19,8 @@ package extension LibraryStore {
             lastRAWPolicy = policy
             return
         }
+        let previous = rolls[index].resolvedRAWOrientationPolicy
+        guard !refuseLocked(rolls[index].assets.filter { $0.defaultOrientation(for: previous) != $0.defaultOrientation(for: policy) }) else { return }
         guard registerUndo("更改本卷 RAW 方向", remembersRAWPolicy: true) else { return }
         let active = selectedAssetRoll?.id == rollID && selectedAsset?.rawSourceOrientation == .sensor
             && selectedAsset?.rawEXIFOrientation != 1

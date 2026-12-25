@@ -3,7 +3,7 @@ import { click, feature, load, submenu, tab } from './helpers'
 
 const choose = async (page: Page, name: string) => {
   await page.locator('[data-feature="contact.select"]').first().click({ button: 'right' })
-  await submenu(page, 'filmKind').hover()
+  await submenu(page, 'filmKindLock').hover()
   await page.getByRole('menuitemradio', { name, exact: true }).click()
 }
 const mono = (page: Page) => feature(page, 'inspector.color.mono').locator('input')

@@ -24,7 +24,7 @@ package extension LibraryStore {
 
     func beginColorCheckerCalibration() {
         guard canCalibrateColorChecker else { return }
-        guard !refuseWaiting() else { return }
+        guard !refuseHeld() else { return }
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
         isShowingOriginal = false
@@ -238,7 +238,7 @@ package extension LibraryStore {
         }
         saveLibrary()
         Task { [weak self] in await self?.loadThumbnails() }
-        statusNotice = StudioMessage("studio.syncedChart", "已将色卡校准同步到本卷 %@ 张（同一胶片、灯源与相机）", ids.count + 1)
+        statusNotice = StudioMessage("studio.syncedChart", "已将色卡校准同步到本卷 %@ 张（同一胶片、灯源与相机）", ids.count + 1) + leftAlone(of: rolls[rollIndex].assets.map(\.id))
     }
 
     static func colorCheckerMessage(for error: Error) -> StudioMessage {

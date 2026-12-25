@@ -7,6 +7,7 @@ import {
   ArrowSync16Regular,
   CheckmarkCircle16Filled,
   Star16Filled,
+  LockClosed16Filled,
   SquareMultiple16Regular,
   Settings20Regular,
   Keyboard20Regular,
@@ -345,7 +346,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="edit.copy-photos" {...target('copyPhotos')} />
           <Action menu data-feature="edit.copy" {...target('copy')} />
           <Action menu data-feature="edit.paste" {...target('paste')} />
-          <SubMenu name="filmKind">
+          <SubMenu name="filmKindLock">
             {([
               ['treatAsNegative', 'edit.negative', 'negative'],
               ['treatAsBlackAndWhite', 'edit.black-and-white', 'blackAndWhite'],
@@ -362,6 +363,8 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
                 />
               )
             })}
+            <hr />
+            <Action menu data-feature="edit.lock" label={rowLabel({ command: 'lock' })} {...target('lock')} />
           </SubMenu>
           <Action menu data-feature="edit.reuse" label={rowLabel({ command: 'reuse' })} {...target('reuse')} />
           <Action menu data-feature="inspector.develop.auto-balance" {...target('autoBalance')} />
@@ -442,7 +445,8 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     filter.minimumRating > 0 ||
     filter.colorLabel !== undefined ||
     filter.developmentState !== 'any' ||
-    filter.exportState !== undefined
+    filter.exportState !== undefined ||
+    !!filter.lockedOnly
   const changes = useUI((s) => s.state.changedExports),
     changedExports = useMemo(() => new Set(changes), [changes])
   const album = useUI((s) => s.state.smartAlbums.find((x) => x.id === s.state.selectedAlbumID))
@@ -563,6 +567,11 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                       {a.copyIndex}
                     </small>
                   )}
+                  {a.isLocked && (
+                    <small className={s.lock} data-feature="contact.locked" title={t('contact.locked')}>
+                      <LockClosed16Filled />
+                    </small>
+                  )}
                   {a.isFavorite && <Heart16Filled className={s.heart} />}
                   {changed && (
                     <span className={s.outdated} data-feature="contact.changed" title={t('contact.changed')}>
@@ -653,6 +662,11 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                 data-feature="contact.favorites"
                 value={filter.favoritesOnly}
                 change={(favoritesOnly) => update({ favoritesOnly })}
+              />
+              <Check
+                data-feature="contact.locked-only"
+                value={!!filter.lockedOnly}
+                change={(on) => update({ lockedOnly: on || undefined })}
               />
               <B data-feature="contact.reset" onClick={reset} />
             </div>

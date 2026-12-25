@@ -168,8 +168,8 @@ struct InspectorView: View {
             Divider()
             developmentPresetSection.disabled(store.inspectorEditingDisabled)
             Divider()
-            versionSection.disabled(store.inspectorEditingDisabled)
-            snapshotSection.disabled(store.inspectorEditingDisabled)
+            versionSection.disabled(store.snapshotEditingDisabled)
+            snapshotSection.disabled(store.snapshotEditingDisabled)
             Divider()
             adjustmentSection.disabled(store.inspectorEditingDisabled)
             Divider()
@@ -192,15 +192,15 @@ struct InspectorView: View {
             sourceBanner
             localCorrectionSection.disabled(store.inspectorEditingDisabled)
             Divider()
-            dustSection.disabled(store.inspectorEditingDisabled)
+            dustSection.disabled(store.framingEditingDisabled)
         // jnl-feature: inspector.frame
         case .frame:
             sourceBanner
-            filmAnalysisSection.disabled(store.inspectorEditingDisabled)
+            filmAnalysisSection.disabled(store.framingEditingDisabled)
             Divider()
-            geometrySection.disabled(store.inspectorEditingDisabled)
+            geometrySection.disabled(store.framingEditingDisabled)
             Divider()
-            cropSection.disabled(store.inspectorEditingDisabled)
+            cropSection.disabled(store.framingEditingDisabled)
             Divider()
             if store.selectedAsset?.isSlide != true {
                 sprocketSection.disabled(store.inspectorEditingDisabled)
@@ -252,6 +252,8 @@ struct InspectorView: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .jnlPanel(cornerRadius: 11)
+        } else if store.isPhotoHeld(framing: tab == .frame || tab == .local) {
+            lockBanner
         } else if store.selectedAssetCount > 1 && !store.linkDevelopment {
             Label("已选择 \(store.selectedAssetCount) 张：预设、型号建议、LUT、旋转和粘贴会应用到全部所选；滑杆只调整当前照片。", systemImage: "square.stack.3d.up.fill")
                 .font(.system(size: 12, weight: .medium))
@@ -261,6 +263,27 @@ struct InspectorView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(AppTheme.selectedFill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         }
+    }
+
+    // jnl-feature: inspector.locked
+    private var lockBanner: some View {
+        let isOwn = store.selectedAsset?.isLocked == true
+        return HStack(spacing: 8) {
+            Label(isOwn ? L10n.catalogueTitle("windows.inspector.locked", fallback: "显影已锁定")
+                : L10n.catalogueTitle("windows.inspector.versionLocked", fallback: "另一个版本已锁定，共用的画幅、裁剪和除尘不能改"),
+                systemImage: "lock.fill")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(AppTheme.secondaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if isOwn, let id = store.selectedAssetID {
+                Button(L10n.catalogueTitle("export.notice.unlock", fallback: "解锁")) { store.setLocked(false, [id]) }
+                    .controlSize(.small)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .jnlPanel(cornerRadius: 11)
     }
 
     // jnl-feature: inspector.info.metadata
@@ -1391,6 +1414,7 @@ struct InspectorView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(store.isPhotoHeld())
             .help(isActive ? "当前显影与此快照一致" : "恢复到此快照")
 
             Button {

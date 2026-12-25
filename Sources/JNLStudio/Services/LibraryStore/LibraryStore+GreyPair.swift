@@ -30,7 +30,7 @@ struct GreyPairInput: Sendable {
 package extension LibraryStore {
     var greyPairRefusal: StudioMessage? {
         guard let asset = selectedAsset else { return StudioMessage("studio.selectFirst", "先选择一张照片") }
-        if isPhotoWaiting { return waitingRefusal }
+        if let hold = photoHold() { return hold }
         if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
         if isSourceMissing(asset) { return StudioMessage("studio.relinkFirst", "原片已离线，先重新定位原片") }
         if !asset.isDeveloped { return StudioMessage("studio.convertFirst", "先为这张底片去色罩") }
@@ -233,7 +233,7 @@ package extension LibraryStore {
     var greyPairTargets: [FilmAsset] {
         guard let session = greyPair, session.solution != nil else { return [] }
         return selectedAssets.filter {
-            $0.id != session.assetID && !isWaiting($0.id) && $0.isDeveloped && $0.trashedAt == nil && $0.adjustments.activeMonochrome == nil
+            $0.id != session.assetID && !isHeld($0.id) && $0.isDeveloped && $0.trashedAt == nil && $0.adjustments.activeMonochrome == nil
         }
     }
 
@@ -250,7 +250,7 @@ package extension LibraryStore {
         }
         saveLibrary()
         scheduleSelectionThumbnails()
-        answer(StudioMessage("studio.greyApplied", "已把两点校灰应用到 %@ 张", targets.count))
+        answer(StudioMessage("studio.greyApplied", "已把两点校灰应用到 %@ 张", targets.count) + leftAlone(of: effectiveSelectionIDs))
     }
 
     // MARK: Words

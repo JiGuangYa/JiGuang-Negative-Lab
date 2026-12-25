@@ -41,6 +41,14 @@ package extension TonalRange {
 
 package extension LibraryStore {
     var inspectorEditingDisabled: Bool {
+        isPhotoHeld() || selectedSection == .trash || selectedSourceMissing || testStrip != nil
+    }
+
+    /// The crop, the frame and the dust repairs belong to all versions.
+    var framingEditingDisabled: Bool { inspectorEditingDisabled || isPhotoHeld(framing: true) }
+
+    /// Snapshots are kept with a locked photo as well.
+    var snapshotEditingDisabled: Bool {
         isPhotoWaiting || selectedSection == .trash || selectedSourceMissing || testStrip != nil
     }
 

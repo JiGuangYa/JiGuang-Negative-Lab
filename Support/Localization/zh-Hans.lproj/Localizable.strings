@@ -116,6 +116,8 @@
 "command.rate" = "评分";
 "command.label" = "色标";
 "command.favorite" = "收藏";
+"command.lock" = "锁定显影";
+"command.unlock" = "解锁显影";
 "command.split" = "分割长条底片…";
 "command.reveal" = "在访达中显示原片";
 "command.restore" = "恢复所选照片";
@@ -245,6 +247,8 @@
 "windows.contact.color" = "色标筛选";
 "windows.contact.state" = "显影状态";
 "windows.contact.favorites" = "仅显示收藏";
+"windows.contact.locked-only" = "仅显示锁定";
+"windows.contact.locked" = "已锁定";
 "windows.contact.reset" = "清除筛选与搜索";
 "windows.contact.sort" = "排序";
 "windows.contact.empty" = "没有照片";
@@ -304,6 +308,8 @@
 "windows.inspector.histogram" = "RGB直方图";
 "windows.inspector.multi" = "多选时滑杆仅调整当前照片";
 "windows.inspector.waiting" = "还在排队去色罩，稍后就可以调整";
+"windows.inspector.locked" = "显影已锁定";
+"windows.inspector.versionLocked" = "另一个版本已锁定，共用的画幅、裁剪和除尘不能改";
 "windows.inspector.trash" = "恢复后可继续编辑";
 "windows.inspector.develop.method" = "显影方法";
 "windows.inspector.develop.dmin" = "Dmin片基";
@@ -1512,6 +1518,15 @@
 "windows.studio.selectFirst" = "先选择一张照片";
 "windows.studio.waitForBatch" = "批量去色罩完成后再试";
 "windows.studio.photoWaiting" = "还在排队，稍后就好";
+"windows.studio.photoLocked" = "已锁定显影，先解锁再改";
+"windows.studio.versionLocked" = "这张照片的另一个版本已锁定，共用的画幅、裁剪和除尘不能改";
+"windows.studio.leftLocked" = "，跳过 %@ 张锁定的照片";
+"windows.studio.rollLocked" = "这一步会改变 %@ 张锁定的照片，先解锁再改";
+"windows.studio.lockedOne" = "已锁定显影，解锁前不会再改动";
+"windows.studio.lockedCount" = "已锁定 %@ 张的显影";
+"windows.studio.unlockedOne" = "已解锁，可以继续调整";
+"windows.studio.unlockedCount" = "已解锁 %@ 张";
+"windows.studio.lockUndeveloped" = "，%@ 张还没有去色罩，没有锁定";
 "windows.studio.leftWaiting" = "，%@ 张还在排队，没有改动";
 "windows.studio.exportWaits" = "这卷还在去色罩，完成后再导出";
 "windows.studio.resetSome" = "已重置 %@ 张";
@@ -1786,6 +1801,7 @@
 "album.state.unexported" = "未导出";
 "album.state.exported" = "导出后未改";
 "album.state.outdated" = "导出后改过";
+"album.state.locked" = "已锁定";
 "windows.contact.exported" = "导出状态";
 "windows.contact.changed" = "导出后改过";
 "windows.inspector.info.exported" = "上次导出";
@@ -2108,6 +2124,8 @@
 "command.treatAsNegative" = "按彩色负片处理";
 "command.treatAsBlackAndWhite" = "按黑白负片处理";
 "windows.menu.filmKind" = "底片类型";
+"windows.menu.filmKindLock" = "底片类型与锁定";
+"windows.edit.lock" = "锁定显影";
 "windows.menu.rollFilmKind" = "整卷胶片类型与型号";
 "windows.edit.slide" = "按反转片处理";
 "windows.edit.negative" = "按彩色负片处理";
@@ -2365,6 +2383,8 @@
 "export.notice.convertAll" = "全部去色罩";
 "export.notice.reanalyze" = "重新分析";
 "export.notice.blackAndWhite" = "按黑白处理";
+"export.notice.unlock" = "解锁";
+"export.notice.locked" = "选中它们";
 "windows.shell.import-folders" = "按文件夹分卷导入";
 "windows.shell.import-progress" = "导入进度";
 "windows.shell.convert-import" = "导入后去色罩";

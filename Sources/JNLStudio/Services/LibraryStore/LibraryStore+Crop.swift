@@ -37,7 +37,7 @@ package extension LibraryStore {
     }
 
     func beginCropEditing() {
-        guard canEditCrop, !refuseWaiting() else { return }
+        guard canEditCrop, !refuseHeld(framing: true) else { return }
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
         isEditingFilmAperture = false
@@ -95,14 +95,14 @@ package extension LibraryStore {
     }
 
     func resetCrop() {
-        guard selectedAsset?.adjustments.crop != nil else { return }
+        guard selectedAsset?.adjustments.crop != nil, !refuseHeld(framing: true) else { return }
         applyCrop(nil, actionName: "清除裁剪")
         statusNotice = StudioMessage("studio.clearedCrop", "已清除裁剪")
     }
 
     private func applyCrop(_ crop: FrameCrop?, actionName: String, coalescing: String? = nil) {
         guard selectedAssetID != nil, selectedAsset?.adjustments.crop != crop else { return }
-        guard registerUndo(actionName, coalescing: coalescing, changing: photoInView) else { return }
+        guard registerUndo(actionName, coalescing: coalescing, changing: photoInView, framing: true) else { return }
         mutateSelectedAsset { asset in
             asset.adjustments.crop = crop
             asset.isEdited = true
@@ -278,7 +278,7 @@ package extension LibraryStore {
         }
         let old = baseline.framing(for: asset.adjustments)
         let isTurned = old.straightenDegrees != asset.adjustments.straightenDegrees
-        guard isTurned || old.crop != asset.adjustments.crop, registerUndo("放弃裁剪", changing: photoInView) else {
+        guard isTurned || old.crop != asset.adjustments.crop, registerUndo("放弃裁剪", changing: photoInView, framing: true) else {
             if spatialEditingMode == .crop { finishSpatialEditing() }
             return
         }
@@ -322,7 +322,7 @@ package extension LibraryStore {
             statusNotice = StudioMessage("windows.crop.unreachable", "无法在校正范围内拉正，请调整四角")
             return false
         }
-        guard registerUndo(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"), changing: photoInView) else { return false }
+        guard registerUndo(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"), changing: photoInView, framing: true) else { return false }
         turnStart = nil
         cropBaseline = nil
         mutateSelectedAsset {

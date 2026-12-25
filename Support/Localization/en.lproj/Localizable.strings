@@ -116,6 +116,8 @@
 "command.rate" = "Rating";
 "command.label" = "Color label";
 "command.favorite" = "Favorite";
+"command.lock" = "Lock development";
+"command.unlock" = "Unlock development";
 "command.split" = "Split film strip…";
 "command.reveal" = "Show original in file manager";
 "command.restore" = "Restore selected photos";
@@ -245,6 +247,8 @@
 "windows.contact.color" = "Label filter";
 "windows.contact.state" = "Development";
 "windows.contact.favorites" = "Favorites only";
+"windows.contact.locked-only" = "Locked only";
+"windows.contact.locked" = "Locked";
 "windows.contact.reset" = "Clear filters and search";
 "windows.contact.sort" = "Sort";
 "windows.contact.empty" = "No photos";
@@ -304,6 +308,8 @@
 "windows.inspector.histogram" = "RGB histogram";
 "windows.inspector.multi" = "Sliders affect only the current frame";
 "windows.inspector.waiting" = "Waiting to be converted. You can edit it in a moment";
+"windows.inspector.locked" = "Development is locked";
+"windows.inspector.versionLocked" = "Another version is locked. The frame, crop and dust repairs they share cannot change";
 "windows.inspector.trash" = "Restore to edit";
 "windows.inspector.develop.method" = "Method";
 "windows.inspector.develop.dmin" = "Dmin base";
@@ -1512,6 +1518,15 @@
 "windows.studio.selectFirst" = "Select a photo first.";
 "windows.studio.waitForBatch" = "Try again when the batch is done.";
 "windows.studio.photoWaiting" = "Still in the queue, ready in a moment";
+"windows.studio.photoLocked" = "Development is locked. Unlock it to make changes";
+"windows.studio.versionLocked" = "Another version of this photo is locked. The frame, crop and dust repairs they share cannot change";
+"windows.studio.leftLocked" = ", skipped %@ locked";
+"windows.studio.rollLocked" = "This would change %@ locked photos. Unlock them first";
+"windows.studio.lockedOne" = "Development locked. It will not change until you unlock it";
+"windows.studio.lockedCount" = "Locked the development of %@";
+"windows.studio.unlockedOne" = "Unlocked. You can edit it again";
+"windows.studio.unlockedCount" = "Unlocked %@";
+"windows.studio.lockUndeveloped" = ", left %@ not converted yet unlocked";
 "windows.studio.leftWaiting" = ", left %@ still in the queue unchanged";
 "windows.studio.exportWaits" = "This roll is still being converted. Export it when that is done";
 "windows.studio.resetSome" = "Reset %@";
@@ -1786,6 +1801,7 @@
 "album.state.unexported" = "Not exported";
 "album.state.exported" = "Unchanged since export";
 "album.state.outdated" = "Changed since export";
+"album.state.locked" = "Locked";
 "windows.contact.exported" = "Export";
 "windows.contact.changed" = "Changed since export";
 "windows.inspector.info.exported" = "Last export";
@@ -2108,6 +2124,8 @@
 "command.treatAsNegative" = "Treat as color negative";
 "command.treatAsBlackAndWhite" = "Treat as black-and-white negative";
 "windows.menu.filmKind" = "Film type";
+"windows.menu.filmKindLock" = "Film type and lock";
+"windows.edit.lock" = "Lock development";
 "windows.menu.rollFilmKind" = "Film type and stock of the roll";
 "windows.edit.slide" = "Treat as slide film";
 "windows.edit.negative" = "Treat as color negative";
@@ -2365,6 +2383,8 @@
 "export.notice.convertAll" = "Convert all";
 "export.notice.reanalyze" = "Analyze again";
 "export.notice.blackAndWhite" = "Treat as black and white";
+"export.notice.unlock" = "Unlock";
+"export.notice.locked" = "Select them";
 "windows.shell.import-folders" = "Import folders as rolls";
 "windows.shell.import-progress" = "Import progress";
 "windows.shell.convert-import" = "Convert what was imported";

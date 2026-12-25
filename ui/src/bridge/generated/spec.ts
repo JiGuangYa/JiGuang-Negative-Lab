@@ -59,7 +59,8 @@ export const albumFields: { id: SmartAlbumField; comparisons: SmartAlbumComparis
       "offline",
       "unexported",
       "exported",
-      "outdated"
+      "outdated",
+      "locked"
     ],
     "comparisons": [
       "equals",
@@ -484,6 +485,10 @@ export const commands = [
   {
     "id": "favorite",
     "title": "command.favorite"
+  },
+  {
+    "id": "lock",
+    "title": "command.lock"
   },
   {
     "id": "split",
@@ -2598,6 +2603,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "favorite"
+        },
+        {
+          "command": "lock"
         },
         {
           "menu": "filmKind",

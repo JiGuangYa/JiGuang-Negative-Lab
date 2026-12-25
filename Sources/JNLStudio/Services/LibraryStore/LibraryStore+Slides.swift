@@ -6,16 +6,16 @@ import JNLCore
 package extension LibraryStore {
     /// Whether the command would change anything, on the selection or a roll.
     func canTreat(as kind: FilmKind, roll: FilmRoll? = nil) -> Bool {
-        if let roll { return !isBatchRunning && (roll.kind != kind || roll.assets.contains { $0.filmKind != kind }) }
+        if let roll { return !isBatchRunning && (roll.kind != kind || roll.assets.contains { $0.filmKind != kind && !isHeld($0.id, framing: true) }) }
         guard selectedSection != .trash else { return false }
-        return !isSelectionWaiting && effectiveSelectionIDs.contains { asset(withID: $0).map { $0.filmKind != kind } == true }
+        return !isSelectionHeld(framing: true) && effectiveSelectionIDs.contains { asset(withID: $0).map { $0.filmKind != kind } == true }
     }
 
     func treatSelection(as kind: FilmKind) {
         guard canTreat(as: kind) else { return }
         let selected = effectiveSelectionIDs.filter { asset(withID: $0).map { $0.filmKind != kind } == true }
-        let ids = changeable(selected, orSay: true)
-        guard !ids.isEmpty, registerUndo(kind.actionName, changing: ids) else { return }
+        let ids = changeable(selected, framing: true, orSay: true)
+        guard !ids.isEmpty, registerUndo(kind.actionName, changing: ids, framing: true) else { return }
         treat(ids, as: kind)
         let message = switch kind {
         case .slide: selected.count == 1 ? StudioMessage("studio.slideOne", "已按反转片处理：原样显示，不去色罩")
@@ -25,13 +25,14 @@ package extension LibraryStore {
         case .blackAndWhite: selected.count == 1 ? StudioMessage("studio.blackAndWhiteOne", "已按黑白负片处理")
             : StudioMessage("studio.blackAndWhiteCount", "已把 %@ 张按黑白负片处理", ids.count)
         }
-        finishTreating(message + leftAlone(of: selected))
+        finishTreating(message + leftAlone(of: selected, framing: true))
     }
 
     /// Photos added later follow the roll.
     func treatRoll(_ id: UUID, as kind: FilmKind) {
         guard let index = rolls.firstIndex(where: { $0.id == id }), canTreat(as: kind, roll: rolls[index]),
               registerUndo(kind.actionName) else { return }
+        let left = leftLocked(rolls[index].assets.filter { $0.filmKind != kind && $0.trashedAt == nil && isHeld($0.id, framing: true) }.map(\.id))
         rolls[index].kind = kind
         treat(rolls[index].assets.map(\.id), as: kind)
         let name = rolls[index].name
@@ -40,14 +41,14 @@ package extension LibraryStore {
         case .negative: StudioMessage("studio.negativeRoll", "“%@”按彩色负片处理，以后加入的照片也一样", name)
         case .blackAndWhite: StudioMessage("studio.blackAndWhiteRoll", "“%@”按黑白负片处理，以后加入的照片也一样", name)
         }
-        finishTreating(message)
+        finishTreating(message + left)
     }
 
     /// Part of a step that is already recorded. The copies of a photo are the
     /// same piece of film, so they change together.
     internal func treat(_ ids: some Sequence<UUID>, as kind: FilmKind) {
         var seen = Set<UUID>()
-        let photos = ids.compactMap(asset(withID:)).filter { seen.insert($0.familyID).inserted }.flatMap(copyFamily)
+        let photos = ids.filter { !isHeld($0, framing: true) }.compactMap(asset(withID:)).filter { seen.insert($0.familyID).inserted }.flatMap(copyFamily)
         // Worked out before the first one is stored: copies share the crop,
         // which must not be moved to the other frame twice.
         let changed = photos.map { photo in

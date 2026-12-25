@@ -59,7 +59,7 @@ package extension LibraryStore {
         }
         finishSpatialEditing(silent: true)
         isEditingFilmAperture = false
-        guard registerUndo("恢复快照", changing: photoInView) else { return }
+        guard registerUndo("恢复快照", changing: photoInView, framing: snapshot.filmKind != asset.filmKind) else { return }
         // The copies of a photo are the same piece of film.
         if snapshot.filmKind != asset.filmKind { treat([asset.id], as: snapshot.filmKind) }
         mutateAsset(asset.id) { stored in
