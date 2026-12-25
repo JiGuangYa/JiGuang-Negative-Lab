@@ -359,6 +359,11 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await expect(feature(page, 'print.reveal')).toBeVisible()
   await esc()
   await feature(page, 'library.roll').click({ button: 'right' })
+  for (const [name, id] of [['evenness', 'library.whites'], ['sources', 'library.folder']]) {
+    await submenu(page, name).click()
+    await expect(feature(page, id)).toBeVisible()
+    await collect()
+  }
   await submenu(page, 'copyStand').click()
   await use('library.tether')
   await expect(feature(page, 'tether.setup')).toBeVisible()
