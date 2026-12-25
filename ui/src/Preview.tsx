@@ -47,6 +47,7 @@ import { DensitometerLayer, measure, useZoneTint } from './Densitometer'
 import { Compare } from './Compare'
 import { comparing } from './comparison'
 import { PrinterKeys } from './PrinterKeys'
+import { TestStrip } from './TestStrip'
 import s from './Preview.module.css'
 export function Preview({ dropping }: { dropping: boolean }) {
   const a = useUI(current),
@@ -54,11 +55,13 @@ export function Preview({ dropping }: { dropping: boolean }) {
     protection = useUI((s) => s.state.protection),
     importing = useUI((s) => !!s.imports),
     empty = useUI((s) => !s.state.rolls.length),
-    sides = useUI(comparing)
+    sides = useUI(comparing),
+    strip = useUI((s) => s.state.testStrip)
   return (
     <main className={s.stage} data-empty={empty} aria-label={t('preview')}>
       {a && !offline ? (
-        sides ? <Compare a={a}><Notice /></Compare> : <Photo key={a.id} a={a} />
+        strip?.assetID === a.id ? <><TestStrip a={a} state={strip} /><Notice /></>
+        : sides ? <Compare a={a}><Notice /></Compare> : <Photo key={a.id} a={a} />
       ) : (
         <div className={s.empty} data-feature={empty ? 'contact.empty' : undefined}>
           {offline ? (

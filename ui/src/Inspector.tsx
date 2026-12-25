@@ -253,6 +253,7 @@ export function Inspector() {
         ?.querySelector<HTMLElement>('[data-section="' + tool + '"]')
         ?.scrollIntoView({ block: 'nearest' })
   }, [tool])
+  const strip = useUI((s) => !!s.state.testStrip)
   return (
     <div className={'pane ' + s.inspector}>
       {a && show && !missing && <Histogram />}
@@ -276,7 +277,8 @@ export function Inspector() {
             change={(linkDevelopment) => command({ type: 'adjust', id: a.id, values: { linkDevelopment } })} />
         </div>
       )}
-      <ScrollViewer className={s.scroll} viewport={ref} onScroll={({ currentTarget: view }) => {
+      {/* With every control off, the keyboard still has to reach the rest. */}
+      <ScrollViewer className={s.scroll} viewport={ref} tabIndex={strip ? 0 : undefined} onScroll={({ currentTarget: view }) => {
         // Keep the current viewport when folding near the end of the panel.
         const content = view.firstElementChild as HTMLElement
         content.style.minHeight = view.scrollTop && tab !== 'info' && tab !== 'frame' ? view.scrollTop + view.clientHeight + 'px' : ''
@@ -288,7 +290,7 @@ export function Inspector() {
             {multi && !linked && <p data-feature="inspector.multi">{t('inspector.multi')}</p>}
             {trash && <p data-feature="inspector.trash">{t('inspector.trash')}</p>}
             {missing && <Action data-feature="library.relink" />}
-            <fieldset key={tab} disabled={(busy || missing || trash) && tab !== 'info'}>
+            <fieldset key={tab} disabled={(busy || missing || trash || strip) && tab !== 'info'}>
               {tab === 'develop' ? (
                 <Develop a={a} />
               ) : tab === 'color' ? (
@@ -540,7 +542,7 @@ function Develop({ a }: Photo) {
         <Slider data-feature="inspector.shadow-roll-off" {...tone('shadowRollOff')} />
       </Group>
       <ToneCurveGroup a={a} />
-      <Group section="whiteBalance" title="white">
+      <Group section="whiteBalance" title="white" extra={<Action className="ghost" data-feature="edit.test-strip" />}>
         <Slider
           data-feature="inspector.develop.temperature"
           track="linear-gradient(90deg,#60aaff,#ffc171)"

@@ -27,7 +27,9 @@ struct FilmPreviewView: View {
         ZStack {
             AppTheme.canvas
 
-            if store.isComparing, store.previewImage != nil {
+            if store.testStrip != nil {
+                TestStripStage()
+            } else if store.isComparing, store.previewImage != nil {
                 ComparisonStage()
             } else {
                 previewContent
@@ -48,7 +50,7 @@ struct FilmPreviewView: View {
                         .padding(.top, 6)
                         .allowsHitTesting(false)
                 }
-                if viewport.zoomScale > 1, !store.isComparing, let image = store.previewImage {
+                if viewport.zoomScale > 1, !store.isComparing, store.testStrip == nil, let image = store.previewImage {
                     GeometryReader { proxy in
                         navigator(image, available: proxy.size)
                             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -57,7 +59,9 @@ struct FilmPreviewView: View {
                 } else {
                     Spacer()
                 }
-                if store.previewImage != nil, !store.isComparing {
+                if store.testStrip != nil {
+                    TestStripBar()
+                } else if store.previewImage != nil, !store.isComparing {
                     previewControls
                 }
             }
@@ -83,9 +87,9 @@ struct FilmPreviewView: View {
         .task(id: DetailRequest(
             viewport: viewport, displayScale: displayScale,
             preview: store.previewImage.map(ObjectIdentifier.init),
-            enabled: store.canRequestDetail && !store.isComparing && store.lightbox == nil
+            enabled: store.canRequestDetail && !store.isComparing && store.lightbox == nil && store.testStrip == nil
         )) {
-            guard store.canRequestDetail, !store.isComparing, store.lightbox == nil, let target = viewport.detailTarget(for: zoom) else {
+            guard store.canRequestDetail, !store.isComparing, store.lightbox == nil, store.testStrip == nil, let target = viewport.detailTarget(for: zoom) else {
                 store.clearDetailPreview()
                 return
             }
@@ -112,7 +116,9 @@ struct FilmPreviewView: View {
             toggleZoom()
         }
         .onExitCommand {
-            if store.spatialEditingMode == .crop {
+            if store.testStrip != nil {
+                store.cancelTestStrip()
+            } else if store.spatialEditingMode == .crop {
                 store.cancelCropEditing()
             } else if store.isSpatialEditing {
                 store.finishSpatialEditing()

@@ -653,6 +653,10 @@ export const commands = [
     "title": "command.importTemplates"
   },
   {
+    "id": "testStrip",
+    "title": "command.testStrip"
+  },
+  {
     "id": "printerKeys",
     "title": "command.printerKeys"
   },
@@ -2441,6 +2445,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "sections": [
             [
               {
+                "command": "testStrip"
+              },
+              {
                 "command": "printerKeys"
               }
             ],
@@ -3356,6 +3363,13 @@ export const shortcutSpecs = [
     "modifiers": 0,
     "scope": "workspace",
     "slot": "workspace.printerKeys.k"
+  },
+  {
+    "id": "testStrip",
+    "key": "t",
+    "modifiers": 0,
+    "scope": "workspace",
+    "slot": "workspace.testStrip.t"
   },
   {
     "id": "cropOrientation",

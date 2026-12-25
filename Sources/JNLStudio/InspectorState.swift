@@ -41,7 +41,7 @@ package extension TonalRange {
 
 package extension LibraryStore {
     var inspectorEditingDisabled: Bool {
-        isBatchRunning || selectedSection == .trash || selectedSourceMissing
+        isBatchRunning || selectedSection == .trash || selectedSourceMissing || testStrip != nil
     }
 
     var cropSummary: String {

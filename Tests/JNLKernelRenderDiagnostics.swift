@@ -49,6 +49,27 @@ enum CreativeKernelDiagnostics {
             plain.filmAnalysis = analysis
             let reference = try Raster(try await pipeline.preview(for: plain, maxDimension: 900).image)
 
+            // The test strip and the preset list draw from a kept scan.
+            var changed = plain
+            changed.adjustments.exposure = 0.4
+            changed.adjustments.temperature = 500
+            let direct = try Raster(try await pipeline.thumbnail(for: changed, maxDimension: 600))
+            for _ in 0..<2 {
+                let kept = try Raster(try await pipeline.variant(for: changed, sourceDimension: 900, maxDimension: 600))
+                guard abs(kept.width - direct.width) <= 1, abs(kept.height - direct.height) <= 1 else {
+                    throw Failure(message: "试条与缩略图尺寸不同（\(method.rawValue)）")
+                }
+                var difference = 0, count = 0
+                for y in stride(from: 0.02, through: 0.98, by: 0.02) {
+                    for x in stride(from: 0.02, through: 0.98, by: 0.02) {
+                        difference += direct.distance(to: kept, x: x, y: y)
+                        count += 1
+                    }
+                }
+                guard difference <= count * 6 else { throw Failure(message: "试条与缩略图颜色不同（\(method.rawValue)）") }
+            }
+            await pipeline.releaseVariants()
+
             var whiteBalance = plain
             whiteBalance.adjustments.neutralWhiteBalance = edits.neutralWhiteBalance
             var localTone = plain

@@ -35,7 +35,7 @@ import { Lightbox } from './Lightbox'
 import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
 import { B, Sheet, below, clamp } from './design/Controls'
-import { execute, fineTune, printerKeys, printerStep, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can } from './commands'
+import { execute, stripKey, fineTune, printerKeys, printerStep, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can } from './commands'
 import { searchFields } from './bridge/generated/spec'
 import s from './Workspace.module.css'
 function Toolbar() {
@@ -352,6 +352,7 @@ export function Workspace() {
     let press: { key: string; group: string; last: number } | undefined
     function keydown(e: KeyboardEvent) {
       if (e.defaultPrevented || get().sheet || get().prompt || get().error) return
+      if (stripKey(e)) return e.preventDefault()
       if (takesHand(e)) {
         e.preventDefault()
         return ui({ hand: true })

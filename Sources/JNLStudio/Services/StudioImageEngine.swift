@@ -75,6 +75,18 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
         rect: CGRect?,
         allowFallback: Bool
     ) async throws -> StudioDetailRegion<StudioImage>
+    /// Another development of a photo that is already open, for looking at
+    /// several of them next to each other. The scan is decoded once, as large
+    /// as the preview needs it, and kept until `releaseVariants`.
+    func variant(
+        for asset: FilmAsset,
+        colorLook: ColorLook?,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        sourceDimension: CGFloat,
+        maxDimension: CGFloat
+    ) async throws -> StudioImage
+    func releaseVariants() async
     func densityAnalysis(
         for asset: FilmAsset,
         flatFieldProfile: FlatFieldProfile?,
@@ -138,4 +150,16 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
         maxDimension: CGFloat
     ) async throws -> DustDetectionResult
     func mayHaveInfraredChannel(_ asset: FilmAsset) async -> Bool
+}
+
+package extension StudioImageEngine {
+    func variant(
+        for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?, sourceDimension: CGFloat, maxDimension: CGFloat
+    ) async throws -> StudioImage {
+        try await thumbnail(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+                            rollDensityReference: rollDensityReference, maxDimension: maxDimension)
+    }
+
+    func releaseVariants() async {}
 }

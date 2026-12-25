@@ -90,6 +90,22 @@ struct CoreImageStudioEngine: StudioImageEngine {
         ))
     }
 
+    func variant(
+        for asset: FilmAsset,
+        colorLook: ColorLook?,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        sourceDimension: CGFloat,
+        maxDimension: CGFloat
+    ) async throws -> StudioImage {
+        StudioImage(try await pipeline.variant(
+            for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+            rollDensityReference: rollDensityReference, sourceDimension: sourceDimension, maxDimension: maxDimension
+        ))
+    }
+
+    func releaseVariants() async { await pipeline.releaseVariants() }
+
     func thumbnailFrame(
         for asset: FilmAsset,
         colorLook: ColorLook?,

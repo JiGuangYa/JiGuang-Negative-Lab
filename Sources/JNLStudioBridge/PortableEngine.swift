@@ -176,6 +176,34 @@ private actor ScanCache {
         return input
     }
 
+    /// What was measured for a development that needs more than the photo's
+    /// own analysis, such as a density preset on a photo from the old method.
+    private var measured: (key: PreviewSourceIdentity, asset: UUID, analysis: FilmAnalysis)?
+
+    /// Never decodes again while the scan of the photo in view is here.
+    func variant(_ asset: FilmAsset, _ flat: FlatFieldProfile?, _ look: ColorLook?, _ reference: RollDensityReference?,
+                 source: Int, _ edge: Int) throws -> RenderRequest {
+        var asset = asset
+        let revision = flat?.upgradedFromMirroredRows().effectiveRenderRevision
+        func reuses(_ analysis: FilmAnalysis?) -> Bool {
+            Renderer.canReuse(analysis, adjustments: asset.adjustments, revision: revision, reference: reference)
+        }
+        if asset.isConverted, !reuses(asset.filmAnalysis), let measured, measured.asset == asset.id,
+           measured.key == PreviewSourceIdentity(asset), reuses(measured.analysis) {
+            asset.filmAnalysis = measured.analysis
+        }
+        var input = try request(asset, flat, look, reference, .preview(longEdge: source), draft: true)
+        if asset.isConverted, !reuses(asset.filmAnalysis), let key = PreviewSourceIdentity(asset) {
+            let analysis = try input.analysis.flatMap { reuses($0) ? $0 : nil } ?? Renderer.analyze(input)
+            input.analysis = analysis
+            measured = (key, asset.id, analysis)
+        }
+        input.target = .thumbnail(longEdge: edge)
+        return input
+    }
+
+    func releaseVariants() { measured = nil }
+
     // Do not let every tile of a newly visible contact sheet hold its own
     // decoded negative. Serialize decode and rasterization in this lane.
     func thumbnail(_ asset: FilmAsset, _ flat: FlatFieldProfile?, _ look: ColorLook?,
@@ -240,6 +268,17 @@ package final class PortableEngine: StudioImageEngine {
         let input = try await cache.request(asset, flat, look, reference, .thumbnail(longEdge: 320), draft: true)
         return try Renderer.interactive(input).studioImage
     }
+
+    package func variant(for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
+                         rollDensityReference: RollDensityReference?, sourceDimension: CGFloat, maxDimension: CGFloat)
+        async throws -> StudioImage {
+        let input = try await cache.variant(asset, flatFieldProfile, colorLook, rollDensityReference,
+                                            source: Int(sourceDimension), Int(maxDimension))
+        try Task.checkCancellation()
+        return try Renderer.render(input).image.studioImage
+    }
+
+    package func releaseVariants() async { await cache.releaseVariants() }
 
     package func thumbnail(for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
                            rollDensityReference: RollDensityReference?, maxDimension: CGFloat) async throws -> StudioImage {

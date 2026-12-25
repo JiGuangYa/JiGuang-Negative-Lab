@@ -1626,6 +1626,14 @@ struct InspectorView: View {
             }
             HStack {
                 SectionEye(section: .whiteBalance, heading: Text("白平衡"), size: 12.5)
+                Spacer()
+                Button(store.title(for: .testStrip)) { store.perform(.testStrip) }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .disabled(!store.canPerform(.testStrip))
+                    .help(store.refusal(of: .testStrip).flatMap { store.canPerform(.testStrip) ? nil : $0.text }
+                        ?? L10n.catalogueTitle("windows.testStrip.hint",
+                                               fallback: "点选更好的一格，它会移到中间。方向键移动，⏎ 选用，Esc 放弃。"))
             }
             .padding(.top, 10)
 

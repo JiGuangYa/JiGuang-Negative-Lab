@@ -48,7 +48,7 @@ extension StudioCommand {
 package extension LibraryStore {
     /// Tools, the lightbox and the test strip need the keys for themselves.
     var showsPrinterKeys: Bool {
-        printer != nil && lightbox == nil && !isSpatialEditing && !isEditingFilmAperture && canFineTune
+        printer != nil && testStrip == nil && lightbox == nil && !isSpatialEditing && !isEditingFilmAperture && canFineTune
     }
 
     var canFineTune: Bool { canDevelopSelection && !isBatchRunning }

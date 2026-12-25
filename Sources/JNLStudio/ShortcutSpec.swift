@@ -94,6 +94,7 @@ package struct ShortcutSpec: Sendable {
             .init(.compareSideBySide, "c", scope: .workspace), .init(.lightbox, "f", scope: .workspace),
             .init(.crop, "r", scope: .workspace), .init(.heal, "q", scope: .workspace),
             .init(.reuse, "v", scope: .workspace), .init(.printerKeys, "k", scope: .workspace),
+            .init(.testStrip, "t", scope: .workspace),
             .init(.cropOrientation, "x", scope: .crop), .init(.cropGuide(nil), "o", scope: .crop), .init(.finishEditing, "return", scope: .crop),
             .init(.brushSmaller, "[", scope: .heal), .init(.brushLarger, "]", scope: .heal),
             .init(.removeSpot, "delete", scope: .heal), .init(.trash, "delete", scope: .workspace)
@@ -135,6 +136,7 @@ package extension LibraryStore {
                        editingText: Bool = false, adjustable: Bool = false, sheet: Bool = false) -> Bool {
         guard !editingText, !sheet, modifiers.isEmpty || modifiers == .shift else { return false }
         if lightbox != nil { return routeLightboxKey(key, repeating: repeating) }
+        if routeTestStripKey(key, repeating: repeating, adjustable: adjustable) { return true }
         if routePrinterKey(key, fine: modifiers == .shift, repeating: repeating) { return true }
         if adjustable && ["left", "right", "up", "down"].contains(key) { return false }
         if key == "delete" {

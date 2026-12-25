@@ -130,6 +130,8 @@ package enum StudioCommand: Hashable, Sendable {
     case removeRoll
     /// The keys of a lab printer, and what each of them does.
     case printerKeys
+    /// The photo nine times, each a step further.
+    case testStrip
     case fineTune(FineTuneControl, up: Bool)
     case clearFilter
     case undo
@@ -259,6 +261,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .revealRoll: "revealRoll"
         case .removeRoll: "removeRoll"
         case .printerKeys: "printerKeys"
+        case .testStrip: "testStrip"
         case .fineTune(let control, let up): "fineTune." + control.rawValue + (up ? ".up" : ".down")
         case .clearFilter: "clearFilter"
         case .undo: "undo"
@@ -315,7 +318,7 @@ package extension LibraryStore {
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
-            .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates, .printerKeys,
+            .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys,
         ]
         result += StudioCommand.fineTuning
         result += StudioOptions.ratings.map(StudioCommand.rate)
@@ -353,6 +356,9 @@ package extension LibraryStore {
         switch command {
         case .reuse: return reuseRefusal
         case .printerKeys, .fineTune: return developmentRefusal
+        case .testStrip:
+            return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
+                "windows.studio.testStripPaused", fallback: "这张照片的基础调整和白平衡都已暂停，先恢复其中一组"))
         case .crop, .heal, .fitFrame, .editAperture, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite: break
         default: return nil
         }
@@ -461,6 +467,7 @@ package extension LibraryStore {
         case .heal: spatialEditingMode == .healSpots ? "完成除尘" : "除尘画笔"
         case .detectDust: metadata.mayHaveInfraredChannel ? "红外除尘" : "自动检测灰尘"
         case .finishEditing: isSpatialEditing ? "完成局部编辑"
+            : testStrip != nil ? L10n.catalogueTitle("windows.testStrip.finish", fallback: "完成试条")
             : showsPrinterKeys ? L10n.catalogueTitle("windows.printer.end", fallback: "收起冲印台按键")
             : showsDensitometer && !isComparing ? L10n.catalogueTitle("densitometer.end", fallback: "收起密度计")
             : isComparing ? L10n.catalogueTitle("compare.end", fallback: "结束对比")
@@ -543,6 +550,7 @@ package extension LibraryStore {
         case .relinkRoll: "重新定位原片文件夹…"
         case .revealRoll: "在访达中显示文件夹"
         case .removeRoll: "从图库移除…"
+        case .testStrip: L10n.catalogueTitle("command.testStrip", fallback: "试条…")
         case .printerKeys: L10n.catalogueTitle("command.printerKeys", fallback: "冲印台按键")
         case .fineTune(.exposure, let up):
             up ? L10n.catalogueTitle("command.fineTune.exposure.up", fallback: "提亮")
@@ -633,7 +641,7 @@ package extension LibraryStore {
                 && (selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0) < RadialLocalAdjustment.maximumCount
         case .heal: (canEditHealSpots || spatialEditingMode == .healSpots) && !isBatchRunning
         case .detectDust: canEditHealSpots && !isDetectingDust && !isBatchRunning
-        case .finishEditing: isSpatialEditing || isComparing || showsDensitometer || showsPrinterKeys
+        case .finishEditing: isSpatialEditing || isComparing || showsDensitometer || showsPrinterKeys || testStrip != nil
         case .savePreset: canDevelopSelection && !isBatchRunning
         case .importPresets: !isBatchRunning
         case .shareRecipe: canShareRecipe
@@ -714,9 +722,10 @@ package extension LibraryStore {
         case .revealRoll: roll?.sourceFolder != nil
         case .removeRoll: roll != nil && !isBatchRunning
         case .clearFilter: libraryFilter.isActive
+        case .testStrip: testStrip != nil || canOpenTestStrip
         case .printerKeys: showsPrinterKeys || canFineTune
         case .fineTune: canFineTune
-        case .undo: undoManager?.canUndo == true
+        case .undo: testStrip != nil || (undoManager?.canUndo == true)
         case .redo: undoManager?.canRedo == true
         case .sidebar: hasLayout
         case .settings: true
@@ -737,6 +746,11 @@ package extension LibraryStore {
             return true
         }
         if lightbox != nil, !command.staysInLightbox { closeLightbox() }
+        if testStrip != nil, !command.staysInTestStrip {
+            cancelTestStrip()
+            // The picks are what one would take back here, not the edit before.
+            if command == .undo { return true }
+        }
         var photo: UUID?
         var roll: FilmRoll?
         switch source {
@@ -800,7 +814,8 @@ package extension LibraryStore {
         case .heal: toggleHealSpotEditing()
         case .detectDust: detectDust()
         case .finishEditing:
-            if let perspectiveCorners { applyPerspective(perspectiveCorners) }
+            if testStrip != nil { finishTestStrip() }
+            else if let perspectiveCorners { applyPerspective(perspectiveCorners) }
             else if isSpatialEditing { finishSpatialEditing() } else if showsPrinterKeys { endPrinterKeys() } else if isComparing { endComparison() } else { endDensitometer() }
         case .savePreset: saveCurrentDevelopmentPresetWithPrompt()
         case .importPresets: importDevelopmentPresetWithPanel()
@@ -890,6 +905,7 @@ package extension LibraryStore {
         case .revealRoll: if let folder = roll?.sourceFolder { platform.reveal(folder) }
         case .removeRoll: if let roll { removeRollWithConfirmation(roll.id) }
         case .clearFilter: clearLibraryFilter()
+        case .testStrip: if testStrip == nil { openTestStrip() } else { finishTestStrip() }
         case .printerKeys: togglePrinterKeys()
         case .fineTune(let control, let up): fineTune(control, up: up)
         case .undo: undoManager?.undo()

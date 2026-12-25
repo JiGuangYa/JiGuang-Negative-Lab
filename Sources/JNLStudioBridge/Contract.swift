@@ -116,6 +116,8 @@ package struct PixelRequest: Codable, Sendable {
     package let page: Int?
     /// A picture of the recipe panel, instead of the photo itself.
     package let recipe: RecipePicture?
+    /// A cell of the open test strip.
+    package let strip: TestStripValues?
 }
 
 enum Appearance: String, Codable {
@@ -468,6 +470,7 @@ struct StudioState: Codable {
     let adjustmentClipboard: AdjustmentClipboard?
     let lastDevelopedID: UUID?
     let printer: PrinterKeys?
+    let testStrip: TestStripState?
     let exportDraftIDs: [UUID]?
     let exportRecipe: ExportRecipe
     let exportPlans: ExportPlans
@@ -524,7 +527,21 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case explain, reuse, printerKeys, fineTune, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
+    case explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
+}
+
+enum TestStripAction: String, Codable {
+    case open, close, finish, take, focus, move, page, step
+}
+
+struct TestStripCommand: Codable {
+    let action: TestStripAction
+    /// The cell, row by row, for `take` and `focus`.
+    let index: Int?
+    let dx: Int?
+    let dy: Int?
+    let page: TestStripPage?
+    let step: TestStripStep?
 }
 
 struct FineTuneCommand: Codable {

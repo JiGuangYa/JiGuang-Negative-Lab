@@ -1,3 +1,4 @@
+import { changeStrip, openStrip, valuesOf } from './testStrip'
 import { line, takePoint } from '../bridge/curve'
 import type {
   CurvePress,
@@ -379,6 +380,7 @@ export function mock(q: URLSearchParams): Transport {
       s.selectedAssetID = primary
       if (primary !== focus) {
         s.activeDevelopmentPresetID = undefined
+        s.testStrip = undefined
         if (s.printer) s.printer = { isAtLimit: false, count: s.printer.count }
       }
     }
@@ -1143,6 +1145,20 @@ export function mock(q: URLSearchParams): Transport {
         refresh = !a?.isEdited
         break
       }
+      case 'testStrip': {
+        if (!a) return
+        if (c.action === 'open') return s.testStrip ? undefined : patch({ testStrip: openStrip(a.id, a.adjustments) })
+        if (!s.testStrip) return
+        if (c.action === 'close') return patch({ testStrip: undefined })
+        if (c.action !== 'finish') return patch({ testStrip: changeStrip(s.testStrip, a.adjustments, c) })
+        const values = s.testStrip.values
+        s.testStrip = undefined
+        if (JSON.stringify(values) === JSON.stringify(valuesOf(a.adjustments))) return patch({ testStrip: undefined })
+        // Only what the strip changed reaches the linked photos.
+        const changed = Object.fromEntries(Object.entries(values).filter(([k, v]) => v !== a.adjustments[k as 'tint']))
+        edit(() => changed, s.linkDevelopment ? selected : current)
+        break
+      }
       case 'printerKeys':
         return patch({ printer: s.printer ? undefined : { isAtLimit: false, count: 0 } })
       case 'fineTune': {
@@ -1819,7 +1835,7 @@ export function mock(q: URLSearchParams): Transport {
     }
     if (record && !(c.type === 'preset' && c.action === 'apply') &&
         !(c.type === 'adjust' && c.values.presetAmount !== undefined)) s.presetAmount = undefined
-    if (['adjust', 'fineTune', 'preset', 'paste', 'look', 'recipe'].includes(c.type)) {
+    if (['adjust', 'fineTune', 'testStrip', 'preset', 'paste', 'look', 'recipe'].includes(c.type)) {
       const look = (rolls: FilmRoll[]) => {
         const item = rolls.flatMap((r) => r.assets).find((x) => x.id === focus)
         return item && JSON.stringify(paste(defaults, item.adjustments))
@@ -1931,7 +1947,8 @@ export function mock(q: URLSearchParams): Transport {
     }
     const r = state.rolls.find((r) => r.assets.some((a) => a.id === request.assetID))!,
       a = r.assets.find((a) => a.id === request.assetID)!
-    const asset = request.recipe === 'after' && opened
+    const asset = request.strip ? { ...a, adjustments: { ...a.adjustments, ...request.strip } }
+      : request.recipe === 'after' && opened
       ? { ...a, isConverted: true, adjustments: applied(a.adjustments, opened.adjustments) }
       : compared(a, request.reference)
     if (!asset)

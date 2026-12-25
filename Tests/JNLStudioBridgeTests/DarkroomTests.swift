@@ -85,6 +85,40 @@ struct DarkroomTests {
         #expect(session.bridge.snapshot().printer == nil)
     }
 
+    @Test func theTestStripSendsItsNineCells() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store, start = try #require(store.selectedAsset?.adjustments)
+        await store.awaitPreview()
+        func strip(_ values: [String: Any]) async throws {
+            #expect(try await session.send("command", values.merging(["type": "testStrip"]) { $1 })?["ok"] as? Bool == true)
+        }
+        func cell(_ values: TestStripValues, _ revision: Int) async throws -> Bool {
+            let data = try JSONSerialization.jsonObject(with: JSONEncoder().encode(values)), rpc = UUID()
+            try await session.send("preview", [
+                "assetID": id.uuidString, "renderRevision": 0, "purpose": "cell0", "revision": revision,
+                "maxDimension": 720, "original": false, "strip": data
+            ], id: rpc)
+            func answer() -> [String: Any]? { session.messages.first { $0["id"] as? String == rpc.uuidString } }
+            for _ in 0..<800 where answer() == nil { try await Task.sleep(for: .milliseconds(5)) }
+            return try #require(answer())["ok"] as? Bool == true
+        }
+        try await strip(["action": "open"])
+        try await strip(["action": "step", "step": "large"])
+        let state = try #require(session.bridge.snapshot().testStrip)
+        #expect(state.cells.count == 9 && state.step == .large)
+        #expect(try await cell(state.cells[5].values, 1))
+        try await strip(["action": "move", "dx": 1])
+        try await strip(["action": "take"])
+        #expect(session.bridge.snapshot().testStrip?.values == state.cells[5].values)
+        #expect(try await !cell(state.cells[3].values, 2), "no longer part of the strip")
+        #expect(store.selectedAsset?.adjustments == start)
+        try await strip(["action": "finish"])
+        #expect(session.bridge.snapshot().testStrip == nil)
+        #expect(store.selectedAsset?.adjustments.temperature == start.temperature + 500)
+    }
+
     @Test func curveTargetReadsBeforeTheChosenCurve() async throws {
         let session = try Session()
         defer { session.cleanup() }

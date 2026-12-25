@@ -96,6 +96,7 @@ package final class LibraryStore {
             guard oldValue != selectedAssetID else { return }
             presetBlend = nil
             if printer?.changed != nil { printer = PrinterKeys() }
+            cancelTestStrip()
             lightboxWillLeavePhoto(oldValue)
             isAwaitingRelinkPreview = false
             refreshedDetailSource = nil
@@ -176,6 +177,11 @@ package final class LibraryStore {
     /// Not saved: the next session starts with nothing to follow.
     var lastDevelopedID: UUID?
     package var printer: PrinterKeys?
+    package internal(set) var testStrip: TestStripState?
+    // What the last strip looked like, for this session.
+    @ObservationIgnored var testStripPage = TestStripPage.color
+    @ObservationIgnored var testStripStep = TestStripStep.medium
+    @ObservationIgnored var testStripImages: [(key: ThumbnailRenderFingerprint, image: StudioImage)] = []
     @ObservationIgnored package var printerHold: (key: String, id: UUID, last: ContinuousClock.Instant)?
     @ObservationIgnored var isReusingDevelopment = false
     package var libraryLoadFailure: LibraryLoadFailure?

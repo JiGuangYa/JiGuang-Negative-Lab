@@ -1023,6 +1023,19 @@
     ]
   },
   {
+    "id": "edit.test-strip",
+    "area": "edit",
+    "titleZh": "试条",
+    "titleEn": "Test strip",
+    "mac": "Sources/JNLApp/Views/Components/TestStripStage.swift#TestStripStage",
+    "windows": "ui/src/TestStrip.tsx#TestStrip",
+    "tests": [
+      "ui/e2e/test-strip.spec.ts",
+      "Tests/JNLStudioTests/TestStripTests.swift",
+      "Tests/JNLStudioBridgeTests/DarkroomTests.swift"
+    ]
+  },
+  {
     "id": "edit.convert",
     "area": "edit",
     "titleZh": "一键去色罩",

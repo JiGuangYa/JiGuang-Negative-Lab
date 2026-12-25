@@ -598,6 +598,17 @@ export interface FineTuneCommand {
   group?: string
 }
 export type FineTuneControl = "exposure" | "contrast" | "tint" | "temperature"
+export interface TestStripCommand {
+  action: TestStripAction
+  index?: number
+  dx?: number
+  dy?: number
+  page?: TestStripPage
+  step?: TestStripStep
+}
+export type TestStripAction = "open" | "close" | "finish" | "take" | "focus" | "move" | "page" | "step"
+export type TestStripPage = "color" | "tone"
+export type TestStripStep = "small" | "medium" | "large"
 export interface JumpToStepCommand {
   id: string
 }
@@ -708,6 +719,7 @@ export interface StudioState {
   adjustmentClipboard?: AdjustmentClipboard
   lastDevelopedID?: string
   printer?: PrinterKeys
+  testStrip?: TestStripState
   exportDraftIDs?: string[]
   exportRecipe: ExportRecipe
   exportPlans: ExportPlans
@@ -1125,6 +1137,26 @@ export interface PrinterKeys {
   isAtLimit: boolean
   count: number
 }
+export interface TestStripState {
+  assetID: string
+  page: TestStripPage
+  step: TestStripStep
+  pages: TestStripPage[]
+  values: TestStripValues
+  focus: number
+  isChanged: boolean
+  cells: TestStripCell[]
+}
+export interface TestStripValues {
+  exposure: number
+  contrast: number
+  temperature: number
+  tint: number
+}
+export interface TestStripCell {
+  values: TestStripValues
+  isAvailable: boolean
+}
 export interface ExportPlans {
   plans: ExportPlan[]
   selected: string[]
@@ -1364,6 +1396,7 @@ export interface PixelRequest {
   contactSheet?: ContactSheetRecipe
   page?: number
   recipe?: RecipePicture
+  strip?: TestStripValues
 }
 export type RecipePicture = "card" | "before" | "after"
 export interface Cancel {
@@ -1493,6 +1526,7 @@ export type StudioCommand =
   | ({ type: "reuse" })
   | ({ type: "printerKeys" })
   | ({ type: "fineTune" } & FineTuneCommand)
+  | ({ type: "testStrip" } & TestStripCommand)
   | ({ type: "jumpToStep" } & JumpToStepCommand)
   | ({ type: "renameFiles" } & RenameFilesCommand)
   | ({ type: "shortcut" } & ShortcutCommand)

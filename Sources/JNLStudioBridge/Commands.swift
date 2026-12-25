@@ -280,6 +280,17 @@ extension StudioBridge {
         case .copy: try run(.copy)
         case .reuse: try run(.reuse)
         case .printerKeys: try run(.printerKeys)
+        case .testStrip:
+            let c = try read(TestStripCommand.self)
+            switch c.action {
+            case .open: if s.testStrip == nil { try run(.testStrip) }
+            case .close: s.cancelTestStrip()
+            case .finish: s.finishTestStrip()
+            case .take: s.takeTestStripCell(c.index ?? s.testStrip?.focus ?? 4)
+            case .focus: s.focusTestStripCell(c.index ?? 4)
+            case .move: s.moveTestStripFocus(dx: min(1, max(-1, c.dx ?? 0)), dy: min(1, max(-1, c.dy ?? 0)))
+            case .page, .step: s.setTestStrip(page: c.page, step: c.step)
+            }
         case .fineTune:
             let c = try read(FineTuneCommand.self)
             guard s.canFineTune else { throw StudioError.invalid }

@@ -335,6 +335,14 @@ package final class StudioBridge {
                             try sendPixels(p, raster)
                             return try reply(nil as Bool?)
                         }
+                        if let values = p.strip {
+                            guard asset.id == store.selectedAssetID else { throw CancellationError() }
+                            let image = try await store.testStripImage(values)
+                            guard frames[p.purpose]?.0 == uuid, let raster = image.storage as? RenderedPixels
+                            else { throw CancellationError() }
+                            try sendPixels(p, raster)
+                            return try reply(nil as Bool?)
+                        }
                         if p.reference != nil {
                             // Edits of the photo itself do not change what it is
                             // compared with, so its render revision is not enough.

@@ -98,7 +98,7 @@ package struct StudioMenu: Identifiable, Sendable {
             ],
             [
                 .submenu(.fineTune, [
-                    [.command(.printerKeys)],
+                    [.command(.testStrip), .command(.printerKeys)],
                     StudioCommand.fineTuning.prefix(4).map(Item.command), StudioCommand.fineTuning.suffix(4).map(Item.command),
                 ]),
                 .command(.neutralBalance),
@@ -196,6 +196,7 @@ package extension LibraryStore {
         case .clipping: showsClippingOverlay
         case .densitometer: showsDensitometer
         case .printerKeys: showsPrinterKeys
+        case .testStrip: testStrip != nil
         case .consistency: showsConsistency
         case .overlay: showFilmAnalysisOverlay
         case .compareWipe: isComparing && comparison?.layout == .wipe

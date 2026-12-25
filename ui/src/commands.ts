@@ -48,6 +48,7 @@ const features: Record<string, string> = {
   selectivePaste: 'edit.selective',
   reuse: 'edit.reuse',
   printerKeys: 'edit.printer-keys',
+  testStrip: 'edit.test-strip',
   sidebar: 'shell.sidebar',
   inspector: 'shell.inspector',
   filmstrip: 'shell.filmstrip',
@@ -297,7 +298,7 @@ export function takesHand(e: KeyboardEvent) {
 }
 /** Tools, the lightbox and the original need the keys for themselves. */
 export const showsPrinter = (s: UI): boolean =>
-  !!s.state.printer && !s.state.lightbox && s.tool === 'none' && can('edit.printer-keys')
+  !!s.state.printer && !s.state.testStrip && !s.state.lightbox && s.tool === 'none' && can('edit.printer-keys')
 export function fineTune(name: string, fine = false, group?: string) {
   const [, control, direction] = name.split('.')
   ui({ compare: false })
@@ -310,6 +311,34 @@ export function printerStep(e: KeyboardEvent) {
   if (el instanceof HTMLElement &&
     el.closest('textarea,select,input:not([type=range],[type=checkbox]),[contenteditable=true],dialog,[role=menu]')) return
   return printerKeys[e.key.toLowerCase()]
+}
+/** Everything else puts the test strip away without a change. */
+const staysInStrip = (name: string) =>
+  ['edit.test-strip', 'edit.finish', 'shell.palette', 'shell.help', 'shell.settings', 'shell.sidebar', 'shell.inspector',
+    'shell.filmstrip', 'shell.histogram', 'workspace.search'].includes(name)
+/** The strip takes every key; nothing happens behind it. */
+export function stripKey(e: KeyboardEvent): boolean {
+  const s = get(), strip = s.state.testStrip, el = e.target
+  if (!strip || s.state.lightbox || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return false
+  if (el instanceof HTMLElement && el.closest('textarea,select,input,[contenteditable=true],dialog,[role=menu]')) return false
+  const run = (values: { action: 'move' | 'take' | 'close' | 'finish'; dx?: number; dy?: number; index?: number }) => {
+    if (!e.repeat || values.action === 'move') void command({ type: 'testStrip', ...values })
+    return true
+  }
+  switch (e.key) {
+    case 'ArrowLeft': return run({ action: 'move', dx: -1 })
+    case 'ArrowRight': return run({ action: 'move', dx: 1 })
+    case 'ArrowUp': return run({ action: 'move', dy: -1 })
+    case 'ArrowDown': return run({ action: 'move', dy: 1 })
+    case 'Escape': return run({ action: 'close' })
+    case 'Enter':
+    case ' ':
+      // A button with the focus is pressed as everywhere else.
+      if (el instanceof HTMLElement && el.closest('button')) return false
+      return run(strip.focus === 4 ? { action: 'finish' } : { action: 'take', index: strip.focus })
+  }
+  if (shortcuts[e.key.toLowerCase()] === 'edit.test-strip') return run({ action: 'finish' })
+  return e.key.length === 1 || e.key === 'Delete' || e.key === 'Backspace'
 }
 export function shortcut(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing || e.metaKey) return
@@ -387,6 +416,7 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'preview.clipping': return state.preferences.showClipping
     case 'preview.densitometer': return !!state.densitometer
     case 'edit.printer-keys': return showsPrinter(s)
+    case 'edit.test-strip': return !!s.state.testStrip
     case 'preview.compare': return s.compare
     case 'compare.wipe': return comparing(s) && layout(s) === 'wipe'
     case 'compare.side': return comparing(s) && layout(s) === 'sideBySide'
@@ -406,6 +436,10 @@ export function can(name: string) {
     trash = state.selectedSection === 'trash',
     editable = !!a && !busy && !trash && !state.missingOriginals.includes(a.id)
   if (fineTuning(name) || name === 'edit.printer-keys') return editable
+  if (name === 'edit.test-strip' && !state.enabledCommands) {
+    const paused = a?.adjustments.pausedSections ?? []
+    return editable && !(paused.includes('tone') && (paused.includes('whiteBalance') || a.adjustments.monochrome?.isEnabled))
+  }
   const id = commandIDs.get(name)
   // Spatial tools and their Enter/Delete routing belong to the active canvas.
   if (
@@ -437,7 +471,7 @@ export function can(name: string) {
     case 'album.delete':
       return state.selectedSection === 'smartAlbum'
     case 'edit.undo':
-      return state.canUndo && !busy
+      return (state.canUndo || !!state.testStrip) && !busy
     case 'edit.redo':
       return state.canRedo && !busy
     case 'contact.all':
@@ -458,7 +492,7 @@ export function can(name: string) {
     case 'edit.cancel':
       return busy
     case 'edit.finish':
-      return s.tool !== 'none' || comparing(s) || !!state.densitometer || showsPrinter(s)
+      return s.tool !== 'none' || comparing(s) || !!state.densitometer || showsPrinter(s) || !!state.testStrip
     case 'preview.densitometer':
       return !!state.densitometer || (!!a && !comparing(s) && !state.lightbox)
     case 'canvas.cancel':
@@ -651,6 +685,11 @@ export function execute(name: string, keyboard = false) {
     if (keyboard && get().state.enabledCommands) void command({ type: 'explain', action })
     return
   }
+  if (get().state.testStrip && !staysInStrip(name)) {
+    void command({ type: 'testStrip', action: 'close' })
+    // The picks are what one would take back here, not the edit before.
+    if (name === 'edit.undo') return
+  }
   const s = get(),
     state = s.state,
     a = current(s)!,
@@ -789,6 +828,7 @@ export function execute(name: string, keyboard = false) {
             if (get().perspective === s.perspective) ui({ perspective: undefined, tool: 'none' })
           }).catch(fail)
       }
+      if (state.testStrip) return void command({ type: 'testStrip', action: 'finish' })
       if (showsPrinter(s)) return void command({ type: 'printerKeys' })
       if (s.tool === 'none' && !comparing(s) && state.densitometer)
         return void command({ type: 'densitometer', action: 'toggle' })
@@ -820,6 +860,9 @@ export function execute(name: string, keyboard = false) {
     case 'edit.reuse':
       ui({ compare: false, tool: 'none' })
       return simple('reuse')
+    case 'edit.test-strip':
+      ui({ compare: false, tool: 'none', comparison: undefined, overlay: false })
+      return void command({ type: 'testStrip', action: state.testStrip ? 'finish' : 'open' })
     case 'edit.printer-keys':
       // Behind a tool they are still on.
       ui({ compare: false, tool: 'none' })
