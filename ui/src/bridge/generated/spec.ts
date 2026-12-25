@@ -2331,13 +2331,22 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       ],
       [
         {
-          "command": "backupNow"
-        },
-        {
-          "command": "restoreArchive"
-        },
-        {
-          "command": "cancelArchive"
+          "menu": "backups",
+          "sections": [
+            [
+              {
+                "command": "backupNow"
+              },
+              {
+                "command": "restoreArchive"
+              }
+            ],
+            [
+              {
+                "command": "cancelArchive"
+              }
+            ]
+          ]
         }
       ],
       [
@@ -2563,10 +2572,17 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "roll": "findNewPhotos"
         },
         {
-          "roll": "relinkRoll"
-        },
-        {
-          "roll": "revealRoll"
+          "menu": "sources",
+          "sections": [
+            [
+              {
+                "roll": "relinkRoll"
+              },
+              {
+                "roll": "revealRoll"
+              }
+            ]
+          ]
         },
         {
           "roll": "rollHistory"
