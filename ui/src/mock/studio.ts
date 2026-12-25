@@ -264,7 +264,12 @@ export function mock(q: URLSearchParams): Transport {
     queueTimer = window.setTimeout(
       () => {
         queueTimer = 0
-        if (state.exportJobs.find((j) => j.id === job.id)?.status === 'running') {
+        // Another program wrote a file of this name in the meantime.
+        const taken = q.has('taken') && state.exportSameName === 'skip'
+        if (taken && state.exportJobs.find((j) => j.id === job.id)?.status === 'running') {
+          disk.add(job.destinationURL)
+          update({ status: 'completed', skipped: true, finishedAt: now() })
+        } else if (state.exportJobs.find((j) => j.id === job.id)?.status === 'running') {
           const failed = (q.has('fail') && !failedOnce) || state.missingOriginals.includes(job.asset.id)
           if (failed) failedOnce = true
           if (failed) exported.failed++

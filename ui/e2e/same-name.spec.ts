@@ -41,6 +41,19 @@ test('existing files are kept, skipped or replaced as chosen', async ({ page }) 
   await expect(policy).toHaveValue('replace')
 })
 
+test('a file that appears before its turn is skipped in the queue', async ({ page }) => {
+  await load(page, 'lang=en&taken')
+  await page.keyboard.press('Control+Shift+e')
+  await feature(page, 'export.same-name').selectOption('skip')
+  await click(page, 'export.enqueue')
+  await expect(feature(page, 'queue.skipped')).toHaveText('Skipped, file exists')
+  await shot(page, 'queue-skipped')
+  await page.keyboard.press('Escape')
+  // It is no export of this photo.
+  await page.locator('[data-feature="inspector.info"]').click()
+  await expect(feature(page, 'inspector.info.exported')).toContainText('Not exported')
+})
+
 test('a full disk is announced but does not stop the export', async ({ page }) => {
   await load(page, 'lang=en&full')
   await page.keyboard.press('Control+Shift+e')
