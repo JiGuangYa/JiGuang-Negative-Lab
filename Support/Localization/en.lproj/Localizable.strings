@@ -29,7 +29,7 @@
 "update.readyDetail" = "Installs when you quit · current version %@";
 "update.passwordDetail" = "Installing asks for an administrator password · current version %@";
 "update.restart" = "Restart to Update";
-"update.restartBusy" = "Restart after the batch conversion or export finishes. The update still installs when you quit.";
+"update.restartBusy" = "Restart after the import, batch conversion or export finishes. The update still installs when you quit.";
 "update.dismiss" = "Hide (the update still installs when you quit)";
 "update.later" = "Later";
 "update.ok" = "OK";
@@ -2212,3 +2212,16 @@
 "windows.studio.rollPerFolder" = "One roll per folder";
 "windows.studio.singleRoll" = "All in one roll";
 "windows.studio.intoRolls" = ", in %@ rolls";
+"command.cancelImport" = "Cancel import";
+"windows.shell.cancel-import" = "Cancel import";
+"windows.studio.importCancelled" = "Import cancelled";
+"windows.studio.importBusy" = "An import is running. Finish or cancel it before importing again.";
+"windows.import.searching" = "Looking for photos…";
+"windows.preview.mask-hint" = "The orange is the mask of the film. Remove it to see the real colors.";
+"windows.settings.convert-imports" = "Remove the mask after importing";
+"export.notice.convertRoll" = "Convert roll";
+"export.notice.convertAll" = "Convert all";
+"windows.shell.import-folders" = "Import folders as rolls";
+"windows.shell.import-progress" = "Import progress";
+"windows.shell.convert-import" = "Convert what was imported";
+"windows.shell.duplicates-trash" = "Restore from Trash";

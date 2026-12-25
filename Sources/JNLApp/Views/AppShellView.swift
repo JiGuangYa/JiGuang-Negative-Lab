@@ -354,6 +354,18 @@ private struct DetailWorkspaceView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             FilmPreviewView()
+            // jnl-feature: preview.mask-hint
+            if store.showsMaskHint {
+                Label(L10n.catalogueTitle("windows.preview.mask-hint", fallback: "橙色是底片的色罩，去色罩后显示正常颜色"),
+                      systemImage: "info.circle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(AppTheme.secondaryLabel)
+                    .lineLimit(2)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity)
+                    .transition(.opacity)
+            }
             if store.showsConsistency {
                 ConsistencyView()
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -365,6 +377,7 @@ private struct DetailWorkspaceView: View {
         }
         .animation(.snappy(duration: 0.25), value: showsFilmstrip)
         .animation(.snappy(duration: 0.25), value: store.showsConsistency)
+        .animation(.snappy(duration: 0.25), value: store.showsMaskHint)
         .animation(.snappy(duration: 0.25), value: store.tether != nil)
         .background(AppTheme.canvas)
     }

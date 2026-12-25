@@ -101,8 +101,9 @@ struct SidebarView: View {
                 } label: {
                     Label("导入胶片", systemImage: "plus")
                 }
-                .help(store.isBatchRunning ? "批量去色罩进行中，完成后再导入" : "导入胶片（⌘I）")
-                .disabled(store.isBatchRunning)
+                .help(store.isBatchRunning ? "批量去色罩进行中，完成后再导入" : store.isImporting
+                    ? L10n.catalogueTitle("windows.studio.importBusy", fallback: "正在导入照片，请在完成或取消后再导入。") : "导入胶片（⌘I）")
+                .disabled(store.isBatchRunning || store.isImporting)
             }
         }
         .dropDestination(for: URL.self, isEnabled: !store.isBatchRunning) { urls, _ in

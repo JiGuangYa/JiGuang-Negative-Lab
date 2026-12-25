@@ -57,6 +57,7 @@ actor TestEngine: StudioImageEngine {
     @TaskLocal static var beforeThumbnail: (@MainActor @Sendable (FilmAsset) async -> Void)?
     @TaskLocal static var beforePreview: (@MainActor @Sendable () async -> Void)?
     @TaskLocal static var stripAnalysis: (@MainActor @Sendable (FilmAsset) throws -> FilmStripSegmentation)?
+    @TaskLocal static var beforeMetadata: (@MainActor @Sendable (URL) async -> Void)?
     @TaskLocal static var omitFlatField = false
 
     nonisolated var typesetter: (any TextRasterizer)? { nil }
@@ -90,7 +91,11 @@ actor TestEngine: StudioImageEngine {
 
     var tags: [URL: ImageMetadata] = [:]
     func record(_ value: ImageMetadata, for url: URL) { tags[url.standardizedFileURL] = value }
-    func metadata(for url: URL) -> ImageMetadata {
+    func metadata(for url: URL) async -> ImageMetadata {
+        await Self.beforeMetadata?(url)
+        return stored(url)
+    }
+    private func stored(_ url: URL) -> ImageMetadata {
         tags[url.standardizedFileURL] ?? ImageMetadata(pixelWidth: 96, pixelHeight: 64)
     }
 
@@ -98,7 +103,7 @@ actor TestEngine: StudioImageEngine {
         _ profile: FlatFieldProfile, for sources: Set<FlatFieldSource>, materializationDimension: CGFloat
     ) throws {
         for source in sources {
-            let tags = metadata(for: source.url)
+            let tags = stored(source.url)
             guard profile.isCompatible(
                 pixelWidth: tags.pixelWidth, pixelHeight: tags.pixelHeight, decodeClass: profile.decodeClass,
                 rawSourceOrientation: source.rawSourceOrientation, captureSignature: tags.flatFieldCaptureSignature
@@ -173,7 +178,7 @@ actor TestEngine: StudioImageEngine {
         if !missing, let revision = flatFieldProfile?.effectiveRenderRevision {
             analysis?.sourceFlatFieldRevision = revision
         }
-        let tags = metadata(for: asset.url).oriented(for: asset)
+        let tags = stored(asset.url).oriented(for: asset)
         var variant = asset
         variant.filmAnalysis = analysis
         let size = StudioGeometry.detailPixelSize(metadata: tags, asset: variant)
@@ -216,7 +221,7 @@ actor TestEngine: StudioImageEngine {
         measurements.append(asset.url.lastPathComponent)
         var result = measured(asset, reference: nil)
         if let scan = scans[asset.url.lastPathComponent] { result.densityStatistics = scan }
-        result.densityStatistics?.scanSession = metadata(for: asset.url).densityScanSession
+        result.densityStatistics?.scanSession = stored(asset.url).densityScanSession
         return result
     }
 
@@ -311,7 +316,7 @@ actor TestEngine: StudioImageEngine {
     }
 
     func makeFlatFieldProfile(from url: URL) async throws -> FlatFieldProfile {
-        let tags = metadata(for: url)
+        let tags = stored(url)
         return try FlatFieldCalibrator.build(
             linearRGBA: Array(repeating: 0.3, count: 96 * 64 * 4), width: 96, height: 64,
             sourceFilename: url.lastPathComponent, sourcePixelWidth: tags.pixelWidth,
@@ -376,6 +381,6 @@ actor TestEngine: StudioImageEngine {
     }
 
     func mayHaveInfraredChannel(_ asset: FilmAsset) async -> Bool {
-        return metadata(for: asset.url).mayHaveInfraredChannel
+        return stored(asset.url).mayHaveInfraredChannel
     }
 }

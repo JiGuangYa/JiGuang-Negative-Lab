@@ -28,7 +28,7 @@ import { t } from './i18n'
 import { Library, Contact } from './Library'
 import { Inspector } from './Inspector'
 import { MenuBar, type OpenMenu } from './Menus'
-import { Preview } from './Preview'
+import { MaskHint, Preview } from './Preview'
 import { Consistency } from './Consistency'
 import { TetherBar } from './Tether'
 import { Lightbox } from './Lightbox'
@@ -442,6 +442,7 @@ export function Workspace() {
           <TetherBar />
           {/* The lightbox shows the same photo; one canvas of it is enough. */}
           {!lightbox && <Preview dropping={dropping} />}
+          {!lightbox && <MaskHint />}
           <Consistency />
         </div>
         {!empty && inspector && (

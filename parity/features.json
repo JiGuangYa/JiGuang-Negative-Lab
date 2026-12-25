@@ -728,6 +728,18 @@
     ]
   },
   {
+    "id": "preview.mask-hint",
+    "area": "preview",
+    "titleZh": "说明底片色罩",
+    "titleEn": "Explain the film mask",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#DetailWorkspaceView",
+    "windows": "ui/src/Preview.tsx#MaskHint",
+    "tests": [
+      "Tests/JNLStudioTests/ImportProgressTests.swift",
+      "ui/e2e/import.spec.ts"
+    ]
+  },
+  {
     "id": "preview.welcome",
     "area": "preview",
     "titleZh": "导入一卷翻拍底片",
@@ -3581,6 +3593,18 @@
     "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.convert-imports",
+    "area": "settings",
+    "titleZh": "导入后自动去色罩",
+    "titleEn": "Convert after importing",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioTests/ImportProgressTests.swift",
+      "ui/e2e/import.spec.ts"
     ]
   },
   {
@@ -6570,6 +6594,42 @@
     "tests": [
       "Tests/JNLStudioTests/ImportGroupTests.swift",
       "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.import-progress",
+    "area": "shell",
+    "titleZh": "导入进度",
+    "titleEn": "Import progress",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Importing",
+    "tests": [
+      "Tests/JNLStudioTests/ImportProgressTests.swift",
+      "ui/e2e/import.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.cancel-import",
+    "area": "shell",
+    "titleZh": "取消导入",
+    "titleEn": "Cancel import",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Importing",
+    "tests": [
+      "Tests/JNLStudioTests/ImportProgressTests.swift",
+      "ui/e2e/import.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.convert-import",
+    "area": "shell",
+    "titleZh": "导入后去色罩",
+    "titleEn": "Convert what was imported",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Notice",
+    "tests": [
+      "Tests/JNLStudioTests/ImportProgressTests.swift",
+      "ui/e2e/import.spec.ts"
     ]
   },
   {

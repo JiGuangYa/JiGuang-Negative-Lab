@@ -365,7 +365,7 @@ struct ContactSheetView: View {
                 if store.selectedSection != .trash {
                     Button("导入胶片…") { store.importWithPanel() }
                         .buttonStyle(.glassProminent)
-                        .disabled(store.isBatchRunning)
+                        .disabled(store.isBatchRunning || store.isImporting)
                 }
             }
         }

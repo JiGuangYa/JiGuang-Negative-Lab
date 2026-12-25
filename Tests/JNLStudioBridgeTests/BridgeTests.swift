@@ -181,6 +181,56 @@ struct BridgeTests {
         #expect(store.activeRolls.map(\.id) == [roll.id] && store.rolls.count == 1 && store.trashCount == 0)
     }
 
+    @Test func importProgressCancelAndConversionCrossTheBridge() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let bridge = session.bridge, store = bridge.store
+        func events(_ name: String) -> [[String: Any]] {
+            session.messages.filter { $0["event"] as? String == name }.compactMap { $0["payload"] as? [String: Any] }
+        }
+        #expect(bridge.snapshot().maskHint == true && bridge.snapshot().preferences.convertsImports == false)
+        store.onImportProgress?(ImportProgress(completed: 1, total: 3, filename: "a.png"))
+        #expect((events("studio.importing").last?["progress"] as? [String: Any])?["filename"] as? String == "a.png")
+        store.onImportProgress?(nil)
+        #expect(events("studio.importing").last?.isEmpty == true)
+
+        var paths = [String]()
+        for name in ["a", "b"] {
+            let folder = session.root.appendingPathComponent(name, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("scan \(name)".utf8).write(to: folder.appendingPathComponent("1.png"))
+            paths.append(folder.path)
+        }
+        /// Starts the import and waits for its question about the folders.
+        func ask() async throws -> (Task<Void, any Error>, String) {
+            let asked = events("studio.prompt").count
+            let running = Task { @MainActor () -> Void in _ = try await session.send("command", ["type": "import", "paths": paths]) }
+            for _ in 0..<400 where events("studio.prompt").count == asked { try await Task.sleep(for: .milliseconds(5)) }
+            return (running, try #require(events("studio.prompt").last?["id"] as? String))
+        }
+        let (cancelled, first) = try await ask()
+        #expect(bridge.snapshot().enabledCommands?.contains("cancelImport") == true)
+        #expect(bridge.snapshot().enabledCommands?.contains("importPhotos") == false && bridge.snapshot().restartBlocked == true)
+        try await session.send("command", ["type": "cancelImport"])
+        try await session.send("respond", ["id": first, "text": ""])
+        try await cancelled.value
+        #expect(store.rolls.count == 1 && !store.isImporting)
+
+        try await session.send("command", ["type": "preferences", "values": ["convertsImports": true]])
+        #expect(bridge.snapshot().preferences.convertsImports == true)
+        try await session.send("command", ["type": "preferences", "values": ["convertsImports": false]])
+        let (running, second) = try await ask()
+        try await session.send("respond", ["id": second, "text": ""])
+        try await running.value
+        #expect(store.rolls.map(\.name).suffix(2) == ["a", "b"] && bridge.snapshot().maskHint == nil)
+        bridge.publish()
+        #expect(events("studio.notice").last?["action"] as? String == "convertAll")
+        try await session.send("command", ["type": "queue", "action": "follow"])
+        for _ in 0..<1000 where store.isBatchRunning { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.rolls[1].assets[0].isConverted && store.rolls[2].assets[0].isConverted && !store.rolls[0].assets[0].isConverted)
+    }
+
     @Test func failedPreviewAndThumbnailShareOneAlertUntilSelectionChanges() async throws {
         let session = try Session()
         defer { session.cleanup() }

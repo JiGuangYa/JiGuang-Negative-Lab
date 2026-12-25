@@ -730,6 +730,11 @@ function Settings() {
             change={(presetPreview) => set({ presetPreview })}
           />
           <hr />
+          <Check
+            data-feature="settings.convert-imports"
+            value={!!p.convertsImports}
+            change={(convertsImports) => set({ convertsImports })}
+          />
           <div className="row">
             <strong>{t('settings.library')}</strong>
             <span style={{ userSelect: 'text' }} className="grow">

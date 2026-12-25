@@ -69,7 +69,7 @@ function schema(name) {
 }
 const methods = {curveTarget:['CurvePress','CurveTarget'],photoMenu:['PhotoTarget','PhotoMenu'],measure:['CanvasPoint','Measurement'],hello:[null,'Hello'],state:[null,'StudioState'],command:['StudioCommand',null],
   preview:['PixelRequest',null],cancel:['Cancel',null],respond:['Answer',null],close:[null,'Bool']}
-const events = {startup:'StartupProgress',delta:'StateDelta',state:'StudioState',progress:'Progress',update:'UpdateProgress',notice:'Notice',prompt:'Prompt',error:'StudioError'}
+const events = {startup:'StartupProgress',delta:'StateDelta',state:'StudioState',progress:'Progress',update:'UpdateProgress',importing:'Importing',notice:'Notice',prompt:'Prompt',error:'StudioError'}
 const commands = cases('CommandName').map(type => {
   let payload = type[0].toUpperCase()+type.slice(1)+'Command'
   if (['preset','look','template','snapshot'].includes(type)) payload = 'CatalogCommand'

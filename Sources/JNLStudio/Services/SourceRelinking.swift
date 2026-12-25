@@ -27,9 +27,11 @@ package struct SourceRelinking: Sendable {
 
 package extension StudioSourceReader {
     /// Read tags off the main actor, only for newly linked originals.
-    func importSources(_ urls: [URL]) async -> [FilmAsset] {
+    /// With `progress` a cancelled task stops after the file at hand.
+    func importSources(_ urls: [URL], progress: (@MainActor @Sendable (Int) -> Void)? = nil) async -> [FilmAsset] {
         var assets: [FilmAsset] = []
         for url in urls {
+            if progress != nil, Task.isCancelled { break }
             let tags = await metadata(for: url)
             let raw = StudioGeometry.isRAW(url)
             let flag = tags.sourceOrientation
@@ -38,6 +40,7 @@ package extension StudioSourceReader {
                 rawEXIFOrientation: raw ? ((1...8).contains(flag) ? flag : 1) : nil,
                 originalFileInfo: OriginalFileInfo(url: url, metadata: tags)
             ))
+            await progress?(assets.count)
         }
         return assets
     }

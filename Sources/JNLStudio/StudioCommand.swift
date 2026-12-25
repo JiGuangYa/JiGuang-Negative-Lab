@@ -5,6 +5,7 @@ import JNLCore
 /// and orientation policies cannot be confused when crossing the UI boundary.
 package enum StudioCommand: Hashable, Sendable {
     case importPhotos
+    case cancelImport
     /// Starts or ends taking photos in from a folder.
     case tether
     case exportSelection
@@ -154,6 +155,7 @@ package enum StudioCommand: Hashable, Sendable {
     private var action: String {
         switch self {
         case .importPhotos: "importPhotos"
+        case .cancelImport: "cancelImport"
         case .tether: "tether"
         case .exportSelection: "exportSelection"
         case .reexportChanged: "reexportChanged"
@@ -326,7 +328,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .recoverLibrary, .copy, .paste,
+            .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .recoverLibrary, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
             .emptyTrash, .trash, .convert, .treatAsSlide, .treatAsNegative, .reset, .neutralBalance, .addMask,
@@ -376,6 +378,8 @@ package extension LibraryStore {
         switch command {
         case .convert, .reanalyze: break
         case .calibrate: if selectedAsset?.isSlide != true { return nil }
+        case .importPhotos:
+            return isImporting ? importRefusal : isBatchRunning ? StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") : nil
         case .reuse: return reuseRefusal
         case .printerKeys, .fineTune: return developmentRefusal
         case .testStrip:
@@ -449,6 +453,7 @@ package extension LibraryStore {
         }
         return switch command {
         case .importPhotos: "导入胶片…"
+        case .cancelImport: L10n.catalogueTitle("command.cancelImport", fallback: "取消导入")
         case .tether:
             if case .roll = source {
                 L10n.catalogueTitle("command.tetherRoll", fallback: "联机翻拍到本卷…")
@@ -649,7 +654,8 @@ package extension LibraryStore {
             }
         }
         return switch command {
-        case .importPhotos: !isBatchRunning
+        case .importPhotos: !isBatchRunning && !isImporting
+        case .cancelImport: isImporting && importProgress?.isCancelling != true
         case .tether:
             if case .roll = source { roll != nil && tether == nil } else { true }
         case .exportSelection: canExportSelection && !isBatchRunning
@@ -773,13 +779,13 @@ package extension LibraryStore {
         case .brushLarger: spatialEditingMode == .healSpots
         case .removeSpot: spatialEditingMode == .healSpots && selectedHealSpotID != nil
         case .relinkPhoto: false
-        case .importRoll: roll != nil && !isBatchRunning
+        case .importRoll: roll != nil && !isBatchRunning && !isImporting
         case .rawPolicy: roll != nil && !isBatchRunning
         case .convertRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && !$0.isDeveloped } == true
         case .exportRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil } == true
         case .renameRoll: roll != nil && !isBatchRunning
         case .relinkRoll, .filmStock: roll != nil && !isBatchRunning
-        case .findNewPhotos: roll.flatMap(newPhotosFolder(of:)) != nil && !isBatchRunning && !isLibraryWriteProtected
+        case .findNewPhotos: roll.flatMap(newPhotosFolder(of:)) != nil && !isBatchRunning && !isImporting && !isLibraryWriteProtected
         case .revealRoll: roll?.sourceFolder != nil
         case .removeRoll: roll != nil && !isBatchRunning
         case .clearFilter: libraryFilter.isActive
@@ -826,6 +832,7 @@ package extension LibraryStore {
         }
         switch command {
         case .importPhotos: importWithPanel()
+        case .cancelImport: cancelImport()
         case .tether: if tether != nil { stopTether() } else { beginTether(into: roll?.id) }
         case .exportSelection: exportSelection()
         case .reexportChanged: reexportChanged(source)

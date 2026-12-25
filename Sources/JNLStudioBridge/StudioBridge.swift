@@ -106,6 +106,9 @@ package final class StudioBridge {
             self?.startupProgress = progress
             self?.emit(.startup, progress)
         }
+        store.onImportProgress = { [weak self] in
+            if let self, subscribed { emit(.importing, Importing(progress: $0)) }
+        }
         store.undoManager = history
         store.thumbnailsOnDemand = true
         store.previewDebounce = .milliseconds(65)
@@ -276,6 +279,7 @@ package final class StudioBridge {
                 let state = trackedSnapshot()
                 try reply(state)
                 lastState = state
+                if let progress = store.importProgress { emit(.importing, Importing(progress: progress)) }
                 if store.showingError != nil { invalidate() }
                 return
             case .respond: try platform.respond(params(Answer.self))

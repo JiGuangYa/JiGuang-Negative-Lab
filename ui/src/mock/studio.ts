@@ -6,6 +6,7 @@ import type {
   StudioState,
   FilmAsset,
   FailedPhoto,
+  ImportProgress,
   NoticeAction,
   FilmRoll,
   ExportJob,
@@ -195,8 +196,12 @@ export function mock(q: URLSearchParams): Transport {
   let removal = 0
   const undo: Snapshot[] = [],
     redo: Snapshot[] = []
-  const notice = (message: string, action?: NoticeAction) =>
+  /** What the button of the import notice converts, while it is shown. */
+  let imported: string[] = []
+  const notice = (message: string, action?: NoticeAction) => {
+    if (!action?.startsWith('convert')) imported = []
     receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message: [{ key: 'studio.literal', arguments: [message] }], action } })
+  }
   /** How far the simulated film lies askew, clockwise. */
   const tilt = Number(q.get('tilt') ?? 0)
   /** Where the photo in view lies on its scan, as StudioBridge+Snapshot tells. */
@@ -236,6 +241,9 @@ export function mock(q: URLSearchParams): Transport {
     state.processingSource = film.source(state.rolls, owner?.id)?.name
     state.record = owner && recordState(owner.assets.find((a) => a.id === state.selectedAssetID)!.record, owner.ratedISO)
     Object.assign(state, shown(state))
+    const active = state.rolls.filter((r) => !r.removedAt), photos = state.rolls.flatMap((r) => r.assets)
+    state.maskHint = (active.length === 1 && !state.batch && state.selectedSection !== 'trash' && !photos.some((x) => x.isConverted) &&
+      photos.some((x) => x.id === state.selectedAssetID && !x.isSlide)) || undefined
     if (state.consistency) {
       const roll = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID))
         ?? state.rolls.find((r) => r.id === state.consistency!.rollID)
@@ -502,7 +510,32 @@ export function mock(q: URLSearchParams): Transport {
     }
     return [...found].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
   }
-  function run(c: StudioCommand, checked = false, split?: boolean) {
+  let intake: ImportProgress | undefined
+  /** Reads the files one after another, as a slow disk would. */
+  function readSlowly(paths: string[], done: () => void) {
+    const show = (progress?: ImportProgress) => {
+      intake = progress
+      receive({ v: 1, kind: 'event', event: 'studio.importing', payload: { progress } })
+    }
+    let completed = -1
+    const tick = () => {
+      if (intake?.isCancelling) {
+        show()
+        return notice(t('studio.importCancelled'))
+      }
+      if (completed >= paths.length) {
+        show()
+        return done()
+      }
+      show(completed < 0 ? { completed: 0, filename: '', isCancelling: false } : {
+        completed, total: paths.length, filename: paths[Math.min(completed, paths.length - 1)].split(/[\\/]/).pop()!, isCancelling: false,
+      })
+      completed++
+      setTimeout(tick, Number(q.get('slow')) || 400)
+    }
+    tick()
+  }
+  function run(c: StudioCommand, checked = false, split?: boolean, detail = '', ready = !q.has('slow')) {
     const s = { ...state }
     const selected = new Set(s.selectedAssetIDs),
       focus = s.selectedAssetID
@@ -1350,6 +1383,7 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'import': {
         if (!c.paths.length) return
+        if (intake && !ready) throw Error(t('studio.importBusy'))
         if (!checked) {
           const known = new Set(s.rolls.flatMap((r) => r.assets.map((a) => a.url)))
           const fresh = c.paths.filter((path) => !known.has(path))
@@ -1366,12 +1400,13 @@ export function mock(q: URLSearchParams): Transport {
                 n.selectedAssetID = lost[0].id
                 n.selectedAssetIDs = [lost[0].id]
                 publish({ ...n, canUndo: true }, true)
-                if (fresh.length) run({ ...c, paths: fresh }, true)
-                return notice(fresh.length ? t('studio.import', fresh.length) + t('studio.restoredDuplicates', lost.length) : t('studio.restored', lost.length))
+                if (fresh.length) return run({ ...c, paths: fresh }, true, undefined, t('studio.restoredDuplicates', lost.length))
+                return notice(t('studio.restored', lost.length))
               }
               const paths = include ? c.paths : fresh
-              run({ ...c, paths }, true)
-              notice(t('studio.import', paths.length) + t(include ? 'studio.includingDuplicates' : 'studio.skippedDuplicates', count))
+              const detail = t(include ? 'studio.includingDuplicates' : 'studio.skippedDuplicates', count)
+              if (!paths.length) return notice(t('studio.import', 0) + detail)
+              run({ ...c, paths }, true, undefined, detail)
             }
             receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
               id: id(), title: [{ key: 'studio.duplicates', arguments: [String(count)] }],
@@ -1386,8 +1421,7 @@ export function mock(q: URLSearchParams): Transport {
         if (parts.length > 1 && split === undefined) {
           promptReply = (accepted, alternative) => {
             if (!accepted && !alternative) return
-            run(c, true, !alternative)
-            notice(t('studio.import', c.paths.length) + (alternative ? '' : t('studio.intoRolls', parts.length)))
+            run(c, true, !alternative, detail + (alternative ? '' : t('studio.intoRolls', parts.length)))
           }
           receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
             id: id(), title: [{ key: 'studio.folders', arguments: [String(parts.length), String(c.paths.length)] }], message: [],
@@ -1396,6 +1430,7 @@ export function mock(q: URLSearchParams): Transport {
           } })
           return
         }
+        if (!ready) return readSlowly(c.paths, () => run(c, true, split ?? false, detail, true))
         const added = (split ? parts : [['', c.paths] as const]).map(([folder, paths]) =>
           makeRoll(folder.split('/').pop() || t('imported', s.rolls.length + 1), 0, paths.length, paths as string[]))
         const r = { ...added[0], assets: added.flatMap((x) => x.assets) }
@@ -1412,6 +1447,11 @@ export function mock(q: URLSearchParams): Transport {
         s.searchText = ''
         s.libraryFilter = { minimumRating: 0, developmentState: 'any', favoritesOnly: false }
         choose([added[0].assets[0].id])
+        const negatives = s.rolls.find((x) => x.id === c.rollID)?.isSlide ? [] : r.assets.map((x) => x.id)
+        imported = negatives
+        notice(t('studio.import', c.paths.length) + detail,
+          !negatives.length ? undefined : added.length > 1 || c.rollID ? 'convertAll' : 'convertRoll')
+        if (s.preferences.convertsImports && negatives.length) setTimeout(() => batch(undefined, negatives))
         refresh = true
         break
       }
@@ -1617,6 +1657,10 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'batch':
         return batch(c.rollID)
+      case 'cancelImport':
+        if (!intake) return
+        intake = { ...intake, isCancelling: true }
+        return receive({ v: 1, kind: 'event', event: 'studio.importing', payload: { progress: intake } })
       case 'cancelBatch':
         if (s.batch) patch({ batch: { ...s.batch, isCancelling: true } })
         return
@@ -2181,6 +2225,7 @@ export function mock(q: URLSearchParams): Transport {
           removal = 0
           return run({ type: 'undo' })
         }
+        if (c.action === 'follow' && imported.length) return batch(undefined, imported)
         if (c.action === 'follow') return notice(t('mockPath', exported.file))
         const jobs = s.exportJobs.map((j): ExportJob => {
           if (c.id && c.id !== j.id) return j

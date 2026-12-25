@@ -319,6 +319,10 @@ export const commands = [
     "title": "command.importPhotos"
   },
   {
+    "id": "cancelImport",
+    "title": "command.cancelImport"
+  },
+  {
     "id": "tether",
     "title": "command.tether"
   },
@@ -2095,6 +2099,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       [
         {
           "command": "importPhotos"
+        },
+        {
+          "command": "cancelImport"
         },
         {
           "command": "tether"

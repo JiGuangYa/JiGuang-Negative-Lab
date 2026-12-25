@@ -37,7 +37,7 @@ package struct StudioMenu: Identifiable, Sendable {
 
     package static let all: [Self] = [
         .init(id: .file, sections: [
-            [.command(.importPhotos), .command(.tether)],
+            [.command(.importPhotos), .command(.cancelImport), .command(.tether)],
             [.submenu(.albums, [[.command(.newAlbum)], [.command(.editAlbum), .command(.deleteAlbum)]])],
             [.command(.exportSelection), .command(.reexportChanged), .command(.contactSheet), .command(.webAlbum), .command(.exportQueue)],
             [.command(.revealLibrary), .command(.recoverLibrary)],

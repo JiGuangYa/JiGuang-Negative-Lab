@@ -13,7 +13,7 @@ import type {
 } from './bridge/generated/studio'
 import { applyDelta } from './bridge/delta'
 import type { Client } from './bridge/client'
-import type { NoticeAction, StudioPhrase, UpdateProgress } from './bridge/generated/studio'
+import type { ImportProgress, NoticeAction, StudioPhrase, UpdateProgress } from './bridge/generated/studio'
 import { studioText, t } from './i18n'
 import type { Comparison } from './comparison'
 export function createStore<T extends object>(initial: T) {
@@ -85,7 +85,8 @@ export interface UI {
   hand: boolean
   /** Photos per row of the contact sheet, for the up and down keys. */
   columns: number
-  imports?: number
+  /** How far a longer import has come. */
+  importing?: ImportProgress
   toast?: string
   /** How far the check goes that `state.update` calls checking. */
   updateProgress?: UpdateProgress
@@ -269,6 +270,7 @@ export function connect(c: Client) {
     if (revision > get().state.revision) ui({ state: { ...get().state, batch } })
   })
   c.on('studio.update', (updateProgress) => ui({ updateProgress }))
+  c.on('studio.importing', ({ progress }) => ui({ importing: progress }))
   c.on('studio.error', (e) => fail(Object.assign(new Error(e.message), e)))
   c.on('studio.prompt', (p) => {
     const respond = (text?: string) => void c.invoke('studio.respond', { id: p.id, text }).catch(fail)
@@ -373,14 +375,6 @@ export function command(params: StudioCommand) {
     return Promise.resolve()
   }
   flush()
-  // Studio can expand a folder and sends no per-file progress. Keep the
-  // indicator indeterminate, including when two drops overlap.
-  if (params.type === 'import') {
-    ui({ imports: (get().imports ?? 0) + 1 })
-    return client.invoke('studio.command', params).catch(fail).finally(() => {
-      ui({ imports: (get().imports ?? 1) - 1 })
-    })
-  }
   return client.invoke('studio.command', params).catch(fail)
 }
 export function sheet(sheet?: Sheet) {

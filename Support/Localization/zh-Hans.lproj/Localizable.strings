@@ -29,7 +29,7 @@
 "update.readyDetail" = "退出时自动安装 · 当前版本 %@";
 "update.passwordDetail" = "安装时需要管理员密码 · 当前版本 %@";
 "update.restart" = "重新启动以更新";
-"update.restartBusy" = "正在批量去色罩或导出，完成后才能重新启动；退出时仍会自动安装。";
+"update.restartBusy" = "正在导入、批量去色罩或导出，完成后才能重新启动；退出时仍会自动安装。";
 "update.dismiss" = "隐藏提示（退出时仍会安装）";
 "update.later" = "稍后";
 "update.ok" = "好";
@@ -2212,3 +2212,16 @@
 "windows.studio.rollPerFolder" = "每个文件夹一卷";
 "windows.studio.singleRoll" = "全部放进一卷";
 "windows.studio.intoRolls" = "，分成 %@ 卷";
+"command.cancelImport" = "取消导入";
+"windows.shell.cancel-import" = "取消导入";
+"windows.studio.importCancelled" = "已取消导入";
+"windows.studio.importBusy" = "正在导入照片，请在完成或取消后再导入。";
+"windows.import.searching" = "正在查找照片…";
+"windows.preview.mask-hint" = "橙色是底片的色罩，去色罩后显示正常颜色";
+"windows.settings.convert-imports" = "导入后自动去色罩";
+"export.notice.convertRoll" = "去色罩整卷";
+"export.notice.convertAll" = "全部去色罩";
+"windows.shell.import-folders" = "按文件夹分卷导入";
+"windows.shell.import-progress" = "导入进度";
+"windows.shell.convert-import" = "导入后去色罩";
+"windows.shell.duplicates-trash" = "从回收站恢复";

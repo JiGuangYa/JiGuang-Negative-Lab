@@ -26,6 +26,8 @@ enum Event: String, Codable {
     /// How far a check the user asked for has come. Not part of the state,
     /// which would have to be compared again several times a second.
     case update = "studio.update"
+    /// How far an import has come. Not part of the state, for the same reason.
+    case importing = "studio.importing"
     case startup = "studio.startup"
     case notice = "studio.notice"
     case prompt = "studio.prompt"
@@ -64,7 +66,7 @@ struct Progress: Codable {
 }
 
 enum NoticeAction: String, Codable {
-    case reveal, queue, failures, undo
+    case reveal, queue, failures, undo, convertRoll, convertAll
 }
 
 enum FailuresAction: String, Codable {
@@ -85,6 +87,11 @@ struct FailedPhoto: Codable {
 struct FailuresState: Codable {
     let work: BatchFailureWork
     let photos: [FailedPhoto]
+}
+
+/// Empty once the import is over.
+struct Importing: Codable {
+    let progress: ImportProgress?
 }
 
 struct Notice: Codable {
@@ -161,6 +168,7 @@ struct Preferences: Codable {
     var sensitivity: Double?
     var layout: WorkspaceLayout?
     var presetPreview: Bool?
+    var convertsImports: Bool?
     var exportAuthor: String?
     var exportCopyright: String?
 }
@@ -189,6 +197,7 @@ struct PreferencePatch: Codable {
     let showClipping: Bool?
     let cropGuide: CropGuide?
     let presetPreview: Bool?
+    let convertsImports: Bool?
     let exportAuthor: String?
     let exportCopyright: String?
 }
@@ -538,6 +547,8 @@ struct StudioState: Codable {
     let lightboxSettings: LightboxSettings
     let queuePaused: Bool
     let batch: BatchOperationState?
+    /// The line that explains the orange mask, under the first roll.
+    let maskHint: Bool?
     let libraryFolderURL: URL
     let recoveryBackupDate: Date?
     let backupDate: Date?
@@ -570,7 +581,7 @@ struct StateDelta: Codable {
 enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, reset, undo, redo
-    case copy, trash, restore, restoreRoll, empty, cancelBatch, syncDensity, syncChart, recommend
+    case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether

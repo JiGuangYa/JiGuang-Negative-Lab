@@ -35,6 +35,7 @@ import { developed } from './film'
 // keyboard aliases and the binding between command IDs and view actions here.
 const features: Record<string, string> = {
   importPhotos: 'shell.import',
+  cancelImport: 'shell.cancel-import',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
   reexportChanged: 'export.changed',
@@ -593,6 +594,9 @@ export function can(name: string) {
     case 'tether.setup':
       return true
     case 'shell.import':
+      return !busy && !s.importing
+    case 'shell.cancel-import':
+      return state.enabledCommands ? true : !!s.importing && !s.importing.isCancelling
     case 'preset.import':
     case 'split.import-templates':
       return !busy
@@ -785,6 +789,7 @@ export function execute(name: string, keyboard = false) {
       | 'flip'
       | 'virtualCopy'
       | 'cancelBatch'
+      | 'cancelImport'
       | 'checkUpdates'
       | 'reanalyze',
   ) => void command({ type })
@@ -930,6 +935,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'batch' })
     case 'edit.cancel':
       return simple('cancelBatch')
+    case 'shell.cancel-import':
+      return simple('cancelImport')
     case 'edit.copy':
       return simple('copy')
     case 'edit.paste':

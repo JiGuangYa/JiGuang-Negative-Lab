@@ -25,6 +25,7 @@ import {
   Target20Regular,
   LayoutColumnTwo20Regular,
   FullScreenMaximize20Regular,
+  Info16Regular,
 } from '@fluentui/react-icons'
 import { get, ui, useUI, isEmpty, client, current, command, fail, notice, subscribeDraft } from './store'
 import { mark, execute, can } from './commands'
@@ -54,8 +55,8 @@ export function Preview({ dropping }: { dropping: boolean }) {
   const a = useUI(current),
     offline = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
     protection = useUI((s) => s.state.protection),
-    importing = useUI((s) => !!s.imports),
     empty = useUI(isEmpty),
+    importable = useUI(() => can('shell.import')),
     sides = useUI(comparing),
     strip = useUI((s) => s.state.testStrip)
   return (
@@ -86,7 +87,7 @@ export function Preview({ dropping }: { dropping: boolean }) {
                     {dropping ? <span role="status">{t('shell.drop')}</span> : t('preview.welcome')}
                   </h1>
                   <p>{t('welcome')}</p>
-                  <Action primary data-feature="shell.import" icon={<ImageAdd20Regular />} disabled={importing || !can('shell.import')}>
+                  <Action primary data-feature="shell.import" icon={<ImageAdd20Regular />} disabled={!importable}>
                     {t('shell.import')}
                   </Action>
                 </>
@@ -100,21 +101,16 @@ export function Preview({ dropping }: { dropping: boolean }) {
           )}
         </div>
       )}
-      {importing && (
-        <div className={'floating ' + s.importing} role="status">
-          {t('importing')}
-          <progress aria-label={t('importing')} />
-        </div>
-      )}
       {!a || offline ? <Notice /> : null}
       {a && !offline && <PrinterKeys />}
       <Batch />
+      <Importing />
     </main>
   )
 }
 function Notice() {
   const message = useUI((s) =>
-    s.sheet || s.prompt || s.error || s.imports || s.state.batch || (s.state.protection && s.toast === t('studio.readonly')) ? undefined : s.toast,
+    s.sheet || s.prompt || s.error || s.importing || s.state.batch || (s.state.protection && s.toast === t('studio.readonly')) ? undefined : s.toast,
   )
   const action = useUI((s) => s.toastAction),
     count = useUI((s) => s.toastCount),
@@ -127,7 +123,7 @@ function Notice() {
   if (!message) return null
   const follow = () => {
     ui({ toast: undefined, toastAction: undefined, ...(action === 'queue' ? { sheet: 'queue' as const } : {}) })
-    if (action === 'reveal' || action === 'undo') void command({ type: 'queue', action: 'follow' })
+    if (action && !['queue', 'failures'].includes(action)) void command({ type: 'queue', action: 'follow' })
     if (action === 'failures') void command({ type: 'failures', action: 'open' })
   }
   return (
@@ -136,6 +132,10 @@ function Notice() {
       {action === 'failures' ? (
         <button type="button" className="ghost" data-feature="failures.open" onClick={follow}>
           {t('export.notice.failures')}
+        </button>
+      ) : action?.startsWith('convert') ? (
+        <button type="button" className="ghost" data-feature="shell.convert-import" onClick={follow}>
+          {t('export.notice.' + action)}
         </button>
       ) : action && (
         <button type="button" className="ghost" data-feature="export.notice" onClick={follow}>
@@ -162,6 +162,32 @@ function Batch() {
       </div>
     )
   )
+}
+/** In the place of the batch, which it waits for. */
+function Importing() {
+  const progress = useUI((s) => (s.state.batch ? undefined : s.importing))
+  if (!progress) return null
+  const { completed, total, filename } = progress
+  return (
+    <div className={'floating stack ' + s.batch} role="group" aria-label={t('importing')} data-feature="shell.import-progress">
+      <div className="row">
+        <span className="cut grow">{total === undefined ? t('import.searching') : filename}</span>
+        {total !== undefined && `${completed} / ${total}`}
+        <Action data-feature="shell.cancel-import">{t('cancel')}</Action>
+      </div>
+      <progress aria-label={t('importing')} value={total === undefined ? undefined : completed} max={total || 1} />
+    </div>
+  )
+}
+/** Its own row, so the photo is never covered. */
+export function MaskHint() {
+  const shown = useUI((u) => !!u.state.maskHint && !u.state.testStrip && !comparing(u) && u.tool === 'none')
+  return shown ? (
+    <p className={s.hint} role="note" data-feature="preview.mask-hint">
+      <Info16Regular />
+      {t('preview.mask-hint')}
+    </p>
+  ) : null
 }
 /** `actual` keeps one photo pixel per screen pixel, whatever the window does. */
 type View = { z: number; x: number; y: number; actual?: boolean }

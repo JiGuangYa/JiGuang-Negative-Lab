@@ -18,6 +18,7 @@ export interface Events extends HostEvents {
   "studio.state": StudioState
   "studio.progress": Progress
   "studio.update": UpdateProgress
+  "studio.importing": Importing
   "studio.startup": StartupProgress
   "studio.notice": Notice
   "studio.prompt": Prompt
@@ -400,6 +401,7 @@ export interface PreferencePatch {
   showClipping?: boolean
   cropGuide?: CropGuide
   presetPreview?: boolean
+  convertsImports?: boolean
   exportAuthor?: string
   exportCopyright?: string
 }
@@ -799,6 +801,7 @@ export interface StudioState {
   lightboxSettings: LightboxSettings
   queuePaused: boolean
   batch?: BatchOperationState
+  maskHint?: boolean
   libraryFolderURL: string
   recoveryBackupDate?: number
   backupDate?: number
@@ -1217,6 +1220,7 @@ export interface Preferences {
   sensitivity?: number
   layout?: WorkspaceLayout
   presetPreview?: boolean
+  convertsImports?: boolean
   exportAuthor?: string
   exportCopyright?: string
 }
@@ -1595,6 +1599,15 @@ export interface UpdateProgress {
   minutesLeft?: number
 }
 export type UpdatePhase = "checking" | "downloading" | "interrupted" | "verifying"
+export interface Importing {
+  progress?: ImportProgress
+}
+export interface ImportProgress {
+  completed: number
+  total?: number
+  filename: string
+  isCancelling: boolean
+}
 export interface StartupProgress {
   phase: StartupPhase
   current?: number
@@ -1605,7 +1618,7 @@ export interface Notice {
   message: StudioPhrase[]
   action?: NoticeAction
 }
-export type NoticeAction = "reveal" | "queue" | "failures" | "undo"
+export type NoticeAction = "reveal" | "queue" | "failures" | "undo" | "convertRoll" | "convertAll"
 export interface Prompt {
   id: string
   title: StudioPhrase[]
@@ -1649,6 +1662,7 @@ export type StudioCommand =
   | ({ type: "restoreRoll" })
   | ({ type: "empty" })
   | ({ type: "cancelBatch" })
+  | ({ type: "cancelImport" })
   | ({ type: "syncDensity" })
   | ({ type: "syncChart" })
   | ({ type: "recommend" })

@@ -8,18 +8,21 @@ enum ImportDuplicates {
         var duplicates = Set<URL>()
         var candidates: [Int: [URL]] = [:]
         for url in Set(files) {
+            if Task.isCancelled { return duplicates }
             if known.contains(url.standardizedFileURL) { duplicates.insert(url) }
             else if let size = size(url) { candidates[size, default: []].append(url) }
         }
         guard !candidates.isEmpty else { return duplicates }
         var hashes: [Int: Set<Int>] = [:]
         for url in known {
+            if Task.isCancelled { return duplicates }
             guard let bytes = size(url), candidates[bytes] != nil, let hash = try? sample(url, bytes) else { continue }
             hashes[bytes, default: []].insert(hash)
         }
         for (bytes, urls) in candidates {
             guard let stored = hashes[bytes] else { continue }
             for url in urls {
+                if Task.isCancelled { return duplicates }
                 if let hash = try? sample(url, bytes), stored.contains(hash) { duplicates.insert(url) }
             }
         }
