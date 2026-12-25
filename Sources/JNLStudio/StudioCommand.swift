@@ -58,7 +58,7 @@ package enum StudioCommand: Hashable, Sendable {
     case trash
     case convert
     /// Reversal film or a negative, for the selection or a whole roll.
-    case treatAsSlide, treatAsNegative
+    case treatAsSlide, treatAsNegative, treatAsBlackAndWhite
     case reset
     case neutralBalance
     /// Against the cast of the roll; white by the density range of the roll.
@@ -216,6 +216,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .convert: "convert"
         case .treatAsSlide: "treatAsSlide"
         case .treatAsNegative: "treatAsNegative"
+        case .treatAsBlackAndWhite: "treatAsBlackAndWhite"
         case .reset: "reset"
         case .neutralBalance: "neutralBalance"
         case .autoBalance: "autoBalance"
@@ -357,7 +358,7 @@ package extension LibraryStore {
             .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
-            .emptyTrash, .trash, .convert, .treatAsSlide, .treatAsNegative, .reset, .neutralBalance, .autoBalance, .rollHeadroom, .matchReference, .greyPair, .addMask,
+            .emptyTrash, .trash, .convert, .treatAsNegative, .treatAsBlackAndWhite, .treatAsSlide, .reset, .neutralBalance, .autoBalance, .rollHeadroom, .matchReference, .greyPair, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .rollWhites, .level, .fitFrame,
@@ -416,7 +417,8 @@ package extension LibraryStore {
         case .printerKeys, .fineTune: return developmentRefusal
         case .burnEdges: return burnEdgesRefusal
         case .printMap: return printMapRefusal
-        case .autoBalance, .rollHeadroom: return balanceRefusal
+        case .autoBalance: return colourRefusal
+        case .rollHeadroom: return balanceRefusal
         case .matchReference: return matchRefusal(targets: matchTargets)
         case .greyPair: return greyPairRefusal
         case .testStrip:
@@ -545,7 +547,8 @@ package extension LibraryStore {
         case .trash: "移到回收站"
         case .convert: conversionTitle
         case .treatAsSlide: L10n.catalogueTitle("command.treatAsSlide", fallback: "按反转片处理")
-        case .treatAsNegative: L10n.catalogueTitle("command.treatAsNegative", fallback: "按负片处理")
+        case .treatAsNegative: L10n.catalogueTitle("command.treatAsNegative", fallback: "按彩色负片处理")
+        case .treatAsBlackAndWhite: L10n.catalogueTitle("command.treatAsBlackAndWhite", fallback: "按黑白负片处理")
         case .reset: "重置调整"
         case .neutralBalance: "点选中性白平衡"
         case .autoBalance: L10n.catalogueTitle("command.autoBalance", fallback: "自动白平衡")
@@ -695,12 +698,11 @@ package extension LibraryStore {
             case .split: return !isBatchRunning && !isAnalyzingFilmStrip && !asset.isVirtualFrame && !isSourceMissing(asset)
             case .virtualCopy: return !isBatchRunning
             case .autoBalance:
-                return !isWaiting(id) && (selectedAssetIDs.contains(id) ? !balanceablePhotos.isEmpty : isBalanceable(asset))
+                return !isWaiting(id) && (selectedAssetIDs.contains(id) ? colourRefusal == nil : isBalanceable(asset) && asset.isBlackAndWhite != true)
             case .matchReference: return selectedAssetIDs.contains(id) && matchRefusal(targets: matchTargets) == nil
-            case .treatAsSlide, .treatAsNegative:
-                let slide = command == .treatAsSlide
-                return selectedAssetIDs.contains(id) ? canTreat(asSlide: slide)
-                    : !isWaiting(id) && (asset.isSlide == true) != slide
+            case .treatAsSlide, .treatAsNegative, .treatAsBlackAndWhite:
+                guard let kind = command.filmKind else { return false }
+                return selectedAssetIDs.contains(id) ? canTreat(as: kind) : !isWaiting(id) && asset.filmKind != kind
             case .moveToRoll: return !isBatchRunning && !isLibraryWriteProtected
             case .splitRoll: return canSplitRoll(at: id)
             case .goToRoll: return canGoToRoll(of: id)
@@ -754,12 +756,14 @@ package extension LibraryStore {
         case .emptyTrash: trashCount > 0 && (source != .sidebar || !isBatchRunning)
         case .trash: selectedSection != .trash && selectedAssetCount > 0 && !isBatchRunning
         case .convert: canConvertSelection
-        case .treatAsSlide, .treatAsNegative:
-            if case .roll = source { roll.map { canTreat(asSlide: command == .treatAsSlide, roll: $0) } == true }
-            else { canTreat(asSlide: command == .treatAsSlide) }
+        case .treatAsSlide, .treatAsNegative, .treatAsBlackAndWhite:
+            if let kind = command.filmKind {
+                if case .roll = source { roll.map { canTreat(as: kind, roll: $0) } == true } else { canTreat(as: kind) }
+            } else { false }
         case .reset: canDevelopSelection && !isSelectionWaiting
         case .neutralBalance: selectedAsset?.isDeveloped == true && canDevelopSelection && !isPhotoWaiting
-        case .autoBalance, .rollHeadroom: balanceRefusal == nil
+        case .autoBalance: colourRefusal == nil
+        case .rollHeadroom: balanceRefusal == nil
         case .matchReference: matchRefusal(targets: matchTargets) == nil
         case .greyPair: greyPairRefusal == nil
         case .addMask:
@@ -956,9 +960,9 @@ package extension LibraryStore {
         case .emptyTrash: emptyTrashWithConfirmation()
         case .trash: moveSelectionToTrash()
         case .convert: convertSelected()
-        case .treatAsSlide, .treatAsNegative:
-            if let roll { treatRoll(roll.id, asSlide: command == .treatAsSlide) }
-            else { treatSelection(asSlide: command == .treatAsSlide) }
+        case .treatAsSlide, .treatAsNegative, .treatAsBlackAndWhite:
+            guard let kind = command.filmKind else { return false }
+            if let roll { treatRoll(roll.id, as: kind) } else { treatSelection(as: kind) }
         case .reset: resetSelected()
         case .neutralBalance: beginNeutralWhiteBalanceSampling()
         case .autoBalance: balanceSelection()

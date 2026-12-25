@@ -166,6 +166,7 @@ private struct UpdateCommands: Commands {
 // jnl-feature: edit.convert
 // jnl-feature: edit.slide
 // jnl-feature: edit.negative
+// jnl-feature: edit.black-and-white
 // jnl-feature: edit.reset
 // jnl-feature: edit.batch
 // jnl-feature: edit.cancel

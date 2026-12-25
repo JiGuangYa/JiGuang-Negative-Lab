@@ -368,6 +368,7 @@ extension StudioBridge {
         case .convert: try run(.convert)
         case .treatAsSlide: try run(.treatAsSlide)
         case .treatAsNegative: try run(.treatAsNegative)
+        case .treatAsBlackAndWhite: try run(.treatAsBlackAndWhite)
         case .reanalyze: try run(.reanalyze)
         case .reset: try run(.reset)
         case .jumpToStep: s.jumpToStep(try read(JumpToStepCommand.self).id)
@@ -613,7 +614,9 @@ extension StudioBridge {
         case .rename: try run(.renameRoll, .roll(c.id))
         case .remove: try run(.removeRoll, .roll(c.id))
         case .relink: try await s.relinkRoll(c.id, to: path(c.value))
-        case .slide, .negative: try run(c.action == .slide ? .treatAsSlide : .treatAsNegative, .roll(c.id))
+        case .slide: try run(.treatAsSlide, .roll(c.id))
+        case .negative: try run(.treatAsNegative, .roll(c.id))
+        case .blackAndWhite: try run(.treatAsBlackAndWhite, .roll(c.id))
         case .camera, .ignore: try run(.rawPolicy(c.action == .camera ? .camera : .ignore), .roll(c.id))
         default:
             guard c.id == s.selectedAssetRoll?.id else { throw StudioError.invalid }

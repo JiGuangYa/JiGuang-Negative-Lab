@@ -324,6 +324,8 @@ package final class LibraryStore {
     /// Photos per row of the contact sheet on screen, for the up and down keys.
     package var contactColumns = 1
     package var lastExportedFile: URL?
+    /// The roll whose film was named last.
+    var lastStockRoll: UUID?
     /// Incremented to put the cursor into the search field.
     package var searchRequest = 0
     /// Space is down: a drag moves the photo, whatever tool is open.
@@ -1538,7 +1540,7 @@ package final class LibraryStore {
             // repairs its virtual copies use as well.
             let shared = asset(withID: id).flatMap { copyFamily(of: $0).count > 1 ? $0 : nil }
             mutateAsset(id) { asset in
-                asset.adjustments = asset.isSlide == true ? .neutral : FilmAdjustments()
+                asset.adjustments = asset.startingAdjustments
                 asset.resetOrientation(for: policy)
                 asset.filmAnalysis = nil
                 asset.isConverted = false
@@ -2881,7 +2883,7 @@ package final class LibraryStore {
         if let compared {
             let asset = rolls[location.roll].assets[location.asset]
             if asset.filmAnalysis != compared.filmAnalysis || asset.trashedAt != compared.trashedAt || asset.url != compared.url
-                || asset.isSlide != compared.isSlide {
+                || asset.filmKind != compared.filmKind {
                 setNeedsConsistency()
             }
         }

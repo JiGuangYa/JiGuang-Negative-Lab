@@ -69,7 +69,7 @@ import { DensitometerPanel } from './Densitometer'
 import { NegativePanel } from './NegativeHealth'
 import type { ClippingSummary } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
-import { balanceable, developed, neutralTones } from './film'
+import { balanceable, developed, filmKind, neutralTones } from './film'
 import { Processing } from './Processing'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
@@ -383,7 +383,12 @@ function Develop({ a }: Photo) {
             change={(negativeConversionMethod) => adjust({ negativeConversionMethod })}
           />
         </div>
-        {!a.isConverted && <Action data-feature="edit.slide" />}
+        {!a.isConverted && (
+          <>
+            {a.isBlackAndWhite ? <Action data-feature="edit.negative" /> : <Action data-feature="edit.black-and-white" />}
+            <Action data-feature="edit.slide" />
+          </>
+        )}
         {a.isConverted && !legacy && (
           <>
             <div className={s.two}>
@@ -604,7 +609,7 @@ function Develop({ a }: Photo) {
             />
           </>
         ) : (
-          !d.neutralWhiteBalance && !a.isSlide && <Action data-feature="inspector.develop.auto-balance" />
+          !d.neutralWhiteBalance && filmKind(a) === 'negative' && <Action data-feature="inspector.develop.auto-balance" />
         )}
       </Group>
       {/* Last, because it grows with every edit and would push the controls away. */}
@@ -678,7 +683,7 @@ const stable = (value: unknown) =>
   JSON.stringify(value, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x))
 const same = (a: unknown, b: unknown) => stable(a) === stable(b)
 const matches = (x: Snapshot, a: FilmAsset) =>
-  x.isConverted === a.isConverted && !!x.isSlide === !!a.isSlide && same(x.manualAperture, a.filmAnalysis?.manualAperture) &&
+  x.isConverted === a.isConverted && filmKind(x) === filmKind(a) && same(x.manualAperture, a.filmAnalysis?.manualAperture) &&
   same(x.adjustments, { ...a.adjustments, healSpots: settled(a) })
 const settled = (a: FilmAsset) => {
   const kept = a.adjustments.healSpots?.filter((h) => !h.isPendingReview)

@@ -20,7 +20,8 @@ package extension LibraryStore {
         presetBlend = blend
         for (id, original) in blend.originals {
             mutateAsset(id) { asset in
-                asset.adjustments = original.adjustments.applyingPreset(blend.preset, amount: amount)
+                asset.adjustments = original.adjustments
+                asset.takeLook(original.adjustments.applyingPreset(blend.preset, amount: amount))
                 asset.isConverted = original.converted
                 if amount > 0 { asset.markDeveloped() }
                 asset.isEdited = amount > 0 || original.edited
@@ -200,7 +201,7 @@ package extension LibraryStore {
         for assetID in ids {
             mutateAsset(assetID) { asset in
                 blend.originals[assetID] = (asset.adjustments, asset.isConverted, asset.isEdited)
-                asset.adjustments = asset.adjustments.applyingPreset(adjustments)
+                asset.takeLook(asset.adjustments.applyingPreset(adjustments))
                 asset.markDeveloped()
                 asset.isEdited = true
             }
@@ -376,23 +377,30 @@ package extension LibraryStore {
     }
 
     func syncActiveDevelopmentPreset() {
-        guard let adjustments = selectedAsset?.adjustments else {
+        guard let asset = selectedAsset else {
             activeDevelopmentPresetID = nil
             return
+        }
+        func matches(_ preset: FilmAdjustments) -> Bool {
+            var shown = asset
+            shown.takeLook(asset.adjustments.applyingPreset(preset))
+            var preset = preset
+            preset.monochrome = shown.adjustments.monochrome
+            return asset.adjustments.matchesPreset(preset)
         }
 
         if let current = activeDevelopmentPreset {
             var applied = current.adjustments
             if partiallyAppliedPresetID != nil {
                 if applied.removeUnavailableColorLook(in: customColorLooks),
-                   adjustments.matchesPreset(applied) { return }
-            } else if adjustments.matchesPreset(applied) {
+                   matches(applied) { return }
+            } else if matches(applied) {
                 return
             }
         }
 
         activeDevelopmentPresetID = (customDevelopmentPresets + builtInDevelopmentPresets)
-            .first { adjustments.matchesPreset($0.adjustments) }?.id
+            .first { matches($0.adjustments) }?.id
     }
 
     @discardableResult

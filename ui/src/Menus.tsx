@@ -145,8 +145,11 @@ function Command({ row }: { row: MenuRow }) {
       return <MenuItem {...props} radio data-feature="edit.slide" />
     case 'edit.negative':
       return <MenuItem {...props} radio data-feature="edit.negative" />
+    case 'edit.black-and-white':
+      return <MenuItem {...props} radio data-feature="edit.black-and-white" />
     case 'library.slides':
     case 'library.negatives':
+    case 'library.black-and-white':
       return <MenuItem {...props} radio data-feature={name} />
     default:
       return <MenuItem {...props} data-feature={name} />

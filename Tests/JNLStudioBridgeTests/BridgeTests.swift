@@ -975,6 +975,10 @@ extension BridgeTests {
         #expect(store.selectedAssetRoll?.isSlide == true && store.selectedAssetRoll?.assets.allSatisfy { $0.isSlide == true } == true)
         try await session.send("command", ["type": "roll", "id": roll.uuidString, "action": "negative"])
         #expect(store.selectedAssetRoll?.isSlide == nil && store.selectedAsset?.isSlide == nil)
+        try await session.send("command", ["type": "treatAsBlackAndWhite"])
+        #expect(store.selectedAsset?.filmKind == .blackAndWhite && store.selectedAssetRoll?.kind == .negative)
+        try await session.send("command", ["type": "roll", "id": roll.uuidString, "action": "blackAndWhite"])
+        #expect(store.selectedAssetRoll?.kind == .blackAndWhite)
     }
 
     @Test func oneStepGeometryResetAndComposition() async throws {

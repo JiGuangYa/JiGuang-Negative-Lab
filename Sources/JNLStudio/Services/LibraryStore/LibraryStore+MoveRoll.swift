@@ -165,6 +165,7 @@ package extension LibraryStore {
                 flatFieldProfile: common(\.flatFieldProfile) ?? nil
             )
             roll.isSlide = common(\.isSlide) ?? nil
+            roll.isBlackAndWhite = common(\.isBlackAndWhite) ?? nil
             target = roll.id
             result.insert(roll, at: sources.last! + 1)
         }

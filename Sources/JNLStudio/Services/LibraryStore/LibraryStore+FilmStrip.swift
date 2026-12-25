@@ -323,6 +323,8 @@ package extension LibraryStore {
                     originalFileInfo: source.originalFileInfo
                 )
                 child.isSlide = source.isSlide
+                child.isBlackAndWhite = source.isBlackAndWhite
+                child.otherMonochrome = source.otherMonochrome
                 return child
             }
             rolls[rollIndex].assets.insert(contentsOf: children, at: sourceIndex + 1)

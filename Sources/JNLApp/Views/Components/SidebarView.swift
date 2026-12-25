@@ -208,6 +208,8 @@ struct SidebarView: View {
             Menu(StudioMenu.Family.rollFilmKind.title) {
                 // jnl-feature: library.negatives
                 rollKind(.treatAsNegative, roll)
+                // jnl-feature: library.black-and-white
+                rollKind(.treatAsBlackAndWhite, roll)
                 // jnl-feature: library.slides
                 rollKind(.treatAsSlide, roll)
             }

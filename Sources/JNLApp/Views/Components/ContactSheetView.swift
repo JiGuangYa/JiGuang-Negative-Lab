@@ -188,8 +188,9 @@ struct ContactSheetView: View {
             photoCommand(.copy, asset)
             photoCommand(.paste, asset)
             Menu(StudioMenu.Family.filmKind.title) {
-                photoKind(.treatAsNegative, asset, isOn: asset.isSlide != true)
-                photoKind(.treatAsSlide, asset, isOn: asset.isSlide == true)
+                photoKind(.treatAsNegative, asset, isOn: asset.filmKind == .negative)
+                photoKind(.treatAsBlackAndWhite, asset, isOn: asset.filmKind == .blackAndWhite)
+                photoKind(.treatAsSlide, asset, isOn: asset.filmKind == .slide)
             }
             photoCommand(.reuse, asset)
             photoCommand(.autoBalance, asset)

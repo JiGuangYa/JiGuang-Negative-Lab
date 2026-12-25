@@ -3,6 +3,10 @@ import { t } from './i18n'
 
 /** Ready to be shown and exported as a positive. A slide always is. */
 export const developed = (a: Pick<FilmAsset, 'isConverted' | 'isSlide'>) => a.isConverted || !!a.isSlide
+/** As FilmAsset.filmKind and FilmRoll.kind. */
+export type FilmKind = 'negative' | 'blackAndWhite' | 'slide'
+export const filmKind = (x: { isSlide?: boolean; isBlackAndWhite?: boolean }): FilmKind =>
+  x.isSlide ? 'slide' : x.isBlackAndWhite ? 'blackAndWhite' : 'negative'
 /** Rendered in black and white, not merely set up for it. */
 export const monochrome = (a: Pick<FilmAsset, 'adjustments'>) =>
   !!a.adjustments.monochrome?.isEnabled && !a.adjustments.pausedSections?.includes('monochrome')

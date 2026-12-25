@@ -1650,7 +1650,8 @@
         "enable",
         "clear",
         "slide",
-        "negative"
+        "negative",
+        "blackAndWhite"
       ]
     },
     "CatalogCommand": {
@@ -3437,6 +3438,17 @@
           "properties": {
             "type": {
               "const": "treatAsNegative"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "treatAsBlackAndWhite"
             }
           },
           "required": [
@@ -5972,6 +5984,9 @@
         "isSlide": {
           "type": "boolean"
         },
+        "isBlackAndWhite": {
+          "type": "boolean"
+        },
         "removedAt": {
           "type": "number"
         },
@@ -6243,6 +6258,12 @@
         },
         "isSlide": {
           "type": "boolean"
+        },
+        "isBlackAndWhite": {
+          "type": "boolean"
+        },
+        "otherMonochrome": {
+          "$ref": "#/$defs/MonochromeSettings"
         },
         "otherDevelopment": {
           "$ref": "#/$defs/ParkedDevelopment"
@@ -6637,6 +6658,9 @@
           "type": "boolean"
         },
         "isSlide": {
+          "type": "boolean"
+        },
+        "isBlackAndWhite": {
           "type": "boolean"
         },
         "manualAperture": {
@@ -9133,7 +9157,8 @@
         "undo",
         "convertRoll",
         "convertAll",
-        "reanalyze"
+        "reanalyze",
+        "blackAndWhite"
       ]
     },
     "Prompt": {

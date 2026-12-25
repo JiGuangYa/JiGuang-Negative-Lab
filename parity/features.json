@@ -361,12 +361,24 @@
   {
     "id": "library.negatives",
     "area": "library",
-    "titleZh": "整卷按负片处理",
-    "titleEn": "Treat roll as negatives",
+    "titleZh": "整卷按彩色负片处理",
+    "titleEn": "Treat roll as color negatives",
     "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
     "windows": "ui/src/Library.tsx#Library",
     "tests": [
       "ui/e2e/slides.spec.ts"
+    ]
+  },
+  {
+    "id": "library.black-and-white",
+    "area": "library",
+    "titleZh": "整卷按黑白负片处理",
+    "titleEn": "Treat roll as black-and-white negatives",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "ui/e2e/black-and-white.spec.ts",
+      "Tests/JNLStudioTests/BlackAndWhiteFilmTests.swift"
     ]
   },
   {
@@ -1181,12 +1193,24 @@
   {
     "id": "edit.negative",
     "area": "edit",
-    "titleZh": "按负片处理",
-    "titleEn": "Treat as negative",
+    "titleZh": "按彩色负片处理",
+    "titleEn": "Treat as color negative",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
     "windows": "ui/src/Menus.tsx#CommandMenu",
     "tests": [
       "ui/e2e/slides.spec.ts"
+    ]
+  },
+  {
+    "id": "edit.black-and-white",
+    "area": "edit",
+    "titleZh": "按黑白负片处理",
+    "titleEn": "Treat as black-and-white negative",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
+    "tests": [
+      "ui/e2e/black-and-white.spec.ts",
+      "Tests/JNLStudioTests/BlackAndWhiteFilmTests.swift"
     ]
   },
   {

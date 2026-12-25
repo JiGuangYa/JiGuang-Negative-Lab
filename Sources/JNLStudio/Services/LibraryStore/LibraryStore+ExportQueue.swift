@@ -225,6 +225,8 @@ package extension LibraryStore {
         case "studio.failed": .queue
         case "studio.import":
             isBatchRunning || importedNegatives.isEmpty ? nil : importedOneRoll ? .convertRoll : .convertAll
+        case "studio.stockBlackAndWhite":
+            lastStockRoll.flatMap(activeRoll).map { canTreat(as: .blackAndWhite, roll: $0) } == true ? .blackAndWhite : nil
         case "studio.allConverted": canPerform(.reanalyze) ? .reanalyze : nil
         // Only while it takes back the roll and nothing else.
         case "studio.removedRoll", "studio.removedEmptyRoll":
@@ -242,6 +244,7 @@ package extension LibraryStore {
         case .failures: showBatchFailures()
         case .undo: perform(.undo)
         case .reanalyze: perform(.reanalyze)
+        case .blackAndWhite: if let lastStockRoll { perform(.treatAsBlackAndWhite, source: .roll(lastStockRoll)) }
         case .convertRoll, .convertAll: convertImport()
         case nil: break
         }

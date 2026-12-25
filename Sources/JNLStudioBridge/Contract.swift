@@ -68,7 +68,7 @@ struct Progress: Codable {
 }
 
 enum NoticeAction: String, Codable {
-    case reveal, queue, failures, undo, convertRoll, convertAll, reanalyze
+    case reveal, queue, failures, undo, convertRoll, convertAll, reanalyze, blackAndWhite
 }
 
 enum FailuresAction: String, Codable {
@@ -650,7 +650,7 @@ struct StateDelta: Codable {
 
 enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
-    case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo
+    case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo
     case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
@@ -1177,7 +1177,7 @@ struct ImportCommand: Codable {
 }
 
 enum RollAction: String, Codable {
-    case rename, remove, relink, camera, ignore, stock, flat, disable, enable, clear, slide, negative
+    case rename, remove, relink, camera, ignore, stock, flat, disable, enable, clear, slide, negative, blackAndWhite
 }
 
 struct RollArchiveCommand: Codable {

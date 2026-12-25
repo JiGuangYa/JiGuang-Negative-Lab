@@ -61,6 +61,8 @@ package extension LibraryStore {
         } else if outliers.contains(where: { $0.issues.contains(.dimBase) || $0.issues.contains(.brightBase) }) {
             notes.append(StudioMessage("consistency.flicker", "片基忽明忽暗：胶片不会变，变的是翻拍的光源或曝光"))
         }
+        let colourless = activeRoll(consistency?.rollID).map(consistencyAssets)?.count { $0.isBlackAndWhite == true } ?? 0
+        if colourless > 0 { notes.append(StudioMessage("consistency.blackAndWhite", "%@ 张黑白负片不比较偏色", colourless)) }
         return notes
     }
 
@@ -147,7 +149,8 @@ package extension LibraryStore {
     private func compareConsistency(of roll: FilmRoll, pending: Int? = nil) {
         let scans = consistencyAssets(of: roll).enumerated().map { index, asset in
             RollScan(id: asset.id, number: index + 1,
-                     statistics: storedConsistency(asset, roll) ?? consistencyMeasurements[asset.id]?.statistics)
+                     statistics: storedConsistency(asset, roll) ?? consistencyMeasurements[asset.id]?.statistics,
+                     isBlackAndWhite: asset.isBlackAndWhite == true)
         }
         let session = ConsistencySession(rollID: roll.id, report: RollConsistencyReport(scans),
                                          pending: pending ?? missingConsistency(of: roll).count,

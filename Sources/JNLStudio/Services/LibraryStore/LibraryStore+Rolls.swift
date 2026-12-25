@@ -84,7 +84,7 @@ package extension LibraryStore {
         for id in ids {
             mutateAsset(id) { asset in
                 let currentLookID = asset.adjustments.colorLookID
-                asset.adjustments = asset.adjustments.applyingPreset(profile.recommendedAdjustments)
+                asset.takeLook(asset.adjustments.applyingPreset(profile.recommendedAdjustments))
                 asset.adjustments.colorLookID = currentLookID
                 asset.markDeveloped()
                 asset.isEdited = true

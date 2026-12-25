@@ -45,6 +45,8 @@ package extension LibraryStore {
                     if let lean, seen.insert(asset.familyID).inserted { leans.append(lean) }
                     return (asset: asset, analysis: analysis, profile: profile, lean: lean)
                 }
+                // Black-and-white film has no cast to correct.
+                let colour = colour && frames.first?.asset.isBlackAndWhite != true
                 let cast = RollCast(leans)
                 for frame in measured where ids.contains(frame.asset.id) {
                     let adjustments = frame.asset.adjustments
@@ -107,9 +109,21 @@ package extension LibraryStore {
         return StudioMessage("studio.balanceUnavailable", "用旧版方法显影或已按色卡校准的照片不适用")
     }
 
+    /// Why the colour of the selection cannot be balanced.
+    internal var colourRefusal: StudioMessage? {
+        balanceRefusal ?? (balanceablePhotos.contains { $0.isBlackAndWhite != true } ? nil
+            : StudioMessage("studio.balanceBlackAndWhite", "黑白负片没有偏色要校正"))
+    }
+
+    /// What a command on colours adds about the photos that have none.
+    internal func skippedBlackAndWhite(of photos: [FilmAsset]) -> StudioMessage {
+        let count = photos.count { $0.filmKind == .blackAndWhite }
+        return count == 0 ? .empty : StudioMessage("studio.skippedBlackAndWhite", "，跳过 %@ 张黑白负片", count)
+    }
+
     /// Asked for by hand, so it also replaces a grey sampled earlier.
     func balanceSelection() {
-        let photos = balanceablePhotos
+        let all = balanceablePhotos, photos = all.filter { $0.isBlackAndWhite != true }
         guard !photos.isEmpty else { return }
         // Analyses before 0.32 lack the tones this compares.
         guard photos.contains(where: { $0.filmAnalysis?.densityStatistics?.middleLinear != nil }) else {
@@ -125,7 +139,7 @@ package extension LibraryStore {
         finishSpatialEditing(silent: true)
         guard registerUndo("自动白平衡", changing: Array(changes.keys)) else { return }
         apply(changes)
-        refreshEditedSelection(message: StudioMessage("studio.balanced", "已自动校正 %@ 张的偏色", changes.count))
+        refreshEditedSelection(message: StudioMessage("studio.balanced", "已自动校正 %@ 张的偏色", changes.count) + skippedBlackAndWhite(of: all))
     }
 
     func setWhiteHeadroom(_ value: Double) {

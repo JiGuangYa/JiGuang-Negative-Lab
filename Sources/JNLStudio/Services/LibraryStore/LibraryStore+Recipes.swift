@@ -345,7 +345,7 @@ package extension LibraryStore {
     /// How the film edge is shown is up to the photo, not to the recipe.
     private static func apply(_ values: FilmAdjustments, to asset: inout FilmAsset) {
         let edge = asset.adjustments.preserveSprockets, tone = asset.adjustments.borderTone
-        asset.adjustments = asset.adjustments.applyingPreset(values)
+        asset.takeLook(asset.adjustments.applyingPreset(values))
         asset.adjustments.preserveSprockets = edge
         asset.adjustments.borderTone = tone
         asset.markDeveloped()

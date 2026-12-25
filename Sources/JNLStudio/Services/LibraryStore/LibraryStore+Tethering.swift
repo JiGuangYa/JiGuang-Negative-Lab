@@ -350,9 +350,9 @@ package extension LibraryStore {
 private extension FilmAsset {
     /// Develops a photo like the last one of `roll`.
     mutating func develop(like roll: [FilmAsset], policy: RAWOrientationPolicy) {
-        let models = roll.reversed().filter { $0.isDeveloped && $0.isSlide == isSlide && $0.trashedAt == nil }
+        let models = roll.reversed().filter { $0.isDeveloped && $0.filmKind == filmKind && $0.trashedAt == nil }
         if let model = models.first {
-            adjustments = adjustments.pasting(model.adjustments, groups: .standard)
+            takeLook(adjustments.pasting(model.adjustments, groups: .standard))
             // A strip that lies upside down or back to front does so for the
             // next frame as well. A quarter turn belongs to one picture.
             let turns = models.lazy.map { photo in

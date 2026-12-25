@@ -59,7 +59,7 @@ package struct StudioMenu: Identifiable, Sendable {
         ]),
         .init(id: .roll, sections: [
             [.roll(.importRoll), .roll(.tether), .submenu(.orientation, [[.choices(.orientations)]]),
-             .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsSlide)], [.roll(.filmStock)]])],
+             .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsBlackAndWhite), .roll(.treatAsSlide)], [.roll(.filmStock)]])],
             [.roll(.convertRoll), .command(.levelRoll), .command(.rollWhites), .command(.consistency)],
             [.submenu(.rollOutput, [[.roll(.exportRoll), .roll(.reexportChanged)], [.roll(.contactSheet), .roll(.webAlbum)]])],
             [.command(.frameLog), .command(.yearbook)],
@@ -72,7 +72,7 @@ package struct StudioMenu: Identifiable, Sendable {
             // take the key on macOS.
             [.command(.selectAll), .command(.deselect)],
             [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite),
-             .submenu(.filmKind, [[.command(.treatAsNegative), .command(.treatAsSlide)]])],
+             .submenu(.filmKind, [[.command(.treatAsNegative), .command(.treatAsBlackAndWhite), .command(.treatAsSlide)]])],
             [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal),
              .submenu(.move, [[.command(.goToRoll)], [.command(.moveToRoll), .command(.splitRoll)]])],
             [.command(.trash), .submenu(.trash, [[.command(.restore), .command(.restoreRoll)], [.command(.emptyTrash)]])],
@@ -215,10 +215,9 @@ package extension LibraryStore {
         case .overlay: showFilmAnalysisOverlay
         case .compareWipe: isComparing && comparison?.layout == .wipe
         case .compareSideBySide: isComparing && comparison?.layout == .sideBySide
-        case .treatAsSlide, .treatAsNegative:
-            if case .roll(let id) = source {
-                (rolls.first { $0.id == id }?.isSlide == true) == (command == .treatAsSlide)
-            } else { selectedAsset.map { ($0.isSlide == true) == (command == .treatAsSlide) } == true }
+        case .treatAsSlide, .treatAsNegative, .treatAsBlackAndWhite:
+            if case .roll(let id) = source { rolls.first { $0.id == id }.map { $0.kind == command.filmKind } == true }
+            else { selectedAsset.map { $0.filmKind == command.filmKind } == true }
         case .rate(let rating): selectedAsset?.rating == rating
         case .label(let label): selectedAsset?.colorLabel == label.rawValue
         case .cropRatio(let ratio): selectedAsset?.adjustments.crop?.aspect == ratio

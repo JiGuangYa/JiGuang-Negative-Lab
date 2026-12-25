@@ -61,7 +61,7 @@ package extension LibraryStore {
         isEditingFilmAperture = false
         guard registerUndo("恢复快照", changing: photoInView) else { return }
         // The copies of a photo are the same piece of film.
-        if snapshot.isSlide != asset.isSlide { treat([asset.id], asSlide: snapshot.isSlide == true) }
+        if snapshot.filmKind != asset.filmKind { treat([asset.id], as: snapshot.filmKind) }
         mutateAsset(asset.id) { stored in
             stored.adjustments = snapshot.adjustments
             stored.adjustments.removeUnavailableColorLook(in: customColorLooks)

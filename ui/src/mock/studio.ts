@@ -11,6 +11,7 @@ import type {
   ImportProgress,
   NoticeAction,
   FilmRoll,
+  MonochromeSettings,
   ExportJob,
   ExportRecipe,
   SameNamePolicy,
@@ -63,7 +64,7 @@ import { adapt, complete, draftState, newRule, picture, searchRules } from './al
 import * as film from './processing'
 import { yearbook } from './yearbook'
 import { rank } from '../palette'
-import { balanceable, developed, monochrome, neutralTones } from '../film'
+import { balanceable, developed, filmKind, monochrome, neutralTones, type FilmKind } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 /** What the batch wrote after a snapshot; undo of an edit keeps it. */
@@ -144,6 +145,20 @@ function treated(a: FilmAsset, slide: boolean): FilmAsset {
     otherDevelopment: { adjustments, isConverted, isEdited, filmAnalysis },
   }
 }
+const startingMonochrome: MonochromeSettings = { isEnabled: true, filter: 'none', filterStrength: 1, toning: 'none', toningStrength: 0.5, paperWarmth: 0 }
+/** As FilmAsset.treat(as:): a black-and-white negative keeps its tones and gets its colour setting back. */
+function treatedAs(a: FilmAsset, kind: FilmKind): FilmAsset {
+  const black = (x: FilmAsset, on: boolean): FilmAsset => {
+    if (!!x.isBlackAndWhite === on) return x
+    const { monochrome } = x.adjustments
+    return { ...x, isBlackAndWhite: on || undefined, otherMonochrome: monochrome,
+      adjustments: { ...x.adjustments, monochrome: on ? { ...startingMonochrome, ...(x.otherMonochrome ?? monochrome), isEnabled: true } : x.otherMonochrome } }
+  }
+  return black(treated(black(a, false), kind === 'slide'), kind === 'blackAndWhite')
+}
+/** As FilmAsset.takeLook. */
+const keepingKind = (a: FilmAsset, d: FilmAdjustments): FilmAdjustments =>
+  a.isBlackAndWhite && a.adjustments.monochrome?.isEnabled && !d.monochrome?.isEnabled ? { ...d, monochrome: a.adjustments.monochrome } : d
 function shareFraming(rolls: FilmRoll[], before: FilmRoll[]) {
   return rolls.map((r) => {
     const old = before.find((x) => x.id === r.id)
@@ -191,6 +206,8 @@ export function mock(q: URLSearchParams): Transport {
   let contactPhotos: string[] = []
   let moving = new Set<string>()
   const kinds: Record<string, FilmStockFamily> = {}
+  /** The roll that a notice offers to treat as black and white. */
+  let stockRoll: string | undefined
   /** The last photo of every roll, album and section. */
   const places = new Map<string, string>()
   let recentCommands: string[] = []
@@ -657,7 +674,7 @@ export function mock(q: URLSearchParams): Transport {
           : r,
       )
     }
-    function edit(fn: (d: FilmAdjustments) => Partial<FilmAdjustments>, targets = selected, develop = false) {
+    function edit(fn: (d: FilmAdjustments, a: FilmAsset) => Partial<FilmAdjustments>, targets = selected, develop = false) {
       const ids = new Set([...targets].filter((id) => !held(s, id)))
       if (targets.size && !ids.size) {
         record = false
@@ -665,7 +682,7 @@ export function mock(q: URLSearchParams): Transport {
       }
       change(
         (item) => ({
-          adjustments: { ...item.adjustments, ...fn(item.adjustments), geometryOrder: 'scanFirst' as const },
+          adjustments: { ...item.adjustments, ...fn(item.adjustments, item), geometryOrder: 'scanFirst' as const },
           isEdited: true,
           ...(develop && !item.isSlide ? { isConverted: true, filmAnalysis: item.filmAnalysis ?? analysis() } : {}),
         }),
@@ -675,9 +692,9 @@ export function mock(q: URLSearchParams): Transport {
       refresh = true
     }
     /** The copies of a photo are the same piece of film. */
-    function treat(items: FilmAsset[], slide: boolean) {
+    function treat(items: FilmAsset[], kind: FilmKind) {
       const related = new Set(s.rolls.flatMap((r) => items.filter((x) => r.assets.includes(x)).flatMap((x) => [x.id, ...family(r.assets, x).map((y) => y.id)])))
-      change((x) => treated(x, slide), related)
+      change((x) => treatedAs(x, kind), related)
       s.activeDevelopmentPresetID = undefined
       refresh = true
     }
@@ -967,8 +984,9 @@ export function mock(q: URLSearchParams): Transport {
             const session = state.tether?.session
             if (!session || ++shots > 3) return clearInterval(shooting)
             const shot = makeRoll(session.roll, 0, 1, [session.folder + '\\DSCF012' + shots + '.RAF']),
-              slide = state.rolls.find((r) => r.id === tethered.roll)?.isSlide,
-              photo = slide ? treated(shot.assets[0], true) : { ...shot.assets[0], isConverted: state.tether!.settings.converts },
+              into = state.rolls.find((r) => r.id === tethered.roll),
+              fresh = treatedAs(shot.assets[0], into ? filmKind(into) : 'negative'),
+              photo = fresh.isSlide ? fresh : { ...fresh, isConverted: state.tether!.settings.converts },
               follows = state.tether!.settings.followsNewest
             const known = state.rolls.some((r) => r.id === tethered.roll)
             const next = {
@@ -1161,7 +1179,12 @@ export function mock(q: URLSearchParams): Transport {
         s.stockDraft = undefined
         if (s.rolls.find((r) => r.id === rollID)!.filmStock === filmStock) return publish(s)
         s.rolls = s.rolls.map((r) => (r.id === rollID ? { ...r, filmStock } : r))
-        notice(filmStock ? t('studio.stock', s.rolls.find((r) => r.id === rollID)!.name, filmStock) : t('studio.unspecified'))
+        const marked = s.rolls.find((r) => r.id === rollID)!
+        const black = s.filmStocks.find((x) => x.name.toLowerCase() === filmStock.toLowerCase())?.family ?? kinds[filmStock.toLowerCase()]
+        if (black === 'blackAndWhiteNegative' && filmKind(marked) === 'negative') {
+          stockRoll = rollID
+          notice(t('studio.stockBlackAndWhite', marked.name, filmStock), 'blackAndWhite')
+        } else notice(filmStock ? t('studio.stock', marked.name, filmStock) : t('studio.unspecified'))
         refresh = true
         break
       }
@@ -1595,7 +1618,7 @@ export function mock(q: URLSearchParams): Transport {
           notice(t('preset.missing'))
         }
         edit(
-          (d) => paste(d, source, c.groups),
+          (d, x) => keepingKind(x, paste(d, source, c.groups)),
           selected,
           cb.sourceWasConverted &&
             c.groups.some((k) => !['orientation', 'border', 'crop', 'heal'].includes(k)),
@@ -1692,7 +1715,7 @@ export function mock(q: URLSearchParams): Transport {
         const r = { ...added[0], assets: added.flatMap((x) => x.assets) }
         s.rolls = c.rollID
           ? s.rolls.map((item) =>
-              item.id === c.rollID ? { ...item, assets: [...item.assets, ...(item.isSlide ? r.assets.map((x) => treated(x, true)) : r.assets)] } : item,
+              item.id === c.rollID ? { ...item, assets: [...item.assets, ...r.assets.map((x) => treatedAs(x, filmKind(item)))] } : item,
             )
           : [...added, ...s.rolls]
         s.metadata = { ...s.metadata, ...metadata(r.assets) }
@@ -1723,13 +1746,14 @@ export function mock(q: URLSearchParams): Transport {
         return c.action === 'retry' ? batch(undefined, ids) : undefined
       }
       case 'treatAsSlide':
-      case 'treatAsNegative': {
-        const slide = c.type === 'treatAsSlide',
-          items = s.rolls.flatMap((r) => r.assets).filter((x) => selected.has(x.id) && !!x.isSlide !== slide)
+      case 'treatAsNegative':
+      case 'treatAsBlackAndWhite': {
+        const kind = c.type === 'treatAsSlide' ? 'slide' : c.type === 'treatAsNegative' ? 'negative' : 'blackAndWhite',
+          items = s.rolls.flatMap((r) => r.assets).filter((x) => selected.has(x.id) && filmKind(x) !== kind)
         if (!items.length || items.every((x) => held(s, x.id)) || s.selectedSection === 'trash') return
-        treat(items.filter((x) => !held(s, x.id)), slide)
-        notice(items.length === 1 ? t(slide ? 'studio.slideOne' : 'studio.negativeOne')
-          : t(slide ? 'studio.slideCount' : 'studio.negativeCount', items.length))
+        treat(items.filter((x) => !held(s, x.id)), kind)
+        notice(items.length === 1 ? t(`studio.${kind}One`)
+          : t(`studio.${kind}Count`, items.length))
         break
       }
       case 'convert':
@@ -1752,8 +1776,9 @@ export function mock(q: URLSearchParams): Transport {
         break
       case 'autoBalance':
       case 'rollHeadroom': {
-        const photos = s.rolls.flatMap((r) => r.assets.map((x) => ({ x, r }))).filter(({ x }) => selected.has(x.id) && balanceable(x)),
-          white = c.type === 'autoBalance'
+        const white = c.type === 'autoBalance',
+          all = s.rolls.flatMap((r) => r.assets.map((x) => ({ x, r }))).filter(({ x }) => selected.has(x.id) && balanceable(x)),
+          photos = all.filter(({ x }) => !white || !x.isBlackAndWhite)
         if (!photos.length || held(s, focus)) return
         if (white ? photos.every(({ x }) => x.adjustments.neutralWhiteBalance?.isAutomatic) : photos.every(({ x }) => x.adjustments.densityCalibration?.whiteHeadroom === 1.2))
           return notice(t(white ? 'studio.balanceSame' : 'studio.headroomEven'))
@@ -1762,7 +1787,7 @@ export function mock(q: URLSearchParams): Transport {
           ? balanced({ ...item, adjustments: { ...item.adjustments, neutralWhiteBalance: undefined } }, rolls.get(item.id)!, { ...s.preferences, balancesColour: true, keepsQuietScenes: false })
           : { ...item.adjustments, densityCalibration: { ...item.adjustments.densityCalibration, whiteHeadroom: 1.2, isHeadroomAutomatic: undefined } },
         }), new Set(rolls.keys()))
-        notice(t(white ? 'studio.balanced' : 'studio.headroomTaken', photos.length))
+        notice(t(white ? 'studio.balanced' : 'studio.headroomTaken', photos.length) + (all.length > photos.length ? t('studio.skippedBlackAndWhite', all.length - photos.length) : ''))
         break
       }
       case 'reset':
@@ -1775,7 +1800,7 @@ export function mock(q: URLSearchParams): Transport {
           const copies = s.rolls.some((r) => r.assets.includes(item) && family(r.assets, item).length > 1)
           return {
             adjustments: {
-              ...defaults, ...(item.isSlide ? neutralTones : {}), geometryOrder: 'scanFirst' as const,
+              ...defaults, ...(item.isSlide ? neutralTones : {}), ...(item.isBlackAndWhite && { monochrome: startingMonochrome }), geometryOrder: 'scanFirst' as const,
               ...(copies ? framing(item) : rotation ? { rotationQuarterTurns: rotation } : {}),
             },
             filmAnalysis: undefined,
@@ -1795,7 +1820,7 @@ export function mock(q: URLSearchParams): Transport {
           change((item) => {
             const start = originals.get(item.id)!
             if (!amount) return { adjustments: start.adjustments, isConverted: start.isConverted, isEdited: start.isEdited }
-            const d = applyingPreset(start.adjustments, preset)
+            const d = keepingKind(start, applyingPreset(start.adjustments, preset))
             for (const key of ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'temperature', 'tint', 'gamma', 'saturation'] as const) {
               const v = start.adjustments[key]
               const [min, max] = key === 'gamma' ? [0.4, 2] : key === 'saturation' ? [-1, 1] : ranges[key]
@@ -2067,11 +2092,13 @@ export function mock(q: URLSearchParams): Transport {
             result.flatFieldProfile = undefined
             break
           case 'slide':
-          case 'negative': {
-            const slide = c.action === 'slide'
-            result.isSlide = slide || undefined
-            result.assets = r.assets.map((x) => treated(x, slide))
-            notice(t(slide ? 'studio.slideRoll' : 'studio.negativeRoll', r.name))
+          case 'negative':
+          case 'blackAndWhite': {
+            const kind = c.action
+            result.isSlide = kind === 'slide' || undefined
+            result.isBlackAndWhite = kind === 'blackAndWhite' || undefined
+            result.assets = r.assets.map((x) => treatedAs(x, kind))
+            notice(t(`studio.${kind}Roll`, r.name))
             break
           }
           case 'enable':
@@ -2267,7 +2294,7 @@ export function mock(q: URLSearchParams): Transport {
         if (c.action === 'apply' && preset) {
           blend = { before: s.rolls, preset: preset.adjustments }
           s.presetAmount = 100
-          edit((d) => applyingPreset(d, preset.adjustments), selected, true)
+          edit((d, x) => keepingKind(x, applyingPreset(d, preset.adjustments)), selected, true)
           s.activeDevelopmentPresetID = c.id
         }
         if (c.action === 'save' || c.action === 'import') {
@@ -2320,6 +2347,7 @@ export function mock(q: URLSearchParams): Transport {
           adjustments: { ...a.adjustments, healSpots: a.adjustments.healSpots?.filter((h) => !h.isPendingReview) },
           isConverted: a.isConverted,
           isSlide: a.isSlide,
+          isBlackAndWhite: a.isBlackAndWhite,
           manualAperture: a.filmAnalysis?.manualAperture,
         }
         if (!state.adjustments.healSpots?.length) delete state.adjustments.healSpots
@@ -2328,7 +2356,7 @@ export function mock(q: URLSearchParams): Transport {
           return notice(name ? t('studio.duplicateSnapshot', name) : t('studio.emptySnapshot'))
         if (c.action === 'apply' && item)
           change((asset) => ({
-            adjustments: item.adjustments, isConverted: item.isConverted, isSlide: item.isSlide, isEdited: true,
+            adjustments: item.adjustments, isConverted: item.isConverted, isSlide: item.isSlide, isBlackAndWhite: item.isBlackAndWhite, isEdited: true,
             filmAnalysis: item.isConverted
               ? { ...(asset.filmAnalysis ?? analysis()), manualAperture: item.manualAperture } : asset.filmAnalysis,
           }), current)
@@ -2531,6 +2559,11 @@ export function mock(q: URLSearchParams): Transport {
         return
       }
       case 'queue': {
+        if (c.action === 'follow' && stockRoll) {
+          const id = stockRoll
+          stockRoll = undefined
+          return run({ type: 'roll', id, action: 'blackAndWhite' })
+        }
         if (c.action === 'follow' && removal === undo.length && undo.length) {
           removal = 0
           return run({ type: 'undo' })
@@ -2634,7 +2667,7 @@ export function mock(q: URLSearchParams): Transport {
     }
     if (kind === 'preset') {
       const item = state.developmentPresets.find((x) => x.id === key)
-      return item && { ...a, isConverted: !a.isSlide, adjustments: { ...applyingPreset(d, item.adjustments), ...framing } }
+      return item && { ...a, isConverted: !a.isSlide, adjustments: { ...keepingKind(a, applyingPreset(d, item.adjustments)), ...framing } }
     }
     return { ...a, isConverted: false, adjustments: { ...defaults, ...(a.isSlide ? neutralTones : {}), ...framing } }
   }

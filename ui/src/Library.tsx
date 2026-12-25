@@ -44,7 +44,7 @@ import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, R
 import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, LibraryFilter, SmartAlbum } from './bridge/generated/studio'
 import { albumAction, can, canRoll, execute, mark, rollCommand, rowLabel } from './commands'
-import { developed, spokenName } from './film'
+import { developed, filmKind, spokenName } from './film'
 import s from './Library.module.css'
 const ImageMultiple20 = bundleIcon(ImageMultiple20Filled, ImageMultiple20Regular)
 const History20 = bundleIcon(History20Filled, History20Regular)
@@ -197,8 +197,9 @@ export function Library() {
                 ))}
               </SubMenu>
               <SubMenu name="rollFilmKind">
-                <MenuItem radio checked={!r.isSlide} data-feature="library.negatives" {...of('library.negatives')} />
-                <MenuItem radio checked={!!r.isSlide} data-feature="library.slides" {...of('library.slides')} />
+                <MenuItem radio checked={filmKind(r) === 'negative'} data-feature="library.negatives" {...of('library.negatives')} />
+                <MenuItem radio checked={filmKind(r) === 'blackAndWhite'} data-feature="library.black-and-white" {...of('library.black-and-white')} />
+                <MenuItem radio checked={filmKind(r) === 'slide'} data-feature="library.slides" {...of('library.slides')} />
               </SubMenu>
               <hr />
               <B data-feature="library.batch" {...of('library.batch')} />
@@ -345,14 +346,17 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="edit.copy" {...target('copy')} />
           <Action menu data-feature="edit.paste" {...target('paste')} />
           <SubMenu name="filmKind">
-            {(['treatAsNegative', 'treatAsSlide'] as const).map((action) => {
-              const slide = action === 'treatAsSlide', name = slide ? 'edit.slide' : 'edit.negative'
+            {([
+              ['treatAsNegative', 'edit.negative', 'negative'],
+              ['treatAsBlackAndWhite', 'edit.black-and-white', 'blackAndWhite'],
+              ['treatAsSlide', 'edit.slide', 'slide'],
+            ] as const).map(([action, name, kind]) => {
               return (
                 <MenuItem
                   key={action}
                   radio
                   label={t('command.' + action)}
-                  checked={!!a.isSlide === slide}
+                  checked={filmKind(a) === kind}
                   disabled={studio ? !enabled.includes(action) : !can(name)}
                   onClick={() => (studio ? perform(action) : execute(name))}
                 />

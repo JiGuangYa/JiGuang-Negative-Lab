@@ -518,12 +518,16 @@ export const commands = [
     "title": "command.convert"
   },
   {
-    "id": "treatAsSlide",
-    "title": "command.treatAsSlide"
-  },
-  {
     "id": "treatAsNegative",
     "title": "command.treatAsNegative"
+  },
+  {
+    "id": "treatAsBlackAndWhite",
+    "title": "command.treatAsBlackAndWhite"
+  },
+  {
+    "id": "treatAsSlide",
+    "title": "command.treatAsSlide"
   },
   {
     "id": "reset",
@@ -2465,6 +2469,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
                 "roll": "treatAsNegative"
               },
               {
+                "roll": "treatAsBlackAndWhite"
+              },
+              {
                 "roll": "treatAsSlide"
               }
             ],
@@ -2591,6 +2598,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
             [
               {
                 "command": "treatAsNegative"
+              },
+              {
+                "command": "treatAsBlackAndWhite"
               },
               {
                 "command": "treatAsSlide"

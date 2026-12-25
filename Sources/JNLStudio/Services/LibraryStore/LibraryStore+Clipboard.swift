@@ -65,7 +65,7 @@ package extension LibraryStore {
             mutateAsset(id) { asset in
                 let previousMethod = asset.adjustments.resolvedNegativeConversionMethod
                 let previousCalibration = asset.adjustments.densityCalibration
-                asset.adjustments = asset.adjustments.pasting(source, groups: groups)
+                asset.takeLook(asset.adjustments.pasting(source, groups: groups))
                 if asset.adjustments.resolvedNegativeConversionMethod != previousMethod
                     || asset.adjustments.densityCalibration != previousCalibration {
                     asset.filmAnalysis?.densityStatistics = nil

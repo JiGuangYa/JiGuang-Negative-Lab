@@ -33,9 +33,13 @@ import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeSc
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
-import { balanceable, developed, monochrome } from './film'
+import { balanceable, developed, filmKind, monochrome } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
+const kinds = {
+  'edit.negative': 'negative', 'edit.black-and-white': 'blackAndWhite', 'edit.slide': 'slide',
+  'library.negatives': 'negative', 'library.black-and-white': 'blackAndWhite', 'library.slides': 'slide',
+} as const
 const features: Record<string, string> = {
   importPhotos: 'shell.import',
   cancelImport: 'shell.cancel-import',
@@ -147,6 +151,7 @@ const features: Record<string, string> = {
   renamePreset: 'preset.rename',
   treatAsSlide: 'edit.slide',
   treatAsNegative: 'edit.negative',
+  treatAsBlackAndWhite: 'edit.black-and-white',
   reanalyze: 'inspector.frame.reanalyze',
   editAperture: 'inspector.frame.manual',
   automaticAperture: 'inspector.frame.auto',
@@ -165,6 +170,7 @@ const rollFeatures: Record<string, string> = {
   tether: 'library.tether',
   treatAsSlide: 'library.slides',
   treatAsNegative: 'library.negatives',
+  treatAsBlackAndWhite: 'library.black-and-white',
   convertRoll: 'library.batch',
   exportRoll: 'library.export',
   reexportChanged: 'library.export-changed',
@@ -470,11 +476,12 @@ export function canRoll(name: string, any = rollInView(get())) {
     case 'library.consistency':
       return photos.some((a) => !a.isSlide)
     case 'library.whites':
-      return !batch && photos.some((a) => a.isConverted && !a.isSlide)
+      return !batch && photos.some((a) => a.isConverted && filmKind(a) === 'negative')
     case 'library.slides':
-    case 'library.negatives': {
-      const slide = name === 'library.slides'
-      return !!r && !batch && (!!r.isSlide !== slide || r.assets.some((a) => !!a.isSlide !== slide))
+    case 'library.negatives':
+    case 'library.black-and-white': {
+      const kind = kinds[name]
+      return !!r && !batch && (filmKind(r) !== kind || r.assets.some((a) => filmKind(a) !== kind))
     }
     case 'library.level':
     case 'library.contact-sheet':
@@ -517,10 +524,12 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'inspector.frame.crop': return s.tool === 'crop'
     case 'heal.brush': return s.tool === 'healSpots'
     case 'inspector.frame.bounds': return s.overlay
-    case 'edit.slide': return !!current(s)?.isSlide
-    case 'edit.negative': return !!current(s) && !current(s)!.isSlide
-    case 'library.slides': return !!rollInView(s)?.isSlide
-    case 'library.negatives': return !!rollInView(s) && !rollInView(s)!.isSlide
+    case 'edit.slide':
+    case 'edit.negative':
+    case 'edit.black-and-white': return !!current(s) && filmKind(current(s)!) === kinds[name]
+    case 'library.slides':
+    case 'library.negatives':
+    case 'library.black-and-white': return !!rollInView(s) && filmKind(rollInView(s)!) === kinds[name]
   }
 }
 /** Photos of a roll that is still being developed: its colours settle at the end. */
@@ -605,7 +614,8 @@ export function can(name: string) {
       return (!busy || (state.selectedAssetIDs.length < 2 && !held)) && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && !s.assets.get(id)!.isSlide && !state.missingOriginals.includes(id))
     case 'edit.slide':
     case 'edit.negative':
-      return !!a && !held && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id)?.isSlide !== (name === 'edit.slide'))
+    case 'edit.black-and-white':
+      return !!a && !held && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && filmKind(s.assets.get(id)!) !== kinds[name])
     case 'edit.reuse':
       return !!state.lastDevelopedID && !held && !trash && state.selectedAssetIDs.some((id) => id !== state.lastDevelopedID)
     case 'inspector.develop.auto-balance':
@@ -785,6 +795,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.negatives':
       void update('negative')
+      break
+    case 'library.black-and-white':
+      void update('blackAndWhite')
       break
     case 'library.export':
       void command({ type: 'prepareExport', rollID: r.id })
@@ -1035,6 +1048,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'treatAsSlide' })
     case 'edit.negative':
       return void command({ type: 'treatAsNegative' })
+    case 'edit.black-and-white':
+      return void command({ type: 'treatAsBlackAndWhite' })
     case 'inspector.develop.auto-balance':
       ui({ compare: false, tool: 'none' })
       return simple('autoBalance')

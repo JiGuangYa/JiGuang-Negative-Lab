@@ -668,7 +668,10 @@ struct InspectorView: View {
             .controlSize(.small)
             .disabled(!store.canPerform(.convert))
 
-            if store.selectedAsset?.isConverted == false { treatButton(.treatAsSlide) }
+            if store.selectedAsset?.isConverted == false {
+                treatButton(store.selectedAsset?.isBlackAndWhite == true ? .treatAsNegative : .treatAsBlackAndWhite)
+                treatButton(.treatAsSlide)
+            }
 
             HStack {
                 Text("状态")

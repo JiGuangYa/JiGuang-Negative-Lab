@@ -565,6 +565,12 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     /// Reversal film is a positive already: it is never inverted, and counts
     /// as developed. `isConverted` stays false. Stored only when true.
     package var isSlide: Bool?
+    /// A black-and-white negative: it has no colour that could be out of
+    /// balance. Stored only when true.
+    package var isBlackAndWhite: Bool?
+    /// The black-and-white settings the photo had as the other kind of
+    /// negative, if it had any.
+    package var otherMonochrome: MonochromeSettings?
     /// The settings the photo had as the other kind of film.
     package var otherDevelopment: ParkedDevelopment?
     /// The last file made from this photo. Missing before 0.31 and until one
@@ -614,6 +620,8 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         self.rawEXIFOrientation = rawEXIFOrientation
         self.originalFileInfo = originalFileInfo
     }
+
+    package var filmKind: FilmKind { isSlide == true ? .slide : isBlackAndWhite == true ? .blackAndWhite : .negative }
 
     /// Ready to be shown and exported as a positive.
     package var isDeveloped: Bool { isConverted || isSlide == true }
@@ -727,6 +735,8 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         copy.record = record
         copy.isSlide = isSlide
         copy.otherDevelopment = otherDevelopment
+        copy.isBlackAndWhite = isBlackAndWhite
+        copy.otherMonochrome = otherMonochrome
         return copy
     }
 
@@ -830,6 +840,46 @@ package extension FilmAsset {
         isEdited = true
     }
 
+    /// Handles the photo as this kind of film.
+    mutating func treat(as kind: FilmKind, aspect: Double) {
+        treatAsBlackAndWhite(false)
+        treatAsSlide(kind == .slide, aspect: aspect)
+        treatAsBlackAndWhite(kind == .blackAndWhite)
+    }
+
+    /// A black-and-white negative is shown without colour. Tones, crop and
+    /// toning stay, and going back brings the setting from before.
+    private mutating func treatAsBlackAndWhite(_ enabled: Bool) {
+        guard enabled != (isBlackAndWhite == true) else { return }
+        let current = adjustments.monochrome
+        if enabled {
+            var settings = otherMonochrome ?? current ?? MonochromeSettings()
+            settings.isEnabled = true
+            adjustments.monochrome = settings
+            otherMonochrome = current
+        } else {
+            adjustments.monochrome = otherMonochrome
+            otherMonochrome = current == MonochromeSettings() ? nil : current
+        }
+        isBlackAndWhite = enabled ? true : nil
+    }
+
+    /// Takes the look of a preset or another photo. That of a colour picture
+    /// does not bring colour into a black-and-white negative.
+    mutating func takeLook(_ look: FilmAdjustments) {
+        let before = adjustments.monochrome
+        adjustments = look
+        guard isBlackAndWhite == true, before?.isEnabled == true, look.monochrome?.isEnabled != true else { return }
+        adjustments.monochrome = before
+    }
+
+    /// Settings of a photo nobody has worked on yet.
+    var startingAdjustments: FilmAdjustments {
+        var start: FilmAdjustments = isSlide == true ? .neutral : FilmAdjustments()
+        if isBlackAndWhite == true { start.monochrome = MonochromeSettings() }
+        return start
+    }
+
     /// Handles the photo as reversal film or as a negative. Each kind keeps
     /// its own development; turns, crop and dust repairs belong to both.
     mutating func treatAsSlide(_ slide: Bool, aspect: Double) {
@@ -886,6 +936,11 @@ package extension FilmAsset {
             from: start.picture(aspect: aspect), to: picture(aspect: aspect),
             quarterTurns: orientation.quarterTurns, horizontallyFlipped: orientation.isFlipped)
     }
+}
+
+/// What a photo or a roll is handled as.
+package enum FilmKind: CaseIterable, Sendable {
+    case negative, blackAndWhite, slide
 }
 
 /// How a photo was developed as the kind of film it is not handled as now.
@@ -953,6 +1008,8 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     /// Photos added to a roll of reversal film are slides from the start.
     /// Stored only when true.
     package var isSlide: Bool?
+    /// The same for a roll of black-and-white negatives.
+    package var isBlackAndWhite: Bool?
     /// When the roll went to the trash, together with all of its photos. The
     /// ones that lay there before keep a date of their own. Stored only then.
     package var removedAt: Date?
@@ -995,6 +1052,14 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         }
     }
 
+    package var kind: FilmKind {
+        get { isSlide == true ? .slide : isBlackAndWhite == true ? .blackAndWhite : .negative }
+        set {
+            isSlide = newValue == .slide ? true : nil
+            isBlackAndWhite = newValue == .blackAndWhite ? true : nil
+        }
+    }
+
     package var resolvedRAWOrientationPolicy: RAWOrientationPolicy { rawOrientationPolicy ?? .camera }
 
     package var containsLegacyRAW: Bool {
@@ -1005,7 +1070,7 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         let policy = resolvedRAWOrientationPolicy
         for var source in sources {
             source.adjustments.applyOrientation(source.defaultOrientation(for: policy))
-            if isSlide == true { source.treatAsSlide(true, aspect: 1.5) }
+            source.treat(as: kind, aspect: 1.5)
             assets.append(source)
         }
     }

@@ -395,7 +395,7 @@ export interface RollCommand {
   action: RollAction
   value?: string
 }
-export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative"
+export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite"
 export interface CatalogCommand {
   action: CatalogAction
   id?: string
@@ -976,6 +976,7 @@ export interface FilmRoll {
   rawOrientationPolicy?: RAWOrientationPolicy
   flatFieldProfile?: FlatFieldProfile
   isSlide?: boolean
+  isBlackAndWhite?: boolean
   removedAt?: number
   assets: FilmAsset[]
 }
@@ -1052,6 +1053,8 @@ export interface FilmAsset {
   copyIndex?: number
   record?: FrameRecord
   isSlide?: boolean
+  isBlackAndWhite?: boolean
+  otherMonochrome?: MonochromeSettings
   otherDevelopment?: ParkedDevelopment
   lastExport?: ExportRecord
 }
@@ -1157,6 +1160,7 @@ export interface DevelopmentSnapshot {
   adjustments: FilmAdjustments
   isConverted: boolean
   isSlide?: boolean
+  isBlackAndWhite?: boolean
   manualAperture?: NormalizedRect
   manualApertureLevel?: ScanLevel
 }
@@ -1769,7 +1773,7 @@ export interface Notice {
   message: StudioPhrase[]
   action?: NoticeAction
 }
-export type NoticeAction = "reveal" | "queue" | "failures" | "undo" | "convertRoll" | "convertAll" | "reanalyze"
+export type NoticeAction = "reveal" | "queue" | "failures" | "undo" | "convertRoll" | "convertAll" | "reanalyze" | "blackAndWhite"
 export interface Prompt {
   id: string
   title: StudioPhrase[]
@@ -1803,6 +1807,7 @@ export type StudioCommand =
   | ({ type: "convert" })
   | ({ type: "treatAsSlide" })
   | ({ type: "treatAsNegative" })
+  | ({ type: "treatAsBlackAndWhite" })
   | ({ type: "reanalyze" })
   | ({ type: "autoBalance" })
   | ({ type: "rollHeadroom" })
