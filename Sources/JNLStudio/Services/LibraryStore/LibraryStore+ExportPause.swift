@@ -20,7 +20,7 @@ struct ExportPause: Codable, Hashable, Sendable {
         return FileManager.default.fileExists(atPath: folder.path, isDirectory: &directory) && directory.boolValue
     }
 
-    init?(error: Error, job: ExportJob, encoding: Bool, freeSpace: (URL) -> Int?) {
+    init?(error: Error, job: ExportJob, encoding: Bool, freeWhileStaged: Int?) {
         root = job.rootFolder
         let folder = job.destinationURL.deletingLastPathComponent()
         var cause: NSError? = error as NSError
@@ -46,7 +46,7 @@ struct ExportPause: Codable, Hashable, Sendable {
         // Some encoders discard the OS error. Probe the destination, not the source.
         guard Self.isDirectory(folder) else { reason = .folder; return }
         if !FileManager.default.isWritableFile(atPath: folder.path) { reason = .permission; return }
-        if encoding, let free = freeSpace(folder), free < 1_048_576 { reason = .space; return }
+        if let freeWhileStaged, freeWhileStaged < 1_048_576 { reason = .space; return }
         return nil
     }
 }

@@ -74,7 +74,14 @@ package enum WindowsImageEncoder {
         if dated, let scan = camera?.scanTime { catalog?.digitizedAt = scan }
         var exif = Data()
         func check(_ status: Int32) throws {
-            if status < 0 { throw WindowsImageDecoderError.windowsImagingFailure(status) }
+            // These HRESULTs come specifically from writing the destination.
+            // Preserve the underlying storage fault for the shared queue.
+            switch UInt32(bitPattern: status) {
+            case 0x8003_0070, 0x8007_0070, 0x8007_0027: throw CocoaError(.fileWriteOutOfSpace)
+            case 0x8003_0005, 0x8007_0005, 0x8007_0013: throw CocoaError(.fileWriteNoPermission)
+            default:
+                if status < 0 { throw WindowsImageDecoderError.windowsImagingFailure(status) }
+            }
         }
         func start(_ width: Int, _ height: Int) throws {
             guard width <= Int(UInt32.max) / 8 / rows, height <= Int(UInt32.max) else {

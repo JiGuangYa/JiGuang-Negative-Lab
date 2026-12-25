@@ -51,6 +51,24 @@ struct ExportRecoveryTests {
     }
     #endif
 
+    @Test func aGenericEncoderErrorChecksSpaceBeforeDiscardingThePartialFile() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store
+        store.exportFreeSpace = { folder in
+            let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+            return files.contains(where: { $0.hasPrefix(".jnl-export-") }) ? 0 : 1_000_000_000
+        }
+        store.beginExport(store.filteredAssets)
+        store.enqueueExportDraft()
+        // The fake encoder fails while the staging file still exists.
+        try FileManager.default.removeItem(at: store.exportJobs[0].asset.url)
+        await store.exportQueueTask?.value
+        #expect(store.exportPause?.reason == .space)
+        #expect(store.pendingExportCount == 2 && store.failedExportCount == 0)
+        #expect(store.exportFreeSpace(library.root.appendingPathComponent("exports")) == 1_000_000_000)
+    }
+
     @Test func missingPhotoFailsAlone() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png"])
         defer { library.close() }

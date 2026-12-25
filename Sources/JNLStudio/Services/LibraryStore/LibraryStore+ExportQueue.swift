@@ -412,6 +412,7 @@ package extension LibraryStore {
             statusNotice = StudioMessage("studio.export", "正在导出 %@…", job.asset.filename)
 
             var encoding = false
+            var freeWhileStaged: Int?
             do {
                 // Never recreate the mount point of an unplugged disk.
                 if job.exportRoot != nil, !ExportPause.isDirectory(job.destinationURL.deletingLastPathComponent()) {
@@ -419,7 +420,12 @@ package extension LibraryStore {
                 }
                 if replacement != nil { try ExportFile.checkReplaceable(job.destinationURL) }
                 var output = try ExportFile(for: job)
-                defer { output.discardIfNeeded() }
+                defer {
+                    // A generic encoder error can hide ENOSPC. Measure before
+                    // removing the partial file gives that space back.
+                    if encoding { freeWhileStaged = exportFreeSpace(output.temporaryURL.deletingLastPathComponent()) }
+                    output.discardIfNeeded()
+                }
                 guard libraryWriter.canWrite() else { throw CancellationError() }
                 encoding = true
                 let metadataWritten = try await exportPipeline.export(
@@ -495,7 +501,7 @@ package extension LibraryStore {
                 guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
                 if !libraryWriter.canWrite() || exportJobs[current].cancellationRequested || Task.isCancelled {
                     exportJobs[current].status = .cancelled
-                } else if let pause = ExportPause(error: error, job: job, encoding: encoding, freeSpace: exportFreeSpace) {
+                } else if let pause = ExportPause(error: error, job: job, encoding: encoding, freeWhileStaged: freeWhileStaged) {
                     exportJobs[current].prepareForRetry()
                     exportPause = pause
                     exportQueueTask = nil
