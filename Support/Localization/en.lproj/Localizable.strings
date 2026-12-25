@@ -1991,3 +1991,17 @@
 "windows.studio.negativeRoll" = "“%@” is now negative film. Photos added later will be too.";
 "windows.studio.notForSlides" = "Slides are not inverted. This step is for negatives only.";
 "windows.studio.skippedSlides" = ", skipped %@ slides";
+"export.notice.failures" = "Show";
+"windows.failures.title" = "Not finished: %@";
+"windows.failures.hint" = "These photos stay as they were and are now selected in the library.";
+"windows.failures.retry" = "Try again";
+"windows.failures.split" = "Split by hand…";
+"windows.failures.show" = "Unfinished photos";
+"windows.failures.photo" = "Unfinished photo and reason";
+"windows.failures.open" = "Show unfinished photos";
+"windows.studio.cancelledFailures" = ", %@ failed";
+"windows.studio.batchStep" = "Could not apply %@. Restore it and try again.";
+"windows.studio.frameUnclear" = "No clear frame edges found";
+"windows.studio.frameChanged" = "The photo was adjusted meanwhile and stays as it is";
+"windows.studio.stripUnclear" = "No reliable frames found";
+"windows.studio.stripChanged" = "The original went offline or changed meanwhile";

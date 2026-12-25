@@ -13,12 +13,13 @@ package struct StudioPhrase: Codable, Equatable, Sendable {
 /// cross the bridge, so each host can format them in its own language.
 /// Where the notice of a finished export leads.
 package enum ExportNotice: String, Codable, Sendable {
-    case reveal, queue
+    case reveal, queue, failures
 
     package var title: String {
         switch self {
         case .reveal: L10n.catalogueTitle("export.notice.reveal", fallback: "显示文件")
         case .queue: L10n.catalogueTitle("export.notice.queue", fallback: "查看原因")
+        case .failures: L10n.catalogueTitle("export.notice.failures", fallback: "查看")
         }
     }
 }

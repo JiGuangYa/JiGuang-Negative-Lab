@@ -313,6 +313,7 @@ package final class LibraryStore {
             noticeAssetID = selectedAssetID
             if statusNotice != renderNotice, !statusNotice.isTransient {
                 answerCount += 1
+                if !isRepeatingAnswer { platform.announce(statusNotice.text) }
                 lastAnswer = statusNotice
             }
         }
@@ -325,6 +326,10 @@ package final class LibraryStore {
     /// What the last finished render said by itself.
     @ObservationIgnored private var renderNotice: StudioMessage?
     @ObservationIgnored private var lastAnswer: StudioMessage?
+    @ObservationIgnored private var isRepeatingAnswer = false
+    /// What the last batch could not do; LibraryStore+BatchFailures.
+    package var batchFailures: BatchFailures?
+    package var isShowingBatchFailures = false
     /// How long an answer stays before the state of the photo may replace it.
     @ObservationIgnored var answerHold: Duration = .seconds(3)
     package var alert: StudioMessage? {
@@ -2094,8 +2099,10 @@ package final class LibraryStore {
         } catch {
             if refreshingDetail || error is CancellationError { return }
             guard generation == previewGeneration, asset.id == selectedAssetID else { return }
-            alert = .failure(error)
-            if thumbnailsOnDemand { reportedPreviewFailure = alert }
+            let failure = StudioMessage.failure(error)
+            // The list of failed photos already says why.
+            if !isShowingBatchFailures || !openBatchFailures.contains(where: { $0.id == asset.id }) { alert = failure }
+            if thumbnailsOnDemand { reportedPreviewFailure = failure }
             previewImage = nil
             previewAssetID = nil
         }
@@ -2125,7 +2132,10 @@ package final class LibraryStore {
     /// newer answer stays, and an older one does not come back after it.
     func repeatAnswer(_ message: StudioMessage) {
         guard lastAnswer == message else { return }
-        if statusNotice != message, statusNotice == renderNotice || statusNotice.isTransient { statusNotice = message }
+        guard statusNotice != message, statusNotice == renderNotice || statusNotice.isTransient else { return }
+        isRepeatingAnswer = true
+        defer { isRepeatingAnswer = false }
+        statusNotice = message
     }
 
     package func previewIsCurrent(for asset: FilmAsset) -> Bool {

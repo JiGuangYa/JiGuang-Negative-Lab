@@ -608,6 +608,10 @@ export interface ShortcutBinding {
   key: string
   modifiers: number
 }
+export interface FailuresCommand {
+  action: FailuresAction
+}
+export type FailuresAction = "open" | "close" | "retry"
 export interface Hello {
   version: string
   build: number
@@ -710,6 +714,7 @@ export interface StudioState {
   webAlbumRecipe: WebAlbumRecipe
   recipe?: RecipeState
   consistency?: ConsistencyState
+  failures?: FailuresState
   densitometer?: DensitometerState
   autoLevel?: AutoLevelState
   tether?: TetherState
@@ -1230,6 +1235,16 @@ export interface RollConsistencyLimits {
   warmth: number
   tint: number
 }
+export interface FailuresState {
+  work: BatchFailureWork
+  photos: FailedPhoto[]
+}
+export type BatchFailureWork = "conversion" | "framing" | "splitting"
+export interface FailedPhoto {
+  id: string
+  filename: string
+  reason: StudioPhrase[]
+}
 export interface DensitometerState {
   isReady: boolean
   zones: number[]
@@ -1403,7 +1418,7 @@ export interface Notice {
   message: StudioPhrase[]
   action?: NoticeAction
 }
-export type NoticeAction = "reveal" | "queue"
+export type NoticeAction = "reveal" | "queue" | "failures"
 export interface Prompt {
   id: string
   title: StudioPhrase[]
@@ -1494,3 +1509,4 @@ export type StudioCommand =
   | ({ type: "whatsNew" })
   | ({ type: "closeNotes" })
   | ({ type: "revealLog" })
+  | ({ type: "failures" } & FailuresCommand)

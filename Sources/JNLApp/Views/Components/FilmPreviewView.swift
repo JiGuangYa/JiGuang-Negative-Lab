@@ -795,6 +795,7 @@ struct FilmPreviewView: View {
                 .truncationMode(.tail)
             if let notice = store.exportNotice, !store.isRendering {
                 // jnl-feature: export.notice
+                // jnl-feature: failures.open
                 Button(notice.title) { store.followExportNotice() }
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.accentColor)

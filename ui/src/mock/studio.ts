@@ -4,6 +4,8 @@ import type {
   StudioCommand,
   StudioState,
   FilmAsset,
+  FailedPhoto,
+  NoticeAction,
   FilmRoll,
   ExportJob,
   FilmAdjustments,
@@ -159,8 +161,8 @@ export function mock(q: URLSearchParams): Transport {
   let blend: { before: FilmRoll[]; preset: FilmAdjustments } | undefined
   const undo: Snapshot[] = [],
     redo: Snapshot[] = []
-  const notice = (message: string) =>
-    receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message: [{ key: 'studio.literal', arguments: [message] }] } })
+  const notice = (message: string, action?: NoticeAction) =>
+    receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message: [{ key: 'studio.literal', arguments: [message] }], action } })
   /** How far the simulated film lies askew, clockwise. */
   const tilt = Number(q.get('tilt') ?? 0)
   /** Where the photo in view lies on its scan, as StudioBridge+Snapshot tells. */
@@ -297,16 +299,18 @@ export function mock(q: URLSearchParams): Transport {
       q.has('slow') ? 8000 : 800,
     )
   }
-  function batch(rollID?: string) {
+  /** What the last batch could not do. */
+  let left: FailedPhoto[] = []
+  function batch(rollID?: string, again?: string[]) {
     if (state.batch) return
-    const scope = rollID
+    const scope = again ?? (rollID
       ? state.rolls
           .find((r) => r.id === rollID)
           ?.assets.filter((a) => !a.trashedAt)
           .map((a) => a.id)
       : state.selectedAssetIDs.length > 1
         ? state.selectedAssetIDs
-        : state.filteredAssets
+        : state.filteredAssets)
     const ids = new Set(scope),
       items = state.rolls.flatMap((r) => r.assets).filter((a) => !developed(a) && ids.has(a.id)),
       slides = state.rolls.flatMap((r) => r.assets).filter((a) => a.isSlide && ids.has(a.id)).length,
@@ -315,13 +319,19 @@ export function mock(q: URLSearchParams): Transport {
     undo.push(snapshot(state))
     redo.length = 0
     patch({ canUndo: true, canRedo: false })
-    let completed = 0,
-      failed = 0
+    let completed = 0
+    left = []
+    patch({ failures: undefined })
     const tick = () => {
       const asset = items[completed]
       if (!asset || state.batch?.isCancelling) {
+        const cancelled = !!state.batch?.isCancelling
         patch({ batch: undefined })
-        notice(t('batchDone', completed, failed) + skipped)
+        notice(
+          (cancelled ? t('studio.cancelled', completed) + (left.length ? t('studio.cancelledFailures', left.length) : '')
+            : left.length ? t('studio.batchFailures', left.length) : t('studio.converted', completed)) + skipped,
+          left.length ? 'failures' : undefined,
+        )
         return
       }
       patch({
@@ -330,13 +340,14 @@ export function mock(q: URLSearchParams): Transport {
           completed,
           total: items.length,
           currentFilename: asset.filename,
-          failed,
+          failed: left.length,
           isCancelling: false,
         },
       })
       setTimeout(() => {
         if (!state.batch?.isCancelling) {
-          if (state.missingOriginals.includes(asset.id) || state.degraded[asset.id]) failed++
+          if (state.missingOriginals.includes(asset.id) || state.degraded[asset.id] || (q.has('broken') && /_00[57]\./.test(asset.filename)))
+            left.push({ id: asset.id, filename: asset.filename, reason: [{ key: 'studio.unsupported', arguments: [asset.filename] }] })
           else
             publish(
               {
@@ -1097,6 +1108,17 @@ export function mock(q: URLSearchParams): Transport {
         choose([r.assets[0].id])
         refresh = true
         break
+      }
+      case 'failures': {
+        if (c.action === 'close') return patch({ failures: undefined })
+        const ids = left.map((x) => x.id)
+        if (!ids.every((x) => s.filteredAssets.includes(x))) {
+          s.selectedSection = 'allPhotos'
+          Object.assign(s, browse(s))
+        }
+        choose(ids, ids[0])
+        publish({ ...s, failures: c.action === 'open' ? { work: 'conversion', photos: left } : undefined })
+        return c.action === 'retry' ? batch(undefined, ids) : undefined
       }
       case 'treatAsSlide':
       case 'treatAsNegative': {

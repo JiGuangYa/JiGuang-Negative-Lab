@@ -1991,3 +1991,17 @@
 "windows.studio.negativeRoll" = "“%@”按负片处理，以后加入的照片也一样";
 "windows.studio.notForSlides" = "反转片不去色罩，这一步只用于负片";
 "windows.studio.skippedSlides" = "，跳过 %@ 张反转片";
+"export.notice.failures" = "查看";
+"windows.failures.title" = "%@ 张没有完成";
+"windows.failures.hint" = "这些照片保持原样，已在图库中选中。";
+"windows.failures.retry" = "重试";
+"windows.failures.split" = "手动分割…";
+"windows.failures.show" = "未完成的照片";
+"windows.failures.photo" = "未完成的照片和原因";
+"windows.failures.open" = "查看未完成的照片";
+"windows.studio.cancelledFailures" = "，%@ 张失败";
+"windows.studio.batchStep" = "无法应用%@，恢复后再重试";
+"windows.studio.frameUnclear" = "没有找到清楚的画格边缘";
+"windows.studio.frameChanged" = "查找期间照片已被调整，保持原样";
+"windows.studio.stripUnclear" = "没有识别到稳定画格";
+"windows.studio.stripChanged" = "识别期间原片已离线或更改";

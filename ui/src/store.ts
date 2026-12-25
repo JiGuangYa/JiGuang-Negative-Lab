@@ -54,6 +54,7 @@ export type Sheet =
   | 'level'
   | 'tether'
   | 'queue'
+  | 'failures'
   | 'split'
   | 'selective'
   | 'about'
@@ -197,6 +198,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.tether?.draft && prev.state.tether?.draft && prev.sheet === 'tether') patch.sheet = undefined
   if (state.releaseNotes && !prev.state.releaseNotes) patch.sheet = 'whatsNew'
   if (!state.releaseNotes && prev.state.releaseNotes && prev.sheet === 'whatsNew') patch.sheet = undefined
+  if (state.failures && !prev.state.failures) patch.sheet = 'failures'
+  if (!state.failures && prev.state.failures && prev.sheet === 'failures') patch.sheet = undefined
   if (state.renameDraft && !prev.state.renameDraft) patch.sheet = 'renameFiles'
   if (!state.renameDraft && prev.state.renameDraft && prev.sheet === 'renameFiles') patch.sheet = undefined
   if (state.yearbook && !prev.state.yearbook) patch.sheet = 'yearbook'

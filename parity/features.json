@@ -6306,5 +6306,53 @@
       "Tests/JNLStudioBridgeTests/DarkroomTests.swift",
       "ui/e2e/development.spec.ts"
     ]
+  },
+  {
+    "id": "failures.open",
+    "area": "failures",
+    "titleZh": "查看未完成的照片",
+    "titleEn": "Show unfinished photos",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Notice",
+    "tests": [
+      "ui/e2e/failures.spec.ts",
+      "Tests/JNLStudioTests/BatchFailureTests.swift"
+    ]
+  },
+  {
+    "id": "failures.show",
+    "area": "failures",
+    "titleZh": "未完成的照片",
+    "titleEn": "Unfinished photos",
+    "mac": "Sources/JNLApp/Views/BatchFailuresView.swift#BatchFailuresView",
+    "windows": "ui/src/Failures.tsx#Failures",
+    "tests": [
+      "ui/e2e/failures.spec.ts",
+      "Tests/JNLStudioTests/BatchFailureTests.swift"
+    ]
+  },
+  {
+    "id": "failures.photo",
+    "area": "failures",
+    "titleZh": "未完成的照片和原因",
+    "titleEn": "Unfinished photo and reason",
+    "mac": "Sources/JNLApp/Views/BatchFailuresView.swift#BatchFailuresView",
+    "windows": "ui/src/Failures.tsx#Failures",
+    "tests": [
+      "ui/e2e/failures.spec.ts",
+      "Tests/JNLStudioTests/BatchFailureTests.swift"
+    ]
+  },
+  {
+    "id": "failures.retry",
+    "area": "failures",
+    "titleZh": "重试",
+    "titleEn": "Try again",
+    "mac": "Sources/JNLApp/Views/BatchFailuresView.swift#BatchFailuresView",
+    "windows": "ui/src/Failures.tsx#Failures",
+    "tests": [
+      "ui/e2e/failures.spec.ts",
+      "Tests/JNLStudioTests/BatchFailureTests.swift"
+    ]
   }
 ]

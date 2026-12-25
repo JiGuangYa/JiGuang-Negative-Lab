@@ -41,10 +41,15 @@ package protocol StudioPlatformServices: AnyObject {
     func keepAwake(_ active: Bool)
     func setExportBadge(_ label: String?)
     func requestAttentionIfInactive()
+    /// Reads a finished answer to a screen reader.
+    func announce(_ text: String)
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void)
 }
 
 package extension StudioPlatformServices {
+    /// The web UI has a live region.
+    func announce(_ text: String) {}
+
     func preserveCopy(of original: URL, at destination: URL) throws {
         try FileManager.default.copyItem(at: original, to: destination)
     }

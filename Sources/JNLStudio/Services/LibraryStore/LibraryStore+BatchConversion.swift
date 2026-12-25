@@ -22,12 +22,19 @@ package extension LibraryStore {
             return
         }
 
-        let ids = assets.map(\.id)
-        guard registerUndo("批量去色罩") else { return }
+        let offline = batchScope.filter { !$0.isDeveloped && isSourceMissing($0) }
+        convert(assets.map(\.id), offline: offline, skipped: skipped)
+    }
+
+    /// One step, for the batch and for another try at what it left behind.
+    internal func convert(_ ids: [UUID], offline: [FilmAsset] = [], skipped: StudioMessage = .empty) {
+        guard !batchState.isRunning, !ids.isEmpty, registerUndo("批量去色罩") else { return }
+        batchFailures = nil
+        isShowingBatchFailures = false
         batchState = BatchOperationState(kind: .conversion, total: ids.count)
         statusNotice = StudioMessage("studio.batch", "正在批量分析 %@ 张负片…", ids.count)
         batchTask = Task { [weak self] in
-            await self?.runBatchConversion(ids: ids, skipped: skipped)
+            await self?.runBatchConversion(ids: ids, offline: offline, skipped: skipped)
         }
     }
 
@@ -37,8 +44,8 @@ package extension LibraryStore {
         batchTask?.cancel()
     }
 
-    private func runBatchConversion(ids: [UUID], skipped: StudioMessage) async {
-        var failures = 0
+    private func runBatchConversion(ids: [UUID], offline: [FilmAsset], skipped: StudioMessage) async {
+        var failures = [BatchFailures.Photo]()
         var missingStep: String?
 
         for (index, id) in ids.enumerated() {
@@ -60,7 +67,7 @@ package extension LibraryStore {
                 if Task.isCancelled { break }
                 if let step = frame.missingStep {
                     missingStep = missingStep ?? step
-                    throw ImagePipelineError.missingRenderStep(step)
+                    throw MissingStep(step: step)
                 }
                 mutateAsset(id) { storedAsset in
                     storedAsset.isConverted = true
@@ -84,11 +91,11 @@ package extension LibraryStore {
                 }
             } catch {
                 if error is CancellationError || Task.isCancelled { break }
-                failures += 1
+                failures.append(.init(asset, (error as? MissingStep)?.notice ?? .failure(error)))
             }
 
             batchState.completed = index + 1
-            batchState.failed = failures
+            batchState.failed = failures.count
         }
 
         saveLibrary()
@@ -96,14 +103,20 @@ package extension LibraryStore {
         let completed = batchState.completed
         batchState = .idle
         batchTask = nil
+        // Never tried, but not done either.
+        if !wasCancelled {
+            failures += offline.map { .init($0, StudioMessage("studio.relinkFirst", "原片已离线，先重新定位原片")) }
+        }
+        batchFailures = BatchFailures(.conversion, failures)
         recordEvent(.converted)
 
         let completionMessage: StudioMessage
         if wasCancelled {
             completionMessage = StudioMessage("studio.cancelled", "已取消，已处理 %@ 张", completed)
-        } else if failures > 0 {
+                + (failures.isEmpty ? .empty : StudioMessage("studio.cancelledFailures", "，%@ 张失败", failures.count))
+        } else if !failures.isEmpty {
             let reason = missingStep.map { StudioMessage("studio.batchMissing", "，无法应用%@，请恢复后重试", $0) } ?? .empty
-            completionMessage = StudioMessage("studio.batchFailures", "批量处理完成，%@ 张失败", failures) + reason
+            completionMessage = StudioMessage("studio.batchFailures", "批量处理完成，%@ 张失败", failures.count) + reason
         } else {
             completionMessage = StudioMessage("studio.converted", "已批量去色罩 %@ 张", completed)
         }
@@ -114,5 +127,12 @@ package extension LibraryStore {
         // Later frames can change the roll base used by earlier thumbnails.
         if !isBatchRunning { refreshCachedThumbnails() }
         statusNotice = completionMessage + skipped
+        // The hand that stopped it is still here.
+        if !wasCancelled { platform.requestAttentionIfInactive() }
     }
+}
+
+private struct MissingStep: Error {
+    let step: String
+    var notice: StudioMessage { StudioMessage("studio.batchStep", "无法应用%@，恢复后再重试", step) }
 }

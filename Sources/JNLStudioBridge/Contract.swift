@@ -62,12 +62,32 @@ struct Progress: Codable {
 }
 
 enum NoticeAction: String, Codable {
-    case reveal, queue
+    case reveal, queue, failures
+}
+
+enum FailuresAction: String, Codable {
+    case open, close, retry
+}
+
+struct FailuresCommand: Codable {
+    let action: FailuresAction
+}
+
+struct FailedPhoto: Codable {
+    let id: UUID
+    let filename: String
+    let reason: [StudioPhrase]
+}
+
+/// Present while the list is open.
+struct FailuresState: Codable {
+    let work: BatchFailureWork
+    let photos: [FailedPhoto]
 }
 
 struct Notice: Codable {
     let message: [StudioPhrase]
-    /// Offered inside the notice of a finished export.
+    /// Offered inside the notice of a finished export or batch.
     let action: NoticeAction?
 }
 
@@ -477,6 +497,7 @@ struct StudioState: Codable {
     let webAlbumRecipe: WebAlbumRecipe
     let recipe: RecipeState?
     let consistency: ConsistencyState?
+    let failures: FailuresState?
     let densitometer: DensitometerState?
     let autoLevel: AutoLevelState?
     let tether: TetherState?
@@ -522,7 +543,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
+    case explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures
 }
 
 struct JumpToStepCommand: Codable {

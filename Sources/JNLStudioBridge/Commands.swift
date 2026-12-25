@@ -295,6 +295,12 @@ extension StudioBridge {
         case .whatsNew: try run(.whatsNew)
         case .closeNotes: s.releaseNotes = nil
         case .revealLog: try run(.revealLog)
+        case .failures:
+            switch try read(FailuresCommand.self).action {
+            case .open: s.showBatchFailures()
+            case .close: s.isShowingBatchFailures = false
+            case .retry: s.retryBatch()
+            }
         case .checkUpdates:
             guard let updater, updater.canCheck else { throw StudioError.unavailable }
             update = .checking

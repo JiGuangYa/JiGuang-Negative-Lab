@@ -31,6 +31,7 @@ import { Yearbook } from './Yearbook'
 import { Recipes } from './Recipes'
 import { filename, appendToken } from './bridge/helpers'
 import type { ExportRecipe, Preferences } from './bridge/generated/studio'
+import { Failures } from './Failures'
 import s from './Sheets.module.css'
 const close = () => sheet()
 function Cancel() {
@@ -814,6 +815,8 @@ export function Sheets() {
       return <Yearbook />
     case 'queue':
       return <Queue />
+    case 'failures':
+      return <Failures />
     case 'settings':
       return <Settings />
     case 'selective':

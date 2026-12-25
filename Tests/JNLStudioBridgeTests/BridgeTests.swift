@@ -804,6 +804,22 @@ extension BridgeTests {
         #expect(store.trashCount == 0)
     }
 
+    @Test func theFailedPhotosOfABatchAreListedWithTheirReason() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let bridge = session.bridge, store = bridge.store
+        let photo = try #require(store.selectedAsset)
+        store.mutateSelectedAsset { $0.isConverted = false }
+        store.batchFailures = BatchFailures(.conversion, [.init(photo, StudioMessage("studio.unsupported", "无法读取图像：%@", photo.filename))])
+        #expect(bridge.snapshot().failures == nil)
+        try await session.send("command", ["type": "failures", "action": "open"])
+        let list = try #require(bridge.snapshot().failures)
+        #expect(list.photos.map(\.id) == [id] && list.photos[0].reason.first?.key == "studio.unsupported" && list.work == .conversion)
+        try await session.send("command", ["type": "failures", "action": "close"])
+        #expect(bridge.snapshot().failures == nil && store.canRetryBatch)
+    }
+
     @Test func slidesAreMarkedForThePhotoTheSelectionAndTheRoll() async throws {
         let session = try Session()
         defer { session.cleanup() }

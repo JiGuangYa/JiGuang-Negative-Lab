@@ -2609,6 +2609,24 @@
         "modifiers"
       ]
     },
+    "FailuresCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/FailuresAction"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "FailuresAction": {
+      "enum": [
+        "open",
+        "close",
+        "retry"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -3995,6 +4013,21 @@
           "required": [
             "type"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "failures"
+            },
+            "action": {
+              "$ref": "#/$defs/FailuresAction"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
         }
       ]
     },
@@ -4408,6 +4441,9 @@
         },
         "consistency": {
           "$ref": "#/$defs/ConsistencyState"
+        },
+        "failures": {
+          "$ref": "#/$defs/FailuresState"
         },
         "densitometer": {
           "$ref": "#/$defs/DensitometerState"
@@ -6473,6 +6509,53 @@
         "tint"
       ]
     },
+    "FailuresState": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/BatchFailureWork"
+        },
+        "photos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FailedPhoto"
+          }
+        }
+      },
+      "required": [
+        "work",
+        "photos"
+      ]
+    },
+    "BatchFailureWork": {
+      "enum": [
+        "conversion",
+        "framing",
+        "splitting"
+      ]
+    },
+    "FailedPhoto": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "filename",
+        "reason"
+      ]
+    },
     "DensitometerState": {
       "type": "object",
       "properties": {
@@ -7181,7 +7264,8 @@
     "NoticeAction": {
       "enum": [
         "reveal",
-        "queue"
+        "queue",
+        "failures"
       ]
     },
     "Prompt": {

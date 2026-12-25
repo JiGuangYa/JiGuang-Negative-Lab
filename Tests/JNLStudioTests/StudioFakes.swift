@@ -44,6 +44,8 @@ final class TestPlatform: StudioPlatformServices {
     func keepAwake(_ active: Bool) { activity.append(active) }
     func setExportBadge(_ label: String?) { badge = label }
     func requestAttentionIfInactive() { attentionCount += 1 }
+    var announced: [String] = []
+    func announce(_ text: String) { announced.append(text) }
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void) { self.refresh = refresh }
 }
 
@@ -52,6 +54,7 @@ final class TestPlatform: StudioPlatformServices {
 actor TestEngine: StudioImageEngine {
     @TaskLocal static var beforeExport: (@MainActor @Sendable () async -> Void)?
     @TaskLocal static var beforeDust: (@MainActor @Sendable () async -> Void)?
+    @TaskLocal static var beforeThumbnail: (@MainActor @Sendable (FilmAsset) async -> Void)?
     @TaskLocal static var beforePreview: (@MainActor @Sendable () async -> Void)?
     @TaskLocal static var stripAnalysis: (@MainActor @Sendable (FilmAsset) throws -> FilmStripSegmentation)?
     @TaskLocal static var omitFlatField = false
@@ -68,6 +71,10 @@ actor TestEngine: StudioImageEngine {
         let size = [UInt8(raster.height >> 8), UInt8(raster.height & 255), UInt8(raster.width >> 8), UInt8(raster.width & 255)]
         return Data([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8] + size + [1, 1, 0x11, 0, 0xff, 0xda, 0, 2, 0xff, 0xd9])
     }
+
+    /// Files that are there and cannot be decoded.
+    private var unreadable: Set<String> = []
+    func refuse(_ names: Set<String>) { unreadable = names }
 
     var scans: [String: DensityStatistics] = [:]
     private(set) var scanMaps = 0
@@ -141,7 +148,8 @@ actor TestEngine: StudioImageEngine {
         maxDimension: CGFloat
     ) async throws -> StudioThumbnail<StudioImage> {
         try await Task.sleep(for: .milliseconds(8))
-        guard FileManager.default.fileExists(atPath: asset.url.path) else { throw ImagePipelineError.unsupportedImage(asset.url) }
+        await Self.beforeThumbnail?(asset)
+        guard !unreadable.contains(asset.sourceFilename), FileManager.default.fileExists(atPath: asset.url.path) else { throw ImagePipelineError.unsupportedImage(asset.url) }
         return .init(image: image(), analysis: asset.isConverted ? measured(asset, reference: rollDensityReference) : nil)
     }
 
@@ -154,7 +162,7 @@ actor TestEngine: StudioImageEngine {
         forceAnalysis: Bool
     ) async throws -> StudioFrame<StudioImage> {
         try await Task.sleep(for: .milliseconds(3))
-        guard FileManager.default.fileExists(atPath: asset.url.path) else { throw ImagePipelineError.unsupportedImage(asset.url) }
+        guard !unreadable.contains(asset.sourceFilename), FileManager.default.fileExists(atPath: asset.url.path) else { throw ImagePipelineError.unsupportedImage(asset.url) }
         await Self.beforePreview?()
         var analysis = asset.isConverted ? measured(asset, reference: rollDensityReference) : nil
         let missing = Self.omitFlatField && flatFieldProfile?.effectiveRenderRevision != nil
