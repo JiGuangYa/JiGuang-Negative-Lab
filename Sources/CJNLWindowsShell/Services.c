@@ -2,6 +2,11 @@
 
 void jnl_free(void *memory) { free(memory); }
 
+int32_t jnl_memory_is_short(void) {
+    MEMORYSTATUSEX status = {sizeof(status)};
+    return GlobalMemoryStatusEx(&status) && (status.dwMemoryLoad >= 92 || status.ullAvailPhys < 768ull * 1024 * 1024);
+}
+
 int32_t jnl_path(int32_t kind, WCHAR **path) {
     if (kind == 2) {
         WCHAR temp[32768];

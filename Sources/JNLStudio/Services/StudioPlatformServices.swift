@@ -49,11 +49,16 @@ package protocol StudioPlatformServices: AnyObject {
     /// Reads a finished answer to a screen reader.
     func announce(_ text: String)
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void)
+    /// Calls when the system runs short of memory, to give up what can be rendered again.
+    func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void)
+    var isShortOfMemory: Bool { get }
 }
 
 package extension StudioPlatformServices {
     /// The web UI has a live region.
     func announce(_ text: String) {}
+    func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) {}
+    var isShortOfMemory: Bool { false }
 
     func preserveCopy(of original: URL, at destination: URL) throws {
         try FileManager.default.copyItem(at: original, to: destination)

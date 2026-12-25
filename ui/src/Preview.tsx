@@ -453,6 +453,7 @@ function Photo({ a }: { a: FilmAsset }) {
         { assetID: a.id, renderRevision, original, purpose: 'preview', editing, maxDimension: quality[q] },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
+          canvas.current!.dataset.sharp = 'true'
           if (get().presetPreview?.applied) ui({ presetPreview: undefined })
           paintNavigator()
           paintWarning(canvas.current!, warning.current!)
@@ -476,6 +477,28 @@ function Photo({ a }: { a: FilmAsset }) {
       cancel?.()
     }
   }, [a.id, renderRevision, original, q, editing, settled, attempt])
+  // A photo that was not rendered ahead starts with its own thumbnail. Studio
+  // tells the shape of the picture before the picture itself is there.
+  const shaped = !!picture || !real
+  useEffect(() => {
+    if (!loading || original || editing || !shaped) return
+    let cancel: (() => void) | undefined
+    const timer = setTimeout(() => {
+      cancel = client.preview(
+        { assetID: a.id, renderRevision: get().state.renderRevisions[a.id], original: false, reference: 'current', purpose: 'previewAhead', draft: true, maxDimension: 320 },
+        (header, buffer) => {
+          if (canvas.current!.dataset.sharp) return
+          upload(canvas.current!, header, buffer)
+          paintWarning(canvas.current!, warning.current!)
+        },
+        () => {},
+      )
+    }, 60)
+    return () => {
+      clearTimeout(timer)
+      cancel?.()
+    }
+  }, [a.id, loading, original, editing, shaped])
   useLayoutEffect(() => {
     const el = detail.current!,
       warned = detailWarning.current!
@@ -679,7 +702,7 @@ function Photo({ a }: { a: FilmAsset }) {
         >
           {/* The handles of a tool reach over the edge of the picture. */}
           <div className={s.picture} style={{ clipPath: outline && `polygon(${outline.map((p) => p.x * 100 + '% ' + p.y * 100 + '%').join(',')})` }}>
-          <canvas ref={canvas} />
+          <canvas ref={canvas} data-feature="preview.ahead" />
           <div className={s.warning} data-feature="preview.clipping" hidden={!clipping && dust === undefined}>
             <canvas ref={warning} />
           </div>

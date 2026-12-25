@@ -258,7 +258,24 @@ final class AppKitPlatformServices: StudioPlatformServices {
         }
     }
 
+    private var memoryPressure: (any DispatchSourceMemoryPressure)?
+    private(set) var isShortOfMemory = false
+
+    func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) {
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
+        source.setEventHandler { [weak self, weak source] in
+            MainActor.assumeIsolated {
+                guard let self, let source else { return }
+                self.isShortOfMemory = !source.data.contains(.normal)
+                if self.isShortOfMemory { release() }
+            }
+        }
+        source.resume()
+        memoryPressure = source
+    }
+
     isolated deinit {
+        memoryPressure?.cancel()
         for (center, observer) in observers { center.removeObserver(observer) }
     }
 }

@@ -35,6 +35,10 @@ package final class WebPlatform: StudioPlatformServices {
     package var badge: (String?) -> Void
     package var attention: () -> Void
     private var refreshTask: Task<Void, Never>?
+    package var memoryIsShort: () -> Bool = { false }
+    package var isShortOfMemory: Bool { memoryIsShort() }
+    private var release: (@MainActor @Sendable () -> Void)?
+    package func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) { self.release = release }
     var report: ((Error) -> Void)?
     var present: ((Prompt) -> Void)?
     var scriptReply: ((StudioPrompt) -> String?)?
@@ -98,8 +102,9 @@ package final class WebPlatform: StudioPlatformServices {
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
-                guard self != nil, !Task.isCancelled else { return }
+                guard let self, !Task.isCancelled else { return }
                 refresh()
+                if isShortOfMemory { release?() }
             }
         }
     }

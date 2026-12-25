@@ -46,6 +46,9 @@ final class TestPlatform: StudioPlatformServices {
     func requestAttentionIfInactive() { attentionCount += 1 }
     var announced: [String] = []
     func announce(_ text: String) { announced.append(text) }
+    var isShortOfMemory = false
+    var release: (@MainActor @Sendable () -> Void)?
+    func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) { self.release = release }
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void) { self.refresh = refresh }
 }
 
@@ -149,6 +152,20 @@ actor TestEngine: StudioImageEngine {
         return image()
     }
 
+    /// Photos rendered ahead and previews that ran to the end, by file name.
+    private(set) var pages: [String] = []
+    private(set) var previews: [String] = []
+    func page(
+        for asset: FilmAsset,
+        colorLook: ColorLook?,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        maxDimension: CGFloat
+    ) async throws -> StudioImage {
+        pages.append(asset.sourceFilename)
+        return image()
+    }
+
     func thumbnailFrame(
         for asset: FilmAsset,
         colorLook: ColorLook?,
@@ -172,6 +189,7 @@ actor TestEngine: StudioImageEngine {
     ) async throws -> StudioFrame<StudioImage> {
         try await Task.sleep(for: .milliseconds(3))
         guard !unreadable.contains(asset.sourceFilename), FileManager.default.fileExists(atPath: asset.url.path) else { throw ImagePipelineError.unsupportedImage(asset.url) }
+        previews.append(asset.sourceFilename)
         await Self.beforePreview?()
         var analysis = asset.isConverted ? measured(asset, reference: rollDensityReference) : nil
         let missing = Self.omitFlatField && flatFieldProfile?.effectiveRenderRevision != nil

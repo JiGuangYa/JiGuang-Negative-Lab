@@ -4880,6 +4880,19 @@
     ]
   },
   {
+    "id": "preview.ahead",
+    "area": "preview",
+    "titleZh": "下一张提前显影",
+    "titleEn": "Next photo rendered ahead",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#pictureInAdvance",
+    "windows": "ui/src/Preview.tsx#previewAhead",
+    "tests": [
+      "Tests/JNLStudioTests/PreviewPageTests.swift",
+      "Tests/JNLStudioBridgeTests/PreviewPageBridgeTests.swift",
+      "ui/e2e/ahead.spec.ts"
+    ]
+  },
+  {
     "id": "lightbox.photo",
     "area": "lightbox",
     "titleZh": "灯箱中的照片",

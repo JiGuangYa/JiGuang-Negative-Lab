@@ -103,6 +103,7 @@ package extension LibraryStore {
         } else {
             targetIndex = offset >= 0 ? 0 : visible.count - 1
         }
+        noteStep()
         await selectAsset(visible[targetIndex].id, mode: extendingSelection ? .range : .single)
     }
 

@@ -72,12 +72,6 @@ package struct LightboxSession: Equatable, Sendable {
     package fileprivate(set) var mark: LightboxMark?
 }
 
-/// A neighbour rendered ahead, at the size of the preview.
-struct LightboxPage {
-    let render: ComparisonRender
-    let image: StudioImage
-}
-
 extension StudioCommand {
     /// Commands for looking and marking. Every other one belongs to the
     /// workspace and brings it back first.
@@ -154,10 +148,7 @@ package extension LibraryStore {
         guard let session = lightbox else { return }
         slideshowTask?.cancel()
         slideshowTask = nil
-        lightboxTask?.cancel()
-        lightboxTask = nil
         lightbox = nil
-        lightboxPages.removeAll()
         if let selection = session.selection, let id = selectedAssetID, selection.contains(id) {
             let visible = Set(filteredAssets.map(\.id))
             selectedAssetIDs = selection.intersection(visible).union([id])
@@ -184,7 +175,7 @@ package extension LibraryStore {
         selectedAssetID.flatMap { lightboxPhotos.firstIndex(of: $0) }.map { $0 + 1 }
     }
 
-    private func lightboxNeighbour(_ offset: Int) -> UUID? {
+    internal func lightboxNeighbour(_ offset: Int) -> UUID? {
         let photos = lightboxPhotos
         guard let index = selectedAssetID.flatMap({ photos.firstIndex(of: $0) }) else { return nil }
         if photos.indices.contains(index + offset) { return photos[index + offset] }
@@ -199,6 +190,7 @@ package extension LibraryStore {
     internal func stepLightbox(_ offset: Int) {
         let photos = lightboxPhotos
         guard let index = lightboxPosition.map({ $0 - 1 }), photos.indices.contains(index + offset) else { return }
+        noteStep()
         selectAssetWithoutWaiting(photos[index + offset])
     }
 
@@ -290,21 +282,7 @@ package extension LibraryStore {
     var lightboxImage: StudioImage? {
         guard let asset = selectedAsset, !isSourceMissing(asset) else { return nil }
         if previewAssetID == asset.id, let previewImage { return previewImage }
-        return lightboxPage(for: asset)
-    }
-
-    /// The picture rendered ahead, unless the photo was changed since.
-    func lightboxPage(for asset: FilmAsset) -> StudioImage? {
-        guard let page = lightboxPages[asset.id], page.render == comparisonRender(nil, for: asset) else { return nil }
-        return page.image
-    }
-
-    /// Going back shows the picture that was just there.
-    internal func lightboxWillLeavePhoto(_ id: UUID?) {
-        guard lightbox != nil, let id, let asset = asset(withID: id), previewIsCurrent(for: asset),
-              !renderedPreviewGeometry.isOriginal, let previewImage, let render = comparisonRender(nil, for: asset)
-        else { return }
-        lightboxPages[id] = LightboxPage(render: render, image: previewImage)
+        return previewPage(for: asset)
     }
 
     internal func lightboxDidShowPhoto() {
@@ -333,7 +311,7 @@ package extension LibraryStore {
             return
         }
         runSlideshow()
-        if !session.isSurvey { renderLightboxNeighbours() }
+        renderPagesAhead()
     }
 
     /// The selection schedules its preview on the next turn and may wait for
@@ -344,25 +322,5 @@ package extension LibraryStore {
             await awaitPreview()
             guard let asset = selectedAsset, !isSourceMissing(asset), reportedPreviewFailure == nil else { return }
         } while !Task.isCancelled && (!previewShowsSelectedPhoto || isRendering)
-    }
-
-    /// Browsing shows the next photo at once if it is rendered already. The
-    /// one on screen comes first.
-    private func renderLightboxNeighbours() {
-        lightboxTask?.cancel()
-        let wanted = [1, -1, 2].compactMap(lightboxNeighbour)
-        lightboxPages = lightboxPages.filter { wanted.contains($0.key) || $0.key == selectedAssetID }
-        lightboxTask = Task { [weak self] in
-            await self?.lightboxPhotoIsShown()
-            for id in wanted {
-                guard !Task.isCancelled, let self, lightbox != nil else { return }
-                guard let asset = asset(withID: id), !isSourceMissing(asset), lightboxPage(for: asset) == nil,
-                      let render = comparisonRender(nil, for: asset) else { continue }
-                let edge = PreviewQuality.current(in: platform.defaults).maxDimension
-                guard let image = try? await comparisonImage(render, maxDimension: edge) else { continue }
-                guard !Task.isCancelled, lightbox != nil else { return }
-                lightboxPages[id] = LightboxPage(render: render, image: image)
-            }
-        }
     }
 }

@@ -50,7 +50,7 @@ struct FilmPreviewView: View {
                         .padding(.top, 6)
                         .allowsHitTesting(false)
                 }
-                if viewport.zoomScale > 1, !store.isComparing, store.testStrip == nil, let image = store.previewImage {
+                if viewport.zoomScale > 1, !store.isComparing, store.testStrip == nil, let image = store.stagePicture {
                     GeometryReader { proxy in
                         navigator(image, available: proxy.size)
                             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -61,7 +61,7 @@ struct FilmPreviewView: View {
                 }
                 if store.testStrip != nil {
                     TestStripBar()
-                } else if store.previewImage != nil, !store.isComparing {
+                } else if store.stagePicture != nil, !store.isComparing {
                     previewControls
                 }
             }
@@ -149,7 +149,11 @@ struct FilmPreviewView: View {
     // jnl-feature: preview.degraded
     private var previewContent: some View {
         @Bindable var store = store
-        if let image = store.previewImage {
+        // jnl-feature: preview.ahead
+        // A photo rendered ahead stands in until its preview is there. Its
+        // details and measurements are still those of the photo before.
+        let isAhead = store.pictureInAdvance != nil
+        if let image = store.stagePicture {
             GeometryReader { proxy in
                 let horizontalPadding = max(14, proxy.size.width * 0.035)
                 // Edges and corners must not lie under the floating bars,
@@ -172,16 +176,16 @@ struct FilmPreviewView: View {
 
                     ZStack {
                         ZStack {
-                            Image(nsImage: (store.detailPreviewImage ?? image).nsImage)
+                            Image(nsImage: ((isAhead ? nil : store.detailPreviewImage) ?? image).nsImage)
                                 .resizable()
                                 .interpolation(.high)
                                 .frame(width: fittedSize.width, height: fittedSize.height)
 
-                            if store.showsDustView {
+                            if store.showsDustView, !isAhead {
                                 DustOverlayImage(image: store.detailPreviewImage ?? image, sensitivity: store.dustDetectionSensitivity)
                                     .frame(width: fittedSize.width, height: fittedSize.height)
                             }
-                            if let region = store.detailRegion {
+                            if !isAhead, let region = store.detailRegion {
                                 let rect = region.rect
                                 Image(decorative: region.image.cgImage, scale: 1)
                                     .resizable()
@@ -200,13 +204,13 @@ struct FilmPreviewView: View {
                             }
 
                             if store.showsClippingOverlay && !store.showsDustView {
-                                ClippingOverlayImage(image: store.detailPreviewImage ?? image)
+                                ClippingOverlayImage(image: (isAhead ? nil : store.detailPreviewImage) ?? image)
                                     .frame(width: fittedSize.width, height: fittedSize.height)
                             }
-                            if store.showsDensitometer { DensitometerTint() }
+                            if store.showsDensitometer, !isAhead { DensitometerTint() }
                         }
                         // Beside a tilted scan there is no photo.
-                        .clipShape(ScanShape(corners: store.scanOutline))
+                        .clipShape(ScanShape(corners: isAhead ? nil : store.scanOutline))
 
                         if let preset = store.shownPresetPreview {
                             Image(nsImage: preset.image.nsImage)
@@ -218,7 +222,7 @@ struct FilmPreviewView: View {
                                 .allowsHitTesting(false)
                         }
 
-                        if let guide = store.analysisGuideRect {
+                        if !isAhead, let guide = store.analysisGuideRect {
                             // Straightening and keystone push the frame edge
                             // past the crop; keep the guide on the photo.
                             // Editing waits for the whole, upright scan.

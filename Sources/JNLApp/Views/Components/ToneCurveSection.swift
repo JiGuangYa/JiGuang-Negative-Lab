@@ -247,7 +247,7 @@ private struct ToneCurvePlot: View {
             CGPoint(x: area.minX + x * area.width, y: area.maxY - y * area.height)
         }
         // The histogram of the picture as it is now.
-        let bins = store.histogram
+        let bins = store.shownHistogram
         let shown: [([Double], Color)] = switch channel {
         case .master: [(bins.red, color(.red)), (bins.green, color(.green)), (bins.blue, color(.blue))]
         case .red: [(bins.red, color(.red))]

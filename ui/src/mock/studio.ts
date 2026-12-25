@@ -2479,8 +2479,12 @@ export function mock(q: URLSearchParams): Transport {
           case 'studio.command':
             run(params as StudioCommand)
             break
-          case 'studio.preview':
-            return render(params as PixelRequest, key)
+          case 'studio.preview': {
+            const p = params as PixelRequest,
+              wait = p.purpose === 'preview' && !p.draft ? Number(q.get('decoding') ?? 0) : 0
+            if (wait) return void setTimeout(() => render(p, key), wait)
+            return render(p, key)
+          }
           case 'studio.cancel': {
             const { id } = params as { id: string }
             rendering.delete(id)
