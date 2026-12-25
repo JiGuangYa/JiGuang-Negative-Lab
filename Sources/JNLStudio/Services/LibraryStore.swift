@@ -2125,7 +2125,8 @@ package final class LibraryStore {
                 if sourceCheck.task != nil { sourceCheck.overtaken.insert(asset.url) }
             }
         } else {
-            guard !sourceAvailability.isEmpty else { return }
+            // The first check may still be running; its answers are out of date as well.
+            guard !sourceAvailability.isEmpty || sourceCheck.task != nil else { return }
             sourceAvailability.removeAll(keepingCapacity: true)
             renderSources.removeAll(keepingCapacity: true)
             sourceCheck.isObsolete = true
