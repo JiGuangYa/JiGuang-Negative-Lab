@@ -294,6 +294,13 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         return reusable
     }
 
+    /// Back to what the person chose, before a photo is measured again.
+    public mutating func removeAutomaticBalance() {
+        if neutralWhiteBalance?.isAutomatic == true { neutralWhiteBalance = nil }
+        let calibration = densityCalibration?.withoutAutomaticValues
+        densityCalibration = calibration?.isEmpty == false ? calibration : nil
+    }
+
     /// A newly created virtual frame has a different coordinate system from
     /// its source strip, so spatial corrections must start empty.
     public var adjustmentsForVirtualFrame: FilmAdjustments {
@@ -303,7 +310,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         child.healSpots = nil
         child.crop = nil
         child.skinProtection = nil
-        child.densityCalibration = densityCalibration?.withoutRollWhite.withoutSpatialMarkers
+        child.densityCalibration = densityCalibration?.withoutAutomaticValues.withoutSpatialMarkers
         return child
     }
 }

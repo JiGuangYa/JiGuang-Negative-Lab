@@ -940,6 +940,9 @@
         },
         "sourceFlatFieldRevision": {
           "type": "string"
+        },
+        "isAutomatic": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1132,6 +1135,12 @@
         },
         "colorChart": {
           "$ref": "#/$defs/ColorChartFit"
+        },
+        "whiteHeadroom": {
+          "type": "number"
+        },
+        "isHeadroomAutomatic": {
+          "type": "boolean"
         }
       },
       "required": []
@@ -1665,6 +1674,12 @@
           "type": "boolean"
         },
         "convertsImports": {
+          "type": "boolean"
+        },
+        "balancesColour": {
+          "type": "boolean"
+        },
+        "keepsQuietScenes": {
           "type": "boolean"
         },
         "exportAuthor": {
@@ -3229,6 +3244,28 @@
           "properties": {
             "type": {
               "const": "reanalyze"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "autoBalance"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "rollHeadroom"
             }
           },
           "required": [
@@ -5983,6 +6020,12 @@
         "maximumDensityBaseLinear": {
           "$ref": "#/$defs/RGBValue"
         },
+        "shadowLinear": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "middleLinear": {
+          "$ref": "#/$defs/RGBValue"
+        },
         "scanSession": {
           "$ref": "#/$defs/DensityScanSession"
         }
@@ -6676,6 +6719,12 @@
           "type": "boolean"
         },
         "convertsImports": {
+          "type": "boolean"
+        },
+        "balancesColour": {
+          "type": "boolean"
+        },
+        "keepsQuietScenes": {
           "type": "boolean"
         },
         "exportAuthor": {

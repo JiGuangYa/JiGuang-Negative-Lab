@@ -852,7 +852,7 @@ package final class LibraryStore {
     }
 
     package var neutralWhiteBalanceNeedsFlatFieldResampling: Bool {
-        guard let correction = selectedAsset?.adjustments.neutralWhiteBalance else { return false }
+        guard let correction = selectedAsset?.adjustments.neutralWhiteBalance, correction.isAutomatic != true else { return false }
         return correction.sourceFlatFieldRevision != activeFlatFieldRevision
     }
 
@@ -1404,7 +1404,7 @@ package final class LibraryStore {
         mutateSelectedAsset { asset in
             asset.filmAnalysis?.densityStatistics = nil
             asset.adjustments.negativeConversionMethod = .densityV1
-            asset.adjustments.densityCalibration = asset.adjustments.densityCalibration?.withoutRollWhite
+            asset.adjustments.removeAutomaticBalance()
             asset.isConverted = true
             asset.isEdited = true
         }
@@ -1423,7 +1423,11 @@ package final class LibraryStore {
         let photos = selectedAssets.filter { $0.isConverted && $0.isSlide != true && !isSourceMissing($0) }
         if hasMultipleSelection, photos.count > 1 { return measureAgain(photos.map(\.id)) }
         guard registerUndo("重新分析画幅与片基") else { return }
-        mutateAsset(asset.id) { $0.filmAnalysis?.densityStatistics = nil }
+        mutateAsset(asset.id) {
+            $0.filmAnalysis?.densityStatistics = nil
+            $0.adjustments.removeAutomaticBalance()
+        }
+        photosAwaitingRollWhite.insert(asset.id)
         filmAnalysis?.densityStatistics = nil
         showFilmAnalysisOverlay = true
         saveLibrary()
@@ -1851,14 +1855,15 @@ package final class LibraryStore {
     package func clearNeutralWhiteBalance() {
         guard selectedAsset?.adjustments.neutralWhiteBalance != nil else { return }
         isShowingOriginal = false
-        guard registerUndo("移除区域白平衡") else { return }
+        let isAutomatic = selectedAsset?.adjustments.neutralWhiteBalance?.isAutomatic == true
+        guard registerUndo(isAutomatic ? "移除自动白平衡" : "移除区域白平衡") else { return }
         mutateSelectedAsset { asset in
             asset.adjustments.neutralWhiteBalance = nil
             asset.isEdited = true
         }
         spatialEditingMode = .none
         schedulePreviewRender()
-        statusNotice = StudioMessage("studio.removedNeutral", "已移除区域白平衡")
+        statusNotice = isAutomatic ? StudioMessage("studio.removedBalance", "已移除自动白平衡") : StudioMessage("studio.removedNeutral", "已移除区域白平衡")
     }
 
     package func setSkinProtection(_ value: Double) {

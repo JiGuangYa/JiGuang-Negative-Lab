@@ -169,6 +169,8 @@ struct Preferences: Codable {
     var layout: WorkspaceLayout?
     var presetPreview: Bool?
     var convertsImports: Bool?
+    var balancesColour: Bool?
+    var keepsQuietScenes: Bool?
     var exportAuthor: String?
     var exportCopyright: String?
 }
@@ -198,6 +200,8 @@ struct PreferencePatch: Codable {
     let cropGuide: CropGuide?
     let presetPreview: Bool?
     let convertsImports: Bool?
+    let balancesColour: Bool?
+    let keepsQuietScenes: Bool?
     let exportAuthor: String?
     let exportCopyright: String?
 }
@@ -580,7 +584,7 @@ struct StateDelta: Codable {
 
 enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
-    case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, reset, undo, redo
+    case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, autoBalance, rollHeadroom, reset, undo, redo
     case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences

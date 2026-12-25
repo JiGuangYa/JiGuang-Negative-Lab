@@ -14,7 +14,7 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, trash
+        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, correction, trash
     }
 
     /// Rows that come from a list of options or from the library.
@@ -104,7 +104,7 @@ package struct StudioMenu: Identifiable, Sendable {
                     [.command(.testStrip), .command(.printerKeys)],
                     StudioCommand.fineTuning.prefix(4).map(Item.command), StudioCommand.fineTuning.suffix(4).map(Item.command),
                 ]),
-                .command(.neutralBalance),
+                .submenu(.correction, [[.command(.autoBalance), .command(.neutralBalance)], [.command(.rollHeadroom)]]),
             ],
             [.command(.addMask), .command(.heal), .command(.detectDust)],
         ]),
@@ -147,6 +147,7 @@ package extension StudioMenu.Family {
         case .rollFilmKind: L10n.catalogueTitle("windows.menu.rollFilmKind", fallback: "整卷胶片类型与型号")
         case .move: L10n.catalogueTitle("windows.menu.move", fallback: "移动与拆分")
         case .fineTune: L10n.catalogueTitle("windows.menu.fineTune", fallback: "微调")
+        case .correction: L10n.catalogueTitle("windows.menu.correction", fallback: "校正颜色与白点")
         case .trash: L10n.catalogueTitle("windows.menu.trash", fallback: "回收站")
         }
     }

@@ -735,6 +735,17 @@ function Settings() {
             value={!!p.convertsImports}
             change={(convertsImports) => set({ convertsImports })}
           />
+          <Check
+            data-feature="settings.auto-balance"
+            value={p.balancesColour !== false}
+            change={(balancesColour) => set({ balancesColour })}
+          />
+          <Check
+            data-feature="settings.auto-headroom"
+            value={p.keepsQuietScenes !== false}
+            change={(keepsQuietScenes) => set({ keepsQuietScenes })}
+          />
+          <small>{t('settings.development.hint')}</small>
           <div className="row">
             <strong>{t('settings.library')}</strong>
             <span style={{ userSelect: 'text' }} className="grow">

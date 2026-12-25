@@ -1057,7 +1057,7 @@ function Overlay({
   const samples = {
     densityFilmBase: d.densityCalibration?.filmBase?.point,
     densityMaximum: d.densityCalibration?.maximumDensity?.point,
-    neutralWhiteBalance: d.neutralWhiteBalance?.point,
+    neutralWhiteBalance: d.neutralWhiteBalance?.isAutomatic ? undefined : d.neutralWhiteBalance?.point,
   }[mode as string]
   return (
     <svg

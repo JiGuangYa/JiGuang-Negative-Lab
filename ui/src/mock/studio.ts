@@ -5,6 +5,7 @@ import type {
   StudioCommand,
   StudioState,
   FilmAsset,
+  Preferences,
   FailedPhoto,
   ImportProgress,
   NoticeAction,
@@ -53,7 +54,7 @@ import { changeTether } from './tether'
 import { adapt, complete, draftState, newRule, picture } from './albums'
 import * as film from './processing'
 import { yearbook } from './yearbook'
-import { developed, neutralTones } from '../film'
+import { balanceable, developed, neutralTones } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 type Snapshot = Pick<
@@ -105,6 +106,18 @@ const framing = (a: FilmAsset) => {
   const { rotationQuarterTurns, isHorizontallyFlipped, straightenDegrees, keystoneVertical, keystoneHorizontal, crop, healSpots } =
     a.adjustments
   return { rotationQuarterTurns, isHorizontallyFlipped, straightenDegrees, keystoneVertical, keystoneHorizontal, crop, healSpots }
+}
+/** The simulated roll leans to blue; every fifth frame is a hazy one. */
+function balanced(a: FilmAsset, roll: FilmRoll, { balancesColour, keepsQuietScenes }: Preferences) {
+  const d = a.adjustments,
+    cal = d.densityCalibration
+  if (cal?.channelSlope) return d
+  const neutralWhiteBalance = !balancesColour || (d.neutralWhiteBalance && !d.neutralWhiteBalance.isAutomatic) ? d.neutralWhiteBalance : {
+    point: { x: 0.5, y: 0.5 }, sampledColor: rgb(0.47, 0.49, 0.55), gains: rgb(1.05, 1, 0.88), strength: 0.75, sampleRadius: 0.012, isAutomatic: true,
+    sourceFlatFieldRevision: roll.flatFieldProfile?.isEnabled ? roll.flatFieldProfile.renderRevision : undefined,
+  }
+  const quiet = keepsQuietScenes && roll.assets.indexOf(a) % 5 === 4 && (cal?.whiteHeadroom === undefined || cal.isHeadroomAutomatic)
+  return { ...d, neutralWhiteBalance, ...(quiet && { densityCalibration: { ...cal, whiteHeadroom: 1.3, isHeadroomAutomatic: true } }) }
 }
 /** As FilmAsset.treatAsSlide: each kind of film keeps its own settings. */
 function treated(a: FilmAsset, slide: boolean): FilmAsset {
@@ -482,7 +495,7 @@ export function mock(q: URLSearchParams): Transport {
                   ...r,
                   assets: r.assets.map((a) =>
                     a.id === asset.id
-                      ? { ...a, isConverted: true, isEdited: true, filmAnalysis: analysis() }
+                      ? { ...a, isConverted: true, isEdited: true, filmAnalysis: analysis(), adjustments: balanced(a, r, state.preferences) }
                       : a,
                   ),
                 })),
@@ -1481,9 +1494,24 @@ export function mock(q: URLSearchParams): Transport {
         if (a?.isSlide) return
         s.degraded = { ...s.degraded }
         delete s.degraded[focus!]
-        change(() => ({ isConverted: true, isEdited: true, filmAnalysis: analysis() }), current)
+        change((item) => ({ isConverted: true, isEdited: true, filmAnalysis: analysis(), adjustments: balanced(item, roll!, s.preferences) }), current)
         refresh = true
         break
+      case 'autoBalance':
+      case 'rollHeadroom': {
+        const photos = s.rolls.flatMap((r) => r.assets.map((x) => ({ x, r }))).filter(({ x }) => selected.has(x.id) && balanceable(x)),
+          white = c.type === 'autoBalance'
+        if (!photos.length || s.batch) return
+        if (white ? photos.every(({ x }) => x.adjustments.neutralWhiteBalance?.isAutomatic) : photos.every(({ x }) => x.adjustments.densityCalibration?.whiteHeadroom === 1.2))
+          return notice(t(white ? 'studio.balanceSame' : 'studio.headroomEven'))
+        const rolls = new Map(photos.map(({ x, r }) => [x.id, r]))
+        change((item) => ({ isEdited: true, adjustments: white
+          ? balanced({ ...item, adjustments: { ...item.adjustments, neutralWhiteBalance: undefined } }, rolls.get(item.id)!, { ...s.preferences, balancesColour: true, keepsQuietScenes: false })
+          : { ...item.adjustments, densityCalibration: { ...item.adjustments.densityCalibration, whiteHeadroom: 1.2, isHeadroomAutomatic: undefined } },
+        }), new Set(rolls.keys()))
+        notice(t(white ? 'studio.balanced' : 'studio.headroomTaken', photos.length))
+        break
+      }
       case 'reset':
         change((item) => {
           const policy = s.rolls.find((r) => r.assets.includes(item))?.rawOrientationPolicy

@@ -30,7 +30,7 @@ import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeSc
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
-import { developed } from './film'
+import { balanceable, developed } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const features: Record<string, string> = {
@@ -82,6 +82,8 @@ const features: Record<string, string> = {
   reveal: 'contact.reveal',
   convert: 'edit.convert',
   neutralBalance: 'inspector.local.sample',
+  autoBalance: 'inspector.develop.auto-balance',
+  rollHeadroom: 'inspector.develop.roll-headroom',
   addMask: 'inspector.local.add',
   savePreset: 'preset.save',
   batch: 'edit.batch',
@@ -534,6 +536,9 @@ export function can(name: string) {
       return !!a && !busy && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id)?.isSlide !== (name === 'edit.slide'))
     case 'edit.reuse':
       return !!state.lastDevelopedID && !busy && !trash && state.selectedAssetIDs.some((id) => id !== state.lastDevelopedID)
+    case 'inspector.develop.auto-balance':
+    case 'inspector.develop.roll-headroom':
+      return !!a && !busy && !trash && state.selectedAssetIDs.some((id) => balanceable(s.assets.get(id)))
     case 'edit.cancel':
       return busy
     case 'edit.finish':
@@ -779,6 +784,8 @@ export function execute(name: string, keyboard = false) {
       | 'redo'
       | 'copy'
       | 'reuse'
+      | 'autoBalance'
+      | 'rollHeadroom'
       | 'empty'
       | 'restore'
       | 'restoreRoll'
@@ -902,6 +909,12 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'treatAsSlide' })
     case 'edit.negative':
       return void command({ type: 'treatAsNegative' })
+    case 'inspector.develop.auto-balance':
+      ui({ compare: false, tool: 'none' })
+      return simple('autoBalance')
+    case 'inspector.develop.roll-headroom':
+      ui({ compare: false, tool: 'none' })
+      return simple('rollHeadroom')
     case 'library.empty':
       return studioPrompt(t(name), () => simple('empty'), t('safe'))
     case 'edit.finish':

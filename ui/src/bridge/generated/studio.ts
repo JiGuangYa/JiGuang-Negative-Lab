@@ -220,6 +220,7 @@ export interface NeutralWhiteBalance {
   strength: number
   sampleRadius: number
   sourceFlatFieldRevision?: string
+  isAutomatic?: boolean
 }
 export interface RGBValue {
   red: number
@@ -268,6 +269,8 @@ export interface DensityCalibration {
   crosstalkStrength?: number
   channelSlope?: RGBValue
   colorChart?: ColorChartFit
+  whiteHeadroom?: number
+  isHeadroomAutomatic?: boolean
 }
 export interface DensityReference {
   linearRGB: RGBValue
@@ -402,6 +405,8 @@ export interface PreferencePatch {
   cropGuide?: CropGuide
   presetPreview?: boolean
   convertsImports?: boolean
+  balancesColour?: boolean
+  keepsQuietScenes?: boolean
   exportAuthor?: string
   exportCopyright?: string
 }
@@ -1044,6 +1049,8 @@ export interface DensityStatistics {
   apertureHighlightLinear?: RGBValue
   maximumDensitySource?: DensityMaximumSource
   maximumDensityBaseLinear?: RGBValue
+  shadowLinear?: RGBValue
+  middleLinear?: RGBValue
   scanSession?: DensityScanSession
 }
 export type DensityFilmBaseSource = "filmBorder" | "frameHighlight"
@@ -1221,6 +1228,8 @@ export interface Preferences {
   layout?: WorkspaceLayout
   presetPreview?: boolean
   convertsImports?: boolean
+  balancesColour?: boolean
+  keepsQuietScenes?: boolean
   exportAuthor?: string
   exportCopyright?: string
 }
@@ -1653,6 +1662,8 @@ export type StudioCommand =
   | ({ type: "treatAsSlide" })
   | ({ type: "treatAsNegative" })
   | ({ type: "reanalyze" })
+  | ({ type: "autoBalance" })
+  | ({ type: "rollHeadroom" })
   | ({ type: "reset" })
   | ({ type: "undo" })
   | ({ type: "redo" })

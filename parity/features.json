@@ -1494,6 +1494,66 @@
     ]
   },
   {
+    "id": "inspector.develop.headroom",
+    "area": "inspector.develop",
+    "titleZh": "白点余量",
+    "titleEn": "White headroom",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLStudioTests/AutoBalanceTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.roll-headroom",
+    "area": "inspector.develop",
+    "titleZh": "按本卷设白点余量",
+    "titleEn": "Set headroom from roll",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLStudioTests/AutoBalanceTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.auto-balance",
+    "area": "inspector.develop",
+    "titleZh": "自动白平衡",
+    "titleEn": "Auto white balance",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLStudioTests/AutoBalanceTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.balance-strength",
+    "area": "inspector.develop",
+    "titleZh": "自动白平衡强度",
+    "titleEn": "Auto white balance strength",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLStudioTests/AutoBalanceTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.remove-balance",
+    "area": "inspector.develop",
+    "titleZh": "移除自动白平衡",
+    "titleEn": "Remove auto white balance",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLStudioTests/AutoBalanceTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.develop.chart",
     "area": "inspector.develop",
     "titleZh": "色卡校准",
@@ -3605,6 +3665,30 @@
     "tests": [
       "Tests/JNLStudioTests/ImportProgressTests.swift",
       "ui/e2e/import.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.auto-balance",
+    "area": "settings",
+    "titleZh": "去色罩时自动校正整卷偏色",
+    "titleEn": "Correct the cast of a roll while developing",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioTests/AutoBalanceTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.auto-headroom",
+    "area": "settings",
+    "titleZh": "去色罩时保留低反差画面的暗调",
+    "titleEn": "Keep hazy scenes dark while developing",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioTests/AutoBalanceTests.swift",
+      "ui/e2e/colour.spec.ts"
     ]
   },
   {

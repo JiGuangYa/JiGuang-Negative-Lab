@@ -142,6 +142,25 @@ struct DarkroomTests {
         #expect(session.bridge.snapshot().preferences.presetPreview == false)
     }
 
+    @Test func headroomAndTheSettingsOfTheAutomaticBalanceArrive() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.perform(.convert)
+        await store.awaitPreview()
+        func calibration() -> DensityCalibration? { store.asset(id: id)?.adjustments.densityCalibration }
+        try await session.send("command", ["type": "adjust", "id": id.uuidString, "values": ["densityCalibration": ["whiteHeadroom": 1.4]]])
+        #expect(calibration()?.whiteHeadroom == 1.4 && calibration()?.isHeadroomAutomatic == nil)
+        try await session.send("command", ["type": "adjust", "id": id.uuidString, "values": ["densityCalibration": [String: Any]()]])
+        #expect(calibration() == nil)
+        let preferences = session.bridge.snapshot().preferences
+        #expect(preferences.balancesColour == true && preferences.keepsQuietScenes == true)
+        try await session.send("command", ["type": "preferences", "values": ["balancesColour": false, "keepsQuietScenes": false]])
+        #expect(!store.balancesColour && !store.keepsQuietScenes)
+        #expect(try await session.send("command", ["type": "rollHeadroom"])?["ok"] as? Bool == true)
+    }
+
     @Test func curveTargetReadsBeforeTheChosenCurve() async throws {
         let session = try Session()
         defer { session.cleanup() }

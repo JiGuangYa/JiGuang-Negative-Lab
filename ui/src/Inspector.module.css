@@ -142,6 +142,15 @@
 .two button {
   white-space: normal;
 }
+.beside {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.beside > :first-child {
+  flex: 1;
+  min-width: 0;
+}
 .group dl {
   margin: 0;
   padding: 10px;

@@ -495,6 +495,14 @@ export const commands = [
     "title": "command.neutralBalance"
   },
   {
+    "id": "autoBalance",
+    "title": "command.autoBalance"
+  },
+  {
+    "id": "rollHeadroom",
+    "title": "command.rollHeadroom"
+  },
+  {
     "id": "addMask",
     "title": "command.addMask"
   },
@@ -1831,6 +1839,19 @@ export const controls = [
     "section": "curve",
     "tab": "develop",
     "title": "inspector.toneCurve"
+  },
+  {
+    "defaultValue": 1,
+    "format": "factor",
+    "id": "whiteHeadroom",
+    "kind": "slider",
+    "range": [
+      1,
+      3
+    ],
+    "section": "calibration",
+    "tab": "develop",
+    "title": "inspector.whiteHeadroom"
   }
 ]
 export const cropGuides = [
@@ -2683,7 +2704,22 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           ]
         },
         {
-          "command": "neutralBalance"
+          "menu": "correction",
+          "sections": [
+            [
+              {
+                "command": "autoBalance"
+              },
+              {
+                "command": "neutralBalance"
+              }
+            ],
+            [
+              {
+                "command": "rollHeadroom"
+              }
+            ]
+          ]
         }
       ],
       [
@@ -2798,6 +2834,11 @@ export const ranges = {
     0,
     0.08,
     0.001
+  ],
+  "headroom": [
+    1,
+    3,
+    0.01
   ],
   "highlightRollOff": [
     0,

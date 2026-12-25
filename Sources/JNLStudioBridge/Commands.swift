@@ -327,6 +327,8 @@ extension StudioBridge {
         case .redo: try run(.redo)
         case .copy: try run(.copy)
         case .reuse: try run(.reuse)
+        case .autoBalance: try run(.autoBalance)
+        case .rollHeadroom: try run(.rollHeadroom)
         case .printerKeys: try run(.printerKeys)
         case .testStrip:
             let c = try read(TestStripCommand.self)
@@ -497,6 +499,8 @@ extension StudioBridge {
             if let value = v.autoAdvance { d.set(value, forKey: AutoAdvance.defaultsKey) }
             if let value = v.presetPreview { d.set(value, forKey: PresetHoverPreview.defaultsKey) }
             if let value = v.convertsImports { s.convertsImports = value }
+            if let value = v.balancesColour { s.balancesColour = value }
+            if let value = v.keepsQuietScenes { s.keepsQuietScenes = value }
             if let value = v.showsFilmstrip { d.set(value, forKey: "JNLShowsFilmstrip") }
             if let value = v.showHistogram { d.set(value, forKey: "JNLShowHistogram"); s.showHistogram = value }
             if let scope = v.photoScope { s.photoScope = scope }

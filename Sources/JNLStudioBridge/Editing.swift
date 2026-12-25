@@ -201,6 +201,7 @@ extension StudioBridge {
                 if cal.filmBase == nil && cal.maximumDensity == nil && (old?.filmBase != nil || old?.maximumDensity != nil) {
                     s.clearDensityCalibration()
                 } else if let strength = cal.crosstalkStrength { s.setColorChartStrength(strength) }
+                if (cal.whiteHeadroom ?? 1) != (old?.whiteHeadroom ?? 1) { s.control(.whiteHeadroom).set(cal.whiteHeadroom ?? 1, in: s) }
             }
             if let masks = v.localAdjustments ?? (clear.contains("localAdjustments") ? [] : nil) {
                 let current = asset.adjustments.resolvedLocalAdjustments

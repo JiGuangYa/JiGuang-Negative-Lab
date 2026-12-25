@@ -58,6 +58,8 @@ package enum StudioCommand: Hashable, Sendable {
     case treatAsSlide, treatAsNegative
     case reset
     case neutralBalance
+    /// Against the cast of the roll; white by the density range of the roll.
+    case autoBalance, rollHeadroom
     case addMask
     case heal
     case detectDust
@@ -201,6 +203,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .treatAsNegative: "treatAsNegative"
         case .reset: "reset"
         case .neutralBalance: "neutralBalance"
+        case .autoBalance: "autoBalance"
+        case .rollHeadroom: "rollHeadroom"
         case .addMask: "addMask"
         case .heal: "heal"
         case .detectDust: "detectDust"
@@ -331,7 +335,7 @@ package extension LibraryStore {
             .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .recoverLibrary, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
-            .emptyTrash, .trash, .convert, .treatAsSlide, .treatAsNegative, .reset, .neutralBalance, .addMask,
+            .emptyTrash, .trash, .convert, .treatAsSlide, .treatAsNegative, .reset, .neutralBalance, .autoBalance, .rollHeadroom, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .rollWhites, .level, .fitFrame,
@@ -382,6 +386,7 @@ package extension LibraryStore {
             return isImporting ? importRefusal : isBatchRunning ? StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") : nil
         case .reuse: return reuseRefusal
         case .printerKeys, .fineTune: return developmentRefusal
+        case .autoBalance, .rollHeadroom: return balanceRefusal
         case .testStrip:
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
                 "windows.studio.testStripPaused", fallback: "这张照片的基础调整和白平衡都已暂停，先恢复其中一组"))
@@ -504,6 +509,8 @@ package extension LibraryStore {
         case .treatAsNegative: L10n.catalogueTitle("command.treatAsNegative", fallback: "按负片处理")
         case .reset: "重置调整"
         case .neutralBalance: "点选中性白平衡"
+        case .autoBalance: L10n.catalogueTitle("command.autoBalance", fallback: "自动白平衡")
+        case .rollHeadroom: L10n.catalogueTitle("command.rollHeadroom", fallback: "按本卷设白点余量")
         case .addMask: "添加径向蒙版"
         case .heal: spatialEditingMode == .healSpots ? "完成除尘" : "除尘画笔"
         case .detectDust: metadata.mayHaveInfraredChannel ? "红外除尘" : "自动检测灰尘"
@@ -641,6 +648,8 @@ package extension LibraryStore {
             case .relinkPhoto: return isSourceMissing(asset)
             case .split: return !isBatchRunning && !isAnalyzingFilmStrip && !asset.isVirtualFrame && !isSourceMissing(asset)
             case .virtualCopy: return !isBatchRunning
+            case .autoBalance:
+                return !isBatchRunning && (selectedAssetIDs.contains(id) ? !balanceablePhotos.isEmpty : isBalanceable(asset))
             case .treatAsSlide, .treatAsNegative:
                 let slide = command == .treatAsSlide
                 return selectedAssetIDs.contains(id) ? canTreat(asSlide: slide)
@@ -698,6 +707,7 @@ package extension LibraryStore {
             else { canTreat(asSlide: command == .treatAsSlide) }
         case .reset: canDevelopSelection && !isBatchRunning
         case .neutralBalance: selectedAsset?.isDeveloped == true && canDevelopSelection && !isBatchRunning
+        case .autoBalance, .rollHeadroom: balanceRefusal == nil
         case .addMask:
             selectedAsset?.isDeveloped == true && !isAwaitingRelinkPreview && canDevelopSelection
                 && !isBatchRunning
@@ -885,6 +895,8 @@ package extension LibraryStore {
             else { treatSelection(asSlide: command == .treatAsSlide) }
         case .reset: resetSelected()
         case .neutralBalance: beginNeutralWhiteBalanceSampling()
+        case .autoBalance: balanceSelection()
+        case .rollHeadroom: takeRollHeadroom()
         case .addMask: addRadialLocalAdjustment()
         case .heal: toggleHealSpotEditing()
         case .detectDust: detectDust()

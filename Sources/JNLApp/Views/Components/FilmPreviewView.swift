@@ -279,6 +279,7 @@ struct FilmPreviewView: View {
                         }
 
                         if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance,
+                           correction.isAutomatic != true,
                            store.previewShowsSelectedPhoto,
                            !store.isEditingFilmAperture,
                            store.spatialEditingMode != .radialMask,

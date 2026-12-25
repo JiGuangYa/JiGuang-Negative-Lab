@@ -798,6 +798,24 @@ struct InspectorView: View {
                 }
             }
 
+            if calibration?.hasColorChartCalibration != true {
+                HStack(spacing: 6) {
+                    // jnl-feature: inspector.develop.headroom
+                    AdjustmentSlider(store.control(.whiteHeadroom), value: calibration?.resolvedHeadroom ?? 1, store: store)
+                        .help(L10n.catalogueTitle("windows.inspector.develop.headroom.hint",
+                                                  fallback: "大于 1 时，画面最亮处不提到全白，保留底片上的暗调"))
+                    // jnl-feature: inspector.develop.roll-headroom
+                    Button(L10n.catalogueTitle("windows.inspector.develop.roll-headroom", fallback: "按本卷")) {
+                        store.perform(.rollHeadroom)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.mini)
+                    .disabled(!store.canPerform(.rollHeadroom))
+                    .help(store.canPerform(.rollHeadroom) ? store.title(for: .rollHeadroom) : store.refusal(of: .rollHeadroom)?.text ?? "")
+                    .accessibilityLabel(store.title(for: .rollHeadroom))
+                }
+            }
+
             colorChartSection(calibration)
 
             if let warning = density.resamplingWarning {
@@ -1674,7 +1692,46 @@ struct InspectorView: View {
                     store.control(.tint), value: adjustments.tint,
                     tint: LinearGradient(colors: [.green, .white, .pink], startPoint: .leading, endPoint: .trailing), store: store
                 )
+                automaticBalance(adjustments.neutralWhiteBalance)
             }
+        }
+    }
+
+    // jnl-feature: inspector.develop.auto-balance
+    @ViewBuilder
+    private func automaticBalance(_ balance: NeutralWhiteBalance?) -> some View {
+        if let balance, balance.isAutomatic == true {
+            HStack {
+                Label(L10n.catalogueTitle("windows.inspector.develop.balanced", fallback: "已自动校正整卷偏色"), systemImage: "wand.and.stars")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AppTheme.secondaryLabel)
+                Spacer()
+                // jnl-feature: inspector.develop.remove-balance
+                Button {
+                    store.clearNeutralWhiteBalance()
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .help(L10n.catalogueTitle("windows.inspector.develop.remove-balance", fallback: "移除自动白平衡"))
+                .accessibilityLabel(L10n.catalogueTitle("windows.inspector.develop.remove-balance", fallback: "移除自动白平衡"))
+            }
+            // jnl-feature: inspector.develop.balance-strength
+            AdjustmentSlider(store.control(.neutralStrength), value: balance.strength, store: store)
+        } else if balance == nil {
+            Button {
+                store.perform(.autoBalance)
+            } label: {
+                Label(store.title(for: .autoBalance), systemImage: "wand.and.stars")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .disabled(!store.canPerform(.autoBalance))
+            .help(store.canPerform(.autoBalance)
+                ? L10n.catalogueTitle("windows.inspector.develop.auto-balance.hint", fallback: "比较同卷的画面，去掉它们共有的偏色")
+                : store.refusal(of: .autoBalance)?.text ?? "")
         }
     }
 
@@ -1905,7 +1962,8 @@ struct InspectorView: View {
                 .help("添加一个可羽化的椭圆局部蒙版")
             }
 
-            if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance {
+            let sampled = store.selectedAsset?.adjustments.neutralWhiteBalance.flatMap { $0.isAutomatic == true ? nil : $0 }
+            if let correction = sampled {
                 VStack(alignment: .leading, spacing: 6) {
                     if store.neutralWhiteBalanceNeedsFlatFieldResampling {
                         Label(
@@ -1976,7 +2034,7 @@ struct InspectorView: View {
             let entries = store.selectedAsset?.adjustments.resolvedLocalAdjustments ?? []
             if entries.isEmpty,
                // jnl-feature: inspector.local.add
-               store.selectedAsset?.adjustments.neutralWhiteBalance == nil,
+               sampled == nil,
                store.spatialEditingMode == .none {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("区域白平衡", systemImage: "eyedropper")
