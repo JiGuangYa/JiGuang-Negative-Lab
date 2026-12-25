@@ -1299,6 +1299,15 @@
         "bottom"
       ]
     },
+    "DragOutCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
     "PasteCommand": {
       "type": "object",
       "properties": {
@@ -1683,6 +1692,9 @@
         },
         "recentCommand": {
           "type": "string"
+        },
+        "dragOut": {
+          "$ref": "#/$defs/DragOutFormat"
         }
       },
       "required": []
@@ -1750,6 +1762,12 @@
         "grid",
         "center",
         "none"
+      ]
+    },
+    "DragOutFormat": {
+      "enum": [
+        "share",
+        "recipe"
       ]
     },
     "ExportCommand": {
@@ -3373,6 +3391,42 @@
           "properties": {
             "type": {
               "const": "cancelImport"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "cancelShare"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "copyPhotos"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "dragOut"
+            },
+            "id": {
+              "type": "string"
             }
           },
           "required": [
@@ -5185,6 +5239,12 @@
         "batch": {
           "$ref": "#/$defs/BatchOperationState"
         },
+        "sharing": {
+          "$ref": "#/$defs/SharePreparation"
+        },
+        "draggingOut": {
+          "type": "boolean"
+        },
         "maskHint": {
           "type": "boolean"
         },
@@ -6834,6 +6894,9 @@
         },
         "exportCopyright": {
           "type": "string"
+        },
+        "dragOut": {
+          "$ref": "#/$defs/DragOutFormat"
         }
       },
       "required": [
@@ -8057,6 +8120,12 @@
             "type": "string"
           }
         },
+        "surveySizes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PhotoSize"
+          }
+        },
         "isPlaying": {
           "type": "boolean"
         },
@@ -8085,6 +8154,21 @@
         "position",
         "count",
         "details"
+      ]
+    },
+    "PhotoSize": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height"
       ]
     },
     "LightboxMark": {
@@ -8147,6 +8231,21 @@
     "BatchOperationKind": {
       "enum": [
         "conversion"
+      ]
+    },
+    "SharePreparation": {
+      "type": "object",
+      "properties": {
+        "completed": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "completed",
+        "total"
       ]
     },
     "Protection": {

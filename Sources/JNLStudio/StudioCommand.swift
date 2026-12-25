@@ -6,6 +6,7 @@ import JNLCore
 package enum StudioCommand: Hashable, Sendable {
     case importPhotos
     case cancelImport
+    case cancelShare
     /// Starts or ends taking photos in from a folder.
     case tether
     case exportSelection
@@ -27,6 +28,8 @@ package enum StudioCommand: Hashable, Sendable {
     case moveToRoll, splitRoll, goToRoll
     case recoverLibrary
     case copy
+    /// The finished photos, for other programs.
+    case copyPhotos
     case paste
     case selectivePaste
     /// The settings of the photo that was developed last.
@@ -158,6 +161,7 @@ package enum StudioCommand: Hashable, Sendable {
         switch self {
         case .importPhotos: "importPhotos"
         case .cancelImport: "cancelImport"
+        case .cancelShare: "cancelShare"
         case .tether: "tether"
         case .exportSelection: "exportSelection"
         case .reexportChanged: "reexportChanged"
@@ -175,6 +179,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .goToRoll: "goToRoll"
         case .recoverLibrary: "recoverLibrary"
         case .copy: "copy"
+        case .copyPhotos: "copyPhotos"
         case .paste: "paste"
         case .selectivePaste: "selectivePaste"
         case .reuse: "reuse"
@@ -332,7 +337,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copy, .paste,
+            .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
             .emptyTrash, .trash, .convert, .treatAsSlide, .treatAsNegative, .reset, .neutralBalance, .addMask,
@@ -398,7 +403,7 @@ package extension LibraryStore {
             if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
             if command == .reexportChanged { return StudioMessage("studio.nothingChanged", "没有导出后改过的照片") }
             return selectedAssets.isEmpty ? StudioMessage("studio.selectFirst", "先选择一张照片") : nil
-        case .crop, .heal, .fitFrame, .editAperture, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite: break
+        case .crop, .heal, .fitFrame, .editAperture, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite, .copyPhotos: break
         default: return nil
         }
         if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
@@ -462,6 +467,7 @@ package extension LibraryStore {
         return switch command {
         case .importPhotos: "导入胶片…"
         case .cancelImport: L10n.catalogueTitle("command.cancelImport", fallback: "取消导入")
+        case .cancelShare: L10n.catalogueTitle("command.cancelShare", fallback: "取消准备照片")
         case .tether:
             if case .roll = source {
                 L10n.catalogueTitle("command.tetherRoll", fallback: "联机翻拍到本卷…")
@@ -484,6 +490,7 @@ package extension LibraryStore {
         case .yearbook: L10n.catalogueTitle("command.yearbook", fallback: "胶片年鉴…")
         case .recoverLibrary: "恢复图库…"
         case .copy: "拷贝显影设置"
+        case .copyPhotos: L10n.catalogueTitle("command.copyPhotos", fallback: "拷贝照片")
         case .paste: pasteTitle
         case .selectivePaste: "选择性粘贴显影设置…"
         case .reuse: reuseTitle
@@ -659,6 +666,7 @@ package extension LibraryStore {
             case .splitRoll: return canSplitRoll(at: id)
             case .goToRoll: return canGoToRoll(of: id)
             case .reveal: return !isSourceMissing(asset)
+            case .copyPhotos: return !isBatchRunning
             case .exportSelection: return !isBatchRunning
             case .reexportChanged: return !isBatchRunning && !changedSinceExport(source).isEmpty
             default: return false
@@ -667,6 +675,7 @@ package extension LibraryStore {
         return switch command {
         case .importPhotos: !isBatchRunning && !isImporting
         case .cancelImport: isImporting && importProgress?.isCancelling != true
+        case .cancelShare: shareTask != nil
         case .tether:
             if case .roll = source { roll != nil && tether == nil } else { true }
         case .exportSelection: canExportSelection && !isBatchRunning
@@ -680,11 +689,13 @@ package extension LibraryStore {
             if case .roll(let id) = source { canMakeWebAlbum(ofRoll: id) } else { canMakeWebAlbum }
         case .recoverLibrary: canRecoverLibrary
         case .copy: canCopyAdjustments
+        case .copyPhotos: selectedAsset != nil && selectedSection != .trash && !isBatchRunning
         case .paste: canPasteAdjustments
         case .selectivePaste: canPasteAdjustments
         case .reuse: canReuseDevelopment
         case .inspector: hasLayout
         case .filmstrip: hasLayout
+        case .zoom where lightbox?.isSurvey == true, .actualPixels where lightbox?.isSurvey == true: true
         case .actualPixels: hasLayout && canRequestDetail && previewShowsSelectedPhoto
         case .previous: source == .keyboard || hasPreviousAsset
         case .next: source == .keyboard || hasNextAsset
@@ -765,7 +776,8 @@ package extension LibraryStore {
         case .survey: canSurvey
         case .lightbox: lightbox != nil || canOpenLightbox
         case .slideshow: lightbox == nil ? canOpenLightbox : lightbox?.isSurvey != true && lightboxPhotos.count > 1
-        case .lightboxBackdrop, .lightboxDetails, .loupeScale: lightbox != nil
+        case .lightboxBackdrop, .lightboxDetails: lightbox != nil
+        case .loupeScale: lightbox != nil && lightbox?.isSurvey != true
         case .compareWipe, .compareSideBySide: canCompare
         case .saveSnapshot: canSaveSnapshot
         case .applySnapshot(let id), .compareSnapshot(let id), .updateSnapshot(let id), .renameSnapshot(let id),
@@ -825,7 +837,7 @@ package extension LibraryStore {
             statusNotice = reason
             return true
         }
-        if lightbox != nil, !command.staysInLightbox { closeLightbox() }
+        if lightbox != nil, !staysInLightbox(command) { closeLightbox() }
         if testStrip != nil, !command.staysInTestStrip {
             cancelTestStrip()
             // The picks are what one would take back here, not the edit before.
@@ -846,6 +858,7 @@ package extension LibraryStore {
         switch command {
         case .importPhotos: importWithPanel()
         case .cancelImport: cancelImport()
+        case .cancelShare: cancelShare()
         case .tether: if tether != nil { stopTether() } else { beginTether(into: roll?.id) }
         case .exportSelection: exportSelection()
         case .reexportChanged: reexportChanged(source)
@@ -863,11 +876,14 @@ package extension LibraryStore {
         case .deleteAlbum: if let album = album(for: source) { deleteAlbumWithConfirmation(album.id) }
         case .recoverLibrary: presentLibraryRecovery()
         case .copy: copyAdjustments()
+        case .copyPhotos: copyPhotos()
         case .paste: pasteAdjustments()
         case .selectivePaste: pasteAdjustmentsSelectively()
         case .reuse: reuseLastDevelopment()
         case .inspector: return false // Host UI
         case .filmstrip: return false // Host UI
+        case .zoom where lightbox?.isSurvey == true, .actualPixels where lightbox?.isSurvey == true:
+            surveyZoomRequest = (surveyZoomRequest.number &+ 1, command == .actualPixels)
         case .actualPixels: actualPixelsRequest &+= 1
         case .previous where lightbox != nil: stepLightbox(-1)
         case .next where lightbox != nil: stepLightbox(1)

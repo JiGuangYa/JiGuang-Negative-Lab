@@ -138,6 +138,7 @@ struct ContactSheetView: View {
             )
         }
         .buttonStyle(.plain)
+        .dragsOut(asset)
         // The second click of a double click opens the photo large.
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             guard currentSelectionMode() == .single else { return }
@@ -183,6 +184,7 @@ struct ContactSheetView: View {
                 }
             }
             Divider()
+            photoCommand(.copyPhotos, asset)
             photoCommand(.copy, asset)
             photoCommand(.paste, asset)
             Menu(StudioMenu.Family.filmKind.title) {

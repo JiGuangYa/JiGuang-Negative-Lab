@@ -123,9 +123,9 @@ private actor ScanCache {
 
     func request(_ asset: FilmAsset, _ flat: FlatFieldProfile? = nil, _ look: ColorLook? = nil,
                  _ reference: RollDensityReference? = nil, _ target: RenderTarget? = nil,
-                 forceAnalysis: Bool = false, draft: Bool = false) throws -> RenderRequest {
+                 forceAnalysis: Bool = false, draft: Bool = false, keeping: Bool = true) throws -> RenderRequest {
         let edge: Int?
-        var retain = true
+        var retain = keeping
         switch target {
         case .thumbnail(let n), .preview(let n): edge = n
         case .export: edge = nil; retain = false
@@ -142,7 +142,7 @@ private actor ScanCache {
         let measureScanner = edge != nil && needsMeasurement && !StudioGeometry.isRAW(asset.url)
         let identity = measureScanner ? PreviewSourceIdentity(asset) : nil
         if measureScanner {
-            let native = try request(asset, flat, look, reference)
+            let native = try request(asset, flat, look, reference, keeping: keeping)
             measured.filmAnalysis = try Renderer.analyze(native)
         }
         let scan = try read(measured, edge: edge, draft: draft && !measureScanner, retain: retain)
@@ -208,8 +208,8 @@ private actor ScanCache {
     // Do not let every tile of a newly visible contact sheet hold its own
     // decoded negative. Serialize decode and rasterization in this lane.
     func thumbnail(_ asset: FilmAsset, _ flat: FlatFieldProfile?, _ look: ColorLook?,
-                   _ reference: RollDensityReference?, _ edge: Int) throws -> StudioThumbnail<StudioImage> {
-        let frame = try Renderer.render(request(asset, flat, look, reference, .thumbnail(longEdge: edge)))
+                   _ reference: RollDensityReference?, _ edge: Int, keeping: Bool = true) throws -> StudioThumbnail<StudioImage> {
+        let frame = try Renderer.render(request(asset, flat, look, reference, .thumbnail(longEdge: edge), keeping: keeping))
         return .init(image: frame.image.studioImage, analysis: frame.info.analysis, missingStep: frame.info.missingStep)
     }
 }
@@ -285,6 +285,11 @@ package final class PortableEngine: StudioImageEngine {
                            rollDensityReference: RollDensityReference?, maxDimension: CGFloat) async throws -> StudioImage {
         try await thumbnailFrame(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
                                  rollDensityReference: rollDensityReference, maxDimension: maxDimension).image
+    }
+
+    package func page(for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
+                      rollDensityReference: RollDensityReference?, maxDimension: CGFloat) async throws -> StudioImage {
+        try await cache.thumbnail(asset, flatFieldProfile, colorLook, rollDensityReference, Int(maxDimension), keeping: false).image
     }
 
     package func thumbnailFrame(for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,

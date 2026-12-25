@@ -581,6 +581,8 @@ export const canvasHelp = [
   ['X / Enter / Esc', 'help.crop'],
   ['help.cropNudgeKeys', 'help.cropNudge'],
   ['help.cropDragKeys', 'help.cropDrag'],
+  ['help.surveyKeys', 'help.survey'],
+  ['help.dragOutKeys', 'share.drag-out'],
 ]
 function Help({ edit = false }: { edit?: boolean }) {
   const [record, listen] = useState('')
@@ -766,6 +768,16 @@ function Settings() {
       ) : tab === 'settings.export' ? (
         <div className="stack" data-feature="settings.export">
           <Signature />
+          <div className={s.settings}>
+            <Pick
+              data-feature="settings.drag-out"
+              value={p.dragOut ?? 'share'}
+              options={['share', 'recipe'] as const}
+              format={(v) => t('dragOut.' + v)}
+              change={(dragOut) => set({ dragOut })}
+            />
+            <small>{t('settings.dragOutHint')}</small>
+          </div>
           <Recipe settings />
         </div>
       ) : (

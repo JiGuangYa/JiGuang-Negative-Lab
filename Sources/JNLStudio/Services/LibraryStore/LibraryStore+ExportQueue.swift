@@ -481,7 +481,7 @@ package extension LibraryStore {
     /// Analyses converted density frames of a roll that have no current
     /// statistics, so the roll base an export snapshots does not depend on
     /// which photos were browsed.
-    private func analyzeMissingRollDensity(forRollOf assetID: UUID) async {
+    internal func analyzeMissingRollDensity(forRollOf assetID: UUID) async {
         guard let location = location(of: assetID) else { return }
         let roll = rolls[location.roll]
         let revision = roll.flatFieldProfile?.effectiveRenderRevision

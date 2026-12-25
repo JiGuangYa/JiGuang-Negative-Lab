@@ -312,6 +312,9 @@ export interface ApertureCommand {
   group?: string
 }
 export type FilmApertureEdge = "left" | "top" | "right" | "bottom"
+export interface DragOutCommand {
+  id?: string
+}
 export interface PasteCommand {
   groups: string[]
 }
@@ -406,6 +409,7 @@ export interface PreferencePatch {
   exportAuthor?: string
   exportCopyright?: string
   recentCommand?: string
+  dragOut?: DragOutFormat
 }
 export interface WorkspaceLayout {
   sidebar: boolean
@@ -419,6 +423,7 @@ export type Appearance = "dark" | "light" | "system" | "contrast"
 export type PreviewQuality = "standard" | "high" | "maximum"
 export type PhotoScope = "histogram" | "waveform" | "parade" | "vectorscope"
 export type CropGuide = "thirds" | "golden" | "diagonal" | "triangle" | "grid" | "center" | "none"
+export type DragOutFormat = "share" | "recipe"
 export interface ExportCommand {
   recipe: ExportRecipe
   folder: string
@@ -830,6 +835,8 @@ export interface StudioState {
   lightboxSettings: LightboxSettings
   queuePaused: boolean
   batch?: BatchOperationState
+  sharing?: SharePreparation
+  draggingOut?: boolean
   maskHint?: boolean
   libraryFolderURL: string
   recoveryBackupDate?: number
@@ -1248,6 +1255,7 @@ export interface Preferences {
   convertsImports?: boolean
   exportAuthor?: string
   exportCopyright?: string
+  dragOut?: DragOutFormat
 }
 export interface DevelopmentPreset {
   version: number
@@ -1548,12 +1556,17 @@ export interface RecordState {
 }
 export interface LightboxState {
   survey?: string[]
+  surveySizes?: PhotoSize[]
   isPlaying: boolean
   showsOriginal: boolean
   position: number
   count: number
   details: string[]
   mark?: LightboxMark
+}
+export interface PhotoSize {
+  width: number
+  height: number
 }
 export interface LightboxMark {
   number: number
@@ -1571,6 +1584,10 @@ export interface BatchOperationState {
   isCancelling: boolean
 }
 export type BatchOperationKind = "conversion"
+export interface SharePreparation {
+  completed: number
+  total: number
+}
 export type Protection = "locked" | "damaged" | "readonly" | "saveFailed"
 export type UpdateStatus = "idle" | "checking" | "ready" | "failed" | "current"
 export interface PixelRequest {
@@ -1688,6 +1705,9 @@ export type StudioCommand =
   | ({ type: "empty" })
   | ({ type: "cancelBatch" })
   | ({ type: "cancelImport" })
+  | ({ type: "cancelShare" })
+  | ({ type: "copyPhotos" })
+  | ({ type: "dragOut" } & DragOutCommand)
   | ({ type: "syncDensity" })
   | ({ type: "syncChart" })
   | ({ type: "recommend" })

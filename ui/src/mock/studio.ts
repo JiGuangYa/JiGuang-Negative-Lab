@@ -238,6 +238,22 @@ export function mock(q: URLSearchParams): Transport {
   let removal = 0
   const undo: Snapshot[] = [],
     redo: Snapshot[] = []
+  /** Studio renders the photos one after the other; `?sharing=ms` for each. */
+  let sharing = 0,
+    dragging = false
+  const share = (total: number, done: () => void) => {
+    clearInterval(sharing)
+    const each = Number(q.get('sharing') ?? 0)
+    if (!each) return done()
+    let completed = 0
+    patch({ sharing: { completed, total } })
+    sharing = window.setInterval(() => {
+      if (++completed < total) return patch({ sharing: { completed, total } })
+      clearInterval(sharing)
+      patch({ sharing: undefined })
+      done()
+    }, each)
+  }
   /** What the button of the import notice converts, while it is shown. */
   let imported: string[] = []
   const notice = (message: string, action?: NoticeAction) => {
@@ -306,7 +322,13 @@ export function mock(q: URLSearchParams): Transport {
         roll = state.rolls.find((r) => r.assets.some((x) => x.id === selected)),
         before = previous.lightbox
       state.lightbox = !selected || !ids.includes(selected) || (state.lightbox.survey && ids.length < 2) ? undefined : {
-        ...state.lightbox, survey: state.lightbox.survey ? ids : undefined, position: ids.indexOf(selected) + 1, count: ids.length,
+        ...state.lightbox, survey: state.lightbox.survey ? ids : undefined,
+        surveySizes: state.lightbox.survey && ids.map((id) => {
+          const a = state.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!,
+            { width, height } = pictureOf(a, { width: state.metadata[id].pixelWidth, height: state.metadata[id].pixelHeight }, 'finished')
+          return { width, height }
+        }),
+        position: ids.indexOf(selected) + 1, count: ids.length,
         showsOriginal: state.lightbox.showsOriginal && previous.selectedAssetID === selected,
         details: [roll?.name, [roll?.filmStock, roll?.ratedISO].filter(Boolean).join(' @ '), roll?.filmCamera, roll?.filmLens]
           .filter((x): x is string => !!x),
@@ -1382,6 +1404,29 @@ export function mock(q: URLSearchParams): Transport {
         }
         return patch({ cropGuide, preferences: { ...s.preferences, ...values } })
       }
+      case 'copyPhotos': {
+        const picked = s.filteredAssets.filter((id) => s.selectedAssetIDs.includes(id)).map((id) => s.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!)
+        const photos = picked.filter((x) => !s.missingOriginals.includes(x.id) && developed(x)),
+          raw = picked.filter((x) => !s.missingOriginals.includes(x.id) && !developed(x)).map((x) => x.filename)
+        if (picked.length > 20) return notice(t('studio.shareLimit', 20))
+        if (!photos.length) return notice(t('studio.shareUndeveloped', raw.join(', ')))
+        return share(photos.length, () =>
+          notice(t('studio.copiedPhotos', photos.length, 2048) + (raw.length ? t('studio.shareSkippedUndeveloped', raw.join(', ')) : '')))
+      }
+      case 'dragOut': {
+        dragging = !!c.id
+        if (!c.id) return
+        const taken = s.selectedAssetIDs.includes(c.id) ? s.filteredAssets.filter((id) => s.selectedAssetIDs.includes(id)) : [c.id]
+        const n = taken.filter((id) => !s.missingOriginals.includes(id) && developed(s.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!)).length
+        if (taken.length > 20) return notice(t('studio.shareLimit', 20))
+        // A browser cannot drag files out; the message tells how far it came.
+        if (n) share(n, () => notice(dragging ? t('studio.draggedOut', n) : t('studio.dragOutReady')))
+        return
+      }
+      case 'cancelShare':
+        clearInterval(sharing)
+        patch({ sharing: undefined })
+        return notice(t('studio.shareCancelled'))
       case 'copy':
         if (a) {
           patch({
@@ -2546,8 +2591,12 @@ export function mock(q: URLSearchParams): Transport {
           case 'studio.command':
             run(params as StudioCommand)
             break
-          case 'studio.preview':
-            return render(params as PixelRequest, key)
+          case 'studio.preview': {
+            const p = params as PixelRequest,
+              wait = (p.purpose === 'preview' && !p.draft) || p.purpose.startsWith('surveyDetail') ? Number(q.get('decoding') ?? 0) : 0
+            if (wait) return void setTimeout(() => render(p, key), wait)
+            return render(p, key)
+          }
           case 'studio.cancel': {
             const { id } = params as { id: string }
             rendering.delete(id)

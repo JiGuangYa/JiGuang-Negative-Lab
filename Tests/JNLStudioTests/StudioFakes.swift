@@ -47,6 +47,24 @@ final class TestPlatform: StudioPlatformServices {
     var sourceProbe = SourceProbe()
     var announced: [String] = []
     func announce(_ text: String) { announced.append(text) }
+    var isShortOfMemory = false
+    var clipboardRevision = 0
+    var copied: [[URL]] = []
+    var refusesPhotos = false
+    func copyPhotos(_ files: [URL]) throws {
+        guard !refusesPhotos else { throw CocoaError(.fileWriteUnknown) }
+        clipboardRevision += 1
+        copied.append(files)
+    }
+    var dragged: [[URL]] = []
+    var dragOutcome = DragOutcome.cancelled
+    func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) {
+        dragged.append(files)
+        done(dragOutcome)
+    }
+    var sharedFilesFolder: URL { storage.library.deletingLastPathComponent().appendingPathComponent("Shared", isDirectory: true) }
+    var release: (@MainActor @Sendable () -> Void)?
+    func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) { self.release = release }
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void) { self.refresh = refresh }
 }
 
@@ -150,6 +168,20 @@ actor TestEngine: StudioImageEngine {
         return image()
     }
 
+    /// Photos rendered ahead and previews that ran to the end, by file name.
+    private(set) var pages: [String] = []
+    private(set) var previews: [String] = []
+    func page(
+        for asset: FilmAsset,
+        colorLook: ColorLook?,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        maxDimension: CGFloat
+    ) async throws -> StudioImage {
+        pages.append(asset.sourceFilename)
+        return image()
+    }
+
     func thumbnailFrame(
         for asset: FilmAsset,
         colorLook: ColorLook?,
@@ -173,6 +205,7 @@ actor TestEngine: StudioImageEngine {
     ) async throws -> StudioFrame<StudioImage> {
         try await Task.sleep(for: .milliseconds(3))
         guard !unreadable.contains(asset.sourceFilename), FileManager.default.fileExists(atPath: asset.url.path) else { throw ImagePipelineError.unsupportedImage(asset.url) }
+        previews.append(asset.sourceFilename)
         await Self.beforePreview?()
         var analysis = asset.isConverted ? measured(asset, reference: rollDensityReference) : nil
         let missing = Self.omitFlatField && flatFieldProfile?.effectiveRenderRevision != nil
@@ -201,6 +234,11 @@ actor TestEngine: StudioImageEngine {
         return image()
     }
 
+    /// The photos whose detail was asked for, in order.
+    private(set) var details: [String] = []
+    private var holdsDetails = false
+    func holdDetails(_ value: Bool) { holdsDetails = value }
+
     func detailRegion(
         for asset: FilmAsset,
         colorLook: ColorLook?,
@@ -210,6 +248,8 @@ actor TestEngine: StudioImageEngine {
         rect: CGRect?,
         allowFallback: Bool
     ) async throws -> StudioDetailRegion<StudioImage> {
+        details.append(asset.filename)
+        while holdsDetails { try await Task.sleep(for: .milliseconds(5)) }
         return .init(image: image(), rect: rect ?? studioRect(x: 0, y: 0, width: 1, height: 1),
                      fullSize: image().size, targetLongEdge: maxDimension, sourceIdentity: PreviewSourceIdentity(asset))
     }
@@ -340,6 +380,11 @@ actor TestEngine: StudioImageEngine {
                      rawCoordinates: [:])
     }
 
+    /// The settings of every export, in order.
+    private(set) var recipes: [ExportRecipe] = []
+    private var holdsExports = false
+    func holdExports(_ value: Bool) { holdsExports = value }
+
     func export(
         asset: FilmAsset,
         colorLook: ColorLook?,
@@ -349,7 +394,9 @@ actor TestEngine: StudioImageEngine {
         recipe: ExportRecipe,
         metadata: ExportMetadata?
     ) async throws -> Bool {
+        recipes.append(recipe)
         try await Task.sleep(for: .milliseconds(5))
+        while holdsExports { try await Task.sleep(for: .milliseconds(5)) }
         await Self.beforeExport?()
         try Task.checkCancellation()
         let data = try Data(contentsOf: asset.url)

@@ -289,6 +289,7 @@ package extension LibraryStore {
             roll = FilmRoll(name: session.rollName, sourceFolder: session.folder, rawOrientationPolicy: lastRAWPolicy)
         }
         let count = roll.assets.count, before = roll.assets
+        renderPagesAhead()
         roll.appendImportedSources(arrivals)
         if tetherSettings.converts {
             for index in count..<roll.assets.count {

@@ -97,11 +97,12 @@ package final class LibraryStore {
             guard oldValue != selectedAssetID else { return }
             presetBlend = nil
             if printer?.changed != nil { printer = PrinterKeys() }
+            pageDirection = travelDirection(from: oldValue)
             cancelTestStrip()
             presetPreview = nil
             presetPreviewTask?.cancel()
             presetPictures = []
-            lightboxWillLeavePhoto(oldValue)
+            keepPageOfPhoto(oldValue)
             isAwaitingRelinkPreview = false
             refreshedDetailSource = nil
             refreshedDetailInput = nil
@@ -195,7 +196,9 @@ package final class LibraryStore {
     /// Not saved: the next session starts with nothing to follow.
     var lastDevelopedID: UUID?
     package var printer: PrinterKeys?
-    package internal(set) var testStrip: TestStripState?
+    package internal(set) var testStrip: TestStripState? {
+        didSet { if (oldValue == nil) != (testStrip == nil) { renderPagesAhead() } }
+    }
     /// Only the photo and its tools. Never stored; the panels keep their own state.
     package internal(set) var isPhotoOnly = false
     @ObservationIgnored internal var hasExplainedPhotoOnly = false
@@ -212,6 +215,9 @@ package final class LibraryStore {
     /// Incremented by the Z shortcut; the preview toggles fit / actual pixels.
     package var zoomToggleRequest = 0
     package var actualPixelsRequest = 0
+    /// The same two for the photos of the survey: true asks for 100 %.
+    package var surveyZoomRequest: (number: Int, toActualPixels: Bool) = (0, false)
+    @ObservationIgnored let surveyDetails = SurveyDetailQueue()
     /// Observed only by thumbnail views; see `ThumbnailCache`.
     package let thumbnailCache = ThumbnailCache()
     package var thumbnails: [UUID: StudioImage] {
@@ -275,7 +281,11 @@ package final class LibraryStore {
     package var isEditingFilmAperture = false {
         // Aperture editing shows the level frame; entering or leaving it
         // must re-render whenever the photo is straightened.
-        didSet { if oldValue != isEditingFilmAperture { refreshPreviewIfGeometryStale() } }
+        didSet {
+            guard oldValue != isEditingFilmAperture else { return }
+            refreshPreviewIfGeometryStale()
+            renderPagesAhead()
+        }
     }
     /// Geometry of the preview currently on screen. Overlays and tools map
     /// against what the user actually sees, even while a re-render is pending.
@@ -301,6 +311,7 @@ package final class LibraryStore {
             }
             // Crop editing shows the whole picture; entering or leaving it
             // re-renders.
+            if oldValue != spatialEditingMode { renderPagesAhead() }
             if (oldValue == .crop) != (spatialEditingMode == .crop) {
                 perspectiveCorners = nil
                 refreshPreviewIfGeometryStale()
@@ -403,7 +414,9 @@ package final class LibraryStore {
     @ObservationIgnored var densitometerTask: Task<Void, Never>?
     @ObservationIgnored var densitometerScanTask: Task<Void, Never>?
     /// See `LibraryStore+Comparison.swift`. Never saved.
-    package var comparison: PreviewComparison?
+    package var comparison: PreviewComparison? {
+        didSet { if (oldValue == nil) != (comparison == nil) { renderPagesAhead() } }
+    }
     package var activeColorGradeRange: TonalRange = .midtones
     package var batchState = BatchOperationState.idle
     package var exportJobs: [ExportJob] = [] {
@@ -493,8 +506,16 @@ package final class LibraryStore {
     package var lightboxSettings: LightboxSettings {
         didSet { lightboxSettingsDidChange(from: oldValue) }
     }
-    var lightboxPages: [UUID: LightboxPage] = [:]
-    @ObservationIgnored var lightboxTask: Task<Void, Never>?
+    /// See `LibraryStore+PreviewPages.swift`.
+    var previewPages: [UUID: PreviewPage] = [:]
+    @ObservationIgnored var pageTask: Task<Void, Never>?
+    @ObservationIgnored var pagePauses = 0
+    @ObservationIgnored var pageDirection = 1
+    @ObservationIgnored var lastStep: ContinuousClock.Instant?
+    @ObservationIgnored var pageDelay: Duration = .milliseconds(250)
+    /// Arrow key held down: thumbnails pass by and only the photo at the end
+    /// is rendered.
+    var isRunningThroughPhotos = false
     @ObservationIgnored var slideshowTask: Task<Void, Never>?
     /// See `LibraryStore+Consistency.swift`.
     package internal(set) var showsConsistency = false
@@ -549,8 +570,8 @@ package final class LibraryStore {
     @ObservationIgnored private var detailPreviewGeneration = 0
     @ObservationIgnored private var detailPreviewLongEdge: CGFloat = 0
 
-    @ObservationIgnored private var previewTask: Task<Void, Never>?
-    private enum PreviewDelay { case edit, search }
+    @ObservationIgnored private(set) var previewTask: Task<Void, Never>?
+    private enum PreviewDelay { case edit, search, run }
     @ObservationIgnored private var pendingPreviewDelay: PreviewDelay?
     /// On-demand clients can request both pixels and the companion tile
     /// after showingError has already been consumed. Keep the failure only
@@ -586,6 +607,16 @@ package final class LibraryStore {
     package var exportCopyright = "" {
         didSet { if exportCopyright != oldValue { storeSignature(exportCopyright, forKey: Self.copyrightDefaultsKey) } }
     }
+    /// See `LibraryStore+DragOut.swift`.
+    package var dragOutFormat = DragOutFormat.share {
+        didSet { platform.defaults.set(dragOutFormat.rawValue, forKey: Self.dragOutDefaultsKey) }
+    }
+    /// JNL's own photos are over the window or on their way out of it.
+    package internal(set) var isDraggingOut = false
+    @ObservationIgnored var dragOutLeft = StudioMessage.empty
+    @ObservationIgnored var isDragHeld = false
+    @ObservationIgnored var draggedOut = Set<URL>()
+    @ObservationIgnored var draggedOutAt: Date?
     @ObservationIgnored var exportCheckTask: Task<Void, Never>?
     @ObservationIgnored var exportFreeSpace: @Sendable (URL) -> Int? = { ExportTargets.freeBytes(at: $0) }
     /// See `LibraryStore+ExportState.swift`.
@@ -709,6 +740,12 @@ package final class LibraryStore {
 
     @ObservationIgnored package var onStartupProgress: ((StartupProgress) -> Void)?
 
+    package internal(set) var sharePreparation: SharePreparation?
+    @ObservationIgnored var shareTask: Task<Void, Never>?
+    @ObservationIgnored var shareNumber = 0
+    @ObservationIgnored var shareCompleted = 0
+    @ObservationIgnored var sharePreparationDelay = Duration.milliseconds(500)
+    @ObservationIgnored var sharedPhotos: [SharedPhoto] = []
     package internal(set) var isImporting = false { didSet { updateActivity() } }
     /// Shown once an import takes longer than `importDelay`.
     package internal(set) var importProgress: ImportProgress? {
@@ -756,6 +793,7 @@ package final class LibraryStore {
         exportSameName = platform.defaults.string(forKey: Self.sameNameDefaultsKey).flatMap(SameNamePolicy.init) ?? .rename
         exportAuthor = platform.defaults.string(forKey: Self.authorDefaultsKey) ?? ""
         exportCopyright = platform.defaults.string(forKey: Self.copyrightDefaultsKey) ?? ""
+        dragOutFormat = platform.defaults.string(forKey: Self.dragOutDefaultsKey).flatMap(DragOutFormat.init) ?? .share
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
         tetherSettings = Self.storedTetherSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)
@@ -785,6 +823,7 @@ package final class LibraryStore {
             self?.updateDockBadge()
         }
         platform.observeSourceChanges { [weak self] in self?.checkSources() }
+        platform.observeMemoryPressure { [weak self] in self?.dropPages() }
         startup = Task { [weak self] in await self?.bootstrap() }
     }
 
@@ -917,6 +956,7 @@ package final class LibraryStore {
     @ObservationIgnored private var keepingAwake = false
 
     private func updateActivity() {
+        renderPagesAhead()
         let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil
             || webAlbumTask != nil || tetherTask != nil || isImporting
         guard active != keepingAwake else { return }
@@ -2086,7 +2126,7 @@ package final class LibraryStore {
     }
 
     package func renderSelectedPreview(forceAnalysis: Bool = false) async {
-        await enqueuePreview(forceAnalysis: forceAnalysis).value
+        await enqueuePreview(forceAnalysis: forceAnalysis, delay: isRunningThroughPhotos ? .run : nil).value
     }
 
     /// Reserve the slot synchronously, including during an edit debounce.
@@ -2097,6 +2137,7 @@ package final class LibraryStore {
     ) -> Task<Void, Never> {
         if previewTask != nil { PreviewTrace.record("cancel \(previewGeneration)") }
         previewTask?.cancel()
+        pageTask?.cancel()
         reportedPreviewFailure = nil
         previewGeneration &+= 1
         let generation = previewGeneration
@@ -2104,6 +2145,7 @@ package final class LibraryStore {
         let duration: Duration? = switch delay {
         case .edit: previewDebounce
         case .search: .milliseconds(220)
+        case .run: Self.runStep
         case nil: nil
         }
         PreviewTrace.record("enqueue \(generation) \(caller) delay=\(duration ?? .zero)")
@@ -2118,7 +2160,10 @@ package final class LibraryStore {
             PreviewTrace.record("start \(generation)")
             defer {
                 PreviewTrace.record("end \(generation) cancelled=\(Task.isCancelled)")
-                if generation == previewGeneration { previewTask = nil }
+                if generation == previewGeneration {
+                    previewTask = nil
+                    renderPagesAhead()
+                }
             }
             await performSelectedPreview(forceAnalysis: forceAnalysis, generation: generation,
                                          refreshingDetail: refreshingDetail)
@@ -2213,6 +2258,8 @@ package final class LibraryStore {
                 PreviewRenderFingerprint(source: $0, render: renderedFingerprint)
             }
             previewAssetID = asset.id
+            isRunningThroughPhotos = false
+            previewPages[asset.id] = nil
             previewMissingStep = frame.missingStep
             previewAnalysisSource = renderAsset.isConverted ? frame.sourceIdentity : nil
             isAwaitingRelinkPreview = false
@@ -3131,9 +3178,12 @@ package extension LibraryStore {
         detailPreviewGeneration &+= 1
         let generation = detailPreviewGeneration
         detailPreviewLongEdge = target
+        pagePauses += 1
+        pageTask?.cancel()
         detailPreviewTask = Task { [weak self] in
             guard let self else { return }
             defer {
+                resumePages()
                 if generation == detailPreviewGeneration {
                     detailPreviewTask = nil
                     let size = detailPreviewImage?.size ?? CGSize()

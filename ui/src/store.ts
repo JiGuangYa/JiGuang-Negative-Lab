@@ -83,6 +83,8 @@ export interface UI {
   overlay: boolean
   /** The anchor is where the pointer is, as a share of the pane from its middle. */
   zoomRequest?: { type: 'actual' | 'toggle' | 'fit'; x?: number; y?: number }
+  /** The same for all photos of the survey. */
+  surveyZoom?: 'actual' | 'toggle'
   /** Space is down: a drag moves the photo, whatever tool is open. */
   hand: boolean
   /** Photos per row of the contact sheet, for the up and down keys. */

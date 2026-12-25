@@ -432,16 +432,14 @@ package final class StudioBridge {
 
     private func comparison(_ render: ComparisonRender, _ p: PixelRequest) async throws -> StudioImage {
         guard let region = p.region else {
-            if p.reference == "current", store.lightbox != nil {
-                // The thumbnail bridges the time until a photo that was not
-                // rendered ahead is there.
-                if p.draft == true {
-                    guard let image = store.thumbnails[render.asset.id], store.thumbnailIsCurrent(for: render.asset)
-                    else { throw CancellationError() }
-                    return image
-                }
-                if let page = store.lightboxPage(for: render.asset) { return page }
+            // The thumbnail bridges the time until a photo that was not
+            // rendered ahead is there.
+            if p.reference == "current", p.draft == true {
+                guard let image = store.thumbnails[render.asset.id], store.thumbnailIsCurrent(for: render.asset)
+                else { throw CancellationError() }
+                return image
             }
+            if p.reference == "current", store.lightbox != nil, let page = store.previewPage(for: render.asset) { return page }
             if p.reference == "current", render.asset.id == store.selectedAssetID {
                 // The store renders this picture anyway; share it.
                 try await waitForPreview(render.asset.id, settlingEdit: true)
@@ -453,7 +451,12 @@ package final class StudioBridge {
         }
         let rect = CGRect(origin: .init(x: CGFloat(region.x), y: CGFloat(1 - region.y - region.height)),
                           size: .init(width: CGFloat(region.width), height: CGFloat(region.height)))
-        return try await store.comparisonDetail(render, targetLongEdge: CGFloat(p.maxDimension), rect: rect).image
+        if store.lightbox?.isSurvey == true {
+            return try await store.surveyDetail(render, targetLongEdge: CGFloat(p.maxDimension), rect: rect).image
+        }
+        return try await store.withPagesPaused {
+            try await store.comparisonDetail(render, targetLongEdge: CGFloat(p.maxDimension), rect: rect).image
+        }
     }
 
     private func pixels(_ p: PixelRequest) async throws -> StudioImage {
@@ -501,8 +504,11 @@ package final class StudioBridge {
         if let region = p.region {
             let rect = CGRect(origin: .init(x: CGFloat(region.x), y: CGFloat(1 - region.y - region.height)),
                               size: .init(width: CGFloat(region.width), height: CGFloat(region.height)))
-            let tile = try await store.detailPipeline.detailRegion(for: asset, colorLook: look, flatFieldProfile: flat,
-                rollDensityReference: reference, maxDimension: CGFloat(p.maxDimension), rect: rect, allowFallback: false)
+            let source = asset
+            let tile = try await store.withPagesPaused {
+                try await store.detailPipeline.detailRegion(for: source, colorLook: look, flatFieldProfile: flat,
+                    rollDensityReference: reference, maxDimension: CGFloat(p.maxDimension), rect: rect, allowFallback: false)
+            }
             guard tile.sourceIdentity == PreviewSourceIdentity(asset),
                   store.previewAnalysisSource.map({ $0 == tile.sourceIdentity }) ?? true else { throw CancellationError() }
             return tile.image
@@ -514,6 +520,8 @@ package final class StudioBridge {
             if p.editing == nil, [.radialMask, .healSpots, .crop].contains(store.spatialEditingMode) {
                 store.finishSpatialEditing(silent: true)
             }
+            // The same pixels the preview is about to have.
+            if store.previewAssetID != asset.id, let page = store.previewPage(for: asset) { return page }
             try await waitForPreview(asset.id, settlingEdit: true)
             if let latest = store.selectedAsset, latest.id == asset.id, store.previewIsCurrent(for: latest),
                !store.renderedPreviewGeometry.isOriginal,

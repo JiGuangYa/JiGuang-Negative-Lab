@@ -1,4 +1,5 @@
 import { ScrollViewer } from './design/ScrollViewer'
+import { dragOut } from './dragOut'
 import { upload } from './bridge/client'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo, type MouseEvent } from 'react'
 import {
@@ -340,6 +341,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
             />
           </div>
           <hr />
+          <Action menu data-feature="edit.copy-photos" {...target('copyPhotos')} />
           <Action menu data-feature="edit.copy" {...target('copy')} />
           <Action menu data-feature="edit.paste" {...target('paste')} />
           <SubMenu name="filmKind">
@@ -440,7 +442,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
   const album = useUI((s) => s.state.smartAlbums.find((x) => x.id === s.state.selectedAlbumID))
   const title = section === 'roll' ? (r?.name ?? t('library')) : section === 'smartAlbum' && album ? album.name : t(section)
   return (
-    <section className={strip ? s.strip : s.contact} aria-label={strip ? t('shell.filmstrip') : undefined}>
+    <section className={strip ? s.strip : s.contact} data-feature="share.drag-out" aria-label={strip ? t('shell.filmstrip') : undefined}>
       {strip && ids.length > 0 && (
         <div className={'floating ' + s.filmTools}>
           <Action data-feature="preview.hud.previous" icon={<ChevronLeft20Regular />} />
@@ -513,6 +515,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                   top: strip ? 0 : Math.floor(i / cols) * step,
                   left: strip ? i * cell : (i % cols) * cell,
                 }}
+                onPointerDown={(e) => section !== 'trash' && dragOut(e, id)}
                 onClick={(e) => choose(e, id)}
                 onDoubleClick={(e) => {
                   if (!e.shiftKey && !e.ctrlKey) execute('lightbox.open')

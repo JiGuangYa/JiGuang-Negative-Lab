@@ -128,7 +128,8 @@ extension StudioBridge {
             brush: s.healBrushRadius, sensitivity: s.dustDetectionSensitivity,
             layout: defaults.data(forKey: Self.layoutKey).flatMap { try? JSONDecoder().decode(WorkspaceLayout.self, from: $0) },
             presetPreview: PresetHoverPreview.isOn(in: defaults), convertsImports: s.convertsImports,
-            exportAuthor: s.exportAuthor.isEmpty ? nil : s.exportAuthor, exportCopyright: s.exportCopyright.isEmpty ? nil : s.exportCopyright)
+            exportAuthor: s.exportAuthor.isEmpty ? nil : s.exportAuthor, exportCopyright: s.exportCopyright.isEmpty ? nil : s.exportCopyright,
+            dragOut: s.dragOutFormat == .share ? nil : s.dragOutFormat)
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
         let picture = s.pictureMap(whole: false)
@@ -137,7 +138,7 @@ extension StudioBridge {
             picture: picture, wholePicture: s.pictureMap(whole: true),
             cropGuide: s.cropGuide, cropGuideLines: s.spatialEditingMode == .crop ? s.cropGuideLines : nil,
             cropWidth: crop.map { Int($0.width) }, cropHeight: crop.map { Int($0.height) },
-            histogram: picture != nil && s.showHistogram ? s.histogram : nil,
+            histogram: picture != nil && s.previewAssetID == s.selectedAssetID && s.showHistogram ? s.histogram : nil,
             healProposals: s.selectedAsset?.adjustments.resolvedHealSpots.filter(\.needsReview).map(\.id),
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
@@ -197,10 +198,14 @@ extension StudioBridge {
             },
             lightbox: s.lightbox.flatMap { session in
                 guard let position = s.lightboxPosition, let asset = s.selectedAsset else { return nil }
-                return .init(survey: session.isSurvey ? s.lightboxPhotos : nil, isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
+                return .init(survey: session.isSurvey ? s.lightboxPhotos : nil,
+                             surveySizes: session.isSurvey ? s.lightboxPhotos.map {
+                                 let size = s.finishedPixelSize(of: $0) ?? CGSize()
+                                 return .init(width: Int(size.width), height: Int(size.height))
+                             } : nil, isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
                              details: s.lightboxDetails(for: asset), mark: session.mark)
             }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePausedForSave,
-            batch: s.isBatchRunning ? s.batchState : nil, maskHint: s.showsMaskHint ? true : nil, libraryFolderURL: s.libraryFolderURL,
+            batch: s.isBatchRunning ? s.batchState : nil, sharing: s.sharePreparation, draggingOut: s.isDraggingOut ? true : nil, maskHint: s.showsMaskHint ? true : nil, libraryFolderURL: s.libraryFolderURL,
             recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, backupDate: s.backupStatus.date, protection: protection,
             backupWarning: s.backupStatus.warning != nil,
             update: updater?.readyUpdate == nil || update == .checking ? update : .ready,

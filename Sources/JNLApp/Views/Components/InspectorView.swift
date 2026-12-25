@@ -67,7 +67,7 @@ struct InspectorView: View {
         VStack(spacing: 0) {
             // jnl-feature: inspector.histogram
             if store.showHistogram {
-                HistogramView(data: store.histogram)
+                HistogramView(data: store.shownHistogram)
                     .padding(.horizontal, 14)
                     .padding(.top, 10)
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -2943,7 +2943,7 @@ private struct HistogramView: View {
     var body: some View {
         @Bindable var store = store
         let scope = store.photoScope
-        let image = store.previewImage
+        let image = store.stagePicture
         VStack(spacing: 4) {
             Picker(L10n.catalogueTitle("windows.inspector.scopes", fallback: "示波器"), selection: $store.photoScope) {
                 ForEach(PhotoScope.allCases, id: \.self) { option in

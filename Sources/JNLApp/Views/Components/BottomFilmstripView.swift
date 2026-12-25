@@ -26,6 +26,7 @@ struct BottomFilmstripView: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .dragsOut(asset)
                         .focusEffectDisabled()
                         .id(asset.id)
                         .accessibilityLabel(store.assetDescription(asset, index: index))

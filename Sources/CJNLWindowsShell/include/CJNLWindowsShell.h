@@ -43,3 +43,5 @@ int32_t jnl_version(uint16_t **version);
 void jnl_wake(void);
 void jnl_attention(void);
 void jnl_keep_awake(int32_t active);
+// Thread-safe. Whether Windows is about to run out of physical memory.
+int32_t jnl_memory_is_short(void);

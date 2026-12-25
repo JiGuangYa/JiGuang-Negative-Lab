@@ -1024,6 +1024,66 @@
     ]
   },
   {
+    "id": "edit.copy-photos",
+    "area": "edit",
+    "titleZh": "拷贝成片到剪贴板",
+    "titleEn": "Copy finished photos to the clipboard",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLStudioTests/ShareTests.swift",
+      "ui/e2e/share.spec.ts"
+    ]
+  },
+  {
+    "id": "share.progress",
+    "area": "share",
+    "titleZh": "准备成片的进度",
+    "titleEn": "Progress of preparing finished photos",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Sharing",
+    "tests": [
+      "Tests/JNLStudioTests/ShareTests.swift",
+      "ui/e2e/share.spec.ts"
+    ]
+  },
+  {
+    "id": "share.cancel",
+    "area": "share",
+    "titleZh": "取消准备成片",
+    "titleEn": "Cancel preparing finished photos",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Sharing",
+    "tests": [
+      "Tests/JNLStudioTests/ShareTests.swift",
+      "ui/e2e/share.spec.ts"
+    ]
+  },
+  {
+    "id": "share.drag-out",
+    "area": "share",
+    "titleZh": "把成片拖到其他程序",
+    "titleEn": "Drag finished photos into other programs",
+    "mac": "Sources/JNLApp/Views/Components/DragOutSource.swift#dragsOut",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "Tests/JNLStudioTests/DragOutTests.swift",
+      "ui/e2e/drag-out.spec.ts"
+    ]
+  },
+  {
+    "id": "preview.menu",
+    "area": "preview",
+    "titleZh": "预览照片的右键菜单",
+    "titleEn": "Context menu of the photo in the preview",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLStudioTests/ShareTests.swift",
+      "ui/e2e/share.spec.ts"
+    ]
+  },
+  {
     "id": "edit.paste",
     "area": "edit",
     "titleZh": "粘贴显影设置",
@@ -3691,6 +3751,18 @@
     ]
   },
   {
+    "id": "settings.drag-out",
+    "area": "settings",
+    "titleZh": "拖出的照片用什么设置",
+    "titleEn": "Settings for photos dragged out",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#ExportSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioTests/DragOutTests.swift",
+      "ui/e2e/drag-out.spec.ts"
+    ]
+  },
+  {
     "id": "settings.help",
     "area": "settings",
     "titleZh": "快捷键",
@@ -4889,6 +4961,19 @@
       "Tests/JNLStudioTests/DarkroomStoreTests.swift",
       "ui/e2e/darkroom.spec.ts",
       "Tests/JNLStudioBridgeTests/BridgeTests.swift"
+    ]
+  },
+  {
+    "id": "preview.ahead",
+    "area": "preview",
+    "titleZh": "下一张提前显影",
+    "titleEn": "Next photo rendered ahead",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#pictureInAdvance",
+    "windows": "ui/src/Preview.tsx#previewAhead",
+    "tests": [
+      "Tests/JNLStudioTests/PreviewPageTests.swift",
+      "Tests/JNLStudioBridgeTests/PreviewPageBridgeTests.swift",
+      "ui/e2e/ahead.spec.ts"
     ]
   },
   {
@@ -6775,6 +6860,42 @@
     "tests": [
       "Tests/JNLStudioTests/SurveyTests.swift",
       "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "survey.zoom",
+    "area": "survey",
+    "titleZh": "并排选片一起缩放和移动",
+    "titleEn": "Zoom and move all survey photos together",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#SurveyView",
+    "windows": "ui/src/Lightbox.tsx#Survey",
+    "tests": [
+      "Tests/JNLStudioTests/LinkedZoomTests.swift",
+      "ui/e2e/survey.spec.ts"
+    ]
+  },
+  {
+    "id": "survey.realign",
+    "area": "survey",
+    "titleZh": "单独移动一张后重新对齐",
+    "titleEn": "Realign after moving one photo alone",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#SurveyView",
+    "windows": "ui/src/Lightbox.tsx#Survey",
+    "tests": [
+      "Tests/JNLStudioTests/LinkedZoomTests.swift",
+      "ui/e2e/survey.spec.ts"
+    ]
+  },
+  {
+    "id": "survey.detail",
+    "area": "survey",
+    "titleZh": "并排选片载入细节的提示",
+    "titleEn": "Detail loading notice in the survey",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#SurveyPhoto",
+    "windows": "ui/src/Lightbox.tsx#SurveyDetail",
+    "tests": [
+      "Tests/JNLStudioTests/LinkedZoomTests.swift",
+      "ui/e2e/survey.spec.ts"
     ]
   },
   {

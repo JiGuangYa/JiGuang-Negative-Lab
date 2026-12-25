@@ -50,13 +50,30 @@ package protocol StudioPlatformServices: AnyObject {
     func announce(_ text: String)
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void)
     var sourceProbe: SourceProbe { get }
+    /// Calls when the system runs short of memory, to give up what can be rendered again.
+    func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void)
+    var isShortOfMemory: Bool { get }
+    /// Changes whenever any program writes to the clipboard.
+    var clipboardRevision: Int { get }
+    /// Puts finished photos on the clipboard as files, a single one also as a picture.
+    func copyPhotos(_ files: [URL]) throws
+    /// Where files for other programs are made. Old ones go at the next start.
+    var sharedFilesFolder: URL { get }
+    /// Drags these files out of the window, as copies, while the button is
+    /// held. macOS starts its drags from the thumbnail instead.
+    func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void)
 }
 
 package extension StudioPlatformServices {
     var sourceProbe: SourceProbe { SourceProbe() }
-
+    func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) { done(.cancelled) }
     /// The web UI has a live region.
     func announce(_ text: String) {}
+    func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) {}
+    var isShortOfMemory: Bool { false }
+    var sharedFilesFolder: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("JNL Photos", isDirectory: true)
+    }
 
     func preserveCopy(of original: URL, at destination: URL) throws {
         try FileManager.default.copyItem(at: original, to: destination)

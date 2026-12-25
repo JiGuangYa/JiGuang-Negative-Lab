@@ -173,6 +173,8 @@ struct Preferences: Codable {
     var convertsImports: Bool?
     var exportAuthor: String?
     var exportCopyright: String?
+    /// Absent means the sharing size.
+    var dragOut: DragOutFormat?
 }
 
 /// How the window was left: which panes show and how wide they are.
@@ -204,6 +206,7 @@ struct PreferencePatch: Codable {
     let exportCopyright: String?
     /// A command chosen in the palette.
     let recentCommand: String?
+    let dragOut: DragOutFormat?
 }
 
 enum Maximum: String, Codable {
@@ -429,8 +432,15 @@ struct DensitometerSpotState: Codable {
     let reading: DensityReading?
 }
 
+struct PhotoSize: Codable {
+    let width: Int
+    let height: Int
+}
+
 struct LightboxState: Codable {
     let survey: [UUID]?
+    /// Of the finished photos at 100 %, in the order of `survey`; zero while unknown.
+    let surveySizes: [PhotoSize]?
     let isPlaying: Bool
     let showsOriginal: Bool
     /// The photo on screen, counted from one, and how many there are.
@@ -553,6 +563,10 @@ struct StudioState: Codable {
     let lightboxSettings: LightboxSettings
     let queuePaused: Bool
     let batch: BatchOperationState?
+    /// Photos on their way to the clipboard or to another program.
+    let sharing: SharePreparation?
+    /// JNL's own photos are being dragged, so the window takes no drop.
+    let draggingOut: Bool?
     /// The line that explains the orange mask, under the first roll.
     let maskHint: Bool?
     let libraryFolderURL: URL
@@ -587,7 +601,7 @@ struct StateDelta: Codable {
 enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, reset, undo, redo
-    case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, syncDensity, syncChart, recommend
+    case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
@@ -916,6 +930,11 @@ struct LightboxCommand: Codable {
 
 enum RowStep: String, Codable {
     case up, down
+}
+
+/// Without a photo, the button went up again.
+struct DragOutCommand: Codable {
+    let id: UUID?
 }
 
 struct SelectCommand: Codable {
