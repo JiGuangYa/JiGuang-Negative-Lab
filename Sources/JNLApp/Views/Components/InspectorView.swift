@@ -330,12 +330,13 @@ struct InspectorView: View {
                         ArchiveInput(rollID: roll.id, field: .ratedISO, value: roll.ratedISO.map(String.init),
                                      title: "设定感光度", example: "400")
                         ArchiveInput(rollID: roll.id, field: .rollNotes, value: roll.rollNotes,
-                                     title: "卷备注", example: "拍摄地点、日期或冲洗记录")
+                                     title: "卷备注", example: "拍摄地点、日期或其他备忘")
                     }
                     .id(roll.id)
                     .padding(11)
                     .jnlGlass(cornerRadius: 11)
                     .disabled(store.isLibraryWriteProtected || store.isBatchRunning || store.selectedSection == .trash)
+                    ProcessingSection(roll: roll).id(roll.id)
                 }
 
                 FrameRecordSection(asset: asset)

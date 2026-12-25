@@ -399,6 +399,15 @@ extension StudioBridge {
             guard s.rolls.contains(where: { $0.id == c.rollID }) else { throw StudioError.invalid }
             s.updateRollArchive(for: c.rollID, filmCamera: c.filmCamera, filmLens: c.filmLens,
                                 ratedISO: c.ratedISO, rollNotes: c.rollNotes, field: c.field)
+        case .processing:
+            let c = try read(ProcessingCommand.self)
+            guard s.rolls.contains(where: { $0.id == c.rollID }) else { throw StudioError.invalid }
+            switch c.action {
+            case .set:
+                guard let field = c.field else { throw StudioError.invalid }
+                s.setProcessing(field, c.text ?? "", for: c.rollID)
+            case .repeat: s.repeatProcessing(for: c.rollID)
+            }
         case .preset, .look, .template: try catalog(name, read(CatalogCommand.self))
         case .snapshot:
             let c = try read(CatalogCommand.self)

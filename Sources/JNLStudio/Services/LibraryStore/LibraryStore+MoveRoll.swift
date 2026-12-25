@@ -151,11 +151,15 @@ package extension LibraryStore {
             let photos = sources.flatMap { result[$0].assets.filter { moveIDs.contains($0.id) } }
             let folders = Set(photos.map { $0.url.deletingLastPathComponent().standardizedFileURL })
             let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Every sleeve has a number of its own.
+            var processing = common(\.processing) ?? nil
+            processing?.sleeve = nil
             let roll = FilmRoll(
                 name: name.isEmpty ? newRollName(after: result[first].name) : name,
                 sourceFolder: folders.count == 1 ? photos.first?.url.deletingLastPathComponent() : common(\.sourceFolder) ?? nil,
                 filmStock: common(\.filmStock) ?? "", filmCamera: common(\.filmCamera) ?? nil,
                 filmLens: common(\.filmLens) ?? nil, ratedISO: common(\.ratedISO) ?? nil,
+                processing: processing?.isEmpty == false ? processing : nil,
                 rawOrientationPolicy: common(\.resolvedRAWOrientationPolicy) ?? lastRAWPolicy,
                 flatFieldProfile: common(\.flatFieldProfile) ?? nil
             )

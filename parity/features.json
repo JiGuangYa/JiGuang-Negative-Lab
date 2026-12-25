@@ -2638,6 +2638,42 @@
     ]
   },
   {
+    "id": "inspector.info.processing",
+    "area": "inspector.info",
+    "titleZh": "冲洗记录与底片编号",
+    "titleEn": "Film processing and sleeve number",
+    "mac": "Sources/JNLApp/Views/ProcessingSection.swift#ProcessingSection",
+    "windows": "ui/src/Processing.tsx#Processing",
+    "tests": [
+      "Tests/JNLStudioTests/ProcessingTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.processing-entries",
+    "area": "inspector.info",
+    "titleZh": "选用以前填写的冲洗内容",
+    "titleEn": "Earlier processing entries",
+    "mac": "Sources/JNLApp/Views/ProcessingSection.swift#ProcessingSection",
+    "windows": "ui/src/Processing.tsx#Processing",
+    "tests": [
+      "Tests/JNLStudioTests/ProcessingTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.repeat-processing",
+    "area": "inspector.info",
+    "titleZh": "沿用上一卷的冲洗记录",
+    "titleEn": "Repeat processing from the previous roll",
+    "mac": "Sources/JNLApp/Views/ProcessingSection.swift#ProcessingSection",
+    "windows": "ui/src/Processing.tsx#Processing",
+    "tests": [
+      "Tests/JNLStudioTests/ProcessingTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.info.rating",
     "area": "inspector.info",
     "titleZh": "评分",

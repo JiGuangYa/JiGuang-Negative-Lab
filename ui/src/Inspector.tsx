@@ -64,6 +64,7 @@ import { clippingOf, percentage } from './Clipping'
 import { DensitometerPanel } from './Densitometer'
 import type { ClippingSummary } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
+import { Processing } from './Processing'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
 export const histogram = new EventTarget()
@@ -205,7 +206,7 @@ function SectionEye({ section }: { section: DevelopmentSection }) {
   )
 }
 export function Group({ title, extra, children, section }: {
-  title: string; extra?: ReactNode; children: ReactNode; section?: DevelopmentSection
+  title: ReactNode; extra?: ReactNode; children: ReactNode; section?: DevelopmentSection
 }) {
   const folded = useUI((s) => !!section && !!s.state.preferences.foldedSections?.includes(section))
   return (
@@ -216,10 +217,10 @@ export function Group({ title, extra, children, section }: {
           {section ? (
             <button type="button" className={s.fold} data-feature="inspector.fold" data-section={section}
               aria-expanded={!folded} data-tip={t('inspector.fold')} onClick={() => foldSection(section, !folded)}>
-              {t(title)}
+              {t(title as string)}
               <ChevronRight12Regular aria-hidden />
             </button>
-          ) : t(title)}
+          ) : typeof title === 'string' ? t(title) : title}
         </h2>
         {extra}
       </div>
@@ -1405,6 +1406,7 @@ function Info({ a }: Photo) {
   return (
     <div data-feature="inspector.info">
       <RollArchive key={r.id} roll={r} />
+      <Processing key={r.id + '.processing'} roll={r} group={Group} />
       <FrameRecord group={Group} />
       <Group
         title="inspector.info.metadata"

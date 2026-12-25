@@ -45,6 +45,7 @@ import { densitometer, reading } from './densitometer'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import { changeTether } from './tether'
 import { adapt, complete, draftState, newRule } from './albums'
+import * as film from './processing'
 import { yearbook } from './yearbook'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
@@ -199,6 +200,7 @@ export function mock(q: URLSearchParams): Transport {
     state = { ...(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
     const owner = state.rolls.find((r) => r.assets.some((a) => a.id === state.selectedAssetID))
     state.filmStocks = films(state.rolls)
+    state.processingSource = film.source(state.rolls, owner?.id)?.name
     state.record = owner && recordState(owner.assets.find((a) => a.id === state.selectedAssetID)!.record, owner.ratedISO)
     Object.assign(state, shown(state))
     if (state.consistency) {
@@ -458,7 +460,7 @@ export function mock(q: URLSearchParams): Transport {
           contactPhotos = photos
           const rolls = s.rolls.filter((r) => r.assets.some((x) => photos.includes(x.id)))
           patch({
-            contactSheet: { count: photos.length, title: rolls.map((r) => r.name).join(' · '), revision: 0, files: [] },
+            contactSheet: { count: photos.length, title: rolls.map((r) => (r.processing?.sleeve ? r.processing.sleeve + ' · ' : '') + r.name).join(' · '), revision: 0, files: [] },
           })
         } else if (c.action === 'close' || c.action === 'cancel') {
           clearInterval(printing)
@@ -772,7 +774,7 @@ export function mock(q: URLSearchParams): Transport {
           ?? s.filteredAssets.findLast((x) => !moving.has(x))
         const name = target?.name ?? (c.name?.trim() || draft.name)
         s.rolls = s.rolls.map((r) => ({ ...r, assets: r.assets.filter((x) => !moving.has(x.id)) }))
-        const goal: FilmRoll = target ? s.rolls.find((r) => r.id === target.id)! : { ...s.rolls[from], id: id(), name, rollNotes: undefined, assets: [] }
+        const goal: FilmRoll = target ? s.rolls.find((r) => r.id === target.id)! : { ...s.rolls[from], id: id(), name, rollNotes: undefined, processing: film.set(s.rolls[from].processing, 'sleeve', ''), assets: [] }
         if (!target) s.rolls.splice(from + 1, 0, goal)
         s.rolls = s.rolls.map((r) => (r.id === goal.id ? { ...r, assets: [...r.assets, ...photos] } : r))
         s.moveDraft = undefined
@@ -1291,6 +1293,25 @@ export function mock(q: URLSearchParams): Transport {
       case 'cancelBatch':
         if (s.batch) patch({ batch: { ...s.batch, isCancelling: true } })
         return
+      case 'processing': {
+        const r = s.rolls.find((item) => item.id === c.rollID)!
+        if (s.batch || s.selectedSection === 'trash' || ['locked', 'readonly', 'damaged'].includes(s.protection ?? '')) return
+        let processing = r.processing
+        if (c.action === 'repeat') {
+          const known = film.source(s.rolls, r.id)
+          if (!known) return
+          processing = film.filled(processing, known.processing!)
+          notice(t('processing.repeated', known.name))
+        } else {
+          const value = film.read(c.field!, c.text ?? '')
+          if (value === undefined) return notice(t('processing.unreadable.' + c.field, c.text!))
+          processing = film.set(processing, c.field!, value)
+          notice(t('processing.saved'))
+        }
+        s.rolls = s.rolls.map((item) => (item === r ? { ...r, processing } : item))
+        refresh = true
+        break
+      }
       case 'rollArchive': {
         const r = s.rolls.find((item) => item.id === c.rollID)
         if (!r || s.batch || s.selectedSection === 'trash' ||

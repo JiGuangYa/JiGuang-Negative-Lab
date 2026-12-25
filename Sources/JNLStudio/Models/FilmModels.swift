@@ -856,6 +856,8 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     package var filmLens: String?
     package var ratedISO: Int?
     package var rollNotes: String?
+    /// Stays in the library: neither exported files nor web albums name it.
+    package var processing: ProcessingRecord?
     package var rawOrientationPolicy: RAWOrientationPolicy?
 
     /// One self-contained calibration for the fixed camera/light setup used by
@@ -873,6 +875,7 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         filmLens: String? = nil,
         ratedISO: Int? = nil,
         rollNotes: String? = nil,
+        processing: ProcessingRecord? = nil,
         rawOrientationPolicy: RAWOrientationPolicy? = nil,
         flatFieldProfile: FlatFieldProfile? = nil,
         assets: [FilmAsset] = []
@@ -882,6 +885,7 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         self.createdAt = createdAt
         self.sourceFolder = sourceFolder
         self.filmStock = filmStock
+        self.processing = processing
         self.rawOrientationPolicy = rawOrientationPolicy
         self.flatFieldProfile = flatFieldProfile
         self.assets = assets

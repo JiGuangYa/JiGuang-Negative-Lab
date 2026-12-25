@@ -12,11 +12,11 @@ import { t } from './i18n'
 import { command, sheet, useUI } from './store'
 import s from './Albums.module.css'
 
-const isDay = (field: SmartAlbumField) => field === 'date' || field === 'imported'
+const isDay = (field: SmartAlbumField) => field === 'date' || field === 'developed' || field === 'imported'
 const relation = (field: SmartAlbumField, comparison: SmartAlbumComparison) =>
   t('album.is.' + (isDay(field) && comparison === 'equals' ? 'on' : comparison))
 const choice = (field: SmartAlbumField, value: string) =>
-  field === 'rating' ? (value === '0' ? '0' : '★'.repeat(+value)) : t(field === 'state' ? 'album.state.' + value : labels[+value])
+  field === 'rating' ? (value === '0' ? '0' : '★'.repeat(+value)) : field === 'push' ? value : t(field === 'state' ? 'album.state.' + value : labels[+value])
 
 /** The rules in words: the name an album gets if none was typed. */
 export const summary = ({ matchesAll, rules }: SmartAlbum) =>
@@ -29,6 +29,7 @@ export const summary = ({ matchesAll, rules }: SmartAlbum) =>
       if (field === 'favorite') return comparison === 'equals' ? t('album.field.favorite') : words + ' ' + t('album.field.favorite')
       if (!needsValue({ field, comparison })) return t('album.field.' + field) + ' ' + words
       if (field === 'rating') return bound + choice(field, value)
+      if (field === 'push') return t('album.field.push') + ' ' + bound + value
       if (field === 'iso') return 'ISO ' + bound + value
       const text = albumField(field).choices.length ? choice(field, value) : value.trim()
       return comparison === 'equals' || comparison === 'contains' ? text : words + ' ' + text

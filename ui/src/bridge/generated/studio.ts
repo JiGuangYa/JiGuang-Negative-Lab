@@ -439,6 +439,14 @@ export interface RollArchiveCommand {
   rollNotes?: string
 }
 export type RollArchiveField = "filmCamera" | "filmLens" | "ratedISO" | "rollNotes"
+export interface ProcessingCommand {
+  action: ProcessingAction
+  rollID: string
+  field?: ProcessingField
+  text?: string
+}
+export type ProcessingAction = "set" | "repeat"
+export type ProcessingField = "sleeve" | "date" | "developer" | "time" | "temperature" | "push" | "lab"
 export interface ContactSheetCommand {
   action: ContactSheetAction
   rollID?: string
@@ -522,7 +530,7 @@ export interface SmartAlbumRule {
   comparison: SmartAlbumComparison
   value: string
 }
-export type SmartAlbumField = "rating" | "colorLabel" | "favorite" | "state" | "stock" | "camera" | "lens" | "iso" | "roll" | "date" | "place" | "note" | "filename" | "imported"
+export type SmartAlbumField = "rating" | "colorLabel" | "favorite" | "state" | "stock" | "camera" | "lens" | "iso" | "roll" | "date" | "place" | "note" | "filename" | "imported" | "sleeve" | "developed" | "developer" | "push" | "lab"
 export type SmartAlbumComparison = "equals" | "differs" | "atLeast" | "atMost" | "contains" | "excludes" | "isEmpty" | "isFilled" | "since" | "until" | "within"
 export interface YearbookCommand {
   action: YearbookAction
@@ -698,6 +706,7 @@ export interface StudioState {
   moveDraft?: MoveDraft
   stockDraft?: FilmStockDraft
   filmStocks: FilmStockChoice[]
+  processingSource?: string
   releaseNotes?: ReleaseNotes
   libraryFilter: LibraryFilter
   sortOrder: AssetSortOrder
@@ -821,9 +830,19 @@ export interface FilmRoll {
   filmLens?: string
   ratedISO?: number
   rollNotes?: string
+  processing?: ProcessingRecord
   rawOrientationPolicy?: RAWOrientationPolicy
   flatFieldProfile?: FlatFieldProfile
   assets: FilmAsset[]
+}
+export interface ProcessingRecord {
+  sleeve?: string
+  date?: string
+  developer?: string
+  time?: string
+  temperature?: string
+  push?: string
+  lab?: string
 }
 export type RAWOrientationPolicy = "camera" | "ignore"
 export interface FlatFieldProfile {
@@ -1506,6 +1525,7 @@ export type StudioCommand =
   | ({ type: "analyzeStrip" })
   | ({ type: "editStrip" } & EditStripCommand)
   | ({ type: "rollArchive" } & RollArchiveCommand)
+  | ({ type: "processing" } & ProcessingCommand)
   | ({ type: "snapshot" } & CatalogCommand)
   | ({ type: "virtualCopy" })
   | ({ type: "contactSheet" } & ContactSheetCommand)

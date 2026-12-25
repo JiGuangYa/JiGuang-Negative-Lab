@@ -82,6 +82,9 @@ package extension LibraryStore {
         case .camera: rolls.map(\.filmCamera)
         case .roll: rolls.map(\.name)
         case .lens: rolls.map(\.filmLens) + allAssets.map { $0.record?.lens }
+        case .sleeve: rolls.map { $0.processing?.sleeve }
+        case .developer: rolls.map { $0.processing?.developer }
+        case .lab: rolls.map { $0.processing?.lab }
         case .place: allAssets.map { $0.record?.place }
         default: []
         }

@@ -1,9 +1,10 @@
 import { labels, searchFields } from '../bridge/generated/spec'
-import { albumField, needsValue } from '../bridge/helpers'
+import { read } from './processing'
+import { albumField, needsValue, pushes } from '../bridge/helpers'
 import type { FilmAsset, FilmRoll, SmartAlbum, SmartAlbumField, SmartAlbumRule, StudioState } from '../bridge/generated/studio'
 
 const starting: Partial<Record<SmartAlbumField, string>> = {
-  rating: '4', colorLabel: '1', state: 'converted', iso: '400', date: '2026', imported: '30',
+  rating: '4', colorLabel: '1', state: 'converted', iso: '400', date: '2026', imported: '30', developed: '2026', push: '+1',
 }
 export const newRule = (field: SmartAlbumField): SmartAlbumRule => ({
   id: crypto.randomUUID().toUpperCase(),
@@ -22,7 +23,7 @@ export function adapt(rule: SmartAlbumRule, old?: SmartAlbumRule): SmartAlbumRul
 }
 export const complete = (r: SmartAlbumRule) =>
   !needsValue(r) ||
-  (r.field === 'date' ? /^\d{4}(-\d\d(-\d\d)?)?$/.test(r.value) : r.field === 'iso' || r.field === 'imported' ? +r.value > 0 : !!r.value.trim())
+  (r.field === 'date' || r.field === 'developed' ? /^\d{4}(-\d\d(-\d\d)?)?$/.test(r.value) : r.field === 'iso' || r.field === 'imported' ? +r.value > 0 : !!r.value.trim())
 
 export function matcher(album: SmartAlbum, missing: Set<string>) {
   const rules = album.rules.filter(complete)
@@ -32,11 +33,17 @@ export function matcher(album: SmartAlbum, missing: Set<string>) {
         rating: a.rating, colorLabel: String(a.colorLabel), iso: r.ratedISO, stock: r.filmStock, camera: r.filmCamera,
         lens: a.record?.lens ?? r.filmLens, roll: r.name, place: a.record?.place, filename: a.filename,
         date: a.record?.exposedAt, note: [a.record?.note, r.rollNotes].filter(Boolean).join('\n'),
+        sleeve: r.processing?.sleeve, developer: r.processing?.developer, lab: r.processing?.lab, developed: r.processing?.date,
+        push: r.processing?.push,
         favorite: value, imported: undefined,
         state: { converted: a.isConverted, edited: a.isEdited, monochrome: !!a.adjustments.monochrome, offline: missing.has(a.id) }[value] ? value : '',
       }[field]
       if (field === 'favorite') return a.isFavorite === (comparison === 'equals')
       if (field === 'imported') return true
+      if (field === 'push') {
+        const thirds = pushes.indexOf(r.processing?.push ?? ''), goal = pushes.indexOf(value)
+        return thirds >= 0 && (comparison === 'atLeast' ? thirds >= goal : comparison === 'atMost' ? thirds <= goal : thirds === goal)
+      }
       const text = String(found ?? '').toLowerCase(), wanted = value.trim().toLowerCase()
       switch (comparison) {
         case 'atLeast': return found !== undefined && +found >= +value
@@ -48,7 +55,7 @@ export function matcher(album: SmartAlbum, missing: Set<string>) {
         case 'since': return !!text && text >= wanted
         case 'until': return !!text && text.slice(0, wanted.length) <= wanted
         case 'differs': return text !== wanted
-        default: return field === 'date' ? !!text && text.startsWith(wanted) : text === wanted
+        default: return field === 'date' || field === 'developed' ? !!text && text.startsWith(wanted) : text === wanted
       }
     }
     return rules.length > 0 && (album.matchesAll ? rules.every(test) : rules.some(test))
@@ -60,6 +67,8 @@ export function draftState(s: StudioState, album: SmartAlbum, isNew: boolean) {
   const known: Partial<Record<SmartAlbumField, (string | undefined)[]>> = {
     stock: s.rolls.map((r) => r.filmStock), camera: s.rolls.map((r) => r.filmCamera), roll: s.rolls.map((r) => r.name),
     lens: s.rolls.flatMap((r) => [r.filmLens, ...r.assets.map((a) => a.record?.lens)]),
+    sleeve: s.rolls.map((r) => r.processing?.sleeve), developer: s.rolls.map((r) => r.processing?.developer),
+    lab: s.rolls.map((r) => r.processing?.lab),
     place: s.rolls.flatMap((r) => r.assets.map((a) => a.record?.place)),
   }
   return {
@@ -93,6 +102,12 @@ export function searchQuery(query: string, missing: Set<string>) {
       const op = n[1] ?? ''
       rule.comparison = op.startsWith('>') ? 'atLeast' : op.startsWith('<') ? 'atMost' : 'equals'
       rule.value = String(+n[2] + (op === '>' ? 1 : op === '<' ? -1 : 0))
+    }
+    if (field === 'push') {
+      const [, op, typed] = /^([<>]?=?)(.+)$/.exec(rule.value)!
+      const at = pushes.indexOf(read('push', typed) ?? '') + (op === '>' ? 1 : op === '<' ? -1 : 0)
+      rule.comparison = op.startsWith('>') ? 'atLeast' : op.startsWith('<') ? 'atMost' : 'equals'
+      rule.value = read('push', typed) === undefined ? '' : (pushes[at] ?? '')
     }
     if (field === 'state' && ['favorite', '收藏', '已收藏'].includes(rule.value)) rule.field = 'favorite'
     if (field === 'colorLabel') {

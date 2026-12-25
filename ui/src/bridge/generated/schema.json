@@ -1829,6 +1829,44 @@
         "rollNotes"
       ]
     },
+    "ProcessingCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ProcessingAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "field": {
+          "$ref": "#/$defs/ProcessingField"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "rollID"
+      ]
+    },
+    "ProcessingAction": {
+      "enum": [
+        "set",
+        "repeat"
+      ]
+    },
+    "ProcessingField": {
+      "enum": [
+        "sleeve",
+        "date",
+        "developer",
+        "time",
+        "temperature",
+        "push",
+        "lab"
+      ]
+    },
     "ContactSheetCommand": {
       "type": "object",
       "properties": {
@@ -2229,7 +2267,12 @@
         "place",
         "note",
         "filename",
-        "imported"
+        "imported",
+        "sleeve",
+        "developed",
+        "developer",
+        "push",
+        "lab"
       ]
     },
     "SmartAlbumComparison": {
@@ -3587,6 +3630,31 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "processing"
+            },
+            "action": {
+              "$ref": "#/$defs/ProcessingAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "field": {
+              "$ref": "#/$defs/ProcessingField"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action",
+            "rollID"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "snapshot"
             },
             "action": {
@@ -4387,6 +4455,9 @@
             "$ref": "#/$defs/FilmStockChoice"
           }
         },
+        "processingSource": {
+          "type": "string"
+        },
         "releaseNotes": {
           "$ref": "#/$defs/ReleaseNotes"
         },
@@ -4911,6 +4982,9 @@
         "rollNotes": {
           "type": "string"
         },
+        "processing": {
+          "$ref": "#/$defs/ProcessingRecord"
+        },
         "rawOrientationPolicy": {
           "$ref": "#/$defs/RAWOrientationPolicy"
         },
@@ -4931,6 +5005,33 @@
         "filmStock",
         "assets"
       ]
+    },
+    "ProcessingRecord": {
+      "type": "object",
+      "properties": {
+        "sleeve": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        },
+        "developer": {
+          "type": "string"
+        },
+        "time": {
+          "type": "string"
+        },
+        "temperature": {
+          "type": "string"
+        },
+        "push": {
+          "type": "string"
+        },
+        "lab": {
+          "type": "string"
+        }
+      },
+      "required": []
     },
     "RAWOrientationPolicy": {
       "enum": [

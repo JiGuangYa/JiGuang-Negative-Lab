@@ -1330,3 +1330,19 @@ extension BridgeTests {
         #expect(rolls.count == 1 && rolls[0].assets[0].rating == 4)
     }
 }
+
+extension BridgeTests {
+    @Test func processingIsWrittenThroughTheBridge() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        try await session.load()
+        let id = try #require(session.bridge.snapshot().rolls.first).id.uuidString
+        try await session.send("command", ["type": "processing", "action": "set", "rollID": id, "field": "temperature", "text": "68F"])
+        try await session.send("command", ["type": "processing", "action": "set", "rollID": id, "field": "push", "text": "half"])
+        let state = session.bridge.snapshot()
+        #expect(state.rolls[0].processing?.temperature == "20 °C" && state.rolls[0].processing?.push == nil)
+        #expect(state.processingSource == nil && state.canUndo)
+        let refused = try await session.send("command", ["type": "processing", "action": "repeat", "rollID": UUID().uuidString])
+        #expect(refused?["ok"] as? Bool == false)
+    }
+}

@@ -3,16 +3,17 @@ import JNLCore
 
 package enum SmartAlbumField: String, CaseIterable, Codable, Sendable, Identifiable {
     case rating, colorLabel, favorite, state, stock, camera, lens, iso, roll, date, place, note, filename, imported
+    case sleeve, developed, developer, push, lab
 
     package var id: String { rawValue }
 
     package var comparisons: [SmartAlbumComparison] {
         switch self {
-        case .rating, .iso: [.atLeast, .equals, .atMost]
+        case .rating, .iso, .push: [.atLeast, .equals, .atMost]
         case .colorLabel, .favorite, .state: [.equals, .differs]
-        case .stock, .camera, .lens, .roll, .place, .note: [.contains, .excludes, .equals, .differs, .isEmpty, .isFilled]
+        case .stock, .camera, .lens, .roll, .place, .note, .sleeve, .developer, .lab: [.contains, .excludes, .equals, .differs, .isEmpty, .isFilled]
         case .filename: [.contains, .excludes]
-        case .date: [.equals, .since, .until, .isEmpty, .isFilled]
+        case .date, .developed: [.equals, .since, .until, .isEmpty, .isFilled]
         case .imported: [.within, .equals, .since, .until]
         }
     }
@@ -23,10 +24,12 @@ package enum SmartAlbumField: String, CaseIterable, Codable, Sendable, Identifia
         case .rating: (0...5).map(String.init)
         case .colorLabel: FilmColorLabel.allCases.map { String($0.rawValue) }
         case .state: SmartAlbumState.allCases.map(\.rawValue)
+        case .push: ProcessingRecord.pushes
         default: []
         }
     }
 
+    package var isDay: Bool { self == .date || self == .developed || self == .imported }
     package var isText: Bool { comparisons.contains(.contains) }
 
     package var title: String {
@@ -45,6 +48,11 @@ package enum SmartAlbumField: String, CaseIterable, Codable, Sendable, Identifia
         case .note: "备注"
         case .filename: "文件名"
         case .imported: "导入日期"
+        case .sleeve: "底片编号"
+        case .developed: "冲洗日期"
+        case .developer: "显影液与稀释"
+        case .push: "迫冲"
+        case .lab: "冲洗店"
         }
         return L10n.catalogueTitle("album.field." + rawValue, fallback: fallback)
     }
@@ -68,7 +76,7 @@ package enum SmartAlbumComparison: String, CaseIterable, Codable, Sendable {
     case equals, differs, atLeast, atMost, contains, excludes, isEmpty, isFilled, since, until, within
 
     package func title(for field: SmartAlbumField) -> String {
-        let key = field == .date || field == .imported ? (self == .equals ? "on" : rawValue) : rawValue
+        let key = field.isDay ? (self == .equals ? "on" : rawValue) : rawValue
         let fallback = switch key {
         case "on": "在"
         case "equals": "是"
@@ -108,7 +116,8 @@ package struct SmartAlbumRule: Codable, Equatable, Hashable, Identifiable, Senda
         case .colorLabel: "1"
         case .state: SmartAlbumState.converted.rawValue
         case .iso: "400"
-        case .date: String(day(of: .now).prefix(4))
+        case .push: "+1"
+        case .date, .developed: String(day(of: .now).prefix(4))
         case .imported: "30"
         default: ""
         }
@@ -137,9 +146,9 @@ package struct SmartAlbumRule: Codable, Equatable, Hashable, Identifiable, Senda
         guard field.comparisons.contains(comparison) else { return false }
         guard needsValue else { return true }
         switch field {
-        case .rating, .colorLabel, .state: return field.choices.contains(value)
+        case .rating, .colorLabel, .state, .push: return field.choices.contains(value)
         case .iso: return number != nil
-        case .date: return partialDate != nil
+        case .date, .developed: return partialDate != nil
         case .imported: return comparison == .within ? number != nil : partialDate != nil
         default: return !text.isEmpty
         }
@@ -180,6 +189,7 @@ package struct SmartAlbumRule: Codable, Equatable, Hashable, Identifiable, Senda
             let stars = value == "0" ? "0" : String(repeating: "★", count: Int(value) ?? 0)
             return comparison == .equals ? stars : (comparison == .atLeast ? "≥ " : "≤ ") + stars
         case .iso: return "ISO " + (comparison == .equals ? "" : comparison == .atLeast ? "≥ " : "≤ ") + text
+        case .push: return field.title + (comparison == .equals ? " " : comparison == .atLeast ? " ≥ " : " ≤ ") + value
         case .colorLabel:
             let label = Int(value).flatMap(FilmColorLabel.init(rawValue:)) ?? .none
             return comparison == .equals ? label.title : words + label.title
@@ -238,6 +248,11 @@ private extension SmartAlbumRule {
         case .camera: compares(roll.filmCamera)
         case .roll: compares(roll.name)
         case .iso: compares(roll.ratedISO)
+        case .sleeve: compares(roll.processing?.sleeve)
+        case .developer: compares(roll.processing?.developer)
+        case .lab: compares(roll.processing?.lab)
+        case .developed: compares(day: roll.processing?.date)
+        case .push: compares(roll.processing?.push.flatMap(ProcessingRecord.pushThirds), ProcessingRecord.pushThirds(value))
         default: nil
         }
     }
@@ -269,12 +284,14 @@ private extension SmartAlbumRule {
                 return asset.importedAt >= Date.now.addingTimeInterval(-Double(number ?? 0) * 86_400)
             }
             return compares(day: Self.day(of: asset.importedAt))
-        case .stock, .camera, .roll, .iso: return answer(for: roll) ?? false
+        case .stock, .camera, .roll, .iso, .sleeve, .developed, .developer, .push, .lab: return answer(for: roll) ?? false
         }
     }
 
-    func compares(_ found: Int?) -> Bool {
-        guard let found, let wanted = Int(text) else { return false }
+    func compares(_ found: Int?) -> Bool { compares(found, Int(text)) }
+
+    func compares(_ found: Int?, _ wanted: Int?) -> Bool {
+        guard let found, let wanted else { return false }
         return switch comparison {
         case .atLeast: found >= wanted
         case .atMost: found <= wanted
@@ -317,6 +334,57 @@ package struct SmartAlbumDocument: Codable {
     package var albums: [SmartAlbum]
 
     package init(albums: [SmartAlbum]) { self.albums = albums }
+
+    private enum CodingKeys: CodingKey { case schemaVersion, albums }
+
+    package init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        schemaVersion = try values.decode(Int.self, forKey: .schemaVersion)
+        albums = try values.decode([StoredAlbum].self, forKey: .albums).map(\.album)
+    }
+
+    package func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(schemaVersion, forKey: .schemaVersion)
+        try values.encode(albums.map(StoredAlbum.init), forKey: .albums)
+    }
+}
+
+/// Versions before 0.31 cannot read the whole file if it names a field they do
+/// not know. They get a condition they treat as unfinished instead.
+private struct StoredAlbum: Codable {
+    struct Rule: Codable {
+        var id: UUID
+        var field: SmartAlbumField
+        var comparison: SmartAlbumComparison
+        var value: String
+        var rollField: String?
+    }
+
+    var id: UUID
+    var name: String
+    var matchesAll: Bool
+    var rules: [Rule]
+
+    init(_ album: SmartAlbum) {
+        id = album.id
+        name = album.name
+        matchesAll = album.matchesAll
+        rules = album.rules.map { rule in
+            let isKnown = ![.sleeve, .developed, .developer, .push, .lab].contains(rule.field)
+            let standIn: SmartAlbumField = [.equals, .differs].contains(rule.comparison) ? .filename : .favorite
+            return Rule(id: rule.id, field: isKnown ? rule.field : standIn, comparison: rule.comparison, value: rule.value,
+                        rollField: isKnown ? nil : rule.field.rawValue)
+        }
+    }
+
+    var album: SmartAlbum {
+        SmartAlbum(id: id, name: name, matchesAll: matchesAll, rules: rules.map { stored in
+            var rule = SmartAlbumRule(stored.rollField.flatMap(SmartAlbumField.init) ?? stored.field, stored.comparison, stored.value)
+            rule.id = stored.id
+            return rule
+        })
+    }
 }
 
 /// The album in the editor. Nothing is stored before it is saved.

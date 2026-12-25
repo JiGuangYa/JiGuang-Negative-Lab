@@ -258,6 +258,11 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   const iso = feature(page, 'inspector.info.roll-archive').locator('[name=ratedISO]')
   await iso.fill('400')
   await iso.press('Enter')
+  await use('inspector.info.processing')
+  const lab = page.getByRole('group', { name: '冲洗记录' }).locator('[name=lab]')
+  await lab.fill('老街冲印')
+  await lab.press('Enter')
+  await expect(feature(page, 'inspector.info.processing-entries')).toBeVisible()
   for (const [field, text] of [['aperture', '8'], ['shutter', '125']]) {
     const note = feature(page, 'record.photo').locator(`[name="record.${field}"]`)
     await note.fill(text)

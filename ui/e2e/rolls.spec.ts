@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { feature, load } from './helpers'
+import { click, feature, load, tab } from './helpers'
 
 const cells = '[data-feature="contact.select"]'
 const rolls = '[data-feature="library.roll"]'
@@ -65,4 +65,56 @@ test('names a film of one’s own from the roll menu and offers it again', async
   await expect(sheet.getByRole('radio', { name: 'Color negative' })).toBeDisabled()
   await page.keyboard.press('Enter')
   await expect(film).toHaveValue('Kodak Gold 200')
+})
+
+test('keeps how a roll was developed, explains odd text and repeats it on the next roll', async ({ page }) => {
+  await load(page, 'lang=en')
+  const section = feature(page, 'inspector.info.processing')
+  const entry = (name: string) => page.getByRole('group', { name: 'Film Processing' }).locator(`[name=${name}]`)
+  await page.locator(rolls).first().click()
+  await tab(page, 'info')
+  await expect(section).toHaveAttribute('aria-expanded', 'false')
+  await section.click()
+  await expect(feature(page, 'inspector.info.repeat-processing')).toBeDisabled()
+  await entry('sleeve').fill('2026-014')
+  await entry('developer').fill('XTOL 1+1')
+  await entry('time').fill('9.5')
+  await entry('time').press('Enter')
+  await expect(entry('time')).toHaveValue('9:30')
+  await entry('time').fill('a while')
+  await entry('time').press('Enter')
+  await expect(entry('time')).toHaveValue('9:30')
+  await expect(page.getByRole('status').filter({ hasText: '9:30 or 9.5' })).toBeVisible()
+  await entry('push').fill('+1 2/3')
+  await entry('push').press('Enter')
+  await entry('temperature').fill('68F')
+  await entry('temperature').press('Enter')
+  await expect(entry('temperature')).toHaveValue('20 °C')
+  await page.keyboard.press('Control+z')
+  await expect(entry('temperature')).toHaveValue('')
+
+  // The next roll takes over what it does not know yet.
+  await page.locator(rolls).nth(1).click()
+  await expect(section).toHaveAttribute('aria-expanded', 'false')
+  await section.click()
+  await entry('time').fill('8')
+  await entry('time').press('Enter')
+  await feature(page, 'inspector.info.repeat-processing').click()
+  await expect(entry('developer')).toHaveValue('XTOL 1+1')
+  await expect(entry('time')).toHaveValue('8:00')
+  await expect(entry('sleeve')).toHaveValue('')
+  await expect(feature(page, 'inspector.info.repeat-processing')).toBeDisabled()
+  await entry('developer').fill('')
+  await entry('developer').press('Enter')
+  await feature(page, 'inspector.info.processing-entries').first().selectOption('XTOL 1+1')
+  await expect(entry('developer')).toHaveValue('XTOL 1+1')
+
+  // Found again by its sleeve, and named after it.
+  await click(page, 'library.all')
+  await feature(page, 'workspace.search').fill('sleeve:2026 push:>+1')
+  await expect(page.locator(cells)).toHaveCount(18)
+  await page.locator(cells).first().click()
+  await page.keyboard.press('Control+Shift+e')
+  await feature(page, 'export.template').fill('{sleeve}_{push}')
+  await expect(feature(page, 'export.example')).toContainText('2026-014_+1.7')
 })

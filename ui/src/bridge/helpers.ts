@@ -3,6 +3,8 @@ import type {
   FilmStripFrame, NormalizedPoint, HealSpot, FilmAsset, FilmRoll, SmartAlbumField, SmartAlbumRule, StudioState,
 } from './generated/studio'
 export const albumField = (id: SmartAlbumField) => albumFields.find((f) => f.id === id)!
+/** Every push that can be written down, from -3 to +5 stops in thirds. */
+export const pushes = albumField('push').choices
 export const needsValue = (r: Pick<SmartAlbumRule, 'field' | 'comparison'>) =>
   r.field !== 'favorite' && r.comparison !== 'isEmpty' && r.comparison !== 'isFilled'
 export function equalFrames(
@@ -68,6 +70,11 @@ export function frameNumber(a: FilmAsset, r: FilmRoll) {
   const families = new Set(r.assets.filter((x) => !x.trashedAt).map((x) => x.copyOf ?? x.id))
   return [...families].indexOf(a.copyOf ?? a.id) + 1
 }
+/** "+1.7": a file name cannot hold a fraction. */
+function push(value?: string) {
+  const thirds = value ? pushes.indexOf(value) - pushes.indexOf('0') : 0
+  return thirds ? (thirds < 0 ? '-' : '+') + Math.round((Math.abs(thirds) * 10) / 3) / 10 : ''
+}
 export function filename(
   a: FilmAsset,
   r: FilmRoll,
@@ -83,6 +90,9 @@ export function filename(
     iso: r.ratedISO == null ? '' : 'ISO' + r.ratedISO,
     frame: a.record?.number ?? String(frameNumber(a, r)),
     shot: a.record?.exposedAt?.slice(0, 10).replaceAll('-', '') ?? '',
+    sleeve: r.processing?.sleeve ?? '',
+    developer: r.processing?.developer ?? '',
+    push: push(r.processing?.push),
     seq: String(seq).padStart(3, '0'),
     rating: String(a.rating),
     date:

@@ -11,7 +11,7 @@ import s from './FrameLog.module.css'
 const run = (action: FrameLogCommand['action'], values: Partial<FrameLogCommand> = {}) =>
   command({ type: 'frameLog', action, ...values })
 
-const locked = ({ state }: UI) =>
+export const locked = ({ state }: UI) =>
   !!state.batch ||
   state.selectedSection === 'trash' ||
   ['locked', 'damaged', 'readonly'].includes(state.protection ?? '')

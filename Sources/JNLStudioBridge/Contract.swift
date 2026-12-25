@@ -451,6 +451,8 @@ struct StudioState: Codable {
     let moveDraft: MoveDraft?
     let stockDraft: FilmStockDraft?
     let filmStocks: [FilmStockChoice]
+    /// The roll whose development record could be taken over.
+    let processingSource: String?
     let releaseNotes: ReleaseNotes?
     let libraryFilter: LibraryFilter
     let sortOrder: AssetSortOrder
@@ -524,7 +526,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
     case movePhotos, filmStock, explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
 }
 
@@ -910,6 +912,17 @@ struct RollArchiveCommand: Codable {
     let filmLens: String?
     let ratedISO: Int?
     let rollNotes: String?
+}
+
+enum ProcessingAction: String, Codable {
+    case set, `repeat`
+}
+
+struct ProcessingCommand: Codable {
+    let action: ProcessingAction
+    let rollID: UUID
+    let field: ProcessingField?
+    let text: String?
 }
 
 struct RollCommand: Codable {

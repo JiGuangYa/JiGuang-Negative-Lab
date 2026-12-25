@@ -184,6 +184,93 @@ export const albumFields: { id: SmartAlbumField; comparisons: SmartAlbumComparis
     ],
     "id": "imported",
     "isText": false
+  },
+  {
+    "choices": [],
+    "comparisons": [
+      "contains",
+      "excludes",
+      "equals",
+      "differs",
+      "isEmpty",
+      "isFilled"
+    ],
+    "id": "sleeve",
+    "isText": true
+  },
+  {
+    "choices": [],
+    "comparisons": [
+      "equals",
+      "since",
+      "until",
+      "isEmpty",
+      "isFilled"
+    ],
+    "id": "developed",
+    "isText": false
+  },
+  {
+    "choices": [],
+    "comparisons": [
+      "contains",
+      "excludes",
+      "equals",
+      "differs",
+      "isEmpty",
+      "isFilled"
+    ],
+    "id": "developer",
+    "isText": true
+  },
+  {
+    "choices": [
+      "-3",
+      "-2 2/3",
+      "-2 1/3",
+      "-2",
+      "-1 2/3",
+      "-1 1/3",
+      "-1",
+      "-2/3",
+      "-1/3",
+      "0",
+      "+1/3",
+      "+2/3",
+      "+1",
+      "+1 1/3",
+      "+1 2/3",
+      "+2",
+      "+2 1/3",
+      "+2 2/3",
+      "+3",
+      "+3 1/3",
+      "+3 2/3",
+      "+4",
+      "+4 1/3",
+      "+4 2/3",
+      "+5"
+    ],
+    "comparisons": [
+      "atLeast",
+      "equals",
+      "atMost"
+    ],
+    "id": "push",
+    "isText": false
+  },
+  {
+    "choices": [],
+    "comparisons": [
+      "contains",
+      "excludes",
+      "equals",
+      "differs",
+      "isEmpty",
+      "isFilled"
+    ],
+    "id": "lab",
+    "isText": true
   }
 ]
 export const albumLimits = {
@@ -2475,6 +2562,15 @@ export const presetKeys = {
   "9A000004-4A4E-4C42-9000-000000000004": "studio.street",
   "9A000005-4A4E-4C42-9000-000000000005": "studio.scan"
 }
+export const processingFields = [
+  "sleeve",
+  "date",
+  "developer",
+  "time",
+  "temperature",
+  "push",
+  "lab"
+] as const
 export const quality = {
   "high": 2600,
   "maximum": 3600,
@@ -2651,26 +2747,35 @@ export const recordFields = [
 export const searchFields = {
   "camera": "camera",
   "date": "date",
+  "developed": "developed",
+  "developer": "developer",
   "filename": "filename",
   "imported": "imported",
   "is": "state",
   "iso": "iso",
+  "lab": "lab",
   "label": "colorLabel",
   "lens": "lens",
   "note": "note",
   "place": "place",
+  "push": "push",
   "rating": "rating",
   "roll": "roll",
+  "sleeve": "sleeve",
   "stock": "stock",
+  "冲洗店": "lab",
+  "冲洗日期": "developed",
   "地点": "place",
   "备注": "note",
   "导入日期": "imported",
+  "底片编号": "sleeve",
   "感光度": "iso",
   "拍摄日期": "date",
   "文件名": "filename",
   "日期": "date",
   "星级": "rating",
   "是": "state",
+  "显影液": "developer",
   "机身": "camera",
   "标签": "colorLabel",
   "状态": "state",
@@ -2680,6 +2785,7 @@ export const searchFields = {
   "胶片型号": "stock",
   "色标": "colorLabel",
   "评分": "rating",
+  "迫冲": "push",
   "镜头": "lens"
 }
 export const shapes = [
@@ -3506,7 +3612,10 @@ export const tokens = [
   "camera",
   "iso",
   "frame",
-  "shot"
+  "shot",
+  "sleeve",
+  "developer",
+  "push"
 ] as const
 export const tonings = [
   "none",
