@@ -1004,6 +1004,19 @@ Windows UI on target hardware, including decoding and presentation.
 | curve-channels | JPEG adobeRGB1998 | 404×236 | 0.0404 | 0.6401 | — | pass |
 | curve-channels | TIFF8 adobeRGB1998 | 404×236 | 0.0404 | 0.6401 | — | pass |
 | curve-channels | TIFF16 adobeRGB1998 | 404×236 | 0.0240 | 0.0952 | — | pass |
+| curve-two-greys | preview | 480×320 | 0.0185 | 0.4855 | 0.1807 | pass |
+| curve-two-greys | preview thumb | 240×160 | 0.1246 | 0.9449 | — | pass |
+| curve-two-greys | detail | 279×164 | 0.0244 | 0.4709 | — | pass |
+| curve-two-greys | thumb | 240×160 | 0.0214 | 0.5417 | — | pass |
+| curve-two-greys | JPEG sRGB | 480×320 | 0.0179 | 0.4883 | — | pass |
+| curve-two-greys | TIFF8 sRGB | 480×320 | 0.0179 | 0.4883 | — | pass |
+| curve-two-greys | TIFF16 sRGB | 480×320 | 0.0125 | 0.0857 | — | pass |
+| curve-two-greys | JPEG displayP3 | 480×320 | 0.0185 | 0.4855 | — | pass |
+| curve-two-greys | TIFF8 displayP3 | 480×320 | 0.0185 | 0.4855 | — | pass |
+| curve-two-greys | TIFF16 displayP3 | 480×320 | 0.0137 | 0.0918 | — | pass |
+| curve-two-greys | JPEG adobeRGB1998 | 480×320 | 0.0211 | 0.5453 | — | pass |
+| curve-two-greys | TIFF8 adobeRGB1998 | 480×320 | 0.0211 | 0.5453 | — | pass |
+| curve-two-greys | TIFF16 adobeRGB1998 | 480×320 | 0.0185 | 0.0942 | — | pass |
 | curve-mono | preview | 480×320 | 0.0589 | 0.9779 | 0.1611 | pass |
 | curve-mono | preview thumb | 240×160 | 0.2198 | 1.2322 | — | pass |
 | curve-mono | detail | 279×164 | 0.0983 | 0.9877 | — | pass |
@@ -1017,6 +1030,32 @@ Windows UI on target hardware, including decoding and presentation.
 | curve-mono | JPEG adobeRGB1998 | 480×320 | 0.0584 | 0.9799 | — | pass |
 | curve-mono | TIFF8 adobeRGB1998 | 480×320 | 0.0584 | 0.9799 | — | pass |
 | curve-mono | TIFF16 adobeRGB1998 | 480×320 | 0.0125 | 0.0522 | — | pass |
+| paper-grade | preview | 480×320 | 0.0458 | 0.9920 | 0.1660 | pass |
+| paper-grade | preview thumb | 240×160 | 0.1515 | 1.0532 | — | pass |
+| paper-grade | detail | 279×164 | 0.0700 | 0.9915 | — | pass |
+| paper-grade | thumb | 240×160 | 0.1251 | 1.0149 | — | pass |
+| paper-grade | JPEG sRGB | 480×320 | 0.0396 | 0.8385 | — | pass |
+| paper-grade | TIFF8 sRGB | 480×320 | 0.0396 | 0.8385 | — | pass |
+| paper-grade | TIFF16 sRGB | 480×320 | 0.0075 | 0.0606 | — | pass |
+| paper-grade | JPEG displayP3 | 480×320 | 0.0458 | 0.9920 | — | pass |
+| paper-grade | TIFF8 displayP3 | 480×320 | 0.0458 | 0.9920 | — | pass |
+| paper-grade | TIFF16 displayP3 | 480×320 | 0.0077 | 0.0605 | — | pass |
+| paper-grade | JPEG adobeRGB1998 | 480×320 | 0.0485 | 0.9840 | — | pass |
+| paper-grade | TIFF8 adobeRGB1998 | 480×320 | 0.0485 | 0.9840 | — | pass |
+| paper-grade | TIFF16 adobeRGB1998 | 480×320 | 0.0109 | 0.0570 | — | pass |
+| split-grade | preview | 480×320 | 0.0101 | 0.3204 | 0.3149 | pass |
+| split-grade | preview thumb | 240×160 | 0.0553 | 0.3957 | — | pass |
+| split-grade | detail | 279×164 | 0.0194 | 0.3352 | — | pass |
+| split-grade | thumb | 240×160 | 0.0786 | 1.0633 | — | pass |
+| split-grade | JPEG sRGB | 480×320 | 0.0101 | 0.3204 | — | pass |
+| split-grade | TIFF8 sRGB | 480×320 | 0.0101 | 0.3204 | — | pass |
+| split-grade | TIFF16 sRGB | 480×320 | 0.0102 | 0.0743 | — | pass |
+| split-grade | JPEG displayP3 | 480×320 | 0.0101 | 0.3204 | — | pass |
+| split-grade | TIFF8 displayP3 | 480×320 | 0.0101 | 0.3204 | — | pass |
+| split-grade | TIFF16 displayP3 | 480×320 | 0.0104 | 0.0743 | — | pass |
+| split-grade | JPEG adobeRGB1998 | 480×320 | 0.0099 | 0.3318 | — | pass |
+| split-grade | TIFF8 adobeRGB1998 | 480×320 | 0.0099 | 0.3318 | — | pass |
+| split-grade | TIFF16 adobeRGB1998 | 480×320 | 0.0128 | 0.0696 | — | pass |
 | roll-off | preview | 480×320 | 0.0186 | 0.5957 | 0.3076 | pass |
 | roll-off | preview thumb | 240×160 | 0.1617 | 0.9862 | — | pass |
 | roll-off | detail | 279×164 | 0.0244 | 0.5516 | — | pass |

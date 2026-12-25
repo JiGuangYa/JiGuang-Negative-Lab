@@ -4,8 +4,10 @@ public extension PrintFile {
     /// Without loss, for drawings and text. A page without colour is stored
     /// as grey, which takes a third of the space.
     static func png(_ page: PrintRaster, pixelsPerInch: Int) -> Data {
-        let pixels = page.rgba, isGray = stride(from: 0, to: pixels.count, by: 4).allSatisfy {
-            pixels[$0] == pixels[$0 + 1] && pixels[$0] == pixels[$0 + 2]
+        let pixels: [UInt8] = page.rgba
+        let isGray: Bool = stride(from: 0, to: pixels.count, by: 4).allSatisfy { (i: Int) -> Bool in
+            let red: UInt8 = pixels[i]
+            return red == pixels[i + 1] && red == pixels[i + 2]
         }
         let samples = isGray ? 1 : 3, row = page.width * samples
         // Every line as the difference to the pixel on its left.
@@ -16,17 +18,23 @@ public extension PrintFile {
             for x in 0..<page.width {
                 let i = (y * page.width + x) * 4
                 for sample in 0..<samples {
-                    lines.append(pixels[i + sample] &- (x == 0 ? 0 : pixels[i - 4 + sample]))
+                    let left: UInt8 = x == 0 ? 0 : pixels[i - 4 + sample]
+                    lines.append(pixels[i + sample] &- left)
                 }
             }
         }
         var data = Data([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
         func chunk(_ name: String, _ body: [UInt8]) {
-            let named = Array(name.utf8) + body
-            data.append(contentsOf: bigEndian(UInt32(body.count)) + named + bigEndian(checksum(named)))
+            let named: [UInt8] = Array(name.utf8) + body
+            data.append(contentsOf: bigEndian(UInt32(body.count)))
+            data.append(contentsOf: named)
+            data.append(contentsOf: bigEndian(checksum(named)))
         }
         let density = bigEndian(UInt32((Double(pixelsPerInch) / 0.0254).rounded()))
-        chunk("IHDR", bigEndian(UInt32(page.width)) + bigEndian(UInt32(page.height)) + [8, isGray ? 0 : 2, 0, 0, 0])
+        var header: [UInt8] = bigEndian(UInt32(page.width))
+        header.append(contentsOf: bigEndian(UInt32(page.height)))
+        header.append(contentsOf: [8, isGray ? 0 : 2, 0, 0, 0] as [UInt8])
+        chunk("IHDR", header)
         chunk("sRGB", [0])
         chunk("pHYs", density + density + [1])
         chunk("IDAT", [0x78, 0x01] + Deflate.compress(lines) + bigEndian(adler(lines)))
