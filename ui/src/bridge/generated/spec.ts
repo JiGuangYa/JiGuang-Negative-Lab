@@ -365,6 +365,14 @@ export const commands = [
     "title": "command.convert"
   },
   {
+    "id": "treatAsSlide",
+    "title": "command.treatAsSlide"
+  },
+  {
+    "id": "treatAsNegative",
+    "title": "command.treatAsNegative"
+  },
+  {
     "id": "reset",
     "title": "command.reset"
   },
@@ -2097,6 +2105,19 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               }
             ]
           ]
+        },
+        {
+          "menu": "rollFilmKind",
+          "sections": [
+            [
+              {
+                "roll": "treatAsNegative"
+              },
+              {
+                "roll": "treatAsSlide"
+              }
+            ]
+          ]
         }
       ],
       [
@@ -2198,6 +2219,19 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "favorite"
+        },
+        {
+          "menu": "filmKind",
+          "sections": [
+            [
+              {
+                "command": "treatAsNegative"
+              },
+              {
+                "command": "treatAsSlide"
+              }
+            ]
+          ]
         }
       ],
       [

@@ -46,7 +46,7 @@ package extension LibraryStore {
         if asset.isFavorite { parts.append("已收藏") }
         let label = FilmColorLabel(storedValue: asset.colorLabel)
         if label != .none { parts.append("\(label.title)色标") }
-        parts.append(asset.isConverted ? "已去色罩" : "原始负片")
+        parts.append(asset.isSlide == true ? "反转片" : asset.isConverted ? "已去色罩" : "原始负片")
         return parts.joined(separator: "，")
     }
 

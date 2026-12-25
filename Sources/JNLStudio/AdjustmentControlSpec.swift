@@ -219,6 +219,8 @@ package extension LibraryStore {
     }
 
     func control(_ id: AdjustmentControlSpec.ID, insets supplied: FilmApertureInsets? = nil) -> AdjustmentControlSpec {
+        // A slide starts from the scan as it is, a negative from a light print.
+        let start: FilmAdjustments = selectedAsset?.isSlide == true ? .neutral : FilmAdjustments()
         // Evaluate dynamic ranges only for the control that depends on them.
         var straightenLimit: Double {
             let angle = selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0
@@ -244,22 +246,22 @@ package extension LibraryStore {
                 range: -1...1, defaultValue: 0, format: .signedScaled)
         case .exposure:
             return .init(.exposure, .develop, .tone, "曝光", .slider, \FilmAdjustments.exposure,
-                range: -2...2, defaultValue: FilmAdjustments().exposure, format: .signedDecimal)
+                range: -2...2, defaultValue: start.exposure, format: .signedDecimal)
         case .contrast:
             return .init(.contrast, .develop, .tone, "对比度", .slider, \FilmAdjustments.contrast,
-                range: -0.5...0.5, defaultValue: FilmAdjustments().contrast, format: .signedScaled)
+                range: -0.5...0.5, defaultValue: start.contrast, format: .signedScaled)
         case .highlights:
             return .init(.highlights, .develop, .tone, "高光", .slider, \FilmAdjustments.highlights,
-                range: -1...1, defaultValue: FilmAdjustments().highlights, format: .signedScaled)
+                range: -1...1, defaultValue: start.highlights, format: .signedScaled)
         case .shadows:
             return .init(.shadows, .develop, .tone, "阴影", .slider, \FilmAdjustments.shadows,
-                range: -1...1, defaultValue: FilmAdjustments().shadows, format: .signedScaled)
+                range: -1...1, defaultValue: start.shadows, format: .signedScaled)
         case .whites:
             return .init(.whites, .develop, .tone, "白色色阶", .slider, \FilmAdjustments.whites,
-                range: -1...1, defaultValue: FilmAdjustments().whites, format: .signedScaled)
+                range: -1...1, defaultValue: start.whites, format: .signedScaled)
         case .blacks:
             return .init(.blacks, .develop, .tone, "黑色色阶", .slider, \FilmAdjustments.blacks,
-                range: -1...1, defaultValue: FilmAdjustments().blacks, format: .signedScaled)
+                range: -1...1, defaultValue: start.blacks, format: .signedScaled)
         case .highlightRollOff:
             return .init(id, .develop, .tone, "高光过渡", .slider, \FilmAdjustments.highlightRollOff,
                          range: 0...1, defaultValue: 0, format: .scaled)
@@ -268,10 +270,10 @@ package extension LibraryStore {
                          range: 0...1, defaultValue: 0, format: .scaled)
         case .temperature:
             return .init(.temperature, .develop, .whiteBalance, "色温", .slider, \FilmAdjustments.temperature,
-                range: -2_000...2_000, defaultValue: FilmAdjustments().temperature, format: .signedInteger)
+                range: -2_000...2_000, defaultValue: start.temperature, format: .signedInteger)
         case .tint:
             return .init(.tint, .develop, .whiteBalance, "色调", .slider, \FilmAdjustments.tint,
-                range: -100...100, defaultValue: FilmAdjustments().tint, format: .signedInteger)
+                range: -100...100, defaultValue: start.tint, format: .signedInteger)
         case .gradeHue:
             return .init(.gradeHue, .color, .grading, "色相", .slider, \FilmAdjustments.colorGrading,
                 range: 0...360, defaultValue: nil, format: .degrees)

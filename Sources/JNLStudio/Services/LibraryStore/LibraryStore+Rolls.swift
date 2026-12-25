@@ -100,7 +100,7 @@ package extension LibraryStore {
                 let currentLookID = asset.adjustments.colorLookID
                 asset.adjustments = asset.adjustments.applyingPreset(profile.recommendedAdjustments)
                 asset.adjustments.colorLookID = currentLookID
-                asset.isConverted = true
+                asset.markDeveloped()
                 asset.isEdited = true
             }
         }
@@ -286,7 +286,7 @@ package extension LibraryStore {
         await selectRoll(id)
         guard isShowingRoll(id) else { return }
         let visible = filteredAssets
-        let exportable = visible.filter { $0.isConverted && !isSourceMissing($0) }
+        let exportable = visible.filter { $0.isDeveloped && !isSourceMissing($0) }
         guard let first = exportable.first else {
             alert = StudioMessage("studio.noExports", "这卷胶片还没有可导出的照片。请先批量去色罩，并确认原片在线。")
             return

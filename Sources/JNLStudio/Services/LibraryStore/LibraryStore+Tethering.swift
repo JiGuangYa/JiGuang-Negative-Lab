@@ -346,7 +346,7 @@ package extension LibraryStore {
 private extension FilmAsset {
     /// Develops a photo like the last one of `roll`.
     mutating func develop(like roll: [FilmAsset], policy: RAWOrientationPolicy) {
-        let models = roll.reversed().filter { $0.isConverted && $0.trashedAt == nil }
+        let models = roll.reversed().filter { $0.isDeveloped && $0.isSlide == isSlide && $0.trashedAt == nil }
         if let model = models.first {
             adjustments = adjustments.pasting(model.adjustments, groups: .standard)
             // A strip that lies upside down or back to front does so for the
@@ -360,7 +360,7 @@ private extension FilmAsset {
         } else {
             adjustments.negativeConversionMethod = .densityV1
         }
-        isConverted = true
-        isEdited = true
+        markDeveloped()
+        isEdited = isConverted || !models.isEmpty
     }
 }

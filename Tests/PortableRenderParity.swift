@@ -181,6 +181,41 @@ struct PortableParity {
                     ], amount: 0.74, inverted: kind == .color)]
             }
         }
+        // Reversal film: developed, but never inverted and without film edge.
+        func slide(_ name: String, _ change: (inout FilmAdjustments) -> Void = { _ in }) {
+            var next = base
+            next.name = "slide-" + name
+            next.asset.isConverted = false
+            next.asset.isSlide = true
+            next.asset.filmAnalysis = nil
+            next.asset.adjustments = .neutral
+            change(&next.asset.adjustments)
+            all.append(next)
+        }
+        let balance = NeutralWhiteBalance(point: .init(x: 0.5, y: 0.5), sampledColor: .init(red: 0.45, green: 0.52, blue: 0.57),
+                                          gains: .init(red: 1.12, green: 0.97, blue: 0.88))
+        let spots = [RadialLocalAdjustment(
+            name: "A", mask: RadialMask(center: NormalizedPoint(x: 0.4, y: 0.55), radiusX: 0.2, radiusY: 0.3),
+            tone: LocalToneAdjustment(exposure: 0.8, saturation: 0.3, temperature: 0.4))]
+        slide("neutral")
+        slide("developed") {
+            $0.neutralWhiteBalance = balance
+            $0.localAdjustments = spots
+            $0.exposure = 0.4
+            $0.shadows = 0.3
+            $0.temperature = 300
+            $0.skinProtection = 0.7
+            $0.toneCurve = ToneCurve(master: CurveStyle.soft.points)
+        }
+        slide("level") {
+            $0.geometryOrder = .scanFirst
+            $0.straightenDegrees = 3.2
+            $0.neutralWhiteBalance = balance
+            $0.localAdjustments = spots
+            $0.crop = FrameCrop(aspect: .square)
+            $0.rotationQuarterTurns = 1
+        }
+        slide("mono") { $0.monochrome = MonochromeSettings(filter: .red, toning: .sepia) }
         for name in ["level-measured-refresh", "level-manual-refresh"] {
             var measured = base
             measured.name = name
@@ -320,6 +355,7 @@ struct PortableParity {
                 request = RenderRequest(
                     source: try await engine.decodeFixture(asset), adjustments: asset.adjustments,
                     isConverted: asset.isConverted, analysis: asset.filmAnalysis)
+                request.isSlide = asset.isSlide == true
             }
             request.forceAnalysis = scenario.name.hasSuffix("-refresh")
             request.sourceCrop = asset.sourceCrop

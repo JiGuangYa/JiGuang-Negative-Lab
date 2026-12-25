@@ -16,7 +16,7 @@ package extension LibraryStore {
             !isAwaitingRelinkPreview,
             selectedSection != .trash,
             let asset = selectedAsset,
-            asset.isConverted,
+            asset.isDeveloped,
             asset.adjustments.resolvedLocalAdjustments.count < RadialLocalAdjustment.maximumCount
         else { return }
         let framing = selectedFraming ?? asset.framing(aspect: scanAspect(of: asset))

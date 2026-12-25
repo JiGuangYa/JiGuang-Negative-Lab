@@ -32,7 +32,7 @@ package extension LibraryStore {
     }
 
     var canShowConsistency: Bool {
-        showsConsistency || consistencyRoll?.assets.contains { $0.trashedAt == nil } == true
+        showsConsistency || consistencyRoll?.assets.contains { $0.trashedAt == nil && $0.isSlide != true } == true
     }
 
     /// The frame of the previewed photo, also for its virtual copies.
@@ -115,10 +115,10 @@ package extension LibraryStore {
         measureConsistency(of: roll)
     }
 
-    /// Every frame once, versions of a photo being one.
+    /// Every negative once, versions of a photo being one.
     private func consistencyAssets(of roll: FilmRoll) -> [FilmAsset] {
         var seen = Set<UUID>()
-        return roll.assets.filter { $0.trashedAt == nil && seen.insert($0.familyID).inserted }
+        return roll.assets.filter { $0.trashedAt == nil && $0.isSlide != true && seen.insert($0.familyID).inserted }
     }
 
     private func consistencySource(_ asset: FilmAsset, _ roll: FilmRoll) -> ConsistencyMeasurement.Source {

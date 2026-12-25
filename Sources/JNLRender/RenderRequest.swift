@@ -65,6 +65,8 @@ public struct RenderRequest: Sendable {
     public var source: LinearImage
     public var adjustments: FilmAdjustments
     public var isConverted: Bool
+    /// Reversal film: developed like any photo, but never inverted.
+    public var isSlide = false
     public var target: RenderTarget
     public var analysis: FilmAnalysis?
     public var forceAnalysis = false

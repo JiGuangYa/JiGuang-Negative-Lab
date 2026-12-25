@@ -272,8 +272,8 @@ package struct LibraryFilter: Equatable, Sendable, Codable {
         if favoritesOnly, !asset.isFavorite { return false }
         switch developmentState {
         case .any: return true
-        case .converted: return asset.isConverted
-        case .unconverted: return !asset.isConverted
+        case .converted: return asset.isDeveloped
+        case .unconverted: return !asset.isDeveloped
         }
     }
 
@@ -463,6 +463,11 @@ package struct FrameOrientation: Equatable, Sendable {
 }
 
 package extension FilmAdjustments {
+    func hasSameGeometry(as other: Self) -> Bool {
+        straightenDegrees == other.straightenDegrees && keystoneVertical == other.keystoneVertical
+            && keystoneHorizontal == other.keystoneHorizontal && geometryOrder == other.geometryOrder
+    }
+
     mutating func applyOrientation(_ change: FrameOrientation) {
         guard change != FrameOrientation() else { return }
         let old = FrameOrientation(self)
@@ -547,6 +552,11 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     package var copyIndex: Int?
     /// How the frame was exposed, for all copies of the photo.
     package var record: FrameRecord?
+    /// Reversal film is a positive already: it is never inverted, and counts
+    /// as developed. `isConverted` stays false. Stored only when true.
+    package var isSlide: Bool?
+    /// The settings the photo had as the other kind of film.
+    package var otherDevelopment: ParkedDevelopment?
     /// Present only when reorienting a fractional crop would lose precision.
     private var cropBeforeRAWPolicyChange: FrameCrop?
 
@@ -592,11 +602,20 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         self.originalFileInfo = originalFileInfo
     }
 
+    /// Ready to be shown and exported as a positive.
+    package var isDeveloped: Bool { isConverted || isSlide == true }
+
+    /// Marks a photo that was given a look as developed.
+    package mutating func markDeveloped() {
+        if isSlide != true { isConverted = true }
+    }
+
     package mutating func relink(to url: URL, info: OriginalFileInfo?, changed: Bool = false) {
         self.url = url
         let previous = originalFileInfo
         originalFileInfo = info
         guard changed || info?.differs(from: previous) == true else { return }
+        otherDevelopment?.filmAnalysis?.version = FilmAnalysis.pendingSourceVersion
         // Keep the user's aperture through a save/restart, but no measured
         // values. A non-current version also forces legacy reanalysis.
         if let aperture = filmAnalysis?.manualAperture {
@@ -693,6 +712,8 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         copy.copyOf = familyID
         copy.copyIndex = index
         copy.record = record
+        copy.isSlide = isSlide
+        copy.otherDevelopment = otherDevelopment
         return copy
     }
 
@@ -796,6 +817,44 @@ package extension FilmAsset {
         isEdited = true
     }
 
+    /// Handles the photo as reversal film or as a negative. Each kind keeps
+    /// its own development; turns, crop and dust repairs belong to both.
+    mutating func treatAsSlide(_ slide: Bool, aspect: Double) {
+        guard slide != (isSlide == true) else { return }
+        let start = self
+        func fresh(_ slide: Bool) -> FilmAdjustments {
+            (slide ? .neutral : FilmAdjustments()).withFraming(of: adjustments)
+        }
+        if let other = otherDevelopment {
+            adjustments = other.adjustments.withFraming(of: adjustments)
+            isConverted = other.isConverted && !slide
+            isEdited = other.isEdited
+            filmAnalysis = other.filmAnalysis
+            // Turned since: the film frame is found again.
+            if !other.adjustments.hasSameGeometry(as: adjustments) { measureAgain() }
+        } else {
+            // Sliders moved on the scan of a slide before it was marked stay.
+            let keepsLook = slide && !isConverted && isEdited && adjustments != fresh(false)
+            if !keepsLook { adjustments = fresh(slide) }
+            isConverted = false
+            isEdited = keepsLook
+            filmAnalysis = nil
+        }
+        isSlide = slide ? true : nil
+        let isUntouched = !start.isConverted && start.filmAnalysis == nil && start.adjustments == fresh(!slide)
+        otherDevelopment = isUntouched ? nil : ParkedDevelopment(start)
+        followFrame(of: start, aspect: aspect)
+        // Untouched since, the crop returns to the exact numbers it had.
+        guard let other = start.otherDevelopment else { return }
+        var before = start
+        before.adjustments.crop = other.adjustments.crop
+        before.isConverted = other.isConverted
+        before.filmAnalysis = other.filmAnalysis
+        var since = start
+        since.followFrame(of: before, aspect: aspect)
+        if since.adjustments.crop == start.adjustments.crop { adjustments.crop = other.adjustments.crop }
+    }
+
     /// The next render measures the photo again.
     mutating func measureAgain() {
         if filmAnalysis != nil { filmAnalysis?.version = FilmAnalysis.pendingSourceVersion }
@@ -813,6 +872,21 @@ package extension FilmAsset {
         adjustments.crop = start.adjustments.crop?.following(
             from: start.picture(aspect: aspect), to: picture(aspect: aspect),
             quarterTurns: orientation.quarterTurns, horizontallyFlipped: orientation.isFlipped)
+    }
+}
+
+/// How a photo was developed as the kind of film it is not handled as now.
+package struct ParkedDevelopment: Codable, Hashable, Sendable {
+    package var adjustments: FilmAdjustments
+    package var isConverted: Bool
+    package var isEdited: Bool
+    package var filmAnalysis: FilmAnalysis?
+
+    package init(_ asset: FilmAsset) {
+        adjustments = asset.adjustments
+        isConverted = asset.isConverted
+        isEdited = asset.isEdited
+        filmAnalysis = asset.filmAnalysis
     }
 }
 
@@ -861,6 +935,9 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     /// One self-contained calibration for the fixed camera/light setup used by
     /// this roll. Optional keeps all pre-0.16 libraries source-compatible.
     package var flatFieldProfile: FlatFieldProfile?
+    /// Photos added to a roll of reversal film are slides from the start.
+    /// Stored only when true.
+    package var isSlide: Bool?
     package var assets: [FilmAsset]
 
     package init(
@@ -908,6 +985,7 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         let policy = resolvedRAWOrientationPolicy
         for var source in sources {
             source.adjustments.applyOrientation(source.defaultOrientation(for: policy))
+            if isSlide == true { source.treatAsSlide(true, aspect: 1.5) }
             assets.append(source)
         }
     }

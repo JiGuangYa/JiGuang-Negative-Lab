@@ -119,19 +119,20 @@ function Notice() {
     return () => window.clearTimeout(timer)
   }, [seen, action, count])
   if (!message) return null
+  const follow = () => {
+    ui({ toast: undefined, toastAction: undefined, ...(action === 'queue' ? { sheet: 'queue' as const } : {}) })
+    if (action === 'reveal') void command({ type: 'queue', action: 'follow' })
+    if (action === 'failures') void command({ type: 'failures', action: 'open' })
+  }
   return (
     <div role="status" className={'acrylic ' + s.notice}>
       {message}
-      {action && (
-        <button
-          type="button"
-          className="ghost"
-          data-feature="export.notice"
-          onClick={() => {
-            ui({ toast: undefined, toastAction: undefined, ...(action === 'queue' ? { sheet: 'queue' as const } : {}) })
-            if (action === 'reveal') void command({ type: 'queue', action: 'follow' })
-          }}
-        >
+      {action === 'failures' ? (
+        <button type="button" className="ghost" data-feature="failures.open" onClick={follow}>
+          {t('export.notice.failures')}
+        </button>
+      ) : action && (
+        <button type="button" className="ghost" data-feature="export.notice" onClick={follow}>
           {t('export.notice.' + action)}
         </button>
       )}
@@ -727,7 +728,7 @@ function Photo({ a }: { a: FilmAsset }) {
           {loading ? (
             <span data-feature="preview.loading">{t('preview.loading')}</span>
           ) : (
-            failed ? t('unavailable') : t(original ? 'originalScan' : a.isConverted ? 'positive' : 'contact.negative')
+            failed ? t('unavailable') : t(original ? 'originalScan' : a.isSlide ? 'slide' : a.isConverted ? 'positive' : 'contact.negative')
           )}{' '}
           · {a.filename}
         </span>

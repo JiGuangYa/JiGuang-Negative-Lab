@@ -180,6 +180,12 @@ struct AppShellView: View {
             ExportQueueView()
                 .environment(store)
         }
+        .sheet(isPresented: $store.isShowingBatchFailures) {
+            BatchFailuresView()
+                .environment(store)
+                .environment(store.thumbnailCache)
+                .workspaceAlert(store, in: .sheet)
+        }
         .sheet(isPresented: Binding(
             get: { store.contactSheet != nil },
             set: { if !$0 { store.endContactSheet() } }

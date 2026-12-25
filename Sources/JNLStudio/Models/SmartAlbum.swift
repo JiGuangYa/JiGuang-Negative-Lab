@@ -250,9 +250,9 @@ private extension SmartAlbumRule {
         case .favorite: return asset.isFavorite == (comparison == .equals)
         case .state:
             let holds = switch SmartAlbumState(rawValue: value) {
-            case .converted: asset.isConverted
+            case .converted: asset.isDeveloped
             case .edited: asset.isEdited
-            case .monochrome: asset.isConverted && asset.adjustments.monochrome != nil
+            case .monochrome: asset.isDeveloped && asset.adjustments.monochrome != nil
             case .offline: isMissing(asset)
             case nil: false
             }

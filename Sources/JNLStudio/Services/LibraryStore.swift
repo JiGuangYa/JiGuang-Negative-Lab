@@ -17,6 +17,7 @@ package struct ThumbnailRenderFingerprint: Equatable {
     package var sourceIdentity: PreviewSourceIdentity? = nil
     package var url: URL
     package var isConverted: Bool
+    package var isSlide: Bool?
     package var adjustments: FilmAdjustments
     package var analysis: FilmAnalysis?
     package var sourceCrop: NormalizedRect?
@@ -312,6 +313,7 @@ package final class LibraryStore {
             noticeAssetID = selectedAssetID
             if statusNotice != renderNotice, !statusNotice.isTransient {
                 answerCount += 1
+                if !isRepeatingAnswer { platform.announce(statusNotice.text) }
                 lastAnswer = statusNotice
             }
         }
@@ -324,6 +326,10 @@ package final class LibraryStore {
     /// What the last finished render said by itself.
     @ObservationIgnored private var renderNotice: StudioMessage?
     @ObservationIgnored private var lastAnswer: StudioMessage?
+    @ObservationIgnored private var isRepeatingAnswer = false
+    /// What the last batch could not do; LibraryStore+BatchFailures.
+    package var batchFailures: BatchFailures?
+    package var isShowingBatchFailures = false
     /// How long an answer stays before the state of the photo may replace it.
     @ObservationIgnored var answerHold: Duration = .seconds(3)
     package var alert: StudioMessage? {
@@ -867,7 +873,7 @@ package final class LibraryStore {
         case .favorites:
             activeAssets.filter(\.isFavorite)
         case .unconverted:
-            activeAssets.filter { !$0.isConverted }
+            activeAssets.filter { !$0.isDeveloped }
         case .missingOriginals:
             activeAssets.filter(isSourceMissing)
         case .recentlyEdited:
@@ -955,7 +961,7 @@ package final class LibraryStore {
                 counts.all += 1
                 if asset.isFavorite { counts.favorites += 1 }
                 if asset.isEdited { counts.edited += 1 }
-                if !asset.isConverted { counts.unconverted += 1 }
+                if !asset.isDeveloped { counts.unconverted += 1 }
                 if asset.importedAt >= recentCutoff { counts.recentImports += 1 }
                 if isSourceMissing(asset) { counts.missing += 1 }
             }
@@ -1228,7 +1234,7 @@ package final class LibraryStore {
     }
 
     package func convertSelected() {
-        guard selectedSection != .trash, selectedAsset != nil else { return }
+        guard selectedSection != .trash, let selectedAsset, selectedAsset.isSlide != true else { return }
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
@@ -1278,7 +1284,7 @@ package final class LibraryStore {
             // repairs its virtual copies use as well.
             let shared = asset(withID: id).flatMap { copyFamily(of: $0).count > 1 ? $0 : nil }
             mutateAsset(id) { asset in
-                asset.adjustments = FilmAdjustments()
+                asset.adjustments = asset.isSlide == true ? .neutral : FilmAdjustments()
                 asset.resetOrientation(for: policy)
                 asset.filmAnalysis = nil
                 asset.isConverted = false
@@ -1554,7 +1560,7 @@ package final class LibraryStore {
     package func beginNeutralWhiteBalanceSampling() {
         guard
             selectedSection != .trash,
-            selectedAsset?.isConverted == true,
+            selectedAsset?.isDeveloped == true,
             selectedAsset.map({ !isSourceMissing($0) }) == true
         else {
             alert = StudioMessage("studio.convertFirst", "请先选择并转换一张可用底片")
@@ -1572,7 +1578,7 @@ package final class LibraryStore {
     package func requestNeutralWhiteBalanceSample(at point: NormalizedPoint) {
         guard
             let asset = selectedAsset,
-            asset.isConverted,
+            asset.isDeveloped,
             selectedSection != .trash,
             spatialEditingMode == .neutralWhiteBalance,
             previewShowsSelectedPhoto
@@ -2064,7 +2070,7 @@ package final class LibraryStore {
                    current.filmAnalysis == asset.filmAnalysis,
                    current.url == asset.url,
                    current.sourceCrop == asset.sourceCrop,
-                   current.isConverted == asset.isConverted,
+                   current.isConverted == asset.isConverted, current.isSlide == asset.isSlide,
                    current.adjustments.resolvedNegativeConversionMethod
                     == asset.adjustments.resolvedNegativeConversionMethod {
                     mutateAsset(asset.id) { $0.filmAnalysis = analysis }
@@ -2088,12 +2094,15 @@ package final class LibraryStore {
             }
             reportRender(isShowingOriginal
                 ? StudioMessage("studio.comparing", "正在对比未调整原片")
-                : (asset.isConverted ? analysisStatusMessage : StudioMessage("studio.original", "显示原始负片")))
+                : (asset.isSlide == true ? StudioMessage("studio.slide", "显示反转片")
+                    : asset.isConverted ? analysisStatusMessage : StudioMessage("studio.original", "显示原始负片")))
         } catch {
             if refreshingDetail || error is CancellationError { return }
             guard generation == previewGeneration, asset.id == selectedAssetID else { return }
-            alert = .failure(error)
-            if thumbnailsOnDemand { reportedPreviewFailure = alert }
+            let failure = StudioMessage.failure(error)
+            // The list of failed photos already says why.
+            if !isShowingBatchFailures || !openBatchFailures.contains(where: { $0.id == asset.id }) { alert = failure }
+            if thumbnailsOnDemand { reportedPreviewFailure = failure }
             previewImage = nil
             previewAssetID = nil
         }
@@ -2123,7 +2132,10 @@ package final class LibraryStore {
     /// newer answer stays, and an older one does not come back after it.
     func repeatAnswer(_ message: StudioMessage) {
         guard lastAnswer == message else { return }
-        if statusNotice != message, statusNotice == renderNotice || statusNotice.isTransient { statusNotice = message }
+        guard statusNotice != message, statusNotice == renderNotice || statusNotice.isTransient else { return }
+        isRepeatingAnswer = true
+        defer { isRepeatingAnswer = false }
+        statusNotice = message
     }
 
     package func previewIsCurrent(for asset: FilmAsset) -> Bool {
@@ -2244,7 +2256,7 @@ package final class LibraryStore {
                    latestAsset.filmAnalysis == currentAsset.filmAnalysis,
                    latestAsset.url == currentAsset.url,
                    latestAsset.sourceCrop == currentAsset.sourceCrop,
-                   latestAsset.isConverted == currentAsset.isConverted,
+                   latestAsset.isConverted == currentAsset.isConverted, latestAsset.isSlide == currentAsset.isSlide,
                    latestAsset.adjustments.resolvedNegativeConversionMethod
                     == currentAsset.adjustments.resolvedNegativeConversionMethod {
                     if let aspect = levelAspects[assetID] ?? analysis.apertureLevel?.aspect,
@@ -2321,6 +2333,7 @@ package final class LibraryStore {
             sourceIdentity: renderSource(for: asset),
             url: asset.url,
             isConverted: asset.isConverted,
+            isSlide: asset.isSlide,
             adjustments: asset.adjustments.thumbnailAdjustments,
             analysis: asset.filmAnalysis,
             sourceCrop: asset.sourceCrop,
@@ -2496,7 +2509,7 @@ package final class LibraryStore {
             spatialEditingMode == .neutralWhiteBalance,
             selectedAssetID == snapshot.id,
             let current = asset(withID: snapshot.id),
-            current.isConverted,
+            current.isDeveloped, current.isSlide == snapshot.isSlide,
             current.url == snapshot.url,
             current.sourceCrop == snapshot.sourceCrop,
             current.adjustments.gamma == snapshot.adjustments.gamma,
@@ -2581,7 +2594,8 @@ package final class LibraryStore {
         }
         if let compared {
             let asset = rolls[location.roll].assets[location.asset]
-            if asset.filmAnalysis != compared.filmAnalysis || asset.trashedAt != compared.trashedAt || asset.url != compared.url {
+            if asset.filmAnalysis != compared.filmAnalysis || asset.trashedAt != compared.trashedAt || asset.url != compared.url
+                || asset.isSlide != compared.isSlide {
                 setNeedsConsistency()
             }
         }

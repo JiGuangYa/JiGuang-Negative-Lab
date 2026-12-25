@@ -272,6 +272,8 @@ extension StudioBridge {
                 s.restoreAutomaticAperture()
             }
         case .convert: try run(.convert)
+        case .treatAsSlide: try run(.treatAsSlide)
+        case .treatAsNegative: try run(.treatAsNegative)
         case .reanalyze: try run(.reanalyze)
         case .reset: try run(.reset)
         case .jumpToStep: s.jumpToStep(try read(JumpToStepCommand.self).id)
@@ -293,6 +295,12 @@ extension StudioBridge {
         case .whatsNew: try run(.whatsNew)
         case .closeNotes: s.releaseNotes = nil
         case .revealLog: try run(.revealLog)
+        case .failures:
+            switch try read(FailuresCommand.self).action {
+            case .open: s.showBatchFailures()
+            case .close: s.isShowingBatchFailures = false
+            case .retry: s.retryBatch()
+            }
         case .checkUpdates:
             guard let updater, updater.canCheck else { throw StudioError.unavailable }
             update = .checking
@@ -426,7 +434,7 @@ extension StudioBridge {
         case .export:
             let c = try read(ExportCommand.self)
             let assets = c.ids.compactMap(s.asset(id:))
-            guard assets.count == c.ids.count, assets.allSatisfy({ $0.isConverted && $0.trashedAt == nil && !s.isSourceMissing($0) })
+            guard assets.count == c.ids.count, assets.allSatisfy({ $0.isDeveloped && $0.trashedAt == nil && !s.isSourceMissing($0) })
             else { throw StudioError.invalid }
             if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
             s.exportDestinationFolder = try path(c.folder)
@@ -465,6 +473,7 @@ extension StudioBridge {
         case .rename: try run(.renameRoll, .roll(c.id))
         case .remove: try run(.removeRoll, .roll(c.id))
         case .relink: try await s.relinkRoll(c.id, to: path(c.value))
+        case .slide, .negative: try run(c.action == .slide ? .treatAsSlide : .treatAsNegative, .roll(c.id))
         case .camera, .ignore: try run(.rawPolicy(c.action == .camera ? .camera : .ignore), .roll(c.id))
         default:
             guard c.id == s.selectedAssetRoll?.id else { throw StudioError.invalid }

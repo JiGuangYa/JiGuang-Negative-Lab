@@ -158,7 +158,7 @@ package final class StudioBridge {
         let s = store
         return [s.isShowingExportSetup, s.contactSheet != nil, s.recipe != nil, s.frameLog != nil, s.webAlbum != nil,
                 s.level != nil, s.tetherDraft != nil, s.releaseNotes != nil, s.renameDraft != nil, s.yearbook != nil,
-                s.albumDraft != nil, s.consistency != nil, s.lightbox != nil]
+                s.albumDraft != nil, s.consistency != nil, s.lightbox != nil, s.isShowingBatchFailures]
     }
 
     /// The web UI opens a panel when its value appears. One that was closed
@@ -463,6 +463,7 @@ package final class StudioBridge {
         if p.original, shows == .finished {
             asset.adjustments = .neutral
             asset.isConverted = false
+            asset.isSlide = nil
         } else {
             asset = store.variant(shows, of: asset)
         }

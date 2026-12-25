@@ -108,7 +108,7 @@ package extension LibraryStore {
 
     var canOpenLightbox: Bool {
         !filteredAssets.isEmpty && filmStripSplitDraft == nil && contactSheet == nil && recipe == nil
-            && !isShowingExportSetup && !isShowingExportQueue && !isShowingSelectivePaste
+            && !isShowingExportSetup && !isShowingExportQueue && !isShowingBatchFailures && !isShowingSelectivePaste
     }
 
     func toggleLightbox() {

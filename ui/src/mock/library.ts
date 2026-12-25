@@ -2,6 +2,7 @@ import { equalFrames } from '../bridge/helpers'
 import { exposures, order, rows } from './frameLog'
 import { matcher, searchQuery } from './albums'
 import { t } from '../i18n'
+import { developed } from '../film'
 import { contactSheet, webAlbum, defaults, lightboxSettings, recipe, frame, stocks, standard } from '../bridge/generated/spec'
 import type {
   StudioState,
@@ -302,7 +303,7 @@ export function browse(s: StudioState) {
             ...(a.importedAt >= now() - 7 * 86400 ? ['recentImports'] : []),
             ...(a.isEdited ? ['recentlyEdited'] : []),
             ...(a.isFavorite ? ['favorites'] : []),
-            ...(!a.isConverted ? ['unconverted'] : []),
+            ...(!developed(a) ? ['unconverted'] : []),
             ...(missing.has(a.id) ? ['missingOriginals'] : []),
             ...albums.flatMap(([id, matches]) => (matches(a, r) ? [id] : [])),
           ]
@@ -312,7 +313,7 @@ export function browse(s: StudioState) {
         a.rating < filter.minimumRating ||
         (filter.favoritesOnly && !a.isFavorite) ||
         (filter.colorLabel !== undefined && filter.colorLabel !== a.colorLabel) ||
-        (filter.developmentState !== 'any' && (filter.developmentState === 'converted') !== a.isConverted)
+        (filter.developmentState !== 'any' && (filter.developmentState === 'converted') !== developed(a))
       )
         continue
       if (!search.rules.every((match) => match(a, r))) continue

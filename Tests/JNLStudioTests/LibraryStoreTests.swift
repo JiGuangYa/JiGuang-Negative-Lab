@@ -1882,6 +1882,9 @@ final class LibraryStoreTests {
         #expect(store.selectedAssets.count == 4 && store.selectedAssets.allSatisfy { $0.sourceAssetID == draft.sourceAssetID })
         #expect(store.alert?.parts.first?.key == "studio.batchAutoPartial")
         #expect(store.alert?.parts.first?.arguments == ["1", "2", "4", "1"])
+        // The strip that was left alone is on the list, with the reason.
+        #expect(store.batchFailures?.work == .splitting && store.openBatchFailures.map(\.id) == [failed])
+        #expect(store.openBatchFailures.first?.reason.parts.first?.key == "studio.unsupported" && store.exportNotice == .failures)
         undo.undo()
         #expect(!undo.canUndo && store.rolls == before)
     }

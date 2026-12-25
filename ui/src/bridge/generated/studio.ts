@@ -327,7 +327,7 @@ export interface RollCommand {
   action: RollAction
   value?: string
 }
-export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear"
+export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative"
 export interface CatalogCommand {
   action: CatalogAction
   id?: string
@@ -608,6 +608,10 @@ export interface ShortcutBinding {
   key: string
   modifiers: number
 }
+export interface FailuresCommand {
+  action: FailuresAction
+}
+export type FailuresAction = "open" | "close" | "retry"
 export interface Hello {
   version: string
   build: number
@@ -710,6 +714,7 @@ export interface StudioState {
   webAlbumRecipe: WebAlbumRecipe
   recipe?: RecipeState
   consistency?: ConsistencyState
+  failures?: FailuresState
   densitometer?: DensitometerState
   autoLevel?: AutoLevelState
   tether?: TetherState
@@ -806,6 +811,7 @@ export interface FilmRoll {
   rollNotes?: string
   rawOrientationPolicy?: RAWOrientationPolicy
   flatFieldProfile?: FlatFieldProfile
+  isSlide?: boolean
   assets: FilmAsset[]
 }
 export type RAWOrientationPolicy = "camera" | "ignore"
@@ -870,6 +876,8 @@ export interface FilmAsset {
   copyOf?: string
   copyIndex?: number
   record?: FrameRecord
+  isSlide?: boolean
+  otherDevelopment?: ParkedDevelopment
 }
 export interface FilmAdjustments {
   highlightRollOff?: number
@@ -969,6 +977,7 @@ export interface DevelopmentSnapshot {
   updatedAt?: number
   adjustments: FilmAdjustments
   isConverted: boolean
+  isSlide?: boolean
   manualAperture?: NormalizedRect
   manualApertureLevel?: ScanLevel
 }
@@ -980,6 +989,12 @@ export interface FrameRecord {
   lens?: string
   place?: string
   note?: string
+}
+export interface ParkedDevelopment {
+  adjustments: FilmAdjustments
+  isConverted: boolean
+  isEdited: boolean
+  filmAnalysis?: FilmAnalysis
 }
 export interface ImageMetadata {
   pixelWidth: number
@@ -1220,6 +1235,16 @@ export interface RollConsistencyLimits {
   warmth: number
   tint: number
 }
+export interface FailuresState {
+  work: BatchFailureWork
+  photos: FailedPhoto[]
+}
+export type BatchFailureWork = "conversion" | "framing" | "splitting"
+export interface FailedPhoto {
+  id: string
+  filename: string
+  reason: StudioPhrase[]
+}
 export interface DensitometerState {
   isReady: boolean
   zones: number[]
@@ -1393,7 +1418,7 @@ export interface Notice {
   message: StudioPhrase[]
   action?: NoticeAction
 }
-export type NoticeAction = "reveal" | "queue"
+export type NoticeAction = "reveal" | "queue" | "failures"
 export interface Prompt {
   id: string
   title: StudioPhrase[]
@@ -1423,6 +1448,8 @@ export type StudioCommand =
   | ({ type: "adjust" } & AdjustCommand)
   | ({ type: "aperture" } & ApertureCommand)
   | ({ type: "convert" })
+  | ({ type: "treatAsSlide" })
+  | ({ type: "treatAsNegative" })
   | ({ type: "reanalyze" })
   | ({ type: "reset" })
   | ({ type: "undo" })
@@ -1482,3 +1509,4 @@ export type StudioCommand =
   | ({ type: "whatsNew" })
   | ({ type: "closeNotes" })
   | ({ type: "revealLog" })
+  | ({ type: "failures" } & FailuresCommand)

@@ -99,11 +99,11 @@ extension Renderer {
         _ request: RenderRequest, at point: NormalizedPoint,
         sampleRadius: Double = 0.012
     ) throws -> NeutralWhiteBalance {
-        guard request.isConverted else { throw RenderError.requiresConversion }
+        guard request.isConverted || request.isSlide else { throw RenderError.requiresConversion }
         var request = request
         request.adjustments = request.adjustments.rendered
         let scan = try Scan(request)
-        let analysis = try analyze(request, scan: scan, refresh: false)
+        let analysis = request.isSlide ? nil : try analyze(request, scan: scan, refresh: false)
         let framing = scan.framing(request.adjustments, analysis)
         let p = framing.canvas?.point(forScanPoint: point.clamped()) ?? point.clamped()
         let aperture = framing.aperture.clamped()
@@ -125,12 +125,13 @@ extension Renderer {
         let bottom = Int(ceil(patch.y))
         let top = Int(floor(patch.maxY))
         guard right > left, top > bottom else { throw RenderError.invalidSample }
-        let develop = Developer(analysis, request.adjustments, scan.field?.revision, request.rollReference)
+        let develop = analysis.map { Developer($0, request.adjustments, scan.field?.revision, request.rollReference) }
         var sum = SIMD3<Double>.zero
         for y in bottom..<top {
             try Task.checkCancellation()
             for x in left..<right {
-                sum += SIMD3<Double>(develop.apply(upright.read(x, y)))
+                let raw = upright.read(x, y)
+                sum += SIMD3<Double>(develop?.apply(raw) ?? raw)
             }
         }
         let average = truncateHalf(RGB(sum / Double((right - left) * (top - bottom))))

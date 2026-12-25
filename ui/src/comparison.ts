@@ -121,6 +121,7 @@ export function inputs(s: UI) {
     token,
     a.id,
     a.isConverted,
+    a.isSlide,
     a.filmAnalysis,
     [d.rotationQuarterTurns, d.isHorizontallyFlipped, d.straightenDegrees, d.keystoneVertical, d.keystoneHorizontal],
     [d.crop, d.healSpots, d.preserveSprockets],

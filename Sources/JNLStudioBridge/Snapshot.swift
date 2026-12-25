@@ -171,6 +171,9 @@ extension StudioBridge {
             consistency: s.consistency.map {
                 .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, current: s.consistencyFrame)
             },
+            failures: !s.isShowingBatchFailures ? nil : s.batchFailures.map { failures in
+                .init(work: failures.work, photos: s.openBatchFailures.map { .init(id: $0.id, filename: $0.filename, reason: $0.reason.parts) })
+            },
             densitometer: !s.showsDensitometer ? nil : .init(
                 isReady: s.isDensitometerReady, zones: s.densitometer.zones, zone: s.densitometer.zone,
                 spots: s.densitometerSpots.map { .init(id: $0.id, x: $0.point.x, y: $0.point.y, reading: $0.reading) },

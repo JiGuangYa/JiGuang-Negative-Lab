@@ -213,6 +213,13 @@ final class AppKitPlatformServices: StudioPlatformServices {
         app.requestUserAttention(.informationalRequest)
     }
 
+    func announce(_ text: String) {
+        guard !text.isEmpty, NSWorkspace.shared.isVoiceOverEnabled, let app = NSApp as NSApplication?, app.isActive else { return }
+        NSAccessibility.post(element: app.mainWindow ?? app, notification: .announcementRequested, userInfo: [
+            .announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+        ])
+    }
+
     private var observers: [(NotificationCenter, NSObjectProtocol)] = []
 
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void) {

@@ -336,6 +336,28 @@
     ]
   },
   {
+    "id": "library.slides",
+    "area": "library",
+    "titleZh": "整卷按反转片处理",
+    "titleEn": "Treat roll as slide film",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "ui/e2e/slides.spec.ts"
+    ]
+  },
+  {
+    "id": "library.negatives",
+    "area": "library",
+    "titleZh": "整卷按负片处理",
+    "titleEn": "Treat roll as negatives",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "ui/e2e/slides.spec.ts"
+    ]
+  },
+  {
     "id": "library.export",
     "area": "library",
     "titleZh": "导出整卷",
@@ -995,6 +1017,28 @@
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "edit.slide",
+    "area": "edit",
+    "titleZh": "按反转片处理",
+    "titleEn": "Treat as slide film",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
+    "tests": [
+      "ui/e2e/slides.spec.ts"
+    ]
+  },
+  {
+    "id": "edit.negative",
+    "area": "edit",
+    "titleZh": "按负片处理",
+    "titleEn": "Treat as negative",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
+    "tests": [
+      "ui/e2e/slides.spec.ts"
     ]
   },
   {
@@ -6261,6 +6305,54 @@
     "tests": [
       "Tests/JNLStudioBridgeTests/DarkroomTests.swift",
       "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "failures.open",
+    "area": "failures",
+    "titleZh": "查看未完成的照片",
+    "titleEn": "Show unfinished photos",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Notice",
+    "tests": [
+      "ui/e2e/failures.spec.ts",
+      "Tests/JNLStudioTests/BatchFailureTests.swift"
+    ]
+  },
+  {
+    "id": "failures.show",
+    "area": "failures",
+    "titleZh": "未完成的照片",
+    "titleEn": "Unfinished photos",
+    "mac": "Sources/JNLApp/Views/BatchFailuresView.swift#BatchFailuresView",
+    "windows": "ui/src/Failures.tsx#Failures",
+    "tests": [
+      "ui/e2e/failures.spec.ts",
+      "Tests/JNLStudioTests/BatchFailureTests.swift"
+    ]
+  },
+  {
+    "id": "failures.photo",
+    "area": "failures",
+    "titleZh": "未完成的照片和原因",
+    "titleEn": "Unfinished photo and reason",
+    "mac": "Sources/JNLApp/Views/BatchFailuresView.swift#BatchFailuresView",
+    "windows": "ui/src/Failures.tsx#Failures",
+    "tests": [
+      "ui/e2e/failures.spec.ts",
+      "Tests/JNLStudioTests/BatchFailureTests.swift"
+    ]
+  },
+  {
+    "id": "failures.retry",
+    "area": "failures",
+    "titleZh": "重试",
+    "titleEn": "Try again",
+    "mac": "Sources/JNLApp/Views/BatchFailuresView.swift#BatchFailuresView",
+    "windows": "ui/src/Failures.tsx#Failures",
+    "tests": [
+      "ui/e2e/failures.spec.ts",
+      "Tests/JNLStudioTests/BatchFailureTests.swift"
     ]
   }
 ]

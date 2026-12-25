@@ -49,7 +49,7 @@ package extension LibraryStore {
         let assets = selectedAssets
         guard !assets.isEmpty, assets.allSatisfy({ !isSourceMissing($0) }) else { return }
 
-        let unconverted = assets.filter { !$0.isConverted }
+        let unconverted = assets.filter { !$0.isDeveloped }
         guard unconverted.isEmpty else {
             alert = StudioMessage("studio.unconverted", "所选照片中有 %@ 张尚未去色罩。请先运行一键去色罩或批量处理。", unconverted.count)
             return
@@ -213,9 +213,10 @@ package extension LibraryStore {
         saveExportQueue()
     }
 
-    /// What a tap on the notice of a finished export does.
+    /// What a tap on the notice of a finished export or batch does.
     var exportNotice: ExportNotice? {
-        switch statusNotice.parts.first?.key {
+        if !openBatchFailures.isEmpty, statusNotice.parts.contains(where: { BatchFailures.notices.contains($0.key) }) { return .failures }
+        return switch statusNotice.parts.first?.key {
         case "studio.done": lastExportedFile == nil ? nil : .reveal
         case "studio.failed": .queue
         default: nil
@@ -228,6 +229,7 @@ package extension LibraryStore {
         switch exportNotice {
         case .reveal: if let file = lastExportedFile { revealExport(file) }
         case .queue: isShowingExportQueue = true
+        case .failures: showBatchFailures()
         case nil: break
         }
     }
