@@ -2350,6 +2350,11 @@
 "studio.reviewSpace" = "Not enough disk space. Check the folder or adjust the export settings.";
 "studio.reviewReplace" = "Existing files will be replaced. Check the file name conflict setting.";
 "studio.skippedPhotos" = " · Skipped %@ unconverted or offline";
+"export.grayscale" = "Save black-and-white photos as grayscale";
+"export.grayHint" = "Toning, colored borders and sprocket holes keep photos in RGB.";
+"export.grayCount" = "%@ grayscale, %@ RGB";
+"export.grayAuto" = "Auto grayscale";
+"export.gray" = "Grayscale";
 "export.roll-folders" = "One subfolder per roll";
 "export.roll-hint" = "Photos from different rolls will share a folder.";
 "windows.palette.prompt" = "Commands, rolls, albums, presets";

@@ -59,6 +59,7 @@ const summarize = (d: ExportRecipe) =>
     d.format.toUpperCase(),
     t('bitDepth', d.bitDepth),
     t(d.colorSpace),
+    ...(d.grayscale ? [t('export.grayAuto')] : []),
     d.maxLongEdge ? t('pixels', d.maxLongEdge) : t('full'),
     ...(d.sharpening ? [t('sharpen.summary', t('sharpen.' + d.sharpening.target))] : []),
     ...(d.frame ? [t('frameShape.' + d.frame.shape) + ' ' + t('matte.' + d.frame.matte)] : []),
@@ -287,6 +288,12 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         />
       )}
       <Check
+        data-feature="export.grayscale"
+        value={!!d.grayscale}
+        change={(gray) => update({ grayscale: gray || undefined })}
+      />
+      {d.grayscale && <small>{t('export.grayHint')}</small>}
+      <Check
         data-feature="export.xmp"
         value={d.embedsMetadata ?? true}
         change={(embedsMetadata) => update({ embedsMetadata })}
@@ -379,6 +386,9 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         {!settings && t(ids.length === 1 ? 'frame' : 'frames', ids.length) + (outputs > 1 ? ' × ' : ' · ')}
         {outputs > 1 ? t('export.outputs', outputs, outputs * ids.length) : summary}
       </p>
+      {check?.grayFiles !== undefined && (
+        <small role="status">{t('export.grayCount', check.grayFiles, check.files - check.grayFiles)}</small>
+      )}
       {check?.estimatedBytes !== undefined && check.freeBytes !== undefined && (
         <small data-feature="export.space" className={check.estimatedBytes > check.freeBytes ? 'warn' : undefined} aria-live="polite">
           {t(
@@ -455,7 +465,7 @@ function Queue() {
     >
       {locked && <p data-feature="queue.snapshot">{t('queue.snapshot')}</p>}
       {paused && (
-        <p className="warn" data-feature="queue.paused">
+        <p className="wrap warn" data-feature="queue.paused">
           {problem ? studioText(problem) : t('queue.paused')}
           {problem && !locked && (
             <B data-feature="queue.move-waiting" onClick={() => command({ type: 'queue', action: 'moveWaiting' })} />
@@ -493,7 +503,7 @@ function Queue() {
                   {displayPath(j.destinationURL)}
                 </small>
                 <small>
-                  {j.recipe.format.toUpperCase()} · {t(j.recipe.colorSpace)} · {t('bitDepth', j.recipe.bitDepth)}
+                  {j.recipe.format.toUpperCase()} · {t(j.recipe.grayscale ? 'export.gray' : j.recipe.colorSpace)} · {t('bitDepth', j.recipe.bitDepth)}
                 </small>
                 {j.status === 'running' && <progress aria-label={t('running') + ' · ' + j.asset.filename} />}
                 {j.failureMessage && (

@@ -44,7 +44,8 @@ private enum PlainJPEG {
         var file: [UInt8] = [0xff, 0xd8, 0xff, 0xc0, 0, 11, 8]
         file += size
         file += [1, 1, 0x11, 0, 0xff, 0xda, 0, 2]
-        for index in 0..<width * height { file.append(min(254, source[index * 4 + 1])) }
+        let gray = rgba.count == width * height
+        for index in 0..<width * height { file.append(min(254, source[gray ? index : index * 4 + 1])) }
         file += [0xff, 0xd9]
         return Data(file)
     }
@@ -1217,6 +1218,32 @@ extension BridgeTests {
                                            "recipe": JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe.standardJPEG))])
         try await session.send("command", quick)
         #expect(session.bridge.snapshot().exportDraftIDs == nil && session.bridge.snapshot().exportJobs.count == 2)
+    }
+
+    @Test func grayPreflightMatchesTheQueuedRecipe() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset {
+            $0.isConverted = true
+            $0.adjustments.monochrome = MonochromeSettings()
+            $0.adjustments.preserveSprockets = false
+        }
+        let recipe = ExportRecipe(format: .tiff, bitDepth: .sixteen, colorSpace: .displayP3, grayscale: true)
+        let wire = try JSONSerialization.jsonObject(with: JSONEncoder().encode(recipe))
+        try await session.send("command", ["type": "prepareExport"])
+        try await session.send("command", ["type": "checkExport", "recipe": wire, "folder": session.root.path])
+        for _ in 0..<400 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(session.bridge.snapshot().exportPreflight?.grayFiles == 1)
+        try await session.send("command", ["type": "export", "ids": [id.uuidString], "folder": session.root.path, "recipe": wire])
+        let job = try #require(store.exportJobs.first)
+        #expect(job.recipe.grayscale == true && job.recipe.colorSpace == .sRGB)
+        #expect(store.exportRecipe == recipe)
+        store.recordExport(job)
+        #expect(session.bridge.snapshot().changedExports.isEmpty)
+        store.exportRecipe.grayscale = nil
+        #expect(session.bridge.snapshot().changedExports == [id])
     }
 
     @Test func retryFailedPreservesCancelledJobs() async throws {

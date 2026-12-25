@@ -343,6 +343,9 @@
         "embedsMetadata": {
           "type": "boolean"
         },
+        "grayscale": {
+          "type": "boolean"
+        },
         "filenameTemplate": {
           "type": "string"
         },
@@ -6751,6 +6754,9 @@
         },
         "source": {
           "type": "string"
+        },
+        "grayscale": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -7622,6 +7628,9 @@
         },
         "folderExample": {
           "type": "string"
+        },
+        "grayFiles": {
+          "type": "integer"
         }
       },
       "required": [

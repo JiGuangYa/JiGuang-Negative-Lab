@@ -59,7 +59,7 @@ import { changeGreyPair, openGreyPair, type GreyPair } from './greyPair'
 import { changeMatch, changes, compareNext, matched, openMatch } from './match'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import { changeTether } from './tether'
-import { adapt, complete, draftState, newRule, picture, searchRules } from './albums'
+import { adapt, complete, draftState, grayOutput, newRule, picture, searchRules } from './albums'
 import * as film from './processing'
 import { yearbook } from './yearbook'
 import { rank } from '../palette'
@@ -446,7 +446,7 @@ export function mock(q: URLSearchParams): Transport {
             failureMessage: failed ? t('writeFailed') : undefined,
           })
           if (!failed) {
-            const lastExport = { date: now(), url: job.destinationURL, edits: picture(job.asset) }
+            const lastExport = { date: now(), url: job.destinationURL, edits: picture(job.asset), grayscale: job.recipe.grayscale }
             publish({ ...state, rolls: state.rolls.map((r) => ({
               ...r, assets: r.assets.map((x) => (x.id === job.asset.id ? { ...x, lastExport } : x)),
             })) }, true)
@@ -517,7 +517,9 @@ export function mock(q: URLSearchParams): Transport {
         outcome = 'renamed'
       }
       used.add(url)
-      return { asset, r, recipe, url, outcome }
+      const grayscale = grayOutput(asset, recipe)
+      const outputRecipe: ExportRecipe = { ...recipe, grayscale, colorSpace: grayscale ? 'sRGB' : recipe.colorSpace }
+      return { asset, r, recipe: outputRecipe, url, outcome, wantsGray: recipe.grayscale }
     }))
   }
   /** What an export takes and what it leaves out, as `exportScope(of:)` decides. */
@@ -810,17 +812,19 @@ export function mock(q: URLSearchParams): Transport {
         const policy = c.sameName ?? s.exportSameName,
           files = exportTargets(s.exportDraftIDs ?? [], c.recipe, c.folder, policy),
           count = (outcome: string) => files.filter((f) => f.outcome === outcome).length,
-          written = files.length - count('skipped')
+          written = files.filter((f) => f.outcome !== 'skipped')
         return patch({
           exportSameName: policy,
           exportPreflight: {
             folderExample: s.exportPlans.usesRollFolders ? files[s.exportPlans.selected.length]?.url.slice(c.folder.length + 1) : undefined,
-            files: written,
+            files: written.length,
+            grayFiles: written.some((f) => f.wantsGray) ? written.filter((f) => f.recipe.grayscale).length : undefined,
             renamed: count('renamed'),
             skipped: count('skipped'),
             replaced: count('replaced'),
             protected: 0,
-            estimatedBytes: written * (c.recipe.format === 'jpeg' ? 14e6 : 117e6),
+            estimatedBytes: written.reduce((sum, { recipe }) =>
+              sum + (recipe.format === 'jpeg' ? (recipe.grayscale ? 11.2e6 : 14e6) : (recipe.grayscale ? 39e6 : 117e6) * recipe.bitDepth / 16), 0),
             freeBytes: q.has('full') ? 8e6 : 412e9,
           },
         })

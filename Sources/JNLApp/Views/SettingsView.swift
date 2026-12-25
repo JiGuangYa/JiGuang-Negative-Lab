@@ -145,6 +145,7 @@ private struct ExportSettingsView: View {
                         Text(space.title).tag(space)
                     }
                 }
+                GrayscaleExportToggle(recipe: $store.exportRecipe)
                 Picker("输出尺寸", selection: $store.exportRecipe.maxLongEdge) {
                     Text("原始尺寸").tag(Int?.none)
                     ForEach(StudioOptions.longEdges, id: \.self) { edge in

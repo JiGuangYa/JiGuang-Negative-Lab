@@ -80,6 +80,7 @@ export interface ExportRecipe {
   filenameSuffix: string
   maxLongEdge?: number
   embedsMetadata?: boolean
+  grayscale?: boolean
   filenameTemplate?: string
   frame?: ExportFrame
   sharpening?: ExportSharpening
@@ -1186,6 +1187,7 @@ export interface ExportRecord {
   edits: string
   measured?: ExportMeasurement
   source?: string
+  grayscale?: boolean
 }
 export interface ExportMeasurement {
   aperture: NormalizedRect
@@ -1403,6 +1405,7 @@ export interface ExportPreflight {
   estimatedBytes?: number
   freeBytes?: number
   folderExample?: string
+  grayFiles?: number
 }
 export interface ExportPlans {
   plans: ExportPlan[]

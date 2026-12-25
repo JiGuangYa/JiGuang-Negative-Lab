@@ -8,15 +8,20 @@ import Testing
 
 @Suite("Linear Windows image codecs")
 struct LinearCodecTests {
-    @Test(arguments: ExportFileFormat.allCases)
-    func filmDatesSurviveWIC(_ format: ExportFileFormat) throws {
+    @Test(arguments: [ExportRecipe.standardJPEG, .archivalTIFF,
+                      ExportRecipe(format: .jpeg, grayscale: true),
+                      ExportRecipe(format: .tiff, bitDepth: .eight, grayscale: true),
+                      ExportRecipe(format: .tiff, bitDepth: .sixteen, grayscale: true)])
+    func filmDatesAndGrayProfilesSurviveWIC(_ recipe: ExportRecipe) throws {
+        let format = recipe.format
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + format.fileExtension)
         defer { try? FileManager.default.removeItem(at: url) }
         let image = try LinearImage(width: 80, height: 64, pixels: Array(repeating: SIMD4(0.2, 0.2, 0.2, 1), count: 80 * 64))
-        let request = RenderRequest(source: image, isConverted: false)
+        var request = RenderRequest(source: image, isConverted: false)
+        if recipe.grayscale == true { request.adjustments.monochrome = MonochromeSettings() }
         let tags = try JSONDecoder().decode(ExportMetadata.self, from: Data(
             #"{"title":"Film","rating":2,"colorLabel":0,"record":{"exposedAt":"1999-01-02"},"exposureIndex":4,"digitizedAt":"2025:09:08 08:07:06"}"#.utf8))
-        let written = try WindowsImageEncoder.export(request, to: url, recipe: ExportRecipe(format: format), metadata: tags)
+        let written = try WindowsImageEncoder.export(request, to: url, recipe: recipe, metadata: tags)
         try #require(written)
         let bytes = try Data(contentsOf: url)
         let start = format == .jpeg ? try #require(bytes.range(of: Data("Exif\0\0".utf8))?.upperBound) : 0
@@ -27,6 +32,23 @@ struct LinearCodecTests {
             let entries = stride(from: directory + 2, to: directory + 2 + 12 * integer(directory, 2), by: 12)
             let offset = try #require(entries.first { integer($0, 2) == tag })
             return integer(offset + 8, 4)
+        }
+        if recipe.grayscale == true {
+            #expect(bytes.range(of: ICCProfile.gray) != nil)
+            if format == .jpeg {
+                // Start-of-frame header includes the sample precision and channel count.
+                let frame = try #require(bytes.range(of: Data([0xff, 0xc0, 0, 11]))?.upperBound)
+                #expect(bytes[frame] == 8 && bytes[frame + 5] == 1)
+            } else {
+                let directory = integer(4, 4)
+                #expect(try pointer(258, in: directory) == recipe.bitDepth.rawValue)
+                #expect(try pointer(262, in: directory) == 1)
+                // SamplesPerPixel defaults to one if the encoder omits it.
+                let entries = stride(from: directory + 2, to: directory + 2 + 12 * integer(directory, 2), by: 12)
+                if let sample = entries.first(where: { integer($0, 2) == 277 }) {
+                    #expect(integer(sample + 8, 2) == 1)
+                }
+            }
         }
         let exif = try pointer(34665, in: integer(4, 4))
         for (tag, value) in [(36867, "1999:01:02 12:00:04"), (36868, "2025:09:08 08:07:06")] {

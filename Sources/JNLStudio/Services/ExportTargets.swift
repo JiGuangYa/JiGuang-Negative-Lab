@@ -12,6 +12,8 @@ struct ExportRequest: Sendable {
     let pathExtension: String
     /// nil when the size of the photo is not known.
     var estimatedBytes: Double?
+    /// nil for ordinary exports, false for requested gray that needs RGB.
+    var grayscale: Bool?
 }
 
 /// Decides under which name an export may write, and which existing files it
@@ -176,6 +178,7 @@ struct ExportTargets: Sendable {
                 continue
             }
             result.files += 1
+            if let gray = request.grayscale { result.grayFiles = (result.grayFiles ?? 0) + (gray ? 1 : 0) }
             bytes = bytes.flatMap { sum in request.estimatedBytes.map { sum + $0 } }
             switch outcome {
             case .renamed(let isProtected):

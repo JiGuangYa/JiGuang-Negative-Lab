@@ -166,12 +166,16 @@ package extension ExportColorSpace {
 }
 
 package extension ExportRecipe {
-    var summary: String {
+    var summary: String { summary(resolved: false) }
+
+    func summary(resolved: Bool) -> String {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
         let size = normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
         let sheet = frame.map { " · \($0.shape.title)\($0.matte.title)" } ?? ""
         let sharp = sharpening.map { " · \($0.target.title)锐化" } ?? ""
-        return "\(format.title)\(depth) · \(colorSpace.title)\(size)\(sharp)\(sheet)"
+        let gray = grayscale == true ? " · " + L10n.catalogueTitle("export.grayAuto", fallback: "自动灰度") : ""
+        let profile = resolved && grayscale == true ? L10n.catalogueTitle("export.gray", fallback: "灰度") : colorSpace.title + gray
+        return "\(format.title)\(depth) · \(profile)\(size)\(sharp)\(sheet)"
     }
 }
 

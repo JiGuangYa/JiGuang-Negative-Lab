@@ -24,12 +24,14 @@ package extension LibraryStore {
                     metadata: ImageMetadata(pixelWidth: $0.width, pixelHeight: $0.height).oriented(for: asset), asset: asset
                 )
             }
-            return outputs.map { recipe, folder in
-                (asset, recipe, ExportRequest(
+            return outputs.map { settings, folder in
+                let recipe = settings.forOutput(asset.adjustments, isConverted: asset.isConverted, hasColorLook: colorLook(for: asset) != nil)
+                return (asset, recipe, ExportRequest(
                     photo: asset.id, folder: folder,
                     baseName: exportBaseName(for: asset, sequence: numbers[root] ?? 1, date: date, recipe: recipe) + recipe.filenameSuffix,
                     pathExtension: recipe.fileExtension,
-                    estimatedBytes: size.map { recipe.estimatedBytes(width: Double($0.width), height: Double($0.height)) }
+                    estimatedBytes: size.map { recipe.estimatedBytes(width: Double($0.width), height: Double($0.height)) },
+                    grayscale: settings.grayscale == true ? recipe.grayscale == true : nil
                 ))
             }
         }

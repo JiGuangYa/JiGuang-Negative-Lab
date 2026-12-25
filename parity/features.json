@@ -1,5 +1,16 @@
 [
   {
+    "id": "export.grayscale",
+    "area": "export",
+    "titleZh": "黑白照片存为灰度",
+    "titleEn": "Save black-and-white photos as grayscale",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#GrayscaleExportToggle",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "ui/e2e/export-gray.spec.ts"
+    ]
+  },
+  {
     "id": "export.roll-folders",
     "area": "export",
     "titleZh": "每卷一个子文件夹",

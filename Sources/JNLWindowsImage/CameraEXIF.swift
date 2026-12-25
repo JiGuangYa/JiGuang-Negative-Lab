@@ -105,7 +105,7 @@ final class CameraEXIF {
         return String(decoding: value.data.prefix { $0 != 0 }, as: UTF8.self)
     }
 
-    func segment(width: Int, height: Int, colorSpace: ExportColorSpace, catalog: ExportMetadata?, version: String?) -> Data {
+    func segment(width: Int, height: Int, colorSpace: ExportColorSpace, catalog: ExportMetadata?, version: String?, gray: Bool = false) -> Data {
         var image = image, capture = capture
         if let original = catalog?.originalTime {
             if let scan = scanTime ?? catalog?.digitizedAt { capture[36868] = .text(scan) }
@@ -124,7 +124,11 @@ final class CameraEXIF {
         // Orientation is baked into the raster. For non-sRGB output the
         // embedded ICC profile describes the primaries and transfer curve.
         image[274] = .short(1)
-        capture[40961] = .short(colorSpace == .sRGB ? 1 : 0xffff)
+        capture[40961] = .short(!gray && colorSpace == .sRGB ? 1 : 0xffff)
+        if gray {
+            image[262] = nil
+            capture[37121] = .undefined(Data([1, 0, 0, 0]))
+        }
         capture[40962] = .long(UInt32(width))
         capture[40963] = .long(UInt32(height))
         let second = 8 + 6 + 12 * (image.count + 1)

@@ -34,6 +34,55 @@ struct ExportWriterTests {
         #expect(CGImageSourceCreateImageAtIndex(source, 0, nil) != nil)
     }
 
+    @Test(arguments: [ExportRecipe(format: .jpeg, grayscale: true),
+                      ExportRecipe(format: .tiff, bitDepth: .eight, grayscale: true),
+                      ExportRecipe(format: .tiff, bitDepth: .sixteen, grayscale: true)])
+    func grayFilesKeepDepthProfileAndBrightness(_ recipe: ExportRecipe) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let input = root.appendingPathComponent("scan.jpg")
+        try fixture(input)
+        var asset = FilmAsset(url: input)
+        asset.adjustments.preserveSprockets = false
+        asset.adjustments.monochrome = MonochromeSettings()
+        var record = FrameRecord()
+        record.exposedAt = "2004-05-01"
+        let tags = ExportMetadata(title: "Print", rating: 2, colorLabel: 1, record: record, exposureIndex: 2, digitizedAt: scan)
+        let pipeline = ImagePipeline()
+        var rgb = recipe
+        rgb.grayscale = nil
+        let grayURL = root.appendingPathComponent("gray." + recipe.fileExtension)
+        let rgbURL = root.appendingPathComponent("rgb." + recipe.fileExtension)
+
+        func sample(_ url: URL, gray: Bool) throws -> Int {
+            let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+            let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            #expect(image.bitsPerComponent == recipe.bitDepth.rawValue)
+            #expect(image.colorSpace?.model == (gray ? .monochrome : .rgb))
+            if gray {
+                #expect(image.bitsPerPixel == image.bitsPerComponent)
+                let props = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+                #expect(props[kCGImagePropertyProfileName] as? String == "JNL Gray (sRGB)")
+                try check(url)
+            }
+            let context = try #require(CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+            context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return Int(try #require(context.data).load(as: UInt8.self))
+        }
+        try await pipeline.export(asset: asset, to: grayURL, recipe: recipe, metadata: tags)
+        try await pipeline.export(asset: asset, to: rgbURL, recipe: rgb, metadata: tags)
+        #expect(try abs(sample(grayURL, gray: true) - sample(rgbURL, gray: false)) <= 1)
+        if recipe.format == .tiff {
+            let image = try LinearImage(width: 79, height: 63, pixels: Array(repeating: SIMD4<Float>(0.1, 0.25, 0.15, 1), count: 79 * 63))
+            let request = RenderRequest(source: image, adjustments: asset.adjustments, isConverted: false)
+            _ = try PortableTIFF().export(request, to: grayURL, recipe: recipe, metadata: tags, sourceURL: input)
+            _ = try PortableTIFF().export(request, to: rgbURL, recipe: rgb, metadata: tags, sourceURL: input)
+            #expect(try abs(sample(grayURL, gray: true) - sample(rgbURL, gray: false)) <= 1)
+        }
+    }
+
     @Test(arguments: ExportFileFormat.allCases)
     func datesReadBack(_ format: ExportFileFormat) async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

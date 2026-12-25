@@ -40,7 +40,7 @@ package enum WindowsImageEncoder {
             defer { jnl_writer_close(writer) }
             try check(file.path.withCString(encodedAs: UTF16.self) { path in
                 profile.withUnsafeBytes { bytes in
-                    jnl_writer_create(path, 0, UInt32(raster.width), UInt32(raster.height), 8, Float(quality),
+                    jnl_writer_create(path, 0, UInt32(raster.width), UInt32(raster.height), 8, 0, Float(quality),
                                       bytes.bindMemory(to: UInt8.self).baseAddress, UInt32(bytes.count), &writer)
                 }
             })
@@ -62,8 +62,10 @@ package enum WindowsImageEncoder {
         version: String?, kind: Int32, sourceURL: URL? = nil
     ) throws -> Bool {
         var request = input
+        let recipe = recipe.forOutput(input.adjustments, isConverted: input.isConverted && !input.isSlide, hasColorLook: input.colorLook != nil)
+        let gray = recipe.grayscale == true
         request.target = .export(recipe)
-        let profile = ICCProfile.data(for: recipe.colorSpace)
+        let profile = recipe.outputProfile
         let rows = 64
         var writer: OpaquePointer?
         var catalog = recipe.embedded(metadata)
@@ -80,12 +82,12 @@ package enum WindowsImageEncoder {
             }
             if kind == 0, let camera = camera ?? (dated ? CameraEXIF() : nil) {
                 exif = camera.segment(width: width, height: height, colorSpace: recipe.colorSpace,
-                                      catalog: catalog, version: version)
+                                      catalog: catalog, version: version, gray: gray)
             }
             try check(url.path.withCString(encodedAs: UTF16.self) { path in
                 profile.withUnsafeBytes { bytes in
                     jnl_writer_create(path, kind, UInt32(width), UInt32(height), Int32(recipe.bitDepth.rawValue),
-                                      Float(recipe.jpegQuality), bytes.bindMemory(to: UInt8.self).baseAddress,
+                                      gray ? 1 : 0, Float(recipe.jpegQuality), bytes.bindMemory(to: UInt8.self).baseAddress,
                                       UInt32(bytes.count), &writer)
                 }
             })

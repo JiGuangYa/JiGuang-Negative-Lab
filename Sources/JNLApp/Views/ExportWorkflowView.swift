@@ -2,6 +2,23 @@ import JNLStudio
 import JNLCore
 import SwiftUI
 
+struct GrayscaleExportToggle: View {
+    @Binding var recipe: ExportRecipe
+
+    var body: some View {
+        // jnl-feature: export.grayscale
+        Toggle(isOn: Binding(
+            get: { recipe.grayscale == true },
+            set: { recipe.grayscale = $0 ? true : nil }
+        )) {
+            Text(L10n.catalogueTitle("export.grayscale", fallback: "黑白照片存为灰度"))
+            if recipe.grayscale == true {
+                Text(L10n.catalogueTitle("export.grayHint", fallback: "有调色、彩色边框或保留齿孔的照片仍存为 RGB。"))
+            }
+        }
+    }
+}
+
 // jnl-feature: export.setup
 struct ExportSetupView: View {
     @Environment(LibraryStore.self) private var store
@@ -60,6 +77,8 @@ struct ExportSetupView: View {
                             Text(colorSpace.title).tag(colorSpace)
                         }
                     }
+
+                    GrayscaleExportToggle(recipe: $store.exportRecipe)
 
                     if store.exportRecipe.usesJPEGQuality {
                         LabeledContent("JPEG 品质") {
@@ -179,6 +198,12 @@ struct ExportSetupView: View {
                             : "\(store.exportDraftAssetCount) 张 × \(outputs) 种规格 = \(store.exportDraftFileCount) 个文件")
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
+                    }
+                    if let check = store.exportPreflight, let gray = check.grayFiles {
+                        Text(String(format: L10n.catalogueTitle("export.grayCount", fallback: "%@ 张灰度，%@ 张 RGB"),
+                                    "\(gray)", "\(check.files - gray)"))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
                     }
                     if !store.exportDraftSkipped.ids.isEmpty { ExportSkippedRow() }
                     if let check = store.exportPreflight, let space = check.space {
@@ -642,7 +667,7 @@ private struct ExportJobRow: View {
                     Text(store.exportStatusTitle(job))
                         .foregroundStyle(statusColor)
                     Text("·")
-                    Text(job.recipe.summary)
+                    Text(job.recipe.summary(resolved: true))
                     if let failure = job.failureMessage, !failure.isEmpty {
                         Text("· \(failure)")
                             .foregroundStyle(job.status == .failed ? .red : .orange)
