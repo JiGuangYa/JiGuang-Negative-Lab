@@ -650,9 +650,9 @@ final class LibraryStoreTests {
         let ratingBeforeBatchEdit = store.asset(id: ids[2])?.rating
         step(undo) { store.setRating(5) }
         try require(store.asset(id: ids[2])?.rating == 5, "批处理中应允许评分")
-        let exposureBefore = store.asset(id: ids[2])?.adjustments.exposure
-        store.setExposure(1.7)
-        try require(store.asset(id: ids[2])?.adjustments.exposure == exposureBefore, "批处理中不应接受整库可撤销编辑")
+        let policy = store.rolls[0].resolvedRAWOrientationPolicy
+        store.setRAWOrientationPolicy(policy == .camera ? .ignore : .camera, for: store.rolls[0].id)
+        try require(store.rolls[0].resolvedRAWOrientationPolicy == policy, "批处理中不应接受整库可撤销编辑")
         try require(store.showingError != nil, "批处理中拒绝编辑时应明确提示")
         store.showingError = nil
         try await waitUntil("批处理完成", timeout: .seconds(60)) { !store.isBatchRunning }

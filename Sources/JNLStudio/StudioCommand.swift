@@ -423,7 +423,7 @@ package extension LibraryStore {
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
                 "windows.studio.testStripPaused", fallback: "这张照片的基础调整和白平衡都已暂停，先恢复其中一组"))
         case .exportSelection, .reexportChanged:
-            if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
+            if exportWaits(for: selectedAssets) { return StudioMessage("studio.exportWaits", "这卷还在去色罩，完成后再导出") }
             if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
             if command == .reexportChanged { return StudioMessage("studio.nothingChanged", "没有导出后改过的照片") }
             return selectedAssets.isEmpty ? StudioMessage("studio.selectFirst", "先选择一张照片") : nil
@@ -431,7 +431,10 @@ package extension LibraryStore {
         default: return nil
         }
         if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
-        if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
+        if isPhotoWaiting { return waitingRefusal }
+        if isBatchRunning, command == .reanalyze || command == .convert && hasMultipleSelection {
+            return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试")
+        }
         if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
         if command == .convert, canConvertSelection { return nil }
         if selectedAsset?.isSlide == true, [.convert, .reanalyze, .calibrate, .fitFrame, .editAperture].contains(command) {
@@ -446,14 +449,14 @@ package extension LibraryStore {
 
     var developmentRefusal: StudioMessage? {
         if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
-        if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
+        if isPhotoWaiting { return waitingRefusal }
         if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
         return selectedAsset.map(isSourceMissing) == true ? StudioMessage("studio.relinkFirst", "原片已离线，先重新定位原片") : nil
     }
 
     private var reuseRefusal: StudioMessage? {
         if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
-        if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
+        if isSelectionWaiting { return waitingRefusal }
         if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
         if lastDevelopedPhoto == nil {
             return StudioMessage("studio.reuseNothing", L10n.catalogueTitle("windows.studio.reuseNothing", fallback: "还没有可沿用的调整，先调整一张照片"))
@@ -684,7 +687,7 @@ package extension LibraryStore {
             switch command {
             case .paste: return adjustmentClipboard != nil
             case .reuse:
-                guard !isBatchRunning, let source = lastDevelopedPhoto?.id else { return false }
+                guard !isWaiting(id), let source = lastDevelopedPhoto?.id else { return false }
                 return selectedAssetIDs.contains(id) ? canReuseDevelopment : id != source
             case .rate(let value): return StudioOptions.ratings.contains(value)
             case .label, .favorite, .copy, .trash: return true
@@ -692,19 +695,19 @@ package extension LibraryStore {
             case .split: return !isBatchRunning && !isAnalyzingFilmStrip && !asset.isVirtualFrame && !isSourceMissing(asset)
             case .virtualCopy: return !isBatchRunning
             case .autoBalance:
-                return !isBatchRunning && (selectedAssetIDs.contains(id) ? !balanceablePhotos.isEmpty : isBalanceable(asset))
+                return !isWaiting(id) && (selectedAssetIDs.contains(id) ? !balanceablePhotos.isEmpty : isBalanceable(asset))
             case .matchReference: return selectedAssetIDs.contains(id) && matchRefusal(targets: matchTargets) == nil
             case .treatAsSlide, .treatAsNegative:
                 let slide = command == .treatAsSlide
                 return selectedAssetIDs.contains(id) ? canTreat(asSlide: slide)
-                    : !isBatchRunning && (asset.isSlide == true) != slide
+                    : !isWaiting(id) && (asset.isSlide == true) != slide
             case .moveToRoll: return !isBatchRunning && !isLibraryWriteProtected
             case .splitRoll: return canSplitRoll(at: id)
             case .goToRoll: return canGoToRoll(of: id)
             case .reveal: return !isSourceMissing(asset)
             case .copyPhotos: return !isBatchRunning
-            case .exportSelection: return !isBatchRunning
-            case .reexportChanged: return !isBatchRunning && !changedSinceExport(source).isEmpty
+            case .exportSelection: return !exportWaits(for: selectedAssetIDs.contains(id) ? selectedAssets : [asset])
+            case .reexportChanged: return canReexportChanged(source)
             default: return false
             }
         }
@@ -714,8 +717,8 @@ package extension LibraryStore {
         case .cancelShare: shareTask != nil
         case .tether:
             if case .roll = source { roll != nil && tether == nil } else { true }
-        case .exportSelection: canExportSelection && !isBatchRunning
-        case .reexportChanged: !isBatchRunning && !changedSinceExport(source).isEmpty
+        case .exportSelection: canExportSelection && !exportWaits(for: selectedAssets)
+        case .reexportChanged: canReexportChanged(source)
         case .exportQueue: true
         case .contactSheet:
             if case .roll = source {
@@ -754,19 +757,19 @@ package extension LibraryStore {
         case .treatAsSlide, .treatAsNegative:
             if case .roll = source { roll.map { canTreat(asSlide: command == .treatAsSlide, roll: $0) } == true }
             else { canTreat(asSlide: command == .treatAsSlide) }
-        case .reset: canDevelopSelection && !isBatchRunning
-        case .neutralBalance: selectedAsset?.isDeveloped == true && canDevelopSelection && !isBatchRunning
+        case .reset: canDevelopSelection && !isSelectionWaiting
+        case .neutralBalance: selectedAsset?.isDeveloped == true && canDevelopSelection && !isPhotoWaiting
         case .autoBalance, .rollHeadroom: balanceRefusal == nil
         case .matchReference: matchRefusal(targets: matchTargets) == nil
         case .greyPair: greyPairRefusal == nil
         case .addMask:
             selectedAsset?.isDeveloped == true && !isAwaitingRelinkPreview && canDevelopSelection
-                && !isBatchRunning
+                && !isPhotoWaiting
                 && (selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0) < RadialLocalAdjustment.maximumCount
-        case .heal: (canEditHealSpots || spatialEditingMode == .healSpots) && !isBatchRunning
-        case .detectDust: canEditHealSpots && !isDetectingDust && !isBatchRunning
+        case .heal: (canEditHealSpots || spatialEditingMode == .healSpots) && !isPhotoWaiting
+        case .detectDust: canEditHealSpots && !isDetectingDust && !isPhotoWaiting
         case .finishEditing: isSpatialEditing || isComparing || showsDensitometer || showsPrinterKeys || testStrip != nil
-        case .savePreset: canDevelopSelection && !isBatchRunning
+        case .savePreset: canDevelopSelection && !isPhotoWaiting
         case .importPresets: !isBatchRunning
         case .shareRecipe: canShareRecipe
         case .importRecipe: canImportRecipe
@@ -774,26 +777,26 @@ package extension LibraryStore {
         case .renamePreset: canDeleteActiveDevelopmentPreset && !isBatchRunning
         case .deletePreset: canDeleteActiveDevelopmentPreset && !isBatchRunning
         case .reanalyze: canDevelopSelection && selectedAsset?.isConverted == true && !isBatchRunning
-        case .editAperture: filmAnalysis != nil && selectedAsset?.isConverted == true && canDevelopSelection && !isBatchRunning
-        case .automaticAperture: filmAnalysis?.isManuallyAdjusted == true && !isBatchRunning
+        case .editAperture: filmAnalysis != nil && selectedAsset?.isConverted == true && canDevelopSelection && !isPhotoWaiting
+        case .automaticAperture: filmAnalysis?.isManuallyAdjusted == true && !isPhotoWaiting
         case .batch: !batchConversionCandidates.isEmpty && !isBatchRunning
         case .cancelBatch: isBatchRunning
         case .compare: !isRendering && (source == .keyboard ? selectedAsset != nil : canDevelopSelection)
-        case .rotateLeft: canDevelopSelection && !isBatchRunning
-        case .rotateRight: canDevelopSelection && !isBatchRunning
-        case .flip: canDevelopSelection && !isBatchRunning
-        case .level: canDevelopSelection && !isBatchRunning && previewImage != nil
+        case .rotateLeft: canDevelopSelection && !isSelectionWaiting
+        case .rotateRight: canDevelopSelection && !isSelectionWaiting
+        case .flip: canDevelopSelection && !isSelectionWaiting
+        case .level: canDevelopSelection && !isPhotoWaiting && previewImage != nil
         case .autoLevel: canLevelSelection
         case .fitFrame: canFitFrame
         case .rollWhites: canTakeRollWhites(ofRoll: roll?.id)
         case .levelRoll:
             if case .roll(let id) = source { canLevel(roll: id) } else { canLevelRoll }
-        case .resetGeometry: selectedAsset?.adjustments.hasGeometryCorrection == true && !isBatchRunning
-        case .crop: (canEditCrop || spatialEditingMode == .crop) && !isBatchRunning
-        case .cropRatio: canEditCrop && !isBatchRunning
-        case .resetCrop: selectedAsset?.adjustments.crop != nil && !isBatchRunning
+        case .resetGeometry: selectedAsset?.adjustments.hasGeometryCorrection == true && !isPhotoWaiting
+        case .crop: (canEditCrop || spatialEditingMode == .crop) && !isPhotoWaiting
+        case .cropRatio: canEditCrop && !isPhotoWaiting
+        case .resetCrop: selectedAsset?.adjustments.crop != nil && !isPhotoWaiting
         case .cropGuide: true
-        case .calibrate: canCalibrateColorChecker && !isBatchRunning
+        case .calibrate: canCalibrateColorChecker && !isPhotoWaiting
         case .whatsNew: currentRelease != nil
         case .revealLog: true
         case .shortcuts: true
@@ -826,7 +829,7 @@ package extension LibraryStore {
             canEditSnapshots && selectedSnapshots.contains { $0.id == id }
         case .overlay: filmAnalysis != nil && selectedAsset?.adjustments.preserveSprockets == true
         case .applyPreset(let id):
-            canDevelopSelection && !isBatchRunning && allDevelopmentPresets.contains { $0.id == id }
+            canDevelopSelection && !isSelectionWaiting && allDevelopmentPresets.contains { $0.id == id }
         case .chooseStock(let id):
             control(.stock).isEnabled(in: self) && (id == nil || filmStockProfiles.contains { $0.id == id })
         case .applyLook(let id):
@@ -847,7 +850,7 @@ package extension LibraryStore {
         case .importRoll: roll != nil && !isBatchRunning && !isImporting
         case .rawPolicy: roll != nil && !isBatchRunning
         case .convertRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && !$0.isDeveloped } == true
-        case .exportRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil } == true
+        case .exportRoll: roll.map { roll in roll.assets.contains { $0.trashedAt == nil } && !exportWaits(for: roll.assets) } == true
         case .renameRoll: roll != nil && !isBatchRunning
         case .relinkRoll, .filmStock: roll != nil && !isBatchRunning
         case .findNewPhotos: roll.flatMap(newPhotosFolder(of:)) != nil && !isBatchRunning && !isImporting && !isLibraryWriteProtected

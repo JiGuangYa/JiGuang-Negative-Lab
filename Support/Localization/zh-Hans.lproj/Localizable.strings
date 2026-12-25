@@ -303,6 +303,7 @@
 "windows.inspector.info" = "信息";
 "windows.inspector.histogram" = "RGB直方图";
 "windows.inspector.multi" = "多选时滑杆仅调整当前照片";
+"windows.inspector.waiting" = "还在排队去色罩，稍后就可以调整";
 "windows.inspector.trash" = "恢复后可继续编辑";
 "windows.inspector.develop.method" = "显影方法";
 "windows.inspector.develop.dmin" = "Dmin片基";
@@ -1057,7 +1058,7 @@
 "windows.studio.autoAperture" = "保持自动画幅";
 "windows.studio.applying" = "正在应用手动画幅…";
 "windows.studio.restoring" = "正在恢复自动画幅…";
-"windows.studio.converting" = "批量去色罩进行中，请在完成或取消后再修改。评分、色标和收藏不受影响。";
+"windows.studio.converting" = "批量去色罩进行中，这一步要等它完成或取消。已完成的照片可以照常调整。";
 "windows.studio.lost" = "图库文件夹已被移动、替换，或锁文件被删除。本窗口的修改不会再保存，请退出后重新打开 JNL。";
 "windows.studio.conflict" = "图库正被另一个 JNL 窗口或进程使用。本窗口的修改不会保存，导出队列不会启动。";
 "windows.studio.lockFailed" = "无法锁定图库（%@）。本窗口的修改不会保存，导出队列不会启动。";
@@ -1507,6 +1508,11 @@
 "windows.studio.cancelledCrop" = "已放弃这次裁剪，撤销可找回";
 "windows.studio.selectFirst" = "先选择一张照片";
 "windows.studio.waitForBatch" = "批量去色罩完成后再试";
+"windows.studio.photoWaiting" = "还在排队，稍后就好";
+"windows.studio.leftWaiting" = "，%@ 张还在排队，没有改动";
+"windows.studio.exportWaits" = "这卷还在去色罩，完成后再导出";
+"windows.studio.resetSome" = "已重置 %@ 张";
+"windows.studio.pastedSome" = "已粘贴到 %@ 张";
 "windows.studio.restoreFirst" = "先把这张照片恢复到图库";
 "windows.studio.relinkFirst" = "原片已离线，先重新定位原片";
 "windows.studio.previewLoading" = "照片还在载入，请稍候";

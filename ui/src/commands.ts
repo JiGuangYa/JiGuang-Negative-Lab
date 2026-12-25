@@ -17,6 +17,7 @@ import {
   isEmpty,
   opened,
   notice,
+  waiting,
 } from './store'
 import { t } from './i18n'
 import type {
@@ -522,6 +523,11 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'library.negatives': return !!rollInView(s) && !rollInView(s)!.isSlide
   }
 }
+/** Photos of a roll that is still being developed: its colours settle at the end. */
+const exportWaits = (s: UI, ids: string[]) => {
+  const rolls = new Set((s.state.batch?.waiting ?? []).map((id) => s.rollFor.get(id)?.id))
+  return !!s.state.batch && ids.some((id) => rolls.has(s.rollFor.get(id)?.id))
+}
 export function can(name: string) {
   if (rollRows.has(name)) return canRoll(name)
   const s = get(),
@@ -529,7 +535,9 @@ export function can(name: string) {
     a = current(s),
     busy = !!state.batch,
     trash = state.selectedSection === 'trash',
-    editable = !!a && !busy && !trash && !state.missingOriginals.includes(a.id)
+    /** Nothing selected can change before the batch has come to it. */
+    held = busy && state.selectedAssetIDs.every((id) => waiting(s, id)),
+    editable = !!a && !waiting(s, a.id) && !trash && !state.missingOriginals.includes(a.id)
   if (fineTuning(name) || name === 'edit.printer-keys') return editable
   if (name === 'edit.test-strip' && !state.enabledCommands) {
     const paused = a?.adjustments.pausedSections ?? []
@@ -573,9 +581,9 @@ export function can(name: string) {
     case 'album.delete':
       return state.selectedSection === 'smartAlbum'
     case 'edit.undo':
-      return (state.canUndo || !!state.testStrip) && !busy
+      return state.canUndo || !!state.testStrip
     case 'edit.redo':
-      return state.canRedo && !busy
+      return state.canRedo
     case 'contact.all':
       return !!state.filteredAssets.length
     case 'contact.clear':
@@ -592,19 +600,19 @@ export function can(name: string) {
       return !!state.sharing
     case 'edit.paste':
     case 'edit.selective':
-      return !!state.adjustmentClipboard && editable
+      return !!state.adjustmentClipboard && !!a && !held && !trash && !state.missingOriginals.includes(a.id)
     case 'edit.convert':
-      return !busy && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && !s.assets.get(id)!.isSlide && !state.missingOriginals.includes(id))
+      return (!busy || (state.selectedAssetIDs.length < 2 && !held)) && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && !s.assets.get(id)!.isSlide && !state.missingOriginals.includes(id))
     case 'edit.slide':
     case 'edit.negative':
-      return !!a && !busy && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id)?.isSlide !== (name === 'edit.slide'))
+      return !!a && !held && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id)?.isSlide !== (name === 'edit.slide'))
     case 'edit.reuse':
-      return !!state.lastDevelopedID && !busy && !trash && state.selectedAssetIDs.some((id) => id !== state.lastDevelopedID)
+      return !!state.lastDevelopedID && !held && !trash && state.selectedAssetIDs.some((id) => id !== state.lastDevelopedID)
     case 'inspector.develop.auto-balance':
     case 'inspector.develop.roll-headroom':
-      return !!a && !busy && !trash && state.selectedAssetIDs.some((id) => balanceable(s.assets.get(id)))
+      return !!a && !held && !trash && state.selectedAssetIDs.some((id) => balanceable(s.assets.get(id)))
     case 'match.show':
-      return !!a && developed(a) && !busy && !trash && state.selectedAssetIDs.some((id) => id !== a.id && s.assets.has(id) && developed(s.assets.get(id)!))
+      return !!a && developed(a) && !waiting(s, a.id) && !trash && state.selectedAssetIDs.some((id) => id !== a.id && s.assets.has(id) && developed(s.assets.get(id)!))
     case 'edit.cancel':
       return busy
     case 'edit.finish':
@@ -654,7 +662,7 @@ export function can(name: string) {
     case 'inspector.frame.level':
       return !!a && editable
     case 'level.show':
-      return !busy && !trash && !!currentRoll(s)?.assets.some((x) => !x.trashedAt)
+      return !trash && !!currentRoll(s)?.assets.some((x) => !x.trashedAt && !waiting(s, x.id))
     case 'consistency.whites':
       return canRoll('library.whites')
     case 'consistency.show':
@@ -689,7 +697,7 @@ export function can(name: string) {
     case 'recipe.share':
       return editable && developed(a!)
     case 'recipe.open':
-      return !busy && !trash
+      return !trash
     case 'split.export-template': {
       const template = state.stripLayout?.templateID
       return !!template && !busy &&
@@ -699,12 +707,12 @@ export function can(name: string) {
       return (
         !!a &&
         !trash &&
-        !busy &&
+        !exportWaits(s, state.selectedAssetIDs) &&
         state.protection !== 'locked' &&
         state.selectedAssetIDs.length > 0
       )
     case 'export.changed':
-      return !busy && !trash && changedPhotos(state).length > 0
+      return !trash && changedPhotos(state).length > 0 && !exportWaits(s, changedPhotos(state))
     case 'preset.rename':
     case 'preset.delete':
     case 'preset.update':
@@ -716,7 +724,7 @@ export function can(name: string) {
     case 'preview.hud.next':
       return state.filteredAssets.indexOf(a?.id ?? '') < state.filteredAssets.length - 1
     case 'inspector.frame.split':
-      return editable && !a?.sourceAssetID
+      return editable && !busy && !a?.sourceAssetID
     case 'inspector.local.add':
       return editable && developed(a!) && (a!.adjustments.localAdjustments?.length ?? 0) < maskLimit
     case 'inspector.local.edges':
@@ -738,8 +746,9 @@ export function can(name: string) {
     case 'inspector.frame.bounds':
     case 'inspector.frame.manual':
     case 'inspector.frame.auto':
-    case 'inspector.frame.reanalyze':
       return editable && !!a?.isConverted
+    case 'inspector.frame.reanalyze':
+      return editable && !busy && !!a?.isConverted
     default:
       return !/^(inspector|edit|preset|heal|preview.hud)\./.test(name) || editable
   }

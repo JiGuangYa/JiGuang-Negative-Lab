@@ -37,7 +37,7 @@ package extension LibraryStore {
     }
 
     func beginCropEditing() {
-        guard canEditCrop, !refuseDuringBatch("裁剪") else { return }
+        guard canEditCrop, !refuseWaiting() else { return }
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
         isEditingFilmAperture = false
@@ -102,7 +102,7 @@ package extension LibraryStore {
 
     private func applyCrop(_ crop: FrameCrop?, actionName: String, coalescing: String? = nil) {
         guard selectedAssetID != nil, selectedAsset?.adjustments.crop != crop else { return }
-        guard registerUndo(actionName, coalescing: coalescing) else { return }
+        guard registerUndo(actionName, coalescing: coalescing, changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             asset.adjustments.crop = crop
             asset.isEdited = true
@@ -278,7 +278,7 @@ package extension LibraryStore {
         }
         let old = baseline.framing(for: asset.adjustments)
         let isTurned = old.straightenDegrees != asset.adjustments.straightenDegrees
-        guard isTurned || old.crop != asset.adjustments.crop, registerUndo("放弃裁剪") else {
+        guard isTurned || old.crop != asset.adjustments.crop, registerUndo("放弃裁剪", changing: photoInView) else {
             if spatialEditingMode == .crop { finishSpatialEditing() }
             return
         }
@@ -322,7 +322,7 @@ package extension LibraryStore {
             statusNotice = StudioMessage("windows.crop.unreachable", "无法在校正范围内拉正，请调整四角")
             return false
         }
-        guard registerUndo(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪")) else { return false }
+        guard registerUndo(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"), changing: photoInView) else { return false }
         turnStart = nil
         cropBaseline = nil
         mutateSelectedAsset {

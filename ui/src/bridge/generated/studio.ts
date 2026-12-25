@@ -1687,6 +1687,7 @@ export interface BatchOperationState {
   failed: number
   currentFilename: string
   isCancelling: boolean
+  waiting: string[]
 }
 export type BatchOperationKind = "conversion"
 export interface SharePreparation {

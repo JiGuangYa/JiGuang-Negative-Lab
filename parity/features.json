@@ -1480,6 +1480,18 @@
     ]
   },
   {
+    "id": "inspector.waiting",
+    "area": "inspector",
+    "titleZh": "批量处理时照样修图",
+    "titleEn": "Edit while a batch runs",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Inspector",
+    "tests": [
+      "ui/e2e/batch.spec.ts",
+      "Tests/JNLStudioTests/BatchEditingTests.swift"
+    ]
+  },
+  {
     "id": "inspector.trash",
     "area": "inspector",
     "titleZh": "恢复后可继续编辑",

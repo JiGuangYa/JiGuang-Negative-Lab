@@ -4,7 +4,7 @@ import type { StudioCommand } from './bridge/generated/studio'
 import { execute } from './commands'
 import { B } from './design/Controls'
 import { studioText, t } from './i18n'
-import { command, fail, useUI } from './store'
+import { command, fail, useUI, waiting } from './store'
 import s from './NegativeHealth.module.css'
 
 const run = (action: Extract<StudioCommand, { type: 'negative' }>['action']) => void command({ type: 'negative', action })
@@ -16,7 +16,7 @@ const percent = (share: number) => (share > 0 && share < 0.005 ? '<1%' : Math.ro
 export function NegativePanel() {
   const n = useUI((u) => u.state.negative),
     id = useUI((u) => u.state.selectedAssetID),
-    busy = useUI((u) => !!u.state.batch || !!u.state.testStrip),
+    busy = useUI((u) => waiting(u) || !!u.state.testStrip),
     [copied, setCopied] = useState(false)
   useEffect(() => setCopied(false), [id])
   useEffect(() => {

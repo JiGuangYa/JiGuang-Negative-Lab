@@ -433,6 +433,11 @@ package final class LibraryStore {
     }
     package var activeColorGradeRange: TonalRange = .midtones
     package var batchState = BatchOperationState.idle
+    /// The rolls whose colours the running batch settles at its end.
+    @ObservationIgnored var batchRolls = Set<UUID>()
+    @ObservationIgnored var batchLog = BatchLog()
+    /// The step that started the running batch was taken back.
+    @ObservationIgnored var isBatchUndone = false
     package var exportJobs: [ExportJob] = [] {
         didSet { updateDockBadge() }
     }
@@ -1480,7 +1485,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        guard registerUndo("去色罩") else { return }
+        guard registerUndo("去色罩", changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             asset.filmAnalysis?.densityStatistics = nil
             asset.adjustments.negativeConversionMethod = .densityV1
@@ -1502,7 +1507,7 @@ package final class LibraryStore {
         finishSpatialEditing(silent: true)
         let photos = selectedAssets.filter { $0.isConverted && $0.isSlide != true && !isSourceMissing($0) }
         if hasMultipleSelection, photos.count > 1 { return measureAgain(photos.map(\.id)) }
-        guard registerUndo("重新分析画幅与片基") else { return }
+        guard registerUndo("重新分析画幅与片基", changing: photoInView) else { return }
         mutateAsset(asset.id) {
             $0.filmAnalysis?.densityStatistics = nil
             $0.adjustments.removeAutomaticBalance()
@@ -1518,13 +1523,13 @@ package final class LibraryStore {
     }
 
     package func resetSelected() {
-        let ids = effectiveSelectionIDs
+        let selected = effectiveSelectionIDs, ids = changeable(selected, orSay: true)
         guard !ids.isEmpty else { return }
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        guard registerUndo(ids.count > 1 ? "重置 \(ids.count) 张" : "重置调整") else { return }
+        guard registerUndo(ids.count > 1 ? "重置 \(ids.count) 张" : "重置调整", changing: ids) else { return }
 
         for id in ids {
             guard let index = location(of: id)?.roll else { continue }
@@ -1544,7 +1549,10 @@ package final class LibraryStore {
         }
         syncActiveDevelopmentPreset()
         saveLibrary()
-        statusNotice = ids.count > 1 ? StudioMessage("studio.resettingFrames", "正在重置 %@ 张…", ids.count) : StudioMessage("studio.resetting", "正在重置…")
+        let left = leftAlone(of: selected)
+        statusNotice = left.parts.isEmpty
+            ? ids.count > 1 ? StudioMessage("studio.resettingFrames", "正在重置 %@ 张…", ids.count) : StudioMessage("studio.resetting", "正在重置…")
+            : StudioMessage("studio.resetSome", "已重置 %@ 张", ids.count) + left
 
         Task { [weak self] in
             guard let self else { return }
@@ -1560,7 +1568,7 @@ package final class LibraryStore {
     }
 
     package func toggleSection(_ section: DevelopmentSection) {
-        guard let current = selectedAsset?.adjustments, registerUndo("切换调整组") else { return }
+        guard let current = selectedAsset?.adjustments, registerUndo("切换调整组", changing: photoInView) else { return }
         let paused = DevelopmentSection.allCases.filter {
             (current.pausedSections?.contains($0) == true) != ($0 == section)
         }
@@ -1594,7 +1602,7 @@ package final class LibraryStore {
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         finishSpatialEditing(silent: true)
-        guard registerUndo("切换显影方法") else { return }
+        guard registerUndo("切换显影方法", changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             asset.adjustments.negativeConversionMethod = method
             asset.isEdited = true
@@ -1717,7 +1725,7 @@ package final class LibraryStore {
                 statusNotice = StudioMessage("studio.noDensity", "密度参考未应用")
                 return
             }
-            guard registerUndo(mode == .densityFilmBase ? "Dmin 片基取样" : "Dmax 片头取样") else {
+            guard registerUndo(mode == .densityFilmBase ? "Dmin 片基取样" : "Dmax 片头取样", changing: [asset.id]) else {
                 finishSpatialEditing(silent: true)
                 return
             }
@@ -1756,7 +1764,7 @@ package final class LibraryStore {
         guard selectedAsset?.adjustments.densityCalibration != nil else { return }
         invalidateDensityReferenceSampling()
         isShowingOriginal = false
-        guard registerUndo("恢复自动密度参考") else { return }
+        guard registerUndo("恢复自动密度参考", changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             // A ColorChecker calibration is independent of the Dmin/Dmax
             // samples and survives returning to automatic anchors.
@@ -1783,8 +1791,8 @@ package final class LibraryStore {
         else { return }
         let sharedBase = calibration.filmBaseReference(for: activeFlatFieldRevision)?.withoutSpatialMarker()
         let sharedMaximum = calibration.maximumDensityReference(for: activeFlatFieldRevision)?.withoutSpatialMarker()
-        let ids = rolls[rollIndex].assets.map(\.id)
-        guard registerUndo("同步密度参考到整卷") else { return }
+        let ids = changeable(rolls[rollIndex].assets.map(\.id))
+        guard registerUndo("同步密度参考到整卷", changing: ids) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 asset.adjustments.negativeConversionMethod = .densityV1
@@ -1881,7 +1889,7 @@ package final class LibraryStore {
                     snapshot: asset,
                     expectedFlatFieldRevision: expectedFlatFieldRevision
                   ) else { return }
-            guard registerUndo("区域白平衡取样") else {
+            guard registerUndo("区域白平衡取样", changing: [asset.id]) else {
                 finishSpatialEditing(silent: true)
                 return
             }
@@ -1922,7 +1930,7 @@ package final class LibraryStore {
         guard abs(strength - correction.strength) > 0.000_001 else { return }
         correction.strength = strength
         if let selectedAssetID {
-            guard registerUndo("区域白平衡强度", coalescing: "wb-strength|\(selectedAssetID)") else { return }
+            guard registerUndo("区域白平衡强度", coalescing: "wb-strength|\(selectedAssetID)", changing: photoInView) else { return }
         }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
@@ -1936,7 +1944,7 @@ package final class LibraryStore {
         guard selectedAsset?.adjustments.neutralWhiteBalance != nil else { return }
         isShowingOriginal = false
         let isAutomatic = selectedAsset?.adjustments.neutralWhiteBalance?.isAutomatic == true
-        guard registerUndo(isAutomatic ? "移除自动白平衡" : "移除区域白平衡") else { return }
+        guard registerUndo(isAutomatic ? "移除自动白平衡" : "移除区域白平衡", changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             asset.adjustments.neutralWhiteBalance = nil
             asset.isEdited = true
@@ -1950,7 +1958,7 @@ package final class LibraryStore {
         guard let selectedAssetID,
               let current = selectedAsset?.adjustments.resolvedSkinProtection,
               abs(min(1, max(0, value)) - current) > 0.000_001 else { return }
-        guard registerUndo("肤色保护", coalescing: "skin|\(selectedAssetID)") else { return }
+        guard registerUndo("肤色保护", coalescing: "skin|\(selectedAssetID)", changing: photoInView) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             let safe = min(1, max(0, value))
@@ -1980,7 +1988,7 @@ package final class LibraryStore {
 
     package func resetColorGrading() {
         guard selectedAsset?.adjustments.resolvedColorGrading.isNeutral == false else { return }
-        guard registerUndo("重置三向调色") else { return }
+        guard registerUndo("重置三向调色", changing: photoInView) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments.colorGrading = nil
@@ -2631,7 +2639,7 @@ package final class LibraryStore {
     ) {
         guard let selectedAssetID,
               selectedAsset?.adjustments[keyPath: keyPath] != value else { return }
-        guard registerUndo(actionName, coalescing: "\(keyPath)|\(selectedAssetID)") else { return }
+        guard registerUndo(actionName, coalescing: "\(keyPath)|\(selectedAssetID)", changing: photoInView) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments[keyPath: keyPath] = value
@@ -2651,7 +2659,7 @@ package final class LibraryStore {
         var proposed = current
         mutation(&proposed)
         guard proposed != current else { return }
-        guard registerUndo("三向调色", coalescing: "grading|\(selectedAssetID)") else { return }
+        guard registerUndo("三向调色", coalescing: "grading|\(selectedAssetID)", changing: photoInView) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             var grading = asset.adjustments.resolvedColorGrading
@@ -2669,7 +2677,7 @@ package final class LibraryStore {
         mutateAsset(selectedAssetID, mutation)
         guard let before, let after = selectedAsset?.adjustments, before != after else { return }
         var changed = false
-        for id in effectiveSelectionIDs where id != selectedAssetID {
+        for id in changeable(effectiveSelectionIDs) where id != selectedAssetID {
             guard let current = asset(withID: id)?.adjustments else { continue }
             let next = current.matchingChanges(from: before, to: after)
             guard next != current else { continue }
@@ -2723,13 +2731,13 @@ package final class LibraryStore {
         enqueuePreview(delay: .search)
     }
 
-    package func refreshEditedSelection(message: StudioMessage) {
-        let ids = effectiveSelectionIDs
+    package func refreshEditedSelection(message: StudioMessage, of targets: Set<UUID>? = nil, counting: Bool = true) {
+        let selected = targets ?? effectiveSelectionIDs, ids = changeable(selected)
         guard !ids.isEmpty else { return }
         isShowingOriginal = false
         saveLibrary()
 
-        answer(ids.count > 1 ? message + StudioMessage("studio.count", "（%@ 张）", ids.count) : message)
+        answer((counting && ids.count > 1 ? message + StudioMessage("studio.count", "（%@ 张）", ids.count) : message) + leftAlone(of: selected))
     }
 
     package func clearPreview(message: StudioMessage) {

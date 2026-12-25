@@ -36,7 +36,7 @@ package extension LibraryStore {
         )
         isShowingOriginal = false
         isEditingFilmAperture = false
-        guard registerUndo("添加径向蒙版") else { return }
+        guard registerUndo("添加径向蒙版", changing: photoInView) else { return }
         mutateSelectedAsset { storedAsset in
             storedAsset.adjustments.localAdjustments = current + [adjustment]
             storedAsset.isEdited = true
@@ -87,7 +87,7 @@ package extension LibraryStore {
 
     func removeSelectedLocalAdjustment() {
         guard let id = selectedLocalAdjustmentID else { return }
-        guard registerUndo("删除径向蒙版") else { return }
+        guard registerUndo("删除径向蒙版", changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             var entries = asset.adjustments.resolvedLocalAdjustments
             entries.removeAll { $0.id == id }
@@ -264,7 +264,7 @@ package extension LibraryStore {
         proposed.setManualAperture(aperture, on: level)
         guard !proposed.frame(on: level).isApproximatelyEqual(to: analysis.frame(on: level)) else { return }
         invalidateWhiteBalanceSampling()
-        guard registerUndo("手动画幅", coalescing: "aperture|\(asset.id)") else { return }
+        guard registerUndo("手动画幅", coalescing: "aperture|\(asset.id)", changing: photoInView) else { return }
         analysis.setManualAperture(aperture, on: level)
         if asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
             analysis.densityStatistics = nil
@@ -377,7 +377,7 @@ package extension LibraryStore {
         else { return }
 
         invalidateWhiteBalanceSampling()
-        guard registerUndo("恢复自动画幅") else { return }
+        guard registerUndo("恢复自动画幅", changing: photoInView) else { return }
         let aspect = scanAspect(of: asset)
         if isEditingFilmAperture || asset.adjustments.geometryOrder != nil {
             var upright = asset
@@ -417,7 +417,7 @@ package extension LibraryStore {
         guard !proposed.clamped.isApproximatelyEqual(to: current.clamped) else { return }
         guard registerUndo(
             "调整径向蒙版",
-            coalescing: "local|\(selectedAssetID)|\(selectedLocalAdjustmentID)|\(control)"
+            coalescing: "local|\(selectedAssetID)|\(selectedLocalAdjustmentID)|\(control)", changing: photoInView
         ) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in

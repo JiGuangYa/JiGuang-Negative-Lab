@@ -6,22 +6,22 @@ import JNLCore
 package extension LibraryStore {
     /// Whether the command would change anything, on the selection or a roll.
     func canTreat(asSlide slide: Bool, roll: FilmRoll? = nil) -> Bool {
-        guard !isBatchRunning else { return false }
-        if let roll { return (roll.isSlide == true) != slide || roll.assets.contains { ($0.isSlide == true) != slide } }
+        if let roll { return !isBatchRunning && ( (roll.isSlide == true) != slide || roll.assets.contains { ($0.isSlide == true) != slide }) }
         guard selectedSection != .trash else { return false }
-        return effectiveSelectionIDs.contains { asset(withID: $0).map { ($0.isSlide == true) != slide } == true }
+        return !isSelectionWaiting && effectiveSelectionIDs.contains { asset(withID: $0).map { ($0.isSlide == true) != slide } == true }
     }
 
     func treatSelection(asSlide slide: Bool) {
         guard canTreat(asSlide: slide) else { return }
-        let ids = effectiveSelectionIDs.filter { asset(withID: $0).map { ($0.isSlide == true) != slide } == true }
-        guard registerUndo(slide ? "按反转片处理" : "按负片处理") else { return }
+        let selected = effectiveSelectionIDs.filter { asset(withID: $0).map { ($0.isSlide == true) != slide } == true }
+        let ids = changeable(selected, orSay: true)
+        guard !ids.isEmpty, registerUndo(slide ? "按反转片处理" : "按负片处理", changing: ids) else { return }
         treat(ids, asSlide: slide)
-        finishTreating(ids.count == 1
+        finishTreating((selected.count == 1
             ? slide ? StudioMessage("studio.slideOne", "已按反转片处理：原样显示，不去色罩")
                 : StudioMessage("studio.negativeOne", "已按负片处理")
             : slide ? StudioMessage("studio.slideCount", "已把 %@ 张按反转片处理", ids.count)
-                : StudioMessage("studio.negativeCount", "已把 %@ 张按负片处理", ids.count))
+                : StudioMessage("studio.negativeCount", "已把 %@ 张按负片处理", ids.count)) + leftAlone(of: selected))
     }
 
     /// Photos added later follow the roll.

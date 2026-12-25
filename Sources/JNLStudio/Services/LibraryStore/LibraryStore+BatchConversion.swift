@@ -1,4 +1,5 @@
 import Foundation
+import JNLCore
 
 // MARK: - Batch conversion
 
@@ -19,7 +20,7 @@ package extension LibraryStore {
 
     /// Negatives that are here, so there is something to develop or measure.
     internal var canConvertSelection: Bool {
-        guard selectedSection != .trash, !isBatchRunning else { return false }
+        guard selectedSection != .trash, !isBatchRunning || !hasMultipleSelection && !isPhotoWaiting else { return false }
         return selectedAssets.contains { $0.isSlide != true && !isSourceMissing($0) }
     }
 
@@ -69,7 +70,13 @@ package extension LibraryStore {
     ) {
         batchFailures = nil
         isShowingBatchFailures = false
-        batchState = BatchOperationState(kind: .conversion, total: ids.count)
+        batchState = BatchOperationState(kind: .conversion, total: ids.count, waiting: ids)
+        batchLog.begin()
+        isBatchUndone = false
+        let photos = Set(ids)
+        batchRolls = Set(rolls.filter { $0.assets.contains { photos.contains($0.id) } }.map(\.id))
+        // Tools that are open on one of them would write to it.
+        if isPhotoWaiting { finishSpatialEditing(silent: true); isEditingFilmAperture = false }
         statusNotice = StudioMessage("studio.batch", "正在批量分析 %@ 张负片…", ids.count)
         batchTask = Task { [weak self] in
             if await self?.runBatchConversion(ids: ids, offline: offline, skipped: skipped) == true { completion?() }
@@ -99,10 +106,14 @@ package extension LibraryStore {
     private func runBatchConversion(ids: [UUID], offline: [FilmAsset], skipped: StudioMessage) async -> Bool {
         var failures = [BatchFailures.Photo]()
         var missingStep: String?
-        var converted = Set<UUID>()
+        /// As the batch left them.
+        var converted: [UUID: FilmAdjustments] = [:]
 
-        for (index, id) in ids.enumerated() {
+        while !batchState.waiting.isEmpty {
             if Task.isCancelled { break }
+            // Whoever looks at a photo wants to work on it.
+            let id = selectedAssetID.flatMap { batchState.waiting.contains($0) ? $0 : nil } ?? batchState.waiting[0]
+            defer { batchState.waiting.removeAll { $0 == id } }
 
             guard var asset = asset(withID: id) else { continue }
             asset.isConverted = true
@@ -122,13 +133,15 @@ package extension LibraryStore {
                     missingStep = missingStep ?? step
                     throw MissingStep(step: step)
                 }
-                mutateAsset(id) { storedAsset in
-                    storedAsset.isConverted = true
-                    storedAsset.isEdited = true
-                    storedAsset.adjustments.negativeConversionMethod = .densityV1
-                    storedAsset.filmAnalysis = frame.analysisToSave
-                    converted.insert(id)
+                recordingBatch([id]) {
+                    mutateAsset(id) { storedAsset in
+                        storedAsset.isConverted = true
+                        storedAsset.isEdited = true
+                        storedAsset.adjustments.negativeConversionMethod = .densityV1
+                        storedAsset.filmAnalysis = frame.analysisToSave
+                    }
                 }
+                converted[id] = self.asset(withID: id)?.adjustments
                 // Debounced, so a long batch still writes rarely, but
                 // quitting mid-batch keeps the frames already converted.
                 saveLibrary()
@@ -148,13 +161,23 @@ package extension LibraryStore {
                 failures.append(.init(asset, (error as? MissingStep)?.notice ?? .failure(error)))
             }
 
-            batchState.completed = index + 1
+            batchState.completed += 1
             batchState.failed = failures.count
+            if id == selectedAssetID, ids.count > 1 { showConverted(id) }
         }
 
-        // Every frame is measured now, so the roll can lend its white.
-        let whites = takeRollWhites(for: converted)
-        balanceAutomatically(converted)
+        // Every frame is measured now, so the roll can lend its white. Colours
+        // set by hand meanwhile stay.
+        var whites = 0
+        if !isBatchUndone {
+            let untouched = Set(converted.filter { id, adjustments in
+                asset(withID: id).map { $0.adjustments.hasSameColour(as: adjustments) } == true
+            }.keys)
+            recordingBatch(untouched) {
+                whites = takeRollWhites(for: untouched)
+                balanceAutomatically(untouched)
+            }
+        }
         saveLibrary()
         let wasCancelled = Task.isCancelled || batchState.isCancelling
         let completed = batchState.completed
@@ -187,6 +210,25 @@ package extension LibraryStore {
         // The hand that stopped it is still here.
         if !wasCancelled { platform.requestAttentionIfInactive() }
         return !wasCancelled
+    }
+}
+
+private extension LibraryStore {
+    /// The photo in view is ready to be worked on while the others follow.
+    func showConverted(_ id: UUID) {
+        guard let asset = asset(withID: id), asset.isConverted else { return }
+        filmAnalysis = asset.filmAnalysis
+        syncActiveDevelopmentPreset()
+        schedulePreviewRender()
+    }
+}
+
+private extension FilmAdjustments {
+    /// Whether nobody has changed what the end of a batch sets.
+    func hasSameColour(as other: FilmAdjustments) -> Bool {
+        densityCalibration == other.densityCalibration && neutralWhiteBalance == other.neutralWhiteBalance
+            && temperature == other.temperature && tint == other.tint && exposure == other.exposure
+            && contrast == other.contrast && toneCurve == other.toneCurve && colorGrading == other.colorGrading
     }
 }
 

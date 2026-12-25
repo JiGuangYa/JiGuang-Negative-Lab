@@ -8794,6 +8794,12 @@
         },
         "isCancelling": {
           "type": "boolean"
+        },
+        "waiting": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -8801,7 +8807,8 @@
         "completed",
         "failed",
         "currentFilename",
-        "isCancelling"
+        "isCancelling",
+        "waiting"
       ]
     },
     "BatchOperationKind": {

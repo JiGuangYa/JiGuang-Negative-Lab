@@ -36,11 +36,11 @@ package extension LibraryStore {
     /// The photos of the selection that can take one more mask.
     private var edgeTargets: [FilmAsset] {
         selectedAssets.filter {
-            $0.isDeveloped && !isSourceMissing($0) && $0.adjustments.resolvedLocalAdjustments.count < RadialLocalAdjustment.maximumCount
+            $0.isDeveloped && !isSourceMissing($0) && !isWaiting($0.id) && $0.adjustments.resolvedLocalAdjustments.count < RadialLocalAdjustment.maximumCount
         }
     }
 
-    var canBurnEdges: Bool { canDevelopSelection && !isAwaitingRelinkPreview && !isBatchRunning && !edgeTargets.isEmpty }
+    var canBurnEdges: Bool { canDevelopSelection && !isAwaitingRelinkPreview && !isSelectionWaiting && !edgeTargets.isEmpty }
 
     var burnEdgesRefusal: StudioMessage? {
         if let refusal = developmentRefusal { return refusal }
@@ -56,7 +56,7 @@ package extension LibraryStore {
         let targets = edgeTargets, title = L10n.catalogueTitle("command.burnEdges", fallback: "压四边")
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        guard registerUndo(title) else { return }
+        guard registerUndo(title, changing: targets.map(\.id)) else { return }
         isShowingOriginal = false
         for asset in targets {
             let mapper = finished(asset).displayMapper(aspect: scanAspect(of: asset))
@@ -105,7 +105,7 @@ package extension LibraryStore {
     }
 
     var canPrintMap: Bool {
-        canDevelopSelection && !isBatchRunning && printMapRefusal == nil
+        canDevelopSelection && printMapRefusal == nil
     }
 
     var printMapRefusal: StudioMessage? {

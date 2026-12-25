@@ -12,7 +12,7 @@ package extension LibraryStore {
         adjustmentClipboard != nil
             && selectedSection != .trash
             && !effectiveSelectionIDs.isEmpty
-            && !isBatchRunning
+            && !isSelectionWaiting
     }
 
     func copyAdjustments() {
@@ -34,20 +34,24 @@ package extension LibraryStore {
         let groups = (requested ?? pasteGroups).intersection(.all)
         guard !groups.isEmpty else { return }
         let ids = effectiveSelectionIDs
+        let count = changeable(ids).count
         paste(clipboard, groups: groups, to: ids,
-              actionName: ids.count > 1 ? "粘贴显影设置到 \(ids.count) 张" : "粘贴显影设置",
-              message: StudioMessage("studio.paste", "已粘贴“%@”的显影设置", clipboard.sourceFilename))
+              actionName: count > 1 ? "粘贴显影设置到 \(count) 张" : "粘贴显影设置",
+              message: count == ids.count ? StudioMessage("studio.paste", "已粘贴“%@”的显影设置", clipboard.sourceFilename)
+                  : StudioMessage("studio.pastedSome", "已粘贴到 %@ 张", count))
     }
 
     /// One undo step for all of them.
-    private func paste(_ clipboard: AdjustmentClipboard, groups: AdjustmentSyncGroups, to ids: Set<UUID>,
+    private func paste(_ clipboard: AdjustmentClipboard, groups: AdjustmentSyncGroups, to targets: Set<UUID>,
                        actionName: String, message: StudioMessage) {
+        let ids = changeable(targets, orSay: true)
+        guard !ids.isEmpty else { return }
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
         finishSpatialEditing(silent: true)
         isEditingFilmAperture = false
         isShowingOriginal = false
-        guard registerUndo(actionName) else { return }
+        guard registerUndo(actionName, changing: ids) else { return }
 
         // Orientation and border-only pastes must not silently develop a
         // negative; any look group from a developed source does.
@@ -74,7 +78,7 @@ package extension LibraryStore {
             filmAnalysis = selectedAsset.filmAnalysis ?? filmAnalysis
         }
         syncActiveDevelopmentPreset()
-        refreshEditedSelection(message: message)
+        refreshEditedSelection(message: message, of: targets, counting: ids.count == targets.count)
     }
 
     // MARK: The last development
@@ -90,7 +94,7 @@ package extension LibraryStore {
         return effectiveSelectionIDs.subtracting([lastDevelopedPhoto.id])
     }
 
-    var canReuseDevelopment: Bool { !isBatchRunning && !reuseTargets.isEmpty }
+    var canReuseDevelopment: Bool { !isSelectionWaiting && !reuseTargets.isEmpty }
 
     /// Leaves the clipboard alone, and the photo it comes from stays the last
     /// one, so the next frames can follow it as well.

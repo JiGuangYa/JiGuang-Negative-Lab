@@ -159,6 +159,13 @@ export const isActive = (r: FilmRoll) => !r.removedAt
 export const isEmpty = ({ state }: UI) =>
   !state.rolls.some(isActive) && (state.selectedSection !== 'trash' || !state.rolls.length)
 export const current = (s: UI) => s.assets.get(s.state.selectedAssetID ?? '')
+/** The running batch has this photo, or another version of it, before it. */
+export const waiting = (s: UI, id = s.state.selectedAssetID) => {
+  const list = s.state.batch?.waiting
+  if (!id || !list?.length) return false
+  const family = s.assets.get(id)?.copyOf ?? id
+  return list.some((other) => other === id || (s.assets.get(other)?.copyOf ?? other) === family)
+}
 export const currentRoll = (s: UI) => s.rollFor.get(s.state.selectedAssetID ?? '')
 function reuseInputs(old: FilmAsset | undefined, asset: FilmAsset) {
   if (old && JSON.stringify(asset.adjustments) === JSON.stringify(old.adjustments))

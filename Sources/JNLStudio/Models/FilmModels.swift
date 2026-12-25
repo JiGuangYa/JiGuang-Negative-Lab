@@ -304,6 +304,9 @@ package struct BatchOperationState: Equatable, Sendable, Codable {
     package var failed = 0
     package var currentFilename = ""
     package var isCancelling = false
+    /// Photos still to come, with the one being worked on. All others can be
+    /// edited.
+    package var waiting: [UUID] = []
 
     package static let idle = BatchOperationState()
 

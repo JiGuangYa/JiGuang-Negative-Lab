@@ -41,7 +41,7 @@ import {
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
 import { language, presetText, studioText, t } from './i18n'
-import { ui, useUI, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
+import { ui, useUI, waiting, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
 import { execute, can, convertTitle, cropTo, keyTitle, mark, pick, rollAction } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
@@ -250,7 +250,7 @@ export function Inspector() {
     multi = useUI((s) => s.state.selectedAssetIDs.length > 1),
     linked = useUI((s) => !!s.state.linkDevelopment),
     missing = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
-    busy = useUI((s) => !!s.state.batch)
+    busy = useUI((s) => waiting(s))
   const ref = useRef<HTMLDivElement>(null)
   const curveTool = useUI((s) => s.curveTool), mask = useUI((s) => s.mask)
   useEffect(() => {
@@ -305,6 +305,7 @@ export function Inspector() {
             {multi && !linked && <p data-feature="inspector.multi">{t('inspector.multi')}</p>}
             {trash && <p data-feature="inspector.trash">{t('inspector.trash')}</p>}
             {missing && <Action data-feature="library.relink" />}
+            {busy && <p role="status" data-feature="inspector.waiting">{t('inspector.waiting')}</p>}
             <fieldset key={tab} disabled={(busy || missing || trash || strip) && tab !== 'info'}>
               {tab === 'develop' ? (
                 <Develop a={a} />
@@ -333,6 +334,7 @@ function Develop({ a }: Photo) {
     cal = d.densityCalibration,
     roll = useUI(currentRoll)!,
     tool = useUI((s) => s.tool),
+    batch = useUI((s) => !!s.state.batch),
     convert = useUI((s) => (s.state.selectedAssetIDs.length > 1 || !a.isConverted ? convertTitle(s) : undefined)),
     films = useUI((s) => s.state.filmStocks),
     film = films.find((film) => film.name.toLowerCase() === roll.filmStock.toLowerCase())
@@ -501,6 +503,7 @@ function Develop({ a }: Photo) {
       <Group title="inspector.develop.stock">
         <Pick
           compact
+          disabled={batch}
           data-feature="inspector.develop.stock"
           options={['', ...films.map((film) => film.name), otherFilm]}
           format={(v) => (!v ? t('unknown') : v === otherFilm ? t('film.other') : v)}
@@ -1246,6 +1249,7 @@ export function Ratio({ a }: Photo) {
   )
 }
 function Frame({ a }: Photo) {
+  const batch = useUI((s) => !!s.state.batch)
   const r = useUI(currentRoll)!,
     p = r.flatFieldProfile
   const d = a.adjustments,
@@ -1381,6 +1385,8 @@ function Frame({ a }: Photo) {
           {!a.isSlide && <p>{t('cropHint')}</p>}
         </Group>
       </div>
+      {/* The whole roll changes with it. */}
+      <fieldset disabled={batch}>
       <Group title="flat">
         {p ? (
           <>
@@ -1409,6 +1415,7 @@ function Frame({ a }: Photo) {
         )}
         <p>{t('flatHint')}</p>
       </Group>
+      </fieldset>
     </div>
   )
 }

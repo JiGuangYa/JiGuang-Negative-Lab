@@ -206,7 +206,7 @@ struct InspectorView: View {
                 sprocketSection.disabled(store.inspectorEditingDisabled)
                 Divider()
             }
-            flatFieldSection.disabled(store.inspectorEditingDisabled)
+            flatFieldSection.disabled(store.inspectorEditingDisabled || store.isBatchRunning)
         // jnl-feature: inspector.info
         case .info:
             infoSection
@@ -240,6 +240,15 @@ struct InspectorView: View {
             Label("回收站中的照片不可编辑，恢复后即可继续显影。", systemImage: "trash")
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(AppTheme.secondaryLabel)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .jnlPanel(cornerRadius: 11)
+        } else if store.isPhotoWaiting {
+            // jnl-feature: inspector.waiting
+            Label(L10n.catalogueTitle("windows.inspector.waiting", fallback: "还在排队去色罩，稍后就可以调整"), systemImage: "hourglass")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(AppTheme.secondaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .jnlPanel(cornerRadius: 11)
@@ -1651,7 +1660,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(store.isBatchRunning)
+                .disabled(!store.canPerform(.reset))
             }
 
             if !store.foldedSections.contains(.tone), let adjustments = store.selectedAsset?.adjustments {

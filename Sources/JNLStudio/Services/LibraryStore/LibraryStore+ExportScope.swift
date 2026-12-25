@@ -54,7 +54,9 @@ package extension LibraryStore {
         let scope = exportScope(of: photos)
         guard !scope.ready.isEmpty else {
             if !scope.skipped.undeveloped.isEmpty {
-                if offersConversion { offerConversion(of: scope.skipped, for: photos.map(\.id)) }
+                if isBatchRunning {
+                    statusNotice = StudioMessage("studio.waitForBatch", "批量去色罩完成后再试")
+                } else if offersConversion { offerConversion(of: scope.skipped, for: photos.map(\.id)) }
             } else if !scope.skipped.offline.isEmpty {
                 alert = StudioMessage("studio.exportOffline", "%@ 张照片的原片都已离线，无法导出。请先重新定位原片。", scope.skipped.offline.count)
             }

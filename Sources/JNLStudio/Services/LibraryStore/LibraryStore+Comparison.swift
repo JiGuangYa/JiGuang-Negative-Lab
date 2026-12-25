@@ -62,7 +62,7 @@ package extension LibraryStore {
         comparison != nil && !isSpatialEditing && !isEditingFilmAperture && canDevelopSelection
     }
 
-    var canCompare: Bool { canDevelopSelection && !isBatchRunning }
+    var canCompare: Bool { canDevelopSelection && !isPhotoWaiting }
 
     func toggleComparison(_ layout: ComparisonLayout) {
         if isComparing, comparison?.layout == layout { endComparison() } else { beginComparison(layout) }

@@ -88,7 +88,7 @@ package extension LibraryStore {
         guard let strip = testStrip else { return }
         cancelTestStrip()
         guard strip.assetID == selectedAssetID, canFineTune, let current = selectedAsset?.adjustments,
-              TestStripValues(current) != strip.values, registerUndo("试条") else { return }
+              TestStripValues(current) != strip.values, registerUndo("试条", changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             strip.values.apply(to: &asset.adjustments)
             asset.isEdited = true

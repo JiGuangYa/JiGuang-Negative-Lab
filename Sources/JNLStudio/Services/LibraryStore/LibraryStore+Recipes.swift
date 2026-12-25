@@ -39,8 +39,8 @@ package struct RecipeLine: Equatable, Sendable {
 }
 
 package extension LibraryStore {
-    var canShareRecipe: Bool { canDevelopSelection && selectedAsset?.isDeveloped == true && !isBatchRunning }
-    var canImportRecipe: Bool { selectedSection != .trash && !isBatchRunning }
+    var canShareRecipe: Bool { canDevelopSelection && selectedAsset?.isDeveloped == true && !isPhotoWaiting }
+    var canImportRecipe: Bool { selectedSection != .trash }
 
     func beginSharingRecipe() {
         guard canShareRecipe, let asset = selectedAsset else { return }
@@ -351,16 +351,16 @@ package extension LibraryStore {
         asset.markDeveloped()
     }
 
-    var canApplyRecipe: Bool { openedAdjustments != nil && canDevelopSelection && !isBatchRunning }
+    var canApplyRecipe: Bool { openedAdjustments != nil && canDevelopSelection && !isSelectionWaiting }
 
     func applyRecipe() {
         guard canApplyRecipe, let values = openedAdjustments, let shared = recipe?.opened else { return }
-        let ids = effectiveSelectionIDs
+        let selected = effectiveSelectionIDs, ids = changeable(selected, orSay: true)
         guard !ids.isEmpty else { return }
         let missing = recipeLacksColorLook
         isShowingOriginal = false
         isEditingFilmAperture = false
-        guard registerUndo("应用配方") else { return }
+        guard registerUndo("应用配方", changing: ids) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 Self.apply(values, to: &asset)
@@ -371,11 +371,11 @@ package extension LibraryStore {
         saveLibrary()
         endRecipe()
         let name = recipeTitle(shared)
-        var message = ids.count > 1
+        var message = selected.count > 1
             ? StudioMessage("studio.recipeAppliedBatch", "已对 %@ 张应用配方“%@”", ids.count, name)
             : StudioMessage("studio.recipeApplied", "已应用配方“%@”", name)
         if missing { message += StudioMessage("studio.recipeWithoutLUT", "，图库中没有 LUT“%@”，已按无 LUT 套用", shared.colorLookFilename) }
-        answer(message)
+        answer(message + leftAlone(of: selected))
     }
 
     private func recipeTitle(_ shared: SharedRecipe) -> String {

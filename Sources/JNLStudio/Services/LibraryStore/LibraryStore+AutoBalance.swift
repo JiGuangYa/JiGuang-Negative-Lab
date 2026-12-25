@@ -94,12 +94,12 @@ package extension LibraryStore {
     }
 
     var balanceablePhotos: [FilmAsset] {
-        selectedAssets.filter(isBalanceable)
+        selectedAssets.filter { isBalanceable($0) && !isWaiting($0.id) }
     }
 
     internal var balanceRefusal: StudioMessage? {
         if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
-        if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
+        if isSelectionWaiting { return waitingRefusal }
         if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
         guard balanceablePhotos.isEmpty else { return nil }
         if selectedAsset?.isSlide == true { return StudioMessage("studio.notForSlides", "反转片不去色罩，这一步只用于负片") }
@@ -123,7 +123,7 @@ package extension LibraryStore {
                 : StudioMessage("studio.balanceNone", "没有找到整卷共有的偏色，或同卷可比较的画面太少"))
         }
         finishSpatialEditing(silent: true)
-        guard registerUndo("自动白平衡") else { return }
+        guard registerUndo("自动白平衡", changing: Array(changes.keys)) else { return }
         apply(changes)
         refreshEditedSelection(message: StudioMessage("studio.balanced", "已自动校正 %@ 张的偏色", changes.count))
     }
@@ -169,7 +169,7 @@ package extension LibraryStore {
             return answer(StudioMessage("studio.headroomEven", "密度范围不比本卷短，白点余量不用改"))
         }
         finishSpatialEditing(silent: true)
-        guard registerUndo("按本卷设白点余量") else { return }
+        guard registerUndo("按本卷设白点余量", changing: Array(changes.keys)) else { return }
         for (id, value) in changes {
             mutateAsset(id) { asset in
                 var calibration = asset.adjustments.densityCalibration ?? DensityCalibration()

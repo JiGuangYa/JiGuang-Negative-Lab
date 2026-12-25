@@ -303,6 +303,7 @@
 "windows.inspector.info" = "Info";
 "windows.inspector.histogram" = "RGB histogram";
 "windows.inspector.multi" = "Sliders affect only the current frame";
+"windows.inspector.waiting" = "Waiting to be converted. You can edit it in a moment";
 "windows.inspector.trash" = "Restore to edit";
 "windows.inspector.develop.method" = "Method";
 "windows.inspector.develop.dmin" = "Dmin base";
@@ -1057,7 +1058,7 @@
 "windows.studio.autoAperture" = "Keeping automatic aperture";
 "windows.studio.applying" = "Applying manual aperture…";
 "windows.studio.restoring" = "Restoring automatic aperture…";
-"windows.studio.converting" = "Finish or cancel batch conversion before editing. Ratings, color labels and favorites are still available.";
+"windows.studio.converting" = "This has to wait until batch conversion finishes or is canceled. Photos that are done can be edited as usual.";
 "windows.studio.lost" = "The library folder moved or the lock was lost. Changes can no longer be saved. Reopen JNL.";
 "windows.studio.conflict" = "Another JNL window has this library open. Changes will not be saved and exports will stay paused.";
 "windows.studio.lockFailed" = "Could not lock the library (%@). Changes will not be saved and exports will stay paused.";
@@ -1507,6 +1508,11 @@
 "windows.studio.cancelledCrop" = "Crop discarded. Undo brings it back.";
 "windows.studio.selectFirst" = "Select a photo first.";
 "windows.studio.waitForBatch" = "Try again when the batch is done.";
+"windows.studio.photoWaiting" = "Still in the queue, ready in a moment";
+"windows.studio.leftWaiting" = ", left %@ still in the queue unchanged";
+"windows.studio.exportWaits" = "This roll is still being converted. Export it when that is done";
+"windows.studio.resetSome" = "Reset %@";
+"windows.studio.pastedSome" = "Pasted to %@";
 "windows.studio.restoreFirst" = "Restore this photo from the trash first.";
 "windows.studio.relinkFirst" = "The original is offline. Locate it first.";
 "windows.studio.previewLoading" = "The photo is still loading.";
