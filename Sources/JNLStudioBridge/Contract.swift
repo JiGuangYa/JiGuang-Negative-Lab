@@ -517,7 +517,7 @@ struct StateDelta: Codable {
 
 enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, cancelExport
-    case select, browse, mark, adjust, aperture, convert, reanalyze, reset, undo, redo
+    case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, reset, undo, redo
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
@@ -875,7 +875,7 @@ struct ImportCommand: Codable {
 }
 
 enum RollAction: String, Codable {
-    case rename, remove, relink, camera, ignore, stock, flat, disable, enable, clear
+    case rename, remove, relink, camera, ignore, stock, flat, disable, enable, clear, slide, negative
 }
 
 struct RollArchiveCommand: Codable {

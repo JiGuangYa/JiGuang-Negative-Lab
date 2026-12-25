@@ -129,6 +129,7 @@ extension Renderer {
         original.sourceCrop = nil
         original.colorLook = nil
         original.isConverted = false
+        original.isSlide = false
         original.adjustments = .neutral
         original.target = .thumbnail(longEdge: previewLongEdge)
         let image = try render(original).image

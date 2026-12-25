@@ -476,7 +476,7 @@ actor ImagePipeline: StudioSourceReader {
     ) throws -> NeutralWhiteBalance {
         defer { context.clearCaches() }
         try Task.checkCancellation()
-        guard asset.isConverted else { throw ImagePipelineError.whiteBalanceRequiresConversion }
+        guard asset.isDeveloped else { throw ImagePipelineError.whiteBalanceRequiresConversion }
         var asset = asset
         asset.adjustments = asset.adjustments.rendered
         let source = try preparedSource(
@@ -486,12 +486,13 @@ actor ImagePipeline: StudioSourceReader {
         )
         try Task.checkCancellation()
         // The same analysis and the same dust repairs as the render.
-        let analysis = try resolvedAnalysis(
+        // A slide is sampled as it was scanned.
+        let analysis = asset.isConverted ? try resolvedAnalysis(
             for: asset,
             source: { try measurementSource(for: source) },
             sourceFlatFieldRevision: source.flatFieldRevision,
             rollDensityReference: rollDensityReference
-        )
+        ) : nil
 
         let framing = source.image.framing(of: asset, analysis)
         let scanPoint = point.clamped()
@@ -502,15 +503,18 @@ actor ImagePipeline: StudioSourceReader {
             throw ImagePipelineError.whiteBalanceSampleOutsideAperture
         }
 
-        let developed = developNegative(
-            levelled(try healed(source.image, spots: asset.adjustments.resolvedHealSpots, input: source.healInput),
-                     framing.canvas),
-            analysis: analysis.onCanvas(aperture),
-            aperture: aperture,
-            adjustments: asset.adjustments,
-            sourceFlatFieldRevision: source.flatFieldRevision,
-            rollDensityReference: rollDensityReference
-        )
+        var developed = levelled(
+            try healed(source.image, spots: asset.adjustments.resolvedHealSpots, input: source.healInput), framing.canvas)
+        if let analysis {
+            developed = developNegative(
+                developed,
+                analysis: analysis.onCanvas(aperture),
+                aperture: aperture,
+                adjustments: asset.adjustments,
+                sourceFlatFieldRevision: source.flatFieldRevision,
+                rollDensityReference: rollDensityReference
+            )
+        }
         let extent = developed.extent
         let radius = min(0.08, max(0.002, sampleRadius.isFinite ? sampleRadius : 0.012))
         let apertureRect = CGRect(
@@ -1565,7 +1569,7 @@ actor ImagePipeline: StudioSourceReader {
 
         let adjustments = framing.canvas == nil ? asset.adjustments : asset.adjustments.afterLevelling
         let aperture = framing.edited
-        if asset.isConverted,
+        if asset.isDeveloped,
            let correction = adjustments.neutralWhiteBalance,
            correction.sourceFlatFieldRevision == sourceFlatFieldRevision {
             image = applyNeutralWhiteBalance(
@@ -1618,8 +1622,8 @@ actor ImagePipeline: StudioSourceReader {
 
         image = applyLocalAdjustments(
             to: image,
-            adjustments: asset.isConverted ? adjustments.localAdjustments(on: framing.canvas) : [],
-            skinProtection: asset.isConverted ? adjustments.resolvedSkinProtection : 0,
+            adjustments: asset.isDeveloped ? adjustments.localAdjustments(on: framing.canvas) : [],
+            skinProtection: asset.isDeveloped ? adjustments.resolvedSkinProtection : 0,
             aperture: aperture,
             limitToAperture: analysis != nil,
             status: status
@@ -1656,7 +1660,7 @@ actor ImagePipeline: StudioSourceReader {
                 preserveSprockets: adjustments.preserveSprockets && analysis != nil
             )
         }
-        if asset.isConverted, hasCreativeEffect, adjustments.resolvedSkinProtection > 0 {
+        if asset.isDeveloped, hasCreativeEffect, adjustments.resolvedSkinProtection > 0 {
             image = applySkinProtection(
                 original: creativeOriginal,
                 transformed: image,

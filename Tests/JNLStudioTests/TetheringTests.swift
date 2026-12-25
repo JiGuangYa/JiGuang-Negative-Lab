@@ -193,6 +193,25 @@ struct TetheringTests {
         #expect(try library.saved().map(\.filename) == ["A.png", "F01.nef", "F02.nef", "F03.nef"])
     }
 
+    @Test func shotsJoinARollOfSlidesAsSlides() async throws {
+        let (library, folder) = try await library()
+        defer { library.close() }
+        let store = library.store, roll = store.rolls[0].id
+        store.perform(.treatAsSlide, source: .roll(roll))
+        store.setExposure(0.4)
+        library.platform.urls = [folder]
+        store.perform(.tether, source: .roll(roll))
+        store.chooseTetherFolder()
+        try await waitUntil { store.tetherDraft?.canStart == true }
+        #expect(store.tetherDraft?.usesRoll == true)
+        store.startTether()
+        try await Task.sleep(for: .milliseconds(100))
+        try shoot("S01.nef", into: folder)
+        try await waitUntil { store.selectedAsset?.filename == "S01.nef" }
+        #expect(store.selectedAsset?.isSlide == true && store.selectedAsset?.isConverted == false)
+        #expect(store.selectedAsset?.adjustments.exposure == 0.4)
+    }
+
     @Test func aPhotoTakenWhileTheFolderIsStillBeingReadCounts() async throws {
         let (library, folder) = try await library()
         defer { library.close() }

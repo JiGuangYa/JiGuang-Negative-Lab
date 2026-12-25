@@ -4,20 +4,21 @@ import Foundation
 
 package extension LibraryStore {
     var batchConversionCandidates: [FilmAsset] {
-        guard selectedSection != .trash else { return [] }
-        if hasMultipleSelection {
-            return selectedAssets.filter { !$0.isConverted && !isSourceMissing($0) }
-        }
-        return filteredAssets.filter { !$0.isConverted && !isSourceMissing($0) }
+        batchScope.filter { !$0.isDeveloped && !isSourceMissing($0) }
+    }
+
+    private var batchScope: [FilmAsset] {
+        selectedSection == .trash ? [] : hasMultipleSelection ? selectedAssets : filteredAssets
     }
 
     var isBatchRunning: Bool { batchState.isRunning }
 
     func startBatchConversion() {
         guard !batchState.isRunning else { return }
-        let assets = batchConversionCandidates
+        let assets = batchConversionCandidates, slides = batchScope.count { $0.isSlide == true }
+        let skipped = slides == 0 ? StudioMessage.empty : StudioMessage("studio.skippedSlides", "，跳过 %@ 张反转片", slides)
         guard !assets.isEmpty else {
-            statusNotice = StudioMessage("studio.nonePending", "当前范围没有待处理负片")
+            statusNotice = StudioMessage("studio.nonePending", "当前范围没有待处理负片") + skipped
             return
         }
 
@@ -26,7 +27,7 @@ package extension LibraryStore {
         batchState = BatchOperationState(kind: .conversion, total: ids.count)
         statusNotice = StudioMessage("studio.batch", "正在批量分析 %@ 张负片…", ids.count)
         batchTask = Task { [weak self] in
-            await self?.runBatchConversion(ids: ids)
+            await self?.runBatchConversion(ids: ids, skipped: skipped)
         }
     }
 
@@ -36,7 +37,7 @@ package extension LibraryStore {
         batchTask?.cancel()
     }
 
-    private func runBatchConversion(ids: [UUID]) async {
+    private func runBatchConversion(ids: [UUID], skipped: StudioMessage) async {
         var failures = 0
         var missingStep: String?
 
@@ -112,6 +113,6 @@ package extension LibraryStore {
         }
         // Later frames can change the roll base used by earlier thumbnails.
         if !isBatchRunning { refreshCachedThumbnails() }
-        statusNotice = completionMessage
+        statusNotice = completionMessage + skipped
     }
 }

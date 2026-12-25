@@ -336,6 +336,28 @@
     ]
   },
   {
+    "id": "library.slides",
+    "area": "library",
+    "titleZh": "整卷按反转片处理",
+    "titleEn": "Treat roll as slide film",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "ui/e2e/slides.spec.ts"
+    ]
+  },
+  {
+    "id": "library.negatives",
+    "area": "library",
+    "titleZh": "整卷按负片处理",
+    "titleEn": "Treat roll as negatives",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "ui/e2e/slides.spec.ts"
+    ]
+  },
+  {
     "id": "library.export",
     "area": "library",
     "titleZh": "导出整卷",
@@ -995,6 +1017,28 @@
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "edit.slide",
+    "area": "edit",
+    "titleZh": "按反转片处理",
+    "titleEn": "Treat as slide film",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
+    "tests": [
+      "ui/e2e/slides.spec.ts"
+    ]
+  },
+  {
+    "id": "edit.negative",
+    "area": "edit",
+    "titleZh": "按负片处理",
+    "titleEn": "Treat as negative",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
+    "tests": [
+      "ui/e2e/slides.spec.ts"
     ]
   },
   {

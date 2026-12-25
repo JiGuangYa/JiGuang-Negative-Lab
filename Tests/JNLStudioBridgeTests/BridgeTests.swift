@@ -804,6 +804,26 @@ extension BridgeTests {
         #expect(store.trashCount == 0)
     }
 
+    @Test func slidesAreMarkedForThePhotoTheSelectionAndTheRoll() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        let menu = try await session.send("photoMenu", ["id": id.uuidString])
+        let commands = (menu?["result"] as? [String: Any])?["commands"] as? [String]
+        #expect(commands?.contains("treatAsSlide") == true && commands?.contains("treatAsNegative") == false)
+        try await session.send("command", ["type": "treatAsSlide"])
+        #expect(store.selectedAsset?.isSlide == true)
+        #expect(try await session.send("command", ["type": "convert"])?["ok"] as? Bool == false)
+        try await session.send("command", ["type": "photo", "id": id.uuidString, "action": "treatAsNegative"])
+        #expect(store.selectedAsset?.isSlide == nil)
+        let roll = try #require(store.selectedAssetRoll?.id)
+        try await session.send("command", ["type": "roll", "id": roll.uuidString, "action": "slide"])
+        #expect(store.selectedAssetRoll?.isSlide == true && store.selectedAssetRoll?.assets.allSatisfy { $0.isSlide == true } == true)
+        try await session.send("command", ["type": "roll", "id": roll.uuidString, "action": "negative"])
+        #expect(store.selectedAssetRoll?.isSlide == nil && store.selectedAsset?.isSlide == nil)
+    }
+
     @Test func oneStepGeometryResetAndComposition() async throws {
         let session = try Session()
         defer { session.cleanup() }

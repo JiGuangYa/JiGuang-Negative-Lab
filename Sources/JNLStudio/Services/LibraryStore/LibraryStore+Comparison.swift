@@ -195,15 +195,17 @@ package extension LibraryStore {
         case .original:
             original = true
             variant.isConverted = false
+            variant.isSlide = nil
             variant.adjustments = FilmAdjustments.neutral.withFraming(of: asset.adjustments)
             variant.adjustments.healSpots = nil
         case .snapshot(let id):
             guard let snapshot = asset.snapshots?.first(where: { $0.id == id }) else { return nil }
             variant.isConverted = snapshot.isConverted
+            variant.isSlide = snapshot.isSlide
             variant.adjustments = snapshot.adjustments.withFraming(of: asset.adjustments)
         case .preset(let id):
             guard let preset = developmentPreset(withID: id) else { return nil }
-            variant.isConverted = true
+            variant.markDeveloped()
             variant.adjustments = asset.adjustments.applyingPreset(preset.adjustments)
         }
         variant.snapshots = nil

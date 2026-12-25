@@ -210,8 +210,8 @@ package extension LibraryStore {
         presetBlend = snapshot.presetBlend.flatMap { selection == Set($0.originals.keys) ? $0 : nil }
         filmAnalysis = selectedAsset?.filmAnalysis
         // Taking back one crop drag or dust stroke must not put the tool away.
-        if let asset = selectedAsset, asset.id == focus, asset.isConverted {
-            if framed, filmAnalysis != nil { isEditingFilmAperture = true }
+        if let asset = selectedAsset, asset.id == focus, asset.isDeveloped {
+            if framed, asset.isConverted, filmAnalysis != nil { isEditingFilmAperture = true }
             else if tool == .crop || tool == .healSpots { spatialEditingMode = tool }
             else if tool == .radialMask, asset.adjustments.resolvedLocalAdjustments.contains(where: { $0.id == maskID }) {
                 selectedLocalAdjustmentID = maskID

@@ -727,7 +727,7 @@ function Photo({ a }: { a: FilmAsset }) {
           {loading ? (
             <span data-feature="preview.loading">{t('preview.loading')}</span>
           ) : (
-            failed ? t('unavailable') : t(original ? 'originalScan' : a.isConverted ? 'positive' : 'contact.negative')
+            failed ? t('unavailable') : t(original ? 'originalScan' : a.isSlide ? 'slide' : a.isConverted ? 'positive' : 'contact.negative')
           )}{' '}
           · {a.filename}
         </span>

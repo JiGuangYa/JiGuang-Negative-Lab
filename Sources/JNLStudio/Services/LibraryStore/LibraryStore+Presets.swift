@@ -21,7 +21,8 @@ package extension LibraryStore {
         for (id, original) in blend.originals {
             mutateAsset(id) { asset in
                 asset.adjustments = original.adjustments.applyingPreset(blend.preset, amount: amount)
-                asset.isConverted = amount > 0 || original.converted
+                asset.isConverted = original.converted
+                if amount > 0 { asset.markDeveloped() }
                 asset.isEdited = amount > 0 || original.edited
             }
         }
@@ -200,7 +201,7 @@ package extension LibraryStore {
             mutateAsset(assetID) { asset in
                 blend.originals[assetID] = (asset.adjustments, asset.isConverted, asset.isEdited)
                 asset.adjustments = asset.adjustments.applyingPreset(adjustments)
-                asset.isConverted = true
+                asset.markDeveloped()
                 asset.isEdited = true
             }
         }

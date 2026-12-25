@@ -327,7 +327,7 @@ export interface RollCommand {
   action: RollAction
   value?: string
 }
-export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear"
+export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative"
 export interface CatalogCommand {
   action: CatalogAction
   id?: string
@@ -806,6 +806,7 @@ export interface FilmRoll {
   rollNotes?: string
   rawOrientationPolicy?: RAWOrientationPolicy
   flatFieldProfile?: FlatFieldProfile
+  isSlide?: boolean
   assets: FilmAsset[]
 }
 export type RAWOrientationPolicy = "camera" | "ignore"
@@ -870,6 +871,8 @@ export interface FilmAsset {
   copyOf?: string
   copyIndex?: number
   record?: FrameRecord
+  isSlide?: boolean
+  otherDevelopment?: ParkedDevelopment
 }
 export interface FilmAdjustments {
   highlightRollOff?: number
@@ -969,6 +972,7 @@ export interface DevelopmentSnapshot {
   updatedAt?: number
   adjustments: FilmAdjustments
   isConverted: boolean
+  isSlide?: boolean
   manualAperture?: NormalizedRect
   manualApertureLevel?: ScanLevel
 }
@@ -980,6 +984,12 @@ export interface FrameRecord {
   lens?: string
   place?: string
   note?: string
+}
+export interface ParkedDevelopment {
+  adjustments: FilmAdjustments
+  isConverted: boolean
+  isEdited: boolean
+  filmAnalysis?: FilmAnalysis
 }
 export interface ImageMetadata {
   pixelWidth: number
@@ -1423,6 +1433,8 @@ export type StudioCommand =
   | ({ type: "adjust" } & AdjustCommand)
   | ({ type: "aperture" } & ApertureCommand)
   | ({ type: "convert" })
+  | ({ type: "treatAsSlide" })
+  | ({ type: "treatAsNegative" })
   | ({ type: "reanalyze" })
   | ({ type: "reset" })
   | ({ type: "undo" })

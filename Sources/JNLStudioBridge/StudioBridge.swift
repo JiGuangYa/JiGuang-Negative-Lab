@@ -463,6 +463,7 @@ package final class StudioBridge {
         if p.original, shows == .finished {
             asset.adjustments = .neutral
             asset.isConverted = false
+            asset.isSlide = nil
         } else {
             asset = store.variant(shows, of: asset)
         }

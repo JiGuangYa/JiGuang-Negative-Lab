@@ -49,7 +49,7 @@ package extension LibraryStore {
         let assets = selectedAssets
         guard !assets.isEmpty, assets.allSatisfy({ !isSourceMissing($0) }) else { return }
 
-        let unconverted = assets.filter { !$0.isConverted }
+        let unconverted = assets.filter { !$0.isDeveloped }
         guard unconverted.isEmpty else {
             alert = StudioMessage("studio.unconverted", "所选照片中有 %@ 张尚未去色罩。请先运行一键去色罩或批量处理。", unconverted.count)
             return

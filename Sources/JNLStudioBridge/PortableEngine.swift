@@ -151,6 +151,7 @@ private actor ScanCache {
         var input = RenderRequest(source: scan.image, adjustments: asset.adjustments,
                                   isConverted: asset.isConverted, analysis: measured.filmAnalysis,
                                   target: target ?? .preview(longEdge: 1800))
+        input.isSlide = asset.isSlide == true
         input.forceAnalysis = forceAnalysis && !measureScanner
         input.sourceCrop = asset.sourceCrop
         input.sourceAssetID = asset.id

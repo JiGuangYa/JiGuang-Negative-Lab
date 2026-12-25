@@ -57,7 +57,7 @@ package extension LibraryStore {
                     || asset.adjustments.densityCalibration != previousCalibration {
                     asset.filmAnalysis?.densityStatistics = nil
                 }
-                if developsTarget { asset.isConverted = true }
+                if developsTarget { asset.markDeveloped() }
                 asset.isEdited = true
             }
         }

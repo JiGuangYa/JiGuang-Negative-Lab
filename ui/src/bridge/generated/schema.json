@@ -1355,7 +1355,9 @@
         "flat",
         "disable",
         "enable",
-        "clear"
+        "clear",
+        "slide",
+        "negative"
       ]
     },
     "CatalogCommand": {
@@ -2866,6 +2868,28 @@
           "properties": {
             "type": {
               "const": "convert"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "treatAsSlide"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "treatAsNegative"
             }
           },
           "required": [
@@ -4800,6 +4824,9 @@
         "flatFieldProfile": {
           "$ref": "#/$defs/FlatFieldProfile"
         },
+        "isSlide": {
+          "type": "boolean"
+        },
         "assets": {
           "type": "array",
           "items": {
@@ -5035,6 +5062,12 @@
         },
         "record": {
           "$ref": "#/$defs/FrameRecord"
+        },
+        "isSlide": {
+          "type": "boolean"
+        },
+        "otherDevelopment": {
+          "$ref": "#/$defs/ParkedDevelopment"
         }
       },
       "required": [
@@ -5410,6 +5443,9 @@
         "isConverted": {
           "type": "boolean"
         },
+        "isSlide": {
+          "type": "boolean"
+        },
         "manualAperture": {
           "$ref": "#/$defs/NormalizedRect"
         },
@@ -5451,6 +5487,28 @@
         }
       },
       "required": []
+    },
+    "ParkedDevelopment": {
+      "type": "object",
+      "properties": {
+        "adjustments": {
+          "$ref": "#/$defs/FilmAdjustments"
+        },
+        "isConverted": {
+          "type": "boolean"
+        },
+        "isEdited": {
+          "type": "boolean"
+        },
+        "filmAnalysis": {
+          "$ref": "#/$defs/FilmAnalysis"
+        }
+      },
+      "required": [
+        "adjustments",
+        "isConverted",
+        "isEdited"
+      ]
     },
     "ImageMetadata": {
       "type": "object",

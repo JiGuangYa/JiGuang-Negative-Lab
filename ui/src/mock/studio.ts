@@ -45,6 +45,7 @@ import { changeLevel, lookAtNext, openLevel } from './level'
 import { changeTether } from './tether'
 import { adapt, complete, draftState, newRule } from './albums'
 import { yearbook } from './yearbook'
+import { developed, neutralTones } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 type Snapshot = Pick<
@@ -87,6 +88,17 @@ const framing = (a: FilmAsset) => {
   const { rotationQuarterTurns, isHorizontallyFlipped, straightenDegrees, keystoneVertical, keystoneHorizontal, crop, healSpots } =
     a.adjustments
   return { rotationQuarterTurns, isHorizontallyFlipped, straightenDegrees, keystoneVertical, keystoneHorizontal, crop, healSpots }
+}
+/** As FilmAsset.treatAsSlide: each kind of film keeps its own settings. */
+function treated(a: FilmAsset, slide: boolean): FilmAsset {
+  if (!!a.isSlide === slide) return a
+  const { adjustments, isConverted, isEdited, filmAnalysis, otherDevelopment: other } = a
+  const next = other ?? { adjustments: { ...defaults, ...(slide ? neutralTones : {}) }, isConverted: false, isEdited: false, filmAnalysis: undefined }
+  return {
+    ...a, ...next, adjustments: { ...next.adjustments, geometryOrder: 'scanFirst', ...framing(a) },
+    filmAnalysis: next.filmAnalysis, isSlide: slide || undefined,
+    otherDevelopment: { adjustments, isConverted, isEdited, filmAnalysis },
+  }
 }
 function shareFraming(rolls: FilmRoll[], before: FilmRoll[]) {
   return rolls.map((r) => {
@@ -296,15 +308,20 @@ export function mock(q: URLSearchParams): Transport {
         ? state.selectedAssetIDs
         : state.filteredAssets
     const ids = new Set(scope),
-      items = state.rolls.flatMap((r) => r.assets).filter((a) => !a.isConverted && ids.has(a.id))
-    if (!items.length) return notice(t('noWork'))
+      items = state.rolls.flatMap((r) => r.assets).filter((a) => !developed(a) && ids.has(a.id)),
+      slides = state.rolls.flatMap((r) => r.assets).filter((a) => a.isSlide && ids.has(a.id)).length,
+      skipped = slides ? t('studio.skippedSlides', slides) : ''
+    if (!items.length) return notice(t('noWork') + skipped)
+    undo.push(snapshot(state))
+    redo.length = 0
+    patch({ canUndo: true, canRedo: false })
     let completed = 0,
       failed = 0
     const tick = () => {
       const asset = items[completed]
       if (!asset || state.batch?.isCancelling) {
         patch({ batch: undefined })
-        notice(t('batchDone', completed, failed))
+        notice(t('batchDone', completed, failed) + skipped)
         return
       }
       patch({
@@ -367,11 +384,18 @@ export function mock(q: URLSearchParams): Transport {
         (item) => ({
           adjustments: { ...item.adjustments, ...fn(item.adjustments), geometryOrder: 'scanFirst' as const },
           isEdited: true,
-          ...(develop ? { isConverted: true, filmAnalysis: item.filmAnalysis ?? analysis() } : {}),
+          ...(develop && !item.isSlide ? { isConverted: true, filmAnalysis: item.filmAnalysis ?? analysis() } : {}),
         }),
         ids,
       )
       if (c.type !== 'adjust') s.activeDevelopmentPresetID = undefined
+      refresh = true
+    }
+    /** The copies of a photo are the same piece of film. */
+    function treat(items: FilmAsset[], slide: boolean) {
+      const related = new Set(s.rolls.flatMap((r) => items.filter((x) => r.assets.includes(x)).flatMap((x) => [x.id, ...family(r.assets, x).map((y) => y.id)])))
+      change((x) => treated(x, slide), related)
+      s.activeDevelopmentPresetID = undefined
       refresh = true
     }
     function choose(ids: string[], primary = ids.at(-1)) {
@@ -423,7 +447,7 @@ export function mock(q: URLSearchParams): Transport {
         throw Error('Photo menus require Studio')
       case 'prepareExport': {
         const ids = c.rollID
-          ? s.rolls.find((r) => r.id === c.rollID)?.assets.filter((item) => item.isConverted).map((item) => item.id)
+          ? s.rolls.find((r) => r.id === c.rollID)?.assets.filter(developed).map((item) => item.id)
           : s.selectedAssetIDs
         return patch({ exportDraftIDs: ids })
       }
@@ -531,7 +555,8 @@ export function mock(q: URLSearchParams): Transport {
             const session = state.tether?.session
             if (!session || ++shots > 3) return clearInterval(shooting)
             const shot = makeRoll(session.roll, 0, 1, [session.folder + '\\DSCF012' + shots + '.RAF']),
-              photo = { ...shot.assets[0], isConverted: state.tether!.settings.converts },
+              slide = state.rolls.find((r) => r.id === tethered.roll)?.isSlide,
+              photo = slide ? treated(shot.assets[0], true) : { ...shot.assets[0], isConverted: state.tether!.settings.converts },
               follows = state.tether!.settings.followsNewest
             const known = state.rolls.some((r) => r.id === tethered.roll)
             const next = {
@@ -565,7 +590,7 @@ export function mock(q: URLSearchParams): Transport {
           const roll = s.rolls.find((r) => r.id === c.rollID)
           const ids = roll ? roll.assets.filter((x) => !x.trashedAt).map((x) => x.id)
             : s.selectedAssetIDs.length > 1 ? s.filteredAssets.filter((x) => s.selectedAssetIDs.includes(x)) : s.filteredAssets
-          const photos = ids.filter((id) => s.rolls.some((r) => r.assets.some((x) => x.id === id && x.isConverted)))
+          const photos = ids.filter((id) => s.rolls.some((r) => r.assets.some((x) => x.id === id && developed(x))))
           const rolls = s.rolls.filter((r) => r.assets.some((x) => photos.includes(x.id)))
           if (photos.length)
             patch({
@@ -985,7 +1010,7 @@ export function mock(q: URLSearchParams): Transport {
             adjustmentClipboard: {
               sourceFilename: a.filename,
               adjustments: { ...a.adjustments, pausedSections: undefined },
-              sourceWasConverted: a.isConverted,
+              sourceWasConverted: developed(a),
             },
           })
           notice(t('copied', a.filename))
@@ -1059,7 +1084,7 @@ export function mock(q: URLSearchParams): Transport {
         const r = makeRoll(t('imported', s.rolls.length + 1), 0, c.paths.length, c.paths)
         s.rolls = c.rollID
           ? s.rolls.map((item) =>
-              item.id === c.rollID ? { ...item, assets: [...item.assets, ...r.assets] } : item,
+              item.id === c.rollID ? { ...item, assets: [...item.assets, ...(item.isSlide ? r.assets.map((x) => treated(x, true)) : r.assets)] } : item,
             )
           : [r, ...s.rolls]
         s.metadata = { ...s.metadata, ...metadata(r.assets) }
@@ -1073,8 +1098,19 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       }
+      case 'treatAsSlide':
+      case 'treatAsNegative': {
+        const slide = c.type === 'treatAsSlide',
+          items = s.rolls.flatMap((r) => r.assets).filter((x) => selected.has(x.id) && !!x.isSlide !== slide)
+        if (!items.length || s.batch || s.selectedSection === 'trash') return
+        treat(items, slide)
+        notice(items.length === 1 ? t(slide ? 'studio.slideOne' : 'studio.negativeOne')
+          : t(slide ? 'studio.slideCount' : 'studio.negativeCount', items.length))
+        break
+      }
       case 'convert':
       case 'reanalyze':
+        if (a?.isSlide) return
         s.degraded = { ...s.degraded }
         delete s.degraded[focus!]
         change(() => ({ isConverted: true, isEdited: true, filmAnalysis: analysis() }), current)
@@ -1090,7 +1126,7 @@ export function mock(q: URLSearchParams): Transport {
           const copies = s.rolls.some((r) => r.assets.includes(item) && family(r.assets, item).length > 1)
           return {
             adjustments: {
-              ...defaults, geometryOrder: 'scanFirst' as const,
+              ...defaults, ...(item.isSlide ? neutralTones : {}), geometryOrder: 'scanFirst' as const,
               ...(copies ? framing(item) : rotation ? { rotationQuarterTurns: rotation } : {}),
             },
             filmAnalysis: undefined,
@@ -1120,7 +1156,7 @@ export function mock(q: URLSearchParams): Transport {
               const v = start.adjustments[key] ?? 0
               d[key] = clamp(v + ((d[key] ?? 0) - v) * amount / 100) || undefined
             }
-            return { adjustments: d, isConverted: true, isEdited: true }
+            return { adjustments: d, isConverted: !item.isSlide, isEdited: true }
           })
           s.presetAmount = amount
           break
@@ -1205,9 +1241,6 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       case 'batch':
-        undo.push(snapshot(s))
-        redo.length = 0
-        patch({ canUndo: true, canRedo: false })
         return batch(c.rollID)
       case 'cancelBatch':
         if (s.batch) patch({ batch: { ...s.batch, isCancelling: true } })
@@ -1276,6 +1309,14 @@ export function mock(q: URLSearchParams): Transport {
           case 'clear':
             result.flatFieldProfile = undefined
             break
+          case 'slide':
+          case 'negative': {
+            const slide = c.action === 'slide'
+            result.isSlide = slide || undefined
+            result.assets = r.assets.map((x) => treated(x, slide))
+            notice(t(slide ? 'studio.slideRoll' : 'studio.negativeRoll', r.name))
+            break
+          }
           case 'enable':
           case 'disable':
             result.flatFieldProfile = { ...r.flatFieldProfile!, isEnabled: c.action === 'enable' }
@@ -1519,6 +1560,7 @@ export function mock(q: URLSearchParams): Transport {
         const state = {
           adjustments: { ...a.adjustments, healSpots: a.adjustments.healSpots?.filter((h) => !h.isPendingReview) },
           isConverted: a.isConverted,
+          isSlide: a.isSlide,
           manualAperture: a.filmAnalysis?.manualAperture,
         }
         if (!state.adjustments.healSpots?.length) delete state.adjustments.healSpots
@@ -1527,7 +1569,7 @@ export function mock(q: URLSearchParams): Transport {
           return notice(name ? t('studio.duplicateSnapshot', name) : t('studio.emptySnapshot'))
         if (c.action === 'apply' && item)
           change((asset) => ({
-            adjustments: item.adjustments, isConverted: item.isConverted, isEdited: true,
+            adjustments: item.adjustments, isConverted: item.isConverted, isSlide: item.isSlide, isEdited: true,
             filmAnalysis: item.isConverted
               ? { ...(asset.filmAnalysis ?? analysis()), manualAperture: item.manualAperture } : asset.filmAnalysis,
           }), current)
@@ -1655,7 +1697,8 @@ export function mock(q: URLSearchParams): Transport {
                         sourceAssetID: a.id,
                         sourceFrameIndex: f.index,
                         sourceCrop: f.crop,
-                        adjustments: defaults,
+                        adjustments: a.isSlide ? { ...defaults, ...neutralTones } : defaults,
+                        otherDevelopment: undefined,
                         filmAnalysis: undefined,
                         isConverted: false,
                         isEdited: false,
@@ -1822,13 +1865,13 @@ export function mock(q: URLSearchParams): Transport {
     }
     if (kind === 'snapshot') {
       const item = a.snapshots?.find((x) => x.id === key)
-      return item && { ...a, isConverted: item.isConverted, adjustments: { ...item.adjustments, ...framing } }
+      return item && { ...a, isConverted: item.isConverted, isSlide: item.isSlide, adjustments: { ...item.adjustments, ...framing } }
     }
     if (kind === 'preset') {
       const item = state.developmentPresets.find((x) => x.id === key)
-      return item && { ...a, isConverted: true, adjustments: { ...applyingPreset(d, item.adjustments), ...framing } }
+      return item && { ...a, isConverted: !a.isSlide, adjustments: { ...applyingPreset(d, item.adjustments), ...framing } }
     }
-    return { ...a, isConverted: false, adjustments: { ...defaults, ...framing } }
+    return { ...a, isConverted: false, adjustments: { ...defaults, ...(a.isSlide ? neutralTones : {}), ...framing } }
   }
   type HealSpotResult = NonNullable<FilmAdjustments['healSpots']>[number]
   function payload(asset: FilmAsset, r: FilmRoll) {
@@ -1901,7 +1944,7 @@ export function mock(q: URLSearchParams): Transport {
     const r = state.rolls.find((r) => r.assets.some((a) => a.id === request.assetID))!,
       a = r.assets.find((a) => a.id === request.assetID)!
     const asset = request.recipe === 'after' && opened
-      ? { ...a, isConverted: true, adjustments: applied(a.adjustments, opened.adjustments) }
+      ? { ...a, isConverted: !a.isSlide, adjustments: applied(a.adjustments, opened.adjustments) }
       : compared(a, request.reference)
     if (!asset)
       return receive({ v: 1, kind: 'response', id: key, ok: false, error: { code: 'cancelled', message: 'reference' } })

@@ -289,7 +289,7 @@ package extension LibraryStore {
                 let frameNumber = offset + 1
                 let displayName = "\(source.filenameStem)-帧\(String(format: "%02d", frameNumber))"
                     + (sourceExtension.isEmpty ? "" : ".\(sourceExtension)")
-                return FilmAsset(
+                var child = FilmAsset(
                     url: source.url,
                     filename: displayName,
                     importedAt: source.importedAt,
@@ -308,6 +308,8 @@ package extension LibraryStore {
                     rawEXIFOrientation: source.rawEXIFOrientation,
                     originalFileInfo: source.originalFileInfo
                 )
+                child.isSlide = source.isSlide
+                return child
             }
             rolls[rollIndex].assets.insert(contentsOf: children, at: sourceIndex + 1)
             createdChildren.append(contentsOf: children)

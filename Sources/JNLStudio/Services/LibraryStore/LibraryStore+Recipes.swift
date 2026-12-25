@@ -39,7 +39,7 @@ package struct RecipeLine: Equatable, Sendable {
 }
 
 package extension LibraryStore {
-    var canShareRecipe: Bool { canDevelopSelection && selectedAsset?.isConverted == true && !isBatchRunning }
+    var canShareRecipe: Bool { canDevelopSelection && selectedAsset?.isDeveloped == true && !isBatchRunning }
     var canImportRecipe: Bool { selectedSection != .trash && !isBatchRunning }
 
     func beginSharingRecipe() {
@@ -342,7 +342,7 @@ package extension LibraryStore {
         asset.adjustments = asset.adjustments.applyingPreset(values)
         asset.adjustments.preserveSprockets = edge
         asset.adjustments.borderTone = tone
-        asset.isConverted = true
+        asset.markDeveloped()
     }
 
     var canApplyRecipe: Bool { openedAdjustments != nil && canDevelopSelection && !isBatchRunning }

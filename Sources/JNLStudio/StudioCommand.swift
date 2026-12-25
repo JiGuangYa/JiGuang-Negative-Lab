@@ -45,6 +45,8 @@ package enum StudioCommand: Hashable, Sendable {
     case emptyTrash
     case trash
     case convert
+    /// Reversal film or a negative, for the selection or a whole roll.
+    case treatAsSlide, treatAsNegative
     case reset
     case neutralBalance
     case addMask
@@ -172,6 +174,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .emptyTrash: "emptyTrash"
         case .trash: "trash"
         case .convert: "convert"
+        case .treatAsSlide: "treatAsSlide"
+        case .treatAsNegative: "treatAsNegative"
         case .reset: "reset"
         case .neutralBalance: "neutralBalance"
         case .addMask: "addMask"
@@ -298,7 +302,7 @@ package extension LibraryStore {
             .importPhotos, .tether, .exportSelection, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .recoverLibrary, .copy, .paste,
             .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore,
-            .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
+            .emptyTrash, .trash, .convert, .treatAsSlide, .treatAsNegative, .reset, .neutralBalance, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .level, .fitFrame,
@@ -342,16 +346,21 @@ package extension LibraryStore {
     /// for by key. Nil when silence is the natural answer.
     func refusal(of command: StudioCommand) -> StudioMessage? {
         switch command {
+        case .convert, .reanalyze: break
+        case .calibrate: if selectedAsset?.isSlide != true { return nil }
         case .crop, .heal, .fitFrame, .editAperture, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite: break
         default: return nil
         }
         if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
         if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
         if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
+        if selectedAsset?.isSlide == true, [.convert, .reanalyze, .calibrate, .fitFrame, .editAperture].contains(command) {
+            return StudioMessage("studio.notForSlides", "反转片不去色罩，这一步只用于负片")
+        }
         if selectedAsset.map(isSourceMissing) == true { return StudioMessage("studio.relinkFirst", "原片已离线，先重新定位原片") }
         if previewImage == nil || !previewShowsSelectedPhoto { return StudioMessage("studio.previewLoading", "照片还在载入，请稍候") }
         if isShowingOriginal { return StudioMessage("studio.leaveOriginal", "正在查看原片，按 \\ 返回后再试") }
-        if selectedAsset?.isConverted == false { return StudioMessage("studio.convertFirst", "先为这张底片去色罩") }
+        if selectedAsset?.isDeveloped == false { return StudioMessage("studio.convertFirst", "先为这张底片去色罩") }
         return nil
     }
 
@@ -421,6 +430,8 @@ package extension LibraryStore {
         case .emptyTrash: "清空回收站…"
         case .trash: "移到回收站"
         case .convert: "一键去色罩"
+        case .treatAsSlide: L10n.catalogueTitle("command.treatAsSlide", fallback: "按反转片处理")
+        case .treatAsNegative: L10n.catalogueTitle("command.treatAsNegative", fallback: "按负片处理")
         case .reset: "重置调整"
         case .neutralBalance: "点选中性白平衡"
         case .addMask: "添加径向蒙版"
@@ -533,6 +544,10 @@ package extension LibraryStore {
             case .relinkPhoto: return isSourceMissing(asset)
             case .split: return !isBatchRunning && !isAnalyzingFilmStrip && !asset.isVirtualFrame && !isSourceMissing(asset)
             case .virtualCopy: return !isBatchRunning
+            case .treatAsSlide, .treatAsNegative:
+                let slide = command == .treatAsSlide
+                return selectedAssetIDs.contains(id) ? canTreat(asSlide: slide)
+                    : !isBatchRunning && (asset.isSlide == true) != slide
             case .reveal, .exportSelection: return !isSourceMissing(asset)
             default: return false
             }
@@ -572,11 +587,14 @@ package extension LibraryStore {
         case .restore: selectedSection == .trash && selectedAssetCount > 0
         case .emptyTrash: trashCount > 0 && (source != .sidebar || !isBatchRunning)
         case .trash: selectedSection != .trash && selectedAssetCount > 0 && !isBatchRunning
-        case .convert: canDevelopSelection && !isBatchRunning
+        case .convert: canDevelopSelection && !isBatchRunning && selectedAsset?.isSlide != true
+        case .treatAsSlide, .treatAsNegative:
+            if case .roll = source { roll.map { canTreat(asSlide: command == .treatAsSlide, roll: $0) } == true }
+            else { canTreat(asSlide: command == .treatAsSlide) }
         case .reset: canDevelopSelection && !isBatchRunning
-        case .neutralBalance: selectedAsset?.isConverted == true && canDevelopSelection && !isBatchRunning
+        case .neutralBalance: selectedAsset?.isDeveloped == true && canDevelopSelection && !isBatchRunning
         case .addMask:
-            selectedAsset?.isConverted == true && !isAwaitingRelinkPreview && canDevelopSelection
+            selectedAsset?.isDeveloped == true && !isAwaitingRelinkPreview && canDevelopSelection
                 && !isBatchRunning
                 && (selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0) < RadialLocalAdjustment.maximumCount
         case .heal: (canEditHealSpots || spatialEditingMode == .healSpots) && !isBatchRunning
@@ -623,7 +641,7 @@ package extension LibraryStore {
         case .renameFiles: canRenameFiles
         case .yearbook: canShowYearbook
         case .consistency:
-            if case .roll = source { roll?.assets.contains { $0.trashedAt == nil } == true } else { canShowConsistency }
+            if case .roll = source { roll?.assets.contains { $0.trashedAt == nil && $0.isSlide != true } == true } else { canShowConsistency }
         case .survey: canSurvey
         case .lightbox: lightbox != nil || canOpenLightbox
         case .slideshow: lightbox == nil ? canOpenLightbox : lightbox?.isSurvey != true && lightboxPhotos.count > 1
@@ -655,8 +673,8 @@ package extension LibraryStore {
         case .relinkPhoto: false
         case .importRoll: roll != nil && !isBatchRunning
         case .rawPolicy: roll != nil && !isBatchRunning
-        case .convertRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && !$0.isConverted } == true
-        case .exportRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && $0.isConverted } == true
+        case .convertRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && !$0.isDeveloped } == true
+        case .exportRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && $0.isDeveloped } == true
         case .renameRoll: roll != nil && !isBatchRunning
         case .relinkRoll: roll != nil && !isBatchRunning
         case .revealRoll: roll?.sourceFolder != nil
@@ -739,6 +757,9 @@ package extension LibraryStore {
         case .emptyTrash: emptyTrashWithConfirmation()
         case .trash: moveSelectionToTrash()
         case .convert: convertSelected()
+        case .treatAsSlide, .treatAsNegative:
+            if let roll { treatRoll(roll.id, asSlide: command == .treatAsSlide) }
+            else { treatSelection(asSlide: command == .treatAsSlide) }
         case .reset: resetSelected()
         case .neutralBalance: beginNeutralWhiteBalanceSampling()
         case .addMask: addRadialLocalAdjustment()

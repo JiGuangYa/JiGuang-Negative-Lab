@@ -139,6 +139,13 @@ function Command({ row }: { row: MenuRow }) {
       return <MenuItem {...props} data-feature="edit.batch" />
     case 'update.check':
       return <MenuItem {...props} data-feature="update.check" />
+    case 'edit.slide':
+      return <MenuItem {...props} radio data-feature="edit.slide" />
+    case 'edit.negative':
+      return <MenuItem {...props} radio data-feature="edit.negative" />
+    case 'library.slides':
+    case 'library.negatives':
+      return <MenuItem {...props} radio data-feature={name} />
     default:
       return <MenuItem {...props} data-feature={name} />
   }

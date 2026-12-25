@@ -28,18 +28,18 @@ package extension LibraryStore {
     }
 
     var canMakeWebAlbum: Bool {
-        selectedSection != .trash && !isBatchRunning && filteredAssets.contains(where: \.isConverted)
+        selectedSection != .trash && !isBatchRunning && filteredAssets.contains(where: \.isDeveloped)
     }
 
     func canMakeWebAlbum(ofRoll id: UUID) -> Bool {
-        !isBatchRunning && rolls.first { $0.id == id }?.assets.contains { $0.isConverted && $0.trashedAt == nil } == true
+        !isBatchRunning && rolls.first { $0.id == id }?.assets.contains { $0.isDeveloped && $0.trashedAt == nil } == true
     }
 
     /// Several selected photos, otherwise everything the grid shows.
     func beginWebAlbum() {
         guard canMakeWebAlbum else { return }
         let selection = selectedAssetCount > 1 ? selectedAssets : []
-        let isSelection = selection.contains(where: \.isConverted)
+        let isSelection = selection.contains(where: \.isDeveloped)
         beginWebAlbum(isSelection ? selection : filteredAssets, title: isSelection ? nil : selectedAlbum?.name)
     }
 
@@ -50,7 +50,7 @@ package extension LibraryStore {
 
     private func beginWebAlbum(_ assets: [FilmAsset], title: String?) {
         guard webAlbum?.isWriting != true else { return }
-        let ready = assets.filter { $0.isConverted && !isSourceMissing($0) }
+        let ready = assets.filter { $0.isDeveloped && !isSourceMissing($0) }
         guard !ready.isEmpty else {
             alert = StudioMessage("studio.webAlbumEmpty", "原片都不在线，暂时不能制作网页相册。")
             return

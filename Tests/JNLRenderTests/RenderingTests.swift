@@ -76,6 +76,34 @@ func testAnalysis() -> FilmAnalysis {
         #expect(RenderRect.unit.limitedLongEdge(10000, size: .init(width: 10000, height: 10000)) == 4092)
     }
 
+    /// A slide with neutral settings is the scan, to the last code value, and
+    /// every tool still works on it.
+    @Test func aSlideIsShownAsScannedAndDeveloped() throws {
+        var scan = RenderRequest(source: try testScan(), adjustments: .neutral, isConverted: false)
+        let original = try Renderer.render(scan).image
+        scan.isSlide = true
+        let slide = try Renderer.render(scan)
+        #expect(slide.image.width == original.width && slide.image.height == original.height)
+        #expect(zip(slide.image.data, original.data).allSatisfy { abs(Int($0) - Int($1)) <= 1 })
+        // The film edge of a negative has no meaning here.
+        scan.adjustments.preserveSprockets = false
+        #expect(try Renderer.render(scan).image.data == slide.image.data)
+        scan.adjustments.exposure = 0.5
+        let brighter = try Renderer.render(scan).image.data
+        #expect(zip(brighter, slide.image.data).allSatisfy { $0 >= $1 } && brighter != slide.image.data)
+        scan.adjustments = .neutral
+        scan.adjustments.localAdjustments = [RadialLocalAdjustment(
+            name: "A", mask: RadialMask(center: .center, radiusX: 0.2, radiusY: 0.2), tone: LocalToneAdjustment(exposure: 1)
+        )]
+        let masked = try Renderer.render(scan).image
+        let middle = masked.height / 2 * masked.rowBytes + masked.width / 2 * 4
+        #expect(masked.data[middle] > slide.image.data[middle] && masked.data[0] == slide.image.data[0])
+        scan.adjustments.localAdjustments = nil
+        scan.adjustments.monochrome = MonochromeSettings()
+        let gray = try Renderer.render(scan).image.data
+        #expect(stride(from: 0, to: gray.count, by: 4).allSatisfy { abs(Int(gray[$0]) - Int(gray[$0 + 2])) <= 1 })
+    }
+
     @Test func developmentAndEdges() throws {
         let scan = try testScan()
         var r = RenderRequest(source: scan, adjustments: .neutral, analysis: testAnalysis())

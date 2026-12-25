@@ -195,8 +195,10 @@ struct InspectorView: View {
             Divider()
             cropSection.disabled(store.inspectorEditingDisabled)
             Divider()
-            sprocketSection.disabled(store.inspectorEditingDisabled)
-            Divider()
+            if store.selectedAsset?.isSlide != true {
+                sprocketSection.disabled(store.inspectorEditingDisabled)
+                Divider()
+            }
             flatFieldSection.disabled(store.inspectorEditingDisabled)
         // jnl-feature: inspector.info
         case .info:
@@ -254,9 +256,9 @@ struct InspectorView: View {
                         .font(.system(size: 14, weight: .semibold))
                         .lineLimit(2)
                         .textSelection(.enabled)
-                    Text(asset.isConverted ? "已去色罩" : "原始负片")
+                    Text(developmentTitle(asset))
                         .font(.system(size: 12))
-                        .foregroundStyle(asset.isConverted ? AppTheme.success : AppTheme.secondaryLabel)
+                        .foregroundStyle(asset.isDeveloped ? AppTheme.success : AppTheme.secondaryLabel)
                     // jnl-feature: inspector.info.virtual
                     if asset.isVirtualFrame {
                         Label("无损虚拟画格 \(asset.sourceFrameIndex ?? 0) · 来自 \(asset.sourceFilename)", systemImage: "rectangle.inset.filled")
@@ -540,7 +542,46 @@ struct InspectorView: View {
 
 
 
+    private func developmentTitle(_ asset: FilmAsset) -> String {
+        asset.isSlide == true ? L10n.catalogueTitle("windows.slide", fallback: "反转片")
+            : asset.isConverted ? "已去色罩" : "原始负片"
+    }
+
+    private func treatButton(_ command: StudioCommand) -> some View {
+        Button {
+            store.perform(command)
+        } label: {
+            Text(store.title(for: command)).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .disabled(!store.canPerform(command))
+    }
+
+    @ViewBuilder
     private var conversionSection: some View {
+        if store.selectedAsset?.isSlide == true {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Text("转换")
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Text(L10n.catalogueTitle("windows.slide", fallback: "反转片"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(AppTheme.tertiaryLabel)
+                }
+                Text(L10n.catalogueTitle("windows.slide.hint", fallback: "反转片本身就是正片，不去色罩，也没有片基与密度设置。"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(AppTheme.secondaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+                treatButton(.treatAsNegative)
+            }
+        } else {
+            negativeConversionSection
+        }
+    }
+
+    private var negativeConversionSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text("转换")
@@ -562,6 +603,8 @@ struct InspectorView: View {
             .buttonStyle(.glassProminent)
             .controlSize(.small)
             .disabled(!store.control(.negativeMethod).isEnabled(in: store))
+
+            if store.selectedAsset?.isConverted == false { treatButton(.treatAsSlide) }
 
             HStack {
                 Text("状态")
@@ -1232,7 +1275,7 @@ struct InspectorView: View {
                         Text(title)
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(AppTheme.label)
-                        Text(version.isConverted ? "已去色罩" : "原始负片")
+                        Text(developmentTitle(version))
                             .font(.system(size: 10))
                             .foregroundStyle(AppTheme.tertiaryLabel)
                     }
@@ -1383,7 +1426,23 @@ struct InspectorView: View {
 
     // jnl-feature: inspector.frame.analysis
     // jnl-feature: inspector.frame.confidence
+    @ViewBuilder
     private var filmAnalysisSection: some View {
+        if store.selectedAsset?.isSlide == true {
+            VStack(alignment: .leading, spacing: 9) {
+                Text("片基与画幅")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(L10n.catalogueTitle("windows.slide.frame", fallback: "反转片显示整张扫描，不识别片基与画幅；边缘请用裁剪去掉。"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            negativeAnalysisSection
+        }
+    }
+
+    private var negativeAnalysisSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text("片基与画幅")
@@ -1583,6 +1642,7 @@ struct InspectorView: View {
                 Button("自动") { store.convertSelected() }
                     .buttonStyle(.glass)
                     .controlSize(.small)
+                    .disabled(store.selectedAsset?.isSlide == true)
                 Button {
                     store.resetSelected()
                 } label: {
@@ -1952,7 +2012,7 @@ struct InspectorView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .padding(.top, 4)
                     Text(L10n.catalogueTitle("windows.mask.hint", fallback: "叠加或减去不同区域，单独调整曝光和颜色。"))
-                    if store.selectedAsset?.isConverted != true {
+                    if store.selectedAsset?.isDeveloped != true {
                         Label("请先一键去色罩，再进行局部校正。", systemImage: "info.circle")
                             .foregroundStyle(.orange)
                             .padding(.top, 4)

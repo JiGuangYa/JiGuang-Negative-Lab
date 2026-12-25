@@ -1,5 +1,6 @@
 import { labels, searchFields } from '../bridge/generated/spec'
 import { albumField, needsValue } from '../bridge/helpers'
+import { developed } from '../film'
 import type { FilmAsset, FilmRoll, SmartAlbum, SmartAlbumField, SmartAlbumRule, StudioState } from '../bridge/generated/studio'
 
 const starting: Partial<Record<SmartAlbumField, string>> = {
@@ -33,7 +34,7 @@ export function matcher(album: SmartAlbum, missing: Set<string>) {
         lens: a.record?.lens ?? r.filmLens, roll: r.name, place: a.record?.place, filename: a.filename,
         date: a.record?.exposedAt, note: [a.record?.note, r.rollNotes].filter(Boolean).join('\n'),
         favorite: value, imported: undefined,
-        state: { converted: a.isConverted, edited: a.isEdited, monochrome: !!a.adjustments.monochrome, offline: missing.has(a.id) }[value] ? value : '',
+        state: { converted: developed(a), edited: a.isEdited, monochrome: !!a.adjustments.monochrome, offline: missing.has(a.id) }[value] ? value : '',
       }[field]
       if (field === 'favorite') return a.isFavorite === (comparison === 'equals')
       if (field === 'imported') return true

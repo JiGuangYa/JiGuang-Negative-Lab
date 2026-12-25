@@ -64,6 +64,7 @@ import { clippingOf, percentage } from './Clipping'
 import { DensitometerPanel } from './Densitometer'
 import type { ClippingSummary } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
+import { developed, neutralTones } from './film'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
 export const histogram = new EventTarget()
@@ -340,7 +341,7 @@ function Develop({ a }: Photo) {
   function tone(k: keyof typeof ranges & keyof typeof d) {
     return {
       value: d[k] ?? 0,
-      reset: defaults[k] ?? 0,
+      reset: (a.isSlide ? { ...defaults, ...neutralTones } : defaults)[k] ?? 0,
       range: ranges[k],
       change: (v: number, g?: string) => adjust({ [k]: v }, g),
     }
@@ -357,6 +358,12 @@ function Develop({ a }: Photo) {
   const max = cal?.maximumDensity && !stale ? 'manual' : status?.maximumSource
   return (
     <div data-feature="inspector.develop">
+      {a.isSlide ? (
+        <Group title="conversion" extra={<Badge>{t('slide')}</Badge>}>
+          <p>{t('slide.hint')}</p>
+          <Action data-feature="edit.negative" />
+        </Group>
+      ) : (
       <Group title="conversion" extra={<Badge>{t(a.isConverted ? 'positive' : 'contact.negative')}</Badge>}>
         <div className={s.two}>
           <Action
@@ -372,6 +379,7 @@ function Develop({ a }: Photo) {
             change={(negativeConversionMethod) => adjust({ negativeConversionMethod })}
           />
         </div>
+        {!a.isConverted && <Action data-feature="edit.slide" />}
         {a.isConverted && !legacy && (
           <>
             <div className={s.two}>
@@ -473,6 +481,7 @@ function Develop({ a }: Photo) {
           </>
         )}
       </Group>
+      )}
       <Group title="inspector.develop.stock">
         <Pick
           compact
@@ -599,7 +608,7 @@ function Versions({ a }: Photo) {
               <span className={s.version}><Thumbnail a={item} slot="thumbVersion" width={96} /></span>
               <span className="cut">
                 {versionTitle(item)}
-                <small className="dim">{t(item.isConverted ? 'converted' : 'contact.negative')}</small>
+                <small className="dim">{t(item.isSlide ? 'slide' : item.isConverted ? 'converted' : 'contact.negative')}</small>
               </span>
             </B>
             {item.id !== a.id && (
@@ -623,7 +632,7 @@ const stable = (value: unknown) =>
   JSON.stringify(value, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x))
 const same = (a: unknown, b: unknown) => stable(a) === stable(b)
 const matches = (x: Snapshot, a: FilmAsset) =>
-  x.isConverted === a.isConverted && same(x.manualAperture, a.filmAnalysis?.manualAperture) &&
+  x.isConverted === a.isConverted && !!x.isSlide === !!a.isSlide && same(x.manualAperture, a.filmAnalysis?.manualAperture) &&
   same(x.adjustments, { ...a.adjustments, healSpots: settled(a) })
 const settled = (a: FilmAsset) => {
   const kept = a.adjustments.healSpots?.filter((h) => !h.isPendingReview)
@@ -923,7 +932,7 @@ function Local({ a }: Photo) {
           <Action data-feature="inspector.local.sample" active={mode === 'neutralWhiteBalance'} />
           <Action data-feature="inspector.local.add" />
         </div>
-        {!a.isConverted && <small>{t('convertFirst')}</small>}
+        {!developed(a) && <small>{t('convertFirst')}</small>}
         {mode === 'neutralWhiteBalance' && (
           <B
             data-feature="inspector.local.center"
@@ -1180,6 +1189,9 @@ function Frame({ a }: Photo) {
   }
   return (
     <div data-feature="inspector.frame">
+      {a.isSlide ? (
+        <Group title="inspector.frame.analysis"><p>{t('slide.frame')}</p></Group>
+      ) : (
       <div data-feature="inspector.frame.analysis">
         <Group
           title="inspector.frame.analysis"
@@ -1223,6 +1235,7 @@ function Frame({ a }: Photo) {
           )}
         </Group>
       </div>
+      )}
       <Group
         title="geometry"
         extra={
@@ -1272,18 +1285,22 @@ function Frame({ a }: Photo) {
             <Action data-feature="inspector.frame.orientation" />
             <Action data-feature="inspector.frame.clear" />
           </div>
-          <Check
-            data-feature="inspector.frame.sprockets"
-            value={d.preserveSprockets}
-            change={(preserveSprockets) => adjust({ preserveSprockets })}
-          />
-          <Pick
-            data-feature="inspector.frame.border"
-            value={d.borderTone}
-            options={['warmWhite', 'charcoal', 'transparent'] as const}
-            change={(borderTone) => adjust({ borderTone })}
-          />
-          <p>{t('cropHint')}</p>
+          {!a.isSlide && (
+            <>
+              <Check
+                data-feature="inspector.frame.sprockets"
+                value={d.preserveSprockets}
+                change={(preserveSprockets) => adjust({ preserveSprockets })}
+              />
+              <Pick
+                data-feature="inspector.frame.border"
+                value={d.borderTone}
+                options={['warmWhite', 'charcoal', 'transparent'] as const}
+                change={(borderTone) => adjust({ borderTone })}
+              />
+            </>
+          )}
+          {!a.isSlide && <p>{t('cropHint')}</p>}
         </Group>
       </div>
       <Group title="flat">

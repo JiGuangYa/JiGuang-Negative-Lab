@@ -41,7 +41,8 @@ import { Action } from './Action'
 import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, LibraryFilter, SmartAlbum } from './bridge/generated/studio'
-import { albumAction, canRoll, execute, mark, rollCommand } from './commands'
+import { albumAction, can, canRoll, execute, mark, rollCommand } from './commands'
+import { developed } from './film'
 import s from './Library.module.css'
 const ImageMultiple20 = bundleIcon(ImageMultiple20Filled, ImageMultiple20Regular)
 const History20 = bundleIcon(History20Filled, History20Regular)
@@ -193,6 +194,10 @@ export function Library() {
                   />
                 ))}
               </SubMenu>
+              <SubMenu name="rollFilmKind">
+                <MenuItem radio checked={!r.isSlide} data-feature="library.negatives" {...of('library.negatives')} />
+                <MenuItem radio checked={!!r.isSlide} data-feature="library.slides" {...of('library.slides')} />
+              </SubMenu>
               <hr />
               <B data-feature="library.batch" {...of('library.batch')} />
               <B data-feature="library.level" {...of('library.level')} />
@@ -323,6 +328,21 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <hr />
           <Action menu data-feature="edit.copy" {...target('copy')} />
           <Action menu data-feature="edit.paste" {...target('paste')} />
+          <SubMenu name="filmKind">
+            {(['treatAsNegative', 'treatAsSlide'] as const).map((action) => {
+              const slide = action === 'treatAsSlide', name = slide ? 'edit.slide' : 'edit.negative'
+              return (
+                <MenuItem
+                  key={action}
+                  radio
+                  label={t('command.' + action)}
+                  checked={!!a.isSlide === slide}
+                  disabled={studio ? !enabled.includes(action) : !can(name)}
+                  onClick={() => (studio ? perform(action) : execute(name))}
+                />
+              )
+            })}
+          </SubMenu>
           <Action data-feature="library.relink" {...target('relinkPhoto')} />
           <Action data-feature="inspector.frame.split" {...target('split')} />
           <Action menu data-feature="version.create" {...target('virtualCopy')} />
@@ -494,7 +514,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                       <FolderProhibited20Regular />
                     </span>
                   ) : (
-                    !a.isConverted && <small data-feature="contact.negative">{t('contact.negative')}</small>
+                    !developed(a) && <small data-feature="contact.negative">{t('contact.negative')}</small>
                   )}
                   {get().state.degraded[id] && (
                     <span data-feature="contact.degraded" className="warn" title={t('contact.degraded')}>

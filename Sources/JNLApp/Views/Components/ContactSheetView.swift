@@ -161,6 +161,10 @@ struct ContactSheetView: View {
             Divider()
             photoCommand(.copy, asset)
             photoCommand(.paste, asset)
+            Menu(StudioMenu.Family.filmKind.title) {
+                photoKind(.treatAsNegative, asset, isOn: asset.isSlide != true)
+                photoKind(.treatAsSlide, asset, isOn: asset.isSlide == true)
+            }
             Divider()
             if store.canPerform(.relinkPhoto, source: .photo(asset.id)) {
                 photoCommand(.relinkPhoto, asset)
@@ -184,6 +188,14 @@ struct ContactSheetView: View {
         return Button(store.title(for: command, source: source), role: role) {
             store.perform(command, source: source)
         }
+        .disabled(!store.canPerform(command, source: source))
+    }
+
+    private func photoKind(_ command: StudioCommand, _ asset: FilmAsset, isOn: Bool) -> some View {
+        let source = StudioCommand.Source.photo(asset.id)
+        return Toggle(store.title(for: command, source: source), isOn: Binding(
+            get: { isOn }, set: { _ in store.perform(command, source: source) }
+        ))
         .disabled(!store.canPerform(command, source: source))
     }
 
@@ -360,7 +372,7 @@ private struct ContactSheetCell: View {
                 asset: asset,
                 sourceMissing: sourceMissing,
                 // jnl-feature: contact.negative
-                badgeNegative: !asset.isConverted
+                badgeNegative: !asset.isDeveloped
             )
             .aspectRatio(1.34, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))

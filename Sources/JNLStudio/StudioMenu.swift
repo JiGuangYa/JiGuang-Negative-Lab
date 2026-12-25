@@ -14,7 +14,7 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film
+        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind
     }
 
     /// Rows that come from a list of options or from the library.
@@ -56,7 +56,8 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.histogram), .command(.clipping), .command(.densitometer), .submenu(.guide, [[.choices(.guides)]])],
         ]),
         .init(id: .roll, sections: [
-            [.roll(.importRoll), .roll(.tether), .submenu(.orientation, [[.choices(.orientations)]])],
+            [.roll(.importRoll), .roll(.tether), .submenu(.orientation, [[.choices(.orientations)]]),
+             .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsSlide)]])],
             [.roll(.convertRoll), .command(.levelRoll), .command(.consistency)],
             [.submenu(.rollOutput, [[.roll(.exportRoll)], [.roll(.contactSheet), .roll(.webAlbum)]])],
             [.command(.frameLog), .command(.yearbook)],
@@ -68,7 +69,8 @@ package struct StudioMenu: Identifiable, Sendable {
             // Not in the edit menu: its Select All, which is for text, would
             // take the key on macOS.
             [.command(.selectAll), .command(.deselect)],
-            [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite)],
+            [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite),
+             .submenu(.filmKind, [[.command(.treatAsNegative), .command(.treatAsSlide)]])],
             [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal)],
             [.command(.trash), .command(.restore), .command(.emptyTrash)],
         ]),
@@ -133,6 +135,8 @@ package extension StudioMenu.Family {
         case .guide: L10n.catalogueTitle("windows.menu.guide", fallback: "裁剪参考线")
         case .geometry: L10n.catalogueTitle("windows.menu.geometry", fallback: "拉直与旋转")
         case .film: L10n.catalogueTitle("windows.menu.film", fallback: "画幅与片基")
+        case .filmKind: L10n.catalogueTitle("windows.menu.filmKind", fallback: "底片类型")
+        case .rollFilmKind: L10n.catalogueTitle("windows.menu.rollFilmKind", fallback: "整卷底片类型")
         }
     }
 }
@@ -191,6 +195,10 @@ package extension LibraryStore {
         case .overlay: showFilmAnalysisOverlay
         case .compareWipe: isComparing && comparison?.layout == .wipe
         case .compareSideBySide: isComparing && comparison?.layout == .sideBySide
+        case .treatAsSlide, .treatAsNegative:
+            if case .roll(let id) = source {
+                (rolls.first { $0.id == id }?.isSlide == true) == (command == .treatAsSlide)
+            } else { selectedAsset.map { ($0.isSlide == true) == (command == .treatAsSlide) } == true }
         case .rate(let rating): selectedAsset?.rating == rating
         case .label(let label): selectedAsset?.colorLabel == label.rawValue
         case .cropRatio(let ratio): selectedAsset?.adjustments.crop?.aspect == ratio

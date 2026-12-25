@@ -50,8 +50,11 @@ package extension LibraryStore {
     }
 
     var cropNote: String {
-        guard let asset = selectedAsset, asset.isConverted else {
+        guard let asset = selectedAsset, asset.isDeveloped else {
             return "一键去色罩后即可裁剪；裁剪框位于识别出的画幅内。"
+        }
+        if asset.isSlide == true {
+            return "反转片的裁剪框位于整张扫描内，在拉直与梯形校正之后生效。按 R 进入裁剪，⏎ 完成，X 切换横竖。"
         }
         if asset.adjustments.preserveSprockets {
             return "保留齿孔时，裁去的画面以边框色遮挡、片边与齿孔保留；关闭“保留齿孔”即输出裁剪后的画面。裁剪在拉直与梯形校正之后，导出一致。"

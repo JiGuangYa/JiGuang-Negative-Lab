@@ -204,10 +204,17 @@ struct Processing: Sendable {
         height = Float(upright.height)
         lastX = upright.width - 1
         lastY = upright.height - 1
-        apertureMin = SIMD2(Float(aperture.x), Float(aperture.y))
-        apertureMax = apertureMin + SIMD2(Float(aperture.width), Float(aperture.height))
+        // A slide has no film around the picture that has to be left alone.
+        let developed = analysis != nil || request.isSlide
+        if request.isSlide {
+            apertureMin = SIMD2(repeating: -.infinity)
+            apertureMax = SIMD2(repeating: .infinity)
+        } else {
+            apertureMin = SIMD2(Float(aperture.x), Float(aperture.y))
+            apertureMax = apertureMin + SIMD2(Float(aperture.width), Float(aperture.height))
+        }
         development = analysis.map { Developer($0, a, revision, request.rollReference) }
-        if let balance = a.neutralWhiteBalance, analysis != nil, balance.sourceFlatFieldRevision == revision {
+        if let balance = a.neutralWhiteBalance, developed, balance.sourceFlatFieldRevision == revision {
             wb = RGB(balance.effectiveGains)
         } else {
             wb = nil
@@ -215,9 +222,9 @@ struct Processing: Sendable {
         tone = GlobalTone(a)
         let maskAspect = Double(width) / Double(height)
         masks =
-            analysis == nil
+            !developed
             ? [] : a.localAdjustments(on: upright.canvas).filter { $0.isEnabled && !$0.tone.isNeutral }.map { Local($0, aspect: maskAspect) }
-        protection = analysis == nil ? 0 : Float(a.resolvedSkinProtection)
+        protection = !developed ? 0 : Float(a.resolvedSkinProtection)
         mixer = a.activeMixer.map(ColorMixer.init)
         grade = Grade(a.resolvedColorGrading)
         monochrome = a.activeMonochrome.map(Monochrome.init)

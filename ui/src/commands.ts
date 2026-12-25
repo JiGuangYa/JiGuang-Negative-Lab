@@ -27,6 +27,7 @@ import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeSc
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
+import { developed } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const features: Record<string, string> = {
@@ -117,6 +118,8 @@ const features: Record<string, string> = {
   importTemplates: 'split.import-templates',
   deletePreset: 'preset.delete',
   renamePreset: 'preset.rename',
+  treatAsSlide: 'edit.slide',
+  treatAsNegative: 'edit.negative',
   reanalyze: 'inspector.frame.reanalyze',
   editAperture: 'inspector.frame.manual',
   automaticAperture: 'inspector.frame.auto',
@@ -133,6 +136,8 @@ const features: Record<string, string> = {
 const rollFeatures: Record<string, string> = {
   importRoll: 'library.add',
   tether: 'library.tether',
+  treatAsSlide: 'library.slides',
+  treatAsNegative: 'library.negatives',
   convertRoll: 'library.batch',
   exportRoll: 'library.export',
   contactSheet: 'library.contact-sheet',
@@ -325,16 +330,22 @@ export function canRoll(name: string, r = rollInView(get())) {
     case 'library.folder':
       return !!(r?.sourceFolder ?? r?.assets[0])
     case 'library.records':
-    case 'library.consistency':
       return photos.length > 0
+    case 'library.consistency':
+      return photos.some((a) => !a.isSlide)
+    case 'library.slides':
+    case 'library.negatives': {
+      const slide = name === 'library.slides'
+      return !!r && !batch && (!!r.isSlide !== slide || r.assets.some((a) => !!a.isSlide !== slide))
+    }
     case 'library.level':
     case 'library.contact-sheet':
       return !batch && photos.length > 0
     case 'library.batch':
-      return !batch && photos.some((a) => !a.isConverted)
+      return !batch && photos.some((a) => !developed(a))
     case 'library.export':
     case 'library.web-album':
-      return !batch && photos.some((a) => a.isConverted)
+      return !batch && photos.some(developed)
     default:
       return !!r && !batch
   }
@@ -357,6 +368,10 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'inspector.frame.crop': return s.tool === 'crop'
     case 'heal.brush': return s.tool === 'healSpots'
     case 'inspector.frame.bounds': return s.overlay
+    case 'edit.slide': return !!current(s)?.isSlide
+    case 'edit.negative': return !!current(s) && !current(s)!.isSlide
+    case 'library.slides': return !!rollInView(s)?.isSlide
+    case 'library.negatives': return !!rollInView(s) && !rollInView(s)!.isSlide
   }
 }
 export function can(name: string) {
@@ -414,6 +429,11 @@ export function can(name: string) {
     case 'edit.paste':
     case 'edit.selective':
       return !!state.adjustmentClipboard && editable
+    case 'edit.convert':
+      return editable && !a?.isSlide
+    case 'edit.slide':
+    case 'edit.negative':
+      return !!a && !busy && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id)?.isSlide !== (name === 'edit.slide'))
     case 'edit.cancel':
       return busy
     case 'edit.finish':
@@ -456,7 +476,7 @@ export function can(name: string) {
     case 'print.sheet':
       return !busy && !trash && state.filteredAssets.length > 0
     case 'webalbum.show':
-      return !busy && !trash && state.rolls.some((r) => r.assets.some((x) => x.isConverted && state.filteredAssets.includes(x.id)))
+      return !busy && !trash && state.rolls.some((r) => r.assets.some((x) => developed(x) && state.filteredAssets.includes(x.id)))
     case 'contact.restore':
       return !!a && trash
     case 'library.empty':
@@ -474,7 +494,7 @@ export function can(name: string) {
     case 'split.import-templates':
       return !busy
     case 'recipe.share':
-      return editable && !!a?.isConverted
+      return editable && developed(a!)
     case 'recipe.open':
       return !busy && !trash
     case 'split.export-template': {
@@ -503,13 +523,14 @@ export function can(name: string) {
     case 'inspector.frame.split':
       return editable && !a?.sourceAssetID
     case 'inspector.local.add':
-      return editable && !!a?.isConverted && (a.adjustments.localAdjustments?.length ?? 0) < maskLimit
+      return editable && developed(a!) && (a!.adjustments.localAdjustments?.length ?? 0) < maskLimit
     case 'inspector.frame.clear':
     case 'inspector.frame.orientation':
     case 'inspector.local.sample':
-    case 'inspector.develop.chart':
     case 'inspector.frame.crop':
     case 'inspector.frame.ratio':
+      return editable && developed(a!)
+    case 'inspector.develop.chart':
     case 'inspector.frame.fit':
     case 'inspector.frame.bounds':
     case 'inspector.frame.manual':
@@ -546,6 +567,12 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.batch':
       void command({ type: 'batch', rollID: r.id })
+      break
+    case 'library.slides':
+      void update('slide')
+      break
+    case 'library.negatives':
+      void update('negative')
       break
     case 'library.export':
       void command({ type: 'prepareExport', rollID: r.id })
@@ -737,6 +764,10 @@ export function execute(name: string, keyboard = false) {
       return simple('trash')
     case 'contact.restore':
       return simple('restore')
+    case 'edit.slide':
+      return void command({ type: 'treatAsSlide' })
+    case 'edit.negative':
+      return void command({ type: 'treatAsNegative' })
     case 'library.empty':
       return studioPrompt(t(name), () => simple('empty'), t('safe'))
     case 'edit.finish':

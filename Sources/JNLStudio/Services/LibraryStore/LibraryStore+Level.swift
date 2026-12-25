@@ -324,7 +324,7 @@ package extension LibraryStore {
         guard let scan = try? await exportPipeline.scanMap(for: asset, flatFieldProfile: flat, longEdge: ScanMap.longEdge),
               !Task.isCancelled else { return nothing }
         var analysis = asset.filmAnalysis
-        if analysis == nil {
+        if analysis == nil, asset.isSlide != true {
             analysis = try? await exportPipeline.densityAnalysis(for: asset, flatFieldProfile: flat, maxDimension: 240)
         }
         guard !Task.isCancelled else { return nothing }
