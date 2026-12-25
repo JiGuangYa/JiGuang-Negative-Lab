@@ -359,6 +359,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await expect(feature(page, 'print.reveal')).toBeVisible()
   await esc()
   await feature(page, 'library.roll').click({ button: 'right' })
+  await submenu(page, 'copyStand').click()
   await use('library.tether')
   await expect(feature(page, 'tether.setup')).toBeVisible()
   await feature(page, 'tether.folder').getByRole('button').click()

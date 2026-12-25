@@ -186,7 +186,13 @@ export function Library() {
           {r ? (
             <>
               <B data-feature="library.add" {...of('library.add')} />
-              <B data-feature="library.tether" {...of('library.tether')} />
+              <SubMenu name="copyStand">
+                <MenuItem data-feature="library.tether" {...of('library.tether')} />
+                <MenuItem label={t('command.scanRigs')} onClick={() => command({ type: 'scanRigs', action: 'open', rollID: r.id })} />
+                <hr />
+                <MenuItem label={t('command.retakes')} disabled={!canFindRetakes(r)} title={!canFindRetakes(r) ? t('retake.need') : undefined}
+                  onClick={() => command({ type: 'retakes', action: 'open', rollID: r.id })} />
+              </SubMenu>
               <SubMenu name="orientation" data-feature="library.orientation">
                 {(['camera', 'ignore'] as const).map((policy) => (
                   <MenuItem
@@ -203,17 +209,17 @@ export function Library() {
                 <MenuItem radio checked={filmKind(r) === 'negative'} data-feature="library.negatives" {...of('library.negatives')} />
                 <MenuItem radio checked={filmKind(r) === 'blackAndWhite'} data-feature="library.black-and-white" {...of('library.black-and-white')} />
                 <MenuItem radio checked={filmKind(r) === 'slide'} data-feature="library.slides" {...of('library.slides')} />
+                <hr />
+                <MenuItem data-feature="library.stock" {...of('library.stock')} />
               </SubMenu>
               <hr />
               <B data-feature="library.batch" {...of('library.batch')} />
               <B data-feature="library.level" {...of('library.level')} />
-              <B data-feature="library.whites" {...of('library.whites')} />
-              <SubMenu name="copyStand">
-                <B label={t('command.scanRigs')} onClick={() => command({ type: 'scanRigs', action: 'open', rollID: r.id })} />
-                <B label={t('command.retakes')} disabled={!canFindRetakes(r)} title={!canFindRetakes(r) ? t('retake.need') : undefined}
-                  onClick={() => command({ type: 'retakes', action: 'open', rollID: r.id })} />
+              <SubMenu name="evenness">
+                <MenuItem data-feature="library.consistency" {...of('library.consistency')} />
+                <hr />
+                <MenuItem data-feature="library.whites" {...of('library.whites')} />
               </SubMenu>
-              <B data-feature="library.consistency" {...of('library.consistency')} />
               <hr />
               <SubMenu name="rollOutput">
                 <MenuItem data-feature="library.export" {...of('library.export')} />
@@ -225,11 +231,12 @@ export function Library() {
               <B data-feature="library.records" {...of('library.records')} />
               <hr />
               <B data-feature="library.rename" {...of('library.rename')} />
-              <B data-feature="library.stock" {...of('library.stock')} />
               <B data-feature="library.new-photos" {...of('library.new-photos')} />
+              <SubMenu name="sources">
+                <MenuItem data-feature="library.relink" {...of('library.relink')} />
+                <MenuItem data-feature="library.folder" {...of('library.folder')} />
+              </SubMenu>
               <B data-feature="library.history" {...of('library.history')} />
-              <B data-feature="library.relink" {...of('library.relink')} />
-              <B data-feature="library.folder" {...of('library.folder')} />
               <hr />
               <B data-feature="library.remove" className="danger" {...of('library.remove')} />
             </>

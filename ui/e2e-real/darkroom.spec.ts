@@ -290,6 +290,7 @@ test('photos saved by camera software come in developed like the one before', as
     await click(page, 'tether.stop')
     await expect(feature(page, 'tether.status')).toHaveCount(0)
     await feature(page, 'library.roll').last().click({ button: 'right' })
+    await submenu(page, 'copyStand').click()
     await click(page, 'library.tether')
     await expect(feature(page, 'tether.target')).toHaveValue('roll')
     await page.keyboard.press('Escape')
@@ -605,6 +606,7 @@ test('the frame that differs from its roll is found, marked and played in the li
     await click(page, 'consistency.outliers')
     await click(page, 'consistency.close')
     await feature(page, 'library.roll').click({ button: 'right' })
+    await submenu(page, 'evenness').click()
     await expect(feature(page, 'library.consistency')).toBeVisible()
     await page.keyboard.press('Escape')
 

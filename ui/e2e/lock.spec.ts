@@ -92,3 +92,36 @@ test('a version of a locked photo keeps the framing they share', async ({ page }
   await expect(feature(page, 'inspector.locked')).toContainText('Another version is locked')
   await expect(feature(page, 'inspector.frame.crop').first()).toBeDisabled()
 })
+
+test('restoring a day, reviewing retakes and a copy stand leave a locked photo alone', async ({ page }) => {
+  await load(page, 'lang=en')
+  await photo(page, 0).click({ button: 'right' })
+  await submenu(page, 'filmKind').hover()
+  await feature(page, 'edit.lock').click()
+  await expect(badges(page)).toHaveCount(1)
+
+  const roll = page.locator('[data-feature="library.roll"]').first()
+  await roll.click({ button: 'right' })
+  await click(page, 'library.history')
+  const sheet = page.getByRole('dialog')
+  await sheet.getByRole('combobox', { name: 'Backup date' }).selectOption({ index: 1 })
+  await expect(sheet).toContainText('Locked photos left as they are: 1')
+  await page.keyboard.press('Escape')
+
+  await roll.click({ button: 'right' })
+  await submenu(page, 'copyStand').click()
+  await page.getByRole('menuitem', { name: /Find retakes/ }).click()
+  const retakes = feature(page, 'rig.retakes')
+  // The other one is locked and cannot go to the trash.
+  const cards = retakes.getByRole('button', { name: /Sharpness|Suggested|Focus/ })
+  await cards.nth(1).click()
+  await expect(retakes).toContainText('Locked photos stay as they are')
+  await expect(retakes.getByRole('button', { name: 'Move others to Trash' })).toBeDisabled()
+  // It takes no development either, but the other one may go.
+  await cards.nth(0).click()
+  await expect(retakes.getByRole('combobox', { name: 'Use adjustments from' })).toBeDisabled()
+  await retakes.getByRole('button', { name: 'Move others to Trash' }).click()
+  await expect(retakes).toContainText('All groups reviewed')
+  await page.keyboard.press('Escape')
+  await expect(badges(page)).toHaveCount(1)
+})
