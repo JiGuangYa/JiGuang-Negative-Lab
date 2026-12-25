@@ -821,6 +821,14 @@ export const commands = [
     "title": "command.printerKeys"
   },
   {
+    "id": "burnEdges",
+    "title": "command.burnEdges"
+  },
+  {
+    "id": "printMap",
+    "title": "command.printMap"
+  },
+  {
     "id": "fineTune.exposure.up",
     "title": "command.fineTune.exposure.up"
   },
@@ -2776,7 +2784,22 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       ],
       [
         {
-          "command": "addMask"
+          "menu": "masks",
+          "sections": [
+            [
+              {
+                "command": "addMask"
+              },
+              {
+                "command": "burnEdges"
+              }
+            ],
+            [
+              {
+                "command": "printMap"
+              }
+            ]
+          ]
         },
         {
           "command": "heal"
@@ -2899,6 +2922,14 @@ export const presetKeys = {
   "9A000004-4A4E-4C42-9000-000000000004": "studio.street",
   "9A000005-4A4E-4C42-9000-000000000005": "studio.scan"
 }
+export const printMapFormats = [
+  "png",
+  "pdf"
+] as const
+export const printMapSeconds = [
+  1,
+  600
+]
 export const processingFields = [
   "sleeve",
   "date",

@@ -6,6 +6,7 @@ import { around, flipY } from '../bridge/picture'
 import { pictureOf } from './geometry'
 import { developed } from '../film'
 import { contactGrid, contactPage, frame, full, paperGrades } from '../bridge/generated/spec'
+import { printMap, type MapPage } from './printMap'
 type Work = {
   request: PixelRequest
   key: string
@@ -18,6 +19,7 @@ type Work = {
   revision?: string
   caption?: (string | false | undefined)[]
   card?: { name: string; film: string; note: string; hint: string; link: string; rows: [string, string][] }
+  map?: MapPage
   contact?: {
     recipe: ContactSheetRecipe
     cells: (Omit<Work, 'request' | 'key'> & { texts: Record<ContactSheetAnnotation, string>; missing: boolean })[]
@@ -52,6 +54,8 @@ async function drain() {
       ? contactSheet(job, job.contact)
       : job.request.frame
         ? framed(render(job), job.request.frame, job.caption!)
+        : job.map
+          ? mapPage(job, job.map)
         : job.card
           ? recipeCard(render({ ...job, request: { ...job.request, purpose: 'thumb' } }), job.card)
           : render(job)
@@ -193,6 +197,18 @@ function maskWeight(entry: RadialLocalAdjustment, x: number, y: number, aspect: 
     result = subtract ? result * (1 - value) : Math.max(result, value)
   }
   return (entry.inverted ? 1 - result : result) * (entry.amount ?? 1)
+}
+function mapPage(job: Work, page: MapPage) {
+  const a = { ...job.asset, adjustments: { ...job.asset.adjustments, preserveSprockets: false } },
+    image = render({ ...job, asset: a, request: { ...job.request, purpose: 'thumb', maxDimension: 1200 } }),
+    img = source(job),
+    clip = a.sourceCrop ?? full,
+    scan = { width: img.width * clip.width, height: img.height * clip.height },
+    to = pictureOf(a, scan, 'finished', true).inverse
+  return printMap(image, page, (m) => (u, v) => {
+    const w = to[6] * u + to[7] * v + to[8]
+    return maskWeight({ ...m, amount: 1 }, (to[0] * u + to[1] * v + to[2]) / w, (to[3] * u + to[4] * v + to[5]) / w, scan.width / scan.height, 0, 0, 0)
+  })
 }
 function render(job: Work) {
   const { asset: a, request, mono, flat } = job,

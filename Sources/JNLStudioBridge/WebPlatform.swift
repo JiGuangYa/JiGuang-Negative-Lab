@@ -12,6 +12,7 @@ package extension StudioPanel {
         case .importTemplates: ("template", "")
         case .exportTemplate(let name): ("saveTemplate", name)
         case .contactSheet(let name): ("saveSheet", name)
+        case .printMap(let name): ("saveSheet", name)
         case .webAlbum(let name): ("saveAlbum", name)
         case .recipeCard(let name): ("saveCard", name)
         case .importRecipe: ("recipe", "")

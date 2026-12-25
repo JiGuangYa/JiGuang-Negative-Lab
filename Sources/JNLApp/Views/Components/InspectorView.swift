@@ -1886,6 +1886,17 @@ struct InspectorView: View {
         }
     }
 
+    private func maskAction(_ command: StudioCommand, _ symbol: String) -> some View {
+        Button { store.perform(command) } label: {
+            Label(store.title(for: command), systemImage: symbol)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .disabled(!store.canPerform(command))
+        .help(store.canPerform(command) ? store.title(for: command) : store.refusal(of: command)?.text ?? "")
+    }
+
     private var localControls: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 7) {
@@ -1910,6 +1921,12 @@ struct InspectorView: View {
                 .controlSize(.small)
                 .disabled(!store.canPerform(.addMask))
                 .help("添加一个可羽化的椭圆局部蒙版")
+            }
+            HStack(spacing: 7) {
+                // jnl-feature: inspector.local.edges
+                maskAction(.burnEdges, "square.dashed.inset.filled")
+                // jnl-feature: inspector.local.print-map
+                maskAction(.printMap, "map")
             }
 
             if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance {

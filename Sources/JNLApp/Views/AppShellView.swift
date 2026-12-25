@@ -251,6 +251,14 @@ struct AppShellView: View {
                 .workspaceAlert(store, in: .sheet)
         }
         .sheet(isPresented: Binding(
+            get: { store.printMap != nil },
+            set: { if !$0 { store.endPrintMap() } }
+        )) {
+            PrintMapView()
+                .environment(store)
+                .workspaceAlert(store, in: .sheet)
+        }
+        .sheet(isPresented: Binding(
             get: { store.recipe != nil },
             set: { if !$0 { store.endRecipe() } }
         )) {
@@ -579,7 +587,7 @@ extension View {
     func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
         var active: AlertHost {
             if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil { return .sheet }
-            if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.frameLog != nil
+            if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.printMap != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil
                 || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox

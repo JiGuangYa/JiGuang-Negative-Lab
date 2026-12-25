@@ -1,4 +1,5 @@
 import { changeStrip, openStrip, valuesOf } from './testStrip'
+import { edges, mapLines, mapText } from './printMap'
 import { line, takePoint } from '../bridge/curve'
 import type {
   CurvePress,
@@ -20,7 +21,7 @@ import type {
   UpdatePhase,
   FilmStockFamily,
 } from '../bridge/generated/studio'
-import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, ranges, ratios, stocks } from '../bridge/generated/spec'
+import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -1574,6 +1575,34 @@ export function mock(q: URLSearchParams): Transport {
         refresh = !a?.isEdited
         break
       }
+      case 'burnEdges': {
+        const targets = new Set([...selected].filter((x) => {
+          const item = s.rolls.flatMap((r) => r.assets).find((y) => y.id === x)
+          return item && developed(item) && (item.adjustments.localAdjustments?.length ?? 0) < maskLimit
+        }))
+        change((x) => ({
+          isEdited: true,
+          adjustments: { ...x.adjustments, localAdjustments: [...(x.adjustments.localAdjustments ?? []), edges(x, x.id === focus && c.id ? c.id : id())] },
+        }), targets)
+        notice(t('studio.edgesBurned'))
+        refresh = true
+        break
+      }
+      case 'printMap': {
+        const settings = c.settings ? { ...c.settings, seconds: Math.round(clamp(c.settings.seconds, 1, 600) * 10) / 10 } : s.printMapSettings,
+          photo = s.rolls.flatMap((r) => r.assets).find((x) => x.id === (s.printMap?.assetID ?? focus))
+        if (!photo) return
+        const lines = mapLines(photo, settings.seconds)
+        if (c.action === 'open') return patch({ printMap: { assetID: photo.id, lines, revision: 0, isBusy: false } })
+        if (c.action === 'close') return patch({ printMap: undefined })
+        if (!s.printMap) return
+        const page = c.settings ? { ...s.printMap, lines, revision: s.printMap.revision + 1, file: undefined } : s.printMap
+        if (c.action === 'edit') return patch({ printMapSettings: settings, printMap: page })
+        if (c.action === 'reveal') return notice(t('mockPath', page.file ?? ''))
+        const file = t('printmap.file', photo.filename.replace(/\.[^.]+$/, '')) + '.' + settings.format
+        patch({ printMapSettings: settings, printMap: { ...page, file: 'D:/Exports/' + file } })
+        return notice(t('studio.printMapSaved', file))
+      }
       case 'testStrip': {
         if (!a) return
         if (c.action === 'open') return s.testStrip ? undefined : patch({ testStrip: openStrip(a.id, a.adjustments) })
@@ -2443,6 +2472,7 @@ export function mock(q: URLSearchParams): Transport {
       request,
       key,
       ...payload(asset, r),
+      map: request.printMap && mapText(asset, r, state.printMapSettings.seconds),
       card: request.recipe === 'card' && state.recipe && {
         name: state.recipe.name, film: state.recipe.filmStock, note: state.recipe.note, link: state.recipe.link, hint: t('recipe.hint'),
         rows: state.recipe.values.map((v) => [studioText(v.title), studioText(v.value)]),

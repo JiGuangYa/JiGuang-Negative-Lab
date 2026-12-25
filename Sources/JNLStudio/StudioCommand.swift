@@ -148,6 +148,9 @@ package enum StudioCommand: Hashable, Sendable {
     case printerKeys
     /// The photo nine times, each a step further.
     case testStrip
+    case burnEdges
+    /// Where to dodge and burn under an enlarger.
+    case printMap
     case fineTune(FineTuneControl, up: Bool)
     case clearFilter
     case undo
@@ -290,6 +293,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .removeRoll: "removeRoll"
         case .printerKeys: "printerKeys"
         case .testStrip: "testStrip"
+        case .burnEdges: "burnEdges"
+        case .printMap: "printMap"
         case .fineTune(let control, let up): "fineTune." + control.rawValue + (up ? ".up" : ".down")
         case .clearFilter: "clearFilter"
         case .undo: "undo"
@@ -346,7 +351,7 @@ package extension LibraryStore {
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .filmStock, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
-            .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys,
+            .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys, .burnEdges, .printMap,
         ]
         result += StudioCommand.fineTuning
         result += StudioOptions.ratings.map(StudioCommand.rate)
@@ -390,6 +395,8 @@ package extension LibraryStore {
         case .castView: return castViewRefusal
         case .negativeHealth: return negativeHealthRefusal
         case .printerKeys, .fineTune: return developmentRefusal
+        case .burnEdges: return burnEdgesRefusal
+        case .printMap: return printMapRefusal
         case .testStrip:
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
                 "windows.studio.testStripPaused", fallback: "这张照片的基础调整和白平衡都已暂停，先恢复其中一组"))
@@ -414,7 +421,7 @@ package extension LibraryStore {
         return nil
     }
 
-    private var developmentRefusal: StudioMessage? {
+    var developmentRefusal: StudioMessage? {
         if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
         if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
         if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
@@ -605,6 +612,8 @@ package extension LibraryStore {
         case .revealRoll: "在访达中显示文件夹"
         case .removeRoll: "从图库移除…"
         case .testStrip: L10n.catalogueTitle("command.testStrip", fallback: "试条…")
+        case .burnEdges: L10n.catalogueTitle("command.burnEdges", fallback: "压四边")
+        case .printMap: L10n.catalogueTitle("command.printMap", fallback: "加减光示意图…")
         case .printerKeys: L10n.catalogueTitle("command.printerKeys", fallback: "冲印台按键")
         case .fineTune(.exposure, let up):
             up ? L10n.catalogueTitle("command.fineTune.exposure.up", fallback: "提亮")
@@ -802,6 +811,8 @@ package extension LibraryStore {
         case .removeRoll: roll != nil && !isBatchRunning
         case .clearFilter: libraryFilter.isActive
         case .testStrip: testStrip != nil || canOpenTestStrip
+        case .burnEdges: canBurnEdges
+        case .printMap: canPrintMap
         case .printerKeys: showsPrinterKeys || canFineTune
         case .fineTune: canFineTune
         case .undo: testStrip != nil || (undoManager?.canUndo == true)
@@ -999,6 +1010,8 @@ package extension LibraryStore {
         case .clearFilter: clearLibraryFilter()
         case .testStrip: if testStrip == nil { openTestStrip() } else { finishTestStrip() }
         case .printerKeys: togglePrinterKeys()
+        case .burnEdges: burnEdges()
+        case .printMap: beginPrintMap()
         case .fineTune(let control, let up): fineTune(control, up: up)
         case .undo: undoManager?.undo()
         case .redo: undoManager?.redo()

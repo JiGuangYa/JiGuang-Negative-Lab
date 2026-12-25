@@ -463,6 +463,16 @@ package final class LibraryStore {
     @ObservationIgnored var contactPreviewTask: Task<Void, Never>?
     @ObservationIgnored var contactPreviewKey: Set<String>?
     @ObservationIgnored var contactSheetTask: Task<Void, Never>? { didSet { updateActivity() } }
+    /// See `LibraryStore+PrintMap.swift`.
+    package internal(set) var printMap: PrintMapSession?
+    package internal(set) var printMapSettings: PrintMapSettings {
+        didSet {
+            guard oldValue != printMapSettings else { return }
+            platform.defaults.set(try? JSONEncoder().encode(printMapSettings), forKey: Self.printMapDefaultsKey)
+        }
+    }
+    @ObservationIgnored var printMapPicture: (asset: FilmAsset, raster: PrintRaster)?
+    @ObservationIgnored var printMapTask: Task<Void, Never>?
     /// See `LibraryStore+WebAlbum.swift`.
     package internal(set) var webAlbum: WebAlbumSession?
     package var webAlbumRecipe: WebAlbumRecipe {
@@ -759,6 +769,7 @@ package final class LibraryStore {
         healBrushRadius = Self.storedHealBrushRadius(platform.defaults)
         dustDetectionSensitivity = Self.storedDustSensitivity(platform.defaults)
         contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
+        printMapSettings = Self.storedPrintMapSettings(platform.defaults)
         webAlbumRecipe = Self.storedWebAlbumRecipe(platform.defaults)
         exportPlans = Self.storedExportPlans(platform.defaults)
         exportSameName = platform.defaults.string(forKey: Self.sameNameDefaultsKey).flatMap(SameNamePolicy.init) ?? .rename

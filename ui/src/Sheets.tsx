@@ -24,6 +24,7 @@ import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
 import { ContactSheet } from './ContactSheet'
+import { PrintMap } from './PrintMap'
 import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
 import { Tether } from './Tether'
@@ -950,6 +951,8 @@ export function Sheets() {
       return <ContactSheet />
     case 'recipe':
       return <Recipes />
+    case 'printMap':
+      return <PrintMap />
     case 'log':
       return <FrameLog />
     case 'album':

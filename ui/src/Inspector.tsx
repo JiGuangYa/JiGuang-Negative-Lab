@@ -969,6 +969,10 @@ function Local({ a }: Photo) {
           <Action data-feature="inspector.local.sample" active={mode === 'neutralWhiteBalance'} />
           <Action data-feature="inspector.local.add" />
         </div>
+        <div className={s.two}>
+          <Action data-feature="inspector.local.edges" />
+          <Action data-feature="inspector.local.print-map" />
+        </div>
         {!developed(a) && <small>{t('convertFirst')}</small>}
         {mode === 'neutralWhiteBalance' && (
           <B

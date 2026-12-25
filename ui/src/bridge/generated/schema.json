@@ -2684,6 +2684,59 @@
         "stop"
       ]
     },
+    "PrintMapCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/PrintMapAction"
+        },
+        "settings": {
+          "$ref": "#/$defs/PrintMapSettings"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "PrintMapAction": {
+      "enum": [
+        "open",
+        "edit",
+        "save",
+        "reveal",
+        "close"
+      ]
+    },
+    "PrintMapSettings": {
+      "type": "object",
+      "properties": {
+        "seconds": {
+          "type": "number"
+        },
+        "format": {
+          "$ref": "#/$defs/PrintMapFormat"
+        }
+      },
+      "required": [
+        "seconds",
+        "format"
+      ]
+    },
+    "PrintMapFormat": {
+      "enum": [
+        "png",
+        "pdf"
+      ]
+    },
+    "BurnEdgesCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
     "MovePhotosCommand": {
       "type": "object",
       "properties": {
@@ -4340,6 +4393,38 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "printMap"
+            },
+            "action": {
+              "$ref": "#/$defs/PrintMapAction"
+            },
+            "settings": {
+              "$ref": "#/$defs/PrintMapSettings"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "burnEdges"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "movePhotos"
             },
             "action": {
@@ -5068,6 +5153,12 @@
         "negative": {
           "$ref": "#/$defs/NegativeState"
         },
+        "printMap": {
+          "$ref": "#/$defs/PrintMapState"
+        },
+        "printMapSettings": {
+          "$ref": "#/$defs/PrintMapSettings"
+        },
         "autoLevel": {
           "$ref": "#/$defs/AutoLevelState"
         },
@@ -5168,6 +5259,7 @@
         "exportJobs",
         "contactSheetRecipe",
         "webAlbumRecipe",
+        "printMapSettings",
         "lightboxSettings",
         "queuePaused",
         "libraryFolderURL",
@@ -7764,6 +7856,56 @@
         "veryDense"
       ]
     },
+    "PrintMapState": {
+      "type": "object",
+      "properties": {
+        "assetID": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrintMapLineState"
+          }
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "isBusy": {
+          "type": "boolean"
+        },
+        "file": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "assetID",
+        "lines",
+        "revision",
+        "isBusy"
+      ]
+    },
+    "PrintMapLineState": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "time": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        }
+      },
+      "required": [
+        "action",
+        "time"
+      ]
+    },
     "AutoLevelState": {
       "type": "object",
       "properties": {
@@ -8221,6 +8363,9 @@
         },
         "strip": {
           "$ref": "#/$defs/TestStripValues"
+        },
+        "printMap": {
+          "type": "boolean"
         }
       },
       "required": [

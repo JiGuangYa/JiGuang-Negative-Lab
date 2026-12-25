@@ -1,0 +1,65 @@
+.map {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 24px;
+}
+.preview {
+  display: grid;
+  place-items: center;
+  height: min(600px, 64vh);
+  color: var(--dim);
+}
+.preview canvas {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  border-radius: 1px;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.16),
+    0 8px 24px rgb(0 0 0 / 0.32);
+}
+.side {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-width: 0;
+}
+.side input {
+  width: 96px;
+  text-align: right;
+}
+.side h2 {
+  margin: 8px 0 0;
+  font: var(--strong);
+}
+.side ol {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--hair);
+  border-radius: 6px;
+  list-style: none;
+}
+.side li {
+  display: grid;
+  grid-template-columns: 20px auto 1fr;
+  gap: 8px;
+  padding: 7px 12px;
+  background: var(--card);
+}
+.side b {
+  font-variant-numeric: tabular-nums;
+}
+.time {
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.side small {
+  color: var(--dim);
+}
+.done {
+  min-width: 0;
+}

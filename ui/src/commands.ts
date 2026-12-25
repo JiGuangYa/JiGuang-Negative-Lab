@@ -85,6 +85,8 @@ const features: Record<string, string> = {
   convert: 'edit.convert',
   neutralBalance: 'inspector.local.sample',
   addMask: 'inspector.local.add',
+  burnEdges: 'inspector.local.edges',
+  printMap: 'inspector.local.print-map',
   savePreset: 'preset.save',
   batch: 'edit.batch',
   cancelBatch: 'edit.cancel',
@@ -647,6 +649,14 @@ export function can(name: string) {
       return editable && !a?.sourceAssetID
     case 'inspector.local.add':
       return editable && developed(a!) && (a!.adjustments.localAdjustments?.length ?? 0) < maskLimit
+    case 'inspector.local.edges':
+      return editable && state.selectedAssetIDs.some((id) => {
+        const x = s.assets.get(id)
+        return !!x && developed(x) && (x.adjustments.localAdjustments?.length ?? 0) < maskLimit
+      })
+    case 'inspector.local.print-map':
+      return editable && !a!.isSlide && developed(a!) &&
+        !!a!.adjustments.localAdjustments?.some((m) => m.isEnabled && (m.amount ?? 1) > 0 && (m.tone.exposure !== 0 || m.tone.contrast !== 0))
     case 'inspector.frame.clear':
     case 'inspector.frame.orientation':
     case 'inspector.local.sample':
@@ -1106,6 +1116,13 @@ export function execute(name: string, keyboard = false) {
           }),
         preset?.name,
       )
+    case 'inspector.local.edges': {
+      const id = crypto.randomUUID().toUpperCase()
+      void command({ type: 'burnEdges', id })
+      return ui({ mask: id, maskPart: 0, tool: 'none', tab: 'local', inspector: true, compare: false })
+    }
+    case 'inspector.local.print-map':
+      return void command({ type: 'printMap', action: 'open' })
     case 'inspector.local.add': {
       const items = d.localAdjustments ?? []
       const mask: RadialLocalAdjustment = {

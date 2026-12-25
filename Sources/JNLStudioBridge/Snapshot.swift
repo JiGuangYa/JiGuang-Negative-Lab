@@ -195,6 +195,11 @@ extension StudioBridge {
                       roll: $0.roll?.parts, unmeasured: $0.unmeasured, pending: $0.pending,
                       lines: s.negativeReportLines.map(\.parts), isOpen: s.showsNegativeHealth)
             },
+            printMap: s.printMap.map {
+                .init(assetID: $0.assetID, lines: $0.lines.map { .init(action: $0.action.parts, time: $0.time.parts) },
+                      revision: $0.revision, isBusy: $0.isBusy, file: $0.file?.path)
+            },
+            printMapSettings: s.printMapSettings,
             autoLevel: autoLevelState(),
             tether: tetherState(),
             frameLog: s.frameLog.map {

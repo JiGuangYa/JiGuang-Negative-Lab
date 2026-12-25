@@ -149,6 +149,8 @@ package struct PixelRequest: Codable, Sendable {
     package let recipe: RecipePicture?
     /// A cell of the open test strip.
     package let strip: TestStripValues?
+    /// The page of dodging and burning being prepared.
+    package let printMap: Bool?
 }
 
 enum Appearance: String, Codable {
@@ -544,6 +546,8 @@ struct StudioState: Codable {
     /// The filter to begin with under an enlarger, for black-and-white film.
     let paperAdvice: [StudioPhrase]?
     let negative: NegativeState?
+    let printMap: PrintMapState?
+    let printMapSettings: PrintMapSettings
     let autoLevel: AutoLevelState?
     let tether: TetherState?
     let frameLog: FrameLogState?
@@ -590,7 +594,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case castView, negative, movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures
+    case castView, negative, printMap, burnEdges, movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures
 }
 
 enum TestStripAction: String, Codable {
@@ -658,6 +662,33 @@ struct DensitometerCommand: Codable {
     let x: Double?
     let y: Double?
     let zone: Int?
+}
+
+enum PrintMapAction: String, Codable {
+    case open, edit, save, reveal, close
+}
+
+struct PrintMapCommand: Codable {
+    let action: PrintMapAction
+    let settings: PrintMapSettings?
+}
+
+struct BurnEdgesCommand: Codable {
+    /// The new mask of the photo in view.
+    let id: UUID?
+}
+
+struct PrintMapLineState: Codable {
+    let action: [StudioPhrase]
+    let time: [StudioPhrase]
+}
+
+struct PrintMapState: Codable {
+    let assetID: UUID
+    let lines: [PrintMapLineState]
+    let revision: Int
+    let isBusy: Bool
+    let file: String?
 }
 
 enum NegativeAction: String, Codable {

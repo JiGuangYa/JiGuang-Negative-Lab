@@ -259,6 +259,19 @@ extension StudioBridge {
             case .measureRoll: s.measureNegative(roll: true)
             case .stop: s.stopMeasuringNegatives()
             }
+        case .printMap:
+            let c = try read(PrintMapCommand.self)
+            if let settings = c.settings { s.setPrintMap(settings) }
+            switch c.action {
+            case .open: try run(.printMap)
+            case .edit: break
+            case .save: s.savePrintMapWithPanel()
+            case .reveal: s.revealPrintMap()
+            case .close: s.endPrintMap()
+            }
+        case .burnEdges:
+            guard s.canBurnEdges else { throw StudioError.unavailable }
+            s.burnEdges(id: try read(BurnEdgesCommand.self).id ?? UUID())
         case .castView:
             let on = try read(CastViewCommand.self).on ?? !s.isCastViewOn
             if !on { s.endCastView() } else if !s.isCastViewOn { try run(.castView) }
