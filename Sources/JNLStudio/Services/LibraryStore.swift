@@ -1330,6 +1330,8 @@ package final class LibraryStore {
         invalidateWhiteBalanceSampling()
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
+        let photos = selectedAssets.filter { $0.isConverted && $0.isSlide != true && !isSourceMissing($0) }
+        if hasMultipleSelection, photos.count > 1 { return measureAgain(photos.map(\.id)) }
         guard registerUndo("重新分析画幅与片基") else { return }
         mutateAsset(asset.id) { $0.filmAnalysis?.densityStatistics = nil }
         filmAnalysis?.densityStatistics = nil

@@ -2626,14 +2626,9 @@ actor ImagePipeline: StudioSourceReader {
                 ? reference.filmBaseLinear
                 : nil
         }
-        analysis.densityStatistics = LinearDensityAnalyzer.analyze(
-            rgba: linearPixels,
-            width: densityWidth,
-            height: densityHeight,
-            aperture: densityApertureOverride ?? analysis.frame(on: canvas?.level),
-            rowOrder: .topToBottom,
-            searchesFilmBorder: densityApertureOverride != nil || analysis.hasDetectedAperture,
-            externalFilmBase: externalBase
+        analysis.measureDensities(
+            rgba: linearPixels, width: densityWidth, height: densityHeight, on: canvas,
+            manual: densityApertureOverride, externalFilmBase: externalBase
         )
         analysis.densityStatistics?.scanSession = session
         analysis.sourceFlatFieldRevision = sourceFlatFieldRevision

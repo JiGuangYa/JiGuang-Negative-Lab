@@ -56,10 +56,8 @@ extension Renderer {
             $0.sourceFlatFieldRevision == revision && $0.scanSession == session ? $0.filmBaseLinear : nil
         }
         let manual = stored?.manualAperture
-        result.densityStatistics = LinearDensityAnalyzer.analyze(
-            rgba: linear, width: 256, height: 192, aperture: manual == nil ? result.frame(on: canvas?.level) : framing.aperture,
-            rowOrder: .topToBottom, searchesFilmBorder: manual != nil || result.hasDetectedAperture,
-            externalFilmBase: base)
+        result.measureDensities(rgba: linear, width: 256, height: 192, on: canvas,
+                                manual: manual.map { _ in framing.aperture }, externalFilmBase: base)
         result.densityStatistics?.scanSession = session
         result.sourceFlatFieldRevision = revision
         if let manual { result.setManualAperture(manual, on: stored?.manualApertureLevel) }

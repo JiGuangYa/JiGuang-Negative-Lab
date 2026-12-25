@@ -28,6 +28,33 @@ struct BatchFailureTests {
         try await waitUntil { !store.isBatchRunning && !store.statusNotice.isTransient }
     }
 
+    @Test func allSelectedPhotosAreMeasuredAgainInOneStep() async throws {
+        let wrong = RGBValue(red: 0.99, green: 0.98, blue: 0.97)
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png"]) { assets in
+            for index in assets.indices {
+                assets[index].isConverted = index < 2
+                var analysis = FilmAnalysis.fallback
+                analysis.densityStatistics = DensityStatistics(
+                    filmBaseLinear: wrong, maximumDensityLinear: RGBValue(red: 0.2, green: 0.07, blue: 0.01),
+                    apertureSampleCount: 100, filmBaseSampleCount: 0, filmBaseSource: .frameHighlight)
+                assets[index].filmAnalysis = analysis
+            }
+        }
+        defer { library.close() }
+        let store = library.store
+        await store.selectAsset(store.rolls[0].assets[0].id)
+        store.selectAllVisible()
+        store.perform(.reanalyze)
+        #expect(store.isBatchRunning)
+        try await finish(store)
+        func bases() -> [RGBValue?] { store.rolls[0].assets.map { $0.filmAnalysis?.densityStatistics?.filmBaseLinear } }
+        #expect(bases()[0] != nil && bases()[0] != wrong && bases()[1] != nil && bases()[1] != wrong)
+        // What is still a negative stays one.
+        #expect(bases()[2] == wrong && !store.rolls[0].assets[2].isConverted)
+        store.undoManager?.undo()
+        #expect(bases() == [wrong, wrong, wrong])
+    }
+
     @Test func theFailedPhotosAreNamedSelectedAndTriedAgain() async throws {
         let library = try await library()
         defer { library.close() }

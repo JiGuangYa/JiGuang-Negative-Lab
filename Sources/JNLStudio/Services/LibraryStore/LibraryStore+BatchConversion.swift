@@ -34,6 +34,12 @@ package extension LibraryStore {
         _ ids: [UUID], offline: [FilmAsset] = [], skipped: StudioMessage = .empty, completion: (@MainActor () -> Void)? = nil
     ) {
         guard !batchState.isRunning, !ids.isEmpty, registerUndo("批量去色罩") else { return }
+        startConversion(of: ids, offline: offline, skipped: skipped, completion: completion)
+    }
+
+    private func startConversion(
+        of ids: [UUID], offline: [FilmAsset] = [], skipped: StudioMessage = .empty, completion: (@MainActor () -> Void)? = nil
+    ) {
         batchFailures = nil
         isShowingBatchFailures = false
         batchState = BatchOperationState(kind: .conversion, total: ids.count)
@@ -41,6 +47,20 @@ package extension LibraryStore {
         batchTask = Task { [weak self] in
             if await self?.runBatchConversion(ids: ids, offline: offline, skipped: skipped) == true { completion?() }
         }
+    }
+
+    /// Developed photos whose frame and film base are to be found afresh, one
+    /// step like the batch. Hand-drawn frames and sampled points stay.
+    internal func measureAgain(_ ids: [UUID]) {
+        guard !batchState.isRunning, registerUndo("重新分析画幅与片基") else { return }
+        for id in ids {
+            mutateAsset(id) { asset in
+                asset.filmAnalysis?.densityStatistics = nil
+                asset.adjustments.densityCalibration = asset.adjustments.densityCalibration?.withoutRollWhite
+            }
+        }
+        if let selectedAssetID, ids.contains(selectedAssetID) { filmAnalysis?.densityStatistics = nil }
+        startConversion(of: ids)
     }
 
     func cancelBatchOperation() {
