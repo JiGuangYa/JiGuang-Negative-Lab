@@ -24,6 +24,8 @@ package enum StudioCommand: Hashable, Sendable {
     case copy
     case paste
     case selectivePaste
+    /// The settings of the photo that was developed last.
+    case reuse
     case inspector
     case filmstrip
     case actualPixels
@@ -151,6 +153,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .copy: "copy"
         case .paste: "paste"
         case .selectivePaste: "selectivePaste"
+        case .reuse: "reuse"
         case .inspector: "inspector"
         case .filmstrip: "filmstrip"
         case .actualPixels: "actualPixels"
@@ -296,7 +299,7 @@ package extension LibraryStore {
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
             .importPhotos, .tether, .exportSelection, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .recoverLibrary, .copy, .paste,
-            .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
+            .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore,
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
@@ -342,6 +345,7 @@ package extension LibraryStore {
     /// for by key. Nil when silence is the natural answer.
     func refusal(of command: StudioCommand) -> StudioMessage? {
         switch command {
+        case .reuse: return reuseRefusal
         case .crop, .heal, .fitFrame, .editAperture, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite: break
         default: return nil
         }
@@ -353,6 +357,21 @@ package extension LibraryStore {
         if isShowingOriginal { return StudioMessage("studio.leaveOriginal", "正在查看原片，按 \\ 返回后再试") }
         if selectedAsset?.isConverted == false { return StudioMessage("studio.convertFirst", "先为这张底片去色罩") }
         return nil
+    }
+
+    private var reuseRefusal: StudioMessage? {
+        if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
+        if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
+        if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
+        if lastDevelopedPhoto == nil {
+            return StudioMessage("studio.reuseNothing", L10n.catalogueTitle("windows.studio.reuseNothing", fallback: "还没有可沿用的调整，先调整一张照片"))
+        }
+        return StudioMessage("studio.reuseItself", L10n.catalogueTitle("windows.studio.reuseItself", fallback: "上次调整的就是这张照片，选择其他照片后再沿用"))
+    }
+
+    private var reuseTitle: String {
+        guard let name = lastDevelopedPhoto?.filename else { return L10n.catalogueTitle("command.reuse", fallback: "沿用上次调整") }
+        return String(format: L10n.catalogueTitle("command.reuseFrom", fallback: "沿用“%@”的调整"), name)
     }
 
     private var pasteTitle: String {
@@ -400,6 +419,7 @@ package extension LibraryStore {
         case .copy: "拷贝显影设置"
         case .paste: pasteTitle
         case .selectivePaste: "选择性粘贴显影设置…"
+        case .reuse: reuseTitle
         case .inspector: inspectorVisible == false ? "显示检查器" : "隐藏检查器"
         case .filmstrip: filmstripVisible == true ? "隐藏胶片条" : "显示胶片条"
         case .actualPixels: "实际像素（100%）"
@@ -528,6 +548,9 @@ package extension LibraryStore {
             if selectedSection == .trash { return command == .restore }
             switch command {
             case .paste: return adjustmentClipboard != nil
+            case .reuse:
+                guard !isBatchRunning, let source = lastDevelopedPhoto?.id else { return false }
+                return selectedAssetIDs.contains(id) ? canReuseDevelopment : id != source
             case .rate(let value): return StudioOptions.ratings.contains(value)
             case .label, .favorite, .copy, .trash: return true
             case .relinkPhoto: return isSourceMissing(asset)
@@ -553,6 +576,7 @@ package extension LibraryStore {
         case .copy: canCopyAdjustments
         case .paste: canPasteAdjustments
         case .selectivePaste: canPasteAdjustments
+        case .reuse: canReuseDevelopment
         case .inspector: hasLayout
         case .filmstrip: hasLayout
         case .actualPixels: hasLayout && canRequestDetail && previewShowsSelectedPhoto
@@ -712,6 +736,7 @@ package extension LibraryStore {
         case .copy: copyAdjustments()
         case .paste: pasteAdjustments()
         case .selectivePaste: pasteAdjustmentsSelectively()
+        case .reuse: reuseLastDevelopment()
         case .inspector: return false // Host UI
         case .filmstrip: return false // Host UI
         case .actualPixels: actualPixelsRequest &+= 1

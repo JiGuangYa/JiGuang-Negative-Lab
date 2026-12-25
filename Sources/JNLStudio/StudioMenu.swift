@@ -45,7 +45,7 @@ package struct StudioMenu: Identifiable, Sendable {
         ]),
         .init(id: .edit, sections: [
             [.command(.undo), .command(.redo)],
-            [.command(.copy), .command(.paste), .command(.selectivePaste)],
+            [.command(.copy), .command(.paste), .command(.selectivePaste), .command(.reuse)],
             [.command(.search)],
         ]),
         .init(id: .view, sections: [
@@ -236,7 +236,7 @@ package extension LibraryStore {
                 }
                 guard command != .palette, canPerform(command, source: source, updatesEnabled: updatesEnabled) else { continue }
                 let name = title(for: command, source: source, inspectorVisible: inspector, filmstripVisible: filmstrip)
-                let shortcut = source == .menu ? keys.first { $0.command == command } : nil
+                let shortcut = source == .menu ? keys.first { $0.command == command && $0.hasKey } : nil
                 let row = MenuAction(command: command, source: source, title: name, path: path, shortcut: shortcut)
                 if text.isEmpty || name.localizedCaseInsensitiveContains(text) { named.append(row) }
                 else if path.localizedCaseInsensitiveContains(text) { related.append(row) }

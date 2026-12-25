@@ -466,6 +466,7 @@ struct StudioState: Codable {
     let canUndo: Bool
     let canRedo: Bool
     let adjustmentClipboard: AdjustmentClipboard?
+    let lastDevelopedID: UUID?
     let exportDraftIDs: [UUID]?
     let exportRecipe: ExportRecipe
     let exportPlans: ExportPlans
@@ -522,7 +523,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
+    case explain, reuse, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
 }
 
 struct JumpToStepCommand: Codable {

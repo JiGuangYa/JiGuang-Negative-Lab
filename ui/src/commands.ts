@@ -45,6 +45,7 @@ const features: Record<string, string> = {
   copy: 'edit.copy',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
+  reuse: 'edit.reuse',
   sidebar: 'shell.sidebar',
   inspector: 'shell.inspector',
   filmstrip: 'shell.filmstrip',
@@ -168,13 +169,15 @@ export const lightboxKeys: Record<string, string> = {}
 /** The same for an open crop: Escape discards it and the arrows nudge it. */
 export const cropKeys: Record<string, string> = {}
 export const shortcutSlots: Record<string, string> = {}
+/** Commands without a key, to give them one in the settings. */
+export const keyless: Record<string, string> = {}
 let installed = ''
 function installKeys() {
   const overrides = get().state.shortcutOverrides
   const next = JSON.stringify(overrides ?? {})
   if (installed === next) return
   installed = next
-  for (const table of [shortcuts, lightboxKeys, cropKeys, shortcutSlots])
+  for (const table of [shortcuts, lightboxKeys, cropKeys, shortcutSlots, keyless])
     for (const key of Object.keys(table)) delete table[key]
   for (const spec of shortcutSpecs) {
     const { id, scope, slot } = spec
@@ -194,6 +197,10 @@ function installKeys() {
             ? id + 'Range'
             : features[id]
     if (!name) throw Error('No action for ' + id)
+    if (!key) {
+      keyless[slot] = name
+      continue
+    }
     if (slot) shortcutSlots[(scope === 'lightbox' ? 'lightbox:' : '') + chord] = slot
     if (scope === 'lightbox') lightboxKeys[chord] = name
     else if (scope === 'crop') cropKeys[chord] = name
@@ -225,6 +232,12 @@ export const rowTitle = (row: MenuRow) =>
       : row.roll === 'tether' ? 'command.tetherRoll'
         : row.command === 'tether' && get().state.tether?.session ? 'command.tetherStop'
           : 'command.' + (row.command ?? row.roll)
+/** The text of a row. One names the photo it takes its settings from. */
+export const rowLabel = (row: MenuRow) => {
+  const { state, assets } = get(),
+    from = row.command === 'reuse' && assets.get(state.lastDevelopedID ?? '')
+  return from ? t('command.reuseFrom', from.filename) : t(rowTitle(row))
+}
 /** Everything the menus hold, with the way there, for the command palette. */
 export interface Listed { name: string; row: MenuRow; path: string[] }
 const listed = (sections: MenuRow[][], path: string[]): Listed[] =>
@@ -248,7 +261,7 @@ export const keyOf = (name: string) => {
 // For looking and marking. Everything else belongs to the workspace and
 // brings it back first, as StudioCommand.staysInLightbox does.
 const staysInLightbox = (name: string) =>
-  /^(lightbox|rating|label|previous|next|first|last|preview\.hud|contact\.(favorite|trash)$|edit\.(undo|redo|convert|copy|paste|cancel)$)/.test(name) ||
+  /^(lightbox|rating|label|previous|next|first|last|preview\.hud|contact\.(favorite|trash)$|edit\.(undo|redo|convert|copy|paste|reuse|cancel)$)/.test(name) ||
   ['preview.compare', 'preview.clipping'].includes(name)
 function lightboxShortcut(e: KeyboardEvent, key: string) {
   if (e.ctrlKey || e.altKey) return e.repeat ? undefined : shortcuts[key]
@@ -414,6 +427,8 @@ export function can(name: string) {
     case 'edit.paste':
     case 'edit.selective':
       return !!state.adjustmentClipboard && editable
+    case 'edit.reuse':
+      return !!state.lastDevelopedID && !busy && !trash && state.selectedAssetIDs.some((id) => id !== state.lastDevelopedID)
     case 'edit.cancel':
       return busy
     case 'edit.finish':
@@ -623,6 +638,7 @@ export function execute(name: string, keyboard = false) {
       | 'undo'
       | 'redo'
       | 'copy'
+      | 'reuse'
       | 'empty'
       | 'restore'
       | 'reset'
@@ -773,6 +789,9 @@ export function execute(name: string, keyboard = false) {
     case 'edit.paste':
       ui({ compare: false, tool: 'none' })
       return void command({ type: 'paste', groups: state.pasteGroups })
+    case 'edit.reuse':
+      ui({ compare: false, tool: 'none' })
+      return simple('reuse')
     case 'edit.selective':
       return sheet('selective')
     case 'export.setup':

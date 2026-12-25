@@ -991,6 +991,13 @@ export function mock(q: URLSearchParams): Transport {
           notice(t('copied', a.filename))
         }
         return
+      case 'reuse': {
+        const from = s.rolls.flatMap((r) => r.assets).find((x) => x.id === s.lastDevelopedID)
+        if (!from) return
+        edit((d) => paste(d, from.adjustments), new Set([...selected].filter((id) => id !== from.id)), from.isConverted)
+        notice(t('studio.reused', from.filename))
+        break
+      }
       case 'paste': {
         const cb = s.adjustmentClipboard
         if (!cb || !c.groups.length) return
@@ -1795,6 +1802,13 @@ export function mock(q: URLSearchParams): Transport {
     }
     if (record && !(c.type === 'preset' && c.action === 'apply') &&
         !(c.type === 'adjust' && c.values.presetAmount !== undefined)) s.presetAmount = undefined
+    if (['adjust', 'preset', 'paste', 'look', 'recipe'].includes(c.type)) {
+      const look = (rolls: FilmRoll[]) => {
+        const item = rolls.flatMap((r) => r.assets).find((x) => x.id === focus)
+        return item && JSON.stringify(paste(defaults, item.adjustments))
+      }
+      if (look(s.rolls) !== look(state.rolls)) s.lastDevelopedID = focus
+    }
     s.rolls = shareFraming(s.rolls, state.rolls)
     const nextGroup = 'group' in c ? c.group : undefined
     if (record && (!nextGroup || nextGroup !== group)) {

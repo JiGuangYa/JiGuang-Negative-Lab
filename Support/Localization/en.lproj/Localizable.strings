@@ -1971,3 +1971,10 @@
 "windows.inspector.fold" = "Expand or collapse adjustments";
 "windows.inspector.folded" = "Collapsed";
 "windows.inspector.expanded" = "Expanded";
+"command.reuse" = "Use last adjustments";
+"command.reuseFrom" = "Use adjustments from “%@”";
+"windows.edit.reuse" = "Use last adjustments";
+"windows.studio.reused" = "Used the adjustments from “%@”";
+"windows.studio.reuseNothing" = "Nothing to use yet. Adjust a photo first.";
+"windows.studio.reuseItself" = "This is the photo you adjusted last. Select another one.";
+"shortcut.none" = "None";

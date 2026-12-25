@@ -52,6 +52,22 @@ struct DarkroomTests {
         #expect(store.filteredAssets.allSatisfy { $0.adjustments.exposure == 1.3 })
     }
 
+    @Test func theLastDevelopmentReachesTheNextPhoto() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        #expect(session.bridge.snapshot().lastDevelopedID == nil)
+        try await session.send("command", ["type": "adjust", "id": id.uuidString, "values": ["exposure": 0.9]])
+        #expect(session.bridge.snapshot().lastDevelopedID == id)
+        store.createVirtualCopies()
+        let copy = try #require(store.selectedAssetID)
+        store.perform(.reset)
+        #expect(session.bridge.snapshot().lastDevelopedID == id)
+        #expect(try await session.send("command", ["type": "reuse"])?["ok"] as? Bool == true)
+        #expect(store.asset(id: copy)?.adjustments.exposure == 0.9 && session.bridge.snapshot().adjustmentClipboard == nil)
+    }
+
     @Test func curveTargetReadsBeforeTheChosenCurve() async throws {
         let session = try Session()
         defer { session.cleanup() }

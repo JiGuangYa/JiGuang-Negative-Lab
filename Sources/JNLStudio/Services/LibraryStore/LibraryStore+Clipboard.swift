@@ -1,3 +1,4 @@
+import Foundation
 import JNLCore
 
 // MARK: - Copy and paste development settings
@@ -33,12 +34,20 @@ package extension LibraryStore {
         let groups = (requested ?? pasteGroups).intersection(.all)
         guard !groups.isEmpty else { return }
         let ids = effectiveSelectionIDs
+        paste(clipboard, groups: groups, to: ids,
+              actionName: ids.count > 1 ? "粘贴显影设置到 \(ids.count) 张" : "粘贴显影设置",
+              message: StudioMessage("studio.paste", "已粘贴“%@”的显影设置", clipboard.sourceFilename))
+    }
+
+    /// One undo step for all of them.
+    private func paste(_ clipboard: AdjustmentClipboard, groups: AdjustmentSyncGroups, to ids: Set<UUID>,
+                       actionName: String, message: StudioMessage) {
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
         finishSpatialEditing(silent: true)
         isEditingFilmAperture = false
         isShowingOriginal = false
-        guard registerUndo(ids.count > 1 ? "粘贴显影设置到 \(ids.count) 张" : "粘贴显影设置") else { return }
+        guard registerUndo(actionName) else { return }
 
         // Orientation and border-only pastes must not silently develop a
         // negative; any look group from a developed source does.
@@ -65,7 +74,48 @@ package extension LibraryStore {
             filmAnalysis = selectedAsset.filmAnalysis ?? filmAnalysis
         }
         syncActiveDevelopmentPreset()
-        refreshEditedSelection(message: StudioMessage("studio.paste", "已粘贴“%@”的显影设置", clipboard.sourceFilename))
+        refreshEditedSelection(message: message)
+    }
+
+    // MARK: The last development
+
+    /// The photo whose development was changed last, however many others have
+    /// been looked at since. With its settings as they are now.
+    var lastDevelopedPhoto: FilmAsset? {
+        lastDevelopedID.flatMap { asset(withID: $0) }.flatMap { $0.trashedAt == nil ? $0 : nil }
+    }
+
+    private var reuseTargets: Set<UUID> {
+        guard selectedSection != .trash, let lastDevelopedPhoto else { return [] }
+        return effectiveSelectionIDs.subtracting([lastDevelopedPhoto.id])
+    }
+
+    var canReuseDevelopment: Bool { !isBatchRunning && !reuseTargets.isEmpty }
+
+    /// Leaves the clipboard alone, and the photo it comes from stays the last
+    /// one, so the next frames can follow it as well.
+    func reuseLastDevelopment() {
+        let ids = reuseTargets
+        guard canReuseDevelopment, let source = lastDevelopedPhoto else { return }
+        var values = source.adjustments
+        values.pausedSections = nil
+        isReusingDevelopment = true
+        defer { isReusingDevelopment = false }
+        paste(AdjustmentClipboard(adjustments: values, sourceWasConverted: source.isConverted, sourceFilename: source.filename),
+              groups: .standard, to: ids, actionName: "沿用上次调整",
+              message: StudioMessage("studio.reused", "已沿用“%@”的调整", source.filename))
+    }
+
+    /// Removing the mask, the film edge, the frame and repairs do not count,
+    /// nor does going back to where every photo starts.
+    internal func noteDevelopment(of id: UUID, from before: FilmAdjustments, to after: FilmAdjustments) {
+        let look = { (values: FilmAdjustments) in
+            var look = FilmAdjustments().pasting(values, groups: .standard.subtracting([.negativeConversion, .sprocketBorder]))
+            look.toneModel = nil
+            return look
+        }
+        guard !isReusingDevelopment, before != after, look(before) != look(after) else { return }
+        if look(after) != look(FilmAdjustments()) { lastDevelopedID = id } else if lastDevelopedID == id { lastDevelopedID = nil }
     }
 
     func pasteAdjustmentsSelectively() {

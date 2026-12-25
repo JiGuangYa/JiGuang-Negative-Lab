@@ -278,6 +278,7 @@ extension StudioBridge {
         case .undo: try run(.undo)
         case .redo: try run(.redo)
         case .copy: try run(.copy)
+        case .reuse: try run(.reuse)
         case .trash: try run(.trash)
         case .restore: try run(.restore)
         case .empty: try run(.emptyTrash)

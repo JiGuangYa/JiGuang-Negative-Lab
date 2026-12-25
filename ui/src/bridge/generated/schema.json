@@ -3890,6 +3890,17 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "reuse"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "jumpToStep"
             },
             "id": {
@@ -4345,6 +4356,9 @@
         },
         "adjustmentClipboard": {
           "$ref": "#/$defs/AdjustmentClipboard"
+        },
+        "lastDevelopedID": {
+          "type": "string"
         },
         "exportDraftIDs": {
           "type": "array",

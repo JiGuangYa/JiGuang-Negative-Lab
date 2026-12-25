@@ -289,6 +289,10 @@ export const commands = [
     "title": "command.selectivePaste"
   },
   {
+    "id": "reuse",
+    "title": "command.reuse"
+  },
+  {
     "id": "inspector",
     "title": "command.inspector"
   },
@@ -1993,6 +1997,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "selectivePaste"
+        },
+        {
+          "command": "reuse"
         }
       ],
       [
@@ -2744,6 +2751,13 @@ export const shortcutSpecs = [
     "slot": "menu.selectivePaste.v"
   },
   {
+    "id": "reuse",
+    "key": "v",
+    "modifiers": 5,
+    "scope": "menu",
+    "slot": "menu.reuse.v"
+  },
+  {
     "id": "inspector",
     "key": "i",
     "modifiers": 5,
@@ -3190,6 +3204,13 @@ export const shortcutSpecs = [
     "modifiers": 0,
     "scope": "workspace",
     "slot": "workspace.heal.q"
+  },
+  {
+    "id": "reuse",
+    "key": "v",
+    "modifiers": 0,
+    "scope": "workspace",
+    "slot": "workspace.reuse.v"
   },
   {
     "id": "cropOrientation",

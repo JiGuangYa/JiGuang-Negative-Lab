@@ -35,6 +35,7 @@ package struct ShortcutSpec: Sendable {
         .init(.copy, "c", [.command, .shift]),
         .init(.paste, "v", [.command, .shift]),
         .init(.selectivePaste, "v", [.command, .shift, .option]),
+        .init(.reuse, "v", [.command, .option]),
         .init(.inspector, "i", [.command, .option]),
         .init(.filmstrip, "f", [.command, .option]),
         .init(.actualPixels, "0", [.option, .command]),
@@ -90,6 +91,7 @@ package struct ShortcutSpec: Sendable {
             .init(.compareWipe, "y", scope: .workspace),
             .init(.compareSideBySide, "c", scope: .workspace), .init(.lightbox, "f", scope: .workspace),
             .init(.crop, "r", scope: .workspace), .init(.heal, "q", scope: .workspace),
+            .init(.reuse, "v", scope: .workspace),
             .init(.cropOrientation, "x", scope: .crop), .init(.cropGuide(nil), "o", scope: .crop), .init(.finishEditing, "return", scope: .crop),
             .init(.brushSmaller, "[", scope: .heal), .init(.brushLarger, "]", scope: .heal),
             .init(.removeSpot, "delete", scope: .heal), .init(.trash, "delete", scope: .workspace)

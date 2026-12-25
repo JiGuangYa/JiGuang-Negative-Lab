@@ -987,6 +987,18 @@
     ]
   },
   {
+    "id": "edit.reuse",
+    "area": "edit",
+    "titleZh": "沿用上次调整",
+    "titleEn": "Use last adjustments",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "ui/e2e/darkroom-keys.spec.ts",
+      "Tests/JNLStudioTests/DarkroomKeyTests.swift"
+    ]
+  },
+  {
     "id": "edit.convert",
     "area": "edit",
     "titleZh": "一键去色罩",

@@ -85,7 +85,7 @@ extension StudioCommand {
         switch self {
         case .lightbox, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
              .previous, .next, .first, .last, .rate, .label, .favorite, .trash,
-             .compare, .clipping, .convert, .copy, .paste, .rotateLeft, .rotateRight, .flip,
+             .compare, .clipping, .convert, .copy, .paste, .reuse, .rotateLeft, .rotateRight, .flip,
              .cancelBatch, .undo, .redo: true
         default: false
         }

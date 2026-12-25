@@ -1971,3 +1971,10 @@
 "windows.inspector.fold" = "展开或收起调整组";
 "windows.inspector.folded" = "已收起";
 "windows.inspector.expanded" = "已展开";
+"command.reuse" = "沿用上次调整";
+"command.reuseFrom" = "沿用“%@”的调整";
+"windows.edit.reuse" = "沿用上次调整";
+"windows.studio.reused" = "已沿用“%@”的调整";
+"windows.studio.reuseNothing" = "还没有可沿用的调整，先调整一张照片";
+"windows.studio.reuseItself" = "上次调整的就是这张照片，选择其他照片后再沿用";
+"shortcut.none" = "未设置";

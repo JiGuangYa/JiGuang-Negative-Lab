@@ -17,7 +17,7 @@ import { t, studioText } from './i18n'
 import { displayPath } from './design/paths'
 import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths } from './bridge/generated/spec'
-import { execute, allCommands, can, keyOf, rowTitle, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { execute, allCommands, can, keyOf, rowLabel, keyless, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
@@ -488,8 +488,7 @@ function Help({ edit = false }: { edit?: boolean }) {
   const [record, listen] = useState('')
   const overrides = useUI((s) => s.state.shortcutOverrides)
   const issue = useUI((s) => s.state.shortcutIssue)
-  const row = ([key, id]: string[], lightbox = false) => {
-    const slot = shortcutSlots[(lightbox ? 'lightbox:' : '') + key]
+  const row = ([key, id]: string[], lightbox = false, slot = shortcutSlots[(lightbox ? 'lightbox:' : '') + key]) => {
     return (
       <div className="row" key={slot || key}>
         <span className="grow">{t(id)}</span>
@@ -505,9 +504,9 @@ function Help({ edit = false }: { edit?: boolean }) {
                 const modifiers = +e.ctrlKey + 2 * +e.shiftKey + 4 * +e.altKey + 16 * +e.metaKey
                 command({ type: 'shortcut', slot, binding: { key: e.key.toLowerCase(), modifiers } })
               }}>
-              {record === slot ? t('shortcut.record') : keyTitle(key)}
+              {record === slot ? t('shortcut.record') : key ? keyTitle(key) : t('shortcut.none')}
             </button>
-            {overrides[slot] && <B label={t('shortcut.reset')} onClick={() => command({ type: 'shortcut', slot })} />}
+            {!!overrides[slot]?.key && <B label={t('shortcut.reset')} onClick={() => command({ type: 'shortcut', slot })} />}
           </>
         ) : <kbd>{keyTitle(key)}</kbd>}
       </div>
@@ -523,7 +522,9 @@ function Help({ edit = false }: { edit?: boolean }) {
             onClick={() => command({ type: 'shortcut', resetAll: true })} />
         </div>
       )}
-      <div className={s.help}>{Object.entries(shortcuts).map((item) => row(item))}</div>
+      <div className={s.help}>{Object.entries(shortcuts).map((item) => row(item))}
+        {edit && Object.entries(keyless).map(([slot, id]) => row(['', id], false, slot))}
+      </div>
       <h2>{t('help.lightbox')}</h2>
       <div className={s.help}>
         {Object.entries(lightboxKeys).map((item) => row(item, true))}
@@ -672,7 +673,7 @@ function Palette() {
     [index, select] = useState(0)
   // The name first, then whatever shares its submenu.
   const text = query.trim().toLowerCase(),
-    named = (x: Listed) => t(rowTitle(x.row)).toLowerCase().includes(text),
+    named = (x: Listed) => rowLabel(x.row).toLowerCase().includes(text),
     way = (x: Listed) => x.path.map((id) => t(id)).join(' › ')
   const possible = allCommands.filter((x) => x.name !== 'palette' && can(x.name))
   const filtered = [
@@ -723,7 +724,7 @@ function Palette() {
       <div className={s.results}>
         {!filtered.length && <p role="status">{t('noCommands')}</p>}
         {filtered.slice(Math.max(index - 6, 0), Math.max(index + 1, 7)).map((x) => {
-          const label = t(rowTitle(x.row)),
+          const label = rowLabel(x.row),
             key = keyOf(x.name)
           return (
             <B key={x.name} label={label} className="ghost" active={x === filtered[index]} onClick={() => go(x.name)}>

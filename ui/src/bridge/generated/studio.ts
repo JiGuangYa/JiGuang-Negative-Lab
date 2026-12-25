@@ -699,6 +699,7 @@ export interface StudioState {
   canUndo: boolean
   canRedo: boolean
   adjustmentClipboard?: AdjustmentClipboard
+  lastDevelopedID?: string
   exportDraftIDs?: string[]
   exportRecipe: ExportRecipe
   exportPlans: ExportPlans
@@ -1476,6 +1477,7 @@ export type StudioCommand =
   | ({ type: "autoLevel" } & AutoLevelCommand)
   | ({ type: "tether" } & TetherCommand)
   | ({ type: "explain" } & ExplainCommand)
+  | ({ type: "reuse" })
   | ({ type: "jumpToStep" } & JumpToStepCommand)
   | ({ type: "renameFiles" } & RenameFilesCommand)
   | ({ type: "shortcut" } & ShortcutCommand)
