@@ -2554,3 +2554,4 @@
 "windows.card.verified" = " · Verified %@ files. You can remove the card. Copies saved in %@";
 "windows.card.failed" = "Could not copy or verify all files. Nothing was imported. Check the card, disk space and permissions, then retry with a folder outside the card. Verified copies remain on disk.";
 "windows.card.verifying" = "Copying and verifying";
+"windows.shell.card-import" = "Import from a memory card";
