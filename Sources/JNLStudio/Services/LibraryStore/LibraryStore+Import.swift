@@ -8,6 +8,8 @@ package struct ImportProgress: Codable, Sendable, Equatable {
     package var total: Int?
     package var filename = ""
     package var isCancelling = false
+    /// A localization key for a file operation sharing the import progress bar.
+    package var activity: String?
 
     package init(completed: Int = 0, total: Int? = nil, filename: String = "", isCancelling: Bool = false) {
         self.completed = completed
@@ -36,11 +38,15 @@ package extension LibraryStore {
         let urls = urls.filter { !isOwnDrag($0) }
         guard !urls.isEmpty else { return }
         guard !refuseDuringBatch("导入"), !refuseDuringImport() else { return }
+        await withImportProgress { [self] id in await runImport(urls, into: targetRollID, id: id) }
+    }
+
+    internal func withImportProgress(_ operation: @escaping @MainActor (UUID) async -> Void) async {
         let id = UUID()
         importID = id
         importState = ImportProgress()
         isImporting = true
-        let task = Task { await runImport(urls, into: targetRollID, id: id) }
+        let task = Task { await operation(id) }
         importTask = task
         // Written a few times a second at most, however fast the files are.
         importPump = Task { [weak self, importDelay] in

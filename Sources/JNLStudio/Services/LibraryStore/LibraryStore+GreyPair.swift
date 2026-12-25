@@ -30,7 +30,7 @@ struct GreyPairInput: Sendable {
 package extension LibraryStore {
     var greyPairRefusal: StudioMessage? {
         guard let asset = selectedAsset else { return StudioMessage("studio.selectFirst", "先选择一张照片") }
-        if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
+        if let hold = photoHold() { return hold }
         if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
         if isSourceMissing(asset) { return StudioMessage("studio.relinkFirst", "原片已离线，先重新定位原片") }
         if !asset.isDeveloped { return StudioMessage("studio.convertFirst", "先为这张底片去色罩") }
@@ -188,7 +188,7 @@ package extension LibraryStore {
         curve.master = toneCurve.master
         guard curve != toneCurve else { return }
         if session.step == nil || session.step != editPosition {
-            guard registerUndo("两点校灰") else { return }
+            guard registerUndo("两点校灰", changing: [session.assetID]) else { return }
             greyPair?.step = editPosition
         }
         isShowingOriginal = false
@@ -233,14 +233,14 @@ package extension LibraryStore {
     var greyPairTargets: [FilmAsset] {
         guard let session = greyPair, session.solution != nil else { return [] }
         return selectedAssets.filter {
-            $0.id != session.assetID && $0.isDeveloped && $0.trashedAt == nil && $0.adjustments.activeMonochrome == nil
+            $0.id != session.assetID && !isHeld($0.id) && $0.isDeveloped && $0.trashedAt == nil && $0.adjustments.activeMonochrome == nil
         }
     }
 
     /// Copies the points and closes the tool. For photos of the same light.
     func applyGreyPairToSelection() {
         let targets = greyPairTargets
-        guard !targets.isEmpty, let solution = greyPair?.solution, registerUndo("两点校灰应用到所选照片") else { return }
+        guard !targets.isEmpty, let solution = greyPair?.solution, registerUndo("两点校灰应用到所选照片", changing: targets.map(\.id)) else { return }
         finishSpatialEditing(silent: true)
         for target in targets {
             mutateAsset(target.id) { asset in
@@ -250,7 +250,7 @@ package extension LibraryStore {
         }
         saveLibrary()
         scheduleSelectionThumbnails()
-        answer(StudioMessage("studio.greyApplied", "已把两点校灰应用到 %@ 张", targets.count))
+        answer(StudioMessage("studio.greyApplied", "已把两点校灰应用到 %@ 张", targets.count) + leftAlone(of: effectiveSelectionIDs))
     }
 
     // MARK: Words

@@ -135,14 +135,12 @@ struct ShareTests {
         let library = try await library(1)
         defer { library.close() }
         let folder = library.platform.sharedFilesFolder, files = FileManager.default
-        let new = folder.appendingPathComponent(UUID().uuidString), old = folder.appendingPathComponent(UUID().uuidString)
-        let foreign = folder.appendingPathComponent("Mine")
-        for item in [new, old, foreign] { try files.createDirectory(at: item, withIntermediateDirectories: true) }
-        for item in [old, foreign] {
-            try files.setAttributes([.modificationDate: Date.now.addingTimeInterval(-90_000)], ofItemAtPath: item.path)
-        }
-        library.store.removeOldSharedFiles()
-        for _ in 0..<800 where files.fileExists(atPath: old.path) { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(!files.fileExists(atPath: old.path) && files.fileExists(atPath: new.path) && files.fileExists(atPath: foreign.path))
+        // The age of a folder cannot be set on Windows, so the clock moves on.
+        let item = folder.appendingPathComponent(UUID().uuidString), foreign = folder.appendingPathComponent("Mine")
+        for item in [item, foreign] { try files.createDirectory(at: item, withIntermediateDirectories: true) }
+        await library.store.removeOldSharedFiles(now: Date.now.addingTimeInterval(80_000)).value
+        #expect(files.fileExists(atPath: item.path))
+        await library.store.removeOldSharedFiles(now: Date.now.addingTimeInterval(90_000)).value
+        #expect(!files.fileExists(atPath: item.path) && files.fileExists(atPath: foreign.path))
     }
 }

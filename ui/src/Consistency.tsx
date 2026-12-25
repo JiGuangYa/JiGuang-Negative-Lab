@@ -3,15 +3,19 @@ import {
   CheckmarkCircle20Filled,
   DataBarVertical20Regular,
   Dismiss20Regular,
+  Copy20Regular,
   Table20Regular,
   Warning12Filled,
   Warning20Filled,
+  WeatherSunny20Regular,
 } from '@fluentui/react-icons'
+import { canFindRetakes } from './commands'
 import { B } from './design/Controls'
 import { ScrollViewer } from './design/ScrollViewer'
 import { consistencyIssues } from './bridge/generated/spec'
-import type { RollConsistencyFrame, RollConsistencyIssue } from './bridge/generated/studio'
+import type { LightGroupsState, RollConsistencyFrame, RollConsistencyIssue } from './bridge/generated/studio'
 import { studioText, t } from './i18n'
+import { Action } from './Action'
 import { useSize } from './Library'
 import { command, get, useUI } from './store'
 import s from './Consistency.module.css'
@@ -58,9 +62,10 @@ const strip = { top: 184, height: 8 },
 export function Consistency() {
   const session = useUI((s) => s.state.consistency),
     roll = useUI((s) => s.state.rolls.find((r) => r.id === s.state.consistency?.rollID)?.name)
+  const canCheck = useUI((s) => canFindRetakes(s.state.rolls.find((r) => r.id === s.state.consistency?.rollID)))
   const [table, showTable] = useState(false)
   if (!session) return null
-  const { report, pending, current } = session,
+  const { report, pending, current, lights } = session,
     outliers = report.frames.filter((f) => f.issues.length),
     kinds = consistencyIssues.map((kind) => [kind, outliers.filter((f) => f.issues.includes(kind)).length] as const)
   const [summary, ...notes] = session.notes
@@ -69,11 +74,23 @@ export function Consistency() {
       <header className={s.header}>
         <h2>{t('consistency.show')}</h2>
         <span className="cut dim grow">{roll}</span>
+        <B label={t('command.retakes')} icon={<Copy20Regular />} disabled={!canCheck}
+          title={canCheck ? t('command.retakes') : t('retake.need')}
+          onClick={() => command({ type: 'retakes', action: 'open', rollID: session.rollID })} />
+        <B
+          data-feature="consistency.groups"
+          icon={<WeatherSunny20Regular />}
+          active={!!lights}
+          onClick={() => command({ type: 'consistency', action: 'groups' })}
+        />
         <B
           data-feature="consistency.table"
-          icon={table ? <DataBarVertical20Regular /> : <Table20Regular />}
-          active={table}
-          onClick={() => showTable(!table)}
+          icon={table && !lights ? <DataBarVertical20Regular /> : <Table20Regular />}
+          active={table && !lights}
+          onClick={() => {
+            showTable(!table || !!lights)
+            if (lights) command({ type: 'consistency', action: 'groups' })
+          }}
         />
         <B
           data-feature="consistency.close"
@@ -89,11 +106,11 @@ export function Consistency() {
           </span>
         ) : (
           <span className="row" role="status" aria-label={t('consistency.summary')} data-feature="consistency.summary">
-            {outliers.length ? <Warning20Filled className="warn" /> : <CheckmarkCircle20Filled className="good" />}
-            {studioText(summary)}
+            {lights ? <WeatherSunny20Regular /> : outliers.length ? <Warning20Filled className="warn" /> : <CheckmarkCircle20Filled className="good" />}
+            {studioText(lights ? lights.note : summary)}
           </span>
         )}
-        {kinds.map(
+        {!lights && kinds.map(
           ([kind, count]) =>
             count > 0 && (
               <B
@@ -108,14 +125,14 @@ export function Consistency() {
               </B>
             ),
         )}
-        {outliers.length > 0 && (
+        {!lights && outliers.length > 0 && (
           <B
             className={'ghost ' + s.all}
             data-feature="consistency.outliers"
             onClick={() => command({ type: 'consistency', action: 'outliers' })}
           />
         )}
-        {outliers.length > 0 && (
+        {!lights && outliers.length > 0 && (
           <B
             className={'ghost ' + s.all}
             data-feature="consistency.match"
@@ -125,12 +142,12 @@ export function Consistency() {
           />
         )}
       </div>
-      {notes.map((note, i) => (
+      {!lights && notes.map((note, i) => (
         <p key={i} className={s.note}>
           {studioText(note)}
         </p>
       ))}
-      {session.withoutWhite > 0 && (
+      {!lights && session.withoutWhite > 0 && (
         <p className={s.note + ' row'}>
           <span>{t('consistency.withoutWhite', session.withoutWhite)}</span>
           <B
@@ -142,12 +159,85 @@ export function Consistency() {
           </B>
         </p>
       )}
-      {table ? (
+      {lights ? (
+        <Lights frames={report.frames} lights={lights} />
+      ) : table ? (
         <Table frames={report.frames} current={current} />
       ) : (
         <Chart key={session.rollID} frames={report.frames} limits={report.limits} current={current} />
       )}
     </section>
+  )
+}
+
+const letter = (i: number) => (i < 26 ? String.fromCharCode(65 + i) : String(i + 1))
+const tone = (c: { red: number; green: number; blue: number }) => `rgb(${[c.red, c.green, c.blue].map((v) => Math.round(v * 255))})`
+/** Frames sorted by their light: where they lie on the roll, and a list to select them. */
+function Lights({ frames, lights }: { frames: RollConsistencyFrame[]; lights: LightGroupsState }) {
+  const { groups, ungrouped, selected, matchRefusal } = lights
+  const pick = (index: number) => command({ type: 'consistency', action: 'group', index })
+  if (!groups.length) return null
+  const of = new Map(groups.flatMap((group, i) => group.ids.map((id) => [id, i] as const)))
+  const runs: { group?: number; from: number; to: number }[] = []
+  for (const frame of frames) {
+    const group = of.get(frame.id),
+      last = runs.at(-1)
+    if (last && last.group === group) last.to = frame.number
+    else runs.push({ group, from: frame.number, to: frame.number })
+  }
+  return (
+    <div className={s.lights}>
+      <div className={s.bands} aria-hidden="true">
+        {runs.map(({ group, from, to }) => (
+          <div
+            key={from}
+            data-active={group !== undefined && group === selected}
+            style={{ flexGrow: to - from + 1 }}
+            onClick={() => group !== undefined && pick(group)}
+          >
+            <span style={group === undefined ? undefined : { background: tone(groups[group].cast) }}>
+              {group !== undefined && letter(group)}
+            </span>
+            <small>{from}</small>
+          </div>
+        ))}
+      </div>
+      <ScrollViewer className={s.groups}>
+        <ul aria-label={t('consistency.groups')}>
+          {groups.map((group, i) => (
+            <li key={group.ids[0]}>
+              <button
+                type="button"
+                data-feature="consistency.groups.select"
+                aria-pressed={i === selected}
+                onClick={() => pick(i)}
+              >
+                <b aria-hidden="true" style={{ background: tone(group.cast) }}>{letter(i)}</b>
+                <span className="cut grow" data-tip={t('consistency.groups.frames', group.spans.join(t('consistency.groups.separator')))}>
+                  {t('consistency.groups.frames', group.spans.join(t('consistency.groups.separator')))}
+                </span>
+                <span className="dim">{group.tendencies.map(title).join(' · ')}</span>
+                <span className={s.count}>{t('consistency.groups.count', group.ids.length)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </ScrollViewer>
+      <div className={s.summary}>
+        <B
+          data-feature="consistency.groups.match"
+          disabled={!!matchRefusal}
+          data-tip={matchRefusal ? studioText(matchRefusal) : t('consistency.groups.match.hint')}
+          onClick={() => command({ type: 'consistency', action: 'matchGroup' })}
+        >
+          {t('consistency.groups.match')}
+        </B>
+        <Action data-feature="inspector.develop.auto-balance" />
+        <Action data-feature="lightbox.survey" />
+        {ungrouped > 0 && <span className="dim">{t('consistency.groups.ungrouped', ungrouped)}</span>}
+      </div>
+      <p className={s.note}>{t('consistency.groups.hint')}</p>
+    </div>
   )
 }
 

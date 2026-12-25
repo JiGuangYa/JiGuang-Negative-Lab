@@ -44,6 +44,7 @@ extension StudioBridge {
             if let id = c.reveal { s.revealLastExport(of: id) }
             else if c.skipped == .convert { s.convertSkippedForExport() }
             else if c.skipped == .select { await s.selectSkippedExports() }
+            else if c.previous == true { try run(.exportPrevious) }
             else if c.changed == true { try run(.reexportChanged, c.rollID.map(StudioCommand.Source.roll) ?? .menu) }
             else if let id = c.rollID { await s.exportRoll(id) }
             else { try run(.exportSelection) }
@@ -86,6 +87,9 @@ extension StudioBridge {
             case .set:
                 guard let field = c.field, let text = c.text else { throw StudioError.invalid }
                 if let id = c.id { s.setRecord(field, text, for: [id]) } else { s.setSelectedRecord(field, text) }
+            case .fillDates:
+                guard let text = c.text else { throw StudioError.invalid }
+                s.fillMissingDates(text)
             case .fill:
                 guard let field = c.field, let id = c.id else { throw StudioError.invalid }
                 s.fillRecords(field, from: id)
@@ -120,6 +124,7 @@ extension StudioBridge {
             switch c.action {
             case .select: s.selectExportPlan(try plan(), c.value == true)
             case .subfolders: s.exportPlans.usesSubfolders = c.value == true
+            case .rollFolders: s.usesRollFolders = c.value == true
             case .save: s.saveExportPlanWithPrompt(try recipe())
             case .update: s.updateExportPlan(try plan(), try recipe())
             case .rename: s.renameExportPlanWithPrompt(try plan())
@@ -173,6 +178,38 @@ extension StudioBridge {
             case .apply: s.applyLevel()
             case .close: s.endLevel()
             }
+        case .lightCheck:
+            let c = try read(LightCheckCommand.self)
+            guard c.action == .open || s.lightCheck != nil else { throw StudioError.invalid }
+            switch c.action {
+            case .open: try run(.lightCheck)
+            case .compare: s.compareLight()
+            case .save: s.exportLightCheck(labels: c.labels ?? [:])
+            case .close: s.closeLightCheck()
+            }
+        case .retakes:
+            let c = try read(RetakesCommand.self)
+            guard c.action == .open || s.retakes != nil else { throw StudioError.invalid }
+            switch c.action {
+            case .open: try run(.retakes, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .dismiss: if let id = c.groupID { s.dismissRetakeGroup(id) }
+            case .survey: if let id = c.groupID { s.surveyRetakes(id) }
+            case .keep:
+                guard let id = c.groupID, let keep = c.keepID else { throw StudioError.invalid }
+                s.keepRetake(group: id, keep: keep, adjustmentsFrom: c.sourceID)
+            case .close: s.closeRetakes()
+            }
+        case .scanRigs:
+            let c = try read(ScanRigsCommand.self)
+            guard c.action == .open || s.scanRigPanel != nil else { throw StudioError.invalid }
+            switch c.action {
+            case .open: try run(.scanRigs, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .save: s.saveScanRig(name: c.name ?? "", presetID: c.presetID)
+            case .choose: s.chooseScanRig(c.id)
+            case .apply: if let id = c.id { s.applyScanRig(id) }
+            case .delete: if let id = c.id { s.deleteScanRig(id) }
+            case .close: s.closeScanRigs()
+            }
         case .tether:
             let c = try read(TetherCommand.self)
             switch c.action {
@@ -208,6 +245,18 @@ extension StudioBridge {
                 if let family = c.family { s.stockDraft?.family = family }
                 s.applyFilmStock()
             case .close: s.stockDraft = nil
+            }
+        case .rollHistory:
+            let c = try read(RollHistoryCommand.self)
+            switch c.action {
+            case .open:
+                guard let id = c.rollID else { throw StudioError.invalid }
+                try run(.rollHistory, .roll(id))
+            case .inspect:
+                guard let date = c.date else { throw StudioError.invalid }
+                s.inspectHistory(date)
+            case .restore: s.restoreRollHistory()
+            case .close: s.closeRollHistory()
             }
         case .newPhotos:
             let c = try read(NewPhotosCommand.self)
@@ -260,6 +309,9 @@ extension StudioBridge {
             case .close: s.endConsistency()
             case .select: if let id = c.id { s.selectConsistencyFrame(id) }
             case .outliers: s.selectConsistencyOutliers(c.issue)
+            case .groups: try run(.lightGroups)
+            case .group: if let index = c.index { s.selectLightGroup(index) }
+            case .matchGroup: s.matchLightGroup()
             case .whites: try run(.rollWhites, (c.rollID ?? s.consistency?.rollID).map(StudioCommand.Source.roll) ?? .menu)
             }
         case .densitometer:
@@ -366,8 +418,11 @@ extension StudioBridge {
                 s.restoreAutomaticAperture()
             }
         case .convert: try run(.convert)
+        case .lock:
+            if let id = try read(LockCommand.self).unlock { s.setLocked(false, [id]) } else { try run(.lock) }
         case .treatAsSlide: try run(.treatAsSlide)
         case .treatAsNegative: try run(.treatAsNegative)
+        case .treatAsBlackAndWhite: try run(.treatAsBlackAndWhite)
         case .reanalyze: try run(.reanalyze)
         case .reset: try run(.reset)
         case .jumpToStep: s.jumpToStep(try read(JumpToStepCommand.self).id)
@@ -398,6 +453,15 @@ extension StudioBridge {
         case .restoreRoll: try run(.restoreRoll)
         case .empty: try run(.emptyTrash)
         case .cancelBatch: try run(.cancelBatch)
+        case .archive:
+            switch try read(ArchiveCommand.self).action {
+            case .choose: s.chooseBackupFolder()
+            case .now: try run(.backupNow)
+            case .stop: s.stopDailyBackup()
+            case .restore: try run(.restoreArchive)
+            case .cancel: try run(.cancelArchive)
+            }
+        case .findOriginals: try run(.findOriginals)
         case .cancelImport: try run(.cancelImport)
         case .cancelShare: if s.canPerform(.cancelShare) { try run(.cancelShare) }
         case .copyPhotos: try run(.copyPhotos)
@@ -572,14 +636,11 @@ extension StudioBridge {
             let c = try read(ExportCommand.self)
             let assets = c.ids.compactMap(s.asset(id:))
             guard assets.count == c.ids.count else { throw StudioError.invalid }
-            // The library may have changed while the panel was open.
-            let ready = s.exportScope(of: assets).ready
-            guard assets.isEmpty || !ready.isEmpty else { throw StudioError.invalid }
             if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
             s.exportDestinationFolder = try path(c.folder)
             s.exportRecipe = c.recipe.normalized
             if let policy = c.sameName { s.exportSameName = policy }
-            if !ready.isEmpty { s.exportDraftAssets = ready; s.enqueueExportDraft() }
+            if !assets.isEmpty { s.enqueueExportDraft(photos: assets) }
         case .queue:
             let c = try read(QueueCommand.self)
             switch c.action {
@@ -588,6 +649,8 @@ extension StudioBridge {
                 guard let id = c.id else { throw StudioError.invalid }
                 s.retryExportJob(id)
             case .clear: s.clearFinishedExports()
+            case .retryFailed: s.retryFailedExports()
+            case .moveWaiting: s.moveWaitingExports()
             case .resume: s.resumeExportQueue()
             case .follow: s.followExportNotice()
             }
@@ -613,7 +676,9 @@ extension StudioBridge {
         case .rename: try run(.renameRoll, .roll(c.id))
         case .remove: try run(.removeRoll, .roll(c.id))
         case .relink: try await s.relinkRoll(c.id, to: path(c.value))
-        case .slide, .negative: try run(c.action == .slide ? .treatAsSlide : .treatAsNegative, .roll(c.id))
+        case .slide: try run(.treatAsSlide, .roll(c.id))
+        case .negative: try run(.treatAsNegative, .roll(c.id))
+        case .blackAndWhite: try run(.treatAsBlackAndWhite, .roll(c.id))
         case .camera, .ignore: try run(.rawPolicy(c.action == .camera ? .camera : .ignore), .roll(c.id))
         default:
             guard c.id == s.selectedAssetRoll?.id else { throw StudioError.invalid }

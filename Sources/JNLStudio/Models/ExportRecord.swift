@@ -13,6 +13,8 @@ package struct ExportRecord: Codable, Hashable, Sendable {
     package var measured: ExportMeasurement? = nil
     /// Size of the original. A replaced scan gives another picture.
     package var source: String? = nil
+    /// Absent for all prior and RGB exports.
+    package var grayscale: Bool? = nil
 
     package init(date: Date, url: URL, edits: String, measured: ExportMeasurement? = nil, source: String? = nil) {
         self.date = date
@@ -24,7 +26,7 @@ package struct ExportRecord: Codable, Hashable, Sendable {
 
     /// Whether a file made from `other` would show the same picture.
     package func shows(_ other: ExportRecord) -> Bool {
-        guard edits == other.edits else { return false }
+        guard edits == other.edits, grayscale == other.grayscale else { return false }
         if let source, let now = other.source, source != now { return false }
         if let measured, let now = other.measured, measured.differs(from: now) { return false }
         return true
@@ -101,6 +103,7 @@ package extension ExportRecord {
             of: job.asset, hasColorLook: job.colorLook != nil, flatField: job.flatFieldProfile?.effectiveRenderRevision,
             rollBase: job.rollDensityReference?.filmBaseLinear, date: date, url: job.destinationURL
         )
+        grayscale = job.recipe.grayscale
     }
 }
 

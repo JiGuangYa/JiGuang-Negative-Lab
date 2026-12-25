@@ -169,9 +169,9 @@ package struct AdjustmentControlSpec: Identifiable {
         case .spotRadius, .spotFeather, .spotOpacity, .spotMode, .spotEnabled: store.selectedHealSpot != nil
         case .insetLeft, .insetTop, .insetRight, .insetBottom: store.isEditingFilmAperture
         case .negativeMethod: !store.isRendering
-        case .stock: store.selectedAssetRoll != nil
+        case .stock: store.selectedAssetRoll != nil && !store.isBatchRunning
         case .ratio: store.canEditCrop
-        case .flatField: store.activeFlatFieldProfile?.isValid == true
+        case .flatField: store.activeFlatFieldProfile?.isValid == true && !store.isBatchRunning
         case .filter, .toning, .paperWarmth, .splitGrade: store.monochromeSettings.isEnabled
         case .filterStrength: store.monochromeSettings.isEnabled && store.monochromeSettings.filter != .none
         case .paperGrade: store.monochromeSettings.isEnabled && !store.monochromeSettings.isSplitGrade

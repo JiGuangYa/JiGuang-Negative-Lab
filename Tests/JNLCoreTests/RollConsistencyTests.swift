@@ -108,6 +108,15 @@ struct RollConsistencyTests {
         #expect(cast.red > cast.green && cast.green > cast.blue)
     }
 
+    @Test("Black-and-white frames are compared for brightness only")
+    func blackAndWhite() {
+        var scans = (1...12).map { scan($0, stops: $0 == 5 ? 3 : 0, kelvin: $0 == 3 ? 3200 : 5500) }
+        for index in scans.indices { scans[index].isBlackAndWhite = true }
+        let report = RollConsistencyReport(scans)
+        #expect(report.frames[4].issues == [.overexposed] && report.outliers.count == 1)
+        #expect(report.frames.allSatisfy { $0.warmth == nil && $0.tint == nil && $0.exposure != nil })
+    }
+
     @Test("A light source that fades along the roll is a drift")
     func drift() throws {
         let report = RollConsistencyReport((0..<24).map { scan($0 + 1, light: 1 - Double($0) * 0.006) })

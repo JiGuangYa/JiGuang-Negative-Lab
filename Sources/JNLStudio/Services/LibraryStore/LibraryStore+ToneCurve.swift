@@ -80,7 +80,7 @@ package extension LibraryStore {
     func setToneCurve(_ curve: ToneCurve, coalescing key: String? = nil) {
         let curve = curve.normalized
         guard let selectedAssetID, curve != toneCurve else { return }
-        guard registerUndo("色调曲线", coalescing: key.map { "curve|\($0)|\(selectedAssetID)" }) else { return }
+        guard registerUndo("色调曲线", coalescing: key.map { "curve|\($0)|\(selectedAssetID)" }, changing: photoInView) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments.toneCurve = curve == ToneCurve() ? nil : curve

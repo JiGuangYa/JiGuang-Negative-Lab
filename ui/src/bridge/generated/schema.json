@@ -120,6 +120,96 @@
     }
   },
   "$defs": {
+    "LightCheckCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/LightCheckAction"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "LightCheckAction": {
+      "enum": [
+        "open",
+        "compare",
+        "save",
+        "close"
+      ]
+    },
+    "RetakesCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RetakesAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "groupID": {
+          "type": "string"
+        },
+        "keepID": {
+          "type": "string"
+        },
+        "sourceID": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "RetakesAction": {
+      "enum": [
+        "open",
+        "dismiss",
+        "survey",
+        "keep",
+        "close"
+      ]
+    },
+    "ScanRigsCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ScanRigsAction"
+        },
+        "id": {
+          "type": "string"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "presetID": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "ScanRigsAction": {
+      "enum": [
+        "open",
+        "save",
+        "choose",
+        "apply",
+        "delete",
+        "close"
+      ]
+    },
     "PhotoCommand": {
       "type": "object",
       "properties": {
@@ -199,7 +289,15 @@
         "square",
         "ratio16x9",
         "ratio6x7",
-        "free"
+        "free",
+        "paperA",
+        "film645",
+        "film67",
+        "film69",
+        "film612",
+        "film617",
+        "xpan",
+        "wide56"
       ]
     },
     "CropDragCommand": {
@@ -277,6 +375,9 @@
     "PrepareExportCommand": {
       "type": "object",
       "properties": {
+        "previous": {
+          "type": "boolean"
+        },
         "rollID": {
           "type": "string"
         },
@@ -338,6 +439,9 @@
           "type": "integer"
         },
         "embedsMetadata": {
+          "type": "boolean"
+        },
+        "grayscale": {
           "type": "boolean"
         },
         "filenameTemplate": {
@@ -572,6 +676,9 @@
         },
         "exportState": {
           "$ref": "#/$defs/ExportState"
+        },
+        "lockedOnly": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -630,6 +737,15 @@
         },
         "isFavorite": {
           "type": "boolean"
+        }
+      },
+      "required": []
+    },
+    "LockCommand": {
+      "type": "object",
+      "properties": {
+        "unlock": {
+          "type": "string"
         }
       },
       "required": []
@@ -1237,6 +1353,9 @@
         "aspect": {
           "$ref": "#/$defs/CropAspectPreset"
         },
+        "format": {
+          "$ref": "#/$defs/CropAspectPreset"
+        },
         "orientation": {
           "$ref": "#/$defs/CropOrientation"
         },
@@ -1375,6 +1494,26 @@
         "keep",
         "discard",
         "apply"
+      ]
+    },
+    "ArchiveCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ArchiveAction"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "ArchiveAction": {
+      "enum": [
+        "choose",
+        "now",
+        "stop",
+        "restore",
+        "cancel"
       ]
     },
     "DragOutCommand": {
@@ -1650,7 +1789,8 @@
         "enable",
         "clear",
         "slide",
-        "negative"
+        "negative",
+        "blackAndWhite"
       ]
     },
     "CatalogCommand": {
@@ -1898,6 +2038,8 @@
       "enum": [
         "cancel",
         "retry",
+        "retryFailed",
+        "moveWaiting",
         "clear",
         "resume",
         "follow"
@@ -2205,6 +2347,9 @@
         },
         "issue": {
           "$ref": "#/$defs/RollConsistencyIssue"
+        },
+        "index": {
+          "type": "integer"
         }
       },
       "required": [
@@ -2217,7 +2362,10 @@
         "close",
         "select",
         "outliers",
-        "whites"
+        "whites",
+        "groups",
+        "group",
+        "matchGroup"
       ]
     },
     "RollConsistencyIssue": {
@@ -2331,6 +2479,7 @@
         "close",
         "set",
         "fill",
+        "fillDates",
         "number",
         "import",
         "export"
@@ -2622,6 +2771,7 @@
       "enum": [
         "select",
         "subfolders",
+        "rollFolders",
         "save",
         "update",
         "rename",
@@ -2905,6 +3055,31 @@
         "blackAndWhiteNegative"
       ]
     },
+    "RollHistoryCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RollHistoryAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "date": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "RollHistoryAction": {
+      "enum": [
+        "open",
+        "inspect",
+        "restore",
+        "close"
+      ]
+    },
     "NewPhotosCommand": {
       "type": "object",
       "properties": {
@@ -3131,6 +3306,81 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "lightCheck"
+            },
+            "action": {
+              "$ref": "#/$defs/LightCheckAction"
+            },
+            "labels": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "retakes"
+            },
+            "action": {
+              "$ref": "#/$defs/RetakesAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "groupID": {
+              "type": "string"
+            },
+            "keepID": {
+              "type": "string"
+            },
+            "sourceID": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "scanRigs"
+            },
+            "action": {
+              "$ref": "#/$defs/ScanRigsAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "presetID": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "photo"
             },
             "id": {
@@ -3244,6 +3494,9 @@
             "type": {
               "const": "prepareExport"
             },
+            "previous": {
+              "type": "boolean"
+            },
             "rollID": {
               "type": "string"
             },
@@ -3354,6 +3607,20 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "lock"
+            },
+            "unlock": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "adjust"
             },
             "id": {
@@ -3437,6 +3704,17 @@
           "properties": {
             "type": {
               "const": "treatAsNegative"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "treatAsBlackAndWhite"
             }
           },
           "required": [
@@ -3554,6 +3832,32 @@
           "properties": {
             "type": {
               "const": "redo"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "archive"
+            },
+            "action": {
+              "$ref": "#/$defs/ArchiveAction"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "findOriginals"
             }
           },
           "required": [
@@ -4360,6 +4664,9 @@
             },
             "issue": {
               "$ref": "#/$defs/RollConsistencyIssue"
+            },
+            "index": {
+              "type": "integer"
             }
           },
           "required": [
@@ -4700,6 +5007,27 @@
             },
             "family": {
               "$ref": "#/$defs/FilmStockFamily"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "rollHistory"
+            },
+            "action": {
+              "$ref": "#/$defs/RollHistoryAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "date": {
+              "type": "number"
             }
           },
           "required": [
@@ -5240,6 +5568,9 @@
             "$ref": "#/$defs/CropGuideLine"
           }
         },
+        "nearCropFormat": {
+          "$ref": "#/$defs/CropAspectPreset"
+        },
         "cropWidth": {
           "type": "integer"
         },
@@ -5369,6 +5700,9 @@
         "newPhotosDraft": {
           "$ref": "#/$defs/NewPhotosDraft"
         },
+        "rollHistory": {
+          "$ref": "#/$defs/RollHistory"
+        },
         "filmStocks": {
           "type": "array",
           "items": {
@@ -5468,6 +5802,21 @@
             "type": "string"
           }
         },
+        "exportDateNotice": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "exportSetupReason": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "previousExportSummary": {
+          "type": "string"
+        },
         "exportSkipped": {
           "$ref": "#/$defs/ExportSkipped"
         },
@@ -5537,6 +5886,18 @@
         "autoLevel": {
           "$ref": "#/$defs/AutoLevelState"
         },
+        "lightCheck": {
+          "$ref": "#/$defs/LightCheck"
+        },
+        "retakes": {
+          "$ref": "#/$defs/RetakeSession"
+        },
+        "scanRigs": {
+          "$ref": "#/$defs/ScanRigState"
+        },
+        "defaultRigName": {
+          "type": "string"
+        },
         "match": {
           "$ref": "#/$defs/MatchState"
         },
@@ -5561,6 +5922,12 @@
         "queuePaused": {
           "type": "boolean"
         },
+        "queueProblem": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "batch": {
           "$ref": "#/$defs/BatchOperationState"
         },
@@ -5578,6 +5945,9 @@
         },
         "recoveryBackupDate": {
           "type": "number"
+        },
+        "archive": {
+          "$ref": "#/$defs/ArchiveStatus"
         },
         "backupDate": {
           "type": "number"
@@ -5650,6 +6020,7 @@
         "lightboxSettings",
         "queuePaused",
         "libraryFolderURL",
+        "archive",
         "backupWarning",
         "update",
         "version",
@@ -5972,6 +6343,9 @@
         "isSlide": {
           "type": "boolean"
         },
+        "isBlackAndWhite": {
+          "type": "boolean"
+        },
         "removedAt": {
           "type": "number"
         },
@@ -6156,6 +6530,9 @@
         },
         "clippedPixelFraction": {
           "type": "number"
+        },
+        "bandingPercent": {
+          "type": "number"
         }
       },
       "required": [
@@ -6244,8 +6621,17 @@
         "isSlide": {
           "type": "boolean"
         },
+        "isBlackAndWhite": {
+          "type": "boolean"
+        },
+        "otherMonochrome": {
+          "$ref": "#/$defs/MonochromeSettings"
+        },
         "otherDevelopment": {
           "$ref": "#/$defs/ParkedDevelopment"
+        },
+        "isLocked": {
+          "type": "boolean"
         },
         "lastExport": {
           "$ref": "#/$defs/ExportRecord"
@@ -6639,6 +7025,9 @@
         "isSlide": {
           "type": "boolean"
         },
+        "isBlackAndWhite": {
+          "type": "boolean"
+        },
         "manualAperture": {
           "$ref": "#/$defs/NormalizedRect"
         },
@@ -6720,6 +7109,9 @@
         },
         "source": {
           "type": "string"
+        },
+        "grayscale": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -7147,6 +7539,61 @@
         "id",
         "name",
         "modified"
+      ]
+    },
+    "RollHistory": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "fromSettings": {
+          "type": "boolean"
+        },
+        "dates": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "selected": {
+          "type": "number"
+        },
+        "busy": {
+          "type": "boolean"
+        },
+        "changed": {
+          "type": "integer"
+        },
+        "locked": {
+          "type": "integer"
+        },
+        "missingLooks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unreadable": {
+          "type": "boolean"
+        },
+        "canRestore": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rollID",
+        "name",
+        "fromSettings",
+        "dates",
+        "busy",
+        "locked",
+        "missingLooks",
+        "unreadable",
+        "canRestore"
       ]
     },
     "FilmStockChoice": {
@@ -7588,6 +8035,12 @@
         },
         "freeBytes": {
           "type": "integer"
+        },
+        "folderExample": {
+          "type": "string"
+        },
+        "grayFiles": {
+          "type": "integer"
         }
       },
       "required": [
@@ -7614,6 +8067,9 @@
           }
         },
         "usesSubfolders": {
+          "type": "boolean"
+        },
+        "usesRollFolders": {
           "type": "boolean"
         }
       },
@@ -7686,6 +8142,9 @@
         },
         "skipped": {
           "type": "boolean"
+        },
+        "retryBlocked": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -7733,6 +8192,12 @@
         },
         "record": {
           "$ref": "#/$defs/FrameRecord"
+        },
+        "exposureIndex": {
+          "type": "integer"
+        },
+        "digitizedAt": {
+          "type": "string"
         },
         "creator": {
           "type": "string"
@@ -7967,6 +8432,9 @@
         },
         "current": {
           "type": "string"
+        },
+        "lights": {
+          "$ref": "#/$defs/LightGroupsState"
         }
       },
       "required": [
@@ -8056,6 +8524,72 @@
         "exposure",
         "warmth",
         "tint"
+      ]
+    },
+    "LightGroupsState": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LightGroup"
+          }
+        },
+        "ungrouped": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "selected": {
+          "type": "integer"
+        },
+        "matchRefusal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        }
+      },
+      "required": [
+        "groups",
+        "ungrouped",
+        "note"
+      ]
+    },
+    "LightGroup": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "spans": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tendencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RollConsistencyIssue"
+          }
+        },
+        "cast": {
+          "$ref": "#/$defs/RGBValue"
+        }
+      },
+      "required": [
+        "ids",
+        "spans",
+        "tendencies",
+        "cast"
       ]
     },
     "FailuresState": {
@@ -8391,6 +8925,241 @@
         "y1",
         "x2",
         "y2"
+      ]
+    },
+    "LightCheck": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "columns": {
+          "type": "integer"
+        },
+        "pixels": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LightReading"
+          }
+        },
+        "difference": {
+          "type": "string"
+        },
+        "comparing": {
+          "type": "boolean"
+        },
+        "saved": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "columns",
+        "pixels",
+        "rows",
+        "comparing"
+      ]
+    },
+    "LightReading": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "result": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "advice": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "result",
+        "value",
+        "advice"
+      ]
+    },
+    "RetakeSession": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "progress": {
+          "$ref": "#/$defs/ImportProgress"
+        },
+        "skipped": {
+          "type": "integer"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RetakeGroup"
+          }
+        },
+        "reviewed": {
+          "type": "integer"
+        },
+        "canEdit": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rollID",
+        "name",
+        "skipped",
+        "groups",
+        "reviewed",
+        "canEdit"
+      ]
+    },
+    "ImportProgress": {
+      "type": "object",
+      "properties": {
+        "completed": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "isCancelling": {
+          "type": "boolean"
+        },
+        "activity": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "completed",
+        "filename",
+        "isCancelling"
+      ]
+    },
+    "RetakeGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "shots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RetakeShot"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "shots"
+      ]
+    },
+    "RetakeShot": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "focus": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "focus"
+      ]
+    },
+    "ScanRigState": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RigSummary"
+          }
+        },
+        "defaultID": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "canSave": {
+          "type": "boolean"
+        },
+        "canApply": {
+          "type": "boolean"
+        },
+        "canEdit": {
+          "type": "boolean"
+        },
+        "full": {
+          "type": "boolean"
+        },
+        "progress": {
+          "$ref": "#/$defs/ImportProgress"
+        }
+      },
+      "required": [
+        "items",
+        "canSave",
+        "canApply",
+        "canEdit",
+        "full"
+      ]
+    },
+    "RigSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "policy": {
+          "$ref": "#/$defs/RAWOrientationPolicy"
+        },
+        "turns": {
+          "type": "integer"
+        },
+        "flipped": {
+          "type": "boolean"
+        },
+        "flat": {
+          "type": "string"
+        },
+        "created": {
+          "type": "number"
+        },
+        "preset": {
+          "type": "string"
+        },
+        "presetKey": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "policy",
+        "turns",
+        "flipped"
       ]
     },
     "MatchState": {
@@ -8794,6 +9563,12 @@
         },
         "isCancelling": {
           "type": "boolean"
+        },
+        "waiting": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -8801,7 +9576,8 @@
         "completed",
         "failed",
         "currentFilename",
-        "isCancelling"
+        "isCancelling",
+        "waiting"
       ]
     },
     "BatchOperationKind": {
@@ -8822,6 +9598,35 @@
       "required": [
         "completed",
         "total"
+      ]
+    },
+    "ArchiveStatus": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "last": {
+          "type": "number"
+        },
+        "sameVolume": {
+          "type": "boolean"
+        },
+        "overdue": {
+          "type": "boolean"
+        },
+        "busy": {
+          "type": "boolean"
+        },
+        "pending": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sameVolume",
+        "overdue",
+        "busy",
+        "pending"
       ]
     },
     "Protection": {
@@ -9055,28 +9860,6 @@
       },
       "required": []
     },
-    "ImportProgress": {
-      "type": "object",
-      "properties": {
-        "completed": {
-          "type": "integer"
-        },
-        "total": {
-          "type": "integer"
-        },
-        "filename": {
-          "type": "string"
-        },
-        "isCancelling": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "completed",
-        "filename",
-        "isCancelling"
-      ]
-    },
     "StartupProgress": {
       "type": "object",
       "properties": {
@@ -9125,7 +9908,11 @@
         "failures",
         "undo",
         "convertRoll",
-        "convertAll"
+        "convertAll",
+        "reanalyze",
+        "blackAndWhite",
+        "unlock",
+        "locked"
       ]
     },
     "Prompt": {

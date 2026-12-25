@@ -8,6 +8,11 @@
 }
 .tools {
   gap: 16px;
+  flex-wrap: wrap;
+}
+.tools input[type='text'] {
+  width: 122px;
+  font-variant-numeric: tabular-nums;
 }
 .tools input[type='number'] {
   width: 72px;

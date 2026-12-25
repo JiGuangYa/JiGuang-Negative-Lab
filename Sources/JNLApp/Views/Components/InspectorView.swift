@@ -168,8 +168,8 @@ struct InspectorView: View {
             Divider()
             developmentPresetSection.disabled(store.inspectorEditingDisabled)
             Divider()
-            versionSection.disabled(store.inspectorEditingDisabled)
-            snapshotSection.disabled(store.inspectorEditingDisabled)
+            versionSection.disabled(store.snapshotEditingDisabled)
+            snapshotSection.disabled(store.snapshotEditingDisabled)
             Divider()
             adjustmentSection.disabled(store.inspectorEditingDisabled)
             Divider()
@@ -192,21 +192,21 @@ struct InspectorView: View {
             sourceBanner
             localCorrectionSection.disabled(store.inspectorEditingDisabled)
             Divider()
-            dustSection.disabled(store.inspectorEditingDisabled)
+            dustSection.disabled(store.framingEditingDisabled)
         // jnl-feature: inspector.frame
         case .frame:
             sourceBanner
-            filmAnalysisSection.disabled(store.inspectorEditingDisabled)
+            filmAnalysisSection.disabled(store.framingEditingDisabled)
             Divider()
-            geometrySection.disabled(store.inspectorEditingDisabled)
+            geometrySection.disabled(store.framingEditingDisabled)
             Divider()
-            cropSection.disabled(store.inspectorEditingDisabled)
+            cropSection.disabled(store.framingEditingDisabled)
             Divider()
             if store.selectedAsset?.isSlide != true {
                 sprocketSection.disabled(store.inspectorEditingDisabled)
                 Divider()
             }
-            flatFieldSection.disabled(store.inspectorEditingDisabled)
+            flatFieldSection.disabled(store.inspectorEditingDisabled || store.isBatchRunning)
         // jnl-feature: inspector.info
         case .info:
             infoSection
@@ -243,6 +243,17 @@ struct InspectorView: View {
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .jnlPanel(cornerRadius: 11)
+        } else if store.isPhotoWaiting {
+            // jnl-feature: inspector.waiting
+            Label(L10n.catalogueTitle("windows.inspector.waiting", fallback: "还在排队去色罩，稍后就可以调整"), systemImage: "hourglass")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(AppTheme.secondaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .jnlPanel(cornerRadius: 11)
+        } else if store.isPhotoHeld(framing: tab == .frame || tab == .local) {
+            lockBanner
         } else if store.selectedAssetCount > 1 && !store.linkDevelopment {
             Label("已选择 \(store.selectedAssetCount) 张：预设、型号建议、LUT、旋转和粘贴会应用到全部所选；滑杆只调整当前照片。", systemImage: "square.stack.3d.up.fill")
                 .font(.system(size: 12, weight: .medium))
@@ -252,6 +263,27 @@ struct InspectorView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(AppTheme.selectedFill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
         }
+    }
+
+    // jnl-feature: inspector.locked
+    private var lockBanner: some View {
+        let isOwn = store.selectedAsset?.isLocked == true
+        return HStack(spacing: 8) {
+            Label(isOwn ? L10n.catalogueTitle("windows.inspector.locked", fallback: "显影已锁定")
+                : L10n.catalogueTitle("windows.inspector.versionLocked", fallback: "另一个版本已锁定，共用的画幅、裁剪和除尘不能改"),
+                systemImage: "lock.fill")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(AppTheme.secondaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if isOwn, let id = store.selectedAssetID {
+                Button(L10n.catalogueTitle("export.notice.unlock", fallback: "解锁")) { store.setLocked(false, [id]) }
+                    .controlSize(.small)
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .jnlPanel(cornerRadius: 11)
     }
 
     // jnl-feature: inspector.info.metadata
@@ -588,6 +620,14 @@ struct InspectorView: View {
                 .disabled(!store.canImportFlatField)
             }
 
+            HStack {
+                Button(store.title(for: .scanRigs)) { store.perform(.scanRigs) }
+                if store.activeFlatFieldProfile != nil {
+                    Button(L10n.catalogueTitle("light.show", fallback: "查看体检")) { store.perform(.lightCheck) }
+                        .disabled(!store.canPerform(.lightCheck))
+                }
+            }.buttonStyle(.glass).controlSize(.small)
+
             Text("请保持相机位置、镜头、光圈、焦距、灯箱和片夹不变，拍摄参考图时取下胶片。")
                 .font(.system(size: 10))
                 .foregroundStyle(AppTheme.tertiaryLabel)
@@ -648,18 +688,21 @@ struct InspectorView: View {
             }
 
             Button {
-                store.convertSelected()
+                store.perform(.convert)
             } label: {
-                Text(store.selectedAsset?.isConverted == true ? "重新分析色罩" : "一键去色罩")
+                Text(!store.hasMultipleSelection && store.selectedAsset?.isConverted == true ? "重新分析色罩" : store.title(for: .convert))
                 .font(.system(size: 12.5, weight: .semibold))
                 .frame(maxWidth: .infinity)
                 .frame(height: 28)
             }
             .buttonStyle(.glassProminent)
             .controlSize(.small)
-            .disabled(!store.control(.negativeMethod).isEnabled(in: store))
+            .disabled(!store.canPerform(.convert))
 
-            if store.selectedAsset?.isConverted == false { treatButton(.treatAsSlide) }
+            if store.selectedAsset?.isConverted == false {
+                treatButton(store.selectedAsset?.isBlackAndWhite == true ? .treatAsNegative : .treatAsBlackAndWhite)
+                treatButton(.treatAsSlide)
+            }
 
             HStack {
                 Text("状态")
@@ -1379,6 +1422,7 @@ struct InspectorView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .disabled(store.isPhotoHeld())
             .help(isActive ? "当前显影与此快照一致" : "恢复到此快照")
 
             Button {
@@ -1563,7 +1607,7 @@ struct InspectorView: View {
                     }
                 }
             } else {
-                Text(store.selectedAsset?.isConverted == true ? "正在生成画幅与片基分析…" : "一键去色罩后会自动识别主体边界、片基色与信号端点。")
+                Text(store.selectedAsset?.isConverted == true ? "正在生成画幅与片基分析…" : "去色罩后会自动识别主体边界、片基色与信号端点。")
                     .font(.system(size: 11))
                     .foregroundStyle(AppTheme.tertiaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1640,10 +1684,10 @@ struct InspectorView: View {
             HStack {
                 SectionEye(section: .tone, heading: Text("基础调整"))
                 Spacer()
-                Button("自动") { store.convertSelected() }
+                Button("自动") { store.perform(.convert) }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                    .disabled(store.selectedAsset?.isSlide == true)
+                    .disabled(!store.canPerform(.convert))
                 Button {
                     store.resetSelected()
                 } label: {
@@ -1651,7 +1695,7 @@ struct InspectorView: View {
                 }
                 .buttonStyle(.glass)
                 .controlSize(.small)
-                .disabled(store.isBatchRunning)
+                .disabled(!store.canPerform(.reset))
             }
 
             if !store.foldedSections.contains(.tone), let adjustments = store.selectedAsset?.adjustments {
@@ -2090,7 +2134,7 @@ struct InspectorView: View {
                         .padding(.top, 4)
                     Text(L10n.catalogueTitle("windows.mask.hint", fallback: "叠加或减去不同区域，单独调整曝光和颜色。"))
                     if store.selectedAsset?.isDeveloped != true {
-                        Label("请先一键去色罩，再进行局部校正。", systemImage: "info.circle")
+                        Label("请先去色罩，再进行局部校正。", systemImage: "info.circle")
                             .foregroundStyle(.orange)
                             .padding(.top, 4)
                     }
@@ -2247,25 +2291,38 @@ struct InspectorView: View {
                     .foregroundStyle(store.selectedCropIsEffective ? AppTheme.accent : AppTheme.tertiaryLabel)
             }
 
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
-                ForEach(StudioOptions.cropRatios) { preset in
-                    let isSelected = crop?.aspect == preset
-                    Button {
-                        // jnl-feature: inspector.frame.ratio
-                        store.perform(.cropRatio(preset))
-                    } label: {
-                        Text(preset.shortTitle)
-                            .font(.system(size: 11, weight: .semibold))
-                            .monospacedDigit()
-                            .frame(maxWidth: .infinity, minHeight: 22)
+            // jnl-feature: inspector.frame.formats
+            ForEach([true, false], id: \.self) { film in
+                HStack {
+                    Text(film ? L10n.catalogueTitle("windows.crop.film", fallback: "底片画幅")
+                              : L10n.catalogueTitle("windows.crop.paper", fallback: "相纸与屏幕"))
+                    Spacer()
+                    if film, let near = store.nearCropFormat {
+                        Text(near.shortTitle + " · " + L10n.catalogueTitle("windows.crop.near", fallback: "接近当前画幅"))
                     }
-                    .buttonStyle(.glass)
-                    .tint(isSelected ? AppTheme.accent : nil)
-                    .controlSize(.small)
-                    .disabled(!store.control(.ratio).isEnabled(in: store))
-                    .help(preset == .original ? "保持画幅原有比例" : preset == .free ? "任意比例" : "裁剪为 \(preset.title)")
-                    .accessibilityLabel("裁剪比例 \(preset.title)")
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                    ForEach(film ? store.filmRatios : StudioOptions.paperRatios) { preset in
+                        let isSelected = crop?.preset == preset
+                        Button {
+                            // jnl-feature: inspector.frame.ratio
+                            store.perform(.cropRatio(preset))
+                        } label: {
+                            Text(preset.shortTitle)
+                                .font(.system(size: 11, weight: .semibold))
+                                .monospacedDigit()
+                                .frame(maxWidth: .infinity, minHeight: 22)
+                        }
+                        .buttonStyle(.glass)
+                        .tint(isSelected ? AppTheme.accent : nil)
+                        .controlSize(.small)
+                        .disabled(!store.control(.ratio).isEnabled(in: store))
+                        .help(preset.menuTitle(near: store.nearCropFormat))
+                        .accessibilityLabel(store.title(for: .cropRatio(preset)))
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
+                    }
                 }
             }
 

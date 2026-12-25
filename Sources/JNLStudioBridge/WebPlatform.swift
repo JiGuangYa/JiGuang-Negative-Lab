@@ -6,6 +6,7 @@ package extension StudioPanel {
     var webPicker: (kind: String, name: String) {
         switch self {
         case .importPhotos: ("import", "")
+        case .lightReport(let name): ("save", name)
         case .flatField: ("flat", "")
         case .importPresets: ("preset", "")
         case .exportPreset(let name): ("savePreset", name)
@@ -19,7 +20,7 @@ package extension StudioPanel {
         case .importFrameLog: ("log", "")
         case .exportFrameLog(let name): ("saveLog", name)
         case .importLooks: ("cube", "")
-        case .exportFolder, .relink: ("folder", "")
+        case .exportFolder, .relink, .safetyFolder: ("folder", "")
         case .watchedFolder: ("watch", "")
         }
     }

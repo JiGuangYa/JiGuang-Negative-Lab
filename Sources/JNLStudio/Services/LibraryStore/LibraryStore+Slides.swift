@@ -1,50 +1,59 @@
 import Foundation
 import JNLCore
 
-// MARK: - Reversal film
+// MARK: - The kind of film
 
 package extension LibraryStore {
     /// Whether the command would change anything, on the selection or a roll.
-    func canTreat(asSlide slide: Bool, roll: FilmRoll? = nil) -> Bool {
-        guard !isBatchRunning else { return false }
-        if let roll { return (roll.isSlide == true) != slide || roll.assets.contains { ($0.isSlide == true) != slide } }
+    func canTreat(as kind: FilmKind, roll: FilmRoll? = nil) -> Bool {
+        if let roll { return !isBatchRunning && (roll.kind != kind || roll.assets.contains { $0.filmKind != kind && !isHeld($0.id, framing: true) }) }
         guard selectedSection != .trash else { return false }
-        return effectiveSelectionIDs.contains { asset(withID: $0).map { ($0.isSlide == true) != slide } == true }
+        return !isSelectionHeld(framing: true) && effectiveSelectionIDs.contains { asset(withID: $0).map { $0.filmKind != kind } == true }
     }
 
-    func treatSelection(asSlide slide: Bool) {
-        guard canTreat(asSlide: slide) else { return }
-        let ids = effectiveSelectionIDs.filter { asset(withID: $0).map { ($0.isSlide == true) != slide } == true }
-        guard registerUndo(slide ? "按反转片处理" : "按负片处理") else { return }
-        treat(ids, asSlide: slide)
-        finishTreating(ids.count == 1
-            ? slide ? StudioMessage("studio.slideOne", "已按反转片处理：原样显示，不去色罩")
-                : StudioMessage("studio.negativeOne", "已按负片处理")
-            : slide ? StudioMessage("studio.slideCount", "已把 %@ 张按反转片处理", ids.count)
-                : StudioMessage("studio.negativeCount", "已把 %@ 张按负片处理", ids.count))
+    func treatSelection(as kind: FilmKind) {
+        guard canTreat(as: kind) else { return }
+        let selected = effectiveSelectionIDs.filter { asset(withID: $0).map { $0.filmKind != kind } == true }
+        let ids = changeable(selected, framing: true, orSay: true)
+        guard !ids.isEmpty, registerUndo(kind.actionName, changing: ids, framing: true) else { return }
+        treat(ids, as: kind)
+        let message = switch kind {
+        case .slide: selected.count == 1 ? StudioMessage("studio.slideOne", "已按反转片处理：原样显示，不去色罩")
+            : StudioMessage("studio.slideCount", "已把 %@ 张按反转片处理", ids.count)
+        case .negative: selected.count == 1 ? StudioMessage("studio.negativeOne", "已按彩色负片处理")
+            : StudioMessage("studio.negativeCount", "已把 %@ 张按彩色负片处理", ids.count)
+        case .blackAndWhite: selected.count == 1 ? StudioMessage("studio.blackAndWhiteOne", "已按黑白负片处理")
+            : StudioMessage("studio.blackAndWhiteCount", "已把 %@ 张按黑白负片处理", ids.count)
+        }
+        finishTreating(message + leftAlone(of: selected, framing: true))
     }
 
     /// Photos added later follow the roll.
-    func treatRoll(_ id: UUID, asSlide slide: Bool) {
-        guard let index = rolls.firstIndex(where: { $0.id == id }), canTreat(asSlide: slide, roll: rolls[index]),
-              registerUndo(slide ? "按反转片处理" : "按负片处理") else { return }
-        rolls[index].isSlide = slide ? true : nil
-        treat(rolls[index].assets.map(\.id), asSlide: slide)
-        finishTreating(slide
-            ? StudioMessage("studio.slideRoll", "“%@”按反转片处理，以后加入的照片也一样", rolls[index].name)
-            : StudioMessage("studio.negativeRoll", "“%@”按负片处理，以后加入的照片也一样", rolls[index].name))
+    func treatRoll(_ id: UUID, as kind: FilmKind) {
+        guard let index = rolls.firstIndex(where: { $0.id == id }), canTreat(as: kind, roll: rolls[index]),
+              registerUndo(kind.actionName) else { return }
+        let left = leftLocked(rolls[index].assets.filter { $0.filmKind != kind && $0.trashedAt == nil && isHeld($0.id, framing: true) }.map(\.id))
+        rolls[index].kind = kind
+        treat(rolls[index].assets.map(\.id), as: kind)
+        let name = rolls[index].name
+        let message = switch kind {
+        case .slide: StudioMessage("studio.slideRoll", "“%@”按反转片处理，以后加入的照片也一样", name)
+        case .negative: StudioMessage("studio.negativeRoll", "“%@”按彩色负片处理，以后加入的照片也一样", name)
+        case .blackAndWhite: StudioMessage("studio.blackAndWhiteRoll", "“%@”按黑白负片处理，以后加入的照片也一样", name)
+        }
+        finishTreating(message + left)
     }
 
     /// Part of a step that is already recorded. The copies of a photo are the
     /// same piece of film, so they change together.
-    internal func treat(_ ids: some Sequence<UUID>, asSlide slide: Bool) {
+    internal func treat(_ ids: some Sequence<UUID>, as kind: FilmKind) {
         var seen = Set<UUID>()
-        let photos = ids.compactMap(asset(withID:)).filter { seen.insert($0.familyID).inserted }.flatMap(copyFamily)
+        let photos = ids.filter { !isHeld($0, framing: true) }.compactMap(asset(withID:)).filter { seen.insert($0.familyID).inserted }.flatMap(copyFamily)
         // Worked out before the first one is stored: copies share the crop,
         // which must not be moved to the other frame twice.
         let changed = photos.map { photo in
             var photo = photo
-            photo.treatAsSlide(slide, aspect: scanAspect(of: photo))
+            photo.treat(as: kind, aspect: scanAspect(of: photo))
             return photo
         }
         for photo in changed { mutateAsset(photo.id) { $0 = photo } }
@@ -61,5 +70,27 @@ package extension LibraryStore {
         syncActiveDevelopmentPreset()
         saveLibrary()
         answer(message)
+    }
+}
+
+private extension FilmKind {
+    var actionName: String {
+        switch self {
+        case .negative: "按彩色负片处理"
+        case .blackAndWhite: "按黑白负片处理"
+        case .slide: "按反转片处理"
+        }
+    }
+}
+
+extension StudioCommand {
+    /// The kind of film that the command chooses.
+    var filmKind: FilmKind? {
+        switch self {
+        case .treatAsNegative: .negative
+        case .treatAsBlackAndWhite: .blackAndWhite
+        case .treatAsSlide: .slide
+        default: nil
+        }
     }
 }

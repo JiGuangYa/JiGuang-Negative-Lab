@@ -155,6 +155,14 @@ package final class LibraryStore {
     @ObservationIgnored var placeTask: Task<Void, Never>?
     package var moveDraft: MoveDraft?
     package var newPhotosDraft: NewPhotosDraft?
+    package var archive = ArchiveStatus() { didSet { if archive.busy != oldValue.busy { updateActivity() } } }
+    @ObservationIgnored var archiveTask: Task<Void, Never>?
+    @ObservationIgnored var archiveTimer: Task<Void, Never>?
+    @ObservationIgnored var archiveRetry: Date?
+    @ObservationIgnored var archiveLocation: ArchiveLocation?
+    package var rollHistory: RollHistory?
+    @ObservationIgnored var historyTask: Task<Void, Never>?
+    @ObservationIgnored var historyPreview: RollHistoryPreview?
     @ObservationIgnored package var newPhotosTask: Task<Void, Never>?
     @ObservationIgnored var moveIDs: Set<UUID> = []
     /// See `canSplitRoll`, which every menu asks.
@@ -324,6 +332,10 @@ package final class LibraryStore {
     /// Photos per row of the contact sheet on screen, for the up and down keys.
     package var contactColumns = 1
     package var lastExportedFile: URL?
+    /// The roll whose film was named last.
+    var lastStockRoll: UUID?
+    /// The locked photos that the last command left out.
+    var skippedLocked: [UUID] = []
     /// Incremented to put the cursor into the search field.
     package var searchRequest = 0
     /// Space is down: a drag moves the photo, whatever tool is open.
@@ -433,9 +445,18 @@ package final class LibraryStore {
     }
     package var activeColorGradeRange: TonalRange = .midtones
     package var batchState = BatchOperationState.idle
+    /// The rolls whose colours the running batch settles at its end.
+    @ObservationIgnored var batchRolls = Set<UUID>()
+    @ObservationIgnored var batchLog = BatchLog()
+    /// The step that started the running batch was taken back.
+    @ObservationIgnored var isBatchUndone = false
     package var exportJobs: [ExportJob] = [] {
         didSet { updateDockBadge() }
     }
+    var exportPause: ExportPause?
+    var previousExport: PreviousExport?
+    package var exportSetupReason: StudioMessage?
+    var quickExportSkipped = 0
     package var isExportQueuePausedForSave = false
     package var exportRecipe = ExportRecipe.standardJPEG {
         didSet {
@@ -514,6 +535,16 @@ package final class LibraryStore {
     @ObservationIgnored var frameSearchTask: Task<Void, Never>?
     @ObservationIgnored package var frameSearchDelay: Duration = .milliseconds(400)
     @ObservationIgnored var levelTask: Task<Void, Never>?
+    package var retakes: RetakeSession?
+    @ObservationIgnored var surveyedRetakes: RetakeSession?
+    @ObservationIgnored var retakeTask: Task<Void, Never>?
+    @ObservationIgnored var retakeSources = [UUID: URL]()
+    package var lightCheck: LightCheck?
+    @ObservationIgnored var lightProfile: FlatFieldProfile?
+    @ObservationIgnored var lightTask: Task<Void, Never>?
+    package var scanRigs = ScanRigCatalog()
+    package var scanRigPanel: ScanRigPanel?
+    @ObservationIgnored var rigTask: Task<Void, Never>?
     /// See `LibraryStore+Tethering.swift`.
     package var tetherDraft: TetherDraft?
     package internal(set) var tether: TetherSession?
@@ -543,6 +574,8 @@ package final class LibraryStore {
     @ObservationIgnored var pagePauses = 0
     @ObservationIgnored var pageDirection = 1
     @ObservationIgnored var lastStep: ContinuousClock.Instant?
+    /// Steps that follow each other within this time are a held arrow key.
+    @ObservationIgnored var runStep: Duration = .milliseconds(150)
     @ObservationIgnored var pageDelay: Duration = .milliseconds(250)
     /// Arrow key held down: thumbnails pass by and only the photo at the end
     /// is rendered.
@@ -550,6 +583,8 @@ package final class LibraryStore {
     @ObservationIgnored var slideshowTask: Task<Void, Never>?
     /// See `LibraryStore+Consistency.swift`.
     package internal(set) var showsConsistency = false
+    /// Its other view, frames in similar light.
+    var sortsByLight = false
     /// See `LibraryStore+FrameLog.swift`.
     package internal(set) var frameLog: FrameLogSession?
     package internal(set) var consistency: ConsistencySession?
@@ -665,7 +700,11 @@ package final class LibraryStore {
     @ObservationIgnored private var flatFieldRevisions: [Int: (profile: FlatFieldProfile, revision: UUID?)] = [:]
     #if JNL_STORE_DIAGNOSTICS
     @ObservationIgnored private(set) var thumbnailFlatFieldChecks = 0
+    #endif
+    #if DEBUG || JNL_STORE_DIAGNOSTICS
     @ObservationIgnored var beforeExportCommit: ((URL) throws -> Void)?
+    #endif
+    #if JNL_STORE_DIAGNOSTICS
     @ObservationIgnored var beforeDustCommit: ((Int) async -> Void)?
     @ObservationIgnored var beforeRelinkPreview: (() -> Void)?
     #endif
@@ -855,7 +894,7 @@ package final class LibraryStore {
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()
         }
-        platform.observeSourceChanges { [weak self] in self?.checkSources() }
+        platform.observeSourceChanges { [weak self] in self?.checkSources(); self?.backupIfDue() }
         platform.observeMemoryPressure { [weak self] in self?.dropPages() }
         startup = Task { [weak self] in await self?.bootstrap() }
     }
@@ -991,7 +1030,7 @@ package final class LibraryStore {
     private func updateActivity() {
         renderPagesAhead()
         let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil
-            || webAlbumTask != nil || tetherTask != nil || isImporting
+            || webAlbumTask != nil || tetherTask != nil || isImporting || archive.busy
         guard active != keepingAwake else { return }
         keepingAwake = active
         platform.keepAwake(active)
@@ -1001,8 +1040,9 @@ package final class LibraryStore {
     /// exports, photos coming in from the camera, or edits a write-protected library would ask about on quit.
     package var blocksUpdateRestart: Bool {
         isBatchRunning
+            || archive.busy
             || isImporting
-            || pendingExportCount > 0
+            || (pendingExportCount > 0 && !isExportQueuePaused)
             || contactSheet?.isPrinting == true
             || webAlbum?.isWriting == true
             || tether != nil
@@ -1341,22 +1381,33 @@ package final class LibraryStore {
             statusNotice = StudioMessage("studio.importCancelled", "已取消导入")
             return true
         }
+        let search = Task.detached(priority: .userInitiated) {
+            urls.flatMap(Self.expandURL).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
+                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        }
+        let found = await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+        guard !isCancelled() else { return }
+        let intake = await prepareCard(found, roll: targetRollID.flatMap(activeRoll))
+        guard !isCancelled(), let intake else { return }
+        let files = intake.files
+        if files.isEmpty, intake.folder != nil {
+            statusNotice = StudioMessage("studio.import", "已导入 %@ 张", 0) + intake.detail
+            return
+        }
         let originals = allAssets.filter { $0.trashedAt == nil }.map(\.url)
         let trashed = allAssets.filter { $0.trashedAt != nil }.map(\.url)
-        let search = Task.detached(priority: .userInitiated) {
-            let files = urls.flatMap(Self.expandURL).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
-                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        let lookup = Task.detached(priority: .userInitiated) {
             let duplicates = ImportDuplicates.find(in: files, originals: originals)
-            return (files, duplicates, ImportDuplicates.find(in: files.filter { !duplicates.contains($0) }, originals: trashed))
+            return (duplicates, ImportDuplicates.find(in: files.filter { !duplicates.contains($0) }, originals: trashed))
         }
-        let (files, duplicates, inTrash) = await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+        let (duplicates, inTrash) = await withTaskCancellationHandler { await lookup.value } onCancel: { lookup.cancel() }
         guard !isCancelled() else { return }
         guard !files.isEmpty else {
             alert = StudioMessage("studio.invalidImport", "没有找到支持的 RAW、JPEG、PNG、HEIC 或 TIFF 文件。")
             return
         }
 
-        let sourceFolder = urls.first.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
+        let sourceFolder = intake.folder ?? urls.first.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
         let rollName = sourceFolder?.deletingPathExtension().lastPathComponent ?? "新胶卷"
         var incoming = files
         let count = files.count { duplicates.contains($0) || inTrash.contains($0) }
@@ -1387,6 +1438,7 @@ package final class LibraryStore {
             : count == 0 ? .empty : incoming.count == files.count
             ? StudioMessage("studio.includingDuplicates", "，含重复照片 %@ 张", count)
             : StudioMessage("studio.skippedDuplicates", "，跳过重复照片 %@ 张", count)
+        detail += intake.detail
         guard !incoming.isEmpty else { statusNotice = notice + detail; return }
         var groups = [ImportGroup(folder: sourceFolder ?? files[0].deletingLastPathComponent(), name: rollName, files: incoming)]
         if targetRollID == nil, case let folders = ImportGroup.groups(of: incoming), folders.count > 1 {
@@ -1427,7 +1479,7 @@ package final class LibraryStore {
                 alert = StudioMessage("studio.changed", "导入期间胶卷或平场已更改，请重新导入。")
                 return
             }
-            guard registerUndo("导入胶片到本卷") else { return }
+            guard registerUndo("导入胶片到本卷", undoNotice: intake.undoNotice) else { return }
             rolls[index].appendImportedSources(assets)
             selectedRollID = targetRollID
             importedPhotos = rolls[index].assets.map(\.id).filter { !known.contains($0) }
@@ -1435,13 +1487,29 @@ package final class LibraryStore {
         } else {
             guard !isCancelled() else { return }
             var added: [FilmRoll] = [], rest = assets[...]
+            let rig = scanRigs.current.map(preparedRig)
+            var skipped = false
             for group in groups {
-                var roll = FilmRoll(name: group.name, sourceFolder: group.folder, rawOrientationPolicy: lastRAWPolicy)
+                var roll = FilmRoll(name: group.name, sourceFolder: group.folder, rawOrientationPolicy: rig?.policy ?? lastRAWPolicy)
                 roll.appendImportedSources(Array(rest.prefix(group.files.count)))
+                if let rig {
+                    let offset = assets.count - rest.count
+                    roll.flatFieldProfile = await checkedProfile(rig, photos: roll.assets) { i, name in
+                        importState = ImportProgress(completed: offset + i, total: assets.count, filename: name)
+                    }
+                    guard !isCancelled() else { return }
+                    skipped = skipped || (rig.profile != nil && roll.flatFieldProfile == nil)
+                    for i in roll.assets.indices { rig.apply(to: &roll.assets[i]) }
+                }
                 rest = rest.dropFirst(group.files.count)
                 added.append(roll)
             }
-            guard registerUndo("导入胶片") else { return }
+            if let rig {
+                detail += rigNotice(rig, skipped: skipped)
+                await awaitBatch()
+                guard !isCancelled() else { return }
+            }
+            guard registerUndo("导入胶片", undoNotice: intake.undoNotice) else { return }
             rolls += added
             selectedRollID = added.first?.id
             importedPhotos = added.flatMap { $0.assets.map(\.id) }
@@ -1472,13 +1540,15 @@ package final class LibraryStore {
         }
     }
 
+    /// One photo at once; several as a batch of those that are not done yet.
     package func convertSelected() {
+        guard !hasMultipleSelection || selectedSection == .trash else { return convertSelection() }
         guard selectedSection != .trash, let selectedAsset, selectedAsset.isSlide != true else { return }
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        guard registerUndo("一键去色罩") else { return }
+        guard registerUndo("去色罩", changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             asset.filmAnalysis?.densityStatistics = nil
             asset.adjustments.negativeConversionMethod = .densityV1
@@ -1500,7 +1570,7 @@ package final class LibraryStore {
         finishSpatialEditing(silent: true)
         let photos = selectedAssets.filter { $0.isConverted && $0.isSlide != true && !isSourceMissing($0) }
         if hasMultipleSelection, photos.count > 1 { return measureAgain(photos.map(\.id)) }
-        guard registerUndo("重新分析画幅与片基") else { return }
+        guard registerUndo("重新分析画幅与片基", changing: photoInView) else { return }
         mutateAsset(asset.id) {
             $0.filmAnalysis?.densityStatistics = nil
             $0.adjustments.removeAutomaticBalance()
@@ -1516,13 +1586,13 @@ package final class LibraryStore {
     }
 
     package func resetSelected() {
-        let ids = effectiveSelectionIDs
+        let selected = effectiveSelectionIDs, ids = changeable(selected, orSay: true)
         guard !ids.isEmpty else { return }
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        guard registerUndo(ids.count > 1 ? "重置 \(ids.count) 张" : "重置调整") else { return }
+        guard registerUndo(ids.count > 1 ? "重置 \(ids.count) 张" : "重置调整", changing: ids) else { return }
 
         for id in ids {
             guard let index = location(of: id)?.roll else { continue }
@@ -1531,7 +1601,7 @@ package final class LibraryStore {
             // repairs its virtual copies use as well.
             let shared = asset(withID: id).flatMap { copyFamily(of: $0).count > 1 ? $0 : nil }
             mutateAsset(id) { asset in
-                asset.adjustments = asset.isSlide == true ? .neutral : FilmAdjustments()
+                asset.adjustments = asset.startingAdjustments
                 asset.resetOrientation(for: policy)
                 asset.filmAnalysis = nil
                 asset.isConverted = false
@@ -1542,7 +1612,10 @@ package final class LibraryStore {
         }
         syncActiveDevelopmentPreset()
         saveLibrary()
-        statusNotice = ids.count > 1 ? StudioMessage("studio.resettingFrames", "正在重置 %@ 张…", ids.count) : StudioMessage("studio.resetting", "正在重置…")
+        let left = leftAlone(of: selected)
+        statusNotice = left.parts.isEmpty
+            ? ids.count > 1 ? StudioMessage("studio.resettingFrames", "正在重置 %@ 张…", ids.count) : StudioMessage("studio.resetting", "正在重置…")
+            : StudioMessage("studio.resetSome", "已重置 %@ 张", ids.count) + left
 
         Task { [weak self] in
             guard let self else { return }
@@ -1558,7 +1631,7 @@ package final class LibraryStore {
     }
 
     package func toggleSection(_ section: DevelopmentSection) {
-        guard let current = selectedAsset?.adjustments, registerUndo("切换调整组") else { return }
+        guard let current = selectedAsset?.adjustments, registerUndo("切换调整组", changing: photoInView) else { return }
         let paused = DevelopmentSection.allCases.filter {
             (current.pausedSections?.contains($0) == true) != ($0 == section)
         }
@@ -1592,7 +1665,7 @@ package final class LibraryStore {
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         finishSpatialEditing(silent: true)
-        guard registerUndo("切换显影方法") else { return }
+        guard registerUndo("切换显影方法", changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             asset.adjustments.negativeConversionMethod = method
             asset.isEdited = true
@@ -1715,7 +1788,7 @@ package final class LibraryStore {
                 statusNotice = StudioMessage("studio.noDensity", "密度参考未应用")
                 return
             }
-            guard registerUndo(mode == .densityFilmBase ? "Dmin 片基取样" : "Dmax 片头取样") else {
+            guard registerUndo(mode == .densityFilmBase ? "Dmin 片基取样" : "Dmax 片头取样", changing: [asset.id]) else {
                 finishSpatialEditing(silent: true)
                 return
             }
@@ -1754,7 +1827,7 @@ package final class LibraryStore {
         guard selectedAsset?.adjustments.densityCalibration != nil else { return }
         invalidateDensityReferenceSampling()
         isShowingOriginal = false
-        guard registerUndo("恢复自动密度参考") else { return }
+        guard registerUndo("恢复自动密度参考", changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             // A ColorChecker calibration is independent of the Dmin/Dmax
             // samples and survives returning to automatic anchors.
@@ -1781,8 +1854,8 @@ package final class LibraryStore {
         else { return }
         let sharedBase = calibration.filmBaseReference(for: activeFlatFieldRevision)?.withoutSpatialMarker()
         let sharedMaximum = calibration.maximumDensityReference(for: activeFlatFieldRevision)?.withoutSpatialMarker()
-        let ids = rolls[rollIndex].assets.map(\.id)
-        guard registerUndo("同步密度参考到整卷") else { return }
+        let ids = changeable(rolls[rollIndex].assets.map(\.id))
+        guard registerUndo("同步密度参考到整卷", changing: ids) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 asset.adjustments.negativeConversionMethod = .densityV1
@@ -1801,7 +1874,7 @@ package final class LibraryStore {
             }
         }
         saveLibrary()
-        answer(StudioMessage("studio.syncDensity", "已将密度参考同步到当前胶卷 %@ 张（同一灯源与相机曝光）", ids.count))
+        answer(StudioMessage("studio.syncDensity", "已将密度参考同步到当前胶卷 %@ 张（同一灯源与相机曝光）", ids.count) + leftAlone(of: rolls[rollIndex].assets.map(\.id)))
     }
 
     package func beginNeutralWhiteBalanceSampling() {
@@ -1879,7 +1952,7 @@ package final class LibraryStore {
                     snapshot: asset,
                     expectedFlatFieldRevision: expectedFlatFieldRevision
                   ) else { return }
-            guard registerUndo("区域白平衡取样") else {
+            guard registerUndo("区域白平衡取样", changing: [asset.id]) else {
                 finishSpatialEditing(silent: true)
                 return
             }
@@ -1920,7 +1993,7 @@ package final class LibraryStore {
         guard abs(strength - correction.strength) > 0.000_001 else { return }
         correction.strength = strength
         if let selectedAssetID {
-            guard registerUndo("区域白平衡强度", coalescing: "wb-strength|\(selectedAssetID)") else { return }
+            guard registerUndo("区域白平衡强度", coalescing: "wb-strength|\(selectedAssetID)", changing: photoInView) else { return }
         }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
@@ -1934,7 +2007,7 @@ package final class LibraryStore {
         guard selectedAsset?.adjustments.neutralWhiteBalance != nil else { return }
         isShowingOriginal = false
         let isAutomatic = selectedAsset?.adjustments.neutralWhiteBalance?.isAutomatic == true
-        guard registerUndo(isAutomatic ? "移除自动白平衡" : "移除区域白平衡") else { return }
+        guard registerUndo(isAutomatic ? "移除自动白平衡" : "移除区域白平衡", changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             asset.adjustments.neutralWhiteBalance = nil
             asset.isEdited = true
@@ -1948,7 +2021,7 @@ package final class LibraryStore {
         guard let selectedAssetID,
               let current = selectedAsset?.adjustments.resolvedSkinProtection,
               abs(min(1, max(0, value)) - current) > 0.000_001 else { return }
-        guard registerUndo("肤色保护", coalescing: "skin|\(selectedAssetID)") else { return }
+        guard registerUndo("肤色保护", coalescing: "skin|\(selectedAssetID)", changing: photoInView) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             let safe = min(1, max(0, value))
@@ -1978,7 +2051,7 @@ package final class LibraryStore {
 
     package func resetColorGrading() {
         guard selectedAsset?.adjustments.resolvedColorGrading.isNeutral == false else { return }
-        guard registerUndo("重置三向调色") else { return }
+        guard registerUndo("重置三向调色", changing: photoInView) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments.colorGrading = nil
@@ -2029,7 +2102,7 @@ package final class LibraryStore {
     }
 
     package func relinkRollWithPanel(_ id: UUID) {
-        guard !refuseDuringBatch("重新定位原片") else { return }
+        guard !refuseDuringBatch("重新定位原片"), !refuseDuringImport() else { return }
         guard let rollIndex = rolls.firstIndex(where: { $0.id == id }) else { return }
 
         guard let folder = platform.choose(.relink(rolls[rollIndex].name)).first else { return }
@@ -2038,39 +2111,14 @@ package final class LibraryStore {
     }
 
     package func relinkRoll(_ id: UUID, to folder: URL) async {
-        guard let roll = rolls.first(where: { $0.id == id }) else { return }
-        let files = Self.expandURL(folder).filter(isSupported)
-        let result = await pipeline.relinkedSources(
-            for: roll.assets, among: files, flatFieldProfile: roll.flatFieldProfile
-        )
-        // Metadata reads can outlive an undo, a new import or a second relink.
-        guard let index = rolls.firstIndex(where: { $0.id == id }),
-              rolls[index].flatFieldProfile == roll.flatFieldProfile,
-              rolls[index].assets.elementsEqual(roll.assets, by: { $0.id == $1.id && $0.url == $1.url }) else {
-            alert = StudioMessage("studio.relinkChanged", "核对期间胶卷内容已更改，请重新定位原片。")
-            return
-        }
-        guard !result.matches.isEmpty else {
-            statusNotice = result.notice
-            alert = result.notice
-            return
-        }
-        guard registerUndo("重新定位原片") else { return }
-        var updated = rolls[index]
-        for i in updated.assets.indices {
-            guard let match = result.matches[updated.assets[i].id] else { continue }
-            updated.assets[i].relink(to: match.url, info: match.info, changed: match.changed)
-            thumbnails.removeValue(forKey: updated.assets[i].id)
-        }
-        // Photos moved here from another roll have a folder of their own.
-        let isElsewhere = result.matches.count * 2 < updated.assets.count
-            && updated.sourceFolder.map { FileManager.default.fileExists(atPath: $0.path) } == true
-        if !isElsewhere { updated.sourceFolder = folder }
+        await findOriginals(in: folder, rollID: id)
+    }
+
+    func finishRelink(_ result: SourceRelinking) async {
         if filmStripSplitDraft?.targetSourceAssetIDs.contains(where: { result.matches[$0] != nil }) == true {
             filmStripSplitDraft = nil
         }
-        rolls[index] = updated
-        refreshSourceAvailability(of: updated.assets)
+        refreshSourceAvailability(of: allAssets.filter { result.matches[$0.id] != nil })
         if let selectedAssetID, result.matches[selectedAssetID] != nil {
             // The ID and orientation can survive a change of pixels.
             cancelDustTasks()
@@ -2185,7 +2233,7 @@ package final class LibraryStore {
         let duration: Duration? = switch delay {
         case .edit: previewDebounce
         case .search: .milliseconds(220)
-        case .run: Self.runStep
+        case .run: runStep
         case nil: nil
         }
         PreviewTrace.record("enqueue \(generation) \(caller) delay=\(duration ?? .zero)")
@@ -2630,7 +2678,7 @@ package final class LibraryStore {
     ) {
         guard let selectedAssetID,
               selectedAsset?.adjustments[keyPath: keyPath] != value else { return }
-        guard registerUndo(actionName, coalescing: "\(keyPath)|\(selectedAssetID)") else { return }
+        guard registerUndo(actionName, coalescing: "\(keyPath)|\(selectedAssetID)", changing: photoInView) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments[keyPath: keyPath] = value
@@ -2650,7 +2698,7 @@ package final class LibraryStore {
         var proposed = current
         mutation(&proposed)
         guard proposed != current else { return }
-        guard registerUndo("三向调色", coalescing: "grading|\(selectedAssetID)") else { return }
+        guard registerUndo("三向调色", coalescing: "grading|\(selectedAssetID)", changing: photoInView) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             var grading = asset.adjustments.resolvedColorGrading
@@ -2668,7 +2716,7 @@ package final class LibraryStore {
         mutateAsset(selectedAssetID, mutation)
         guard let before, let after = selectedAsset?.adjustments, before != after else { return }
         var changed = false
-        for id in effectiveSelectionIDs where id != selectedAssetID {
+        for id in changeable(effectiveSelectionIDs) where id != selectedAssetID {
             guard let current = asset(withID: id)?.adjustments else { continue }
             let next = current.matchingChanges(from: before, to: after)
             guard next != current else { continue }
@@ -2722,13 +2770,15 @@ package final class LibraryStore {
         enqueuePreview(delay: .search)
     }
 
-    package func refreshEditedSelection(message: StudioMessage) {
-        let ids = effectiveSelectionIDs
+    package func refreshEditedSelection(
+        message: StudioMessage, of targets: Set<UUID>? = nil, counting: Bool = true, framing: Bool = false, left: StudioMessage? = nil
+    ) {
+        let selected = targets ?? effectiveSelectionIDs, ids = changeable(selected, framing: framing)
         guard !ids.isEmpty else { return }
         isShowingOriginal = false
         saveLibrary()
 
-        answer(ids.count > 1 ? message + StudioMessage("studio.count", "（%@ 张）", ids.count) : message)
+        answer((counting && ids.count > 1 ? message + StudioMessage("studio.count", "（%@ 张）", ids.count) : message) + (left ?? leftAlone(of: selected, framing: framing)))
     }
 
     package func clearPreview(message: StudioMessage) {
@@ -2844,24 +2894,36 @@ package final class LibraryStore {
         }
     }
 
-    package func mutateAsset(_ id: UUID, _ mutation: (inout FilmAsset) -> Void) {
+    package func mutateAsset(_ id: UUID, keepsLook: Bool = false, _ mutation: (inout FilmAsset) -> Void) {
         guard let location = location(of: id) else { return }
         let family = copyFamilies.isEmpty ? nil : copyFamilies[rolls[location.roll].assets[location.asset].familyID]
         let before = family == nil ? nil : rolls[location.roll].assets[location.asset]
         let contribution = Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset])
         let compared = showsConsistency ? rolls[location.roll].assets[location.asset] : nil
         let development = id == selectedAssetID ? rolls[location.roll].assets[location.asset].adjustments : nil
+        // The commands leave locked photos out. Whatever gets here all the
+        // same must not change them.
+        let isLocked = rolls[location.roll].assets[location.asset].isLocked == true
+        let lockedCopies = family?.filter { $0 != id && self.asset(withID: $0)?.isLocked == true } ?? []
+        let original = !keepsLook && (isLocked || !lockedCopies.isEmpty) ? rolls[location.roll].assets[location.asset] : nil
         // Editing one asset in place never moves another, so the location
         // index stays valid; only derived collections are invalidated.
         isMutatingAssetInPlace = true
         mutation(&rolls[location.roll].assets[location.asset])
+        if let original {
+            if isLocked, rolls[location.roll].assets[location.asset].isLocked == true {
+                rolls[location.roll].assets[location.asset].keepDevelopment(of: original)
+            } else if !lockedCopies.isEmpty, !rolls[location.roll].assets[location.asset].keepsFraming(of: original) {
+                rolls[location.roll].assets[location.asset].shareFraming(of: original)
+            }
+        }
         isMutatingAssetInPlace = false
         if let development { noteDevelopment(of: id, from: development, to: rolls[location.roll].assets[location.asset].adjustments) }
         if let family, let before {
             let asset = rolls[location.roll].assets[location.asset]
             // Virtual copies differ in development only.
             if !before.sharesFraming(with: asset) {
-                for member in family where member != id {
+                for member in family where member != id && (keepsLook || !lockedCopies.contains(member)) {
                     mutateCopy(member) { $0.shareFraming(of: asset) }
                 }
             }
@@ -2872,7 +2934,7 @@ package final class LibraryStore {
         if let compared {
             let asset = rolls[location.roll].assets[location.asset]
             if asset.filmAnalysis != compared.filmAnalysis || asset.trashedAt != compared.trashedAt || asset.url != compared.url
-                || asset.isSlide != compared.isSlide {
+                || asset.filmKind != compared.filmKind {
                 setNeedsConsistency()
             }
         }
@@ -3084,7 +3146,7 @@ package final class LibraryStore {
         }
     }
 
-    private nonisolated static func expandURL(_ url: URL) -> [URL] {
+    nonisolated static func expandURL(_ url: URL) -> [URL] {
         guard url.hasDirectoryPath else { return [url] }
         guard let enumerator = FileManager.default.enumerator(
             at: url,

@@ -172,9 +172,9 @@ function Importing() {
   if (!progress) return null
   const { completed, total, filename } = progress
   return (
-    <div className={'floating stack ' + s.batch} role="group" aria-label={t('importing')} data-feature="shell.import-progress">
+    <div className={'floating stack ' + s.batch} role="group" aria-label={t(progress.activity ?? 'importing')} data-feature="shell.import-progress">
       <div className="row">
-        <span className="cut grow">{total === undefined ? t('import.searching') : filename}</span>
+        <span className="cut grow">{total === undefined ? [t(progress.activity ?? 'import.searching'), filename].join(' ') : [progress.activity && t(progress.activity), filename].filter(Boolean).join(' · ')}</span>
         {total !== undefined && `${completed} / ${total}`}
         <Action data-feature="shell.cancel-import">{t('cancel')}</Action>
       </div>

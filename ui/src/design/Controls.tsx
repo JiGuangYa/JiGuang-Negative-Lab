@@ -152,6 +152,8 @@ export function Pick<T extends string>(
     value: T
     options: readonly T[]
     change: (v: T) => void
+    groups?: { label: string; options: readonly T[] }[]
+    optionTitle?: (v: T) => string
     format?: (v: T) => string
     label?: string
     compact?: boolean
@@ -160,6 +162,11 @@ export function Pick<T extends string>(
   },
 ) {
   const label = p.label ?? t(p['data-feature']!)
+  const option = (k: T) => (
+    <option value={k} key={k} title={p.optionTitle?.(k)}>
+      {p.format ? p.format(k) : t(k)}
+    </option>
+  )
   const select = (
     <span className={s.comboBox}>
       <select
@@ -176,11 +183,9 @@ export function Pick<T extends string>(
         value={p.value}
         onChange={(e) => p.change(e.target.value as T)}
       >
-        {p.options.map((k) => (
-          <option value={k} key={k}>
-            {p.format ? p.format(k) : t(k)}
-          </option>
-        ))}
+        {p.groups ? p.groups.map((group) => (
+          <optgroup key={group.label} label={group.label}>{group.options.map(option)}</optgroup>
+        )) : p.options.map(option)}
       </select>
       <ChevronDown16Regular />
     </span>

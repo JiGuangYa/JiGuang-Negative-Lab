@@ -9,7 +9,8 @@ package extension LibraryStore {
     /// never touched, and only photos that are already developed count.
     internal func rollWhites(of roll: FilmRoll, for ids: Set<UUID>? = nil) -> [UUID: DensityReference?] {
         let revision = roll.flatFieldProfile?.effectiveRenderRevision
-        let groups = measuredFrames(of: roll).map { frames in
+        // The layers of a film without colour do not differ.
+        let groups = measuredFrames(of: roll).filter { $0.first?.asset.isBlackAndWhite != true }.map { frames in
             frames.map { (asset: $0.asset, profile: densityProfile(of: $0.asset, DensityCalibration(filmBase: $0.asset.adjustments.densityCalibration?.filmBase), $0.analysis)) }
         }
         var changes: [UUID: DensityReference?] = [:]
@@ -37,12 +38,13 @@ package extension LibraryStore {
     /// one sees the dyes differently.
     internal func measuredFrames(of roll: FilmRoll) -> [[(asset: FilmAsset, analysis: FilmAnalysis)]] {
         let revision = roll.flatFieldProfile?.effectiveRenderRevision
-        var groups: [String?: [(asset: FilmAsset, analysis: FilmAnalysis)]] = [:]
+        struct Setup: Hashable { let camera: String?, isBlackAndWhite: Bool }
+        var groups: [Setup: [(asset: FilmAsset, analysis: FilmAnalysis)]] = [:]
         for asset in roll.assets where asset.trashedAt == nil && asset.isConverted && asset.isSlide != true
             && asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
             guard let analysis = asset.filmAnalysis, let statistics = analysis.densityStatistics,
                   statistics.filmBaseSource != nil, analysis.sourceFlatFieldRevision == revision else { continue }
-            groups[statistics.scanSession?.camera, default: []].append((asset, analysis))
+            groups[Setup(camera: statistics.scanSession?.camera, isBlackAndWhite: asset.isBlackAndWhite == true), default: []].append((asset, analysis))
         }
         return Array(groups.values)
     }
@@ -63,7 +65,7 @@ package extension LibraryStore {
     internal func takeRollWhites(for ids: Set<UUID>) -> Int {
         var taken = 0
         for roll in rolls where roll.assets.contains(where: { ids.contains($0.id) }) {
-            let changes = rollWhites(of: roll, for: ids)
+            let changes = rollWhites(of: roll, for: ids).filter { !isHeld($0.key) }
             apply(changes)
             taken += changes.values.reduce(0) { $0 + ($1 == nil ? 0 : 1) }
         }
@@ -97,15 +99,17 @@ package extension LibraryStore {
 
     func canTakeRollWhites(ofRoll id: UUID? = nil) -> Bool {
         guard !isBatchRunning, let roll = id.map({ id in rolls.first { $0.id == id } }) ?? rollInView else { return false }
-        return roll.assets.contains { $0.trashedAt == nil && $0.isConverted && $0.isSlide != true }
+        return roll.assets.contains { $0.trashedAt == nil && $0.isConverted && $0.filmKind == .negative }
     }
 
     /// For photos developed earlier: they keep their look until asked.
     func takeRollWhites(ofRoll id: UUID? = nil) {
         guard canTakeRollWhites(ofRoll: id),
               let roll = id.map({ id in rolls.first { $0.id == id } }) ?? rollInView else { return }
-        let changes = rollWhites(of: roll)
+        let all = rollWhites(of: roll), changes = all.filter { !isHeld($0.key) }
+        let left = leftLocked(all.keys.filter { changes[$0] == nil })
         guard !changes.isEmpty else {
+            if !all.isEmpty { _ = refuseLocked(all.keys.compactMap(asset(withID:))); return }
             answer(StudioMessage("studio.whitesEven", "不用校正：每张都有可靠的白色，或同卷可比较的画格不足 3 张"))
             return
         }
@@ -116,6 +120,7 @@ package extension LibraryStore {
         if let selectedAssetID, changes.keys.contains(selectedAssetID) { schedulePreviewRender() }
         refreshCachedThumbnails()
         setNeedsConsistency()
-        answer(StudioMessage("studio.whitesTaken", "已按整卷校正 %@ 张的白点", changes.count))
+        answer(StudioMessage("studio.whitesTaken", "已按整卷校正 %@ 张的白点", changes.count)
+            + skippedBlackAndWhite(of: roll.assets.filter { $0.trashedAt == nil && $0.isConverted }))
     }
 }

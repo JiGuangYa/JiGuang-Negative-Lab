@@ -6,7 +6,7 @@ extern "C" {
 
 typedef struct JNLWriter JNLWriter;
 int32_t jnl_writer_create(const uint16_t *path, int kind, uint32_t width, uint32_t height,
-                          int bits, float quality, const uint8_t *icc, uint32_t length, JNLWriter **writer);
+                          int bits, int gray, float quality, const uint8_t *icc, uint32_t length, JNLWriter **writer);
 int32_t jnl_writer_write(JNLWriter *writer, const uint8_t *rgba, uint32_t rows);
 int32_t jnl_writer_commit(JNLWriter *writer);
 void jnl_writer_close(JNLWriter *writer);

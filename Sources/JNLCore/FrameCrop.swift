@@ -12,6 +12,41 @@ public enum CropAspectPreset: String, CaseIterable, Codable, Hashable, Identifia
     case ratio16x9
     case ratio6x7
     case free
+    case paperA
+    case film645, film67, film69, film612, film617, xpan, wide56
+
+    /// Nominal long and short sides (mm). Gates vary by camera, so show the
+    /// dimensions as well as the name. Sources are the specifications pages
+    /// of the listed manuals or brochures.
+    public var gate: (long: Double, short: Double)? {
+        switch self {
+        case .film645: (56, 41.5) // Mamiya 645 Super
+        case .film67: (69.5, 56) // Mamiya 7
+        case .film69: (82, 56) // Horseman SW 6×9 film holder
+        case .film612: (112, 56) // Horseman SW 6×12 film holder
+        case .film617: (168, 56) // Fujifilm GX617 Professional
+        case .xpan: (65, 24) // XPan panoramic / Mamiya 7 Panorama Kit
+        case .wide56: (56, 24) // 35 mm film across a 56 mm square gate
+        default: nil
+        }
+    }
+
+    public var dimensions: String? {
+        guard let gate else { return nil }
+        return String(format: "%g × %g mm", gate.long, gate.short)
+    }
+
+    public static func nearestFilm(to aspect: Double) -> Self? {
+        guard aspect.isFinite, aspect > 0 else { return nil }
+        let ratio = max(aspect, 1 / aspect)
+        // Allow small differences in gate size, but don't suggest a film
+        // format just because it happens to be the least bad match.
+        func error(_ preset: Self) -> Double { abs(log((preset.longToShort ?? 1) / ratio)) }
+        let nearest = allCases.filter { $0.gate != nil }.min { error($0) < error($1) }
+        return nearest.flatMap { error($0) <= log(1.04) ? $0 : nil }
+    }
+
+    public var usesFormatField: Bool { self == .paperA || gate != nil }
 
     public var id: String { rawValue }
 
@@ -25,6 +60,8 @@ public enum CropAspectPreset: String, CaseIterable, Codable, Hashable, Identifia
         case .square: 1
         case .ratio16x9: 16.0 / 9.0
         case .ratio6x7: 7.0 / 6.0
+        case .paperA: sqrt(2)
+        case .film645, .film67, .film69, .film612, .film617, .xpan, .wide56: gate.map { $0.long / $0.short }
         case .original, .free: nil
         }
     }
@@ -37,7 +74,15 @@ public enum CropAspectPreset: String, CaseIterable, Codable, Hashable, Identifia
         case .ratio5x4: "5:4"
         case .square: "1:1"
         case .ratio16x9: "16:9"
-        case .ratio6x7: "6:7"
+        case .ratio6x7: "7:6"
+        case .paperA: "A"
+        case .film645: "6×4.5"
+        case .film67: "6×7"
+        case .film69: "6×9"
+        case .film612: "6×12"
+        case .film617: "6×17"
+        case .xpan: "XPan"
+        case .wide56: "56:24"
         case .original, .free: nil
         }
     }
@@ -134,7 +179,11 @@ public struct FrameCrop: Codable, Hashable, Sendable {
     /// Smallest crop side as a fraction of the picture.
     public static let minimumExtent = 0.05
 
+    /// Old readers see the same rectangle as a free crop. Never put an
+    /// additional enum value into their required "aspect" key.
     public var aspect: CropAspectPreset
+    public var format: CropAspectPreset?
+    public var preset: CropAspectPreset { format ?? aspect }
     public var orientation: CropOrientation
     public var rect: NormalizedRect
 
@@ -143,7 +192,8 @@ public struct FrameCrop: Codable, Hashable, Sendable {
         orientation: CropOrientation = .landscape,
         rect: NormalizedRect = NormalizedRect(x: 0, y: 0, width: 1, height: 1)
     ) {
-        self.aspect = aspect
+        self.aspect = aspect.usesFormatField ? .free : aspect
+        self.format = aspect.usesFormatField ? aspect : nil
         self.orientation = orientation
         self.rect = Self.sanitized(rect)
     }
@@ -166,7 +216,7 @@ public struct FrameCrop: Codable, Hashable, Sendable {
     /// Normalized width / height that gives the preset's pixel aspect on a
     /// picture of `frameAspect`; nil when free.
     public func normalizedRatio(frameAspect: Double) -> Double? {
-        aspect.pixelAspect(frameAspect: frameAspect, orientation: orientation)
+        preset.pixelAspect(frameAspect: frameAspect, orientation: orientation)
             .map { $0 / Self.safeAspect(frameAspect) }
     }
 
@@ -194,7 +244,10 @@ public struct FrameCrop: Codable, Hashable, Sendable {
         frameAspect: Double
     ) -> FrameCrop {
         var updated = self
-        updated.aspect = newAspect ?? aspect
+        if let newAspect {
+            updated.aspect = newAspect.usesFormatField ? .free : newAspect
+            updated.format = newAspect.usesFormatField ? newAspect : nil
+        }
         updated.orientation = newOrientation ?? orientation
         guard let ratio = updated.normalizedRatio(frameAspect: frameAspect) else {
             updated.rect = Self.sanitized(rect)

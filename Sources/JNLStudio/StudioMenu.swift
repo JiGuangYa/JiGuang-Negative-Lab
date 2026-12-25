@@ -14,7 +14,7 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, masks, correction, trash
+        case backups, sources, albums, compare, copyStand, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, evenness, move, fineTune, masks, correction, trash
     }
 
     /// Rows that come from a list of options or from the library.
@@ -39,8 +39,10 @@ package struct StudioMenu: Identifiable, Sendable {
         .init(id: .file, sections: [
             [.command(.importPhotos), .command(.cancelImport), .command(.tether)],
             [.submenu(.albums, [[.command(.newAlbum)], [.command(.editAlbum), .command(.deleteAlbum)]])],
-            [.command(.exportSelection), .command(.reexportChanged), .command(.contactSheet), .command(.webAlbum), .command(.exportQueue)],
-            [.command(.revealLibrary), .command(.recoverLibrary)],
+            [.command(.exportSelection), .command(.exportPrevious), .command(.reexportChanged), .command(.exportQueue)],
+            [.command(.contactSheet), .command(.webAlbum)],
+            [.command(.findOriginals), .command(.revealLibrary), .command(.recoverLibrary)],
+            [.submenu(.backups, [[.command(.backupNow), .command(.restoreArchive)], [.command(.cancelArchive)]])],
             [.command(.settings)],
         ]),
         .init(id: .edit, sections: [
@@ -58,12 +60,15 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.densitometer), .command(.negativeHealth), .submenu(.guide, [[.choices(.guides)]])],
         ]),
         .init(id: .roll, sections: [
-            [.roll(.importRoll), .roll(.tether), .submenu(.orientation, [[.choices(.orientations)]]),
-             .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsSlide)], [.roll(.filmStock)]])],
-            [.roll(.convertRoll), .command(.levelRoll), .command(.rollWhites), .command(.consistency)],
+            [.roll(.importRoll),
+             .submenu(.copyStand, [[.roll(.tether), .command(.scanRigs)], [.command(.retakes), .command(.lightCheck)]]),
+             .submenu(.orientation, [[.choices(.orientations)]]),
+             .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsBlackAndWhite), .roll(.treatAsSlide)], [.roll(.filmStock)]])],
+            [.roll(.convertRoll), .command(.levelRoll),
+             .submenu(.evenness, [[.command(.consistency), .command(.lightGroups)], [.command(.rollWhites)]])],
             [.submenu(.rollOutput, [[.roll(.exportRoll), .roll(.reexportChanged)], [.roll(.contactSheet), .roll(.webAlbum)]])],
             [.command(.frameLog), .command(.yearbook)],
-            [.roll(.renameRoll), .roll(.findNewPhotos), .roll(.relinkRoll), .roll(.revealRoll)],
+            [.roll(.renameRoll), .roll(.findNewPhotos), .submenu(.sources, [[.roll(.relinkRoll), .roll(.revealRoll)]]), .roll(.rollHistory)],
             [.roll(.removeRoll)],
         ]),
         .init(id: .photo, sections: [
@@ -72,7 +77,7 @@ package struct StudioMenu: Identifiable, Sendable {
             // take the key on macOS.
             [.command(.selectAll), .command(.deselect)],
             [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite),
-             .submenu(.filmKind, [[.command(.treatAsNegative), .command(.treatAsSlide)]])],
+             .submenu(.filmKind, [[.command(.treatAsNegative), .command(.treatAsBlackAndWhite), .command(.treatAsSlide)], [.command(.lock)]])],
             [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal),
              .submenu(.move, [[.command(.goToRoll)], [.command(.moveToRoll), .command(.splitRoll)]])],
             [.command(.trash), .submenu(.trash, [[.command(.restore), .command(.restoreRoll)], [.command(.emptyTrash)]])],
@@ -133,8 +138,11 @@ package extension StudioMenu.Title {
 package extension StudioMenu.Family {
     var title: String {
         switch self {
+        case .backups: L10n.catalogueTitle("windows.menu.backups", fallback: "图库备份")
+        case .sources: L10n.catalogueTitle("windows.menu.sources", fallback: "原片文件夹")
         case .albums: L10n.catalogueTitle("windows.menu.albums", fallback: "智能相簿")
         case .compare: L10n.catalogueTitle("windows.menu.compare", fallback: "对比")
+        case .copyStand: L10n.catalogueTitle("windows.menu.copyStand", fallback: "翻拍台")
         case .orientation: L10n.catalogueTitle("windows.menu.orientation", fallback: "RAW 方向")
         case .rollOutput: L10n.catalogueTitle("windows.menu.rollOutput", fallback: "整卷输出")
         case .rating: L10n.catalogueTitle("windows.menu.rating", fallback: "评分")
@@ -145,8 +153,9 @@ package extension StudioMenu.Family {
         case .guide: L10n.catalogueTitle("windows.menu.guide", fallback: "裁剪参考线")
         case .geometry: L10n.catalogueTitle("windows.menu.geometry", fallback: "拉直与旋转")
         case .film: L10n.catalogueTitle("windows.menu.film", fallback: "画幅与片基")
-        case .filmKind: L10n.catalogueTitle("windows.menu.filmKind", fallback: "底片类型")
+        case .filmKind: L10n.catalogueTitle("windows.menu.filmKind", fallback: "底片类型与锁定")
         case .rollFilmKind: L10n.catalogueTitle("windows.menu.rollFilmKind", fallback: "整卷胶片类型与型号")
+        case .evenness: L10n.catalogueTitle("windows.menu.evenness", fallback: "统一整卷")
         case .move: L10n.catalogueTitle("windows.menu.move", fallback: "移动与拆分")
         case .fineTune: L10n.catalogueTitle("windows.menu.fineTune", fallback: "微调")
         case .masks: L10n.catalogueTitle("windows.menu.masks", fallback: "局部蒙版")
@@ -190,7 +199,7 @@ package extension LibraryStore {
         return switch choices {
         case .ratings: StudioOptions.ratings.map { .command(.rate($0)) }
         case .labels: StudioOptions.colorLabels.map { .command(.label($0)) }
-        case .ratios: StudioOptions.cropRatios.map { .command(.cropRatio($0)) }
+        case .ratios: (filmRatios + StudioOptions.paperRatios).map { .command(.cropRatio($0)) }
         case .guides: CropGuide.allCases.map { .command(.cropGuide($0)) }
         case .orientations: StudioOptions.orientationPolicies.map { .roll(.rawPolicy($0)) }
         case .presets: builtInDevelopmentPresets.map { .command(.applyPreset($0.id)) }
@@ -212,16 +221,16 @@ package extension LibraryStore {
         case .printerKeys: showsPrinterKeys
         case .testStrip: testStrip != nil
         case .consistency: showsConsistency
+        case .lightGroups: showsLightGroups
         case .overlay: showFilmAnalysisOverlay
         case .compareWipe: isComparing && comparison?.layout == .wipe
         case .compareSideBySide: isComparing && comparison?.layout == .sideBySide
-        case .treatAsSlide, .treatAsNegative:
-            if case .roll(let id) = source {
-                (rolls.first { $0.id == id }?.isSlide == true) == (command == .treatAsSlide)
-            } else { selectedAsset.map { ($0.isSlide == true) == (command == .treatAsSlide) } == true }
+        case .treatAsSlide, .treatAsNegative, .treatAsBlackAndWhite:
+            if case .roll(let id) = source { rolls.first { $0.id == id }.map { $0.kind == command.filmKind } == true }
+            else { selectedAsset.map { $0.filmKind == command.filmKind } == true }
         case .rate(let rating): selectedAsset?.rating == rating
         case .label(let label): selectedAsset?.colorLabel == label.rawValue
-        case .cropRatio(let ratio): selectedAsset?.adjustments.crop?.aspect == ratio
+        case .cropRatio(let ratio): selectedAsset?.adjustments.crop?.preset == ratio
         case .cropGuide(let guide?): cropGuide == guide
         case .applyPreset(let id): activeDevelopmentPresetID == id
         case .applySnapshot(let id): activeSnapshotID == id

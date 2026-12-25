@@ -61,6 +61,7 @@ package enum SmartAlbumField: String, CaseIterable, Codable, Sendable, Identifia
 package enum SmartAlbumState: String, CaseIterable, Codable, Sendable {
     case converted, edited, monochrome, offline
     case unexported, exported, outdated
+    case locked
 
     package var title: String {
         let fallback = switch self {
@@ -71,6 +72,7 @@ package enum SmartAlbumState: String, CaseIterable, Codable, Sendable {
         case .unexported: ExportState.never.title
         case .exported: ExportState.current.title
         case .outdated: ExportState.changed.title
+        case .locked: "已锁定"
         }
         return L10n.catalogueTitle("album.state." + rawValue, fallback: fallback)
     }
@@ -304,6 +306,7 @@ private extension SmartAlbumRule {
             case .unexported: exportState(asset) == .never
             case .exported: exportState(asset) == .current
             case .outdated: exportState(asset) == .changed
+            case .locked: asset.isLocked == true
             case nil: false
             }
             return holds == (comparison == .equals)

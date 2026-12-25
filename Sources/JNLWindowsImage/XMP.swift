@@ -13,7 +13,7 @@ enum XMP {
 
     // WIC's query writer does not preserve language alternatives and bags
     // uniformly across codecs. Add a standards-based packet without recoding.
-    static func embed(_ packet: Data, at url: URL, kind: Int32, exif: Data, fields: [(tag: UInt16, text: String?)] = []) throws -> Bool {
+    static func embed(_ packet: Data, at url: URL, kind: Int32, exif: Data, dates: ExportMetadata? = nil, fields: [(tag: UInt16, text: String?)] = []) throws -> Bool {
         let file = try FileHandle(forUpdating: url)
         defer { try? file.close() }
         let end = try file.seekToEnd()
@@ -41,6 +41,13 @@ enum XMP {
             for field in fields {
                 if let text = field.text, !text.isEmpty { added.append((field.tag, 2, Data(text.utf8) + Data([0]))) }
             }
+            var place = (end+1) & ~1
+            guard place < UInt32.max - 128 else { return false }
+            if let directory = dates?.dateDirectory(at: UInt32(place)) {
+                added.append((34665, 4, bytes(UInt32(place))))
+                try write(place, directory)
+                place += UInt64(directory.count)
+            }
             guard Int(n) + added.count <= Int(UInt16.max) else { return false }
             let entries = try read(offset + 2, 12 * Int(n) + 4)
             // Sorted by tag, and never two of a kind.
@@ -50,9 +57,8 @@ enum XMP {
                 let tag = entry.withUnsafeBytes { $0.loadUnaligned(as: UInt16.self) }
                 if !added.contains(where: { $0.tag == tag }) { table.append((tag, entry)) }
             }
-            var place = (end+1) & ~1
             for field in added {
-                var entry = bytes(field.tag) + bytes(field.type) + bytes(UInt32(field.data.count))
+                var entry = bytes(field.tag) + bytes(field.type) + bytes(UInt32(field.type == 4 ? 1 : field.data.count))
                 if field.data.count <= 4 {
                     entry.append(field.data + Data(count: 4 - field.data.count))
                 } else {

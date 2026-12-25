@@ -50,6 +50,7 @@ package final class LibraryWriter: @unchecked Sendable {
         let generation: UInt64
         let rolls: [FilmRoll]
         let allowsBackup: Bool
+        var lookNames: [String: String] = [:]
     }
 
     private let queue = DispatchQueue(label: "com.jiguang.negative-lab.library-writer", qos: .utility)
@@ -65,14 +66,33 @@ package final class LibraryWriter: @unchecked Sendable {
     }
 
     @MainActor
-    package func canWrite() -> Bool { lock.checkAccess() }
+    package func canWrite() -> Bool { !installing && lock.status.notice == nil && lock.checkAccess() }
+
+    @MainActor private var installing = false
+    func holdsLock() -> Bool { lock.isValid() }
+
+    /// No side file can be used or written during a partial restore.
+    @MainActor func installPending(_ storage: LibraryStorageLocations) async -> Bool {
+        guard canWrite() else { return false }
+        installing = true
+        defer { installing = false }
+        do {
+            try await Task.detached(priority: .userInitiated) { [self] in
+                try LibraryArchive.install(at: storage, allowed: holdsLock)
+            }.value
+            return true
+        } catch {
+            lock.status.notice = StudioMessage("studio.installFailed", safetyText("studio.installFailed", "恢复未完成。请检查磁盘空间和权限，重新打开 JNL 以继续。"))
+            return false
+        }
+    }
 
     @MainActor
     package func writeSideFile(_ data: Data, to url: URL) throws {
         guard canWrite() else { throw CocoaError(.fileWriteNoPermission) }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard canWrite() else { throw CocoaError(.fileWriteNoPermission) }
-        try data.write(to: url, options: .atomic)
+        try VerifiedStorage.write(data, to: url, allowed: lock.isValid)
     }
 
     package let backupStatus: LibraryBackupStatus
@@ -167,41 +187,43 @@ package final class LibraryWriter: @unchecked Sendable {
         guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
-        let hasJournal = FileManager.default.fileExists(atPath: journal.url.path)
-        // Edits that were all taken back give the same file again. The old
-        // lines would still match it, so they have to go first.
-        if hasJournal, (try? Data(contentsOf: url)) == data { try FileManager.default.removeItem(at: journal.url) }
-        try data.write(to: url, options: .atomic)
-        if hasJournal {
-            // On disk before the lines it replaces are gone.
-            if let file = try? FileHandle(forUpdating: url) {
-                try? file.synchronize()
-                try? file.close()
-            }
-            try? FileManager.default.removeItem(at: journal.url)
+        let hasJournal = (try? FileManager.default.attributesOfItem(atPath: journal.url.path)[.type] as? FileAttributeType) == .typeRegular
+        // Undo can return to the exact base. In that case the base is
+        // already in place and removing the journal is itself the commit.
+        if hasJournal, try Data(contentsOf: url) == data {
+            guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
+            try FileManager.default.removeItem(at: journal.url)
+        } else {
+            try VerifiedStorage.write(data, to: url, allowed: lock.isValid)
+            if hasJournal, lock.isValid() { try? FileManager.default.removeItem(at: journal.url) }
         }
         writtenGeneration = snapshot.generation
         saved = snapshot
         if data.count >= journalThreshold { journal.start(after: data, rolls: snapshot.rolls) }
         // After a load failure the backup may be the only good copy left.
-        if snapshot.allowsBackup { backUpIfNeeded(data) }
+        if snapshot.allowsBackup { backUpIfNeeded(data, rolls: snapshot.rolls, looks: snapshot.lookNames) }
     }
 
     /// Preserve the bytes as read, before any migration can be saved.
-    package func backUpOriginal(_ data: Data) {
+    func backUpOriginal(_ data: Data, rolls: [FilmRoll], looks: [String: String], replayed: Bool) {
         guard lock.isValid() else { return }
-        queue.async { [self] in backUpIfNeeded(data) }
+        queue.async { [self] in
+            let original = replayed ? try? JSONEncoder().encode(rolls) : data
+            if let original { backUpIfNeeded(original, rolls: rolls, looks: looks, onLoad: true) }
+        }
     }
 
-    private func backUpIfNeeded(_ data: Data) {
-        if let modified = LibraryBackupStatus.modificationDate(at: backupURL),
-           Date.now.timeIntervalSince(modified) < 24 * 60 * 60 {
-            return
-        }
+    private func backUpIfNeeded(_ data: Data, rolls: [FilmRoll], looks: [String: String], onLoad: Bool = false) {
+        let current = LibraryBackupStatus.modificationDate(at: backupURL).map(Calendar.current.isDateInToday) == true
+        if current && !onLoad { return }
         guard lock.isValid() else { return }
         var failure: String?
         do {
-            try data.write(to: backupURL, options: .atomic)
+            let history = HistoryBackup(library: url)
+            if !history.entries().contains(where: { Calendar.current.isDateInToday($0.date) }) {
+                try history.save(.init(rolls: rolls, looks: looks), allowed: lock.isValid)
+            }
+            if !current { try VerifiedStorage.write(data, to: backupURL, allowed: lock.isValid) }
         } catch {
             // A failed backup must not turn a committed catalog into a failed save.
             failure = error.localizedDescription

@@ -60,10 +60,11 @@ test('every selected photo is marked from the photo menu and leaves the negative
   await page.getByRole('menuitemradio', { name: 'Treat as slide film' }).click()
   await expect(page.locator('[data-feature="contact.negative"]')).toHaveCount(0)
   await expect.poll(async () => Number((await pending.textContent()) || 0)).toBeLessThan(before)
-  // Nothing is left for the batch, and it says why.
+  // Nothing is left for the batch.
   await page.locator('nav button').nth(5).click()
-  await feature(page, 'edit.batch').click()
-  await expect(page.getByRole('status').filter({ hasText: /skipped \d+ slides/ })).toBeVisible()
+  await expect(feature(page, 'edit.batch')).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Control+z')
   await expect(feature(page, 'contact.negative')).toBeVisible()
 })

@@ -87,7 +87,8 @@ package struct LibrarySearch {
             if ["exported", "已导出"].contains(value) { return .init(.state, .differs, SmartAlbumState.unexported.rawValue) }
             let states = ["已去色罩": "converted", "已编辑": "edited", "黑白": "monochrome", "离线": "offline",
                           "未导出": "unexported", "导出后未改": "exported", "up-to-date": "exported",
-                          "导出后改过": "outdated", "changed": "outdated"]
+                          "导出后改过": "outdated", "changed": "outdated",
+                          "锁定": "locked", "已锁定": "locked"]
             return .init(.state, .equals, states[value] ?? value)
         case .colorLabel:
             let label = FilmColorLabel.allCases.first {
