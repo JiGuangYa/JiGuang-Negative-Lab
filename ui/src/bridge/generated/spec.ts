@@ -2500,13 +2500,22 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "levelRoll"
         },
         {
-          "command": "rollWhites"
-        },
-        {
-          "command": "consistency"
-        },
-        {
-          "command": "lightGroups"
+          "menu": "evenness",
+          "sections": [
+            [
+              {
+                "command": "consistency"
+              },
+              {
+                "command": "lightGroups"
+              }
+            ],
+            [
+              {
+                "command": "rollWhites"
+              }
+            ]
+          ]
         }
       ],
       [
@@ -2605,9 +2614,6 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "favorite"
         },
         {
-          "command": "lock"
-        },
-        {
           "menu": "filmKind",
           "sections": [
             [
@@ -2619,6 +2625,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "command": "treatAsSlide"
+              }
+            ],
+            [
+              {
+                "command": "lock"
               }
             ]
           ]

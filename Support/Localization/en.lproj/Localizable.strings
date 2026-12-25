@@ -2123,10 +2123,10 @@
 "command.treatAsSlide" = "Treat as slide film";
 "command.treatAsNegative" = "Treat as color negative";
 "command.treatAsBlackAndWhite" = "Treat as black-and-white negative";
-"windows.menu.filmKind" = "Film type";
-"windows.menu.filmKindLock" = "Film type and lock";
+"windows.menu.filmKind" = "Film type and lock";
 "windows.edit.lock" = "Lock development";
 "windows.menu.rollFilmKind" = "Film type and stock of the roll";
+"windows.menu.evenness" = "Even out the roll";
 "windows.edit.slide" = "Treat as slide film";
 "windows.edit.negative" = "Treat as color negative";
 "windows.edit.black-and-white" = "Treat as black-and-white negative";

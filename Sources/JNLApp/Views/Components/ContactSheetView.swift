@@ -187,7 +187,7 @@ struct ContactSheetView: View {
             photoCommand(.copyPhotos, asset)
             photoCommand(.copy, asset)
             photoCommand(.paste, asset)
-            Menu(L10n.catalogueTitle("windows.menu.filmKindLock", fallback: "底片类型与锁定")) {
+            Menu(StudioMenu.Family.filmKind.title) {
                 photoKind(.treatAsNegative, asset, isOn: asset.filmKind == .negative)
                 photoKind(.treatAsBlackAndWhite, asset, isOn: asset.filmKind == .blackAndWhite)
                 photoKind(.treatAsSlide, asset, isOn: asset.filmKind == .slide)

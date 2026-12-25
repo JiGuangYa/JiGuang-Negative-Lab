@@ -14,7 +14,7 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, masks, correction, trash
+        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, evenness, move, fineTune, masks, correction, trash
     }
 
     /// Rows that come from a list of options or from the library.
@@ -60,7 +60,8 @@ package struct StudioMenu: Identifiable, Sendable {
         .init(id: .roll, sections: [
             [.roll(.importRoll), .roll(.tether), .submenu(.orientation, [[.choices(.orientations)]]),
              .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsBlackAndWhite), .roll(.treatAsSlide)], [.roll(.filmStock)]])],
-            [.roll(.convertRoll), .command(.levelRoll), .command(.rollWhites), .command(.consistency), .command(.lightGroups)],
+            [.roll(.convertRoll), .command(.levelRoll),
+             .submenu(.evenness, [[.command(.consistency), .command(.lightGroups)], [.command(.rollWhites)]])],
             [.submenu(.rollOutput, [[.roll(.exportRoll), .roll(.reexportChanged)], [.roll(.contactSheet), .roll(.webAlbum)]])],
             [.command(.frameLog), .command(.yearbook)],
             [.roll(.renameRoll), .roll(.findNewPhotos), .roll(.relinkRoll), .roll(.revealRoll)],
@@ -71,8 +72,8 @@ package struct StudioMenu: Identifiable, Sendable {
             // Not in the edit menu: its Select All, which is for text, would
             // take the key on macOS.
             [.command(.selectAll), .command(.deselect)],
-            [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite), .command(.lock),
-             .submenu(.filmKind, [[.command(.treatAsNegative), .command(.treatAsBlackAndWhite), .command(.treatAsSlide)]])],
+            [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite),
+             .submenu(.filmKind, [[.command(.treatAsNegative), .command(.treatAsBlackAndWhite), .command(.treatAsSlide)], [.command(.lock)]])],
             [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal),
              .submenu(.move, [[.command(.goToRoll)], [.command(.moveToRoll), .command(.splitRoll)]])],
             [.command(.trash), .submenu(.trash, [[.command(.restore), .command(.restoreRoll)], [.command(.emptyTrash)]])],
@@ -145,8 +146,9 @@ package extension StudioMenu.Family {
         case .guide: L10n.catalogueTitle("windows.menu.guide", fallback: "裁剪参考线")
         case .geometry: L10n.catalogueTitle("windows.menu.geometry", fallback: "拉直与旋转")
         case .film: L10n.catalogueTitle("windows.menu.film", fallback: "画幅与片基")
-        case .filmKind: L10n.catalogueTitle("windows.menu.filmKind", fallback: "底片类型")
+        case .filmKind: L10n.catalogueTitle("windows.menu.filmKind", fallback: "底片类型与锁定")
         case .rollFilmKind: L10n.catalogueTitle("windows.menu.rollFilmKind", fallback: "整卷胶片类型与型号")
+        case .evenness: L10n.catalogueTitle("windows.menu.evenness", fallback: "统一整卷")
         case .move: L10n.catalogueTitle("windows.menu.move", fallback: "移动与拆分")
         case .fineTune: L10n.catalogueTitle("windows.menu.fineTune", fallback: "微调")
         case .masks: L10n.catalogueTitle("windows.menu.masks", fallback: "局部蒙版")

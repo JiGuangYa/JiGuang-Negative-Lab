@@ -2123,10 +2123,10 @@
 "command.treatAsSlide" = "按反转片处理";
 "command.treatAsNegative" = "按彩色负片处理";
 "command.treatAsBlackAndWhite" = "按黑白负片处理";
-"windows.menu.filmKind" = "底片类型";
-"windows.menu.filmKindLock" = "底片类型与锁定";
+"windows.menu.filmKind" = "底片类型与锁定";
 "windows.edit.lock" = "锁定显影";
 "windows.menu.rollFilmKind" = "整卷胶片类型与型号";
+"windows.menu.evenness" = "统一整卷";
 "windows.edit.slide" = "按反转片处理";
 "windows.edit.negative" = "按彩色负片处理";
 "windows.edit.black-and-white" = "按黑白负片处理";

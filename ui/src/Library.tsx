@@ -346,7 +346,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="edit.copy-photos" {...target('copyPhotos')} />
           <Action menu data-feature="edit.copy" {...target('copy')} />
           <Action menu data-feature="edit.paste" {...target('paste')} />
-          <SubMenu name="filmKindLock">
+          <SubMenu name="filmKind">
             {([
               ['treatAsNegative', 'edit.negative', 'negative'],
               ['treatAsBlackAndWhite', 'edit.black-and-white', 'blackAndWhite'],

@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
-import { click, feature, load } from './helpers'
+import { click, feature, load, submenu } from './helpers'
 
 test('frames in similar light are selected together and matched to the photo in view', async ({ page }) => {
   await load(page, 'lang=en')
   await page.locator('nav button').nth(3).click()
+  await submenu(page, 'evenness').click()
   await page.getByRole('menuitemcheckbox', { name: 'Group by light' }).or(page.getByRole('menuitem', { name: 'Group by light' })).first().click()
   const panel = feature(page, 'consistency.show').and(page.locator('section')),
     rows = page.locator('[data-feature="consistency.groups.select"]'),
