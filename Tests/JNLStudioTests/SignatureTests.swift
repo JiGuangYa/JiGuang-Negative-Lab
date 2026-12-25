@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationXML)
+import FoundationXML
+#endif
 import JNLCore
 import Testing
 @testable import JNLStudio

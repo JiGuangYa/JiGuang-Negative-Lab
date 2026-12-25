@@ -146,7 +146,8 @@ package extension LibraryStore {
             // What all the photos had in common still holds for them.
             func common<T: Equatable>(_ value: KeyPath<FilmRoll, T>) -> T? {
                 let known = result[first][keyPath: value]
-                return sources.allSatisfy { result[$0][keyPath: value] == known } ? known : nil
+                for index in sources where result[index][keyPath: value] != known { return nil }
+                return known
             }
             let photos = sources.flatMap { result[$0].assets.filter { moveIDs.contains($0.id) } }
             let folders = Set(photos.map { $0.url.deletingLastPathComponent().standardizedFileURL })
