@@ -41,11 +41,12 @@ struct JNLStoreDiagnostics {
         let assets = images.map { FilmAsset(url: $0) }
         let roll = FilmRoll(name: "诊断胶卷", sourceFolder: root, assets: assets)
         try JSONEncoder().encode([roll]).write(to: library)
-        configureEnvironment(root: root, library: library)
         // An absolute suite lives in the disposable directory. Removing a
         // named domain can leave an empty plist when cfprefsd writes it back.
+        // It has to be there before anything asks for a setting.
         let suite = root.appendingPathComponent("com.jiguang.negative-lab.diagnostics.\(UUID().uuidString)")
         setenv("JNL_DEFAULTS_SUITE", suite.path, 1)
+        configureEnvironment(root: root, library: library)
         let defaults = AppDefaults.store
         try require(defaults !== UserDefaults.standard, "诊断必须使用隔离的偏好设置域")
         defaults.set(root.path, forKey: "JNLDiagnosticsRoot")
