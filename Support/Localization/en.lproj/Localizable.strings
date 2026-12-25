@@ -2225,3 +2225,8 @@
 "windows.shell.import-progress" = "Import progress";
 "windows.shell.convert-import" = "Convert what was imported";
 "windows.shell.duplicates-trash" = "Restore from Trash";
+"studio.fullDisk" = "Disk full. Files remaining: %@";
+"studio.lostFolder" = "Export folder unavailable. Files remaining: %@";
+"studio.deniedFolder" = "Cannot write to the export folder. Files remaining: %@";
+"queue.retry-failed" = "Retry all (%@)";
+"queue.move-waiting" = "Change folder…";

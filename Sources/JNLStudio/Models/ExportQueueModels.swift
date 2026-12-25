@@ -160,6 +160,13 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     /// written before it existed decode unchanged.
     package var rollDensityReference: RollDensityReference?
     package var destinationURL: URL
+    /// The requested name and folder before collision handling, for moving a waiting batch.
+    var exportRoot: URL?
+    var requestedName: String?
+    var requestedPolicy: SameNamePolicy?
+
+    var rootFolder: URL { (exportRoot ?? destinationURL.deletingLastPathComponent()).standardizedFileURL }
+
     package var recipe: ExportRecipe
     /// Optional so queue documents written before 0.17 decode unchanged.
     package var metadata: ExportMetadata?
@@ -236,6 +243,7 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
     package var schemaVersion: Int
     package var lastRecipe: ExportRecipe
     package var jobs: [ExportJob]
+    var pause: ExportPause?
 
     package init(
         schemaVersion: Int = currentSchemaVersion,
@@ -248,7 +256,7 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
     }
 
     private enum CodingKeys: CodingKey {
-        case schemaVersion, lastRecipe, jobs, colorLooks, flatFieldProfiles
+        case schemaVersion, lastRecipe, jobs, pause, colorLooks, flatFieldProfiles
     }
 
     private enum ReferenceKeys: CodingKey {
@@ -258,6 +266,7 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
     package func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(schemaVersion, forKey: .schemaVersion)
+        try container.encodeIfPresent(pause, forKey: .pause)
         try container.encode(lastRecipe, forKey: .lastRecipe)
         guard schemaVersion >= 3 else {
             try container.encode(jobs, forKey: .jobs)
@@ -287,6 +296,7 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
     package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        pause = try container.decodeIfPresent(ExportPause.self, forKey: .pause)
         lastRecipe = try container.decode(ExportRecipe.self, forKey: .lastRecipe)
         guard schemaVersion >= 3 else {
             jobs = try container.decode([ExportJob].self, forKey: .jobs)

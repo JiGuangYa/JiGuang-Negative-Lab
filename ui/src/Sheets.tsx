@@ -397,6 +397,8 @@ function Recipe({ settings = false }: { settings?: boolean }) {
 function Queue() {
   const jobs = useUI((s) => s.state.exportJobs),
     paused = useUI((s) => s.state.queuePaused),
+    problem = useUI((s) => s.state.queueProblem),
+    failures = jobs.filter((j) => j.status === 'failed' && !j.retryBlocked).length,
     locked = useUI((s) => s.state.protection === 'locked')
   const pending = jobs.filter((j) => ['running', 'queued'].includes(j.status)).length
   return (
@@ -413,7 +415,12 @@ function Queue() {
             onClick={() => command({ type: 'queue', action: 'clear' })}
           />
           <span className="grow" />
-          {paused && (
+          {failures > 1 && !locked && (
+            <B data-feature="queue.retry-failed" onClick={() => command({ type: 'queue', action: 'retryFailed' })}>
+              {t('queue.retry-failed', failures)}
+            </B>
+          )}
+          {paused && !locked && (
             <B data-feature="queue.resume" onClick={() => command({ type: 'queue', action: 'resume' })} />
           )}
           <B
@@ -428,7 +435,10 @@ function Queue() {
       {locked && <p data-feature="queue.snapshot">{t('queue.snapshot')}</p>}
       {paused && (
         <p className="warn" data-feature="queue.paused">
-          {t('queue.paused')}
+          {problem ? studioText(problem) : t('queue.paused')}
+          {problem && !locked && (
+            <B data-feature="queue.move-waiting" onClick={() => command({ type: 'queue', action: 'moveWaiting' })} />
+          )}
         </p>
       )}
       {!jobs.length ? (
@@ -489,7 +499,7 @@ function Queue() {
               ) : (
                 <B
                   data-feature="queue.retry"
-                  disabled={locked}
+                  disabled={locked || j.retryBlocked}
                   onClick={() => command({ type: 'queue', action: 'retry', id: j.id })}
                 />
               )}

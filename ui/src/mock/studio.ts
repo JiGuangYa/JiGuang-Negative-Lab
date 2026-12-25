@@ -289,7 +289,7 @@ export function mock(q: URLSearchParams): Transport {
       ? { ...r, removedAt: undefined, assets: r.assets.map((x) => (ids.has(x.id) ? { ...x, trashedAt: undefined } : x)) } : r)
   }
   const patch = (p: Partial<StudioState>) => publish({ ...state, ...p })
-  let failedOnce = false,
+  let stoppedOnce = false, failures = Number(q.get('failures')), failedOnce = false,
     queueTimer = 0
   const exported = { completed: 0, failed: 0, file: '' }
   // A 45 MB installer over a slow line.
@@ -311,6 +311,13 @@ export function mock(q: URLSearchParams): Transport {
     if (queueTimer || state.queuePaused || state.protection === 'locked') return
     const job = state.exportJobs.find((j) => j.status === 'queued')
     if (!job) return
+    if (q.has('fullDisk') && !stoppedOnce) {
+      stoppedOnce = true
+      const queueProblem = [{ key: 'studio.fullDisk', arguments: [String(state.exportJobs.filter((j) => j.status === 'queued').length)] }]
+      patch({ queuePaused: true, queueProblem })
+      receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message: queueProblem, action: 'queue' } })
+      return
+    }
     const update = (values: Partial<ExportJob>) =>
       patch({ exportJobs: state.exportJobs.map((j) => (j.id === job.id ? { ...j, ...values } : j)) })
     update({ status: 'running', startedAt: now() })
@@ -323,7 +330,7 @@ export function mock(q: URLSearchParams): Transport {
           disk.add(job.destinationURL)
           update({ status: 'completed', skipped: true, finishedAt: now() })
         } else if (state.exportJobs.find((j) => j.id === job.id)?.status === 'running') {
-          const failed = (q.has('fail') && !failedOnce) || state.missingOriginals.includes(job.asset.id)
+          const failed = failures-- > 0 || (q.has('fail') && !failedOnce) || state.missingOriginals.includes(job.asset.id)
           if (failed) failedOnce = true
           if (failed) exported.failed++
           else {
@@ -2229,13 +2236,16 @@ export function mock(q: URLSearchParams): Transport {
         if (c.action === 'follow') return notice(t('mockPath', exported.file))
         const jobs = s.exportJobs.map((j): ExportJob => {
           if (c.id && c.id !== j.id) return j
-          if (c.action === 'retry') return { ...j, status: 'queued', failureMessage: undefined }
+          if (c.action === 'moveWaiting' && j.status === 'queued')
+            return { ...j, destinationURL: j.destinationURL.replace(s.exportDestinationFolder, 'D:/Exports') }
+          if (c.action === 'retry' || (c.action === 'retryFailed' && j.status === 'failed' && !j.retryBlocked)) return { ...j, status: 'queued', failureMessage: undefined }
           if (c.action === 'cancel' && ['running', 'queued'].includes(j.status))
             return { ...j, status: 'cancelled', finishedAt: now() }
           return j
         })
         patch({
-          queuePaused: s.queuePaused && c.action !== 'resume',
+          queuePaused: s.queuePaused && !['moveWaiting', 'resume'].includes(c.action) && jobs.some((j) => j.status === 'queued'),
+          queueProblem: ['moveWaiting', 'resume', 'cancel'].includes(c.action) ? undefined : s.queueProblem,
           exportJobs:
             c.action === 'clear' ? jobs.filter((j) => ['running', 'queued'].includes(j.status)) : jobs,
         })

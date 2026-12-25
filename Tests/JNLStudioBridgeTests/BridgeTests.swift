@@ -1170,6 +1170,21 @@ extension BridgeTests {
         #expect(session.bridge.snapshot().exportDraftIDs == [id])
     }
 
+    @Test func retryFailedPreservesCancelledJobs() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        let asset = try #require(store.selectedAsset)
+        store.isExportQueuePausedForSave = true
+        store.exportJobs = [ExportJobStatus.failed, .cancelled, .failed].enumerated().map { i, status in
+            ExportJob(asset: asset, destinationURL: session.root.appendingPathComponent("file-\(i).jpg"),
+                      recipe: .standardJPEG, status: status)
+        }
+        try await session.send("command", ["type": "queue", "action": "retryFailed"])
+        #expect(session.bridge.snapshot().exportJobs.map(\.status) == [.queued, .cancelled, .queued])
+    }
+
     @Test func theExportPanelIsToldWhatHappensToExistingFiles() async throws {
         let session = try Session()
         defer { session.cleanup() }

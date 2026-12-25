@@ -4142,11 +4142,11 @@ struct JNLStoreDiagnostics {
         try Data().write(to: blocker)
         configureEnvironment(root: folder, library: folder.appendingPathComponent("library.json"))
         let store = LibraryStore()
-        try await waitUntil("目标卷离线时导出失败") { store.exportJobs.first?.status == .failed }
+        try await waitUntil("目标卷离线时暂停导出") { store.isExportQueuePaused }
         try manager.removeItem(at: blocker)
         try manager.moveItem(at: offline, to: exports)
         try require(manager.fileExists(atPath: staging.path), "离线启动应留下中断的临时文件")
-        store.retryExportJob(job.id)
+        store.resumeExportQueue()
         try await waitUntil("重新接入后重试") { store.exportJobs.first?.status.isFinished == true }
         let saved = try requireValue(try queueOnDisk(folder).jobs.first, "重试任务未写回")
         try require(saved.id == job.id && saved.status == .completed && saved.filename == "frame-2.jpg"

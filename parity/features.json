@@ -1,5 +1,27 @@
 [
   {
+    "id": "queue.move-waiting",
+    "area": "queue",
+    "titleZh": "换个文件夹",
+    "titleEn": "Change folder",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
+    "windows": "ui/src/Sheets.tsx#Queue",
+    "tests": [
+      "ui/e2e/export-recovery.spec.ts"
+    ]
+  },
+  {
+    "id": "queue.retry-failed",
+    "area": "queue",
+    "titleZh": "全部重试",
+    "titleEn": "Retry all",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
+    "windows": "ui/src/Sheets.tsx#Queue",
+    "tests": [
+      "ui/e2e/export-recovery.spec.ts"
+    ]
+  },
+  {
     "id": "shell.menu",
     "area": "shell",
     "titleZh": "应用菜单",

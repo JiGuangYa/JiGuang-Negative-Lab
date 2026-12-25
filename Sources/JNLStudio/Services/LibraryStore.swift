@@ -406,6 +406,7 @@ package final class LibraryStore {
     package var exportJobs: [ExportJob] = [] {
         didSet { updateDockBadge() }
     }
+    var exportPause: ExportPause?
     package var isExportQueuePausedForSave = false
     package var exportRecipe = ExportRecipe.standardJPEG {
         didSet {
@@ -600,7 +601,11 @@ package final class LibraryStore {
     @ObservationIgnored private var flatFieldRevisions: [Int: (profile: FlatFieldProfile, revision: UUID?)] = [:]
     #if JNL_STORE_DIAGNOSTICS
     @ObservationIgnored private(set) var thumbnailFlatFieldChecks = 0
+    #endif
+    #if DEBUG || JNL_STORE_DIAGNOSTICS
     @ObservationIgnored var beforeExportCommit: ((URL) throws -> Void)?
+    #endif
+    #if JNL_STORE_DIAGNOSTICS
     @ObservationIgnored var beforeDustCommit: ((Int) async -> Void)?
     @ObservationIgnored var beforeRelinkPreview: (() -> Void)?
     #endif
@@ -924,7 +929,7 @@ package final class LibraryStore {
     package var blocksUpdateRestart: Bool {
         isBatchRunning
             || isImporting
-            || pendingExportCount > 0
+            || (pendingExportCount > 0 && !isExportQueuePaused)
             || contactSheet?.isPrinting == true
             || webAlbum?.isWriting == true
             || tether != nil

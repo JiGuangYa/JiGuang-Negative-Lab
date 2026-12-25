@@ -530,6 +530,8 @@ extension StudioBridge {
                 guard let id = c.id else { throw StudioError.invalid }
                 s.retryExportJob(id)
             case .clear: s.clearFinishedExports()
+            case .retryFailed: s.retryFailedExports()
+            case .moveWaiting: s.moveWaitingExports()
             case .resume: s.resumeExportQueue()
             case .follow: s.followExportNotice()
             }

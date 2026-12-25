@@ -199,7 +199,8 @@ extension StudioBridge {
                 guard let position = s.lightboxPosition, let asset = s.selectedAsset else { return nil }
                 return .init(survey: session.isSurvey ? s.lightboxPhotos : nil, isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
                              details: s.lightboxDetails(for: asset), mark: session.mark)
-            }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePausedForSave,
+            }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePaused,
+            queueProblem: s.exportPauseNotice?.parts,
             batch: s.isBatchRunning ? s.batchState : nil, maskHint: s.showsMaskHint ? true : nil, libraryFolderURL: s.libraryFolderURL,
             recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, backupDate: s.backupStatus.date, protection: protection,
             backupWarning: s.backupStatus.warning != nil,

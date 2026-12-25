@@ -524,8 +524,13 @@ struct ExportQueueView: View {
                 // jnl-feature: queue.clear
                 Button("清除已结束项目") { store.clearFinishedExports() }
                     .disabled(!store.canClearFinishedExports)
+                if store.retryableFailureCount > 1 && store.exportQueueWriteProtection == nil {
+                    // jnl-feature: queue.retry-failed
+                    Button(String(format: L10n.catalogueTitle("queue.retry-failed", fallback: "全部重试（%@）"),
+                                  String(store.retryableFailureCount))) { store.retryFailedExports() }
+                }
                 if store.canManagePendingExports {
-                    if store.isExportQueuePausedForSave {
+                    if store.isExportQueuePaused {
                         // jnl-feature: queue.paused
                         // jnl-feature: queue.resume
                         Button("继续导出") { store.resumeExportQueue() }
@@ -564,6 +569,13 @@ struct ExportQueueView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                } else if let message = store.exportPauseNotice {
+                    Text(message.text)
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                    // jnl-feature: queue.move-waiting
+                    Button(L10n.catalogueTitle("queue.move-waiting", fallback: "换个文件夹…")) { store.moveWaitingExports() }
+                        .controlSize(.small)
                 } else if store.isExportQueuePausedForSave {
                     Text("队列保存失败，已暂停。恢复可写后可继续导出。")
                         .font(.callout)

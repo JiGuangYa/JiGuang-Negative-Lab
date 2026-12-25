@@ -1784,6 +1784,8 @@
       "enum": [
         "cancel",
         "retry",
+        "retryFailed",
+        "moveWaiting",
         "clear",
         "resume",
         "follow"
@@ -5014,6 +5016,12 @@
         "queuePaused": {
           "type": "boolean"
         },
+        "queueProblem": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "batch": {
           "$ref": "#/$defs/BatchOperationState"
         },
@@ -7124,6 +7132,9 @@
           "type": "boolean"
         },
         "skipped": {
+          "type": "boolean"
+        },
+        "retryBlocked": {
           "type": "boolean"
         }
       },

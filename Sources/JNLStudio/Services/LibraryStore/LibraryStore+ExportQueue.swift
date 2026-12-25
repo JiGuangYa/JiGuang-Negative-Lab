@@ -88,6 +88,9 @@ package extension LibraryStore {
                 recipe: recipe,
                 metadata: signedMetadata(exportMetadata(for: asset), date: now)
             )
+            job.exportRoot = folder.standardizedFileURL
+            job.requestedName = request.baseName
+            job.requestedPolicy = policy == .rename ? nil : policy
             switch outcome {
             case .skipped:
                 skipped += 1
@@ -162,6 +165,26 @@ package extension LibraryStore {
             let index = exportJobs.firstIndex(where: { $0.id == id }),
             exportJobs[index].canRetry
         else { return }
+        prepareRetry(at: index)
+        saveExportQueue()
+        startExportQueueIfNeeded()
+    }
+
+    var retryableFailureCount: Int {
+        exportJobs.filter { $0.status == .failed && $0.canRetry }.count
+    }
+
+    func retryFailedExports() {
+        guard canWriteExportQueue else { return }
+        for index in exportJobs.indices where exportJobs[index].status == .failed && exportJobs[index].canRetry {
+            prepareRetry(at: index)
+        }
+        saveExportQueue()
+        startExportQueueIfNeeded()
+    }
+
+    private func prepareRetry(at index: Int) {
+        let id = exportJobs[index].id
         let original = exportJobs[index].destinationURL
         // Skipping and replacing are about this very name.
         if exportJobs[index].onSameName != nil {
@@ -171,8 +194,6 @@ package extension LibraryStore {
             if !isTaken {
                 exportJobs[index].prepareForRetry()
                 adoptRelinkedSource(forJobAt: index)
-                saveExportQueue()
-                startExportQueueIfNeeded()
                 return
             }
             exportJobs[index].onSameName = nil
@@ -190,8 +211,6 @@ package extension LibraryStore {
         )
         exportJobs[index].prepareForRetry(destinationURL: destination)
         adoptRelinkedSource(forJobAt: index)
-        saveExportQueue()
-        startExportQueueIfNeeded()
     }
 
     /// A job renders the snapshot taken when it was queued, including the
@@ -222,7 +241,7 @@ package extension LibraryStore {
         if !openBatchFailures.isEmpty, statusNotice.parts.contains(where: { BatchFailures.notices.contains($0.key) }) { return .failures }
         return switch statusNotice.parts.first?.key {
         case "studio.done": lastExportedFile == nil ? nil : .reveal
-        case "studio.failed": .queue
+        case "studio.failed", "studio.fullDisk", "studio.lostFolder", "studio.deniedFolder": .queue
         case "studio.import":
             isBatchRunning || importedNegatives.isEmpty ? nil : importedOneRoll ? .convertRoll : .convertAll
         // Only while it takes back the roll and nothing else.
@@ -259,7 +278,8 @@ package extension LibraryStore {
 
     func resumeExportQueue() {
         guard canWriteExportQueue else { return }
-        guard isExportQueuePausedForSave else { return }
+        guard isExportQueuePaused else { return }
+        exportPause = nil
         isExportQueuePausedForSave = false
         startExportQueueIfNeeded()
     }
@@ -269,7 +289,7 @@ package extension LibraryStore {
     }
 
     func startExportQueueIfNeeded() {
-        guard canWriteExportQueue, !isExportQueuePausedForSave else { return }
+        guard canWriteExportQueue, !isExportQueuePaused else { return }
         guard exportQueueTask == nil, exportJobs.contains(where: { $0.status == .queued }) else { return }
         exportQueueTask = Task { [weak self] in
             await self?.runExportQueue()
@@ -357,11 +377,17 @@ package extension LibraryStore {
             guard persistRunningJob(at: index) else { return }
             statusNotice = StudioMessage("studio.export", "正在导出 %@…", job.asset.filename)
 
+            var encoding = false
             do {
+                // Never recreate the mount point of an unplugged disk.
+                if job.exportRoot != nil, !ExportPause.isDirectory(job.destinationURL.deletingLastPathComponent()) {
+                    throw CocoaError(.fileNoSuchFile)
+                }
                 if replacement != nil { try ExportFile.checkReplaceable(job.destinationURL) }
                 var output = try ExportFile(for: job)
                 defer { output.discardIfNeeded() }
                 guard libraryWriter.canWrite() else { throw CancellationError() }
+                encoding = true
                 let metadataWritten = try await exportPipeline.export(
                     asset: job.asset,
                     colorLook: job.colorLook,
@@ -371,7 +397,8 @@ package extension LibraryStore {
                     recipe: job.recipe,
                     metadata: job.metadata
                 )
-                #if JNL_STORE_DIAGNOSTICS
+                encoding = false
+                #if DEBUG || JNL_STORE_DIAGNOSTICS
                 try beforeExportCommit?(output.temporaryURL)
                 #endif
                 guard var current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
@@ -434,6 +461,14 @@ package extension LibraryStore {
                 guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
                 if !libraryWriter.canWrite() || exportJobs[current].cancellationRequested || Task.isCancelled {
                     exportJobs[current].status = .cancelled
+                } else if let pause = ExportPause(error: error, job: job, encoding: encoding, freeSpace: exportFreeSpace) {
+                    exportJobs[current].prepareForRetry()
+                    exportPause = pause
+                    exportQueueTask = nil
+                    saveExportQueue()
+                    statusNotice = pause.message(pendingExportCount)
+                    requestAttentionIfInactive()
+                    return
                 } else {
                     exportJobs[current].status = .failed
                     failed += 1
@@ -586,6 +621,7 @@ package extension LibraryStore {
                 }
             }
             exportJobs = document.jobs
+            exportPause = document.pause
             exportRecipe = document.lastRecipe.normalized
             saveExportQueue()
         } catch {
@@ -604,7 +640,12 @@ package extension LibraryStore {
             isExportQueuePausedForSave = false
         }
         do {
-            let document = ExportQueueDocument(lastRecipe: exportRecipe, jobs: exportJobs)
+            if let pause = exportPause, !exportJobs.contains(where: { $0.status == .queued && $0.rootFolder.path == pause.root.path }) {
+                exportPause = nil
+                startExportQueueIfNeeded()
+            }
+            var document = ExportQueueDocument(lastRecipe: exportRecipe, jobs: exportJobs)
+            document.pause = exportPause
             try libraryWriter.writeSideFile(JSONEncoder().encode(document), to: storage.exportQueue)
             hasUnwrittenExportChanges = false
             exportWriteFailed = false

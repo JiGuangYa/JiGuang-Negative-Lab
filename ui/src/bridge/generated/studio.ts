@@ -427,7 +427,7 @@ export interface QueueCommand {
   action: QueueAction
   id?: string
 }
-export type QueueAction = "cancel" | "retry" | "clear" | "resume" | "follow"
+export type QueueAction = "cancel" | "retry" | "retryFailed" | "moveWaiting" | "clear" | "resume" | "follow"
 export interface RecoverCommand {
   mode: Recovery
 }
@@ -800,6 +800,7 @@ export interface StudioState {
   lightbox?: LightboxState
   lightboxSettings: LightboxSettings
   queuePaused: boolean
+  queueProblem?: StudioPhrase[]
   batch?: BatchOperationState
   maskHint?: boolean
   libraryFolderURL: string
@@ -1335,6 +1336,7 @@ export interface JobSummary {
   failureMessage?: string
   cancellationRequested: boolean
   skipped?: boolean
+  retryBlocked?: boolean
 }
 export interface ExportMetadata {
   title: string

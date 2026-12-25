@@ -262,6 +262,7 @@ struct JobSummary: Codable {
     let failureMessage: String?
     let cancellationRequested: Bool
     let skipped: Bool?
+    let retryBlocked: Bool?
 
     init(_ job: ExportJob) {
         id = job.id
@@ -278,6 +279,7 @@ struct JobSummary: Codable {
         failureMessage = job.failureMessage
         cancellationRequested = job.cancellationRequested
         skipped = job.skipped
+        retryBlocked = job.hasMissingSnapshot
     }
 }
 
@@ -546,6 +548,7 @@ struct StudioState: Codable {
     let lightbox: LightboxState?
     let lightboxSettings: LightboxSettings
     let queuePaused: Bool
+    let queueProblem: [StudioPhrase]?
     let batch: BatchOperationState?
     /// The line that explains the orange mask, under the first roll.
     let maskHint: Bool?
@@ -1105,7 +1108,7 @@ struct CheckExportCommand: Codable {
 }
 
 enum QueueAction: String, Codable {
-    case cancel, retry, clear, resume, follow
+    case cancel, retry, retryFailed, moveWaiting, clear, resume, follow
 }
 
 struct QueueCommand: Codable {
