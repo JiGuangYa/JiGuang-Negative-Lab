@@ -100,6 +100,12 @@ struct LinkedZoomTests {
         #expect(store.zoomToggleRequest == before && store.lightboxSettings.loupeScale == scale && !store.canPerform(.loupeScale))
         #expect(store.lightbox?.isSurvey == true)
         store.closeLightbox()
+        #expect(store.canPerform(.zoom) == (store.previewImage != nil))
+        store.perform(.zoom)
+        #expect(store.surveyZoomRequest.number == 2 && store.zoomToggleRequest == before + (store.previewImage == nil ? 0 : 1))
+        await store.awaitPreview()
+        let toggles = store.zoomToggleRequest
+        #expect(store.perform(.zoom) && store.zoomToggleRequest == toggles + 1)
         #expect(store.perform(.lightbox) && store.routeShortcut("z"))
         #expect(store.surveyZoomRequest.number == 2 && store.lightboxSettings.loupeScale != scale)
     }

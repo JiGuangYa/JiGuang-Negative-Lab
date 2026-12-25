@@ -684,7 +684,7 @@ package extension LibraryStore {
         case .reuse: canReuseDevelopment
         case .inspector: hasLayout
         case .filmstrip: hasLayout
-        case .zoom, .actualPixels where lightbox?.isSurvey == true: true
+        case .zoom where lightbox?.isSurvey == true, .actualPixels where lightbox?.isSurvey == true: true
         case .actualPixels: hasLayout && canRequestDetail && previewShowsSelectedPhoto
         case .previous: source == .keyboard || hasPreviousAsset
         case .next: source == .keyboard || hasNextAsset
@@ -868,7 +868,7 @@ package extension LibraryStore {
         case .reuse: reuseLastDevelopment()
         case .inspector: return false // Host UI
         case .filmstrip: return false // Host UI
-        case .zoom, .actualPixels where lightbox?.isSurvey == true:
+        case .zoom where lightbox?.isSurvey == true, .actualPixels where lightbox?.isSurvey == true:
             surveyZoomRequest = (surveyZoomRequest.number &+ 1, command == .actualPixels)
         case .actualPixels: actualPixelsRequest &+= 1
         case .previous where lightbox != nil: stepLightbox(-1)
