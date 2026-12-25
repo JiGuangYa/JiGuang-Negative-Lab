@@ -1,6 +1,7 @@
 import Foundation
 #if os(Windows)
 import WinSDK
+import struct Foundation.UUID
 #endif
 
 /// One file an export wants to write.

@@ -82,25 +82,28 @@ struct SameNameTests {
         // The same path in other letters.
         #expect(!answer(scans.appendingPathComponent("CAFÉ.JPG")))
         #expect(!answer(scans.appendingPathComponent("Cafe\u{301}.jpg")))
-        // Through a linked folder, a hard link and a symbolic link.
-        let linked = root.appendingPathComponent("Linked")
-        try files.createSymbolicLink(at: linked, withDestinationURL: scans)
-        #expect(!answer(linked.appendingPathComponent("Café.jpg")))
+        // Through a hard link, a linked folder and a symbolic link.
         let hard = out.appendingPathComponent("hard.jpg")
         try files.linkItem(at: original, to: hard)
         #expect(!answer(hard))
         var quick = ExportTargets(policy: .replace, originals: [original])
         let quickAnswer = quick.mayReplace(hard)
         #expect(!quickAnswer)
+        let target = out.appendingPathComponent("target.jpg")
+        try write("scan", target)
+        #expect(answer(target))
+        #if !os(Windows) // Links need a privilege there.
+        let linked = root.appendingPathComponent("Linked")
+        try files.createSymbolicLink(at: linked, withDestinationURL: scans)
+        #expect(!answer(linked.appendingPathComponent("Café.jpg")))
         let soft = out.appendingPathComponent("soft.jpg")
         try files.createSymbolicLink(at: soft, withDestinationURL: original)
         #expect(!answer(soft))
         // An original that is itself a link to the file.
-        let target = out.appendingPathComponent("target.jpg"), alias = scans.appendingPathComponent("alias.jpg")
-        try write("scan", target)
-        #expect(answer(target))
+        let alias = scans.appendingPathComponent("alias.jpg")
         try files.createSymbolicLink(at: alias, withDestinationURL: target)
         #expect(!answer(target, [original, alias]))
+        #endif
         // Folders are left alone, a scan next to originals as well.
         #expect(!answer(out) && !answer(out.appendingPathComponent("missing.jpg")))
         let neighbour = scans.appendingPathComponent("not imported.jpg")
@@ -146,7 +149,7 @@ struct SameNameTests {
         let root = try folder()
         defer { try? files.removeItem(at: root) }
         let target = root.appendingPathComponent("A.jpg")
-        for code in [nil, ENOTSUP] as [Int32?] {
+        for isSupported in [true, false] {
             try write("old", target)
             let job = job(target)
             var output = try ExportFile(for: job)
@@ -154,7 +157,13 @@ struct SameNameTests {
             try write("new", output.temporaryURL)
             #expect(read(target) == "old")
             let old = try OriginalIdentity(target)
-            #expect(try ExportFile.$swapError.withValue(code) { try output.commit(to: target, replacing: old) })
+            #if canImport(Darwin)
+            // Some volumes cannot exchange two files.
+            let replaced = try ExportFile.$swapError.withValue(isSupported ? nil : ENOTSUP) { try output.commit(to: target, replacing: old) }
+            #else
+            let replaced = try output.commit(to: target, replacing: old)
+            #endif
+            #expect(replaced)
             #expect(read(target) == "new" && names(root) == ["A.jpg"])
             // After a crash the queue knows this file is finished.
             #expect(ExportFile.wasCommitted(job) && ExportFile.isExport(target))
@@ -175,6 +184,7 @@ struct SameNameTests {
         #expect(try !output.commit(to: target, replacing: old))
         #expect(read(target) == "stranger" && read(output.temporaryURL) == "new")
 
+        #if canImport(Darwin)
         // Changed in the very last moment: it is put back.
         let second = try OriginalIdentity(target)
         let swapped = try ExportFile.$beforeSwap.withValue({ url in
@@ -191,6 +201,10 @@ struct SameNameTests {
         #expect(!gone && read(target) == nil && read(output.temporaryURL) == "new")
         output.discardIfNeeded()
         #expect(names(root) == ["moved.jpg", "second.jpg"])
+        #else
+        output.discardIfNeeded()
+        #expect(names(root) == ["A.jpg", "moved.jpg"])
+        #endif
     }
 
     @Test func aFailedSwapKeepsTheOldFile() throws {
@@ -199,6 +213,7 @@ struct SameNameTests {
         let target = root.appendingPathComponent("A.jpg")
         try write("old", target)
         let old = try OriginalIdentity(target)
+        #if canImport(Darwin)
         for code in [EPERM, EBUSY, EIO] {
             var output = try ExportFile(for: job(target))
             try write("new", output.temporaryURL)
@@ -208,6 +223,7 @@ struct SameNameTests {
             output.discardIfNeeded()
             #expect(read(target) == "old" && names(root) == ["A.jpg"])
         }
+        #endif
         // An empty result and a cancelled job do not touch it either.
         var empty = try ExportFile(for: job(target))
         #expect(throws: ExportReplaceError.empty) { try empty.commit(to: target, replacing: old) }
@@ -301,6 +317,7 @@ struct SameNameTests {
         #expect(read(target) == "scan" && store.exportJobs.last?.filename == "A-JNL-2.jpg")
     }
 
+    #if !os(Windows) // Permissions are the way to lock a file here.
     @Test func aLockedFileFailsAndCanBeRetried() async throws {
         let library = try await DarkroomLibrary(["A.png"])
         defer { library.close() }
@@ -319,6 +336,7 @@ struct SameNameTests {
         #expect(store.exportJobs.last?.status == .completed && store.exportJobs.last?.filename == "A-JNL.jpg")
         #expect(read(target) != "old" && names(out) == ["A-JNL.jpg"])
     }
+    #endif
 
     @Test func aRetryDoesNotReplaceTheFileOfALaterJob() async throws {
         let library = try await DarkroomLibrary(["A.png"])
