@@ -600,6 +600,19 @@
     ]
   },
   {
+    "id": "contact.restore-roll",
+    "area": "contact",
+    "titleZh": "恢复胶卷",
+    "titleEn": "Restore roll",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "ui/e2e/rolls.spec.ts",
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioTests/RemovedRollTests.swift"
+    ]
+  },
+  {
     "id": "contact.trash",
     "area": "contact",
     "titleZh": "移到回收站",
@@ -712,6 +725,18 @@
     "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "preview.mask-hint",
+    "area": "preview",
+    "titleZh": "说明底片色罩",
+    "titleEn": "Explain the film mask",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#DetailWorkspaceView",
+    "windows": "ui/src/Preview.tsx#MaskHint",
+    "tests": [
+      "Tests/JNLStudioTests/ImportProgressTests.swift",
+      "ui/e2e/import.spec.ts"
     ]
   },
   {
@@ -3568,6 +3593,18 @@
     "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.convert-imports",
+    "area": "settings",
+    "titleZh": "导入后自动去色罩",
+    "titleEn": "Convert after importing",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioTests/ImportProgressTests.swift",
+      "ui/e2e/import.spec.ts"
     ]
   },
   {
@@ -6544,6 +6581,66 @@
     "windows": "ui/src/Sheets.tsx#Prompt",
     "tests": [
       "Tests/JNLStudioTests/ImportDuplicateTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.import-folders",
+    "area": "shell",
+    "titleZh": "按文件夹分卷导入",
+    "titleEn": "Import folders as rolls",
+    "mac": "Sources/JNLApp/Services/AppKitPlatformServices.swift#AppKitPlatformServices",
+    "windows": "ui/src/Sheets.tsx#Prompt",
+    "tests": [
+      "Tests/JNLStudioTests/ImportGroupTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.import-progress",
+    "area": "shell",
+    "titleZh": "导入进度",
+    "titleEn": "Import progress",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Importing",
+    "tests": [
+      "Tests/JNLStudioTests/ImportProgressTests.swift",
+      "ui/e2e/import.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.cancel-import",
+    "area": "shell",
+    "titleZh": "取消导入",
+    "titleEn": "Cancel import",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Importing",
+    "tests": [
+      "Tests/JNLStudioTests/ImportProgressTests.swift",
+      "ui/e2e/import.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.convert-import",
+    "area": "shell",
+    "titleZh": "导入后去色罩",
+    "titleEn": "Convert what was imported",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Notice",
+    "tests": [
+      "Tests/JNLStudioTests/ImportProgressTests.swift",
+      "ui/e2e/import.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.duplicates-trash",
+    "area": "shell",
+    "titleZh": "导入时从回收站恢复",
+    "titleEn": "Restore from the trash while importing",
+    "mac": "Sources/JNLApp/Services/AppKitPlatformServices.swift#AppKitPlatformServices",
+    "windows": "ui/src/Sheets.tsx#Prompt",
+    "tests": [
+      "Tests/JNLStudioTests/RemovedRollTests.swift",
       "ui/e2e/library-tools.spec.ts"
     ]
   },

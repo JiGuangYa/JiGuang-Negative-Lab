@@ -24,7 +24,7 @@ package extension LibraryStore {
     /// Films of the library that are not built in, most used first.
     var ownFilmStocks: [FilmStockChoice] {
         var uses: [String: Int] = [:]
-        for name in rolls.map(\.filmStock) where !name.isEmpty && FilmStockProfileCatalog.profile(named: name) == nil {
+        for name in activeRolls.map(\.filmStock) where !name.isEmpty && FilmStockProfileCatalog.profile(named: name) == nil {
             uses[name, default: 0] += 1
         }
         return uses.sorted { $0.value == $1.value ? $0.key.localizedStandardCompare($1.key) == .orderedAscending : $0.value > $1.value }
@@ -47,7 +47,7 @@ package extension LibraryStore {
     }
 
     func beginFilmStock(ofRoll id: UUID?) {
-        guard !refuseDuringBatch("设置胶片型号"), let roll = rolls.first(where: { $0.id == id }) else { return }
+        guard !refuseDuringBatch("设置胶片型号"), let roll = activeRoll(id) else { return }
         stockDraft = FilmStockDraft(
             rollID: roll.id, rollName: roll.name, name: roll.filmStock, family: filmFamily(named: roll.filmStock) ?? .colorNegative
         )

@@ -71,12 +71,13 @@ export function matcher(album: SmartAlbum, missing: Set<string>) {
 
 export function draftState(s: StudioState, album: SmartAlbum, isNew: boolean) {
   const matches = matcher(album, new Set(s.missingOriginals))
+  const rolls = s.rolls.filter((r) => !r.removedAt)
   const known: Partial<Record<SmartAlbumField, (string | undefined)[]>> = {
-    stock: s.rolls.map((r) => r.filmStock), camera: s.rolls.map((r) => r.filmCamera), roll: s.rolls.map((r) => r.name),
-    lens: s.rolls.flatMap((r) => [r.filmLens, ...r.assets.map((a) => a.record?.lens)]),
-    sleeve: s.rolls.map((r) => r.processing?.sleeve), developer: s.rolls.map((r) => r.processing?.developer),
-    lab: s.rolls.map((r) => r.processing?.lab),
-    place: s.rolls.flatMap((r) => r.assets.map((a) => a.record?.place)),
+    stock: rolls.map((r) => r.filmStock), camera: rolls.map((r) => r.filmCamera), roll: rolls.map((r) => r.name),
+    lens: rolls.flatMap((r) => [r.filmLens, ...r.assets.map((a) => a.record?.lens)]),
+    sleeve: rolls.map((r) => r.processing?.sleeve), developer: rolls.map((r) => r.processing?.developer),
+    lab: rolls.map((r) => r.processing?.lab),
+    place: rolls.flatMap((r) => r.assets.map((a) => a.record?.place)),
   }
   return {
     album,

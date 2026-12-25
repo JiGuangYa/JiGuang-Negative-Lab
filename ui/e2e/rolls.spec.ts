@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { click, feature, load, tab } from './helpers'
+import { click, feature, load, submenu, tab } from './helpers'
 
 const cells = '[data-feature="contact.select"]'
 const rolls = '[data-feature="library.roll"]'
@@ -159,4 +159,63 @@ test('finds what joined the folder of a roll and adds only what was chosen', asy
   await expect(count).toHaveText('20')
   await page.keyboard.press('Control+z')
   await expect(count).toHaveText('18')
+})
+
+test('a removed roll waits in the trash and comes back whole', async ({ page }) => {
+  await load(page, 'lang=en')
+  const trash = feature(page, 'library.trash').locator('[data-feature="library.counts"]')
+  const status = (text: string) => page.getByRole('status').filter({ hasText: text })
+  // One photo lay in the trash before.
+  await page.locator(cells).first().click()
+  await page.keyboard.press('Delete')
+  await expect(trash).toHaveText('1')
+  await page.locator(rolls).first().click({ button: 'right' })
+  await click(page, 'library.remove')
+  await expect(page.getByRole('dialog')).toContainText('restore them at any time')
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click()
+  await expect(page.locator(rolls)).toHaveCount(3)
+  await expect(trash).toHaveText('18')
+  // The notice takes it back.
+  await status('to Trash').getByRole('button', { name: 'Undo' }).click()
+  await expect(page.locator(rolls)).toHaveCount(4)
+  await expect(trash).toHaveText('1')
+  await page.locator(rolls).first().click({ button: 'right' })
+  await click(page, 'library.remove')
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click()
+  await click(page, 'library.trash')
+  await expect(page.locator(cells)).toHaveCount(18)
+  await page.locator(cells).nth(3).click({ button: 'right' })
+  await click(page, 'contact.restore-roll')
+  await expect(status('with 17 photos')).toBeVisible()
+  await expect(page.locator(rolls)).toHaveCount(4)
+  await expect(page.locator(cells)).toHaveCount(1)
+  // Its roll is there again, so there is only the photo to restore.
+  await page.locator(cells).first().click({ button: 'right' })
+  await expect(feature(page, 'contact.restore')).toBeVisible()
+  await expect(feature(page, 'contact.restore-roll')).toHaveCount(0)
+})
+
+test('one photo brings its removed roll back, and emptying the trash deletes it', async ({ page }) => {
+  await load(page, 'lang=en')
+  for (let i = 0; i < 4; i++) {
+    await page.locator(rolls).first().click({ button: 'right' })
+    await click(page, 'library.remove')
+    await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click()
+    await expect(page.locator(rolls)).toHaveCount(3 - i)
+  }
+  // No roll is left to work with, and the trash can still be opened.
+  await expect(feature(page, 'preview.welcome')).toBeVisible()
+  await click(page, 'library.trash')
+  await expect(page.locator(cells).first()).toBeVisible()
+  await page.locator(cells).first().click()
+  await page.locator('nav button').nth(4).click()
+  await submenu(page, 'trash').click()
+  await page.locator('[data-submenu]').getByRole('menuitem', { name: 'Restore selected photos' }).click()
+  await expect(page.locator(rolls)).toHaveCount(1)
+  await expect(page.locator(rolls).first().locator('[data-feature="library.counts"]')).toHaveText('1')
+  await feature(page, 'library.trash').click({ button: 'right' })
+  await click(page, 'library.empty')
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'including removed rolls (3)' })).toBeVisible()
+  await expect(page.locator(rolls)).toHaveCount(1)
 })

@@ -55,7 +55,10 @@ package final class StudioScript {
         let platform = WebPlatform(environment: ["JNL_LIBRARY_PATH": url.path], root: url.deletingLastPathComponent(),
             defaults: UserDefaults(suiteName: suite)!, choose: { _ in output.paths },
             reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: {})
-        platform.scriptReply = { _ in output.answer }
+        platform.scriptReply = { request in
+            // A script that does not know the question gets one roll, as before.
+            output.answer ?? (request.kind == .importFolders ? StudioPrompt.alternativeAnswer : nil)
+        }
         bridge = StudioBridge(platform: platform, version: "script", makeEngine: makeEngine,
             post: output.receive, pixels: { _, pixels in output.pixels = pixels })
         await bridge.store.startup?.value

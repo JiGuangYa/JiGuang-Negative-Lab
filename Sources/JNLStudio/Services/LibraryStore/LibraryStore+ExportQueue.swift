@@ -223,6 +223,11 @@ package extension LibraryStore {
         return switch statusNotice.parts.first?.key {
         case "studio.done": lastExportedFile == nil ? nil : .reveal
         case "studio.failed": .queue
+        case "studio.import":
+            isBatchRunning || importedNegatives.isEmpty ? nil : importedOneRoll ? .convertRoll : .convertAll
+        // Only while it takes back the roll and nothing else.
+        case "studio.removedRoll", "studio.removedEmptyRoll":
+            removalStep == editPosition && undoManager?.canUndo == true && !isBatchRunning ? .undo : nil
         default: nil
         }
     }
@@ -234,6 +239,8 @@ package extension LibraryStore {
         case .reveal: if let file = lastExportedFile { revealExport(file) }
         case .queue: isShowingExportQueue = true
         case .failures: showBatchFailures()
+        case .undo: perform(.undo)
+        case .convertRoll, .convertAll: convertImport()
         case nil: break
         }
     }

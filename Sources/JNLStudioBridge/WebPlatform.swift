@@ -61,7 +61,7 @@ package final class WebPlatform: StudioPlatformServices {
     package func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void) {
         if let scriptReply { reply(scriptReply(request)); return }
         let dto = Prompt(id: UUID(), title: request.title.parts, message: request.message.parts, accept: request.accept.parts,
-                         cancel: request.cancel.parts, initialText: request.initialText?.parts, warning: request.warning)
+                         alternative: request.alternative?.parts, cancel: request.cancel.parts, initialText: request.initialText?.parts, warning: request.warning)
         prompts.append((dto, reply))
         if prompts.count == 1 { present?(dto) }
     }
@@ -72,7 +72,7 @@ package final class WebPlatform: StudioPlatformServices {
         // A reply may enqueue its own confirmation. Only present an existing
         // successor here, as prompt() already presents a new first item.
         let next = prompts.first
-        first.1(answer.text)
+        first.1(answer.alternative == true ? StudioPrompt.alternativeAnswer : answer.text)
         if let next { present?(next.0) }
     }
 

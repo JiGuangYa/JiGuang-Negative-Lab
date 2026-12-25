@@ -373,7 +373,7 @@ struct FilmPreviewView: View {
             }
         } else if store.selectedAsset == nil {
             // jnl-feature: preview.welcome
-            if store.rolls.isEmpty {
+            if store.activeRolls.isEmpty, store.selectedSection != .trash {
                 ContentUnavailableView {
                     Label("导入一卷翻拍底片", systemImage: "film.stack")
                 } description: {
@@ -381,6 +381,7 @@ struct FilmPreviewView: View {
                 } actions: {
                     Button("导入胶片…") { store.importWithPanel() }
                         .buttonStyle(.glassProminent)
+                        .disabled(store.isImporting)
                 }
             } else {
                 ContentUnavailableView {
@@ -693,12 +694,49 @@ struct FilmPreviewView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
 
+            // jnl-feature: shell.import-progress
+            if let progress = store.importProgress, !store.isBatchRunning {
+                HStack(spacing: 8) {
+                    ProgressView(value: progress.fractionCompleted)
+                        .progressViewStyle(.linear)
+                        .frame(width: 90)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(progress.total.map { "\(progress.completed) / \($0)" }
+                            ?? L10n.catalogueTitle("windows.import.searching", fallback: "正在查找照片…"))
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .monospacedDigit()
+                        if progress.total != nil {
+                            Text(progress.filename)
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(AppTheme.secondaryLabel)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                    .frame(maxWidth: 150, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    // jnl-feature: shell.cancel-import
+                    Button("取消") { store.perform(.cancelImport) }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled(!store.canPerform(.cancelImport))
+                        .accessibilityLabel(store.title(for: .cancelImport))
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .glassEffect(.regular, in: .capsule)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(L10n.catalogueTitle("windows.importing", fallback: "正在导入底片…"))
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+
             // While a tool is active its chip already carries the instruction.
             if store.spatialEditingMode == .none && !store.isEditingFilmAperture {
                 statusChip
             }
         }
         .animation(.snappy(duration: 0.2), value: store.isBatchRunning)
+        .animation(.snappy(duration: 0.2), value: store.importProgress != nil)
         .animation(.snappy(duration: 0.2), value: store.spatialEditingMode)
     }
 
@@ -835,6 +873,7 @@ struct FilmPreviewView: View {
             if let notice = store.exportNotice, !store.isRendering {
                 // jnl-feature: export.notice
                 // jnl-feature: failures.open
+                // jnl-feature: shell.convert-import
                 Button(notice.title) { store.followExportNotice() }
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.accentColor)

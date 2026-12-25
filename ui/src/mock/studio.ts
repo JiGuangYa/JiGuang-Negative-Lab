@@ -6,6 +6,7 @@ import type {
   StudioState,
   FilmAsset,
   FailedPhoto,
+  ImportProgress,
   NoticeAction,
   FilmRoll,
   ExportJob,
@@ -168,7 +169,7 @@ export function mock(q: URLSearchParams): Transport {
   /** The owner's films, most used first, then the built-in ones. */
   function films(rolls: FilmRoll[]): StudioState['filmStocks'] {
     const uses = new Map<string, number>()
-    for (const { filmStock } of rolls) if (filmStock && !stocks.includes(filmStock)) uses.set(filmStock, (uses.get(filmStock) ?? 0) + 1)
+    for (const { filmStock, removedAt } of rolls) if (!removedAt && filmStock && !stocks.includes(filmStock)) uses.set(filmStock, (uses.get(filmStock) ?? 0) + 1)
     return [
       ...[...uses].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
         .map(([name]) => ({ name, family: kinds[name.toLowerCase()], isBuiltIn: false })),
@@ -191,10 +192,16 @@ export function mock(q: URLSearchParams): Transport {
     group: string | undefined,
     worker: Worker | undefined
   let blend: { before: FilmRoll[]; preset: FilmAdjustments } | undefined
+  /** The step that removed a roll last. */
+  let removal = 0
   const undo: Snapshot[] = [],
     redo: Snapshot[] = []
-  const notice = (message: string, action?: NoticeAction) =>
+  /** What the button of the import notice converts, while it is shown. */
+  let imported: string[] = []
+  const notice = (message: string, action?: NoticeAction) => {
+    if (!action?.startsWith('convert')) imported = []
     receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message: [{ key: 'studio.literal', arguments: [message] }], action } })
+  }
   /** How far the simulated film lies askew, clockwise. */
   const tilt = Number(q.get('tilt') ?? 0)
   /** Where the photo in view lies on its scan, as StudioBridge+Snapshot tells. */
@@ -234,6 +241,9 @@ export function mock(q: URLSearchParams): Transport {
     state.processingSource = film.source(state.rolls, owner?.id)?.name
     state.record = owner && recordState(owner.assets.find((a) => a.id === state.selectedAssetID)!.record, owner.ratedISO)
     Object.assign(state, shown(state))
+    const active = state.rolls.filter((r) => !r.removedAt), photos = state.rolls.flatMap((r) => r.assets)
+    state.maskHint = (active.length === 1 && !state.batch && state.selectedSection !== 'trash' && !photos.some((x) => x.isConverted) &&
+      photos.some((x) => x.id === state.selectedAssetID && !x.isSlide)) || undefined
     if (state.consistency) {
       const roll = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID))
         ?? state.rolls.find((r) => r.id === state.consistency!.rollID)
@@ -272,6 +282,11 @@ export function mock(q: URLSearchParams): Transport {
       if (next) patch({ selectedAssetID: next, selectedAssetIDs: [next] })
       else patch({ lightbox: { ...state.lightbox!, isPlaying: false } })
     }, state.lightboxSettings.interval * 1000)
+  }
+  /** Out of the trash. The first photo brings its removed roll back. */
+  function recover(s: StudioState, ids: Set<string>) {
+    s.rolls = s.rolls.map((r) => r.assets.some((x) => ids.has(x.id))
+      ? { ...r, removedAt: undefined, assets: r.assets.map((x) => (ids.has(x.id) ? { ...x, trashedAt: undefined } : x)) } : r)
   }
   const patch = (p: Partial<StudioState>) => publish({ ...state, ...p })
   let failedOnce = false,
@@ -485,8 +500,42 @@ export function mock(q: URLSearchParams): Transport {
     const { negativeConversionMethod, densityCalibration, skinProtection } = d
     return { ...paste(d, preset), negativeConversionMethod, densityCalibration, skinProtection }
   }
-  let promptReply: ((include: boolean) => void) | undefined
-  function run(c: StudioCommand, checked = false) {
+  let promptReply: ((include: boolean, alternative?: boolean) => void) | undefined
+  /** The photos of a new roll by folder, in the order of their paths. */
+  function folders(paths: string[]) {
+    const found = new Map<string, string[]>()
+    for (const path of paths) {
+      const folder = path.split(/[\\/]/).slice(0, -1).join('/')
+      found.set(folder, [...(found.get(folder) ?? []), path])
+    }
+    return [...found].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+  }
+  let intake: ImportProgress | undefined
+  /** Reads the files one after another, as a slow disk would. */
+  function readSlowly(paths: string[], done: () => void) {
+    const show = (progress?: ImportProgress) => {
+      intake = progress
+      receive({ v: 1, kind: 'event', event: 'studio.importing', payload: { progress } })
+    }
+    let completed = -1
+    const tick = () => {
+      if (intake?.isCancelling) {
+        show()
+        return notice(t('studio.importCancelled'))
+      }
+      if (completed >= paths.length) {
+        show()
+        return done()
+      }
+      show(completed < 0 ? { completed: 0, filename: '', isCancelling: false } : {
+        completed, total: paths.length, filename: paths[Math.min(completed, paths.length - 1)].split(/[\\/]/).pop()!, isCancelling: false,
+      })
+      completed++
+      setTimeout(tick, Number(q.get('slow')) || 400)
+    }
+    tick()
+  }
+  function run(c: StudioCommand, checked = false, split?: boolean, detail = '', ready = !q.has('slow')) {
     const s = { ...state }
     const selected = new Set(s.selectedAssetIDs),
       focus = s.selectedAssetID
@@ -956,7 +1005,7 @@ export function mock(q: URLSearchParams): Transport {
           return patch({ moveDraft: {
             isSplit: c.action === 'split', count: chosen.length, first: chosen[0].filename, last: chosen.at(-1)!.filename,
             companions: moving.size - chosen.length,
-            targets: s.rolls.filter((r) => sources.length > 1 || r !== sources[0]).map((r) => r.id),
+            targets: s.rolls.filter((r) => !r.removedAt).filter((r) => sources.length > 1 || r !== sources[0]).map((r) => r.id),
             name: sources[0].name + ' 2', warnings: [], isMoving: false,
           } })
         }
@@ -1334,29 +1383,62 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'import': {
         if (!c.paths.length) return
+        if (intake && !ready) throw Error(t('studio.importBusy'))
         if (!checked) {
           const known = new Set(s.rolls.flatMap((r) => r.assets.map((a) => a.url)))
           const fresh = c.paths.filter((path) => !known.has(path))
           const count = c.paths.length - fresh.length
+          const lost = s.rolls.flatMap((r) => r.assets).filter((x) => x.trashedAt && c.paths.includes(x.url))
           if (count) {
-            promptReply = (include) => {
+            promptReply = (include, alternative) => {
+              if (alternative) {
+                const n = { ...state }
+                undo.push(snapshot(state))
+                recover(n, new Set(lost.map((x) => x.id)))
+                n.selectedSection = 'roll'
+                n.selectedRollID = n.rolls.find((r) => r.assets.some((x) => x.id === lost[0].id))!.id
+                n.selectedAssetID = lost[0].id
+                n.selectedAssetIDs = [lost[0].id]
+                publish({ ...n, canUndo: true }, true)
+                if (fresh.length) return run({ ...c, paths: fresh }, true, undefined, t('studio.restoredDuplicates', lost.length))
+                return notice(t('studio.restored', lost.length))
+              }
               const paths = include ? c.paths : fresh
-              run({ ...c, paths }, true)
-              notice(t('studio.import', paths.length) + t(include ? 'studio.includingDuplicates' : 'studio.skippedDuplicates', count))
+              const detail = t(include ? 'studio.includingDuplicates' : 'studio.skippedDuplicates', count)
+              if (!paths.length) return notice(t('studio.import', 0) + detail)
+              run({ ...c, paths }, true, undefined, detail)
             }
             receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
-              id: id(), title: [{ key: 'studio.duplicates', arguments: [String(count)] }], message: [],
+              id: id(), title: [{ key: 'studio.duplicates', arguments: [String(count)] }],
+              message: lost.length ? [{ key: 'studio.duplicatesInTrash', arguments: [String(lost.length)] }] : [],
+              alternative: lost.length ? [{ key: 'studio.restoreDuplicates', arguments: [String(lost.length)] }] : undefined,
               accept: [{ key: 'studio.importAnyway', arguments: [] }], cancel: [{ key: 'studio.skipDuplicates', arguments: [] }], warning: false,
             } })
             return
           }
         }
-        const r = makeRoll(t('imported', s.rolls.length + 1), 0, c.paths.length, c.paths)
+        const parts = c.rollID ? [] : folders(c.paths)
+        if (parts.length > 1 && split === undefined) {
+          promptReply = (accepted, alternative) => {
+            if (!accepted && !alternative) return
+            run(c, true, !alternative, detail + (alternative ? '' : t('studio.intoRolls', parts.length)))
+          }
+          receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+            id: id(), title: [{ key: 'studio.folders', arguments: [String(parts.length), String(c.paths.length)] }], message: [],
+            accept: [{ key: 'studio.rollPerFolder', arguments: [] }], alternative: [{ key: 'studio.singleRoll', arguments: [] }],
+            cancel: [{ key: 'studio.cancel', arguments: [] }], warning: false,
+          } })
+          return
+        }
+        if (!ready) return readSlowly(c.paths, () => run(c, true, split ?? false, detail, true))
+        const added = (split ? parts : [['', c.paths] as const]).map(([folder, paths]) =>
+          makeRoll(folder.split('/').pop() || t('imported', s.rolls.length + 1), 0, paths.length, paths as string[]))
+        const r = { ...added[0], assets: added.flatMap((x) => x.assets) }
         s.rolls = c.rollID
           ? s.rolls.map((item) =>
               item.id === c.rollID ? { ...item, assets: [...item.assets, ...(item.isSlide ? r.assets.map((x) => treated(x, true)) : r.assets)] } : item,
             )
-          : [r, ...s.rolls]
+          : [...added, ...s.rolls]
         s.metadata = { ...s.metadata, ...metadata(r.assets) }
         s.density = { ...s.density, ...density(r.assets) }
         s.stripAnalyses = { ...s.stripAnalyses, ...strips(r.assets) }
@@ -1364,7 +1446,12 @@ export function mock(q: URLSearchParams): Transport {
         s.selectedSection = 'roll'
         s.searchText = ''
         s.libraryFilter = { minimumRating: 0, developmentState: 'any', favoritesOnly: false }
-        choose([r.assets[0].id])
+        choose([added[0].assets[0].id])
+        const negatives = s.rolls.find((x) => x.id === c.rollID)?.isSlide ? [] : r.assets.map((x) => x.id)
+        imported = negatives
+        notice(t('studio.import', c.paths.length) + detail,
+          !negatives.length ? undefined : added.length > 1 || c.rollID ? 'convertAll' : 'convertRoll')
+        if (s.preferences.convertsImports && negatives.length) setTimeout(() => batch(undefined, negatives))
         refresh = true
         break
       }
@@ -1534,9 +1621,24 @@ export function mock(q: URLSearchParams): Transport {
           : t('studio.virtualCopies', created.length))
         break
       }
+      case 'restoreRoll': {
+        const back = s.rolls.filter((r) => r.removedAt && r.assets.some((x) => selected.has(x.id))),
+          photos = back.flatMap((r) => r.assets.filter((x) => x.trashedAt === r.removedAt))
+        if (!back.length) return
+        recover(s, new Set(photos.map((x) => x.id)))
+        choose([])
+        notice(back.length === 1 ? t('studio.restoredRoll', back[0].name, photos.length) : t('studio.restoredRolls', back.length, photos.length))
+        refresh = true
+        break
+      }
       case 'trash':
-      case 'restore':
-        change(() => ({ trashedAt: c.type === 'trash' ? now() : undefined }))
+      case 'restore': {
+        const moment = now(), back = s.rolls.filter((r) => r.removedAt && r.assets.some((x) => selected.has(x.id)))
+        if (c.type === 'trash') change(() => ({ trashedAt: moment }))
+        else {
+          recover(s, selected)
+          notice(t('studio.restored', selected.size) + (!back.length ? '' : back.length === 1 ? t('studio.rollBack', back[0].name) : t('studio.rollsBack', back.length)))
+        }
         if (s.lightbox) {
           const ids = lightboxPhotos(state),
             index = ids.indexOf(focus!),
@@ -1545,12 +1647,20 @@ export function mock(q: URLSearchParams): Transport {
         } else choose([])
         refresh = true
         break
-      case 'empty':
-        s.rolls = s.rolls.map((r) => ({ ...r, assets: r.assets.filter((a) => !a.trashedAt) }))
+      }
+      case 'empty': {
+        const gone = s.rolls.filter((r) => r.removedAt).length
+        notice(gone ? t('studio.emptiedRolls', gone) : t('studio.emptied'))
+        s.rolls = s.rolls.filter((r) => !r.removedAt).map((r) => ({ ...r, assets: r.assets.filter((a) => !a.trashedAt) }))
         refresh = true
         break
+      }
       case 'batch':
         return batch(c.rollID)
+      case 'cancelImport':
+        if (!intake) return
+        intake = { ...intake, isCancelling: true }
+        return receive({ v: 1, kind: 'event', event: 'studio.importing', payload: { progress: intake } })
       case 'cancelBatch':
         if (s.batch) patch({ batch: { ...s.batch, isCancelling: true } })
         return
@@ -1598,8 +1708,18 @@ export function mock(q: URLSearchParams): Transport {
         const result: FilmRoll = { ...r }
         switch (c.action) {
           case 'remove':
-            s.rolls = s.rolls.filter((item) => item.id !== c.id)
-            if (s.selectedRollID === r.id) s.selectedSection = 'allPhotos'
+            {
+              const active = s.rolls.filter((x) => !x.removedAt), place = active.indexOf(r), moment = now(),
+                next = active[place + 1] ?? active[place - 1], open = s.selectedSection === 'roll' && s.selectedRollID === r.id
+              if (r.assets.length) {
+                result.removedAt = moment
+                result.assets = r.assets.map((x) => (x.trashedAt ? x : { ...x, trashedAt: moment }))
+              } else s.rolls = s.rolls.filter((x) => x !== r)
+              if (s.selectedRollID === r.id) s.selectedRollID = next?.id
+              if (open) choose(next ? next.assets.filter((x) => !x.trashedAt).slice(0, 1).map((x) => x.id) : [])
+              removal = undo.length + 1
+              notice(r.assets.length ? t('studio.removedRoll', r.name) : t('studio.removedEmptyRoll', r.name), 'undo')
+            }
             break
           case 'rename':
             result.name = c.value!
@@ -2101,6 +2221,11 @@ export function mock(q: URLSearchParams): Transport {
         return
       }
       case 'queue': {
+        if (c.action === 'follow' && removal === undo.length && undo.length) {
+          removal = 0
+          return run({ type: 'undo' })
+        }
+        if (c.action === 'follow' && imported.length) return batch(undefined, imported)
         if (c.action === 'follow') return notice(t('mockPath', exported.file))
         const jobs = s.exportJobs.map((j): ExportJob => {
           if (c.id && c.id !== j.id) return j
@@ -2338,7 +2463,7 @@ export function mock(q: URLSearchParams): Transport {
           case 'host.setTheme':
             break
           case 'studio.respond':
-            promptReply?.((params as { text?: string }).text !== undefined)
+            promptReply?.((params as { text?: string }).text !== undefined, !!(params as { alternative?: boolean }).alternative)
             promptReply = undefined
             break
           case 'studio.close': result = true; break
@@ -2366,7 +2491,9 @@ export function mock(q: URLSearchParams): Transport {
             if (q.has('pickerError')) throw Error(t('pickError'))
             result = (
               {
-                import: ['Scan_001.tif', 'Scan_002.tif', 'Scan_007.tif'],
+                import: q.has('folders')
+                  ? ['D:/Scans/Roll 10/01.tif', 'D:/Scans/Roll 2/01.tif', 'D:/Scans/Roll 2/02.tif', 'D:/Scans/京都/01.tif']
+                  : ['Scan_001.tif', 'Scan_002.tif', 'Scan_007.tif'],
                 folder: ['D:/Studio'],
                 flat: ['Lightbox.tif'],
                 template: ['Rig 01'],

@@ -4,7 +4,7 @@ import { B, EditableCombo } from './design/Controls'
 import { processingFields } from './bridge/generated/spec'
 import type { FilmRoll, ProcessingField } from './bridge/generated/studio'
 import { t } from './i18n'
-import { command, useUI } from './store'
+import { command, isActive, useUI } from './store'
 import { locked } from './FrameLog'
 import s from './Processing.module.css'
 
@@ -12,7 +12,7 @@ import s from './Processing.module.css'
 function entries(rolls: FilmRoll[], field: ProcessingField) {
   if (field !== 'developer' && field !== 'lab') return []
   const uses = new Map<string, number>()
-  for (const { processing } of rolls) {
+  for (const { processing } of rolls.filter(isActive)) {
     const entry = processing?.[field]
     if (entry) uses.set(entry, (uses.get(entry) ?? 0) + 1)
   }

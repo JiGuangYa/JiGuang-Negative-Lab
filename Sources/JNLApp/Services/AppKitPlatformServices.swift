@@ -32,6 +32,7 @@ final class AppKitPlatformServices: StudioPlatformServices {
         #if JNL_STORE_DIAGNOSTICS
         // The orientation diagnostics deliberately re-import the same scan.
         if request.kind == .duplicateImport { reply(""); return }
+        if request.kind == .importFolders { reply(StudioPrompt.alternativeAnswer); return }
         #endif
         reply(Self.runModal(request))
     }
@@ -46,11 +47,31 @@ final class AppKitPlatformServices: StudioPlatformServices {
         alert.accessoryView = field
         // jnl-feature: shell.duplicates
         if request.kind == .duplicateImport || request.kind == .quitWithoutSaving || request.kind == .quitReadOnly {
-            alert.addButton(withTitle: request.cancel.text)
+            // jnl-feature: shell.duplicates-trash
+            if let alternative = request.alternative { alert.addButton(withTitle: alternative.text) }
+            let cancel = alert.addButton(withTitle: request.cancel.text)
             alert.addButton(withTitle: request.accept.text)
-            return alert.runModal() == .alertSecondButtonReturn ? "" : nil
+            guard request.alternative != nil else {
+                return alert.runModal() == .alertSecondButtonReturn ? "" : nil
+            }
+            cancel.keyEquivalent = "\u{1b}"
+            return switch alert.runModal() {
+            case .alertFirstButtonReturn: StudioPrompt.alternativeAnswer
+            case .alertThirdButtonReturn: ""
+            default: nil
+            }
         }
         alert.addButton(withTitle: request.accept.text)
+        // jnl-feature: shell.import-folders
+        if let alternative = request.alternative {
+            alert.addButton(withTitle: alternative.text)
+            alert.addButton(withTitle: request.cancel.text).keyEquivalent = "\u{1b}"
+            return switch alert.runModal() {
+            case .alertFirstButtonReturn: ""
+            case .alertSecondButtonReturn: StudioPrompt.alternativeAnswer
+            default: nil
+            }
+        }
         alert.addButton(withTitle: request.cancel.text)
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         return field?.stringValue ?? ""

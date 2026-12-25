@@ -42,8 +42,8 @@ package extension LibraryStore {
             let remembered = platform.defaults.string(forKey: Self.selectedRollDefaultsKey)
                 .flatMap(UUID.init(uuidString:))
             selectedRollID = selectedRollID
-                ?? remembered.flatMap { id in rolls.contains(where: { $0.id == id }) ? id : nil }
-                ?? rolls.first?.id
+                ?? activeRoll(remembered)?.id
+                ?? activeRolls.first?.id
             openLastCollection()
             selectedAssetID = selectedAssetID ?? startingPhoto()
         } else {
@@ -496,7 +496,7 @@ package extension LibraryStore {
         clearEditHistory()
         clearEditHistory()
         Task { [weak self] in
-            guard let self, let first = rolls.first?.id else { return }
+            guard let self, let first = activeRolls.first?.id else { return }
             await selectRoll(first)
             statusNotice = StudioMessage("studio.recovered", "已从 %@ 的备份恢复图库", backup.date.formatted(date: .abbreviated, time: .shortened))
             let rowFix = await remeasureSamplesAfterFlatFieldRowFix()

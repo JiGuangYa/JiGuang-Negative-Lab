@@ -25,7 +25,7 @@ package extension LibraryStore {
         case .favorites: "还没有收藏"
         case .recentlyEdited: "最近没有编辑"
         case .smartAlbum: "没有符合条件的照片"
-        default: rolls.isEmpty ? "欢迎使用 JiGuang Negative Lab" : "没有胶片"
+        default: activeRolls.isEmpty ? "欢迎使用 JiGuang Negative Lab" : "没有胶片"
         }
     }
 

@@ -30,7 +30,7 @@ struct ConsistencyMeasurement {
 
 package extension LibraryStore {
     private var consistencyRoll: FilmRoll? {
-        rollInView ?? consistency.flatMap { session in rolls.first { $0.id == session.rollID } }
+        rollInView ?? consistency.flatMap { session in activeRoll(session.rollID) }
     }
 
     var canShowConsistency: Bool {
@@ -75,7 +75,7 @@ package extension LibraryStore {
     }
 
     func showConsistency(ofRoll id: UUID) {
-        guard rolls.contains(where: { $0.id == id }) else { return }
+        guard activeRoll(id) != nil else { return }
         showsConsistency = true
         if consistencyRoll?.id == id { refreshConsistency() } else { Task { await selectRoll(id, resuming: false) } }
     }

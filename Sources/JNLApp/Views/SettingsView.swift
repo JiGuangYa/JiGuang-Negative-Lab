@@ -34,6 +34,8 @@ private struct GeneralSettingsView: View {
     @AppStorage(AutoAdvance.defaultsKey) private var autoAdvance = false
     // jnl-feature: settings.preset-preview
     @AppStorage(PresetHoverPreview.defaultsKey) private var presetPreview = true
+    // jnl-feature: settings.convert-imports
+    @AppStorage(ImportConversion.defaultsKey) private var convertsImports = false
 
     var body: some View {
         Form {
@@ -72,6 +74,7 @@ private struct GeneralSettingsView: View {
             }
 
             Section("图库") {
+                Toggle(L10n.catalogueTitle("windows.settings.convert-imports", fallback: "导入后自动去色罩"), isOn: $convertsImports)
                 LabeledContent("图库位置") {
                     HStack {
                         Text(store.libraryFolderURL.path)

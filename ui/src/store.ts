@@ -13,7 +13,7 @@ import type {
 } from './bridge/generated/studio'
 import { applyDelta } from './bridge/delta'
 import type { Client } from './bridge/client'
-import type { NoticeAction, StudioPhrase, UpdateProgress } from './bridge/generated/studio'
+import type { ImportProgress, NoticeAction, StudioPhrase, UpdateProgress } from './bridge/generated/studio'
 import { studioText, t } from './i18n'
 import type { Comparison } from './comparison'
 export function createStore<T extends object>(initial: T) {
@@ -85,7 +85,8 @@ export interface UI {
   hand: boolean
   /** Photos per row of the contact sheet, for the up and down keys. */
   columns: number
-  imports?: number
+  /** How far a longer import has come. */
+  importing?: ImportProgress
   toast?: string
   /** How far the check goes that `state.update` calls checking. */
   updateProgress?: UpdateProgress
@@ -100,6 +101,9 @@ export interface UI {
     cancelLabel?: string
     message?: string
     name?: string
+    /** A second way to go on. It leads when photos lie in the trash. */
+    alternativeLabel?: string
+    alternative?: () => void
     cancel?: () => void
     accept: (text: string) => void
   }
@@ -136,6 +140,11 @@ const store = createStore<UI>({
   mode: 'heal',
 })
 export const { use: useUI, set: ui, get, subscribe } = store
+/** Removed rolls wait in the trash, with their photos. */
+export const isActive = (r: FilmRoll) => !r.removedAt
+/** There is no roll to work with. The trash may still hold some. */
+export const isEmpty = ({ state }: UI) =>
+  !state.rolls.some(isActive) && (state.selectedSection !== 'trash' || !state.rolls.length)
 export const current = (s: UI) => s.assets.get(s.state.selectedAssetID ?? '')
 export const currentRoll = (s: UI) => s.rollFor.get(s.state.selectedAssetID ?? '')
 function reuseInputs(old: FilmAsset | undefined, asset: FilmAsset) {
@@ -261,6 +270,7 @@ export function connect(c: Client) {
     if (revision > get().state.revision) ui({ state: { ...get().state, batch } })
   })
   c.on('studio.update', (updateProgress) => ui({ updateProgress }))
+  c.on('studio.importing', ({ progress }) => ui({ importing: progress }))
   c.on('studio.error', (e) => fail(Object.assign(new Error(e.message), e)))
   c.on('studio.prompt', (p) => {
     const respond = (text?: string) => void c.invoke('studio.respond', { id: p.id, text }).catch(fail)
@@ -273,6 +283,8 @@ export function connect(c: Client) {
         cancelLabel: studioText(p.cancel),
         name: p.initialText && studioText(p.initialText),
         accept: respond,
+        alternativeLabel: p.alternative && studioText(p.alternative),
+        alternative: () => void c.invoke('studio.respond', { id: p.id, alternative: true }).catch(fail),
         cancel: () => respond(),
       },
     })
@@ -363,14 +375,6 @@ export function command(params: StudioCommand) {
     return Promise.resolve()
   }
   flush()
-  // Studio can expand a folder and sends no per-file progress. Keep the
-  // indicator indeterminate, including when two drops overlap.
-  if (params.type === 'import') {
-    ui({ imports: (get().imports ?? 0) + 1 })
-    return client.invoke('studio.command', params).catch(fail).finally(() => {
-      ui({ imports: (get().imports ?? 1) - 1 })
-    })
-  }
   return client.invoke('studio.command', params).catch(fail)
 }
 export function sheet(sheet?: Sheet) {

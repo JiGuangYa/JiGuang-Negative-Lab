@@ -104,8 +104,10 @@ package extension LibraryStore {
         let next = neighbour(ofRemoved: Set(ids))
 
         guard registerUndo("移到回收站") else { return }
+        // One moment for all: they are found together again.
+        let now = Date.now
         for id in ids {
-            mutateAsset(id) { $0.trashedAt = .now }
+            mutateAsset(id) { $0.trashedAt = now }
             thumbnails.removeValue(forKey: id)
         }
         saveLibrary()
@@ -119,21 +121,92 @@ package extension LibraryStore {
         let next = neighbour(ofRemoved: Set(ids))
 
         guard registerUndo("从回收站恢复") else { return }
+        let back = takeFromTrash(Set(ids))
+        saveLibrary()
+        refreshCollectionSelection(completionMessage: StudioMessage("studio.restored", "已恢复 %@ 张", ids.count) + Self.returned(back), selecting: next)
+    }
+
+    /// Part of a step that is already recorded. A roll comes back with the
+    /// first of its photos; returns the rolls that did.
+    @discardableResult
+    internal func takeFromTrash(_ ids: Set<UUID>) -> [FilmRoll] {
+        guard !ids.isEmpty else { return [] }
         for id in ids {
             mutateAsset(id) { $0.trashedAt = nil }
             thumbnails.removeValue(forKey: id)
         }
+        var back: [FilmRoll] = []
+        for index in rolls.indices where rolls[index].removedAt != nil && rolls[index].assets.contains(where: { $0.trashedAt == nil }) {
+            rolls[index].removedAt = nil
+            back.append(rolls[index])
+        }
+        return back
+    }
+
+    private static func returned(_ rolls: [FilmRoll]) -> StudioMessage {
+        switch rolls.count {
+        case 0: .empty
+        case 1: StudioMessage("studio.rollBack", "，胶卷“%@”也回到图库", rolls[0].name)
+        default: StudioMessage("studio.rollsBack", "，%@ 卷胶卷也回到图库", rolls.count)
+        }
+    }
+
+    internal func removedRolls(of photos: some Sequence<UUID>) -> [FilmRoll] {
+        let homes = Set(photos.compactMap { location(of: $0)?.roll })
+        return homes.sorted().map { rolls[$0] }.filter { $0.removedAt != nil }
+    }
+
+    /// The rolls of the selected photos, with what went to the trash along
+    /// with them. Photos that lay there before stay.
+    func restoreRollsOfSelection() {
+        guard selectedSection == .trash, !isBatchRunning else { return }
+        let returning = removedRolls(of: effectiveSelectionIDs)
+        guard !returning.isEmpty else { return }
+        let ids = Set(returning.flatMap { roll in roll.assets.filter { $0.trashedAt == roll.removedAt }.map(\.id) })
+        let next = neighbour(ofRemoved: ids)
+        guard registerUndo(L10n.catalogueTitle("command.restoreRoll", fallback: "恢复胶卷")) else { return }
+        takeFromTrash(ids)
+        // Also a roll whose photos had all been in the trash before it.
+        for index in rolls.indices where returning.contains(where: { $0.id == rolls[index].id }) { rolls[index].removedAt = nil }
         saveLibrary()
-        refreshCollectionSelection(completionMessage: StudioMessage("studio.restored", "已恢复 %@ 张", ids.count), selecting: next)
+        refreshCollectionSelection(completionMessage: returning.count == 1
+            ? StudioMessage("studio.restoredRoll", "已恢复胶卷“%@”和 %@ 张照片", returning[0].name, ids.count)
+            : StudioMessage("studio.restoredRolls", "已恢复 %@ 卷胶卷和 %@ 张照片", returning.count, ids.count), selecting: next)
+    }
+
+    /// The photos in the trash that these files belong to. Of a file that was
+    /// thrown away more than once, the last time counts.
+    internal func photosInTrash(of files: Set<URL>) async -> Set<UUID> {
+        let trashed = allAssets.filter { $0.trashedAt != nil }
+        let urls = trashed.map(\.url), wanted = Array(files)
+        let found = await Task.detached(priority: .userInitiated) { ImportDuplicates.find(in: urls, originals: wanted) }.value
+        let photos = trashed.filter { found.contains($0.url) }
+        let last = Dictionary(photos.map { ($0.url, $0.trashedAt!) }, uniquingKeysWith: max)
+        return Set(photos.filter { last[$0.url]!.timeIntervalSince($0.trashedAt!) < 5 && asset(withID: $0.id)?.trashedAt != nil }.map(\.id))
+    }
+
+    /// An import that brought nothing but photos from the trash.
+    internal func restoreDuplicates(_ ids: Set<UUID>) async {
+        guard let first = sorted(allAssets.filter { ids.contains($0.id) }).first, let place = location(of: first.id) else { return }
+        let home = rolls[place.roll].id
+        guard registerUndo("从回收站恢复") else { return }
+        let back = takeFromTrash(ids)
+        saveLibrary()
+        let notice = StudioMessage("studio.restored", "已恢复 %@ 张", ids.count) + Self.returned(back)
+        statusNotice = notice
+        await selectRoll(home, showing: first.id)
+        repeatAnswer(notice)
     }
 
     func emptyTrashWithConfirmation() {
         guard trashCount > 0, !isBatchRunning else { return }
+        let removed = rolls.count { $0.removedAt != nil }
 
         platform.prompt(.init(
             kind: .emptyTrash,
             title: StudioMessage("studio.empty", "清空回收站？"),
-            message: StudioMessage("studio.emptyText", "这会从 JNL 图库中移除 %@ 条记录，但不会删除磁盘上的原始照片。", trashCount),
+            message: StudioMessage("studio.emptyText", "这会从 JNL 图库中移除 %@ 条记录，但不会删除磁盘上的原始照片。", trashCount)
+                + (removed == 0 ? .empty : StudioMessage("studio.emptyRolls", "已移除的 %@ 卷胶卷及其记录也会一并删除。", removed)),
             accept: StudioMessage("studio.remove", "从图库移除"),
             warning: true
         )) { [weak self] input in
@@ -144,11 +217,14 @@ package extension LibraryStore {
             for rollIndex in rolls.indices {
                 rolls[rollIndex].assets.removeAll { removedIDs.contains($0.id) }
             }
+            let gone = rolls.count { $0.removedAt != nil }
+            rolls.removeAll { $0.removedAt != nil }
             thumbnails = thumbnails.filter { !removedIDs.contains($0.key) }
             saveLibrary()
             Task { [weak self] in
                 await self?.selectSection(.trash)
-                self?.statusNotice = StudioMessage("studio.emptied", "回收站已清空，原片未删除")
+                self?.statusNotice = gone == 0 ? StudioMessage("studio.emptied", "回收站已清空，原片未删除")
+                    : StudioMessage("studio.emptiedRolls", "回收站已清空，包括 %@ 卷胶卷，原片未删除", gone)
             }
         }
     }
@@ -178,39 +254,65 @@ package extension LibraryStore {
         }
     }
 
+    /// The roll goes to the trash with its photos. One without photos goes
+    /// without a question: there is nothing to lose, and undo brings it back.
     func removeRollWithConfirmation(_ id: UUID) {
-        guard let index = rolls.firstIndex(where: { $0.id == id }), !isBatchRunning else { return }
-        let roll = rolls[index]
-
+        guard let roll = activeRoll(id), !isBatchRunning else { return }
+        let count = roll.assets.count { $0.trashedAt == nil }
+        guard count > 0 else {
+            removeRoll(id)
+            return
+        }
         platform.prompt(.init(
             kind: .removeRoll,
             title: StudioMessage("studio.removeRoll", "从 JNL 中移除“%@”？", roll.name),
-            message: StudioMessage("studio.removeRollText", "显影参数和图库记录会被移除，但磁盘上的 %@ 张原片不会被删除。", roll.assets.count),
-            accept: StudioMessage("studio.remove", "从图库移除"),
-            warning: true
+            message: StudioMessage("studio.removeRollText", "胶卷和 %@ 张照片会移到回收站，可随时恢复。原片不受影响。", count),
+            accept: StudioMessage("studio.toTrash", "移到回收站")
         )) { [weak self] input in
-            guard let self, input != nil, !isBatchRunning, let index = rolls.firstIndex(of: roll) else { return }
+            guard let self, input != nil else { return }
+            removeRoll(id)
+        }
+    }
 
-            let removedIDs = Set(roll.assets.map(\.id))
-            guard registerUndo("移除胶卷") else { return }
+    private func removeRoll(_ id: UUID) {
+        guard !isBatchRunning, let index = rolls.firstIndex(where: { $0.id == id && $0.removedAt == nil }) else { return }
+        var roll = rolls[index]
+        let active = activeRolls, place = active.firstIndex { $0.id == id } ?? 0
+        let successor = (active.dropFirst(place + 1).first ?? active.prefix(place).last)?.id
+        let ids = Set(roll.assets.map(\.id))
+        let next = neighbour(ofRemoved: ids)
+        guard registerUndo("移除胶卷") else { return }
+        removalStep = editPosition
+        let notice: StudioMessage
+        if roll.assets.isEmpty {
             rolls.remove(at: index)
-            thumbnails = thumbnails.filter { !removedIDs.contains($0.key) }
-            if selectedRollID == id {
-                selectedRollID = rolls.first?.id
-                selectedSection = .roll
-            }
-            saveLibrary()
-            Task { [weak self] in
-                guard let self else { return }
-                if let selectedRollID {
-                    await selectRoll(selectedRollID)
-                } else {
-                    selectedAssetID = nil
-                    selectedAssetIDs.removeAll()
-                    clearPreview(message: StudioMessage("studio.noLibrary", "图库为空，请导入一卷胶片"))
-                }
-                statusNotice = StudioMessage("studio.removedRoll", "已从图库移除胶卷，原片未删除")
-            }
+            notice = StudioMessage("studio.removedEmptyRoll", "已移除空胶卷“%@”", roll.name)
+        } else {
+            let now = Date.now
+            roll.removedAt = now
+            for photo in roll.assets.indices where roll.assets[photo].trashedAt == nil { roll.assets[photo].trashedAt = now }
+            rolls[index] = roll
+            notice = StudioMessage("studio.removedRoll", "“%@”已移到回收站", roll.name)
+        }
+        thumbnails = thumbnails.filter { !ids.contains($0.key) }
+        let wasOpen = selectedSection == .roll && selectedRollID == id
+        if selectedRollID == id { selectedRollID = successor }
+        saveLibrary()
+        guard wasOpen else {
+            refreshCollectionSelection(completionMessage: notice, selecting: selectedAssetID.flatMap { ids.contains($0) ? nil : $0 } ?? next)
+            return
+        }
+        selectedAssetID = nil
+        selectedAssetIDs.removeAll()
+        guard let successor else {
+            clearPreview(message: notice)
+            statusNotice = notice
+            return
+        }
+        statusNotice = notice
+        Task { [weak self] in
+            await self?.selectRoll(successor)
+            self?.repeatAnswer(notice)
         }
     }
 

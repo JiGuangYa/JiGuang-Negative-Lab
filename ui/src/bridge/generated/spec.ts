@@ -319,6 +319,10 @@ export const commands = [
     "title": "command.importPhotos"
   },
   {
+    "id": "cancelImport",
+    "title": "command.cancelImport"
+  },
+  {
     "id": "tether",
     "title": "command.tether"
   },
@@ -457,6 +461,10 @@ export const commands = [
   {
     "id": "restore",
     "title": "command.restore"
+  },
+  {
+    "id": "restoreRoll",
+    "title": "command.restoreRoll"
   },
   {
     "id": "emptyTrash",
@@ -2093,6 +2101,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "importPhotos"
         },
         {
+          "command": "cancelImport"
+        },
+        {
           "command": "tether"
         }
       ],
@@ -2450,10 +2461,22 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "trash"
         },
         {
-          "command": "restore"
-        },
-        {
-          "command": "emptyTrash"
+          "menu": "trash",
+          "sections": [
+            [
+              {
+                "command": "restore"
+              },
+              {
+                "command": "restoreRoll"
+              }
+            ],
+            [
+              {
+                "command": "emptyTrash"
+              }
+            ]
+          ]
         }
       ]
     ]

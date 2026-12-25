@@ -32,6 +32,6 @@ export const filled = (record: ProcessingRecord | undefined, other: ProcessingRe
 
 export function source(rolls: FilmRoll[], id?: string) {
   const index = rolls.findIndex((r) => r.id === id)
-  const known = rolls.slice(0, Math.max(0, index)).findLast((r) => r.processing && filled(undefined, r.processing))
+  const known = rolls.slice(0, Math.max(0, index)).findLast((r) => !r.removedAt && r.processing && filled(undefined, r.processing))
   return known && filled(rolls[index].processing, known.processing!) !== rolls[index].processing ? known : undefined
 }

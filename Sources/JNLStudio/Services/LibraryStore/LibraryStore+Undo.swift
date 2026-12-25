@@ -188,10 +188,10 @@ package extension LibraryStore {
         let liveIDs = Set(allAssets.map(\.id))
         thumbnails = thumbnails.filter { liveIDs.contains($0.key) }
 
-        if let rollID = snapshot.selectedRollID, rolls.contains(where: { $0.id == rollID }) {
-            selectedRollID = rollID
-        } else if selectedRollID.map({ id in !rolls.contains(where: { $0.id == id }) }) ?? true {
-            selectedRollID = rolls.first?.id
+        if let roll = activeRoll(snapshot.selectedRollID) {
+            selectedRollID = roll.id
+        } else if activeRoll(selectedRollID) == nil {
+            selectedRollID = activeRolls.first?.id
         }
         // The album may have been deleted since.
         let album = smartAlbums.first { $0.id == snapshot.selectedAlbumID }?.id

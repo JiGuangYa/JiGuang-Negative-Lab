@@ -143,6 +143,11 @@ struct ContactSheetView: View {
         if store.selectedSection == .trash {
             // jnl-feature: contact.restore
             photoCommand(.restore, asset)
+            // jnl-feature: contact.restore-roll
+            if store.canPerform(.restoreRoll, source: .photo(asset.id)) { photoCommand(.restoreRoll, asset) }
+            Divider()
+            Button(store.title(for: .emptyTrash), role: .destructive) { store.perform(.emptyTrash) }
+                .disabled(!store.canPerform(.emptyTrash))
         } else {
             // jnl-feature: contact.favorite
             photoCommand(.favorite, asset)
@@ -360,7 +365,7 @@ struct ContactSheetView: View {
                 if store.selectedSection != .trash {
                     Button("导入胶片…") { store.importWithPanel() }
                         .buttonStyle(.glassProminent)
-                        .disabled(store.isBatchRunning)
+                        .disabled(store.isBatchRunning || store.isImporting)
                 }
             }
         }

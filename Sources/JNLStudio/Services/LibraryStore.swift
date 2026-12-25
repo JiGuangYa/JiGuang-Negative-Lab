@@ -680,6 +680,8 @@ package final class LibraryStore {
     }
     package var editHistory: [EditStep] = []
     package var editPosition = 0
+    /// The step that removed a roll last, for the button in its notice.
+    var removalStep: Int?
     @ObservationIgnored var isJumpingHistory = false
     @ObservationIgnored var isApplyingUndoSnapshot = false
     /// Set when loading turned an upside-down flat-field map upright, so the
@@ -701,6 +703,22 @@ package final class LibraryStore {
     package static let cropGuideDefaultsKey = "JNLCropGuide"
 
     @ObservationIgnored package var onStartupProgress: ((StartupProgress) -> Void)?
+
+    package internal(set) var isImporting = false { didSet { updateActivity() } }
+    /// Shown once an import takes longer than `importDelay`.
+    package internal(set) var importProgress: ImportProgress? {
+        didSet { if importProgress != oldValue { onImportProgress?(importProgress) } }
+    }
+    @ObservationIgnored package var onImportProgress: ((ImportProgress?) -> Void)?
+    @ObservationIgnored package var importDelay: Duration = .milliseconds(400)
+    /// Changes with every file, and is not observed for that reason.
+    @ObservationIgnored var importState: ImportProgress?
+    @ObservationIgnored var importID: UUID?
+    @ObservationIgnored var importTask: Task<Void, Never>?
+    @ObservationIgnored var importPump: Task<Void, Never>?
+    /// What the last import added, for the button in its notice.
+    var importedPhotos: [UUID] = []
+    var importedOneRoll = false
     @ObservationIgnored package private(set) var startup: Task<Void, Never>?
     // Virtualized clients request just their visible cells. Prefetching the
     // first 36 full scans would delay opening a roll on a cold decoder.
@@ -763,6 +781,15 @@ package final class LibraryStore {
         }
         platform.observeSourceChanges { [weak self] in self?.refreshSourceAvailability() }
         startup = Task { [weak self] in await self?.bootstrap() }
+    }
+
+    /// The rolls to work with. A removed roll waits in the trash and takes no
+    /// part in lists, suggestions and targets, but its photos still count as
+    /// known originals.
+    package var activeRolls: [FilmRoll] { rolls.filter { $0.removedAt == nil } }
+
+    package func activeRoll(_ id: UUID?) -> FilmRoll? {
+        rolls.first { $0.id == id && $0.removedAt == nil }
     }
 
     package var selectedRoll: FilmRoll? {
@@ -886,16 +913,17 @@ package final class LibraryStore {
 
     private func updateActivity() {
         let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil
-            || webAlbumTask != nil || tetherTask != nil
+            || webAlbumTask != nil || tetherTask != nil || isImporting
         guard active != keepingAwake else { return }
         keepingAwake = active
         platform.keepAwake(active)
     }
 
-    /// Work a restart would cut short: a batch conversion, queued or running
+    /// Work a restart would cut short: an import, a batch conversion, queued or running
     /// exports, photos coming in from the camera, or edits a write-protected library would ask about on quit.
     package var blocksUpdateRestart: Bool {
         isBatchRunning
+            || isImporting
             || pendingExportCount > 0
             || contactSheet?.isPrinting == true
             || webAlbum?.isWriting == true
@@ -1043,7 +1071,7 @@ package final class LibraryStore {
     }
 
     package var collectionTitle: String {
-        if rolls.isEmpty, selectedSection == .roll { return "图库" }
+        if activeRolls.isEmpty, selectedSection == .roll { return "图库" }
         if let selectedAlbum { return selectedAlbum.name }
         return selectedSection == .roll ? (selectedRoll?.name ?? "未选择胶卷") : selectedSection.title
     }
@@ -1059,7 +1087,7 @@ package final class LibraryStore {
     /// Goes on with the last photo, or begins with the first for commands that
     /// treat the whole roll.
     package func selectRoll(_ id: UUID, showing photo: UUID? = nil, resuming: Bool = true) async {
-        guard rolls.contains(where: { $0.id == id }) else { return }
+        guard activeRoll(id) != nil else { return }
         rememberPlace()
         invalidateWhiteBalanceSampling()
         selectedRollID = id
@@ -1220,20 +1248,31 @@ package final class LibraryStore {
     }
 
     package func importWithPanel(into rollID: UUID? = nil) {
-        guard !refuseDuringBatch("导入") else { return }
+        guard !refuseDuringBatch("导入"), !refuseDuringImport() else { return }
         let urls = platform.choose(.importPhotos)
         guard !urls.isEmpty else { return }
         Task { await importURLs(urls, into: rollID) }
     }
 
-    package func importURLs(_ urls: [URL], into targetRollID: UUID? = nil) async {
-        guard !refuseDuringBatch("导入") else { return }
-        let originals = allAssets.map(\.url)
-        let (files, duplicates) = await Task.detached(priority: .userInitiated) {
+    /// The work behind `importURLs`. Until the photos are in the library it
+    /// can be cancelled without a trace.
+    func runImport(_ urls: [URL], into targetRollID: UUID?, id: UUID) async {
+        func isCancelled() -> Bool {
+            guard Task.isCancelled else { return false }
+            endImport(id)
+            statusNotice = StudioMessage("studio.importCancelled", "已取消导入")
+            return true
+        }
+        let originals = allAssets.filter { $0.trashedAt == nil }.map(\.url)
+        let trashed = allAssets.filter { $0.trashedAt != nil }.map(\.url)
+        let search = Task.detached(priority: .userInitiated) {
             let files = urls.flatMap(Self.expandURL).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
                 .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-            return (files, ImportDuplicates.find(in: files, originals: originals))
-        }.value
+            let duplicates = ImportDuplicates.find(in: files, originals: originals)
+            return (files, duplicates, ImportDuplicates.find(in: files.filter { !duplicates.contains($0) }, originals: trashed))
+        }
+        let (files, duplicates, inTrash) = await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+        guard !isCancelled() else { return }
         guard !files.isEmpty else {
             alert = StudioMessage("studio.invalidImport", "没有找到支持的 RAW、JPEG、PNG、HEIC 或 TIFF 文件。")
             return
@@ -1242,26 +1281,59 @@ package final class LibraryStore {
         let sourceFolder = urls.first.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
         let rollName = sourceFolder?.deletingPathExtension().lastPathComponent ?? "新胶卷"
         var incoming = files
-        let count = files.filter(duplicates.contains).count
+        let count = files.count { duplicates.contains($0) || inTrash.contains($0) }
+        var restoring = Set<UUID>()
         if count > 0 {
-            let prompt = StudioPrompt(kind: .duplicateImport,
+            var prompt = StudioPrompt(kind: .duplicateImport,
                 title: StudioMessage("studio.duplicates", "图库中已有 %@ 张照片", count),
                 accept: StudioMessage("studio.importAnyway", "仍然导入"),
                 cancel: StudioMessage("studio.skipDuplicates", "跳过重复照片"))
-            let include = await withCheckedContinuation { reply in
-                platform.prompt(prompt) { reply.resume(returning: $0 != nil) }
+            let waiting = files.count(where: inTrash.contains)
+            if waiting > 0 {
+                prompt.message = StudioMessage("studio.duplicatesInTrash", "其中 %@ 张在回收站里。", waiting)
+                prompt.alternative = StudioMessage("studio.restoreDuplicates", "从回收站恢复 %@ 张", waiting)
             }
-            if !include { incoming.removeAll(where: duplicates.contains) }
+            let answer = await askDuringImport(prompt)
+            guard !isCancelled() else { return }
+            if answer == StudioPrompt.alternativeAnswer { restoring = await photosInTrash(of: inTrash) }
+            if answer == nil || answer == StudioPrompt.alternativeAnswer {
+                incoming.removeAll { duplicates.contains($0) || inTrash.contains($0) }
+            }
+        }
+        if incoming.isEmpty, !restoring.isEmpty {
+            await restoreDuplicates(restoring)
+            return
         }
         let notice = StudioMessage("studio.import", "已导入 %@ 张", incoming.count)
-        let detail = count == 0 ? StudioMessage.empty : incoming.count == files.count
+        var detail = !restoring.isEmpty ? StudioMessage("studio.restoredDuplicates", "，从回收站恢复 %@ 张", restoring.count)
+            : count == 0 ? .empty : incoming.count == files.count
             ? StudioMessage("studio.includingDuplicates", "，含重复照片 %@ 张", count)
             : StudioMessage("studio.skippedDuplicates", "，跳过重复照片 %@ 张", count)
         guard !incoming.isEmpty else { statusNotice = notice + detail; return }
-        guard !Task.isCancelled, !refuseDuringBatch("导入") else { return }
-        let assets = await pipeline.importSources(incoming)
+        var groups = [ImportGroup(folder: sourceFolder ?? files[0].deletingLastPathComponent(), name: rollName, files: incoming)]
+        if targetRollID == nil, case let folders = ImportGroup.groups(of: incoming), folders.count > 1 {
+            let answer = await askDuringImport(StudioPrompt(kind: .importFolders,
+                title: StudioMessage("studio.folders", "找到 %@ 个文件夹，共 %@ 张", folders.count, incoming.count),
+                accept: StudioMessage("studio.rollPerFolder", "每个文件夹一卷"),
+                alternative: StudioMessage("studio.singleRoll", "全部放进一卷")))
+            guard let answer else { return }
+            if answer != StudioPrompt.alternativeAnswer {
+                groups = folders
+                detail += StudioMessage("studio.intoRolls", "，分成 %@ 卷", folders.count)
+            }
+        } else if targetRollID == nil, incoming.count < files.count {
+            // One folder is left of several once the known photos are gone.
+            let all = ImportGroup.groups(of: files)
+            if all.count > 1, let left = all.first(where: { $0.files.contains(incoming[0]) }) {
+                groups = [ImportGroup(folder: left.folder, name: left.name, files: incoming)]
+            }
+        }
+        let assets = await readImport(groups.flatMap(\.files))
+        guard !isCancelled() else { return }
+        await awaitBatch()
+        let known = Set(targetRollID.flatMap(activeRoll)?.assets.map(\.id) ?? [])
         if let targetRollID {
-            let profile = rolls.first { $0.id == targetRollID }?.flatFieldProfile
+            let profile = activeRoll(targetRollID)?.flatFieldProfile
             if let profile, profile.isEnabled {
                 do {
                     try await pipeline.validateFlatFieldProfile(profile, for: Set(assets.map(FlatFieldSource.init)), materializationDimension: 96)
@@ -1269,8 +1341,10 @@ package final class LibraryStore {
                     alert = .failure(error)
                     return
                 }
+                await awaitBatch()
             }
-            guard let index = rolls.firstIndex(where: { $0.id == targetRollID }),
+            guard !isCancelled() else { return }
+            guard let index = rolls.firstIndex(where: { $0.id == targetRollID && $0.removedAt == nil }),
                   rolls[index].flatFieldProfile == profile else {
                 alert = StudioMessage("studio.changed", "导入期间胶卷或平场已更改，请重新导入。")
                 return
@@ -1278,13 +1352,25 @@ package final class LibraryStore {
             guard registerUndo("导入胶片到本卷") else { return }
             rolls[index].appendImportedSources(assets)
             selectedRollID = targetRollID
+            importedPhotos = rolls[index].assets.map(\.id).filter { !known.contains($0) }
+            importedOneRoll = false
         } else {
-            var roll = FilmRoll(name: rollName, sourceFolder: sourceFolder, rawOrientationPolicy: lastRAWPolicy)
-            roll.appendImportedSources(assets)
+            guard !isCancelled() else { return }
+            var added: [FilmRoll] = [], rest = assets[...]
+            for group in groups {
+                var roll = FilmRoll(name: group.name, sourceFolder: group.folder, rawOrientationPolicy: lastRAWPolicy)
+                roll.appendImportedSources(Array(rest.prefix(group.files.count)))
+                rest = rest.dropFirst(group.files.count)
+                added.append(roll)
+            }
             guard registerUndo("导入胶片") else { return }
-            rolls.append(roll)
-            selectedRollID = roll.id
+            rolls += added
+            selectedRollID = added.first?.id
+            importedPhotos = added.flatMap { $0.assets.map(\.id) }
+            importedOneRoll = added.count == 1
         }
+        endImport(id)
+        takeFromTrash(restoring)
         selectedSection = .roll
         // As in `selectRoll`: the first photo the grid shows.
         let firstID = filteredAssets.first?.id
@@ -1302,6 +1388,10 @@ package final class LibraryStore {
         )
         // Developing the first photo of a large scan can outlast the notice.
         repeatAnswer(notice + detail)
+        if convertsImports {
+            await awaitBatch()
+            convertImport()
+        }
     }
 
     package func convertSelected() {
@@ -2897,7 +2987,11 @@ package final class LibraryStore {
             options: [.skipsHiddenFiles, .skipsPackageDescendants]
         ) else { return [] }
         // Windows does not hide the "._DSC0001.NEF" a Mac leaves on a drive.
-        return enumerator.compactMap { $0 as? URL }.filter { !$0.lastPathComponent.hasPrefix(".") }
+        var files: [URL] = []
+        while !Task.isCancelled, let next = enumerator.nextObject() {
+            if let file = next as? URL, !file.lastPathComponent.hasPrefix(".") { files.append(file) }
+        }
+        return files
     }
 
     package func isSupported(_ url: URL) -> Bool {

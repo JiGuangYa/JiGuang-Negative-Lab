@@ -95,6 +95,9 @@
     "studio.update": {
       "$ref": "#/$defs/UpdateProgress"
     },
+    "studio.importing": {
+      "$ref": "#/$defs/Importing"
+    },
     "studio.startup": {
       "$ref": "#/$defs/StartupProgress"
     },
@@ -1659,6 +1662,9 @@
           "$ref": "#/$defs/CropGuide"
         },
         "presetPreview": {
+          "type": "boolean"
+        },
+        "convertsImports": {
           "type": "boolean"
         },
         "exportAuthor": {
@@ -3299,6 +3305,17 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "restoreRoll"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "empty"
             }
           },
@@ -3311,6 +3328,17 @@
           "properties": {
             "type": {
               "const": "cancelBatch"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "cancelImport"
             }
           },
           "required": [
@@ -4989,6 +5017,9 @@
         "batch": {
           "$ref": "#/$defs/BatchOperationState"
         },
+        "maskHint": {
+          "type": "boolean"
+        },
         "libraryFolderURL": {
           "type": "string"
         },
@@ -5386,6 +5417,9 @@
         },
         "isSlide": {
           "type": "boolean"
+        },
+        "removedAt": {
+          "type": "number"
         },
         "assets": {
           "type": "array",
@@ -6639,6 +6673,9 @@
           "$ref": "#/$defs/WorkspaceLayout"
         },
         "presetPreview": {
+          "type": "boolean"
+        },
+        "convertsImports": {
           "type": "boolean"
         },
         "exportAuthor": {
@@ -8065,6 +8102,9 @@
         },
         "text": {
           "type": "string"
+        },
+        "alternative": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -8168,6 +8208,37 @@
         "verifying"
       ]
     },
+    "Importing": {
+      "type": "object",
+      "properties": {
+        "progress": {
+          "$ref": "#/$defs/ImportProgress"
+        }
+      },
+      "required": []
+    },
+    "ImportProgress": {
+      "type": "object",
+      "properties": {
+        "completed": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "isCancelling": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "completed",
+        "filename",
+        "isCancelling"
+      ]
+    },
     "StartupProgress": {
       "type": "object",
       "properties": {
@@ -8213,7 +8284,10 @@
       "enum": [
         "reveal",
         "queue",
-        "failures"
+        "failures",
+        "undo",
+        "convertRoll",
+        "convertAll"
       ]
     },
     "Prompt": {
@@ -8235,6 +8309,12 @@
           }
         },
         "accept": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "alternative": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/StudioPhrase"

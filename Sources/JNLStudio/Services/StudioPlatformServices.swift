@@ -4,7 +4,7 @@ import Foundation
 /// The host provides only the modal presentation and the user's answer.
 package struct StudioPrompt {
     package enum Kind {
-        case duplicateImport, emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
+        case duplicateImport, importFolders, emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
         case saveExportPlan, renameExportPlan, deleteExportPlan, convertForExport
         case saveSnapshot, renameSnapshot, deleteAlbum
         case removeFlatField, replaceStrip, saveTemplate, deleteTemplate, quitWithoutSaving, quitReadOnly
@@ -13,9 +13,14 @@ package struct StudioPrompt {
     package let title: StudioMessage
     package var message = StudioMessage.empty
     package let accept: StudioMessage
+    /// A second way to go on, besides `accept`.
+    package var alternative: StudioMessage? = nil
     package var cancel = StudioMessage("studio.cancel", "取消")
     package var initialText: StudioMessage? = nil
     package var warning = false
+
+    /// The reply for `alternative`. No name anyone types contains it.
+    package static let alternativeAnswer = "\u{0}alternative"
 }
 
 package enum StudioPanel {

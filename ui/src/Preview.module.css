@@ -184,6 +184,11 @@
   width: min(390px, calc(100% - 20px));
   padding: 14px;
 }
+/* The name stays at its edge while the count runs. */
+.batch > :global(.row) {
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
 @container (max-width:738px) {
   .hud .tools {
     order: -1;
@@ -297,7 +302,6 @@
   -webkit-line-clamp: 3;
   overflow: hidden;
 }
-.stage .importing,
 .stage .decoding {
   position: absolute;
   left: 50%;
@@ -308,15 +312,19 @@
   text-align: center;
   z-index: 3;
 }
-.stage .importing {
-  top: 50%;
-  display: grid;
-  gap: 10px;
+.hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 12px 8px;
+  color: var(--dim);
+  font: var(--caption);
+  text-wrap: balance;
+  animation: smoke var(--normal) backwards;
 }
-.stage[data-empty='true'] .importing {
-  top: auto;
-  bottom: 4%;
-  transform: translateX(-50%);
+.hint svg {
+  flex: none;
 }
 .stage .decoding {
   top: 50%;
