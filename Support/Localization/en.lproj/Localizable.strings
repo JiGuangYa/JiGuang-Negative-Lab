@@ -1895,6 +1895,7 @@
 "windows.menu.compare" = "Compare";
 "windows.menu.orientation" = "RAW orientation";
 "windows.menu.rollOutput" = "Export roll";
+"windows.menu.photoOutput" = "Export";
 "windows.menu.rating" = "Rating";
 "windows.menu.label" = "Color label";
 "windows.menu.presets" = "Presets and recipes";

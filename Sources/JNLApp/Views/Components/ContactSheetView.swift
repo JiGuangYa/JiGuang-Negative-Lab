@@ -186,11 +186,13 @@ struct ContactSheetView: View {
                 photoCommand(.virtualCopy, asset)
                 // jnl-feature: contact.reveal
                 photoCommand(.reveal, asset)
-                photoCommand(.exportSelection, asset)
-                photoCommand(.exportPrevious, asset)
-                // jnl-feature: export.changed
-                if store.canPerform(.reexportChanged, source: .photo(asset.id)) {
-                    photoCommand(.reexportChanged, asset)
+                Menu(L10n.catalogueTitle("windows.menu.photoOutput", fallback: "导出")) {
+                    photoCommand(.exportSelection, asset)
+                    photoCommand(.exportPrevious, asset)
+                    // jnl-feature: export.changed
+                    if store.canPerform(.reexportChanged, source: .photo(asset.id)) {
+                        photoCommand(.reexportChanged, asset)
+                    }
                 }
             }
             Divider()

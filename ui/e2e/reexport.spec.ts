@@ -48,6 +48,7 @@ test('photos changed since their export are marked and exported again', async ({
 
   // From the photo, and from the roll.
   await cells.first().click({ button: 'right' })
+  await submenu(page, 'photoOutput').click()
   await click(page, 'export.changed')
   await expect(feature(page, 'export.summary')).toContainText('1 frame')
   await page.keyboard.press('Escape')

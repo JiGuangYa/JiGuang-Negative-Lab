@@ -1895,6 +1895,7 @@
 "windows.menu.compare" = "对比";
 "windows.menu.orientation" = "RAW 方向";
 "windows.menu.rollOutput" = "整卷输出";
+"windows.menu.photoOutput" = "导出";
 "windows.menu.rating" = "评分";
 "windows.menu.label" = "色标";
 "windows.menu.presets" = "预设与配方";
