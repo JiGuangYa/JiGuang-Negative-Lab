@@ -292,6 +292,7 @@ package final class LibraryStore {
                 colorCheckerGeneration &+= 1
                 isCalibratingColorChecker = false
             }
+            if oldValue == .greyPair, spatialEditingMode != .greyPair { closeGreyPair() }
             if oldValue == .healSpots, spatialEditingMode != .healSpots {
                 showsDustView = false
                 selectedHealSpotID = nil
@@ -464,6 +465,9 @@ package final class LibraryStore {
     /// See `LibraryStore+Match.swift`.
     package internal(set) var match: MatchSession?
     @ObservationIgnored var matchTask: Task<Void, Never>?
+    package internal(set) var greyPair: GreyPairSession?
+    @ObservationIgnored var greyPairInput: GreyPairInput?
+    @ObservationIgnored var greyPairTask: Task<Void, Never>?
     @ObservationIgnored var matchPictures: [UUID: [LookMatch.Values: StudioImage]] = [:]
     /// Width / height of the scans that were looked at.
     @ObservationIgnored var levelAspects: [UUID: Double] = [:]

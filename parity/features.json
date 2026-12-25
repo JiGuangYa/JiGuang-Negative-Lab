@@ -1992,6 +1992,18 @@
     ]
   },
   {
+    "id": "inspector.local.grey-pair",
+    "area": "inspector.local",
+    "titleZh": "两点校灰",
+    "titleEn": "Two-point grey",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#localControls",
+    "windows": "ui/src/Inspector.tsx#Local",
+    "tests": [
+      "Tests/JNLStudioTests/GreyPairTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.local.center",
     "area": "inspector.local",
     "titleZh": "用画幅中心",
@@ -5151,6 +5163,54 @@
     ]
   },
   {
+    "id": "canvas.grey-pair",
+    "area": "canvas",
+    "titleZh": "可拖动的灰点",
+    "titleEn": "Grey points to drag",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#GreyPairOverlay",
+    "windows": "ui/src/Preview.tsx#Overlay",
+    "tests": [
+      "Tests/JNLStudioTests/GreyPairTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.grey-summary",
+    "area": "canvas",
+    "titleZh": "校灰结果或不能校灰的原因",
+    "titleEn": "What was corrected, or why not",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#previewHeader",
+    "windows": "ui/src/Preview.tsx#canvas.grey-summary",
+    "tests": [
+      "Tests/JNLStudioTests/GreyPairTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.grey-apply",
+    "area": "canvas",
+    "titleZh": "校灰应用到所选照片",
+    "titleEn": "Apply the grey correction to the selection",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#greyPairControls",
+    "windows": "ui/src/Preview.tsx#canvas.grey-apply",
+    "tests": [
+      "Tests/JNLStudioTests/GreyPairTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.grey-discard",
+    "area": "canvas",
+    "titleZh": "放弃两点校灰",
+    "titleEn": "Discard two-point grey",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#greyPairControls",
+    "windows": "ui/src/Preview.tsx#canvas.grey-discard",
+    "tests": [
+      "Tests/JNLStudioTests/GreyPairTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
     "id": "heal.ring",
     "area": "heal",
     "titleZh": "画笔大小提示圈",
@@ -6591,6 +6651,18 @@
     "tests": [
       "Tests/JNLStudioTests/LibraryStoreTests.swift",
       "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.curve.grey-pair",
+    "area": "inspector.curve",
+    "titleZh": "从曲线面板开始两点校灰",
+    "titleEn": "Two-point grey from the curve panel",
+    "mac": "Sources/JNLApp/Views/Components/ToneCurveSection.swift#ToneCurveSection",
+    "windows": "ui/src/ToneCurve.tsx#ToneCurveGroup",
+    "tests": [
+      "Tests/JNLStudioTests/GreyPairTests.swift",
+      "ui/e2e/colour.spec.ts"
     ]
   },
   {

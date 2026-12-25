@@ -144,6 +144,7 @@ package enum AssetSelectionMode: String, Sendable, Codable {
 package enum SpatialEditingMode: String, Sendable, Codable {
     case none
     case neutralWhiteBalance
+    case greyPair
     case radialMask
     case densityFilmBase
     case densityMaximum

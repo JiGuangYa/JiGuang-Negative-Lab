@@ -201,6 +201,31 @@ struct DarkroomTests {
         #expect(store.asset(id: copy)?.adjustments.exposure == start)
     }
 
+    /// A real render: the places are measured in it and grey afterwards.
+    @Test func twoGreysAreSetOverTheBridge() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.perform(.convert)
+        await store.awaitPreview()
+        try await session.send("command", ["type": "greyPair", "action": "open"])
+        #expect(session.bridge.snapshot().greyPair?.points.isEmpty == true)
+        let center = try #require(store.selectedFraming?.scanCenter)
+        try await session.send("command", ["type": "greyPair", "action": "place", "point": ["x": center.x, "y": center.y]])
+        #expect(session.bridge.snapshot().greyPair?.points.count == 1)
+        try await session.send("command", ["type": "greyPair", "action": "nudge", "dx": 0.05, "dy": 0])
+        #expect(session.bridge.snapshot().greyPair?.points.first != center)
+        // The same place twice has one lightness.
+        try await session.send("command", ["type": "greyPair", "action": "place", "point": ["x": center.x, "y": center.y]])
+        try await session.send("command", ["type": "greyPair", "action": "move", "index": 0, "point": ["x": center.x, "y": center.y]])
+        for _ in 0..<1_500 where session.bridge.snapshot().greyPair?.dark == nil { try await Task.sleep(for: .milliseconds(5)) }
+        let state = try #require(session.bridge.snapshot().greyPair)
+        #expect(state.isRefused && state.targets == 0 && !state.summary.isEmpty)
+        try await session.send("command", ["type": "greyPair", "action": "discard"])
+        #expect(session.bridge.snapshot().greyPair == nil && store.asset(id: id)?.adjustments.toneCurve == nil)
+    }
+
     @Test func curveTargetReadsBeforeTheChosenCurve() async throws {
         let session = try Session()
         defer { session.cleanup() }

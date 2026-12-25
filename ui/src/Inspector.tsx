@@ -960,8 +960,9 @@ function Local({ a }: Photo) {
       <Group section="local" title="local" extra={mode !== 'none' && <Action data-feature="edit.finish" />}>
         <div className={s.two}>
           <Action data-feature="inspector.local.sample" active={mode === 'neutralWhiteBalance'} />
-          <Action data-feature="inspector.local.add" />
+          <Action data-feature="inspector.local.grey-pair" active={mode === 'greyPair'} />
         </div>
+        <Action data-feature="inspector.local.add" />
         {!developed(a) && <small>{t('convertFirst')}</small>}
         {mode === 'neutralWhiteBalance' && (
           <B

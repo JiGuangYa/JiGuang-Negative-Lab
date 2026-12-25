@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { click, feature, load, shot, tab } from './helpers'
+import { click, feature, load, preview, shot, tab } from './helpers'
 
 test('automatic white balance is shown, weakened, removed and set again', async ({ page }) => {
   await load(page)
@@ -46,6 +46,66 @@ test('what developing chooses can be switched off', async ({ page }) => {
     await expect(box).not.toBeChecked()
   }
   await shot(page, 'balance-settings')
+})
+
+test('two greys set the channel curves in one step', async ({ page }) => {
+  await load(page)
+  await tab(page, 'local')
+  const photos = page.locator('[data-feature="contact.select"]'),
+    picture = preview(page),
+    summary = feature(page, 'canvas.grey-summary'),
+    markers = page.locator('[data-feature="canvas.grey-pair"]')
+  await photos.nth(1).click()
+  await photos.nth(0).click({ modifiers: ['Control'] })
+  await click(page, 'inspector.local.grey-pair')
+  await expect(summary).toHaveText('点选一处暗的和一处亮的灰色')
+  const box = (await picture.boundingBox())!,
+    at = (x: number, y: number) => [box.x + box.width * x, box.y + box.height * y] as const
+  await page.mouse.click(...at(0.3, 0.45))
+  await expect(summary).toHaveText('再点选另一处明暗不同的灰色')
+  // Too close, then dragged to a lighter place.
+  await page.mouse.click(...at(0.38, 0.55))
+  await expect(summary).toContainText('太接近')
+  await page.mouse.move(...at(0.38, 0.55))
+  await page.mouse.down()
+  await page.mouse.move(...at(0.55, 0.5), { steps: 4 })
+  await page.mouse.move(...at(0.7, 0.5), { steps: 4 })
+  await page.mouse.up()
+  await expect(markers).toHaveCount(2)
+  await expect(summary).toHaveText('暗部偏绿 6 → 0，亮部偏洋红 4 → 0')
+  // The arrow keys move the point instead of leaving the photo.
+  const marker = () => markers.nth(1).getAttribute('transform')
+  const before = await marker()
+  await page.keyboard.press('Shift+ArrowLeft')
+  await expect.poll(marker).not.toBe(before)
+  await expect(markers).toHaveCount(2)
+  await shot(page, 'grey-pair')
+  await page.keyboard.press('Enter')
+  await expect(markers).toHaveCount(0)
+  // One step, whatever was dragged. Asked for again, the curves are replaced.
+  await click(page, 'inspector.local.grey-pair')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('替换红、绿、蓝曲线？')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await page.keyboard.press('Control+z')
+  await tab(page, 'develop')
+  await click(page, 'inspector.curve.grey-pair')
+  await expect(summary).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  await page.mouse.click(...at(0.3, 0.45))
+  await page.mouse.click(...at(0.7, 0.45))
+  await expect(summary).toContainText('→')
+  await page.keyboard.press('Escape')
+  await expect(markers).toHaveCount(0)
+  await expect(feature(page, 'inspector.curve.reset')).toBeDisabled()
+  await click(page, 'inspector.curve.grey-pair')
+  await page.mouse.click(...at(0.3, 0.45))
+  await page.mouse.click(...at(0.7, 0.45))
+  await click(page, 'canvas.grey-apply')
+  await expect(markers).toHaveCount(0)
+  await photos.nth(1).click()
+  await expect(feature(page, 'inspector.curve.reset')).toBeEnabled()
 })
 
 test('photos take the look of the one in front, in one step', async ({ page }) => {

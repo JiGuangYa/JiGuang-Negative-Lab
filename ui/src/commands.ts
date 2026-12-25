@@ -85,6 +85,7 @@ const features: Record<string, string> = {
   autoBalance: 'inspector.develop.auto-balance',
   rollHeadroom: 'inspector.develop.roll-headroom',
   matchReference: 'match.show',
+  greyPair: 'inspector.local.grey-pair',
   addMask: 'inspector.local.add',
   savePreset: 'preset.save',
   batch: 'edit.batch',
@@ -359,6 +360,7 @@ export function stripKey(e: KeyboardEvent): boolean {
   if (shortcuts[e.key.toLowerCase()] === 'edit.test-strip') return run({ action: 'finish' })
   return e.key.length === 1 || e.key === 'Delete' || e.key === 'Backspace'
 }
+const greyKeys: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 export function shortcut(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing || e.metaKey) return
   const el = e.target
@@ -377,6 +379,16 @@ export function shortcut(e: KeyboardEvent) {
     (e.shiftKey ? 'Shift+' : '') +
     (e.key.length === 1 ? e.key.toLowerCase() : e.key)
   if (get().state.lightbox) return lightboxShortcut(e, key)
+  if (get().tool === 'greyPair') {
+    const way = greyKeys[e.key]
+    if (way && !e.ctrlKey && !e.altKey && get().state.greyPair?.points.length) {
+      const step = e.shiftKey ? 0.01 : 0.002
+      e.preventDefault()
+      return void command({ type: 'greyPair', action: 'nudge', dx: way[0] * step, dy: way[1] * step })
+    }
+    if (key === 'Escape') return 'canvas.grey-discard'
+    if (key === 'Enter') return 'edit.finish'
+  }
   const name = (get().tool === 'crop' && cropKeys[key]) || shortcuts[key]
   if (e.repeat && !key.includes('Arrow') && !['[', ']'].includes(key)) return
   if (['smaller', 'larger'].includes(name) && get().tool !== 'healSpots') return
@@ -550,6 +562,14 @@ export function can(name: string) {
       return !!state.densitometer || (!!a && !comparing(s) && !state.lightbox)
     case 'canvas.cancel':
       return s.tool === 'crop'
+    case 'canvas.grey-discard':
+      return s.tool === 'greyPair'
+    case 'canvas.grey-apply':
+      return s.tool === 'greyPair' && !!state.greyPair?.targets
+    case 'inspector.local.grey-pair':
+    case 'inspector.curve.grey-pair':
+      return editable && developed(a!) && (!a!.adjustments.monochrome?.isEnabled || !!a!.adjustments.pausedSections?.includes('monochrome')) &&
+        !a!.adjustments.pausedSections?.includes('curve')
     case 'workspace.search':
       return state.rolls.length > 0
     case 'compare.wipe':
@@ -935,6 +955,15 @@ export function execute(name: string, keyboard = false) {
       if (s.tool === 'none' && !comparing(s) && state.densitometer)
         return void command({ type: 'densitometer', action: 'toggle' })
       return ui(s.tool === 'none' ? { comparison: undefined } : { tool: 'none' })
+    case 'inspector.local.grey-pair':
+    case 'inspector.curve.grey-pair':
+      if (s.tool === 'greyPair') return ui({ tool: 'none' })
+      ui({ compare: false, tool: 'none', curveTool: undefined })
+      return void command({ type: 'greyPair', action: 'open' })
+    case 'canvas.grey-apply':
+      return void command({ type: 'greyPair', action: 'apply' })
+    case 'canvas.grey-discard':
+      return void command({ type: 'greyPair', action: 'discard' })
     case 'canvas.cancel':
       void command({ type: 'crop', id: a.id, action: 'cancel' })
       return ui({ tool: 'none' })

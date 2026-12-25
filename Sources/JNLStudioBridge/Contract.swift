@@ -342,6 +342,18 @@ struct MatchFrameState: Codable {
     let picture: String?
 }
 
+/// The open two-point grey tool.
+struct GreyPairState: Codable {
+    /// On the scan. At most two.
+    let points: [NormalizedPoint]
+    /// Which of them is the dark one.
+    let dark: Int?
+    let summary: String
+    let isRefused: Bool
+    /// How many other selected photos can take the same curves.
+    let targets: Int
+}
+
 struct MatchState: Codable {
     let reference: UUID
     let brightness: Bool
@@ -568,6 +580,7 @@ struct StudioState: Codable {
     let densitometer: DensitometerState?
     let autoLevel: AutoLevelState?
     let match: MatchState?
+    let greyPair: GreyPairState?
     let tether: TetherState?
     let frameLog: FrameLogState?
     let record: RecordState?
@@ -608,7 +621,7 @@ struct StateDelta: Codable {
 
 enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
-    case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, autoBalance, rollHeadroom, match, reset, undo, redo
+    case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo
     case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
@@ -782,6 +795,20 @@ struct AutoLevelCommand: Codable {
     let id: UUID?
     let reference: LevelReference?
     let value: Bool?
+}
+
+enum GreyPairAction: String, Codable {
+    case open, place, move, nudge, keep, discard, apply
+}
+
+struct GreyPairCommand: Codable {
+    let action: GreyPairAction
+    /// On the scan.
+    let point: NormalizedPoint?
+    let index: Int?
+    /// Shares of the picture as it is shown.
+    let dx: Double?
+    let dy: Double?
 }
 
 enum MatchAction: String, Codable {

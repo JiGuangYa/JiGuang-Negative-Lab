@@ -199,7 +199,7 @@ let kept = fit
 // reaches them; other tools let the bars float over the photo.
 const hasEdges = (mode: string) => ['aperture', 'crop', 'colorChecker'].includes(mode)
 // Dust is hunted and grey is picked zoomed in.
-const keepsZoom = (mode: string) => ['none', 'healSpots', 'neutralWhiteBalance'].includes(mode)
+const keepsZoom = (mode: string) => ['none', 'healSpots', 'neutralWhiteBalance', 'greyPair'].includes(mode)
 const initialCorners = [
   { x: 0.19, y: 0.29 },
   { x: 0.79, y: 0.29 },
@@ -594,7 +594,8 @@ function Photo({ a }: { a: FilmAsset }) {
     py,
   ])
   const active = mode !== 'none',
-    guide = useUI((s) => s.state.cropGuide)
+    guide = useUI((s) => s.state.cropGuide),
+    grey = useUI((s) => s.state.greyPair)
   const cropRect = d.crop?.rect ?? full,
     dimensions = Math.round(w * cropRect.width) + ' × ' + Math.round(h * cropRect.height)
   // Beside a tilted scan there is no photo.
@@ -806,7 +807,9 @@ function Photo({ a }: { a: FilmAsset }) {
                 )}
               </>
             ) : (
-              <span>{t('tool.' + mode)}</span>
+              mode === 'greyPair'
+                ? <span data-feature="canvas.grey-summary" role="status">{grey?.summary}</span>
+                : <span>{t('tool.' + mode)}</span>
             )}
             {mode === 'colorChecker' && (
               <>
@@ -825,9 +828,15 @@ function Photo({ a }: { a: FilmAsset }) {
                 />
               </>
             )}
+            {mode === 'greyPair' && (
+              <>
+                {!!grey?.targets && <Action data-feature="canvas.grey-apply" />}
+                <Action data-feature="canvas.grey-discard">{t('cancel')}</Action>
+              </>
+            )}
             {mode === 'crop' && <Action data-feature="canvas.cancel">{t('cancel')}</Action>}
             <B
-              primary={mode === 'crop'}
+              primary={mode === 'crop' || mode === 'greyPair'}
               onClick={() => mode === 'crop' ? execute('edit.finish') : ui({ tool: 'none' })}
               label={t(
                 [
@@ -957,6 +966,7 @@ function Overlay({
   const ref = useRef<SVGSVGElement>(null),
     drag = useRef<((p: Point, done: boolean) => void) | undefined>(undefined)
   const mode = useUI((s) => s.tool),
+    grey = useUI((s) => s.state.greyPair),
     overlay = useUI((s) => s.overlay),
     compare = useUI((s) => s.compare),
     mask = useUI((s) => s.mask),
@@ -1016,6 +1026,7 @@ function Overlay({
       ui({ tool: 'none' })
       return
     }
+    if (mode === 'greyPair') return void command({ type: 'greyPair', action: 'place', point: onScan(p) })
     if (mode === 'straightenLine') {
       capture(e, (v, done) => {
         draw(done ? [] : [p, v])
@@ -1147,6 +1158,27 @@ function Overlay({
               pointerEvents="none"
             />
           )}
+          {mode === 'greyPair' && grey?.points.map((p, i) => {
+            const at = onScreen(p), dark = grey.dark === undefined ? undefined : grey.dark === i
+            return (
+              <g
+                key={i}
+                data-feature="canvas.grey-pair"
+                role="img"
+                aria-label={t(dark === undefined ? 'grey.mark' : dark ? 'grey.markDark' : 'grey.markLight')}
+                transform={`translate(${at.x} ${at.y})`}
+                style={{ cursor: 'move' }}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return
+                  capture(e, (v) => void command({ type: 'greyPair', action: 'move', index: i, point: onScan({ x: clamp(v.x), y: clamp(v.y) }) }))
+                }}
+              >
+                <circle r="18" fill="transparent" />
+                <circle r="9" fill={dark ? '#000a' : dark === false ? '#fffa' : '#fff3'} stroke={grey.isRefused ? '#ffa94d' : 'white'} strokeWidth="2" />
+                <circle r="1.5" fill={dark === false ? 'black' : 'white'} />
+              </g>
+            )
+          })}
           {mode === 'colorChecker' && (
             <g data-feature="canvas.chart">
               <polygon

@@ -1329,6 +1329,40 @@
         "close"
       ]
     },
+    "GreyPairCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/GreyPairAction"
+        },
+        "point": {
+          "$ref": "#/$defs/NormalizedPoint"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "dx": {
+          "type": "number"
+        },
+        "dy": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "GreyPairAction": {
+      "enum": [
+        "open",
+        "place",
+        "move",
+        "nudge",
+        "keep",
+        "discard",
+        "apply"
+      ]
+    },
     "PasteCommand": {
       "type": "object",
       "properties": {
@@ -1365,6 +1399,7 @@
       "enum": [
         "none",
         "neutralWhiteBalance",
+        "greyPair",
         "radialMask",
         "densityFilmBase",
         "densityMaximum",
@@ -3330,6 +3365,33 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "greyPair"
+            },
+            "action": {
+              "$ref": "#/$defs/GreyPairAction"
+            },
+            "point": {
+              "$ref": "#/$defs/NormalizedPoint"
+            },
+            "index": {
+              "type": "integer"
+            },
+            "dx": {
+              "type": "number"
+            },
+            "dy": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "reset"
             }
           },
@@ -5089,6 +5151,9 @@
         },
         "match": {
           "$ref": "#/$defs/MatchState"
+        },
+        "greyPair": {
+          "$ref": "#/$defs/GreyPairState"
         },
         "tether": {
           "$ref": "#/$defs/TetherState"
@@ -7883,6 +7948,35 @@
         "light",
         "same",
         "failed"
+      ]
+    },
+    "GreyPairState": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
+        "dark": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "isRefused": {
+          "type": "boolean"
+        },
+        "targets": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "points",
+        "summary",
+        "isRefused",
+        "targets"
       ]
     },
     "TetherState": {

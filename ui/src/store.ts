@@ -155,6 +155,14 @@ function reuseInputs(old: FilmAsset | undefined, asset: FilmAsset) {
     asset.filmAnalysis = old.filmAnalysis
 }
 
+// Another tool or the lightbox takes over: the curves stay, as on macOS.
+let lastTool: string
+subscribe(() => {
+  const { tool, state } = get(),
+    left = lastTool === 'greyPair' && tool !== 'greyPair'
+  lastTool = tool
+  if (left && state.greyPair) void command({ type: 'greyPair', action: 'keep' })
+})
 export function receive(state: StudioState, delta?: StateDelta) {
   const prev = get()
   if (state.revision <= prev.state.revision && state !== prev.state) return
@@ -211,6 +219,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (state.webAlbum && !prev.state.webAlbum) patch.sheet = 'web'
   if (state.autoLevel && !prev.state.autoLevel) patch.sheet = 'level'
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
+  if (state.greyPair && !prev.state.greyPair) Object.assign(patch, { tool: 'greyPair', compare: false, curveTool: undefined })
+  if (!state.greyPair && prev.state.greyPair && prev.tool === 'greyPair') patch.tool = 'none'
   if (state.match && !prev.state.match) patch.sheet = 'match'
   if (!state.match && prev.state.match && prev.sheet === 'match') patch.sheet = undefined
   if (state.tether?.draft && !prev.state.tether?.draft) patch.sheet = 'tether'

@@ -94,7 +94,7 @@ struct FilmPreviewView: View {
         }
         .onChange(of: store.spatialEditingMode) { _, mode in
             // Dust is hunted and grey is picked zoomed in; keep the zoom.
-            if ![.none, .healSpots, .neutralWhiteBalance].contains(mode) { resetViewport() }
+            if ![.none, .healSpots, .neutralWhiteBalance, .greyPair].contains(mode) { resetViewport() }
         }
         .task(id: DetailRequest(
             viewport: viewport, displayScale: displayScale,
@@ -132,6 +132,8 @@ struct FilmPreviewView: View {
                 store.cancelTestStrip()
             } else if store.spatialEditingMode == .crop {
                 store.cancelCropEditing()
+            } else if store.spatialEditingMode == .greyPair {
+                store.discardGreyPair()
             } else if store.isSpatialEditing {
                 store.finishSpatialEditing()
             } else if store.isEditingFilmAperture {
@@ -242,6 +244,10 @@ struct FilmPreviewView: View {
                         if store.previewShowsSelectedPhoto {
                             if store.spatialEditingMode == .colorChecker {
                                 ColorCheckerOverlay(canvas: fittedSize, corners: $store.colorCheckerCorners)
+                            }
+
+                            if let session = store.greyPair {
+                                GreyPairOverlay(session: session, canvas: fittedSize, zoom: viewport.zoomScale)
                             }
 
                             if store.spatialEditingMode == .straightenLine {
@@ -632,6 +638,7 @@ struct FilmPreviewView: View {
 
                     if store.spatialEditingMode != .none || store.isEditingFilmAperture {
                         HStack(spacing: 8) {
+                            // jnl-feature: canvas.grey-summary
                             Label(store.spatialEditingTitle, systemImage: "scope")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(AppTheme.accent)
@@ -641,6 +648,8 @@ struct FilmPreviewView: View {
                                 colorCheckerControls
                             } else if store.spatialEditingMode == .crop {
                                 cropControls
+                            } else if store.spatialEditingMode == .greyPair {
+                                greyPairControls
                             } else {
                                 Button(
                                     store.isEditingFilmAperture
@@ -793,6 +802,26 @@ struct FilmPreviewView: View {
             .buttonStyle(.glass)
             .controlSize(.small)
             .help(store.title(for: .cancelCrop) + "（Esc）")
+        Button("完成") { store.perform(.finishEditing) }
+            .buttonStyle(.glassProminent)
+            .controlSize(.small)
+            .keyboardShortcut(.defaultAction)
+    }
+
+    @ViewBuilder
+    private var greyPairControls: some View {
+        // jnl-feature: canvas.grey-apply
+        if !store.greyPairTargets.isEmpty {
+            Button(L10n.catalogueTitle("windows.canvas.grey-apply", fallback: "应用到所选照片")) { store.applyGreyPairToSelection() }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .help(L10n.catalogueTitle("grey.applyHelp", fallback: "把同样的红、绿、蓝曲线写到其他所选照片，适合同一光线下拍的照片"))
+        }
+        // jnl-feature: canvas.grey-discard
+        Button("取消") { store.discardGreyPair() }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .help(L10n.catalogueTitle("windows.canvas.grey-discard", fallback: "放弃两点校灰") + "（Esc）")
         Button("完成") { store.perform(.finishEditing) }
             .buttonStyle(.glassProminent)
             .controlSize(.small)
@@ -1559,6 +1588,56 @@ private struct ColorCheckerOverlay: View {
         )
         .help("拖到色卡第 \(number) 号色块（\(name)）的中心")
         .accessibilityLabel("色卡角点 \(number) 号 \(name)")
+    }
+}
+
+/// The two places that should be grey. A click on the photo sets them, and
+/// each can be dragged. The arrow keys move the last one.
+// jnl-feature: canvas.grey-pair
+private struct GreyPairOverlay: View {
+    @Environment(LibraryStore.self) private var store
+    let session: GreyPairSession
+    let canvas: CGSize
+    let zoom: CGFloat
+    private static let space = "greyPairOverlay"
+
+    var body: some View {
+        ZStack {
+            Color.clear.allowsHitTesting(false)
+            ForEach(session.points.indices, id: \.self) { index in marker(index) }
+        }
+        .frame(width: canvas.width, height: canvas.height)
+        .coordinateSpace(.named(Self.space))
+    }
+
+    private func marker(_ index: Int) -> some View {
+        let mapper = store.previewCoordinateMapper
+        let point = mapper.displayPoint(forSourcePoint: session.points[index])
+        let isDark = session.darkIndex.map { $0 == index }
+        let name = isDark.map {
+            $0 ? L10n.catalogueTitle("grey.markDark", fallback: "暗部灰点") : L10n.catalogueTitle("grey.markLight", fallback: "亮部灰点")
+        } ?? L10n.catalogueTitle("grey.mark", fallback: "灰点")
+        return ZStack {
+            Circle().fill(isDark == true ? Color.black.opacity(0.55) : .white.opacity(isDark == false ? 0.55 : 0.15))
+            Circle().strokeBorder(session.refusal == nil ? .white : .orange, lineWidth: 2)
+            Circle().fill(isDark == false ? .black : .white).frame(width: 3, height: 3)
+        }
+        .frame(width: 20, height: 20)
+        .shadow(color: .black.opacity(0.75), radius: 2)
+        .contentShape(Circle().inset(by: -8))
+        // The same size on screen at every zoom.
+        .scaleEffect(1 / max(zoom, 0.01))
+        .position(x: point.x * canvas.width, y: point.y * canvas.height)
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space)).onChanged { value in
+                let display = NormalizedPoint(x: Double(value.location.x / max(canvas.width, 1)), y: Double(value.location.y / max(canvas.height, 1)))
+                store.moveGreyPoint(index, to: mapper.sourcePoint(forDisplayPoint: display.clamped()))
+            }
+        )
+        .help(name)
+        .accessibilityElement()
+        .accessibilityLabel(name)
+        .accessibilityValue(store.greyPairSummary)
     }
 }
 

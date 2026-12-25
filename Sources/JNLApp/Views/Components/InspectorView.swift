@@ -141,7 +141,7 @@ struct InspectorView: View {
         // A tool brings the panel with its own controls, as on Windows.
         .onChange(of: store.spatialEditingMode) { _, tool in
             switch tool {
-            case .none: break
+            case .none, .greyPair: break
             case .crop, .straightenLine: tab = .frame
             case .radialMask, .healSpots, .neutralWhiteBalance: tab = .local
             case .densityFilmBase, .densityMaximum, .colorChecker: tab = .develop
@@ -1950,17 +1950,27 @@ struct InspectorView: View {
                 .disabled(!store.canSampleConvertedFrame)
                 .help("在大图主体画幅中点选有细节的中性灰或白色区域")
 
-                Button {
-                    store.addRadialLocalAdjustment()
-                } label: {
-                    Label("径向", systemImage: "circle.dotted")
+                // jnl-feature: inspector.local.grey-pair
+                Button { store.perform(.greyPair) } label: {
+                    Label(store.title(for: .greyPair), systemImage: "circle.lefthalf.filled")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glass)
+                .tint(store.greyPair == nil ? nil : Color.accentColor)
                 .controlSize(.small)
-                .disabled(!store.canPerform(.addMask))
-                .help("添加一个可羽化的椭圆局部蒙版")
+                .disabled(!store.canPerform(.greyPair))
+                .help(store.refusal(of: .greyPair)?.text ?? L10n.catalogueTitle("grey.help", fallback: "各点一处暗的和亮的灰色，分别去掉暗部和亮部的偏色"))
             }
+            Button {
+                store.addRadialLocalAdjustment()
+            } label: {
+                Label("径向", systemImage: "circle.dotted")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            .controlSize(.small)
+            .disabled(!store.canPerform(.addMask))
+            .help("添加一个可羽化的椭圆局部蒙版")
 
             let sampled = store.selectedAsset?.adjustments.neutralWhiteBalance.flatMap { $0.isAutomatic == true ? nil : $0 }
             if let correction = sampled {

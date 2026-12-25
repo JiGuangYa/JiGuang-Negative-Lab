@@ -1,5 +1,5 @@
 import { changeStrip, openStrip, valuesOf } from './testStrip'
-import { line, takePoint } from '../bridge/curve'
+import { isLine, line, takePoint } from '../bridge/curve'
 import type {
   CurvePress,
   StudioCommand,
@@ -49,6 +49,7 @@ import { presetText, studioText, t } from '../i18n'
 import { filename, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
 import { consistency, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
+import { changeGreyPair, openGreyPair, type GreyPair } from './greyPair'
 import { changeMatch, changes, compareNext, matched, openMatch } from './match'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import { changeTether } from './tether'
@@ -584,6 +585,7 @@ export function mock(q: URLSearchParams): Transport {
       refresh = true
     }
     function choose(ids: string[], primary = ids.at(-1)) {
+      if (primary !== focus) s.greyPair = undefined
       s.selectedAssetIDs = ids
       s.selectedAssetID = primary
       if (primary !== focus) {
@@ -715,6 +717,53 @@ export function mock(q: URLSearchParams): Transport {
           }, 40)
         }
         return
+      }
+      case 'greyPair': {
+        const session = s.greyPair as GreyPair | undefined,
+          channels = a?.adjustments.toneCurve,
+          others = new Set(s.rolls.flatMap((r) => r.assets).filter((x) => x.id !== focus && selected.has(x.id) && developed(x)).map((x) => x.id))
+        if (c.action === 'open') {
+          if (!a || !developed(a)) return
+          if (!checked && channels && [channels.red, channels.green, channels.blue].some((points) => !isLine(points))) {
+            promptReply = (accepted) => {
+              if (accepted) run(c, true)
+            }
+            receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+              id: id(),
+              title: [{ key: 'studio.greyReplace', arguments: [] }],
+              message: [{ key: 'studio.greyReplaceText', arguments: [] }],
+              accept: [{ key: 'studio.greyReplaceAccept', arguments: [] }],
+              cancel: [{ key: 'studio.cancel', arguments: [] }],
+              warning: false,
+            } })
+            return
+          }
+          return patch({ greyPair: openGreyPair(a) })
+        }
+        if (!session) return
+        if (c.action === 'keep') {
+          notice(t(session.isRefused || session.points.length < 2 ? 'studio.greyNothing' : 'studio.greyKept'))
+          return patch({ greyPair: undefined })
+        }
+        if (c.action === 'discard') {
+          if (session.step === undo.length) run({ type: 'undo' })
+          notice(t('studio.greyDiscarded'))
+          return patch({ greyPair: undefined })
+        }
+        if (c.action === 'apply') {
+          const { red, green, blue } = channels!
+          s.greyPair = undefined
+          edit((v) => ({ toneCurve: { master: v.toneCurve?.master ?? line, red, green, blue } }), others)
+          notice(t('studio.greyApplied', others.size))
+          break
+        }
+        const { next, curve } = changeGreyPair(session, c, others.size)
+        if (!curve && session.step === undefined) return patch({ greyPair: next })
+        // All moves of the points are one step.
+        record = session.step !== undo.length
+        s.greyPair = { ...next, step: undo.length + (record ? 1 : 0) } as GreyPair
+        edit(() => ({ toneCurve: curve ?? session.original }), new Set([focus!]))
+        break
       }
       case 'match': {
         clearInterval(printing)
@@ -1415,6 +1464,7 @@ export function mock(q: URLSearchParams): Transport {
         if (!entry) return
         to.push(snapshot(state))
         restore(s, entry)
+        s.greyPair = undefined
         refresh = true
         record = false
         break

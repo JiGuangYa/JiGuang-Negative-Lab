@@ -136,6 +136,18 @@ extension StudioBridge {
             case .reveal: s.revealWebAlbum()
             case .close: s.endWebAlbum()
             }
+        case .greyPair:
+            let c = try read(GreyPairCommand.self)
+            switch c.action {
+            case .open: try run(.greyPair)
+            case .place, .move:
+                guard let point = c.point else { throw StudioError.invalid }
+                if c.action == .place { s.placeGreyPoint(point) } else { s.moveGreyPoint(c.index ?? 0, to: point) }
+            case .nudge: s.nudgeGreyPoint(dx: c.dx ?? 0, dy: c.dy ?? 0)
+            case .keep: if s.spatialEditingMode == .greyPair { s.finishSpatialEditing() }
+            case .discard: s.discardGreyPair()
+            case .apply: s.applyGreyPairToSelection()
+            }
         case .match:
             let c = try read(MatchCommand.self)
             switch c.action {

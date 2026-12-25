@@ -321,6 +321,14 @@ export interface MatchCommand {
   strength?: number
 }
 export type MatchAction = "open" | "outliers" | "settings" | "apply" | "close"
+export interface GreyPairCommand {
+  action: GreyPairAction
+  point?: NormalizedPoint
+  index?: number
+  dx?: number
+  dy?: number
+}
+export type GreyPairAction = "open" | "place" | "move" | "nudge" | "keep" | "discard" | "apply"
 export interface PasteCommand {
   groups: string[]
 }
@@ -328,7 +336,7 @@ export interface SampleCommand {
   mode: SpatialEditingMode
   points: NormalizedPoint[]
 }
-export type SpatialEditingMode = "none" | "neutralWhiteBalance" | "radialMask" | "densityFilmBase" | "densityMaximum" | "straightenLine" | "colorChecker" | "healSpots" | "crop"
+export type SpatialEditingMode = "none" | "neutralWhiteBalance" | "greyPair" | "radialMask" | "densityFilmBase" | "densityMaximum" | "straightenLine" | "colorChecker" | "healSpots" | "crop"
 export interface HealCommand {
   values?: HealProperties
   assetID: string
@@ -807,6 +815,7 @@ export interface StudioState {
   densitometer?: DensitometerState
   autoLevel?: AutoLevelState
   match?: MatchState
+  greyPair?: GreyPairState
   tether?: TetherState
   frameLog?: FrameLogState
   record?: RecordState
@@ -1509,6 +1518,13 @@ export interface MatchFrameState {
   picture?: string
 }
 export type MatchStatus = "waiting" | "matched" | "light" | "same" | "failed"
+export interface GreyPairState {
+  points: NormalizedPoint[]
+  dark?: number
+  summary: string
+  isRefused: boolean
+  targets: number
+}
 export interface TetherState {
   settings: TetherSettings
   draft?: TetherDraftState
@@ -1693,6 +1709,7 @@ export type StudioCommand =
   | ({ type: "autoBalance" })
   | ({ type: "rollHeadroom" })
   | ({ type: "match" } & MatchCommand)
+  | ({ type: "greyPair" } & GreyPairCommand)
   | ({ type: "reset" })
   | ({ type: "undo" })
   | ({ type: "redo" })

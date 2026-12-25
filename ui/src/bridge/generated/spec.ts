@@ -512,6 +512,10 @@ export const commands = [
     "title": "command.matchReference"
   },
   {
+    "id": "greyPair",
+    "title": "command.greyPair"
+  },
+  {
     "id": "addMask",
     "title": "command.addMask"
   },
@@ -2737,6 +2741,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "command": "neutralBalance"
+              },
+              {
+                "command": "greyPair"
               }
             ],
             [

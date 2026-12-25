@@ -205,6 +205,9 @@ extension StudioBridge {
             ),
             autoLevel: autoLevelState(),
             match: matchState(),
+            greyPair: s.greyPair.map {
+                .init(points: $0.points, dark: $0.darkIndex, summary: s.greyPairSummary, isRefused: $0.refusal != nil, targets: s.greyPairTargets.count)
+            },
             tether: tetherState(),
             frameLog: s.frameLog.map {
                 .init(rollID: $0.rollID, rows: s.frameLogRows, numbering: $0.numbering, notice: $0.notice?.parts, isWarning: $0.isWarning)

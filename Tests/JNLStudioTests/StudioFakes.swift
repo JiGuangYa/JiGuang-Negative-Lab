@@ -163,6 +163,10 @@ actor TestEngine: StudioImageEngine {
         return try pictures[asset.sourceFilename].map { try image($0(asset.adjustments)) } ?? image()
     }
 
+    /// What `preview` draws for a file, with the settings it was asked for.
+    private var previews: [String: @Sendable (FilmAdjustments) -> PrintRaster] = [:]
+    func record(preview: @escaping @Sendable (FilmAdjustments) -> PrintRaster, forFile name: String) { previews[name] = preview }
+
     func thumbnailFrame(
         for asset: FilmAsset,
         colorLook: ColorLook?,
@@ -198,7 +202,8 @@ actor TestEngine: StudioImageEngine {
         let size = StudioGeometry.detailPixelSize(metadata: tags, asset: variant)
         let aspect = Double(tags.orientedPixelWidth) / Double(tags.orientedPixelHeight)
         let crop = asset.adjustments.preserveSprockets ? nil : asset.adjustments.effectiveCrop(frameAspect: aspect)
-        return .init(image: image(Int(size.width), Int(size.height)), thumbnail: image(), histogram: .empty,
+        let picture = try previews[asset.sourceFilename].map { try image($0(asset.adjustments)) } ?? image(Int(size.width), Int(size.height))
+        return .init(image: picture, thumbnail: image(), histogram: .empty,
                      filmBase: .fallback, analysis: analysis, sourceIdentity: PreviewSourceIdentity(asset),
                      missingStep: missing ? "平场校正" : nil, crop: crop)
     }

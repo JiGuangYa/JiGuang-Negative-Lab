@@ -28,6 +28,27 @@ func testAnalysis() -> FilmAnalysis {
 }
 
 @Suite struct RenderingTests {
+    @Test func twoPlacesComeOutGrey() throws {
+        let scan = try LinearImage(width: 120, height: 80, pixels: (0..<(120 * 80)).map {
+            $0 % 120 < 60 ? Pixel(0.5, 0.36, 0.25, 1) : Pixel(0.2, 0.16, 0.095, 1)
+        })
+        func picture(_ curve: ToneCurve?) throws -> [TwoPointNeutral.Patch] {
+            var a = FilmAdjustments.neutral
+            a.toneCurve = curve
+            let bytes = [UInt8](try Renderer.render(RenderRequest(source: scan, adjustments: a, analysis: testAnalysis(),
+                                                                  target: .export(.init(format: .tiff)))).image.data)
+            return [30, 90].map { x in
+                let i = (40 * 120 + x) * 4
+                return .init(RGBValue(red: Double(bytes[i]) / 255, green: Double(bytes[i + 1]) / 255, blue: Double(bytes[i + 2]) / 255))
+            }
+        }
+        let before = try picture(nil), after = try picture(TwoPointNeutral(before[0], before[1]).applied(to: ToneCurve()))
+        for (then, now) in zip(before, after) {
+            #expect(then.chroma > 2 && now.chroma < 1, "\(then) \(now)")
+            #expect(abs(then.lightness - now.lightness) < 1)
+        }
+    }
+
     @Test func bottomLeftAndOrientation() throws {
         let input = try LinearImage(
             width: 2, height: 2, rgba: [0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 1], rowOrder: .bottomToTop)
