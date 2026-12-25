@@ -234,7 +234,7 @@ package extension LibraryStore {
             }
             if session.isOffline {
                 tether?.isOffline = false
-                refreshSourceAvailability()
+                checkSources()
             }
             let ready = tetherWatch.ready(files, at: .now)
             countPending()

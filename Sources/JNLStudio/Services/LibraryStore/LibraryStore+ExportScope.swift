@@ -32,6 +32,7 @@ package extension LibraryStore {
     /// The one answer to which photos can be exported, for the selection, a
     /// roll, exporting again and the Windows interface.
     func exportScope(of photos: [FilmAsset]) -> ExportScope {
+        settleSources(of: photos)
         var scope = ExportScope()
         for photo in photos where photo.trashedAt == nil {
             if isSourceMissing(photo) { scope.skipped.offline.append(photo.id) }

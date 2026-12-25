@@ -228,6 +228,9 @@
 "windows.contact.label" = "Color label";
 "windows.contact.favorite" = "Favorite";
 "windows.contact.negative" = "Negative";
+"windows.contact.spoken.copy" = "Virtual copy %@";
+"windows.contact.spoken.rating" = "Rated %@";
+"windows.contact.spoken.label" = "%@ label";
 "windows.contact.offline" = "Original offline";
 "windows.contact.degraded" = "Incomplete preview";
 "windows.contact.restore" = "Restore";

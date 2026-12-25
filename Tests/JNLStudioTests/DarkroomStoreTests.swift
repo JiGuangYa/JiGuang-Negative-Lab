@@ -19,7 +19,7 @@ final class DarkroomLibrary {
     private let environment: [String: String]
 
     init(_ names: [String] = ["A.png"], root existing: URL? = nil, looks: [ColorLook] = [],
-         prepare: (inout [FilmAsset]) -> Void = { _ in }) async throws {
+         probe: SourceProbe = SourceProbe(), prepare: (inout [FilmAsset]) -> Void = { _ in }) async throws {
         let folder = try existing ?? temporaryFolder()
         root = folder
         environment = [
@@ -44,6 +44,7 @@ final class DarkroomLibrary {
             try JSONEncoder().encode(ColorLookDocument(looks: looks)).write(to: folder.appendingPathComponent("looks.json"))
         }
         platform = TestPlatform(environment: environment)
+        platform.sourceProbe = probe
         store = LibraryStore(platform: platform, makeEngine: { [engine] in engine })
         store.undoManager = history
         try await settle()

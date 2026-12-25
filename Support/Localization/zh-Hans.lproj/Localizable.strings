@@ -228,6 +228,9 @@
 "windows.contact.label" = "色标";
 "windows.contact.favorite" = "收藏";
 "windows.contact.negative" = "负片";
+"windows.contact.spoken.copy" = "虚拟副本 %@";
+"windows.contact.spoken.rating" = "%@ 星";
+"windows.contact.spoken.label" = "%@色标";
 "windows.contact.offline" = "原片已离线";
 "windows.contact.degraded" = "预览不完整";
 "windows.contact.restore" = "恢复到图库";

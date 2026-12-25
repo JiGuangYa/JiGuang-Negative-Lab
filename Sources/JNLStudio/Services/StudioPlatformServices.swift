@@ -49,9 +49,12 @@ package protocol StudioPlatformServices: AnyObject {
     /// Reads a finished answer to a screen reader.
     func announce(_ text: String)
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void)
+    var sourceProbe: SourceProbe { get }
 }
 
 package extension StudioPlatformServices {
+    var sourceProbe: SourceProbe { SourceProbe() }
+
     /// The web UI has a live region.
     func announce(_ text: String) {}
 

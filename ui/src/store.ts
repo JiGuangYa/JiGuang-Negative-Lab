@@ -143,6 +143,12 @@ const store = createStore<UI>({
   mode: 'heal',
 })
 export const { use: useUI, set: ui, get, subscribe } = store
+let offlineList: UUID[] | undefined, offlineSet = new Set<UUID>()
+/** The photos whose original is offline, for one lookup per cell. */
+export function missingIn({ missingOriginals }: UI['state']) {
+  if (missingOriginals !== offlineList) offlineSet = new Set((offlineList = missingOriginals))
+  return offlineSet
+}
 /** Removed rolls wait in the trash, with their photos. */
 export const isActive = (r: FilmRoll) => !r.removedAt
 /** There is no roll to work with. The trash may still hold some. */

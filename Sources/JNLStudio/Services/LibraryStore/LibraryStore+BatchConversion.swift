@@ -17,6 +17,7 @@ package extension LibraryStore {
     /// is not called when the batch was cancelled.
     func startBatchConversion(of photos: [FilmAsset]? = nil, completion: (@MainActor () -> Void)? = nil) {
         guard !batchState.isRunning else { return }
+        settleSources(of: photos ?? batchScope)
         let assets = photos ?? batchConversionCandidates
         let slides = photos == nil ? batchScope.count { $0.isSlide == true } : 0
         let skipped = slides == 0 ? StudioMessage.empty : StudioMessage("studio.skippedSlides", "，跳过 %@ 张反转片", slides)

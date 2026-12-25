@@ -40,16 +40,29 @@ package extension LibraryStore {
         }
     }
 
-    func assetDescription(_ asset: FilmAsset, index: Int) -> String {
-        var parts = ["第 \(index + 1) 张", asset.filename]
+    /// What a screen reader says for a photo in the contact sheet, the name
+    /// first. `spokenName` in ui/src/film.ts says the same.
+    func assetDescription(_ asset: FilmAsset, index: Int, count: Int? = nil) -> String {
+        func phrase(_ key: String, _ fallback: String, _ values: String...) -> String {
+            values.reduce(L10n.catalogueTitle("windows." + key, fallback: fallback)) { text, value in
+                text.range(of: "%@").map { text.replacingCharacters(in: $0, with: value) } ?? text
+            }
+        }
+        var parts = [asset.filename]
         if let roll = rollName(besides: asset) { parts.append(roll) }
-        if asset.rating > 0 { parts.append("\(asset.rating) 星") }
-        if asset.isFavorite { parts.append("已收藏") }
+        if let copy = asset.copyIndex { parts.append(phrase("contact.spoken.copy", "虚拟副本 %@", "\(copy)")) }
+        if asset.rating > 0 { parts.append(phrase("contact.spoken.rating", "%@ 星", "\(asset.rating)")) }
         let label = FilmColorLabel(storedValue: asset.colorLabel)
-        if label != .none { parts.append("\(label.title)色标") }
-        parts.append(asset.isSlide == true ? "反转片" : asset.isConverted ? "已去色罩" : "原始负片")
-        if exportState(of: asset) == .changed { parts.append(ExportState.changed.title) }
-        return parts.joined(separator: "，")
+        if label != .none {
+            parts.append(phrase("contact.spoken.label", "%@色标", phrase("label\(label.rawValue)", label.title)))
+        }
+        if asset.isFavorite { parts.append(phrase("contact.favorite", "收藏")) }
+        if isSourceMissing(asset) { parts.append(phrase("contact.offline", "原片已离线")) }
+        if asset.isSlide == true { parts.append(phrase("slide", "反转片")) }
+        else if !asset.isDeveloped { parts.append(phrase("contact.negative", "负片")) }
+        if exportState(of: asset) == .changed { parts.append(phrase("contact.changed", "导出后改过")) }
+        parts.append(phrase("lightbox.position", "第 %@ 张，共 %@ 张", "\(index + 1)", "\(count ?? filteredAssets.count)"))
+        return parts.joined(separator: ", ")
     }
 
     var analysisGuideLabel: String {

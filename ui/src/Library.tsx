@@ -37,13 +37,13 @@ import {
   Add20Regular,
 } from '@fluentui/react-icons'
 import { t } from './i18n'
-import { get, ui, useUI, command, client, fail, isActive, rememberLayout } from './store'
+import { get, ui, useUI, command, client, fail, isActive, rememberLayout, missingIn } from './store'
 import { Action } from './Action'
 import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, LibraryFilter, SmartAlbum } from './bridge/generated/studio'
 import { albumAction, can, canRoll, execute, mark, rollCommand, rowLabel } from './commands'
-import { developed } from './film'
+import { developed, spokenName } from './film'
 import s from './Library.module.css'
 const ImageMultiple20 = bundleIcon(ImageMultiple20Filled, ImageMultiple20Regular)
 const History20 = bundleIcon(History20Filled, History20Regular)
@@ -73,7 +73,7 @@ function Row({
   const section = useUI((s) => s.state.selectedSection),
     counts = useUI((s) => s.state.counts),
     selected = useUI((s) => (album ? s.state.selectedAlbumID : s.state.selectedRollID))
-  const missing = useUI((s) => s.state.missingOriginals)
+  const missing = useUI((s) => missingIn(s.state))
   const item = r ?? album,
     hasMenu = !!item || id === 'trash'
   const active = section === id && (!item || item.id === selected)
@@ -105,7 +105,7 @@ function Row({
         <Icon filled={active} />
         <span className="cut grow">{label}</span>
         {r?.flatFieldProfile?.isEnabled && <CheckmarkCircle16Filled className="good" />}
-        {r?.assets.some((a) => missing.includes(a.id)) && <Warning16Regular className="warn" />}
+        {r?.assets.some((a) => missing.has(a.id)) && <Warning16Regular className="warn" />}
         <span data-feature="library.counts">
           <Badge>{counts[item?.id ?? id] ?? 0}</Badge>
         </span>
@@ -495,13 +495,13 @@ export function Contact({ strip = false }: { strip?: boolean }) {
           {ids.slice(from, end).map((id, n) => {
             const a = assets.get(id)!,
               i = from + n,
-              missing = get().state.missingOriginals.includes(id),
+              missing = missingIn(get().state).has(id),
               changed = changedExports.has(id)
             return (
               <button
                 type="button"
                 data-tip={rolled ? a.filename + ' · ' + rollFor.get(id)?.name : a.filename}
-                aria-label={[a.filename, rolled && rollFor.get(id)?.name, changed && t('contact.changed')].filter(Boolean).join(', ')}
+                aria-label={spokenName(a, { index: i, count: ids.length, roll: rolled ? rollFor.get(id)?.name : undefined, offline: missing, changed })}
                 data-feature="contact.select"
                 key={id}
                 className={s.cell}

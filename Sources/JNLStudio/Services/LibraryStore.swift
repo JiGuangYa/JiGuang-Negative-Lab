@@ -663,13 +663,15 @@ package final class LibraryStore {
     @ObservationIgnored private var cachedCounts: LibraryCounts?
     private var visibleAssetsRevision = 0
     /// `fileExists` is a syscall that can stall on sleeping or disconnected
-    /// volumes; views ask for it per cell, so answers are cached until the
-    /// app reactivates, a volume mounts/unmounts or a roll is relinked.
+    /// volumes; views ask for it per cell, so answers are kept. They are
+    /// checked off the main actor when the app reactivates or a volume
+    /// mounts/unmounts, see `checkSources`.
     /// Filled during view updates like the caches above; views depend on
     /// `sourceAvailabilityRevision` instead.
-    @ObservationIgnored private var sourceAvailability: [URL: Bool] = [:]
-    private var sourceAvailabilityRevision = 0
-    @ObservationIgnored private var renderSources: [UUID: PreviewSourceIdentity] = [:]
+    @ObservationIgnored internal var sourceAvailability: [URL: Bool] = [:]
+    internal var sourceAvailabilityRevision = 0
+    @ObservationIgnored internal var sourceCheck = SourceCheckState()
+    @ObservationIgnored internal var renderSources: [UUID: PreviewSourceIdentity] = [:]
 
     /// The catalog and side files this store reads and writes, resolved once
     /// from the JNL_* overrides when the store is created. A store therefore
@@ -782,7 +784,7 @@ package final class LibraryStore {
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()
         }
-        platform.observeSourceChanges { [weak self] in self?.refreshSourceAvailability() }
+        platform.observeSourceChanges { [weak self] in self?.checkSources() }
         startup = Task { [weak self] in await self?.bootstrap() }
     }
 
@@ -1989,7 +1991,7 @@ package final class LibraryStore {
             filmStripSplitDraft = nil
         }
         rolls[index] = updated
-        refreshSourceAvailability()
+        refreshSourceAvailability(of: updated.assets)
         if let selectedAssetID, result.matches[selectedAssetID] != nil {
             // The ID and orientation can survive a change of pixels.
             cancelDustTasks()
@@ -2027,16 +2029,28 @@ package final class LibraryStore {
     package func isSourceMissing(_ asset: FilmAsset) -> Bool {
         _ = sourceAvailabilityRevision
         if let available = sourceAvailability[asset.url] { return !available }
-        let available = FileManager.default.fileExists(atPath: asset.url.path)
+        // The check that is running will tell.
+        if isAwaitingSources, !sourceCheck.overtaken.contains(asset.url) { return false }
+        let available = platform.sourceProbe.exists(asset.url)
         sourceAvailability[asset.url] = available
         return !available
     }
 
-    /// Forgets cached file availability so offline/online badges refresh.
-    package func refreshSourceAvailability() {
-        guard !sourceAvailability.isEmpty else { return }
-        sourceAvailability.removeAll(keepingCapacity: true)
-        renderSources.removeAll(keepingCapacity: true)
+    /// Forgets what is known about these files, or all, because a command has
+    /// just moved them. They are looked at again when somebody asks.
+    package func refreshSourceAvailability(of assets: [FilmAsset]? = nil) {
+        if let assets {
+            for asset in assets {
+                sourceAvailability[asset.url] = nil
+                renderSources[asset.id] = nil
+                if sourceCheck.task != nil { sourceCheck.overtaken.insert(asset.url) }
+            }
+        } else {
+            guard !sourceAvailability.isEmpty else { return }
+            sourceAvailability.removeAll(keepingCapacity: true)
+            renderSources.removeAll(keepingCapacity: true)
+            sourceCheck.isObsolete = true
+        }
         sourceAvailabilityRevision &+= 1
         invalidateVisibleAssets()
     }
@@ -2496,7 +2510,8 @@ package final class LibraryStore {
            cached.orientation == asset.rawSourceOrientation, cached.crop == asset.sourceCrop {
             return cached
         }
-        let source = PreviewSourceIdentity(asset)
+        if isAwaitingSources, sourceAvailability[asset.url] == nil { return nil }
+        let source = platform.sourceProbe.identity(asset)
         renderSources[asset.id] = source
         return source
     }
@@ -2844,7 +2859,7 @@ package final class LibraryStore {
         invalidateVisibleAssets()
     }
 
-    private func invalidateVisibleAssets() {
+    internal func invalidateVisibleAssets() {
         cachedVisibleAssets = nil
         cachedCounts = nil
         firstPhotos = [:]
