@@ -107,6 +107,8 @@ package enum StudioCommand: Hashable, Sendable {
     case densitometer
     case consistency
     case lightbox, survey
+    /// The second view of the consistency panel.
+    case lightGroups
     case slideshow
     case lightboxBackdrop
     case lightboxDetails
@@ -265,6 +267,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .negativeHealth: "negativeHealth"
         case .densitometer: "densitometer"
         case .consistency: "consistency"
+        case .lightGroups: "lightGroups"
         case .lightbox: "lightbox"
         case .survey: "survey"
         case .slideshow: "slideshow"
@@ -363,7 +366,7 @@ package extension LibraryStore {
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .rollWhites, .level, .fitFrame,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .whatsNew, .revealLog, .revealLibrary,
-            .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
+            .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightGroups, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .filmStock, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
@@ -602,6 +605,7 @@ package extension LibraryStore {
         case .negativeHealth: L10n.catalogueTitle("command.negativeHealth", fallback: "底片厚薄")
         case .densitometer: L10n.catalogueTitle("command.densitometer", fallback: "密度计")
         case .consistency: L10n.catalogueTitle("command.consistency", fallback: "整卷一致性")
+        case .lightGroups: L10n.catalogueTitle("command.lightGroups", fallback: "光线分组")
         case .survey: L10n.catalogueTitle("command.survey", fallback: "并排选片")
         case .lightbox: lightbox == nil
             ? L10n.catalogueTitle("command.lightbox", fallback: "灯箱看片")
@@ -819,6 +823,7 @@ package extension LibraryStore {
         case .splitRoll: canSplitRoll(at: selectedAssetID)
         case .goToRoll: canGoToRoll(of: selectedAssetID)
         case .yearbook: canShowYearbook
+        case .lightGroups: canShowConsistency
         case .consistency:
             if case .roll = source { roll?.assets.contains { $0.trashedAt == nil && $0.isSlide != true } == true } else { canShowConsistency }
         case .survey: canSurvey
@@ -1019,6 +1024,7 @@ package extension LibraryStore {
         case .negativeHealth: toggleNegativeHealth()
         case .densitometer: toggleDensitometer()
         case .consistency: if let roll { showConsistency(ofRoll: roll.id) } else { toggleConsistency() }
+        case .lightGroups: toggleLightGroups()
         case .survey: openLightbox(survey: true)
         case .lightbox: toggleLightbox()
         case .slideshow: toggleSlideshow()

@@ -194,7 +194,11 @@ extension StudioBridge {
             webAlbumRecipe: s.webAlbumRecipe, recipe: recipeState(),
             consistency: s.consistency.map {
                 .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, withoutWhite: $0.withoutWhite,
-                      matchRefusal: s.consistencyMatchRefusal?.parts, current: s.consistencyFrame)
+                      matchRefusal: s.consistencyMatchRefusal?.parts, current: s.consistencyFrame,
+                      lights: $0.lights.map {
+                          .init(groups: $0.groups, ungrouped: $0.ungrouped, note: s.lightNote?.parts ?? [],
+                                selected: s.selectedLightGroup, matchRefusal: s.lightMatchRefusal?.parts)
+                      })
             },
             failures: !s.isShowingBatchFailures ? nil : s.batchFailures.map { failures in
                 .init(work: failures.work, photos: s.openBatchFailures.map { .init(id: $0.id, filename: $0.filename, reason: $0.reason.parts) })

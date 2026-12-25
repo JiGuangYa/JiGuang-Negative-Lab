@@ -60,7 +60,7 @@ package struct StudioMenu: Identifiable, Sendable {
         .init(id: .roll, sections: [
             [.roll(.importRoll), .roll(.tether), .submenu(.orientation, [[.choices(.orientations)]]),
              .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsBlackAndWhite), .roll(.treatAsSlide)], [.roll(.filmStock)]])],
-            [.roll(.convertRoll), .command(.levelRoll), .command(.rollWhites), .command(.consistency)],
+            [.roll(.convertRoll), .command(.levelRoll), .command(.rollWhites), .command(.consistency), .command(.lightGroups)],
             [.submenu(.rollOutput, [[.roll(.exportRoll), .roll(.reexportChanged)], [.roll(.contactSheet), .roll(.webAlbum)]])],
             [.command(.frameLog), .command(.yearbook)],
             [.roll(.renameRoll), .roll(.findNewPhotos), .roll(.relinkRoll), .roll(.revealRoll)],
@@ -212,6 +212,7 @@ package extension LibraryStore {
         case .printerKeys: showsPrinterKeys
         case .testStrip: testStrip != nil
         case .consistency: showsConsistency
+        case .lightGroups: showsLightGroups
         case .overlay: showFilmAnalysisOverlay
         case .compareWipe: isComparing && comparison?.layout == .wipe
         case .compareSideBySide: isComparing && comparison?.layout == .sideBySide

@@ -77,6 +77,7 @@ const features: Record<string, string> = {
   negativeHealth: 'inspector.negative',
   densitometer: 'preview.densitometer',
   consistency: 'consistency.show',
+  lightGroups: 'consistency.groups',
   rollWhites: 'consistency.whites',
   survey: 'lightbox.survey',
   lightbox: 'lightbox.open',
@@ -520,6 +521,7 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'compare.wipe': return comparing(s) && layout(s) === 'wipe'
     case 'compare.side': return comparing(s) && layout(s) === 'sideBySide'
     case 'consistency.show': return !!state.consistency
+    case 'consistency.groups': return !!state.consistency?.lights
     case 'contact.favorite': return !!current(s)?.isFavorite
     case 'inspector.frame.crop': return s.tool === 'crop'
     case 'heal.brush': return s.tool === 'healSpots'
@@ -676,6 +678,7 @@ export function can(name: string) {
     case 'consistency.whites':
       return canRoll('library.whites')
     case 'consistency.show':
+    case 'consistency.groups':
       return !!state.consistency || !!currentRoll(s)?.assets.some((x) => !x.trashedAt)
     case 'edit.batch':
       return !busy && !trash && pending(s, state.filteredAssets) > 0
@@ -1180,6 +1183,8 @@ export function execute(name: string, keyboard = false) {
       return lightboxSettings({ loupeScale: after(loupeScales, state.lightboxSettings.loupeScale) })
     case 'consistency.whites':
       return void command({ type: 'consistency', action: 'whites', rollID: rollInView(get())?.id })
+    case 'consistency.groups':
+      return void command({ type: 'consistency', action: 'groups' })
     case 'consistency.show':
       return void command({ type: 'consistency', action: state.consistency ? 'close' : 'open' })
     case 'queue.show':

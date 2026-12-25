@@ -5282,6 +5282,45 @@
     ]
   },
   {
+    "id": "consistency.groups",
+    "area": "consistency",
+    "titleZh": "光线分组",
+    "titleEn": "Group by light",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#LightGroupsView",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "ui/e2e/light-groups.spec.ts",
+      "Tests/JNLStudioTests/LightGroupsStoreTests.swift",
+      "Tests/JNLCoreTests/LightGroupsTests.swift"
+    ]
+  },
+  {
+    "id": "consistency.groups.select",
+    "area": "consistency",
+    "titleZh": "选中一组光线相近的画格",
+    "titleEn": "Select a group",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#selectLightGroup",
+    "windows": "ui/src/Consistency.tsx#Lights",
+    "tests": [
+      "ui/e2e/light-groups.spec.ts",
+      "Tests/JNLStudioTests/LightGroupsStoreTests.swift",
+      "Tests/JNLCoreTests/LightGroupsTests.swift"
+    ]
+  },
+  {
+    "id": "consistency.groups.match",
+    "area": "consistency",
+    "titleZh": "同步到整组",
+    "titleEn": "Match the group",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#matchLightGroup",
+    "windows": "ui/src/Consistency.tsx#Lights",
+    "tests": [
+      "ui/e2e/light-groups.spec.ts",
+      "Tests/JNLStudioTests/LightGroupsStoreTests.swift",
+      "Tests/JNLCoreTests/LightGroupsTests.swift"
+    ]
+  },
+  {
     "id": "consistency.table",
     "area": "consistency",
     "titleZh": "以表格显示数值",

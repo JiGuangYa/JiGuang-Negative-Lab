@@ -1,5 +1,5 @@
 import { developed, filmKind } from '../film'
-import type { FilmRoll, RollConsistencyFrame, ConsistencyState, StudioPhrase } from '../bridge/generated/studio'
+import type { FilmAsset, FilmRoll, LightGroupsState, RollConsistencyIssue, RollConsistencyFrame, ConsistencyState, StudioPhrase } from '../bridge/generated/studio'
 
 const limits = { baseDensity: 0.04, exposure: 1.4, warmth: 60, tint: 15 }
 const wave = (i: number, step: number) => Math.sin(i * step) * 0.6 + Math.sin(i * step * 2.7) * 0.4
@@ -9,6 +9,33 @@ const encode = (ev: number) => Math.min(1, 1.055 * (0.34 * 2 ** ev) ** (1 / 2.4)
 /** Every fifth developed photo of the mock shows nothing white. */
 export const withoutWhite = (roll: FilmRoll) =>
   roll.assets.filter((a, i) => i % 5 === 1 && !a.trashedAt && a.isConverted && filmKind(a) === 'negative' && !a.adjustments.densityCalibration?.maximumDensity)
+
+/** Three lights of the mock, one after another. The lamp of frame 6 is alone. */
+export function lightGroups(frames: RollConsistencyFrame[], selected: string[], reference?: FilmAsset): LightGroupsState {
+  const measured = frames.filter((f) => f.warmth !== undefined),
+    of = (i: number) => (i === 5 ? -1 : i >= 6 && i < 11 ? 1 : i >= 13 ? 2 : 0)
+  const kinds: [RollConsistencyIssue[], [number, number, number]][] = [[[], [0.62, 0.61, 0.6]], [['cool'], [0.54, 0.61, 0.7]], [['warm', 'green'], [0.7, 0.63, 0.5]]]
+  const groups = measured.length < 6 ? [] : kinds.flatMap(([tendencies, [red, green, blue]], g) => {
+    const members = frames.filter((f, i) => f.warmth !== undefined && of(i) === g)
+    if (members.length < 2) return []
+    const spans = members.reduce<[number, number][]>((all, f) => {
+      const last = all.at(-1)
+      if (last?.[1] === f.number - 1) last[1] = f.number
+      else all.push([f.number, f.number])
+      return all
+    }, [])
+    return [{ ids: members.map((f) => f.id), spans: spans.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)), tendencies, cast: { red, green, blue } }]
+  })
+  const note = (key: string, ...values: string[]): StudioPhrase[] => [{ key, arguments: values }],
+    index = groups.findIndex((g) => g.ids.length === selected.length && g.ids.every((id) => selected.includes(id)))
+  return {
+    groups, ungrouped: frames.length - groups.reduce((n, g) => n + g.ids.length, 0),
+    note: measured.length < 6 ? note('consistency.groups.tooFew', '6') : groups.length === 1 ? note('consistency.groups.one')
+      : note('consistency.groups.found', String(groups.length)),
+    selected: index < 0 ? undefined : index,
+    matchRefusal: index < 0 ? note('studio.lightGroupFirst') : !reference || !developed(reference) ? note('studio.matchReference') : undefined,
+  }
+}
 
 export function consistency(roll: FilmRoll, selected: string | undefined, pending: number): ConsistencyState {
   const seen = new Set<string>(),

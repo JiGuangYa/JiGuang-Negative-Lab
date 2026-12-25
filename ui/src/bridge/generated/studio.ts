@@ -528,8 +528,9 @@ export interface ConsistencyCommand {
   rollID?: string
   id?: string
   issue?: RollConsistencyIssue
+  index?: number
 }
-export type ConsistencyAction = "open" | "close" | "select" | "outliers" | "whites"
+export type ConsistencyAction = "open" | "close" | "select" | "outliers" | "whites" | "groups" | "group" | "matchGroup"
 export type RollConsistencyIssue = "dimBase" | "brightBase" | "underexposed" | "overexposed" | "warm" | "cool" | "green" | "magenta"
 export interface LightboxCommand {
   action: LightboxAction
@@ -1495,6 +1496,7 @@ export interface ConsistencyState {
   withoutWhite: number
   matchRefusal?: StudioPhrase[]
   current?: string
+  lights?: LightGroupsState
 }
 export interface RollConsistencyReport {
   frames: RollConsistencyFrame[]
@@ -1516,6 +1518,19 @@ export interface RollConsistencyLimits {
   exposure: number
   warmth: number
   tint: number
+}
+export interface LightGroupsState {
+  groups: LightGroup[]
+  ungrouped: number
+  note: StudioPhrase[]
+  selected?: number
+  matchRefusal?: StudioPhrase[]
+}
+export interface LightGroup {
+  ids: string[]
+  spans: string[]
+  tendencies: RollConsistencyIssue[]
+  cast: RGBValue
 }
 export interface FailuresState {
   work: BatchFailureWork

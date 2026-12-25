@@ -1419,6 +1419,7 @@
 "studio.recipeWithoutLUT" = ", without the LUT “%@”, which is not in this library";
 "windows.recipeCopied" = "Copied";
 "command.consistency" = "Roll consistency";
+"command.lightGroups" = "Group by light";
 "windows.consistency.show" = "Roll consistency";
 "windows.library.consistency" = "Roll consistency";
 "windows.consistency.close" = "Close roll consistency";
@@ -2151,6 +2152,19 @@
 "windows.consistency.whites" = "Match whites to roll";
 "windows.consistency.whites.hint" = "These frames take their white from the rest of the roll. Whites sampled by hand stay.";
 "windows.consistency.withoutWhite" = "%@ frames show nothing white and may have a cast";
+"windows.consistency.groups" = "Group by light";
+"windows.consistency.groups.select" = "Select this group";
+"windows.consistency.groups.match" = "Match the group…";
+"windows.consistency.groups.match.hint" = "Bring the color of this group close to the photo in view";
+"windows.consistency.groups.frames" = "Frames %@";
+"windows.consistency.groups.separator" = ", ";
+"windows.consistency.groups.count" = "%@ photos";
+"windows.consistency.groups.ungrouped" = "%@ not grouped";
+"windows.consistency.groups.tooFew" = "Grouping needs at least %@ frames with a measurable color";
+"windows.consistency.groups.none" = "No two frames share similar light";
+"windows.consistency.groups.one" = "One group of frames in similar light";
+"windows.consistency.groups.found" = "%@ groups of frames in similar light";
+"windows.consistency.groups.hint" = "Compares colors only: a large red wall looks like warm light too";
 "windows.maximum.roll" = "Dmax from roll";
 "studio.batchWhites" = "; %@ without white were matched to the roll";
 "studio.rollWhite" = "Nothing white in this photo: its white comes from the rest of the roll";
@@ -2511,3 +2525,4 @@
 "windows.studio.greyKept" = "Two-point grey saved to the red, green and blue curves";
 "windows.studio.greyDiscarded" = "Two-point grey discarded";
 "windows.studio.greyApplied" = "Two-point grey applied to %@ photos";
+"windows.studio.lightGroupFirst" = "Select a group first. The photo in view is the reference.";

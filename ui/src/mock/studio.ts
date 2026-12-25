@@ -53,7 +53,7 @@ import { around } from '../bridge/picture'
 import { clamp } from '../design/Controls'
 import { presetText, studioText, t } from '../i18n'
 import { filename, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
-import { consistency, withoutWhite } from './consistency'
+import { consistency, lightGroups, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
 import { negative } from './negative'
 import { changeGreyPair, openGreyPair, type GreyPair } from './greyPair'
@@ -362,7 +362,10 @@ export function mock(q: URLSearchParams): Transport {
     if (state.consistency) {
       const roll = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID))
         ?? state.rolls.find((r) => r.id === state.consistency!.rollID)
+      const lights = !!state.consistency.lights
       state.consistency = roll && consistency(roll, state.selectedAssetID, state.consistency.pending)
+      if (lights && state.consistency)
+        state.consistency.lights = lightGroups(state.consistency.report.frames, state.selectedAssetIDs, roll!.assets.find((x) => x.id === state.selectedAssetID))
     }
     if (state.densitometer) {
       const moved = previous.selectedAssetID !== state.selectedAssetID
@@ -1332,6 +1335,20 @@ export function mock(q: URLSearchParams): Transport {
         }
         if (c.action === 'close') return patch({ consistency: undefined })
         if (c.action === 'select') return show([c.id!])
+        if (c.action === 'group') {
+          const { ids } = s.consistency!.lights!.groups[c.index!],
+            ready = ids.filter((x) => s.rolls.some((r) => r.assets.some((y) => y.id === x && developed(y))))
+          return show([...ready, ...ids.filter((x) => !ready.includes(x))])
+        }
+        if (c.action === 'matchGroup') {
+          run({ type: 'match', action: 'open' })
+          return run({ type: 'match', action: 'settings', brightness: false })
+        }
+        if (c.action === 'groups') {
+          const open = !s.consistency?.lights
+          if (!s.consistency) run({ type: 'consistency', action: 'open' })
+          return state.consistency && patch({ consistency: { ...state.consistency, lights: open ? lightGroups(state.consistency.report.frames, state.selectedAssetIDs, a) : undefined } })
+        }
         if (c.action === 'whites') {
           const roll = s.rolls.find((r) => (c.rollID ? r.id === c.rollID : r.assets.some((x) => x.id === s.selectedAssetID))),
             photos = new Set(roll ? withoutWhite(roll).map((a) => a.id) : [])

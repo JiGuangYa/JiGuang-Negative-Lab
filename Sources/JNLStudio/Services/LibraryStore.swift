@@ -557,6 +557,8 @@ package final class LibraryStore {
     @ObservationIgnored var slideshowTask: Task<Void, Never>?
     /// See `LibraryStore+Consistency.swift`.
     package internal(set) var showsConsistency = false
+    /// Its other view, frames in similar light.
+    var sortsByLight = false
     /// See `LibraryStore+FrameLog.swift`.
     package internal(set) var frameLog: FrameLogSession?
     package internal(set) var consistency: ConsistencySession?

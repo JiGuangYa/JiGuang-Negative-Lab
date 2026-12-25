@@ -437,6 +437,15 @@ struct AlbumDraftState: Codable {
     let leftOut: [String]
 }
 
+struct LightGroupsState: Codable {
+    let groups: [LightGroup]
+    let ungrouped: Int
+    let note: [StudioPhrase]
+    /// The one that is selected.
+    let selected: Int?
+    let matchRefusal: [StudioPhrase]?
+}
+
 struct ConsistencyState: Codable {
     let rollID: UUID
     let report: RollConsistencyReport
@@ -450,6 +459,8 @@ struct ConsistencyState: Codable {
     let matchRefusal: [StudioPhrase]?
     /// The frame of the previewed photo.
     let current: UUID?
+    /// Present while the frames are shown by their light.
+    let lights: LightGroupsState?
 }
 
 struct DensitometerState: Codable {
@@ -1038,6 +1049,12 @@ enum ConsistencyAction: String, Codable {
     case open, close, select, outliers
     /// Lends the white of the roll to frames without one.
     case whites
+    /// Shows the frames in similar light, or the chart again.
+    case groups
+    /// Selects the photos of one group.
+    case group
+    /// Lets the photo in view set the colour for the others of its group.
+    case matchGroup
 }
 
 struct ConsistencyCommand: Codable {
@@ -1047,6 +1064,8 @@ struct ConsistencyCommand: Codable {
     let id: UUID?
     /// One kind of `outliers`. All of them without it.
     let issue: RollConsistencyIssue?
+    /// Which `group`, counted from zero.
+    let index: Int?
 }
 
 enum LightboxAction: String, Codable {

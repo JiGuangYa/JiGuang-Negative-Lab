@@ -9,6 +9,8 @@ package struct ConsistencySession: Equatable, Sendable {
     package fileprivate(set) var pending: Int
     /// Developed frames without a white of their own that could take the roll's.
     package fileprivate(set) var withoutWhite = 0
+    /// Frames in similar light, while that view is shown.
+    package fileprivate(set) var lights: LightGroups?
 }
 
 /// A measurement made for the panel only. Looking at a roll never changes how
@@ -70,6 +72,14 @@ package extension LibraryStore {
         if showsConsistency { endConsistency() } else { showConsistency() }
     }
 
+    /// Whether the panel shows the frames sorted by their light.
+    var showsLightGroups: Bool { showsConsistency && sortsByLight }
+
+    func toggleLightGroups() {
+        sortsByLight = !showsLightGroups
+        if showsConsistency { refreshConsistency() } else { showConsistency() }
+    }
+
     func showConsistency() {
         guard consistencyRoll != nil else { return }
         showsConsistency = true
@@ -86,6 +96,7 @@ package extension LibraryStore {
         consistencyTask?.cancel()
         consistencyTask = nil
         consistencyMeasurements.removeAll()
+        sortsByLight = false
         showsConsistency = false
         consistency = nil
     }
@@ -152,9 +163,11 @@ package extension LibraryStore {
                      statistics: storedConsistency(asset, roll) ?? consistencyMeasurements[asset.id]?.statistics,
                      isBlackAndWhite: asset.isBlackAndWhite == true)
         }
-        let session = ConsistencySession(rollID: roll.id, report: RollConsistencyReport(scans),
+        let report = RollConsistencyReport(scans)
+        let session = ConsistencySession(rollID: roll.id, report: report,
                                          pending: pending ?? missingConsistency(of: roll).count,
-                                         withoutWhite: rollWhites(of: roll).values.reduce(0) { $0 + ($1 == nil ? 0 : 1) })
+                                         withoutWhite: rollWhites(of: roll).values.reduce(0) { $0 + ($1 == nil ? 0 : 1) },
+                                         lights: sortsByLight ? LightGroups(report.frames) : nil)
         if session != consistency { consistency = session }
     }
 
@@ -190,6 +203,48 @@ package extension LibraryStore {
     func selectConsistencyOutliers(_ issue: RollConsistencyIssue? = nil) {
         guard let report = consistency?.report else { return }
         selectConsistencyFrames((issue.map(report.frames(with:)) ?? report.outliers).map(\.id))
+    }
+
+    // MARK: Frames in similar light
+
+    /// What was found, in a sentence.
+    var lightNote: StudioMessage? {
+        guard let lights = consistency?.lights else { return nil }
+        if lights.measured < LightGroups.minimumFrames {
+            return StudioMessage("consistency.groups.tooFew", "至少要有 %@ 张量得出颜色的画格才能分组", LightGroups.minimumFrames)
+        }
+        return switch lights.groups.count {
+        case 0: StudioMessage("consistency.groups.none", "每张的光线都不相同")
+        case 1: StudioMessage("consistency.groups.one", "只有一组光线相近的画格")
+        default: StudioMessage("consistency.groups.found", "%@ 组光线相近的画格", lights.groups.count)
+        }
+    }
+
+    /// The group that is selected, photo by photo.
+    var selectedLightGroup: Int? {
+        consistency?.lights?.groups.firstIndex { Set($0.ids) == selectedAssetIDs }
+    }
+
+    func selectLightGroup(_ index: Int) {
+        guard let groups = consistency?.lights?.groups, groups.indices.contains(index) else { return }
+        // The one in front is the reference, which has to be developed.
+        let ids = groups[index].ids, developed = ids.filter { asset(withID: $0)?.isDeveloped == true }
+        selectConsistencyFrames(developed + ids.filter { !developed.contains($0) })
+    }
+
+    /// The photo in view sets the colour for the others of its group.
+    var lightMatchRefusal: StudioMessage? {
+        selectedLightGroup == nil ? StudioMessage("studio.lightGroupFirst", "先选中一组，正在预览的那张作为参考") : matchRefusal(targets: matchTargets)
+    }
+
+    func matchLightGroup() {
+        if let refusal = lightMatchRefusal {
+            statusNotice = refusal
+            return
+        }
+        beginMatch()
+        // Similar light says nothing about the exposure.
+        setMatch(brightness: false)
     }
 
     private func selectConsistencyFrames(_ ids: [UUID]) {
@@ -246,5 +301,20 @@ package extension RollConsistencyFrame {
         let text = String(format: "%.\(digits)f", abs(value))
         let isZero = !text.contains { "123456789".contains($0) }
         return (isZero ? "" : value < 0 ? "−" : "+") + text
+    }
+}
+
+package extension LightGroup {
+    static func letter(_ index: Int) -> String {
+        index < 26 ? String(UnicodeScalar(UInt8(65 + index))) : String(index + 1)
+    }
+
+    var frames: String {
+        L10n.catalogueTitle("windows.consistency.groups.frames", fallback: "第 %@ 格").replacingOccurrences(
+            of: "%@", with: spans.joined(separator: L10n.catalogueTitle("windows.consistency.groups.separator", fallback: "、")))
+    }
+
+    var count: String {
+        L10n.catalogueTitle("windows.consistency.groups.count", fallback: "%@ 张").replacingOccurrences(of: "%@", with: String(ids.count))
     }
 }

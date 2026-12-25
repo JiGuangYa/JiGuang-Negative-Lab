@@ -1419,6 +1419,7 @@
 "studio.recipeWithoutLUT" = "，图库中没有 LUT“%@”，已按无 LUT 套用";
 "windows.recipeCopied" = "已拷贝";
 "command.consistency" = "整卷一致性";
+"command.lightGroups" = "光线分组";
 "windows.consistency.show" = "整卷一致性";
 "windows.library.consistency" = "整卷一致性";
 "windows.consistency.close" = "关闭整卷一致性";
@@ -2151,6 +2152,19 @@
 "windows.consistency.whites" = "按整卷校正白点";
 "windows.consistency.whites.hint" = "这些画格的白点改用同卷其他画格的，已手动取样的不变";
 "windows.consistency.withoutWhite" = "%@ 张画面里没有白色，颜色可能偏";
+"windows.consistency.groups" = "光线分组";
+"windows.consistency.groups.select" = "选中这一组";
+"windows.consistency.groups.match" = "同步到整组…";
+"windows.consistency.groups.match.hint" = "让这组照片的冷暖接近正在预览的照片";
+"windows.consistency.groups.frames" = "第 %@ 格";
+"windows.consistency.groups.separator" = "、";
+"windows.consistency.groups.count" = "%@ 张";
+"windows.consistency.groups.ungrouped" = "未分组 %@ 张";
+"windows.consistency.groups.tooFew" = "至少要有 %@ 张量得出颜色的画格才能分组";
+"windows.consistency.groups.none" = "每张的光线都不相同";
+"windows.consistency.groups.one" = "只有一组光线相近的画格";
+"windows.consistency.groups.found" = "%@ 组光线相近的画格";
+"windows.consistency.groups.hint" = "只比较画面颜色：大片红墙也会像暖光";
 "windows.maximum.roll" = "Dmax 同卷";
 "studio.batchWhites" = "，%@ 张没有白色，已按整卷校正";
 "studio.rollWhite" = "画面里没有白色，白点取自同卷的其他画格";
@@ -2511,3 +2525,4 @@
 "windows.studio.greyKept" = "两点校灰已保存到红、绿、蓝曲线";
 "windows.studio.greyDiscarded" = "已放弃两点校灰";
 "windows.studio.greyApplied" = "已把两点校灰应用到 %@ 张";
+"windows.studio.lightGroupFirst" = "先选中一组，正在预览的那张作为参考";

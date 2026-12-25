@@ -714,6 +714,10 @@ export const commands = [
     "title": "command.consistency"
   },
   {
+    "id": "lightGroups",
+    "title": "command.lightGroups"
+  },
+  {
     "id": "lightbox",
     "title": "command.lightbox"
   },
@@ -2495,6 +2499,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "consistency"
+        },
+        {
+          "command": "lightGroups"
         }
       ],
       [

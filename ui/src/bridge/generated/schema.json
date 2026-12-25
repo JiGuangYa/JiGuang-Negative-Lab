@@ -2206,6 +2206,9 @@
         },
         "issue": {
           "$ref": "#/$defs/RollConsistencyIssue"
+        },
+        "index": {
+          "type": "integer"
         }
       },
       "required": [
@@ -2218,7 +2221,10 @@
         "close",
         "select",
         "outliers",
-        "whites"
+        "whites",
+        "groups",
+        "group",
+        "matchGroup"
       ]
     },
     "RollConsistencyIssue": {
@@ -4372,6 +4378,9 @@
             },
             "issue": {
               "$ref": "#/$defs/RollConsistencyIssue"
+            },
+            "index": {
+              "type": "integer"
             }
           },
           "required": [
@@ -7991,6 +8000,9 @@
         },
         "current": {
           "type": "string"
+        },
+        "lights": {
+          "$ref": "#/$defs/LightGroupsState"
         }
       },
       "required": [
@@ -8080,6 +8092,72 @@
         "exposure",
         "warmth",
         "tint"
+      ]
+    },
+    "LightGroupsState": {
+      "type": "object",
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LightGroup"
+          }
+        },
+        "ungrouped": {
+          "type": "integer"
+        },
+        "note": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "selected": {
+          "type": "integer"
+        },
+        "matchRefusal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        }
+      },
+      "required": [
+        "groups",
+        "ungrouped",
+        "note"
+      ]
+    },
+    "LightGroup": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "spans": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "tendencies": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RollConsistencyIssue"
+          }
+        },
+        "cast": {
+          "$ref": "#/$defs/RGBValue"
+        }
+      },
+      "required": [
+        "ids",
+        "spans",
+        "tendencies",
+        "cast"
       ]
     },
     "FailuresState": {
