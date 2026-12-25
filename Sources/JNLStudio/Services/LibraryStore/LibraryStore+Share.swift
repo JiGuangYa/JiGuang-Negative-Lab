@@ -221,9 +221,10 @@ package extension LibraryStore {
 
     /// Another program may still want a file from the last session, so only
     /// those older than a day go.
-    internal func removeOldSharedFiles(now: Date = .now) {
+    @discardableResult
+    internal func removeOldSharedFiles(now: Date = .now) -> Task<Void, Never> {
         let folder = platform.sharedFilesFolder
-        Task.detached(priority: .background) {
+        return Task.detached(priority: .background) {
             let files = FileManager.default
             for item in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
                 guard UUID(uuidString: item.lastPathComponent) != nil,
