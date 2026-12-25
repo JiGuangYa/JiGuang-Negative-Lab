@@ -151,6 +151,20 @@ struct SourceAvailabilityTests {
         #expect(!store.isSourceMissing(photo))
     }
 
+    @Test func filesMovedDuringTheFirstCheckAreLookedAtAgain() async throws {
+        let disk = Disk()
+        disk.set { $0.isHung = true }
+        let library = try await DarkroomLibrary(["A.png", "B.png"], probe: disk.probe)
+        defer { disk.set { $0.isHung = false }; library.close() }
+        let store = library.store, photo = store.rolls[0].assets[1]
+        disk.set { $0.gone = ["B.png"] }
+        #expect(await changes({ _ = store.isSourceMissing(photo) }) { store.refreshSourceAvailability() })
+        #expect(store.isSourceMissing(photo))
+        disk.set { $0.gone = []; $0.isHung = false }
+        await finish(store)
+        #expect(store.isSourceMissing(photo))
+    }
+
     @Test func aScreenReaderHearsTheNameAndEverythingTheCellShows() async throws {
         let disk = Disk()
         disk.set { $0.gone = ["B.png"] }

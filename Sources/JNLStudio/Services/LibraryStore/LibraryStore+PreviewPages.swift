@@ -14,9 +14,6 @@ struct PreviewPage {
 /// Going from photo to photo shows the next one at once. At most three
 /// neighbours are kept besides the photo in view.
 package extension LibraryStore {
-    /// Steps that follow each other faster than this are a held arrow key.
-    internal static let runStep = Duration.milliseconds(150)
-
     /// The picture rendered ahead, unless the photo was changed since.
     func previewPage(for asset: FilmAsset) -> StudioImage? { page(for: asset)?.image }
 
@@ -56,7 +53,7 @@ package extension LibraryStore {
     /// Called before every step with the arrow keys.
     internal func noteStep() {
         let now = ContinuousClock.now
-        isRunningThroughPhotos = lastStep.map { $0.duration(to: now) < Self.runStep } ?? false
+        isRunningThroughPhotos = lastStep.map { $0.duration(to: now) < runStep } ?? false
         lastStep = now
     }
 
