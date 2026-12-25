@@ -1660,6 +1660,17 @@
 "windows.export.outputs" = "%@ 种规格 = %@ 个文件";
 "command.reexportChanged" = "重新导出改过的照片…";
 "windows.export.changed" = "重新导出改过的照片…";
+"windows.export.skipped" = "跳过的照片";
+"windows.export.skipped.title" = "跳过 %@ 张：";
+"windows.export.skipped.undeveloped" = "%@ 张未去色罩";
+"windows.export.skipped.offline" = "%@ 张原片离线";
+"windows.export.skipped.separator" = "，%@";
+"windows.export.skipped.convert" = "先去色罩";
+"windows.export.skipped.select" = "选中跳过的照片";
+"windows.studio.exportOffline" = "%@ 张照片的原片都已离线，无法导出。请先重新定位原片。";
+"windows.studio.exportConvert" = "先去色罩？";
+"windows.studio.exportConvertHint" = "%@ 张底片还没有去色罩。完成后会接着打开导出设置。";
+"windows.studio.exportConvertAccept" = "先去色罩";
 "windows.library.export-changed" = "重新导出改过的照片…";
 "export.state.never" = "未导出";
 "export.state.current" = "导出后未改";

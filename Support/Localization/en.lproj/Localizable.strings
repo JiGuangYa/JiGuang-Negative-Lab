@@ -1660,6 +1660,17 @@
 "windows.export.outputs" = "%@ versions = %@ files";
 "command.reexportChanged" = "Export changed photos again…";
 "windows.export.changed" = "Export changed photos again…";
+"windows.export.skipped" = "Skipped photos";
+"windows.export.skipped.title" = "%@ skipped: ";
+"windows.export.skipped.undeveloped" = "%@ not converted";
+"windows.export.skipped.offline" = "%@ with offline originals";
+"windows.export.skipped.separator" = ", %@";
+"windows.export.skipped.convert" = "Convert first";
+"windows.export.skipped.select" = "Select skipped photos";
+"windows.studio.exportOffline" = "Cannot export %@ photos because their originals are offline. Relink the originals first.";
+"windows.studio.exportConvert" = "Convert first?";
+"windows.studio.exportConvertHint" = "Negatives still to convert: %@. The export settings open when that is done.";
+"windows.studio.exportConvertAccept" = "Convert first";
 "windows.library.export-changed" = "Export changed photos again…";
 "export.state.never" = "Not exported";
 "export.state.current" = "Unchanged since export";

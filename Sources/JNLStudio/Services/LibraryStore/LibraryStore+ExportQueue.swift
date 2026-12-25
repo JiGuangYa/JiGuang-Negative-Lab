@@ -5,9 +5,7 @@ import JNLCore
 
 package extension LibraryStore {
     var canExportSelection: Bool {
-        selectedSection != .trash
-            && !selectedAssets.isEmpty
-            && selectedAssets.allSatisfy { !isSourceMissing($0) }
+        selectedSection != .trash && !selectedAssets.isEmpty
     }
 
     var activeExportJob: ExportJob? {
@@ -43,27 +41,6 @@ package extension LibraryStore {
 
     func exportSelection() { beginExport(selectedAssets) }
 
-    /// Opens the export settings for these photos.
-    func beginExport(_ assets: [FilmAsset]) {
-        if let protection = exportQueueProtectionNotice {
-            alert = protection
-            return
-        }
-        guard !assets.isEmpty, assets.allSatisfy({ !isSourceMissing($0) }) else { return }
-
-        let unconverted = assets.filter { !$0.isDeveloped }
-        guard unconverted.isEmpty else {
-            alert = StudioMessage("studio.unconverted", "所选照片中有 %@ 张尚未去色罩。请先运行一键去色罩或批量处理。", unconverted.count)
-            return
-        }
-
-        exportDraftAssets = assets
-        if exportDestinationFolder == nil {
-            exportDestinationFolder = storage.exportDestination ?? platform.defaultExportFolder
-        }
-        isShowingExportSetup = true
-    }
-
     var exportDraftAssetCount: Int { exportDraftAssets.count }
 
     func chooseExportDestinationFolder() {
@@ -73,6 +50,7 @@ package extension LibraryStore {
 
     func cancelExportSetup() {
         exportDraftAssets = []
+        exportDraftSkipped = ExportSkipped()
         isShowingExportSetup = false
     }
 
@@ -122,6 +100,7 @@ package extension LibraryStore {
         } }
         exportJobs.append(contentsOf: jobs)
         exportDraftAssets = []
+        exportDraftSkipped = ExportSkipped()
         isShowingExportSetup = false
         saveExportQueue()
         statusNotice = outputs.count == 1 ? StudioMessage("studio.queued", "已加入导出队列 %@ 张", jobs.count)

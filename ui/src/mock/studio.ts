@@ -300,16 +300,44 @@ export function mock(q: URLSearchParams): Transport {
       q.has('slow') ? 8000 : 800,
     )
   }
-  function batch(rollID?: string) {
+  /** What an export takes and what it leaves out, as `exportScope(of:)` decides. */
+  function beginExport(ids: string[], offersConversion = true) {
+    const assets = new Map(state.rolls.flatMap((r) => r.assets).map((x) => [x.id, x]))
+    const photos = ids.flatMap((x) => assets.get(x) ?? []).filter((x) => !x.trashedAt)
+    const online = photos.filter((x) => !state.missingOriginals.includes(x.id)),
+      ready = online.filter((x) => x.isConverted),
+      undeveloped = online.filter((x) => !x.isConverted).map((x) => x.id),
+      offline = photos.filter((x) => state.missingOriginals.includes(x.id)).map((x) => x.id)
+    if (ready.length)
+      return patch({
+        exportDraftIDs: ready.map((x) => x.id),
+        exportSkipped: undeveloped.length + offline.length ? { undeveloped, offline } : undefined,
+      })
+    if (undeveloped.length) {
+      if (!offersConversion) return
+      promptReply = (accepted) => {
+        if (accepted) batch(undefined, undeveloped, () => beginExport(ids, false))
+      }
+      receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+        id: id(),
+        title: [{ key: 'studio.exportConvert', arguments: [] }],
+        message: [{ key: 'studio.exportConvertHint', arguments: [String(undeveloped.length)] }],
+        accept: [{ key: 'studio.exportConvertAccept', arguments: [] }],
+        cancel: [{ key: 'studio.cancel', arguments: [] }],
+        warning: false,
+      } })
+    } else if (offline.length) notice(t('studio.exportOffline', offline.length))
+  }
+  function batch(rollID?: string, photos?: string[], completion?: () => void) {
     if (state.batch) return
-    const scope = rollID
+    const scope = photos ?? (rollID
       ? state.rolls
           .find((r) => r.id === rollID)
           ?.assets.filter((a) => !a.trashedAt)
           .map((a) => a.id)
       : state.selectedAssetIDs.length > 1
         ? state.selectedAssetIDs
-        : state.filteredAssets
+        : state.filteredAssets)
     const ids = new Set(scope),
       items = state.rolls.flatMap((r) => r.assets).filter((a) => !a.isConverted && ids.has(a.id))
     if (!items.length) return notice(t('noWork'))
@@ -318,8 +346,10 @@ export function mock(q: URLSearchParams): Transport {
     const tick = () => {
       const asset = items[completed]
       if (!asset || state.batch?.isCancelling) {
+        const cancelled = state.batch?.isCancelling
         patch({ batch: undefined })
         notice(t('batchDone', completed, failed))
+        if (!cancelled) completion?.()
         return
       }
       patch({
@@ -361,7 +391,7 @@ export function mock(q: URLSearchParams): Transport {
     const { negativeConversionMethod, densityCalibration, skinProtection } = d
     return { ...paste(d, preset), negativeConversionMethod, densityCalibration, skinProtection }
   }
-  let duplicateReply: ((include: boolean) => void) | undefined
+  let promptReply: ((include: boolean) => void) | undefined
   function run(c: StudioCommand, checked = false) {
     const s = { ...state }
     const selected = new Set(s.selectedAssetIDs),
@@ -441,14 +471,30 @@ export function mock(q: URLSearchParams): Transport {
           const file = s.rolls.flatMap((r) => r.assets).find((x) => x.id === c.reveal)?.lastExport
           return notice(t('mockPath', file?.url ?? ''))
         }
+        if (c.skipped) {
+          const skipped = [...(s.exportSkipped?.undeveloped ?? []), ...(s.exportSkipped?.offline ?? [])],
+            all = [...(s.exportDraftIDs ?? []), ...skipped],
+            closed = { exportDraftIDs: undefined, exportSkipped: undefined }
+          if (c.skipped === 'convert') {
+            const undeveloped = s.exportSkipped?.undeveloped ?? []
+            patch(closed)
+            undo.push(snapshot(state))
+            redo.length = 0
+            patch({ canUndo: true, canRedo: false })
+            return batch(undefined, undeveloped, () => beginExport(s.filteredAssets.filter((x) => all.includes(x)), false))
+          }
+          Object.assign(s, closed)
+          choose(skipped, skipped[0])
+          return publish(s)
+        }
         const photos = s.rolls.find((r) => r.id === c.rollID)?.assets
         const ids = c.changed
           ? (photos?.map((x) => x.id) ?? (s.selectedAssetIDs.length > 1 ? s.selectedAssetIDs : s.filteredAssets)).filter((x) => s.changedExports.includes(x))
-          : photos?.filter((item) => item.isConverted).map((item) => item.id) ?? s.selectedAssetIDs
-        return patch({ exportDraftIDs: ids })
+          : photos?.map((item) => item.id) ?? s.selectedAssetIDs
+        return beginExport(ids)
       }
       case 'cancelExport':
-        return patch({ exportDraftIDs: undefined })
+        return patch({ exportDraftIDs: undefined, exportSkipped: undefined })
       case 'contactSheet': {
         if (c.recipe) patch({ contactSheetRecipe: c.recipe })
         const session = s.contactSheet
@@ -1064,7 +1110,7 @@ export function mock(q: URLSearchParams): Transport {
           const fresh = c.paths.filter((path) => !known.has(path))
           const count = c.paths.length - fresh.length
           if (count) {
-            duplicateReply = (include) => {
+            promptReply = (include) => {
               const paths = include ? c.paths : fresh
               run({ ...c, paths }, true)
               notice(t('studio.import', paths.length) + t(include ? 'studio.includingDuplicates' : 'studio.skippedDuplicates', count))
@@ -1749,6 +1795,7 @@ export function mock(q: URLSearchParams): Transport {
         }
         patch({
           exportDraftIDs: undefined,
+          exportSkipped: undefined,
           exportRecipe: c.recipe,
           exportDestinationFolder: c.folder,
           exportJobs: [...s.exportJobs, ...jobs],
@@ -1986,8 +2033,8 @@ export function mock(q: URLSearchParams): Transport {
           case 'host.setTheme':
             break
           case 'studio.respond':
-            duplicateReply?.((params as { text?: string }).text !== undefined)
-            duplicateReply = undefined
+            promptReply?.((params as { text?: string }).text !== undefined)
+            promptReply = undefined
             break
           case 'studio.close': result = true; break
           case 'studio.state':

@@ -1001,10 +1001,16 @@ extension BridgeTests {
         await store.importURLs([second], into: roll)
         store.selectAllVisible()
         try await session.send("command", ["type": "prepareExport"])
-        #expect(store.showingError?.contains("1 张尚未去色罩") == true)
-        #expect(store.alert?.parts.first?.key == "studio.unconverted")
-        #expect(store.alert?.parts.first?.arguments == ["1"])
-        #expect(session.bridge.snapshot().exportDraftIDs == nil)
+        let other = try #require(store.filteredAssets.first { $0.id != id }?.id)
+        #expect(store.alert == nil && session.bridge.snapshot().exportDraftIDs == [id])
+        #expect(session.bridge.snapshot().exportSkipped?.undeveloped == [other])
+        try await session.send("command", ["type": "prepareExport", "skipped": "select"])
+        #expect(session.bridge.snapshot().exportDraftIDs == nil && session.bridge.snapshot().exportSkipped == nil)
+        #expect(session.bridge.snapshot().selectedAssetIDs == [other])
+        // A photo that is not ready any more is left out, not refused.
+        try await session.send("command", ["type": "export", "ids": [id.uuidString, other.uuidString], "folder": session.root.path,
+                                           "recipe": JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe.standardJPEG))])
+        #expect(store.exportJobs.map(\.asset.id) == [id])
         try await session.send("command", ["type": "prepareExport", "rollID": roll.uuidString])
         #expect(session.bridge.snapshot().exportDraftIDs == [id])
     }

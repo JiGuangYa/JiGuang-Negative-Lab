@@ -337,6 +337,7 @@ export function canRoll(name: string, r = rollInView(get())) {
     case 'library.export-changed':
       return !batch && photos.some((a) => get().state.changedExports.includes(a.id))
     case 'library.export':
+      return !batch && photos.length > 0
     case 'library.web-album':
       return !batch && photos.some((a) => a.isConverted)
     default:

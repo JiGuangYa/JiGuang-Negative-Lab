@@ -345,6 +345,11 @@ package extension LibraryStore {
     /// for by key. Nil when silence is the natural answer.
     func refusal(of command: StudioCommand) -> StudioMessage? {
         switch command {
+        case .exportSelection, .reexportChanged:
+            if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
+            if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
+            if command == .reexportChanged { return StudioMessage("studio.nothingChanged", "没有导出后改过的照片") }
+            return selectedAssets.isEmpty ? StudioMessage("studio.selectFirst", "先选择一张照片") : nil
         case .crop, .heal, .fitFrame, .editAperture, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite: break
         default: return nil
         }
@@ -537,7 +542,8 @@ package extension LibraryStore {
             case .relinkPhoto: return isSourceMissing(asset)
             case .split: return !isBatchRunning && !isAnalyzingFilmStrip && !asset.isVirtualFrame && !isSourceMissing(asset)
             case .virtualCopy: return !isBatchRunning
-            case .reveal, .exportSelection: return !isSourceMissing(asset)
+            case .reveal: return !isSourceMissing(asset)
+            case .exportSelection: return !isBatchRunning
             case .reexportChanged: return !isBatchRunning && !changedSinceExport(source).isEmpty
             default: return false
             }
@@ -662,7 +668,7 @@ package extension LibraryStore {
         case .importRoll: roll != nil && !isBatchRunning
         case .rawPolicy: roll != nil && !isBatchRunning
         case .convertRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && !$0.isConverted } == true
-        case .exportRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && $0.isConverted } == true
+        case .exportRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil } == true
         case .renameRoll: roll != nil && !isBatchRunning
         case .relinkRoll: roll != nil && !isBatchRunning
         case .revealRoll: roll?.sourceFolder != nil

@@ -13,9 +13,11 @@ package extension LibraryStore {
 
     var isBatchRunning: Bool { batchState.isRunning }
 
-    func startBatchConversion() {
+    /// Converts these photos, or what the selection offers. `completion`
+    /// is not called when the batch was cancelled.
+    func startBatchConversion(of photos: [FilmAsset]? = nil, completion: (@MainActor () -> Void)? = nil) {
         guard !batchState.isRunning else { return }
-        let assets = batchConversionCandidates
+        let assets = photos ?? batchConversionCandidates
         guard !assets.isEmpty else {
             statusNotice = StudioMessage("studio.nonePending", "当前范围没有待处理负片")
             return
@@ -26,7 +28,7 @@ package extension LibraryStore {
         batchState = BatchOperationState(kind: .conversion, total: ids.count)
         statusNotice = StudioMessage("studio.batch", "正在批量分析 %@ 张负片…", ids.count)
         batchTask = Task { [weak self] in
-            await self?.runBatchConversion(ids: ids)
+            if await self?.runBatchConversion(ids: ids) == true { completion?() }
         }
     }
 
@@ -36,7 +38,7 @@ package extension LibraryStore {
         batchTask?.cancel()
     }
 
-    private func runBatchConversion(ids: [UUID]) async {
+    private func runBatchConversion(ids: [UUID]) async -> Bool {
         var failures = 0
         var missingStep: String?
 
@@ -113,5 +115,6 @@ package extension LibraryStore {
         // Later frames can change the roll base used by earlier thumbnails.
         if !isBatchRunning { refreshCachedThumbnails() }
         statusNotice = completionMessage
+        return !wasCancelled
     }
 }

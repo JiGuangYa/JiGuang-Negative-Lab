@@ -274,9 +274,18 @@
         },
         "reveal": {
           "type": "string"
+        },
+        "skipped": {
+          "$ref": "#/$defs/SkippedExportAction"
         }
       },
       "required": []
+    },
+    "SkippedExportAction": {
+      "enum": [
+        "convert",
+        "select"
+      ]
     },
     "SelectCommand": {
       "type": "object",
@@ -2750,6 +2759,9 @@
             },
             "reveal": {
               "type": "string"
+            },
+            "skipped": {
+              "$ref": "#/$defs/SkippedExportAction"
             }
           },
           "required": [
@@ -4379,6 +4391,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "exportSkipped": {
+          "$ref": "#/$defs/ExportSkipped"
         },
         "exportRecipe": {
           "$ref": "#/$defs/ExportRecipe"
@@ -6051,6 +6066,27 @@
         "adjustments",
         "sourceWasConverted",
         "sourceFilename"
+      ]
+    },
+    "ExportSkipped": {
+      "type": "object",
+      "properties": {
+        "undeveloped": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "offline": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "undeveloped",
+        "offline"
       ]
     },
     "ExportPlans": {

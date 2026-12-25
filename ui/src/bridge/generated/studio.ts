@@ -61,7 +61,9 @@ export interface PrepareExportCommand {
   rollID?: string
   changed?: boolean
   reveal?: string
+  skipped?: SkippedExportAction
 }
+export type SkippedExportAction = "convert" | "select"
 export interface SelectCommand {
   id?: string
   mode?: Selection
@@ -705,6 +707,7 @@ export interface StudioState {
   canRedo: boolean
   adjustmentClipboard?: AdjustmentClipboard
   exportDraftIDs?: string[]
+  exportSkipped?: ExportSkipped
   exportRecipe: ExportRecipe
   exportPlans: ExportPlans
   exportDestinationFolder: string
@@ -1128,6 +1131,10 @@ export interface AdjustmentClipboard {
   adjustments: FilmAdjustments
   sourceWasConverted: boolean
   sourceFilename: string
+}
+export interface ExportSkipped {
+  undeveloped: string[]
+  offline: string[]
 }
 export interface ExportPlans {
   plans: ExportPlan[]

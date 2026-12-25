@@ -148,6 +148,7 @@ struct ExportSetupView: View {
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
                     }
+                    if !store.exportDraftSkipped.ids.isEmpty { ExportSkippedRow() }
                 }
             }
             .formStyle(.grouped)
@@ -191,6 +192,34 @@ struct ExportSetupView: View {
             Spacer()
         }
         .padding(18)
+    }
+}
+
+/// The photos that were asked for as well, and what to do about them.
+private struct ExportSkippedRow: View {
+    @Environment(LibraryStore.self) private var store
+
+    var body: some View {
+        // jnl-feature: export.skipped
+        VStack(alignment: .leading, spacing: 8) {
+            Label(store.exportDraftSkipped.summary, systemImage: "exclamationmark.circle")
+                .monospacedDigit()
+            HStack(spacing: 8) {
+                if !store.exportDraftSkipped.undeveloped.isEmpty {
+                    // jnl-feature: export.skipped.convert
+                    Button(L10n.catalogueTitle("windows.export.skipped.convert", fallback: "先去色罩")) {
+                        store.convertSkippedForExport()
+                    }
+                }
+                // jnl-feature: export.skipped.select
+                Button(L10n.catalogueTitle("windows.export.skipped.select", fallback: "选中跳过的照片")) {
+                    Task { await store.selectSkippedExports() }
+                }
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+        }
+        .padding(.vertical, 2)
     }
 }
 

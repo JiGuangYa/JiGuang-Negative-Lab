@@ -528,6 +528,8 @@ package final class LibraryStore {
     @ObservationIgnored var batchTask: Task<Void, Never>? { didSet { updateActivity() } }
     @ObservationIgnored var exportQueueTask: Task<Void, Never>? { didSet { updateActivity() } }
     package var exportDraftAssets: [FilmAsset] = []
+    /// What was asked for as well but cannot be exported yet.
+    package var exportDraftSkipped = ExportSkipped()
     /// See `LibraryStore+ExportState.swift`.
     @ObservationIgnored var exportStates: [UUID: (input: ExportStateInput, state: ExportState)] = [:]
     @ObservationIgnored var selectionAnchorID: UUID?

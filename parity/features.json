@@ -5403,6 +5403,42 @@
     ]
   },
   {
+    "id": "export.skipped",
+    "area": "export",
+    "titleZh": "说明导出时跳过的照片",
+    "titleEn": "Say which photos an export leaves out",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSkippedRow",
+    "windows": "ui/src/Sheets.tsx#Skipped",
+    "tests": [
+      "Tests/JNLStudioTests/ExportScopeTests.swift",
+      "ui/e2e/mixed-export.spec.ts"
+    ]
+  },
+  {
+    "id": "export.skipped.convert",
+    "area": "export",
+    "titleZh": "先为跳过的照片去色罩",
+    "titleEn": "Convert the skipped photos first",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSkippedRow",
+    "windows": "ui/src/Sheets.tsx#Skipped",
+    "tests": [
+      "Tests/JNLStudioTests/ExportScopeTests.swift",
+      "ui/e2e/mixed-export.spec.ts"
+    ]
+  },
+  {
+    "id": "export.skipped.select",
+    "area": "export",
+    "titleZh": "选中跳过的照片",
+    "titleEn": "Select the skipped photos",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSkippedRow",
+    "windows": "ui/src/Sheets.tsx#Skipped",
+    "tests": [
+      "Tests/JNLStudioTests/ExportScopeTests.swift",
+      "ui/e2e/mixed-export.spec.ts"
+    ]
+  },
+  {
     "id": "library.export-changed",
     "area": "library",
     "titleZh": "重新导出整卷中改过的照片",

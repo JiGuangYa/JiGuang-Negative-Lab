@@ -1,4 +1,5 @@
 import {
+  Info20Filled,
   Add20Regular,
   ArrowDownload20Regular,
   Archive20Regular,
@@ -114,6 +115,34 @@ function Plans({ recipe, apply }: { recipe: ExportRecipe; apply: (recipe: Export
     </section>
   )
 }
+/** The photos that were asked for as well, and what to do about them. */
+function Skipped() {
+  const skipped = useUI((s) => s.state.exportSkipped)
+  if (!skipped) return null
+  const { undeveloped, offline } = skipped
+  const act = (action: 'convert' | 'select') => {
+    void command({ type: 'prepareExport', skipped: action })
+    ui({ sheet: undefined })
+  }
+  return (
+    <div className={s.skipped} data-feature="export.skipped" role="status">
+      <Info20Filled />
+      <span className="grow">
+        {t('export.skipped.title', undeveloped.length + offline.length) +
+          [
+            undeveloped.length ? t('export.skipped.undeveloped', undeveloped.length) : '',
+            offline.length ? t('export.skipped.offline', offline.length) : '',
+          ]
+            .filter(Boolean)
+            .join(t('export.skipped.separator', ''))}
+      </span>
+      {undeveloped.length > 0 && (
+        <B data-feature="export.skipped.convert" children={t('export.skipped.convert')} onClick={() => act('convert')} />
+      )}
+      <B data-feature="export.skipped.select" children={t('export.skipped.select')} onClick={() => act('select')} />
+    </div>
+  )
+}
 function Recipe({ settings = false }: { settings?: boolean }) {
   const state = useUI((s) => s.state),
     ids = state.exportDraftIDs ?? []
@@ -130,6 +159,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   }
   const form = (
     <>
+      {!settings && <Skipped />}
       {!settings && <Plans recipe={d} apply={change} />}
       <div className="wrap">
         <B

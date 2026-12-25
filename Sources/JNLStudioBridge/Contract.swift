@@ -469,6 +469,8 @@ struct StudioState: Codable {
     let canRedo: Bool
     let adjustmentClipboard: AdjustmentClipboard?
     let exportDraftIDs: [UUID]?
+    /// What was asked for as well but cannot be exported yet.
+    let exportSkipped: ExportSkipped?
     let exportRecipe: ExportRecipe
     let exportPlans: ExportPlans
     let exportDestinationFolder: String
@@ -619,6 +621,12 @@ struct PrepareExportCommand: Codable {
     let changed: Bool?
     /// Shows the last exported file of this photo instead.
     let reveal: UUID?
+    /// What to do with the photos the open panel leaves out.
+    let skipped: SkippedExportAction?
+}
+
+enum SkippedExportAction: String, Codable {
+    case convert, select
 }
 
 enum ContactSheetAction: String, Codable {
