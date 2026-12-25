@@ -28,8 +28,9 @@ package extension LibraryStore {
 
     func selectAlbum(_ id: UUID) async {
         guard smartAlbums.contains(where: { $0.id == id }) else { return }
+        rememberPlace()
         selectedAlbumID = id
-        await selectSection(.smartAlbum)
+        await openSection(.smartAlbum)
     }
 
     // MARK: Editing

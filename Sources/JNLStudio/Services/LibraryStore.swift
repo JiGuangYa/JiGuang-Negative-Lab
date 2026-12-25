@@ -121,6 +121,7 @@ package final class LibraryStore {
             filmAnalysis = selectedAsset?.filmAnalysis?.upgradedFromMirroredCoreImageRows()
             setNeedsConsistency()
             lightboxDidShowPhoto()
+            placeDidChange()
         }
     }
     package var selectedAssetIDs: Set<UUID> = [] {
@@ -143,6 +144,8 @@ package final class LibraryStore {
     package var stockDraft: FilmStockDraft?
     /// Colour or black and white, for the films the owner typed in.
     var filmKinds: [String: FilmStockFamily] = [:]
+    @ObservationIgnored var places: [LibraryPlace] = []
+    @ObservationIgnored var placeTask: Task<Void, Never>?
     package var moveDraft: MoveDraft?
     @ObservationIgnored var moveIDs: Set<UUID> = []
     /// See `canSplitRoll`, which every menu asks.
@@ -685,6 +688,7 @@ package final class LibraryStore {
         libraryWriter = LibraryWriter(url: storage.library)
         let defaults = platform.defaults
         filmKinds = Self.filmKinds(in: defaults)
+        places = Self.storedPlaces(defaults)
         if let raw = defaults.string(forKey: Self.sortOrderDefaultsKey),
            let order = AssetSortOrder(rawValue: raw) {
             sortOrder = order
@@ -1002,19 +1006,22 @@ package final class LibraryStore {
         allAssets.filter { $0.trashedAt == nil }
     }
 
-    package func selectRoll(_ id: UUID, showing photo: UUID? = nil) async {
+    /// Goes on with the last photo, or begins with the first for commands that
+    /// treat the whole roll.
+    package func selectRoll(_ id: UUID, showing photo: UUID? = nil, resuming: Bool = true) async {
         guard rolls.contains(where: { $0.id == id }) else { return }
+        rememberPlace()
         invalidateWhiteBalanceSampling()
         selectedRollID = id
         selectedSection = .roll
         searchText = ""
         // Resetting the search may have scheduled a debounced render.
         invalidatePreviewRendering()
-        // The first photo the grid shows. The roll's own first photo may be
+        // A photo the grid shows. The roll's own first photo may be
         // hidden by the attribute filter or sorted elsewhere; selecting it
         // previewed, and let Delete trash, a photo that is not in the grid.
         let visible = filteredAssets
-        let firstID = (visible.first { $0.id == photo } ?? visible.first)?.id
+        let firstID = visible.first { $0.id == photo }?.id ?? (resuming ? startingPhoto() : visible.first?.id)
         selectedAssetID = firstID
         selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
         selectionAnchorID = firstID
@@ -1033,6 +1040,7 @@ package final class LibraryStore {
     /// stands, and has already rendered its own preview.
     private func showOpenedCollection(firstID: UUID?, emptyMessage: StudioMessage) async {
         collectionNavigation &+= 1
+        placeDidChange()
         let navigation = collectionNavigation
         await loadThumbnails(beforePreview: true)
         guard navigation == collectionNavigation else { return }
@@ -1058,6 +1066,11 @@ package final class LibraryStore {
     }
 
     package func selectSection(_ section: LibrarySection) async {
+        rememberPlace()
+        await openSection(section)
+    }
+
+    func openSection(_ section: LibrarySection) async {
         invalidateWhiteBalanceSampling()
         selectedSection = section
         searchText = ""
@@ -1065,7 +1078,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
 
-        let firstID = filteredAssets.first?.id
+        let firstID = startingPhoto()
         selectedAssetID = firstID
         selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
         selectionAnchorID = firstID

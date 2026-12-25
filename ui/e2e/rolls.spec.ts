@@ -118,3 +118,23 @@ test('keeps how a roll was developed, explains odd text and repeats it on the ne
   await feature(page, 'export.template').fill('{sleeve}_{push}')
   await expect(feature(page, 'export.example')).toContainText('2026-014_+1.7')
 })
+
+test('a roll goes on with the photo it was left at', async ({ page }) => {
+  await load(page, 'lang=en')
+  const open = page.locator(cells + '[aria-pressed="true"]')
+  await page.locator(rolls).first().click()
+  await page.locator(cells).nth(2).click()
+  for (let i = 0; i < 12; i++) await page.keyboard.press('ArrowRight')
+  await expect(feature(page, 'preview.status')).toContainText('KAM_015.tif')
+  await page.locator(rolls).nth(1).click()
+  await expect(feature(page, 'preview.status')).toContainText('ALP_001.tif')
+  await page.locator(cells).nth(3).click()
+  // All photos were not open yet and begin with the first.
+  await click(page, 'library.all')
+  await expect(feature(page, 'preview.status')).toContainText('ALP_001.tif')
+  await page.locator(rolls).nth(1).click()
+  await expect(feature(page, 'preview.status')).toContainText('ALP_004.tif')
+  await page.locator(rolls).first().click()
+  await expect(feature(page, 'preview.status')).toContainText('KAM_015.tif')
+  await expect(open.first()).toBeInViewport({ ratio: 0.9 })
+})

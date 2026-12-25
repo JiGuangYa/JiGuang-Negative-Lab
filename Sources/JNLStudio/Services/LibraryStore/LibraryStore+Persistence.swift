@@ -43,14 +43,13 @@ package extension LibraryStore {
             selectedRollID = selectedRollID
                 ?? remembered.flatMap { id in rolls.contains(where: { $0.id == id }) ? id : nil }
                 ?? rolls.first?.id
-            selectedSection = .roll
-            // The first photo in the remembered sort order, as the grid shows it.
-            selectedAssetID = selectedAssetID ?? filteredAssets.first?.id
+            openLastCollection()
+            selectedAssetID = selectedAssetID ?? startingPhoto()
         } else {
             selectedRollID = nil
             selectedAssetID = nil
+            selectedSection = .roll
         }
-        selectedSection = .roll
 
         if let selectedAssetID {
             selectedAssetIDs = [selectedAssetID]
@@ -408,6 +407,7 @@ package extension LibraryStore {
     /// Try every file, even when one of them still cannot be written.
     @discardableResult
     func flushPendingSave() -> Bool {
+        if placeTask != nil { rememberPlace() }
         retrySideFiles()
         if hasUnwrittenExportChanges { saveExportQueue() }
         if pendingSaveTask != nil || hasUnwrittenLibraryChanges {

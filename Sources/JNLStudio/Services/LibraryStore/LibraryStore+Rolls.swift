@@ -253,7 +253,7 @@ package extension LibraryStore {
     func convertRoll(_ id: UUID) async {
         guard !isBatchRunning else { return }
         clearLibraryFilter()
-        await selectRoll(id)
+        await selectRoll(id, resuming: false)
         // The user may have opened another roll while this one loaded; the
         // action then no longer applies to what is on screen.
         guard isShowingRoll(id) else { return }
@@ -269,7 +269,7 @@ package extension LibraryStore {
     /// settings. Undeveloped or offline frames are skipped and reported.
     func exportRoll(_ id: UUID) async {
         clearLibraryFilter()
-        await selectRoll(id)
+        await selectRoll(id, resuming: false)
         guard isShowingRoll(id) else { return }
         let visible = filteredAssets
         let exportable = visible.filter { $0.isConverted && !isSourceMissing($0) }

@@ -99,6 +99,10 @@ struct ContactSheetView: View {
                     proxy.scrollTo(id)
                 }
             }
+            // Another collection may go on with the photo that is selected.
+            .onChange(of: store.collectionKey, initial: true) {
+                if let id = store.selectedAssetID { proxy.scrollTo(id) }
+            }
         }
     }
 

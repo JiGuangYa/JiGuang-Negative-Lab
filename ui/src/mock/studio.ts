@@ -135,6 +135,10 @@ export function mock(q: URLSearchParams): Transport {
   let contactPhotos: string[] = []
   let moving = new Set<string>()
   const kinds: Record<string, FilmStockFamily> = {}
+  /** The last photo of every roll, album and section. */
+  const places = new Map<string, string>()
+  const collection = (s: StudioState) =>
+    s.selectedSection + (s.selectedSection === 'roll' ? s.selectedRollID : s.selectedSection === 'smartAlbum' ? s.selectedAlbumID : '')
   /** The owner's films, most used first, then the built-in ones. */
   function films(rolls: FilmRoll[]): StudioState['filmStocks'] {
     const uses = new Map<string, number>()
@@ -199,6 +203,7 @@ export function mock(q: URLSearchParams): Transport {
     }
     state = { ...(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
     const owner = state.rolls.find((r) => r.assets.some((a) => a.id === state.selectedAssetID))
+    if (state.selectedAssetID) places.set(collection(state), state.selectedAssetID)
     state.filmStocks = films(state.rolls)
     state.processingSource = film.source(state.rolls, owner?.id)?.name
     state.record = owner && recordState(owner.assets.find((a) => a.id === state.selectedAssetID)!.record, owner.ratedISO)
@@ -403,7 +408,8 @@ export function mock(q: URLSearchParams): Transport {
         const reset = !!c.values.selectedSection
         const next = browse({ ...s, ...c.values })
         if (reset || !next.selectedAssetID) {
-          anchor = next.filteredAssets[0]
+          const last = places.get(collection(next))
+          anchor = last && next.filteredAssets.includes(last) ? last : next.filteredAssets[0]
           next.selectedAssetIDs = anchor ? [anchor] : []
           next.selectedAssetID = anchor
           next.activeDevelopmentPresetID = undefined
