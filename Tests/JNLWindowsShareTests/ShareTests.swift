@@ -55,6 +55,28 @@ import WinSDK
         #expect(pixels == rows.flatMap { $0 })
     }
 
+    /// Everything of a drag but the mouse: what a program finds when the
+    /// photos are dropped on it.
+    @Test func aDragCarriesEveryFile() throws {
+        #expect(CoInitializeEx(nil, DWORD(COINIT_APARTMENTTHREADED.rawValue)) >= 0)
+        defer { CoUninitialize() }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let files = ["照片 01.jpg", "B.jpg"].map { folder.appendingPathComponent($0) }
+        for file in files { try Data("photo".utf8).write(to: file) }
+        let paths = files.map { $0.withUnsafeFileSystemRepresentation { String(cString: $0!) } }
+        var dragged: UnsafeMutableRawPointer?
+        #expect(jnl_share_dragged_files(list(paths), &dragged) >= 0)
+        let memory = try #require(dragged)
+        defer { GlobalFree(memory) }
+        #expect(names(memory).map { $0.split(separator: "\\").last.map(String.init) } == ["照片 01.jpg", "B.jpg"])
+
+        var none: UnsafeMutableRawPointer?
+        #expect(jnl_share_dragged_files([0], &none) < 0 && none == nil)
+        #expect(jnl_share_dragged_files(list([folder.path + "/missing.jpg"]), &none) < 0 && none == nil)
+    }
+
     @Test func aMissingPictureLeavesTheClipboardAlone() {
         _ = CoInitializeEx(nil, DWORD(COINIT_APARTMENTTHREADED.rawValue))
         defer { CoUninitialize() }

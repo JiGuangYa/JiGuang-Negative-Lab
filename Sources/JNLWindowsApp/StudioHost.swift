@@ -76,6 +76,19 @@ final class WindowsStudio {
                 let paths = files.flatMap { $0.path.wide } + [0]
                 try window.onWindow { _ in try check(jnl_share_copy(paths), "Copy photos") }
             }
+            platform.dragFiles = { files, done in
+                let paths = files.flatMap { $0.path.wide } + [0], drag = PhotoDrag(done: done)
+                window.submit { _ in
+                    let context = Unmanaged.passRetained(drag)
+                    let started = jnl_share_drag(paths, { context, outcome in
+                        guard let context else { return }
+                        Unmanaged<PhotoDrag>.fromOpaque(context).takeRetainedValue().finish(outcome)
+                    }, context.toOpaque())
+                    guard started < 0 else { return }
+                    context.release()
+                    drag.finish(started)
+                }
+            }
             // Both calls must run on the same thread.
             platform.activity = { active in window.submit { _ in jnl_keep_awake(active ? 1 : 0) } }
             if updates == nil { updates = makeUpdates(version: version, root: directory, env: env) }
@@ -102,5 +115,21 @@ final class WindowsStudio {
             updates?.controller.start()
         }
         await bridge?.receive(input)
+    }
+}
+
+/// Carries the end of a drag from the window thread back to Studio.
+private final class PhotoDrag: Sendable {
+    private let done: @MainActor @Sendable (DragOutcome) -> Void
+    init(done: @escaping @MainActor @Sendable (DragOutcome) -> Void) { self.done = done }
+
+    func finish(_ outcome: Int32) {
+        let result: DragOutcome = switch outcome {
+        case 0: .dropped
+        case 2: .released
+        case ..<0: .failed("HRESULT 0x" + String(UInt32(bitPattern: outcome), radix: 16))
+        default: .cancelled
+        }
+        Task { @MainActor [done] in done(result) }
     }
 }

@@ -2254,3 +2254,12 @@
 "windows.studio.copiedPhotos" = "Photos copied: %@ · %@ px";
 "windows.studio.copyFailed" = "Could not write to the clipboard: %@";
 "windows.preview.ahead" = "Next photo rendered ahead";
+"windows.dragOut.share" = "Sharing size (JPEG, 2048 px)";
+"windows.dragOut.recipe" = "Default export settings";
+"windows.settings.drag-out" = "Photos dragged out";
+"windows.settings.dragOutHint" = "Drag a thumbnail into another program to get a copy of the finished photo. At most 20 at a time; originals stay where they are.";
+"windows.share.drag-out" = "Drag finished photos into other programs";
+"windows.studio.draggedOut" = "Photos dragged out: %@";
+"windows.studio.dragOutReady" = "The photos are ready. Drag once more.";
+"windows.studio.dragOutFailed" = "Could not drag the photos out: %@";
+"windows.help.dragOutKeys" = "Drag a thumbnail";

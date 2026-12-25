@@ -168,6 +168,20 @@ private struct ExportSettingsView: View {
                 .font(.caption)
                 .foregroundStyle(AppTheme.secondaryLabel)
             }
+            Section {
+                // jnl-feature: settings.drag-out
+                Picker(L10n.catalogueTitle("windows.settings.drag-out", fallback: "拖出的照片"), selection: $store.dragOutFormat) {
+                    ForEach(DragOutFormat.allCases) { format in
+                        Text(format.title).tag(format)
+                    }
+                }
+            } footer: {
+                Text(L10n.catalogueTitle(
+                    "windows.settings.dragOutHint", fallback: "把缩略图拖到其他程序，得到成片的副本；一次最多 20 张，原片不会移动。"
+                ))
+                .font(.caption)
+                .foregroundStyle(AppTheme.secondaryLabel)
+            }
             Section("默认导出文件夹") {
                 LabeledContent("文件夹") {
                     HStack {
@@ -217,6 +231,7 @@ struct KeyboardShortcutsView: View {
                 Text(L10n.catalogueTitle("help.space", fallback: "按住空格") + " · " + L10n.catalogueTitle("help.hand", fallback: "拖动画面"))
                 Text(L10n.catalogueTitle("help.cropDrag", fallback: "裁剪保持形状或从中心缩放"))
                 Text(L10n.catalogueTitle("help.surveyKeys", fallback: "放大后 ⌥ 拖动") + " · " + L10n.catalogueTitle("help.survey", fallback: "并排选片时单独移动一张"))
+                Text(L10n.catalogueTitle("windows.help.dragOutKeys", fallback: "拖动缩略图") + " · " + L10n.catalogueTitle("windows.share.drag-out", fallback: "把成片拖到其他程序"))
             }
         }
         .frame(minHeight: 420, maxHeight: 540)

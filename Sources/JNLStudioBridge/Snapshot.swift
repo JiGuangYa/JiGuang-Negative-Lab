@@ -128,7 +128,8 @@ extension StudioBridge {
             brush: s.healBrushRadius, sensitivity: s.dustDetectionSensitivity,
             layout: defaults.data(forKey: Self.layoutKey).flatMap { try? JSONDecoder().decode(WorkspaceLayout.self, from: $0) },
             presetPreview: PresetHoverPreview.isOn(in: defaults), convertsImports: s.convertsImports,
-            exportAuthor: s.exportAuthor.isEmpty ? nil : s.exportAuthor, exportCopyright: s.exportCopyright.isEmpty ? nil : s.exportCopyright)
+            exportAuthor: s.exportAuthor.isEmpty ? nil : s.exportAuthor, exportCopyright: s.exportCopyright.isEmpty ? nil : s.exportCopyright,
+            dragOut: s.dragOutFormat == .share ? nil : s.dragOutFormat)
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
         let picture = s.pictureMap(whole: false)
@@ -204,7 +205,7 @@ extension StudioBridge {
                              } : nil, isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
                              details: s.lightboxDetails(for: asset), mark: session.mark)
             }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePausedForSave,
-            batch: s.isBatchRunning ? s.batchState : nil, sharing: s.sharePreparation, maskHint: s.showsMaskHint ? true : nil, libraryFolderURL: s.libraryFolderURL,
+            batch: s.isBatchRunning ? s.batchState : nil, sharing: s.sharePreparation, draggingOut: s.isDraggingOut ? true : nil, maskHint: s.showsMaskHint ? true : nil, libraryFolderURL: s.libraryFolderURL,
             recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, backupDate: s.backupStatus.date, protection: protection,
             backupWarning: s.backupStatus.warning != nil,
             update: updater?.readyUpdate == nil || update == .checking ? update : .ready,

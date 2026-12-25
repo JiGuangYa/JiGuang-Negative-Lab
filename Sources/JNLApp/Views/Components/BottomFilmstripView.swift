@@ -26,6 +26,7 @@ struct BottomFilmstripView: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .dragsOut(asset)
                         .focusEffectDisabled()
                         .id(asset.id)
                         .accessibilityLabel("胶片条第 \(index + 1) 张，\(asset.filename)")

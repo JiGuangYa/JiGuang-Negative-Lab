@@ -1048,6 +1048,18 @@
     ]
   },
   {
+    "id": "share.drag-out",
+    "area": "share",
+    "titleZh": "把成片拖到其他程序",
+    "titleEn": "Drag finished photos into other programs",
+    "mac": "Sources/JNLApp/Views/Components/DragOutSource.swift#dragsOut",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "Tests/JNLStudioTests/DragOutTests.swift",
+      "ui/e2e/drag-out.spec.ts"
+    ]
+  },
+  {
     "id": "preview.menu",
     "area": "preview",
     "titleZh": "预览照片的右键菜单",
@@ -3724,6 +3736,18 @@
     "tests": [
       "Tests/JNLStudioTests/SignatureTests.swift",
       "ui/e2e/signature.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.drag-out",
+    "area": "settings",
+    "titleZh": "拖出的照片用什么设置",
+    "titleEn": "Settings for photos dragged out",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#ExportSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioTests/DragOutTests.swift",
+      "ui/e2e/drag-out.spec.ts"
     ]
   },
   {

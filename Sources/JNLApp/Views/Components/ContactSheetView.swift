@@ -124,6 +124,7 @@ struct ContactSheetView: View {
             )
         }
         .buttonStyle(.plain)
+        .dragsOut(asset)
         // The second click of a double click opens the photo large.
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             guard currentSelectionMode() == .single else { return }

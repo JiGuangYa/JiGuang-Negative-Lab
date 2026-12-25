@@ -197,7 +197,8 @@ export function mock(q: URLSearchParams): Transport {
   const undo: Snapshot[] = [],
     redo: Snapshot[] = []
   /** Studio renders the photos one after the other; `?sharing=ms` for each. */
-  let sharing = 0
+  let sharing = 0,
+    dragging = false
   const share = (total: number, done: () => void) => {
     clearInterval(sharing)
     const each = Number(q.get('sharing') ?? 0)
@@ -1345,6 +1346,16 @@ export function mock(q: URLSearchParams): Transport {
         if (!photos.length) return notice(t('studio.shareUndeveloped', raw.join(', ')))
         return share(photos.length, () =>
           notice(t('studio.copiedPhotos', photos.length, 2048) + (raw.length ? t('studio.shareSkippedUndeveloped', raw.join(', ')) : '')))
+      }
+      case 'dragOut': {
+        dragging = !!c.id
+        if (!c.id) return
+        const taken = s.selectedAssetIDs.includes(c.id) ? s.filteredAssets.filter((id) => s.selectedAssetIDs.includes(id)) : [c.id]
+        const n = taken.filter((id) => !s.missingOriginals.includes(id) && developed(s.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!)).length
+        if (taken.length > 20) return notice(t('studio.shareLimit', 20))
+        // A browser cannot drag files out; the message tells how far it came.
+        if (n) share(n, () => notice(dragging ? t('studio.draggedOut', n) : t('studio.dragOutReady')))
+        return
       }
       case 'cancelShare':
         clearInterval(sharing)

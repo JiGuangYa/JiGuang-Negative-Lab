@@ -604,6 +604,16 @@ package final class LibraryStore {
     package var exportCopyright = "" {
         didSet { if exportCopyright != oldValue { storeSignature(exportCopyright, forKey: Self.copyrightDefaultsKey) } }
     }
+    /// See `LibraryStore+DragOut.swift`.
+    package var dragOutFormat = DragOutFormat.share {
+        didSet { platform.defaults.set(dragOutFormat.rawValue, forKey: Self.dragOutDefaultsKey) }
+    }
+    /// JNL's own photos are over the window or on their way out of it.
+    package internal(set) var isDraggingOut = false
+    @ObservationIgnored var dragOutLeft = StudioMessage.empty
+    @ObservationIgnored var isDragHeld = false
+    @ObservationIgnored var draggedOut = Set<URL>()
+    @ObservationIgnored var draggedOutAt: Date?
     @ObservationIgnored var exportCheckTask: Task<Void, Never>?
     @ObservationIgnored var exportFreeSpace: @Sendable (URL) -> Int? = { ExportTargets.freeBytes(at: $0) }
     /// See `LibraryStore+ExportState.swift`.
@@ -778,6 +788,7 @@ package final class LibraryStore {
         exportSameName = platform.defaults.string(forKey: Self.sameNameDefaultsKey).flatMap(SameNamePolicy.init) ?? .rename
         exportAuthor = platform.defaults.string(forKey: Self.authorDefaultsKey) ?? ""
         exportCopyright = platform.defaults.string(forKey: Self.copyrightDefaultsKey) ?? ""
+        dragOutFormat = platform.defaults.string(forKey: Self.dragOutDefaultsKey).flatMap(DragOutFormat.init) ?? .share
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
         tetherSettings = Self.storedTetherSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)

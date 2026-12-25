@@ -311,6 +311,9 @@ export interface ApertureCommand {
   group?: string
 }
 export type FilmApertureEdge = "left" | "top" | "right" | "bottom"
+export interface DragOutCommand {
+  id?: string
+}
 export interface PasteCommand {
   groups: string[]
 }
@@ -404,6 +407,7 @@ export interface PreferencePatch {
   convertsImports?: boolean
   exportAuthor?: string
   exportCopyright?: string
+  dragOut?: DragOutFormat
 }
 export interface WorkspaceLayout {
   sidebar: boolean
@@ -417,6 +421,7 @@ export type Appearance = "dark" | "light" | "system" | "contrast"
 export type PreviewQuality = "standard" | "high" | "maximum"
 export type PhotoScope = "histogram" | "waveform" | "parade" | "vectorscope"
 export type CropGuide = "thirds" | "golden" | "diagonal" | "triangle" | "grid" | "center" | "none"
+export type DragOutFormat = "share" | "recipe"
 export interface ExportCommand {
   recipe: ExportRecipe
   folder: string
@@ -802,6 +807,7 @@ export interface StudioState {
   queuePaused: boolean
   batch?: BatchOperationState
   sharing?: SharePreparation
+  draggingOut?: boolean
   maskHint?: boolean
   libraryFolderURL: string
   recoveryBackupDate?: number
@@ -1224,6 +1230,7 @@ export interface Preferences {
   convertsImports?: boolean
   exportAuthor?: string
   exportCopyright?: string
+  dragOut?: DragOutFormat
 }
 export interface DevelopmentPreset {
   version: number
@@ -1675,6 +1682,7 @@ export type StudioCommand =
   | ({ type: "cancelImport" })
   | ({ type: "cancelShare" })
   | ({ type: "copyPhotos" })
+  | ({ type: "dragOut" } & DragOutCommand)
   | ({ type: "syncDensity" })
   | ({ type: "syncChart" })
   | ({ type: "recommend" })

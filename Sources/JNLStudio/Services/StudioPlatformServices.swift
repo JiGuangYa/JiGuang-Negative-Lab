@@ -58,9 +58,13 @@ package protocol StudioPlatformServices: AnyObject {
     func copyPhotos(_ files: [URL]) throws
     /// Where files for other programs are made. Old ones go at the next start.
     var sharedFilesFolder: URL { get }
+    /// Drags these files out of the window, as copies, while the button is
+    /// held. macOS starts its drags from the thumbnail instead.
+    func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void)
 }
 
 package extension StudioPlatformServices {
+    func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) { done(.cancelled) }
     /// The web UI has a live region.
     func announce(_ text: String) {}
     func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) {}

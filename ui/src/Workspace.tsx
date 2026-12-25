@@ -412,7 +412,8 @@ export function Workspace() {
       }}
       onDragOver={(e) => {
         e.preventDefault()
-        if (e.dataTransfer.types.includes('Files')) {
+        if (get().state.draggingOut) e.dataTransfer.dropEffect = 'none'
+        else if (e.dataTransfer.types.includes('Files')) {
           e.dataTransfer.dropEffect = 'copy'
           drop(true)
         }

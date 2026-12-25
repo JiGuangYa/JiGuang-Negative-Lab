@@ -43,6 +43,8 @@ package final class WebPlatform: StudioPlatformServices {
     package var clipboardRevision: Int { clipboardCount() }
     package var writePhotos: ([URL]) throws -> Void = { _ in throw StudioError.invalid }
     package func copyPhotos(_ files: [URL]) throws { try writePhotos(files) }
+    package var dragFiles: ([URL], @escaping @MainActor @Sendable (DragOutcome) -> Void) -> Void = { $1(.cancelled) }
+    package func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) { dragFiles(files, done) }
     var report: ((Error) -> Void)?
     var present: ((Prompt) -> Void)?
     var scriptReply: ((StudioPrompt) -> String?)?

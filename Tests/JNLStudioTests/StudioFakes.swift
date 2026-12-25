@@ -55,6 +55,12 @@ final class TestPlatform: StudioPlatformServices {
         clipboardRevision += 1
         copied.append(files)
     }
+    var dragged: [[URL]] = []
+    var dragOutcome = DragOutcome.cancelled
+    func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) {
+        dragged.append(files)
+        done(dragOutcome)
+    }
     var sharedFilesFolder: URL { storage.library.deletingLastPathComponent().appendingPathComponent("Shared", isDirectory: true) }
     var release: (@MainActor @Sendable () -> Void)?
     func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) { self.release = release }

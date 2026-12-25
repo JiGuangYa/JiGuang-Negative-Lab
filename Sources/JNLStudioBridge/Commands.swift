@@ -351,6 +351,8 @@ extension StudioBridge {
         case .cancelImport: try run(.cancelImport)
         case .cancelShare: if s.canPerform(.cancelShare) { try run(.cancelShare) }
         case .copyPhotos: try run(.copyPhotos)
+        case .dragOut:
+            if let id = try read(DragOutCommand.self).id { s.dragOut(id) } else { s.releaseDragOut() }
         case .syncDensity: s.synchronizeDensityCalibrationToCurrentRoll()
         case .syncChart: s.synchronizeColorChartToCurrentRoll()
         case .recommend: s.applySelectedFilmStockRecommendation()
@@ -507,6 +509,7 @@ extension StudioBridge {
             if let value = v.cropGuide { s.setCropGuide(value) }
             if let value = v.exportAuthor { s.exportAuthor = String(value.prefix(LibraryStore.signatureLimit)) }
             if let value = v.exportCopyright { s.exportCopyright = String(value.prefix(LibraryStore.signatureLimit)) }
+            if let value = v.dragOut { s.dragOutFormat = value }
             if let value = v.previewQuality {
                 d.set(value.rawValue, forKey: PreviewQuality.defaultsKey)
                 s.previewQualityDidChange()

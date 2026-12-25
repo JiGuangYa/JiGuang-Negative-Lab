@@ -76,30 +76,58 @@ package extension LibraryStore {
             + (undeveloped.isEmpty ? .empty : StudioMessage("studio.shareSkippedUndeveloped", "，跳过未显影的 %@", names(undeveloped))))
     }
 
-    /// The finished photos as files in JNL's temporary folder. What has been
-    /// made before and is still right is used again.
-    internal func sharedFiles(
-        _ photos: [FilmAsset], recipe: ExportRecipe, withMetadata: Bool, progress: @MainActor (Int) -> Void
-    ) async throws -> [URL] {
-        let recipe = recipe.normalized, now = Date.now
-        let folder = platform.sharedFilesFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        var taken = Set<String>(), files: [URL] = []
-        for (index, photo) in photos.enumerated() {
-            try Task.checkCancellation()
-            await analyzeMissingRollDensity(forRollOf: photo.id)
-            try Task.checkCancellation()
-            guard let asset = asset(withID: photo.id), let render = comparisonRender(nil, for: asset) else { continue }
-            let base = exportBaseName(for: asset, sequence: index + 1, date: now, recipe: recipe) + recipe.filenameSuffix
+    /// What the files will be called, each name once.
+    internal func sharedNames(_ photos: [FilmAsset], recipe: ExportRecipe, date: Date = .now) -> [String] {
+        var taken = Set<String>()
+        return photos.enumerated().map { index, asset in
+            let base = exportBaseName(for: asset, sequence: index + 1, date: date, recipe: recipe) + recipe.filenameSuffix
             var name = base + "." + recipe.fileExtension, number = 2
             while !taken.insert(name.lowercased()).inserted {
                 name = "\(base)-\(number).\(recipe.fileExtension)"
                 number += 1
             }
-            let metadata = withMetadata ? signedMetadata(exportMetadata(for: asset), date: now) : nil
-            if let known = sharedPhotos.first(where: {
-                $0.render == render && $0.recipe == recipe && $0.metadata == metadata && $0.url.lastPathComponent == name
-            }), FileManager.default.fileExists(atPath: known.url.path) {
-                files.append(known.url)
+            return name
+        }
+    }
+
+    /// A file that shows the photo as it is now: made for sharing before, or
+    /// written by the export queue with these very settings.
+    internal func readyFile(for asset: FilmAsset, name: String, recipe: ExportRecipe, withMetadata: Bool, date: Date) -> URL? {
+        guard let render = comparisonRender(nil, for: asset) else { return nil }
+        let metadata = withMetadata ? signedMetadata(exportMetadata(for: asset), date: date) : nil
+        if let known = sharedPhotos.first(where: {
+            $0.render == render && $0.recipe == recipe && $0.metadata == metadata && $0.url.lastPathComponent == name
+        }), FileManager.default.fileExists(atPath: known.url.path) { return known.url }
+        guard withMetadata, let last = asset.lastExport, last.url.lastPathComponent == name, exportState(of: asset) == .current,
+              exportJobs.contains(where: {
+                  $0.asset.id == asset.id && $0.status == .completed && $0.skipped != true && $0.destinationURL == last.url
+                      && $0.recipe.normalized == recipe && $0.metadata == metadata
+              }), FileManager.default.fileExists(atPath: last.url.path) else { return nil }
+        return last.url
+    }
+
+    /// The finished photos as files in JNL's temporary folder. What has been
+    /// made before and is still right is used again.
+    internal func sharedFiles(
+        _ photos: [FilmAsset], recipe: ExportRecipe, withMetadata: Bool, progress: @MainActor (Int) -> Void
+    ) async throws -> [URL] {
+        let recipe = recipe.normalized, now = Date.now, names = sharedNames(photos, recipe: recipe, date: now)
+        let folder = platform.sharedFilesFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        var files: [URL] = []
+        for (index, photo) in photos.enumerated() {
+            try Task.checkCancellation()
+            if withMetadata, let asset = asset(withID: photo.id),
+               let file = readyFile(for: asset, name: names[index], recipe: recipe, withMetadata: true, date: now) {
+                files.append(file)
+                progress(index + 1)
+                continue
+            }
+            await analyzeMissingRollDensity(forRollOf: photo.id)
+            try Task.checkCancellation()
+            guard let asset = asset(withID: photo.id), let render = comparisonRender(nil, for: asset) else { continue }
+            let name = names[index], metadata = withMetadata ? signedMetadata(exportMetadata(for: asset), date: now) : nil
+            if let file = readyFile(for: asset, name: name, recipe: recipe, withMetadata: withMetadata, date: now) {
+                files.append(file)
             } else {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let file = folder.appendingPathComponent(name)
@@ -129,7 +157,8 @@ package extension LibraryStore {
 
     /// Prepares the photos and hands them over. A second request takes the
     /// place of the first.
-    internal func prepareShare(_ photos: [FilmAsset], recipe: ExportRecipe, withMetadata: Bool, done: @escaping @MainActor ([URL]) -> Void) {
+    internal func prepareShare(_ photos: [FilmAsset], recipe: ExportRecipe, withMetadata: Bool, failed: @escaping @MainActor () -> Void = {},
+                               done: @escaping @MainActor ([URL]) -> Void) {
         shareTask?.cancel()
         shareNumber += 1
         let number = shareNumber, total = photos.count
@@ -142,8 +171,10 @@ package extension LibraryStore {
                 try await Task.sleep(for: sharePreparationDelay)
                 if let self, shareNumber == number, !Task.isCancelled { sharePreparation = SharePreparation(completed: shareCompleted, total: total) }
             }
+            var succeeded = false
             defer {
                 shows.cancel()
+                if !succeeded { failed() }
                 if let self, shareNumber == number {
                     sharePreparation = nil
                     shareTask = nil
@@ -156,6 +187,7 @@ package extension LibraryStore {
                     sharePreparation?.completed = completed
                 }) else { return }
                 try Task.checkCancellation()
+                succeeded = true
                 done(files)
             } catch {
                 guard let self, shareNumber == number else { return }
