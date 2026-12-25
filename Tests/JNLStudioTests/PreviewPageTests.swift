@@ -76,6 +76,8 @@ struct PreviewPageTests {
         let store = library.store
         try await waitUntil { ready(store) == "BC" }
         let before = await library.engine.previews.count
+        // Steps stay one run even where every sleep takes much longer.
+        store.runStep = .seconds(1)
         for _ in 0..<5 {
             Task { await store.selectAdjacentAsset(offset: 1) }
             try await Task.sleep(for: .milliseconds(25))

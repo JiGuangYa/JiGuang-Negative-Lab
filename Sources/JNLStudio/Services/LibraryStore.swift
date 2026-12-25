@@ -543,6 +543,8 @@ package final class LibraryStore {
     @ObservationIgnored var pagePauses = 0
     @ObservationIgnored var pageDirection = 1
     @ObservationIgnored var lastStep: ContinuousClock.Instant?
+    /// Steps that follow each other within this time are a held arrow key.
+    @ObservationIgnored var runStep: Duration = .milliseconds(150)
     @ObservationIgnored var pageDelay: Duration = .milliseconds(250)
     /// Arrow key held down: thumbnails pass by and only the photo at the end
     /// is rendered.
@@ -2185,7 +2187,7 @@ package final class LibraryStore {
         let duration: Duration? = switch delay {
         case .edit: previewDebounce
         case .search: .milliseconds(220)
-        case .run: Self.runStep
+        case .run: runStep
         case nil: nil
         }
         PreviewTrace.record("enqueue \(generation) \(caller) delay=\(duration ?? .zero)")
