@@ -674,6 +674,7 @@ package extension LibraryStore {
         case .reuse: canReuseDevelopment
         case .inspector: hasLayout
         case .filmstrip: hasLayout
+        case .zoom, .actualPixels where lightbox?.isSurvey == true: true
         case .actualPixels: hasLayout && canRequestDetail && previewShowsSelectedPhoto
         case .previous: source == .keyboard || hasPreviousAsset
         case .next: source == .keyboard || hasNextAsset
@@ -753,7 +754,8 @@ package extension LibraryStore {
         case .survey: canSurvey
         case .lightbox: lightbox != nil || canOpenLightbox
         case .slideshow: lightbox == nil ? canOpenLightbox : lightbox?.isSurvey != true && lightboxPhotos.count > 1
-        case .lightboxBackdrop, .lightboxDetails, .loupeScale: lightbox != nil
+        case .lightboxBackdrop, .lightboxDetails: lightbox != nil
+        case .loupeScale: lightbox != nil && lightbox?.isSurvey != true
         case .compareWipe, .compareSideBySide: canCompare
         case .saveSnapshot: canSaveSnapshot
         case .applySnapshot(let id), .compareSnapshot(let id), .updateSnapshot(let id), .renameSnapshot(let id),
@@ -812,7 +814,7 @@ package extension LibraryStore {
             statusNotice = reason
             return true
         }
-        if lightbox != nil, !command.staysInLightbox { closeLightbox() }
+        if lightbox != nil, !staysInLightbox(command) { closeLightbox() }
         if testStrip != nil, !command.staysInTestStrip {
             cancelTestStrip()
             // The picks are what one would take back here, not the edit before.
@@ -854,6 +856,8 @@ package extension LibraryStore {
         case .reuse: reuseLastDevelopment()
         case .inspector: return false // Host UI
         case .filmstrip: return false // Host UI
+        case .zoom, .actualPixels where lightbox?.isSurvey == true:
+            surveyZoomRequest = (surveyZoomRequest.number &+ 1, command == .actualPixels)
         case .actualPixels: actualPixelsRequest &+= 1
         case .previous where lightbox != nil: stepLightbox(-1)
         case .next where lightbox != nil: stepLightbox(1)

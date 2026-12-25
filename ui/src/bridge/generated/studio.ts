@@ -1523,12 +1523,17 @@ export interface RecordState {
 }
 export interface LightboxState {
   survey?: string[]
+  surveySizes?: PhotoSize[]
   isPlaying: boolean
   showsOriginal: boolean
   position: number
   count: number
   details: string[]
   mark?: LightboxMark
+}
+export interface PhotoSize {
+  width: number
+  height: number
 }
 export interface LightboxMark {
   number: number

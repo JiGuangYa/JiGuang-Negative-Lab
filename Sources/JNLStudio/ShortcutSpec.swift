@@ -200,12 +200,13 @@ package extension LibraryStore {
     /// Keys of the hidden workspace are swallowed, so nothing happens out of
     /// sight and the lightbox does not end by accident.
     private func routeLightboxKey(_ key: String, repeating: Bool) -> Bool {
-        let keys = workspaceShortcuts.filter { $0.key == key }
+        // Without a loupe, its key zooms as it does in the workspace.
+        let keys = workspaceShortcuts.filter { $0.key == key && !(lightbox?.isSurvey == true && $0.command == .loupeScale) }
         guard let command = (keys.first { $0.scope == .lightbox } ?? keys.first { $0.scope == .workspace })?.command
         else { return !keys.isEmpty }
         switch command {
         case .previous, .next: perform(command, source: .keyboard)
-        case _ where repeating || !command.staysInLightbox: break
+        case _ where repeating || !staysInLightbox(command): break
         case .compare:
             originalHeldSince = .now
             perform(command, source: .keyboard)

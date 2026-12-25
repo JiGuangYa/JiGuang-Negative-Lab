@@ -216,6 +216,7 @@ struct KeyboardShortcutsView: View {
                         ShortcutSpec.workspace.filter { $0.scope == .printer })
                 Text(L10n.catalogueTitle("help.space", fallback: "按住空格") + " · " + L10n.catalogueTitle("help.hand", fallback: "拖动画面"))
                 Text(L10n.catalogueTitle("help.cropDrag", fallback: "裁剪保持形状或从中心缩放"))
+                Text(L10n.catalogueTitle("help.surveyKeys", fallback: "放大后 ⌥ 拖动") + " · " + L10n.catalogueTitle("help.survey", fallback: "并排选片时单独移动一张"))
             }
         }
         .frame(minHeight: 420, maxHeight: 540)

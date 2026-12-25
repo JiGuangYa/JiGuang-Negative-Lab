@@ -2225,3 +2225,13 @@
 "windows.shell.import-progress" = "Import progress";
 "windows.shell.convert-import" = "Convert what was imported";
 "windows.shell.duplicates-trash" = "Restore from Trash";
+"windows.survey.zoom" = "Zoom of all photos";
+"windows.survey.realign" = "Realign";
+"windows.survey.realignHint" = "Once zoomed in, hold %@ and drag to move one photo alone. This lines them up again.";
+"windows.survey.detail" = "Loading detail";
+"windows.survey.detailFailed" = "Detail could not be loaded, so this looks soft";
+"windows.survey.hint" = "Scroll to zoom all photos, drag to move them together";
+"help.surveyKeys" = "Option-drag once zoomed in";
+"help.survey" = "Move one photo of the survey alone";
+"windows.help.surveyKeys" = "Alt-drag once zoomed in";
+"windows.help.survey" = "Move one photo of the survey alone";

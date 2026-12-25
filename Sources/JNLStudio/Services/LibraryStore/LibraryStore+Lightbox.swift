@@ -87,6 +87,11 @@ extension StudioCommand {
 }
 
 package extension LibraryStore {
+    /// The survey has a zoom of its own.
+    internal func staysInLightbox(_ command: StudioCommand) -> Bool {
+        command.staysInLightbox || lightbox?.isSurvey == true && [.zoom, .actualPixels].contains(command)
+    }
+
     static let lightboxDefaultsKey = "JNLLightbox"
 
     internal static func storedLightboxSettings(_ defaults: UserDefaults) -> LightboxSettings {

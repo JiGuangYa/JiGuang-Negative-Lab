@@ -447,6 +447,9 @@ package final class StudioBridge {
         }
         let rect = CGRect(origin: .init(x: CGFloat(region.x), y: CGFloat(1 - region.y - region.height)),
                           size: .init(width: CGFloat(region.width), height: CGFloat(region.height)))
+        if store.lightbox?.isSurvey == true {
+            return try await store.surveyDetail(render, targetLongEdge: CGFloat(p.maxDimension), rect: rect).image
+        }
         return try await store.withPagesPaused {
             try await store.comparisonDetail(render, targetLongEdge: CGFloat(p.maxDimension), rect: rect).image
         }

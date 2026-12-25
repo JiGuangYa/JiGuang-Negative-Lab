@@ -423,8 +423,15 @@ struct DensitometerSpotState: Codable {
     let reading: DensityReading?
 }
 
+struct PhotoSize: Codable {
+    let width: Int
+    let height: Int
+}
+
 struct LightboxState: Codable {
     let survey: [UUID]?
+    /// Of the finished photos at 100 %, in the order of `survey`; zero while unknown.
+    let surveySizes: [PhotoSize]?
     let isPlaying: Bool
     let showsOriginal: Bool
     /// The photo on screen, counted from one, and how many there are.

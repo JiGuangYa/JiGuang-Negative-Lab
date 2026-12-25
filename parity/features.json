@@ -6730,6 +6730,42 @@
     ]
   },
   {
+    "id": "survey.zoom",
+    "area": "survey",
+    "titleZh": "并排选片一起缩放和移动",
+    "titleEn": "Zoom and move all survey photos together",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#SurveyView",
+    "windows": "ui/src/Lightbox.tsx#Survey",
+    "tests": [
+      "Tests/JNLStudioTests/LinkedZoomTests.swift",
+      "ui/e2e/survey.spec.ts"
+    ]
+  },
+  {
+    "id": "survey.realign",
+    "area": "survey",
+    "titleZh": "单独移动一张后重新对齐",
+    "titleEn": "Realign after moving one photo alone",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#SurveyView",
+    "windows": "ui/src/Lightbox.tsx#Survey",
+    "tests": [
+      "Tests/JNLStudioTests/LinkedZoomTests.swift",
+      "ui/e2e/survey.spec.ts"
+    ]
+  },
+  {
+    "id": "survey.detail",
+    "area": "survey",
+    "titleZh": "并排选片载入细节的提示",
+    "titleEn": "Detail loading notice in the survey",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#SurveyPhoto",
+    "windows": "ui/src/Lightbox.tsx#SurveyDetail",
+    "tests": [
+      "Tests/JNLStudioTests/LinkedZoomTests.swift",
+      "ui/e2e/survey.spec.ts"
+    ]
+  },
+  {
     "id": "settings.shortcuts",
     "area": "settings",
     "titleZh": "自定快捷键",

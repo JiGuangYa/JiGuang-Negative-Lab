@@ -259,7 +259,13 @@ export function mock(q: URLSearchParams): Transport {
         roll = state.rolls.find((r) => r.assets.some((x) => x.id === selected)),
         before = previous.lightbox
       state.lightbox = !selected || !ids.includes(selected) || (state.lightbox.survey && ids.length < 2) ? undefined : {
-        ...state.lightbox, survey: state.lightbox.survey ? ids : undefined, position: ids.indexOf(selected) + 1, count: ids.length,
+        ...state.lightbox, survey: state.lightbox.survey ? ids : undefined,
+        surveySizes: state.lightbox.survey && ids.map((id) => {
+          const a = state.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!,
+            { width, height } = pictureOf(a, { width: state.metadata[id].pixelWidth, height: state.metadata[id].pixelHeight }, 'finished')
+          return { width, height }
+        }),
+        position: ids.indexOf(selected) + 1, count: ids.length,
         showsOriginal: state.lightbox.showsOriginal && previous.selectedAssetID === selected,
         details: [roll?.name, [roll?.filmStock, roll?.ratedISO].filter(Boolean).join(' @ '), roll?.filmCamera, roll?.filmLens]
           .filter((x): x is string => !!x),
@@ -2481,7 +2487,7 @@ export function mock(q: URLSearchParams): Transport {
             break
           case 'studio.preview': {
             const p = params as PixelRequest,
-              wait = p.purpose === 'preview' && !p.draft ? Number(q.get('decoding') ?? 0) : 0
+              wait = (p.purpose === 'preview' && !p.draft) || p.purpose.startsWith('surveyDetail') ? Number(q.get('decoding') ?? 0) : 0
             if (wait) return void setTimeout(() => render(p, key), wait)
             return render(p, key)
           }

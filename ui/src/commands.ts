@@ -287,10 +287,13 @@ export const keyOf = (name: string) => {
 // brings it back first, as StudioCommand.staysInLightbox does.
 const staysInLightbox = (name: string) =>
   /^(lightbox|rating|label|previous|next|first|last|preview\.hud|contact\.(favorite|trash)$|edit\.(undo|redo|convert|copy|paste|reuse|cancel)$)/.test(name) ||
-  ['preview.compare', 'preview.clipping'].includes(name)
+  ['preview.compare', 'preview.clipping'].includes(name) ||
+  (!!get().state.lightbox?.survey && ['preview.zoom', 'preview.detail'].includes(name))
 function lightboxShortcut(e: KeyboardEvent, key: string) {
   if (e.ctrlKey || e.altKey) return e.repeat ? undefined : shortcuts[key]
-  const name = lightboxKeys[key] ?? shortcuts[key]
+  // Without a loupe, its key zooms as it does in the workspace.
+  const survey = !!get().state.lightbox?.survey
+  const name = survey && lightboxKeys[key] === 'lightbox.zoom' ? shortcuts[key] : (lightboxKeys[key] ?? shortcuts[key])
   if (!name) return
   // Keys of the hidden workspace are swallowed, so nothing happens out of
   // sight and the lightbox does not end by accident.
@@ -564,8 +567,9 @@ export function can(name: string) {
     case 'lightbox.close':
     case 'lightbox.backdrop':
     case 'lightbox.details':
-    case 'lightbox.zoom':
       return !!state.lightbox
+    case 'lightbox.zoom':
+      return !!state.lightbox && !state.lightbox.survey
     case 'inspector.frame.level':
       return !!a && editable
     case 'level.show':
@@ -1040,9 +1044,9 @@ export function execute(name: string, keyboard = false) {
         t('studio.suggestSnapshot', (a.snapshots?.length ?? 0) + 1),
       )
     case 'preview.zoom':
-      return ui({ zoomRequest: { type: 'toggle' } })
+      return ui(state.lightbox?.survey ? { surveyZoom: 'toggle' } : { zoomRequest: { type: 'toggle' } })
     case 'preview.detail':
-      return ui({ zoomRequest: { type: 'actual' } })
+      return ui(state.lightbox?.survey ? { surveyZoom: 'actual' } : { zoomRequest: { type: 'actual' } })
     case 'preset.save':
       return studioPrompt(
         t(name),

@@ -7906,6 +7906,12 @@
             "type": "string"
           }
         },
+        "surveySizes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PhotoSize"
+          }
+        },
         "isPlaying": {
           "type": "boolean"
         },
@@ -7934,6 +7940,21 @@
         "position",
         "count",
         "details"
+      ]
+    },
+    "PhotoSize": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height"
       ]
     },
     "LightboxMark": {

@@ -2225,3 +2225,13 @@
 "windows.shell.import-progress" = "导入进度";
 "windows.shell.convert-import" = "导入后去色罩";
 "windows.shell.duplicates-trash" = "从回收站恢复";
+"windows.survey.zoom" = "所有照片的缩放";
+"windows.survey.realign" = "重新对齐";
+"windows.survey.realignHint" = "放大后按住 %@ 拖动，可单独移动一张；这里让它们重新对齐";
+"windows.survey.detail" = "正在载入细节";
+"windows.survey.detailFailed" = "细节载入失败，画面偏软";
+"windows.survey.hint" = "滚轮一起放大，拖动一起移动";
+"help.surveyKeys" = "放大后 ⌥ 拖动";
+"help.survey" = "并排选片时单独移动一张";
+"windows.help.surveyKeys" = "放大后按住 Alt 拖动";
+"windows.help.survey" = "并排选片时单独移动一张";

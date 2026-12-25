@@ -677,15 +677,29 @@ private final class ScreenAwake {
 // jnl-feature: lightbox.survey
 private struct SurveyView: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(\.displayScale) private var displayScale
+    @State private var zoom = SurveyZoom()
+    /// The size of each cell's picture as a whole, and of the finished photo.
+    @State private var fitted: [UUID: CGSize] = [:]
+    @State private var native: [UUID: CGSize] = [:]
+
+    private var focus: UUID? { store.selectedAssetID.flatMap { store.lightboxPhotos.contains($0) ? $0 : nil } ?? store.lightboxPhotos.first }
+
+    /// The scale at which this photo shows its own pixels.
+    private func actual(_ id: UUID?) -> CGFloat {
+        guard let id, let fitted = fitted[id], let native = native[id] else { return 1 }
+        return PreviewZoom(fittedSize: fitted, displayScale: displayScale, nativeSize: native).actualPixels
+    }
 
     var body: some View {
         let ids = store.lightboxPhotos
         let columns = ids.count <= 4 ? 2 : 3
         let rows = max(1, (ids.count + columns - 1) / columns)
         VStack(spacing: 12) {
-            HStack {
+            HStack(spacing: 10) {
                 Text(L10n.catalogueTitle("command.survey", fallback: "并排选片")).font(.headline)
                 Spacer()
+                controls
                 Button { store.closeLightbox() } label: { Image(systemName: "xmark") }
                     .help(L10n.catalogueTitle("windows.lightbox.close", fallback: "关闭灯箱"))
                     .buttonStyle(.glass)
@@ -694,7 +708,8 @@ private struct SurveyView: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: columns), spacing: 10) {
                     ForEach(ids, id: \.self) { id in
                         if let asset = store.asset(id: id) {
-                            SurveyPhoto(asset: asset)
+                            SurveyPhoto(asset: asset, zoom: $zoom, actual: actual(id),
+                                        fitted: { fitted[id] = $0 }, native: { native[id] = $0 })
                                 .frame(height: (proxy.size.height + 10) / CGFloat(rows) - 10)
                         }
                     }
@@ -704,32 +719,87 @@ private struct SurveyView: View {
         .padding(20)
         .background(store.lightboxSettings.backdrop.color)
         .environment(\.colorScheme, .dark)
+        .onChange(of: store.surveyZoomRequest.number) { _, _ in
+            guard let focus else { return }
+            withAnimation(.snappy(duration: 0.22)) {
+                if store.surveyZoomRequest.toActualPixels {
+                    zoom.zoom(to: actual(focus), actual: actual(focus), in: focus)
+                } else {
+                    zoom.toggle(actual: actual(focus), in: focus)
+                }
+            }
+        }
+    }
+
+    private var controls: some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                // jnl-feature: survey.zoom
+                HStack(spacing: 2) {
+                    step("minus.magnifyingglass", L10n.catalogueTitle("windows.preview.hud.minus", fallback: "缩小"), by: 1 / 1.3)
+                        .disabled(zoom.isFit)
+                    Button { store.perform(.zoom) } label: {
+                        Text(zoom.isFit ? L10n.catalogueTitle("windows.fit", fallback: "适合")
+                            : String(format: "%.0f%%", zoom.shared.scale / actual(focus) * 100))
+                            .monospacedDigit()
+                            .frame(minWidth: 52, minHeight: 26)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .help(store.title(for: .zoom))
+                    .accessibilityLabel(L10n.catalogueTitle("windows.survey.zoom", fallback: "所有照片的缩放"))
+                    .accessibilityValue(zoom.isFit ? L10n.catalogueTitle("windows.fit", fallback: "适合")
+                        : String(format: "%.0f%%", zoom.shared.scale / actual(focus) * 100))
+                    step("plus.magnifyingglass", L10n.catalogueTitle("windows.preview.hud.plus", fallback: "放大"), by: 1.3)
+                }
+                .padding(.horizontal, 4)
+                .frame(height: 34)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                // jnl-feature: survey.realign
+                Button(L10n.catalogueTitle("windows.survey.realign", fallback: "重新对齐")) {
+                    withAnimation(.snappy(duration: 0.22)) { zoom.realign() }
+                }
+                .buttonStyle(.glass)
+                .disabled(zoom.isAligned)
+                .help(String(format: L10n.catalogueTitle("windows.survey.realignHint", fallback: "放大后按住 %@ 拖动，可单独移动一张；这里让它们重新对齐"), "⌥"))
+            }
+        }
+    }
+
+    private func step(_ symbol: String, _ title: String, by factor: CGFloat) -> some View {
+        Button {
+            guard let focus else { return }
+            withAnimation(.snappy(duration: 0.22)) { zoom.zoom(to: zoom.shared.scale * factor, actual: actual(focus), in: focus) }
+        } label: {
+            Image(systemName: symbol).frame(width: 28, height: 26).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(title)
+        .accessibilityLabel(title)
     }
 }
 
 private struct SurveyPhoto: View {
     @Environment(LibraryStore.self) private var store
     @State private var image: StudioImage?
+    @State private var detail = ComparisonLayer.Detail.none
+    @GestureState private var start: (pane: PaneZoom, alone: Bool)?
     let asset: FilmAsset
+    @Binding var zoom: SurveyZoom
+    let actual: CGFloat
+    let fitted: (CGSize) -> Void
+    let native: (CGSize) -> Void
+
+    private func fit(_ image: StudioImage?, in container: CGSize) -> CGSize {
+        guard let image, image.width > 0, image.height > 0 else { return container }
+        let scale = min(container.width / image.size.width, container.height / image.size.height)
+        return CGSize(width: max(1, image.size.width * scale), height: max(1, image.size.height * scale))
+    }
 
     var body: some View {
         let render = store.comparisonRender(nil, for: asset)
         VStack(spacing: 6) {
-            Button { store.selectSurveyPhoto(asset.id) } label: {
-                ZStack {
-                    if store.isSourceMissing(asset) {
-                        Image(systemName: "externaldrive.badge.exclamationmark")
-                    } else if let image = image ?? store.thumbnails[asset.id] {
-                        Image(nsImage: image.nsImage).resizable().scaledToFit()
-                    } else {
-                        Image(systemName: "photo")
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(asset.filename)
+            GeometryReader { proxy in picture(render, size: proxy.size) }
             HStack {
                 Text(asset.filename).lineLimit(1).truncationMode(.middle)
                 Spacer()
@@ -751,6 +821,94 @@ private struct SurveyPhoto: View {
             guard let render, !store.isSourceMissing(asset) else { image = nil; return }
             let picture = try? await store.comparisonImage(render, maxDimension: 1600)
             if !Task.isCancelled { image = picture }
+            let size = await store.comparisonPixelSize(render)
+            if !Task.isCancelled { native(size) }
         }
+    }
+
+    private func picture(_ render: ComparisonRender?, size: CGSize) -> some View {
+        let shown = image ?? store.thumbnails[asset.id]
+        let whole = fit(shown, in: size)
+        return ZStack {
+            if store.isSourceMissing(asset) {
+                Image(systemName: "externaldrive.badge.exclamationmark")
+            } else if let shown {
+                ComparisonLayer(
+                    image: shown, render: image == nil ? nil : render, fitted: whole, container: size, zoom: zoom.pane(asset.id),
+                    load: { try await store.surveyDetail($0, targetLongEdge: $1.longEdge, rect: $1.rect) },
+                    report: { detail = $0 }
+                )
+            } else {
+                Image(systemName: "photo")
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .clipped()
+        .overlay(alignment: .bottom) { status }
+        .contentShape(.rect)
+        .pointerStyle(zoom.isFit ? nil : start == nil ? .grabIdle : .grabActive)
+        .onChange(of: whole, initial: true) { _, size in fitted(size) }
+        .background(PreviewScrollMonitor { scroll($0, at: $1, whole: whole) })
+        .gesture(MagnifyGesture().updating($start) { value, start, _ in
+            if start == nil { start = (zoom.pane(asset.id), false) }
+            guard let start else { return }
+            zoom.zoom(to: start.pane.scale * value.magnification, actual: actual, at: anchor(value.startLocation, whole, size), in: asset.id)
+        })
+        .simultaneousGesture(DragGesture(minimumDistance: 3).updating($start) { value, start, _ in
+            guard !zoom.isFit else { return }
+            if start == nil { start = (zoom.pane(asset.id), NSEvent.modifierFlags.contains(.option)) }
+            guard let start else { return }
+            zoom.move(asset.id, to: CGSize(width: start.pane.offset.width + value.translation.width / whole.width,
+                                           height: start.pane.offset.height + value.translation.height / whole.height), alone: start.alone)
+        })
+        .gesture(SpatialTapGesture(count: 2).onEnded { value in
+            withAnimation(.snappy(duration: 0.22)) { zoom.toggle(actual: actual, at: anchor(value.location, whole, size), in: asset.id) }
+        })
+        .simultaneousGesture(TapGesture().onEnded { store.selectSurveyPhoto(asset.id) })
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(asset.filename)
+        .accessibilityAddTraits(store.selectedAssetID == asset.id ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { store.selectSurveyPhoto(asset.id) }
+    }
+
+    /// A soft picture is not to be taken for a blurred photo.
+    // jnl-feature: survey.detail
+    @ViewBuilder private var status: some View {
+        let text: String? = switch detail {
+        case .loading: L10n.catalogueTitle("windows.survey.detail", fallback: "正在载入细节")
+        case .failed: L10n.catalogueTitle("windows.survey.detailFailed", fallback: "细节载入失败，画面偏软")
+        case .none, .shown: nil
+        }
+        if let text {
+            HStack(spacing: 6) {
+                if detail == .loading { ProgressView().controlSize(.mini) }
+                Text(text)
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .glassEffect(.regular, in: .capsule)
+            .padding(8)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func anchor(_ point: CGPoint, _ whole: CGSize, _ size: CGSize) -> CGSize {
+        CGSize(width: (point.x - size.width / 2) / whole.width, height: (point.y - size.height / 2) / whole.height)
+    }
+
+    private func scroll(_ event: NSEvent, at point: CGSize, whole: CGSize) -> Bool {
+        if event.modifierFlags.contains(.command) || !event.hasPreciseScrollingDeltas {
+            let delta = event.scrollingDeltaY / (event.hasPreciseScrollingDeltas ? 120 : 12)
+            zoom.zoom(to: zoom.shared.scale * exp(delta), actual: actual,
+                      at: CGSize(width: point.width / whole.width, height: point.height / whole.height), in: asset.id)
+            return true
+        }
+        guard !zoom.isFit else { return false }
+        let pane = zoom.pane(asset.id)
+        zoom.move(asset.id, to: CGSize(width: pane.offset.width + event.scrollingDeltaX / whole.width,
+                                       height: pane.offset.height + event.scrollingDeltaY / whole.height),
+                  alone: event.modifierFlags.contains(.option))
+        return true
     }
 }

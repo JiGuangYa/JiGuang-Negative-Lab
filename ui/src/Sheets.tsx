@@ -574,6 +574,7 @@ export const canvasHelp = [
   ['X / Enter / Esc', 'help.crop'],
   ['help.cropNudgeKeys', 'help.cropNudge'],
   ['help.cropDragKeys', 'help.cropDrag'],
+  ['help.surveyKeys', 'help.survey'],
 ]
 function Help({ edit = false }: { edit?: boolean }) {
   const [record, listen] = useState('')

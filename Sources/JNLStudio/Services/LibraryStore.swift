@@ -212,6 +212,9 @@ package final class LibraryStore {
     /// Incremented by the Z shortcut; the preview toggles fit / actual pixels.
     package var zoomToggleRequest = 0
     package var actualPixelsRequest = 0
+    /// The same two for the photos of the survey: true asks for 100 %.
+    package var surveyZoomRequest: (number: Int, toActualPixels: Bool) = (0, false)
+    @ObservationIgnored let surveyDetails = SurveyDetailQueue()
     /// Observed only by thumbnail views; see `ThumbnailCache`.
     package let thumbnailCache = ThumbnailCache()
     package var thumbnails: [UUID: StudioImage] {

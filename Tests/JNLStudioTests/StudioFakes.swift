@@ -218,6 +218,11 @@ actor TestEngine: StudioImageEngine {
         return image()
     }
 
+    /// The photos whose detail was asked for, in order.
+    private(set) var details: [String] = []
+    private var holdsDetails = false
+    func holdDetails(_ value: Bool) { holdsDetails = value }
+
     func detailRegion(
         for asset: FilmAsset,
         colorLook: ColorLook?,
@@ -227,6 +232,8 @@ actor TestEngine: StudioImageEngine {
         rect: CGRect?,
         allowFallback: Bool
     ) async throws -> StudioDetailRegion<StudioImage> {
+        details.append(asset.filename)
+        while holdsDetails { try await Task.sleep(for: .milliseconds(5)) }
         return .init(image: image(), rect: rect ?? studioRect(x: 0, y: 0, width: 1, height: 1),
                      fullSize: image().size, targetLongEdge: maxDimension, sourceIdentity: PreviewSourceIdentity(asset))
     }
