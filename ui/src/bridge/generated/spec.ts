@@ -508,6 +508,10 @@ export const commands = [
     "title": "command.rollHeadroom"
   },
   {
+    "id": "matchReference",
+    "title": "command.matchReference"
+  },
+  {
     "id": "addMask",
     "title": "command.addMask"
   },
@@ -2738,6 +2742,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
             [
               {
                 "command": "rollHeadroom"
+              },
+              {
+                "command": "matchReference"
               }
             ]
           ]

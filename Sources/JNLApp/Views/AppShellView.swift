@@ -225,6 +225,14 @@ struct AppShellView: View {
                 .workspaceAlert(store, in: .sheet)
         }
         .sheet(isPresented: Binding(
+            get: { store.match != nil },
+            set: { if !$0 { store.endMatch() } }
+        )) {
+            MatchView()
+                .environment(store)
+                .workspaceAlert(store, in: .sheet)
+        }
+        .sheet(isPresented: Binding(
             get: { store.frameLog != nil },
             set: { if !$0 { store.endFrameLog() } }
         )) {
@@ -579,7 +587,7 @@ extension View {
         var active: AlertHost {
             if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil { return .sheet }
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.frameLog != nil
-                || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil
+                || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil || store.match != nil
                 || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }

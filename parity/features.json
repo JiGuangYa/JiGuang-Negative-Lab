@@ -6247,6 +6247,101 @@
     ]
   },
   {
+    "id": "match.show",
+    "area": "match",
+    "titleZh": "按参考照片统一",
+    "titleEn": "Match photos to a reference",
+    "mac": "Sources/JNLApp/Views/MatchView.swift#MatchView",
+    "windows": "ui/src/Match.tsx#Match",
+    "tests": [
+      "Tests/JNLStudioTests/MatchTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "match.brightness",
+    "area": "match",
+    "titleZh": "统一亮度",
+    "titleEn": "Match brightness",
+    "mac": "Sources/JNLApp/Views/MatchView.swift#MatchView",
+    "windows": "ui/src/Match.tsx#Match",
+    "tests": [
+      "Tests/JNLStudioTests/MatchTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "match.colour",
+    "area": "match",
+    "titleZh": "统一冷暖",
+    "titleEn": "Match white balance",
+    "mac": "Sources/JNLApp/Views/MatchView.swift#MatchView",
+    "windows": "ui/src/Match.tsx#Match",
+    "tests": [
+      "Tests/JNLStudioTests/MatchTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "match.strength",
+    "area": "match",
+    "titleZh": "统一强度",
+    "titleEn": "Matching strength",
+    "mac": "Sources/JNLApp/Views/MatchView.swift#MatchView",
+    "windows": "ui/src/Match.tsx#Match",
+    "tests": [
+      "Tests/JNLStudioTests/MatchTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "match.frame",
+    "area": "match",
+    "titleZh": "统一前后对比",
+    "titleEn": "Before and after matching",
+    "mac": "Sources/JNLApp/Views/MatchView.swift#MatchView",
+    "windows": "ui/src/Match.tsx#Match",
+    "tests": [
+      "Tests/JNLStudioTests/MatchTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "match.progress",
+    "area": "match",
+    "titleZh": "比较进度",
+    "titleEn": "Matching progress",
+    "mac": "Sources/JNLApp/Views/MatchView.swift#MatchView",
+    "windows": "ui/src/Match.tsx#Match",
+    "tests": [
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "match.apply",
+    "area": "match",
+    "titleZh": "应用统一",
+    "titleEn": "Apply matching",
+    "mac": "Sources/JNLApp/Views/MatchView.swift#MatchView",
+    "windows": "ui/src/Match.tsx#Match",
+    "tests": [
+      "Tests/JNLStudioTests/MatchTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.match",
+    "area": "consistency",
+    "titleZh": "按当前照片统一异常画格",
+    "titleEn": "Match outliers to the current photo",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#ConsistencyView",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLStudioTests/MatchTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
     "id": "library.tether",
     "area": "library",
     "titleZh": "联机翻拍到本卷",

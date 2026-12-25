@@ -10,6 +10,20 @@ package let pasteOptions: [(String, AdjustmentSyncGroups)] = [
 ]
 
 extension StudioBridge {
+    private func matchState() -> MatchState? {
+        guard let session = store.match else { return nil }
+        return MatchState(
+            reference: session.reference, brightness: session.brightness, colour: session.colour, strength: session.strength,
+            changes: session.pending == 0 ? session.changes.count : 0, summary: store.matchSummary,
+            frames: session.frames.map { frame in
+                MatchFrameState(
+                    id: frame.id, status: session.status(frame), label: store.matchLabel(frame),
+                    picture: session.full(frame).map { "\($0.exposure),\($0.temperature),\($0.tint)" }
+                )
+            }
+        )
+    }
+
     private func autoLevelState() -> AutoLevelState? {
         guard let session = store.level else { return nil }
         return AutoLevelState(
@@ -178,7 +192,8 @@ extension StudioBridge {
             },
             webAlbumRecipe: s.webAlbumRecipe, recipe: recipeState(),
             consistency: s.consistency.map {
-                .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, withoutWhite: $0.withoutWhite, current: s.consistencyFrame)
+                .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, withoutWhite: $0.withoutWhite,
+                      matchRefusal: s.consistencyMatchRefusal?.parts, current: s.consistencyFrame)
             },
             failures: !s.isShowingBatchFailures ? nil : s.batchFailures.map { failures in
                 .init(work: failures.work, photos: s.openBatchFailures.map { .init(id: $0.id, filename: $0.filename, reason: $0.reason.parts) })
@@ -189,6 +204,7 @@ extension StudioBridge {
                 range: s.densitometerRange, base: s.densitometerBase?.origin
             ),
             autoLevel: autoLevelState(),
+            match: matchState(),
             tether: tetherState(),
             frameLog: s.frameLog.map {
                 .init(rollID: $0.rollID, rows: s.frameLogRows, numbering: $0.numbering, notice: $0.notice?.parts, isWarning: $0.isWarning)

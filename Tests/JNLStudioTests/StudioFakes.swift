@@ -62,7 +62,8 @@ actor TestEngine: StudioImageEngine {
 
     nonisolated var typesetter: (any TextRasterizer)? { nil }
     nonisolated func raster(_ image: StudioImage) throws -> PrintRaster {
-        PrintRaster(width: image.width, height: image.height, color: RGBValue(red: 0.2, green: 0.4, blue: 0.6))
+        if let raster = image.storage as? PrintRaster { return raster }
+        return PrintRaster(width: image.width, height: image.height, color: RGBValue(red: 0.2, green: 0.4, blue: 0.6))
     }
     nonisolated func image(_ raster: PrintRaster) throws -> StudioImage {
         StudioImage(width: raster.width, height: raster.height, storage: raster)
@@ -147,6 +148,19 @@ actor TestEngine: StudioImageEngine {
         maxDimension: CGFloat
     ) async throws -> StudioImage {
         return image()
+    }
+
+    /// What `variant` draws for a file. Others are a flat colour.
+    private var pictures: [String: @Sendable (FilmAdjustments) -> PrintRaster] = [:]
+    func record(picture: @escaping @Sendable (FilmAdjustments) -> PrintRaster, forFile name: String) { pictures[name] = picture }
+    private(set) var variants = 0
+    func variant(
+        for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?, rollDensityReference: RollDensityReference?,
+        sourceDimension: CGFloat, maxDimension: CGFloat
+    ) throws -> StudioImage {
+        guard !unreadable.contains(asset.sourceFilename) else { throw ImagePipelineError.unsupportedImage(asset.url) }
+        variants += 1
+        return try pictures[asset.sourceFilename].map { try image($0(asset.adjustments)) } ?? image()
     }
 
     func thumbnailFrame(

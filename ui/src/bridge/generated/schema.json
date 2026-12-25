@@ -1300,6 +1300,35 @@
         "bottom"
       ]
     },
+    "MatchCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/MatchAction"
+        },
+        "brightness": {
+          "type": "boolean"
+        },
+        "colour": {
+          "type": "boolean"
+        },
+        "strength": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "MatchAction": {
+      "enum": [
+        "open",
+        "outliers",
+        "settings",
+        "apply",
+        "close"
+      ]
+    },
     "PasteCommand": {
       "type": "object",
       "properties": {
@@ -3277,6 +3306,30 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "match"
+            },
+            "action": {
+              "$ref": "#/$defs/MatchAction"
+            },
+            "brightness": {
+              "type": "boolean"
+            },
+            "colour": {
+              "type": "boolean"
+            },
+            "strength": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "reset"
             }
           },
@@ -5033,6 +5086,9 @@
         },
         "autoLevel": {
           "$ref": "#/$defs/AutoLevelState"
+        },
+        "match": {
+          "$ref": "#/$defs/MatchState"
         },
         "tether": {
           "$ref": "#/$defs/TetherState"
@@ -7451,6 +7507,12 @@
         "withoutWhite": {
           "type": "integer"
         },
+        "matchRefusal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "current": {
           "type": "string"
         }
@@ -7752,6 +7814,75 @@
         "y1",
         "x2",
         "y2"
+      ]
+    },
+    "MatchState": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "string"
+        },
+        "brightness": {
+          "type": "boolean"
+        },
+        "colour": {
+          "type": "boolean"
+        },
+        "strength": {
+          "type": "number"
+        },
+        "changes": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MatchFrameState"
+          }
+        }
+      },
+      "required": [
+        "reference",
+        "brightness",
+        "colour",
+        "strength",
+        "changes",
+        "summary",
+        "frames"
+      ]
+    },
+    "MatchFrameState": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/MatchStatus"
+        },
+        "label": {
+          "type": "string"
+        },
+        "picture": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "label"
+      ]
+    },
+    "MatchStatus": {
+      "enum": [
+        "waiting",
+        "matched",
+        "light",
+        "same",
+        "failed"
       ]
     },
     "TetherState": {
@@ -8118,6 +8249,9 @@
         },
         "strip": {
           "$ref": "#/$defs/TestStripValues"
+        },
+        "match": {
+          "$ref": "#/$defs/MatchPicture"
         }
       },
       "required": [
@@ -8132,6 +8266,12 @@
     "RecipePicture": {
       "enum": [
         "card",
+        "before",
+        "after"
+      ]
+    },
+    "MatchPicture": {
+      "enum": [
         "before",
         "after"
       ]

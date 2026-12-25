@@ -461,6 +461,10 @@ package final class LibraryStore {
     @ObservationIgnored var webAlbumTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+Level.swift`.
     package internal(set) var level: LevelSession?
+    /// See `LibraryStore+Match.swift`.
+    package internal(set) var match: MatchSession?
+    @ObservationIgnored var matchTask: Task<Void, Never>?
+    @ObservationIgnored var matchPictures: [UUID: [LookMatch.Values: StudioImage]] = [:]
     /// Width / height of the scans that were looked at.
     @ObservationIgnored var levelAspects: [UUID: Double] = [:]
     @ObservationIgnored var turnStart: TurnStart?

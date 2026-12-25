@@ -314,6 +314,13 @@ export interface ApertureCommand {
   group?: string
 }
 export type FilmApertureEdge = "left" | "top" | "right" | "bottom"
+export interface MatchCommand {
+  action: MatchAction
+  brightness?: boolean
+  colour?: boolean
+  strength?: number
+}
+export type MatchAction = "open" | "outliers" | "settings" | "apply" | "close"
 export interface PasteCommand {
   groups: string[]
 }
@@ -799,6 +806,7 @@ export interface StudioState {
   failures?: FailuresState
   densitometer?: DensitometerState
   autoLevel?: AutoLevelState
+  match?: MatchState
   tether?: TetherState
   frameLog?: FrameLogState
   record?: RecordState
@@ -1411,6 +1419,7 @@ export interface ConsistencyState {
   notes: StudioPhrase[][]
   pending: number
   withoutWhite: number
+  matchRefusal?: StudioPhrase[]
   current?: string
 }
 export interface RollConsistencyReport {
@@ -1484,6 +1493,22 @@ export interface LevelLineState {
   x2: number
   y2: number
 }
+export interface MatchState {
+  reference: string
+  brightness: boolean
+  colour: boolean
+  strength: number
+  changes: number
+  summary: string
+  frames: MatchFrameState[]
+}
+export interface MatchFrameState {
+  id: string
+  status: MatchStatus
+  label: string
+  picture?: string
+}
+export type MatchStatus = "waiting" | "matched" | "light" | "same" | "failed"
 export interface TetherState {
   settings: TetherSettings
   draft?: TetherDraftState
@@ -1575,8 +1600,10 @@ export interface PixelRequest {
   page?: number
   recipe?: RecipePicture
   strip?: TestStripValues
+  match?: MatchPicture
 }
 export type RecipePicture = "card" | "before" | "after"
+export type MatchPicture = "before" | "after"
 export interface Cancel {
   id: string
 }
@@ -1665,6 +1692,7 @@ export type StudioCommand =
   | ({ type: "reanalyze" })
   | ({ type: "autoBalance" })
   | ({ type: "rollHeadroom" })
+  | ({ type: "match" } & MatchCommand)
   | ({ type: "reset" })
   | ({ type: "undo" })
   | ({ type: "redo" })

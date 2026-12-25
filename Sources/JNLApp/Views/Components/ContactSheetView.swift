@@ -177,6 +177,7 @@ struct ContactSheetView: View {
             }
             photoCommand(.reuse, asset)
             photoCommand(.autoBalance, asset)
+            photoCommand(.matchReference, asset)
             Divider()
             if store.canPerform(.relinkPhoto, source: .photo(asset.id)) {
                 photoCommand(.relinkPhoto, asset)

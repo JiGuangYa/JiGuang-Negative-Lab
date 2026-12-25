@@ -136,6 +136,15 @@ extension StudioBridge {
             case .reveal: s.revealWebAlbum()
             case .close: s.endWebAlbum()
             }
+        case .match:
+            let c = try read(MatchCommand.self)
+            switch c.action {
+            case .open: try run(.matchReference)
+            case .outliers: s.matchConsistencyOutliers()
+            case .settings: s.setMatch(brightness: c.brightness, colour: c.colour, strength: c.strength)
+            case .apply: s.applyMatch()
+            case .close: s.endMatch()
+            }
         case .autoLevel:
             let c = try read(AutoLevelCommand.self)
             switch c.action {

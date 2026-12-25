@@ -84,6 +84,7 @@ const features: Record<string, string> = {
   neutralBalance: 'inspector.local.sample',
   autoBalance: 'inspector.develop.auto-balance',
   rollHeadroom: 'inspector.develop.roll-headroom',
+  matchReference: 'match.show',
   addMask: 'inspector.local.add',
   savePreset: 'preset.save',
   batch: 'edit.batch',
@@ -539,6 +540,8 @@ export function can(name: string) {
     case 'inspector.develop.auto-balance':
     case 'inspector.develop.roll-headroom':
       return !!a && !busy && !trash && state.selectedAssetIDs.some((id) => balanceable(s.assets.get(id)))
+    case 'match.show':
+      return !!a && developed(a) && !busy && !trash && state.selectedAssetIDs.some((id) => id !== a.id && s.assets.has(id) && developed(s.assets.get(id)!))
     case 'edit.cancel':
       return busy
     case 'edit.finish':
@@ -915,6 +918,9 @@ export function execute(name: string, keyboard = false) {
     case 'inspector.develop.roll-headroom':
       ui({ compare: false, tool: 'none' })
       return simple('rollHeadroom')
+    case 'match.show':
+      ui({ compare: false, tool: 'none' })
+      return void command({ type: 'match', action: 'open' })
     case 'library.empty':
       return studioPrompt(t(name), () => simple('empty'), t('safe'))
     case 'edit.finish':

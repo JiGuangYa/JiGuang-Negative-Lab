@@ -49,6 +49,7 @@ import { presetText, studioText, t } from '../i18n'
 import { filename, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
 import { consistency, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
+import { changeMatch, changes, compareNext, matched, openMatch } from './match'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import { changeTether } from './tether'
 import { adapt, complete, draftState, newRule, picture } from './albums'
@@ -713,6 +714,30 @@ export function mock(q: URLSearchParams): Transport {
             notice(t('studio.contactSheetDone', name))
           }, 40)
         }
+        return
+      }
+      case 'match': {
+        clearInterval(printing)
+        const photos = s.rolls.flatMap((r) => r.assets),
+          outliers = s.consistency?.report.frames.filter((f) => f.issues.length).map((f) => f.id)
+        if (c.action === 'apply' && s.match) {
+          const values = new Map(changes(s.match))
+          s.match = undefined
+          change((item) => ({ isEdited: true, adjustments: { ...item.adjustments, ...values.get(item.id) } }), new Set(values.keys()))
+          notice(t('studio.matched', values.size))
+          break
+        }
+        if (c.action === 'open' || c.action === 'outliers') {
+          const targets = photos.filter((x) => x.id !== focus && (c.action === 'open' ? s.selectedAssetIDs : outliers)?.includes(x.id))
+          if (!a || !developed(a) || !targets.some(developed)) return
+          patch({ match: openMatch(a, targets.filter(developed)) })
+        } else patch({ match: s.match && changeMatch(s.match, c) })
+        if (state.match?.frames.some((f) => f.status === 'waiting'))
+          printing = window.setInterval(() => {
+            const next = state.match && compareNext(state.match)
+            if (next) patch({ match: next })
+            else clearInterval(printing)
+          }, 60)
         return
       }
       case 'autoLevel': {
@@ -2425,7 +2450,8 @@ export function mock(q: URLSearchParams): Transport {
     }
     const r = state.rolls.find((r) => r.assets.some((a) => a.id === request.assetID))!,
       a = r.assets.find((a) => a.id === request.assetID)!
-    const asset = request.strip ? { ...a, adjustments: { ...a.adjustments, ...request.strip } }
+    const asset = request.match ? matched(a, request.match, state.match)
+      : request.strip ? { ...a, adjustments: { ...a.adjustments, ...request.strip } }
       : request.recipe === 'after' && opened
       ? { ...a, isConverted: !a.isSlide, adjustments: applied(a.adjustments, opened.adjustments) }
       : compared(a, request.reference)

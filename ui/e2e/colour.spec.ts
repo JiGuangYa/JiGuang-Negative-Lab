@@ -47,3 +47,68 @@ test('what developing chooses can be switched off', async ({ page }) => {
   }
   await shot(page, 'balance-settings')
 })
+
+test('photos take the look of the one in front, in one step', async ({ page }) => {
+  await load(page)
+  await tab(page, 'develop')
+  const photos = page.locator('[data-feature="contact.select"]'),
+    exposure = feature(page, 'inspector.develop.exposure').locator('input[type=range]')
+  await photos.nth(3).click()
+  const before = await exposure.inputValue()
+  // The last one clicked is in front, and so the reference.
+  await photos.nth(6).click()
+  await photos.nth(0).click({ modifiers: ['Shift'] })
+  await photos.nth(0).click({ button: 'right' })
+  await click(page, 'match.show')
+  const sheet = page.getByRole('dialog'),
+    cards = feature(page, 'match.frame').getByRole('img')
+  await expect(sheet).toBeVisible()
+  await expect(feature(page, 'match.progress')).toHaveCount(0)
+  expect(await cards.count()).toBe(4)
+  await expect(sheet.locator('canvas[data-ready]').nth(4)).toBeVisible()
+  await shot(page, 'match')
+
+  // Pointing at a photo shows it as it is.
+  const card = cards.first(),
+    after = card.locator('canvas').nth(1).locator('..')
+  await page.mouse.move(5, 5)
+  await expect(after).toHaveCSS('opacity', '1')
+  await card.hover()
+  await expect(after).toHaveCSS('opacity', '0')
+  await page.mouse.move(5, 5)
+  await feature(page, 'match.strength').locator('input[type=number]').fill('40')
+  await feature(page, 'match.strength').locator('input[type=number]').press('Enter')
+  await expect(sheet).toBeVisible()
+  await expect(after).toHaveCSS('opacity', '0.4')
+
+  await expect(card).toHaveAttribute('aria-label', /色温/)
+  await feature(page, 'match.colour').click()
+  await expect(card).not.toHaveAttribute('aria-label', /色温/)
+  await feature(page, 'match.brightness').click()
+  await expect(feature(page, 'match.apply')).toBeDisabled()
+  await feature(page, 'match.brightness').click()
+  await click(page, 'match.apply')
+  await expect(sheet).toHaveCount(0)
+  await photos.nth(3).click()
+  await expect(exposure).not.toHaveValue(before)
+  await page.keyboard.press('Control+z')
+  await expect(exposure).toHaveValue(before)
+})
+
+test('the outliers of a roll are matched to a normal frame', async ({ page }) => {
+  await load(page, 'theme=light')
+  await page.keyboard.press('Control+Shift+K')
+  const frames = page.locator('[data-feature="consistency.frame"]'),
+    match = feature(page, 'consistency.match')
+  await frames.nth(3).click()
+  await expect(match).toBeDisabled()
+  await frames.nth(0).click()
+  await expect(match).toBeEnabled()
+  await shot(page, 'consistency-match')
+  await match.click()
+  await expect(feature(page, 'match.frame').getByRole('img')).toHaveCount(3)
+  await expect(feature(page, 'match.progress')).toHaveCount(0)
+  await shot(page, 'match-light')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+})
