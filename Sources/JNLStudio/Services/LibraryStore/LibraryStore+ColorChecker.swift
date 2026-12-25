@@ -130,11 +130,11 @@ package extension LibraryStore {
     /// ignoring any existing chart calibration.
     private func colorChartAnchors(for asset: FilmAsset, analysis: FilmAnalysis) -> DensityDevelopmentProfile? {
         guard analysis.sourceFlatFieldRevision == flatFieldProfile(for: asset)?.effectiveRenderRevision else { return nil }
+        var calibration = asset.adjustments.densityCalibration?.settingColorChart(matrix: nil, channelSlope: nil, strength: nil, fit: nil)
+        calibration?.setHeadroom(nil)
         let anchors = DensityDevelopmentProfile(
             analysis: analysis,
-            calibration: asset.adjustments.densityCalibration?.settingColorChart(
-                matrix: nil, channelSlope: nil, strength: nil, fit: nil
-            ),
+            calibration: calibration,
             sourceFlatFieldRevision: analysis.sourceFlatFieldRevision,
             rollReference: rollDensityReference(for: asset)
         )
@@ -163,6 +163,8 @@ package extension LibraryStore {
         guard registerUndo("色卡校准") else { return }
         mutateAsset(id) { stored in
             stored.adjustments.negativeConversionMethod = .densityV1
+            // The chart settles the colour better than the roll can.
+            if stored.adjustments.neutralWhiteBalance?.isAutomatic == true { stored.adjustments.neutralWhiteBalance = nil }
             stored.adjustments.densityCalibration = (stored.adjustments.densityCalibration ?? DensityCalibration())
                 .settingColorChart(
                     matrix: result.matrix,

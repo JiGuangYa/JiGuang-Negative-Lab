@@ -12,22 +12,31 @@ import {
   Info20Regular,
   MoreHorizontal20Regular,
   Search20Regular,
+  Color20Regular,
+  Options20Regular,
+  Tag20Regular,
+  VideoClip20Regular,
+  WindowConsole20Regular,
 } from '@fluentui/react-icons'
-import { useEffect, useState } from 'react'
+import { ScrollViewer } from './design/ScrollViewer'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position } from './design/Controls'
 import { language, t, studioText } from './i18n'
 import { displayPath } from './design/paths'
-import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
+import { client, sheet, command, useUI, get, ui, confirmAction, current } from './store'
+import { rank } from './palette'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
 import { cropChoices, cropTitle } from './cropFormats'
-import { execute, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
 import { ContactSheet } from './ContactSheet'
+import { PrintMap } from './PrintMap'
 import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
 import { ScanRigs } from './ScanRigs'
+import { Match } from './Match'
 import { Tether } from './Tether'
 import { FrameLog } from './FrameLog'
 import { Album } from './Albums'
@@ -37,7 +46,7 @@ import { MoveRoll } from './MoveRoll'
 import { Yearbook } from './Yearbook'
 import { Recipes } from './Recipes'
 import { filename, appendToken } from './bridge/helpers'
-import type { ExportPreflight, ExportRecipe, Preferences, SameNamePolicy } from './bridge/generated/studio'
+import type { ExportPreflight, ExportRecipe, PaletteGroup, PalettePlace, PaletteResults, Preferences, SameNamePolicy } from './bridge/generated/studio'
 import { Failures } from './Failures'
 import s from './Sheets.module.css'
 const close = () => sheet()
@@ -576,6 +585,8 @@ export const canvasHelp = [
   ['X / Enter / Esc', 'help.crop'],
   ['help.cropNudgeKeys', 'help.cropNudge'],
   ['help.cropDragKeys', 'help.cropDrag'],
+  ['help.surveyKeys', 'help.survey'],
+  ['help.dragOutKeys', 'share.drag-out'],
 ]
 function Help({ edit = false }: { edit?: boolean }) {
   const [record, listen] = useState('')
@@ -737,6 +748,17 @@ function Settings() {
             value={!!p.convertsImports}
             change={(convertsImports) => set({ convertsImports })}
           />
+          <Check
+            data-feature="settings.auto-balance"
+            value={p.balancesColour !== false}
+            change={(balancesColour) => set({ balancesColour })}
+          />
+          <Check
+            data-feature="settings.auto-headroom"
+            value={p.keepsQuietScenes !== false}
+            change={(keepsQuietScenes) => set({ keepsQuietScenes })}
+          />
+          <small>{t('settings.development.hint')}</small>
           <div className="row">
             <strong>{t('settings.library')}</strong>
             <span style={{ userSelect: 'text' }} className="grow">
@@ -761,6 +783,16 @@ function Settings() {
       ) : tab === 'settings.export' ? (
         <div className="stack" data-feature="settings.export">
           <Signature />
+          <div className={s.settings}>
+            <Pick
+              data-feature="settings.drag-out"
+              value={p.dragOut ?? 'share'}
+              options={['share', 'recipe'] as const}
+              format={(v) => t('dragOut.' + v)}
+              change={(dragOut) => set({ dragOut })}
+            />
+            <small>{t('settings.dragOutHint')}</small>
+          </div>
           <Recipe settings />
         </div>
       ) : (
@@ -823,10 +855,28 @@ function RenameFiles() {
     </Sheet>
   )
 }
+type Found = { group: PaletteGroup; rank: number; command?: Listed; place?: PalettePlace }
+const paletteIcons = {
+  roll: <VideoClip20Regular />, album: <Options20Regular />, preset: <Color20Regular />, stock: <Tag20Regular />,
+}
+const groupOrder: PaletteGroup[] = ['recentPlaces', 'recentCommands', 'commands', 'rolls', 'albums', 'presets', 'stocks']
+/** What cannot be taken back in one glance is never offered as recent. */
+const forgets = (name: string) => /trash|delete|remove|empty/.test(name)
+
 function Palette() {
   const [query, search] = useState(''),
-    [index, select] = useState(0)
-  // The name first, then whatever shares its submenu.
+    [index, select] = useState(0),
+    [found, setFound] = useState<PaletteResults & { text?: string }>({ places: [], recentCommands: [] }),
+    waits = useRef(false),
+    list = useRef<HTMLDivElement>(null),
+    text = query.trim(),
+    way = (x: Listed) => x.path.map((id) => t(id)).join(' › ')
+  useEffect(() => {
+    let live = true
+    void client.invoke('studio.palette', { text: text.slice(0, 200) }).then((r) => live && setFound({ ...r, text }), () => {})
+    return () => { live = false }
+  }, [text])
+  const possible = allCommands.filter((x) => x.name !== 'palette' && can(x.name))
   const near = useUI((s) => s.state.nearCropFormat)
   const choices = can('inspector.frame.ratio') ? cropChoices(near) : []
   const match = (name: string) => choices.find((o) => name === 'cropRatio.' + o.id)
@@ -834,22 +884,49 @@ function Palette() {
     const option = match(x.name)
     return option ? cropTitle(option.id, near) : rowLabel(x.row)
   }
-  const text = query.trim().toLowerCase(),
-    named = (x: Listed) => title(x).toLowerCase().includes(text),
-    way = (x: Listed) => x.path.map((id) => t(id)).join(' › ')
-  const possible = allCommands.filter((x) => x.name !== 'palette' && can(x.name))
   possible.push(...choices.map((o) => ({ name: 'cropRatio.' + o.id, row: {}, path: ['menu.develop', 'menu.ratio'] })))
-  const filtered = [
-    ...possible.filter(named),
-    ...possible.filter((x) => !named(x) && way(x).toLowerCase().includes(text)),
-  ]
-  function go(k?: string) {
-    if (!k) return
+  const places = found.places.filter((p) => (p.group === 'recentPlaces') === !text)
+    .map((place): Found => ({ group: place.group, rank: place.rank, place }))
+  let rows: Found[]
+  if (text) {
+    rows = [...places, ...possible.flatMap((command): Found[] => {
+      const value = rank(text, title(command), [way(command)])
+      return value === undefined ? [] : [{ group: 'commands', rank: value, command }]
+    })]
+    // The group with the best match comes first.
+    // A film is written on the roll, so it never comes before what only opens.
+    const best = (g: PaletteGroup) => g === 'stocks' ? Infinity : Math.min(...rows.filter((r) => r.group === g).map((r) => r.rank))
+    const bests = new Map(groupOrder.map((g) => [g, best(g)]))
+    rows.sort((a, b) => a.group === b.group ? a.rank - b.rank :
+      Math.sign(bests.get(a.group)! - bests.get(b.group)!) ||
+      groupOrder.indexOf(a.group) - groupOrder.indexOf(b.group))
+  } else {
+    const recent = found.recentCommands.flatMap((name) => possible.find((x) => x.name === name && !forgets(name)) ?? [])
+    rows = [
+      ...places,
+      ...recent.slice(0, 5).map((command): Found => ({ group: 'recentCommands', rank: 0, command })),
+      ...possible.map((command): Found => ({ group: 'commands', rank: 0, command })),
+    ]
+  }
+  useLayoutEffect(() => {
+    const el = list.current?.querySelector('[aria-selected=true]')
+    // The first row brings the title of its group along.
+    ;(index ? el : el?.previousElementSibling)?.scrollIntoView({ block: 'nearest' })
+  }, [index])
+  function go(row?: Found) {
+    if (!row || row.place?.refusal) return
     close()
+    if (row.place) {
+      void command({ type: 'openPlace', target: row.place.target, id: row.place.id })
+      return
+    }
+    const k = row.command!.name
     const option = match(k)
     if (option) return cropTo(option.id)
+    void command({ type: 'preferences', values: { recentCommand: k } })
     // Picker commands expose their choices through the appropriate inspector tab.
     if (['contact.rating', 'contact.label', 'preset.choose', 'inspector.frame.ratio'].includes(k)) {
+      if (get().photoOnly) showPane('inspector')
       ui({
         inspector: true,
         tab: k === 'preset.choose' ? 'develop' : k === 'inspector.frame.ratio' ? 'frame' : 'info',
@@ -864,42 +941,70 @@ function Palette() {
     }
     execute(k)
   }
+  // Return may come before the answer to the last letter.
+  const isCurrent = found.text === text
+  useEffect(() => {
+    if (isCurrent && waits.current) go(rows[index])
+    waits.current = false
+  }, [found])
   return (
-    <Sheet title={t('palette')} close={close} onEnter={() => go(filtered[index]?.name)}>
+    <Sheet title={t('palette')} close={close} width={580} onEnter={() => (isCurrent ? go(rows[index]) : (waits.current = true))}>
       <label className={s.find} data-feature="shell.palette">
         <Search20Regular />
         <input
           autoFocus
           type="search"
+          aria-controls="palette-rows"
+          aria-activedescendant={rows[index] && 'palette-' + index}
           aria-label={t('palette')}
-          placeholder={t('palette')}
+          placeholder={t('palette.prompt')}
           value={query}
           onChange={(e) => {
             search(e.target.value)
             select(0)
+            waits.current = false
           }}
           onKeyDown={(e) => {
-            if (filtered.length && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+            if (rows.length && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
               e.preventDefault()
-              select(Math.min(filtered.length - 1, Math.max(0, index + (e.key === 'ArrowDown' ? 1 : -1))))
+              select(Math.min(rows.length - 1, Math.max(0, index + (e.key === 'ArrowDown' ? 1 : -1))))
             }
           }}
         />
       </label>
-      <div className={s.results}>
-        {!filtered.length && <p role="status">{t('noCommands')}</p>}
-        {filtered.slice(Math.max(index - 6, 0), Math.max(index + 1, 7)).map((x) => {
-          const label = title(x),
-            key = keyOf(x.name)
-          return (
-            <B key={x.name} label={label} className="ghost" active={x === filtered[index]} onClick={() => go(x.name)}>
-              <span className="cut">{label}</span>
-              <small className="cut">{way(x)}</small>
-              {key && <kbd className="end">{key}</kbd>}
-            </B>
-          )
-        })}
-      </div>
+      <ScrollViewer className={s.found}>
+        {!rows.length && <p role="status">{t('palette.none')}</p>}
+        <div ref={list} className={s.results} id="palette-rows" role="listbox" data-feature="shell.palette-places" aria-label={t('palette')}>
+          {[...new Set(rows.map((r) => r.group))].map((group) => (
+            <div key={group} role="group" aria-label={t('palette.' + group)} data-group={group}>
+              <strong aria-hidden>{t('palette.' + group)}</strong>
+              {rows.map((row, i) => {
+                if (row.group !== group) return
+                const { command: x, place } = row,
+                  key = x && keyOf(x.name),
+                  refusal = place?.refusal && studioText(place.refusal)
+                return (
+                  <button
+                    key={x?.name ?? place!.target + place!.id}
+                    type="button"
+                    role="option"
+                    id={'palette-' + i}
+                    className="ghost"
+                    aria-selected={i === index}
+                    aria-disabled={!!refusal}
+                    onClick={() => go(row)}
+                  >
+                    {x ? <WindowConsole20Regular /> : paletteIcons[place!.target]}
+                    <span className="cut">{x ? title(x) : place!.title}</span>
+                    <small className="cut">{x ? way(x) : refusal || place!.detail}</small>
+                    {key && <kbd className="end">{key}</kbd>}
+                  </button>
+                )
+              })}
+            </div>
+          ))}
+        </div>
+      </ScrollViewer>
     </Sheet>
   )
 }
@@ -962,6 +1067,8 @@ export function Sheets() {
       return <ContactSheet />
     case 'recipe':
       return <Recipes />
+    case 'printMap':
+      return <PrintMap />
     case 'log':
       return <FrameLog />
     case 'album':
@@ -972,6 +1079,8 @@ export function Sheets() {
       return <Level />
     case 'scanRigs':
       return <ScanRigs />
+    case 'match':
+      return <Match />
     case 'tether':
       return <Tether />
     case 'whatsNew':

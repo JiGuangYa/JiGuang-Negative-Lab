@@ -17,6 +17,7 @@ package extension LibraryStore {
     /// is not called when the batch was cancelled.
     func startBatchConversion(of photos: [FilmAsset]? = nil, completion: (@MainActor () -> Void)? = nil) {
         guard !batchState.isRunning else { return }
+        settleSources(of: photos ?? batchScope)
         let assets = photos ?? batchConversionCandidates
         let slides = photos == nil ? batchScope.count { $0.isSlide == true } : 0
         let skipped = slides == 0 ? StudioMessage.empty : StudioMessage("studio.skippedSlides", "，跳过 %@ 张反转片", slides)
@@ -56,7 +57,7 @@ package extension LibraryStore {
         for id in ids {
             mutateAsset(id) { asset in
                 asset.filmAnalysis?.densityStatistics = nil
-                asset.adjustments.densityCalibration = asset.adjustments.densityCalibration?.withoutRollWhite
+                asset.adjustments.removeAutomaticBalance()
             }
         }
         if let selectedAssetID, ids.contains(selectedAssetID) { filmAnalysis?.densityStatistics = nil }
@@ -127,6 +128,7 @@ package extension LibraryStore {
 
         // Every frame is measured now, so the roll can lend its white.
         let whites = takeRollWhites(for: converted)
+        balanceAutomatically(converted)
         saveLibrary()
         let wasCancelled = Task.isCancelled || batchState.isCancelling
         let completed = batchState.completed

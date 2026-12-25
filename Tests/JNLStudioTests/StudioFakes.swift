@@ -44,8 +44,27 @@ final class TestPlatform: StudioPlatformServices {
     func keepAwake(_ active: Bool) { activity.append(active) }
     func setExportBadge(_ label: String?) { badge = label }
     func requestAttentionIfInactive() { attentionCount += 1 }
+    var sourceProbe = SourceProbe()
     var announced: [String] = []
     func announce(_ text: String) { announced.append(text) }
+    var isShortOfMemory = false
+    var clipboardRevision = 0
+    var copied: [[URL]] = []
+    var refusesPhotos = false
+    func copyPhotos(_ files: [URL]) throws {
+        guard !refusesPhotos else { throw CocoaError(.fileWriteUnknown) }
+        clipboardRevision += 1
+        copied.append(files)
+    }
+    var dragged: [[URL]] = []
+    var dragOutcome = DragOutcome.cancelled
+    func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) {
+        dragged.append(files)
+        done(dragOutcome)
+    }
+    var sharedFilesFolder: URL { storage.library.deletingLastPathComponent().appendingPathComponent("Shared", isDirectory: true) }
+    var release: (@MainActor @Sendable () -> Void)?
+    func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) { self.release = release }
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void) { self.refresh = refresh }
 }
 
@@ -62,7 +81,8 @@ actor TestEngine: StudioImageEngine {
 
     nonisolated var typesetter: (any TextRasterizer)? { nil }
     nonisolated func raster(_ image: StudioImage) throws -> PrintRaster {
-        PrintRaster(width: image.width, height: image.height, color: RGBValue(red: 0.2, green: 0.4, blue: 0.6))
+        if let raster = image.storage as? PrintRaster { return raster }
+        return PrintRaster(width: image.width, height: image.height, color: RGBValue(red: 0.2, green: 0.4, blue: 0.6))
     }
     nonisolated func image(_ raster: PrintRaster) throws -> StudioImage {
         StudioImage(width: raster.width, height: raster.height, storage: raster)
@@ -149,6 +169,37 @@ actor TestEngine: StudioImageEngine {
         return image()
     }
 
+    /// Photos rendered ahead and previews that ran to the end, by file name.
+    private(set) var pages: [String] = []
+    private(set) var previews: [String] = []
+    func page(
+        for asset: FilmAsset,
+        colorLook: ColorLook?,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        maxDimension: CGFloat
+    ) async throws -> StudioImage {
+        pages.append(asset.sourceFilename)
+        return image()
+    }
+
+    /// What `variant` draws for a file. Others are a flat colour.
+    private var pictures: [String: @Sendable (FilmAdjustments) -> PrintRaster] = [:]
+    func record(picture: @escaping @Sendable (FilmAdjustments) -> PrintRaster, forFile name: String) { pictures[name] = picture }
+    private(set) var variants = 0
+    func variant(
+        for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?, rollDensityReference: RollDensityReference?,
+        sourceDimension: CGFloat, maxDimension: CGFloat
+    ) throws -> StudioImage {
+        guard !unreadable.contains(asset.sourceFilename) else { throw ImagePipelineError.unsupportedImage(asset.url) }
+        variants += 1
+        return try pictures[asset.sourceFilename].map { try image($0(asset.adjustments)) } ?? image()
+    }
+
+    /// What `preview` draws for a file, with the settings it was asked for.
+    private var drawnPreviews: [String: @Sendable (FilmAdjustments) -> PrintRaster] = [:]
+    func record(preview: @escaping @Sendable (FilmAdjustments) -> PrintRaster, forFile name: String) { drawnPreviews[name] = preview }
+
     func thumbnailFrame(
         for asset: FilmAsset,
         colorLook: ColorLook?,
@@ -172,6 +223,7 @@ actor TestEngine: StudioImageEngine {
     ) async throws -> StudioFrame<StudioImage> {
         try await Task.sleep(for: .milliseconds(3))
         guard !unreadable.contains(asset.sourceFilename), FileManager.default.fileExists(atPath: asset.url.path) else { throw ImagePipelineError.unsupportedImage(asset.url) }
+        previews.append(asset.sourceFilename)
         await Self.beforePreview?()
         var analysis = asset.isConverted ? measured(asset, reference: rollDensityReference) : nil
         let missing = Self.omitFlatField && flatFieldProfile?.effectiveRenderRevision != nil
@@ -184,7 +236,8 @@ actor TestEngine: StudioImageEngine {
         let size = StudioGeometry.detailPixelSize(metadata: tags, asset: variant)
         let aspect = Double(tags.orientedPixelWidth) / Double(tags.orientedPixelHeight)
         let crop = asset.adjustments.preserveSprockets ? nil : asset.adjustments.effectiveCrop(frameAspect: aspect)
-        return .init(image: image(Int(size.width), Int(size.height)), thumbnail: image(), histogram: .empty,
+        let picture = try drawnPreviews[asset.sourceFilename].map { try image($0(asset.adjustments)) } ?? image(Int(size.width), Int(size.height))
+        return .init(image: picture, thumbnail: image(), histogram: .empty,
                      filmBase: .fallback, analysis: analysis, sourceIdentity: PreviewSourceIdentity(asset),
                      missingStep: missing ? "平场校正" : nil, crop: crop)
     }
@@ -200,6 +253,11 @@ actor TestEngine: StudioImageEngine {
         return image()
     }
 
+    /// The photos whose detail was asked for, in order.
+    private(set) var details: [String] = []
+    private var holdsDetails = false
+    func holdDetails(_ value: Bool) { holdsDetails = value }
+
     func detailRegion(
         for asset: FilmAsset,
         colorLook: ColorLook?,
@@ -209,6 +267,8 @@ actor TestEngine: StudioImageEngine {
         rect: CGRect?,
         allowFallback: Bool
     ) async throws -> StudioDetailRegion<StudioImage> {
+        details.append(asset.filename)
+        while holdsDetails { try await Task.sleep(for: .milliseconds(5)) }
         return .init(image: image(), rect: rect ?? studioRect(x: 0, y: 0, width: 1, height: 1),
                      fullSize: image().size, targetLongEdge: maxDimension, sourceIdentity: PreviewSourceIdentity(asset))
     }
@@ -339,6 +399,11 @@ actor TestEngine: StudioImageEngine {
                      rawCoordinates: [:])
     }
 
+    /// The settings of every export, in order.
+    private(set) var recipes: [ExportRecipe] = []
+    private var holdsExports = false
+    func holdExports(_ value: Bool) { holdsExports = value }
+
     func export(
         asset: FilmAsset,
         colorLook: ColorLook?,
@@ -348,7 +413,9 @@ actor TestEngine: StudioImageEngine {
         recipe: ExportRecipe,
         metadata: ExportMetadata?
     ) async throws -> Bool {
+        recipes.append(recipe)
         try await Task.sleep(for: .milliseconds(5))
+        while holdsExports { try await Task.sleep(for: .milliseconds(5)) }
         await Self.beforeExport?()
         try Task.checkCancellation()
         let data = try Data(contentsOf: asset.url)

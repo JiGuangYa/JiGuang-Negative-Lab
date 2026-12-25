@@ -174,11 +174,15 @@ struct ColorGradingTests {
     @Test("Film stock recommendations have stable unique identities")
     func filmStockCatalogIsStable() {
         let profiles = FilmStockProfileCatalog.builtIn
-        #expect(profiles.count == 12)
+        #expect(profiles.count == 16)
         #expect(Set(profiles.map(\.id)).count == profiles.count)
         #expect(Set(profiles.map(\.name)).count == profiles.count)
         #expect(profiles.allSatisfy { !$0.summary.isEmpty })
         #expect(FilmStockProfileCatalog.profile(named: "Kodak Gold 200")?.id == "kodak-gold-200")
+        // Films nobody measured promise no look of their own.
+        let unmeasured = profiles.filter(\.isNameOnly), generic = FilmStockProfileCatalog.profile(id: "generic-color-negative")
+        #expect(unmeasured.map { $0.name.suffix(4) } == ["5203", "5207", "5213", "5219"])
+        #expect(unmeasured.allSatisfy { $0.recommendedAdjustments == generic?.recommendedAdjustments && $0.recommendedAdjustments.resolvedColorGrading == .neutral })
     }
 
     @Test("Old adjustment JSON decodes without v0.12 color fields")

@@ -43,6 +43,15 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
         rollDensityReference: RollDensityReference?,
         maxDimension: CGFloat
     ) async throws -> StudioImage
+    /// A whole photo rendered ahead. Its scan is not kept: the photo in view
+    /// needs the memory.
+    func page(
+        for asset: FilmAsset,
+        colorLook: ColorLook?,
+        flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?,
+        maxDimension: CGFloat
+    ) async throws -> StudioImage
     func thumbnailFrame(
         for asset: FilmAsset,
         colorLook: ColorLook?,
@@ -153,6 +162,14 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
 }
 
 package extension StudioImageEngine {
+    func page(
+        for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
+        rollDensityReference: RollDensityReference?, maxDimension: CGFloat
+    ) async throws -> StudioImage {
+        try await thumbnail(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+                            rollDensityReference: rollDensityReference, maxDimension: maxDimension)
+    }
+
     func variant(
         for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
         rollDensityReference: RollDensityReference?, sourceDimension: CGFloat, maxDimension: CGFloat

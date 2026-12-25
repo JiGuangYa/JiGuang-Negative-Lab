@@ -21,18 +21,11 @@ import { tintOver } from './design/luminance'
 import { samplePreview } from './Inspector'
 import { paintClipping } from './Clipping'
 import { activate, compare, inputs, layout, overlays, photos, reference, referenceFirst, title, type Layout } from './comparison'
+import { bounded, fit, type View } from './linkedZoom'
 import s from './Compare.module.css'
 
-// Zoom is relative to the fitted picture and the offset is a share of it, so
-// linked panes show the same place even if their pictures differ in size.
 const samples = new WeakMap<HTMLCanvasElement, ImageData>()
-type View = { z: number; x: number; y: number }
 type Side = 'current' | 'reference'
-const fit: View = { z: 1, x: 0, y: 0 }
-const bounded = ({ z, x, y }: View): View => {
-  const edge = Math.max(0, z - 1) / 2
-  return { z, x: clamp(x, -edge, edge), y: clamp(y, -edge, edge) }
-}
 
 export function Compare({ a, children }: { a: FilmAsset; children?: ReactNode }) {
   const [ref, size] = useSize<HTMLDivElement>()

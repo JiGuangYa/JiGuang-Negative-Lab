@@ -13,8 +13,10 @@ import {
   Pause20Filled,
   Play20Filled,
   Star20Filled,
+  ZoomIn20Regular,
+  ZoomOut20Regular,
 } from '@fluentui/react-icons'
-import { client, command, current, fail, get, useUI } from './store'
+import { client, command, current, fail, get, ui, useUI } from './store'
 import { can, execute, keyTitle, lightboxSettings, mark } from './commands'
 import { Action } from './Action'
 import { t } from './i18n'
@@ -24,6 +26,7 @@ import { lightboxIntervals, loupeScales, quality } from './bridge/generated/spec
 import type { FilmAsset, LightboxMark } from './bridge/generated/studio'
 import { useSize } from './Library'
 import { paintClipping } from './Clipping'
+import { linkedFit, moveIn, paneOf, toggleIn, zoomIn, type Linked, type View } from './linkedZoom'
 import s from './Lightbox.module.css'
 
 type Box = { x: number; y: number; width: number; height: number }
@@ -68,39 +71,140 @@ export function Lightbox() {
   return survey ? <Survey ids={survey} /> : <SinglePhoto />
 }
 
+type Size = { width: number; height: number }
 function Survey({ ids }: { ids: string[] }) {
   const root = useRef<HTMLDivElement>(null)
-  const backdrop = useUI((s) => s.state.lightboxSettings.backdrop)
+  const backdrop = useUI((s) => s.state.lightboxSettings.backdrop),
+    selected = useUI((s) => s.state.selectedAssetID),
+    request = useUI((s) => s.surveyZoom),
+    sizes = useUI((s) => s.state.lightbox?.surveySizes),
+    metadata = useUI((s) => s.state.metadata)
+  const [zoom, setZoom] = useState(linkedFit),
+    [fitted, setFitted] = useState<Record<string, Size>>({})
+  const focus = ids.includes(selected!) ? selected! : ids[0]
+  /** The finished photo at 100 %. */
+  const native = (id: string): Size => {
+    const size = sizes?.[ids.indexOf(id)],
+      m = metadata[id]
+    return size?.width ? size : { width: m?.pixelWidth ?? 0, height: m?.pixelHeight ?? 0 }
+  }
+  /** The zoom at which a photo shows its own pixels. */
+  const actual = (id: string) => {
+    const box = fitted[id],
+      pixels = native(id)
+    return box && pixels.width ? Math.max(pixels.width, pixels.height) / Math.max(box.width, box.height) / devicePixelRatio : 1
+  }
   useFullscreen()
   useLayoutEffect(() => { root.current?.focus() }, [])
+  useEffect(() => {
+    if (!request) return
+    setZoom((l) => (request === 'actual' ? zoomIn(l, focus, actual(focus), actual(focus)) : toggleIn(l, focus, actual(focus))))
+    ui({ surveyZoom: undefined })
+  }, [request])
+  const step = (factor: number) => setZoom((l) => zoomIn(l, focus, l.shared.z * factor, actual(focus))),
+    z = zoom.shared.z
   return (
     <div ref={root} tabIndex={-1} className={'dark ' + s.root + ' ' + s.survey} data-feature="lightbox.survey"
-      data-backdrop={backdrop} role="region" aria-label={t('lightbox.survey')}>
+      data-backdrop={backdrop} role="region" aria-label={t('lightbox.survey')} aria-description={t('survey.hint')}>
       <div className="row">
         <strong className="grow">{t('lightbox.survey')}</strong>
+        <div className={'floating ' + s.zoom} role="group" aria-label={t('survey.zoom')} data-feature="survey.zoom">
+          <B label={t('preview.hud.minus')} icon={<ZoomOut20Regular />} disabled={z === 1} onClick={() => step(1 / 1.3)} />
+          <Action data-feature="preview.zoom" className="ghost">
+            {z === 1 ? t('fit') : Math.round((z / actual(focus)) * 100) + '%'}
+          </Action>
+          <B label={t('preview.hud.plus')} icon={<ZoomIn20Regular />} onClick={() => step(1.3)} />
+        </div>
+        <B data-feature="survey.realign" title={t('survey.realignHint', 'Alt')} disabled={!Object.keys(zoom.nudges).length}
+          onClick={() => setZoom((l) => ({ ...l, nudges: {} }))}>{t('survey.realign')}</B>
         <B label={t('lightbox.close')} icon={<Dismiss20Regular />} onClick={() => execute('lightbox.close')} />
       </div>
       <div className={s.grid} style={{ gridTemplateColumns: 'repeat(' + (ids.length <= 4 ? 2 : 3) + ', minmax(0, 1fr))' }}>
-        {ids.map((id, i) => <SurveyPhoto key={id} id={id} slot={i} />)}
+        {ids.map((id, i) => (
+          <SurveyPhoto key={id} id={id} slot={i} view={paneOf(zoom, id)} change={setZoom} actual={actual(id)} native={native(id)}
+            fitted={(size) => setFitted((all) => (all[id]?.width === size.width && all[id].height === size.height ? all : { ...all, [id]: size }))} />
+        ))}
       </div>
     </div>
   )
 }
 
-function SurveyPhoto({ id, slot }: { id: string; slot: number }) {
+function SurveyPhoto({
+  id, slot, view, change, actual, native, fitted,
+}: {
+  id: string
+  slot: number
+  view: View
+  change: (next: (l: Linked) => Linked) => void
+  actual: number
+  native: Size
+  fitted: (size: Size) => void
+}) {
   const a = useUI((s) => s.assets.get(id))
   const selected = useUI((s) => s.state.selectedAssetID === id)
   const offline = useUI((s) => s.state.missingOriginals.includes(id))
-  const [stage, size] = useSize<HTMLDivElement>()
+  const [stage, size] = useSize<HTMLDivElement>(),
+    [aspect, setAspect] = useState(1.5),
+    drag = useRef<{ x: number; y: number; view: View; alone: boolean; moved: boolean } | undefined>(undefined),
+    // The click after a drag does not select.
+    dragged = useRef(false)
+  const box = aspect > size.width / Math.max(1, size.height)
+    ? { width: size.width, height: size.width / aspect } : { width: size.height * aspect, height: size.height }
+  useEffect(() => { if (size.width) fitted(box) }, [box.width, box.height])
+  // As a share of the picture, from the middle of the cell.
+  const point = (e: { clientX: number; clientY: number }) => {
+    const b = stage.current!.getBoundingClientRect()
+    return [(e.clientX - b.x - b.width / 2) / box.width, (e.clientY - b.y - b.height / 2) / box.height] as const
+  }
+  const wheel = useRef<(e: WheelEvent) => void>(undefined)
+  wheel.current = (e) => {
+    e.preventDefault()
+    const at = point(e)
+    change((l) => {
+      const v = paneOf(l, id)
+      return !e.ctrlKey && v.z > 1 && (e.deltaX !== 0 || Math.abs(e.deltaY) < 25)
+        ? moveIn(l, id, v.x - e.deltaX / box.width, v.y - e.deltaY / box.height, e.altKey)
+        : zoomIn(l, id, v.z * Math.exp(-e.deltaY * 0.0025), actual, ...at)
+    })
+  }
+  useEffect(() => {
+    const el = stage.current
+    if (!el) return
+    const listen = (e: WheelEvent) => wheel.current!(e)
+    el.addEventListener('wheel', listen, { passive: false })
+    return () => el.removeEventListener('wheel', listen)
+  }, [!a])
   if (!a) return null
   return (
     <div className={s.cell} data-active={selected}>
       <div ref={stage} className={s.picture}>
-        <button className="ghost" aria-label={a.filename} aria-pressed={selected}
-          onClick={() => command({ type: 'lightbox', action: 'focus', id })}>
+        <button className="ghost" aria-label={a.filename} aria-pressed={selected} data-zoomed={view.z > 1}
+          onPointerDown={(e) => {
+            dragged.current = false
+            if (e.button > 1 || view.z === 1) return
+            drag.current = { x: e.clientX, y: e.clientY, view, alone: e.altKey, moved: false }
+            e.currentTarget.setPointerCapture(e.pointerId)
+          }}
+          onPointerMove={(e) => {
+            const d = drag.current
+            if (!d) return
+            const dx = e.clientX - d.x,
+              dy = e.clientY - d.y
+            if (Math.hypot(dx, dy) > 3) d.moved = dragged.current = true
+            if (d.moved) change((l) => moveIn(l, id, d.view.x + dx / box.width, d.view.y + dy / box.height, d.alone))
+          }}
+          onLostPointerCapture={() => (drag.current = undefined)}
+          onDoubleClick={(e) => {
+            const at = point(e)
+            change((l) => toggleIn(l, id, actual, ...at))
+          }}
+          onClick={() => dragged.current || command({ type: 'lightbox', action: 'focus', id })}>
           {offline ? t('preview.offline') : (
-            <Page token={id} active visible fade={false} frame={{ x: 0, y: 0, ...size }} slot={slot}
-              ready={() => {}} aspect={() => {}} />
+            <>
+              <Page token={id} active visible fade={false} slot={slot} ready={() => {}} aspect={setAspect}
+                frame={{ x: (size.width - box.width) / 2, y: (size.height - box.height) / 2, ...box }} view={view} />
+              <SurveyDetail id={id} slot={slot} box={box} container={size} view={view} native={native} />
+            </>
           )}
         </button>
       </div>
@@ -115,6 +219,63 @@ function SurveyPhoto({ id, slot }: { id: string; slot: number }) {
     </div>
   )
 }
+
+const surveyEdge = 1600
+/** The part in view, sharper than the picture beneath. JNL sends the selected photo first. */
+function SurveyDetail({
+  id, slot, box, container, view, native,
+}: { id: string; slot: number; box: Size; container: Size; view: View; native: Size }) {
+  const canvas = useRef<HTMLCanvasElement>(null),
+    [state, set] = useState<'loading' | 'failed'>()
+  const revision = useUI((s) => s.state.renderRevisions[id])
+  const longest = Math.max(native.width, native.height),
+    edge = Math.min(longest, Math.ceil(Math.max(box.width, box.height) * view.z * devicePixelRatio))
+  useEffect(() => {
+    const el = canvas.current!
+    el.hidden = true
+    set(undefined)
+    if (view.z <= 1 || edge <= surveyEdge * 1.1) return
+    const w = Math.min(1, container.width / box.width / view.z),
+      h = Math.min(1, container.height / box.height / view.z)
+    const x = clamp(0.5 - view.x / view.z - w / 2, 0, 1 - w),
+      top = clamp(0.5 - view.y / view.z - h / 2, 0, 1 - h)
+    let cancel: (() => void) | undefined
+    const timer = setTimeout(() => {
+      set('loading')
+      cancel = client.preview(
+        {
+          assetID: id, renderRevision: revision, original: false, reference: 'current', purpose: 'surveyDetail' + slot,
+          // Measured from the bottom left.
+          region: { x, y: 1 - top - h, width: w, height: h }, maxDimension: edge,
+        },
+        (header, buffer) => {
+          upload(el, header, buffer)
+          Object.assign(el.style, { left: x * 100 + '%', top: top * 100 + '%', width: w * 100 + '%', height: h * 100 + '%' })
+          el.hidden = false
+          set(undefined)
+        },
+        () => set('failed'),
+      )
+    }, 180)
+    return () => {
+      clearTimeout(timer)
+      cancel?.()
+    }
+  }, [id, slot, revision, edge, view.z, view.x, view.y, box.width, box.height, container.width, container.height])
+  return (
+    <>
+      <div className={s.detail} style={{ ...box, transform: placed(box, view) }}>
+        <canvas ref={canvas} hidden data-survey-detail={id} />
+      </div>
+      {state && (
+        <span className={'floating ' + s.status} role="status" data-feature="survey.detail">
+          {t(state === 'loading' ? 'survey.detail' : 'survey.detailFailed')}
+        </span>
+      )}
+    </>
+  )
+}
+const placed = (box: Size, v: View) => 'translate(' + v.x * box.width + 'px,' + v.y * box.height + 'px) scale(' + v.z + ')'
 
 function SinglePhoto() {
   const a = useUI(current),
@@ -412,10 +573,11 @@ function Details({ a }: { a: FilmAsset }) {
 
 const canvases = new Map<string, HTMLCanvasElement>()
 function Page({
-  token, active, visible, fade, frame, ready, aspect, slot,
+  token, active, visible, fade, frame, ready, aspect, slot, view,
 }: {
   token: string
   slot?: number
+  view?: View
   active: boolean
   visible: boolean
   fade: boolean
@@ -453,7 +615,7 @@ function Page({
       done.current()
     }
     const cancel = client.preview(
-      { ...input, purpose: slot == null ? 'lightbox' : 'survey' + slot, maxDimension: slot == null ? quality[q] : 1600 },
+      { ...input, purpose: slot == null ? 'lightbox' : 'survey' + slot, maxDimension: slot == null ? quality[q] : surveyEdge },
       (header, buffer) => {
         sharp = true
         draw(header, buffer)
@@ -493,7 +655,7 @@ function Page({
       data-fade={fade}
       hidden={!visible}
       aria-busy={active && state !== 'sharp' && state !== 'failed'}
-      style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height, zIndex: active ? 1 : 0 }}
+      style={{ left: frame.x, top: frame.y, width: frame.width, height: frame.height, zIndex: active ? 1 : 0, transform: view && placed(frame, view) }}
     >
       <canvas ref={canvas} width={1} height={1} data-lightbox={token} />
       <canvas ref={warning} className={s.warning} hidden={!clipping} />

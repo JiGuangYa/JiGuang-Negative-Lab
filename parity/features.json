@@ -144,6 +144,18 @@
     ]
   },
   {
+    "id": "shell.photo-only",
+    "area": "shell",
+    "titleZh": "只留照片",
+    "titleEn": "Photo only",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoOnlyTests.swift",
+      "ui/e2e/photo-only.spec.ts"
+    ]
+  },
+  {
     "id": "shell.histogram",
     "area": "shell",
     "titleZh": "直方图",
@@ -1012,6 +1024,66 @@
     ]
   },
   {
+    "id": "edit.copy-photos",
+    "area": "edit",
+    "titleZh": "拷贝成片到剪贴板",
+    "titleEn": "Copy finished photos to the clipboard",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLStudioTests/ShareTests.swift",
+      "ui/e2e/share.spec.ts"
+    ]
+  },
+  {
+    "id": "share.progress",
+    "area": "share",
+    "titleZh": "准备成片的进度",
+    "titleEn": "Progress of preparing finished photos",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Sharing",
+    "tests": [
+      "Tests/JNLStudioTests/ShareTests.swift",
+      "ui/e2e/share.spec.ts"
+    ]
+  },
+  {
+    "id": "share.cancel",
+    "area": "share",
+    "titleZh": "取消准备成片",
+    "titleEn": "Cancel preparing finished photos",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Sharing",
+    "tests": [
+      "Tests/JNLStudioTests/ShareTests.swift",
+      "ui/e2e/share.spec.ts"
+    ]
+  },
+  {
+    "id": "share.drag-out",
+    "area": "share",
+    "titleZh": "把成片拖到其他程序",
+    "titleEn": "Drag finished photos into other programs",
+    "mac": "Sources/JNLApp/Views/Components/DragOutSource.swift#dragsOut",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "Tests/JNLStudioTests/DragOutTests.swift",
+      "ui/e2e/drag-out.spec.ts"
+    ]
+  },
+  {
+    "id": "preview.menu",
+    "area": "preview",
+    "titleZh": "预览照片的右键菜单",
+    "titleEn": "Context menu of the photo in the preview",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLStudioTests/ShareTests.swift",
+      "ui/e2e/share.spec.ts"
+    ]
+  },
+  {
     "id": "edit.paste",
     "area": "edit",
     "titleZh": "粘贴显影设置",
@@ -1494,6 +1566,66 @@
     ]
   },
   {
+    "id": "inspector.develop.headroom",
+    "area": "inspector.develop",
+    "titleZh": "白点余量",
+    "titleEn": "White headroom",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLStudioTests/AutoBalanceTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.roll-headroom",
+    "area": "inspector.develop",
+    "titleZh": "按本卷设白点余量",
+    "titleEn": "Set headroom from roll",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLStudioTests/AutoBalanceTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.auto-balance",
+    "area": "inspector.develop",
+    "titleZh": "自动白平衡",
+    "titleEn": "Auto white balance",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLStudioTests/AutoBalanceTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.balance-strength",
+    "area": "inspector.develop",
+    "titleZh": "自动白平衡强度",
+    "titleEn": "Auto white balance strength",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLStudioTests/AutoBalanceTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.remove-balance",
+    "area": "inspector.develop",
+    "titleZh": "移除自动白平衡",
+    "titleEn": "Remove auto white balance",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLStudioTests/AutoBalanceTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.develop.chart",
     "area": "inspector.develop",
     "titleZh": "色卡校准",
@@ -1932,6 +2064,18 @@
     ]
   },
   {
+    "id": "inspector.local.grey-pair",
+    "area": "inspector.local",
+    "titleZh": "两点校灰",
+    "titleEn": "Two-point grey",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#localControls",
+    "windows": "ui/src/Inspector.tsx#Local",
+    "tests": [
+      "Tests/JNLStudioTests/GreyPairTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.local.center",
     "area": "inspector.local",
     "titleZh": "用画幅中心",
@@ -1985,6 +2129,114 @@
     "tests": [
       "ui/e2e/parity.spec.ts",
       "ui/e2e/workflows.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.local.edges",
+    "area": "inspector.local",
+    "titleZh": "压四边",
+    "titleEn": "Burn the edges",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Local",
+    "tests": [
+      "Tests/JNLStudioTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.local.print-map",
+    "area": "inspector.local",
+    "titleZh": "加减光示意图",
+    "titleEn": "Dodge and burn map",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Local",
+    "tests": [
+      "Tests/JNLStudioTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "printmap.show",
+    "area": "printmap",
+    "titleZh": "加减光示意图面板",
+    "titleEn": "Dodge and burn map panel",
+    "mac": "Sources/JNLApp/Views/PrintMapView.swift#PrintMapView",
+    "windows": "ui/src/PrintMap.tsx#PrintMap",
+    "tests": [
+      "Tests/JNLCoreTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "printmap.preview",
+    "area": "printmap",
+    "titleZh": "示意图预览",
+    "titleEn": "Preview of the map",
+    "mac": "Sources/JNLApp/Views/PrintMapView.swift#PrintMapView",
+    "windows": "ui/src/PrintMap.tsx#PrintMap",
+    "tests": [
+      "Tests/JNLCoreTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "printmap.seconds",
+    "area": "printmap",
+    "titleZh": "基础曝光",
+    "titleEn": "Base exposure",
+    "mac": "Sources/JNLApp/Views/PrintMapView.swift#PrintMapView",
+    "windows": "ui/src/PrintMap.tsx#PrintMap",
+    "tests": [
+      "Tests/JNLCoreTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "printmap.format",
+    "area": "printmap",
+    "titleZh": "示意图文件格式",
+    "titleEn": "File format of the map",
+    "mac": "Sources/JNLApp/Views/PrintMapView.swift#PrintMapView",
+    "windows": "ui/src/PrintMap.tsx#PrintMap",
+    "tests": [
+      "Tests/JNLCoreTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "printmap.areas",
+    "area": "printmap",
+    "titleZh": "加光与减光的时间",
+    "titleEn": "Times for burning and dodging",
+    "mac": "Sources/JNLApp/Views/PrintMapView.swift#PrintMapView",
+    "windows": "ui/src/PrintMap.tsx#PrintMap",
+    "tests": [
+      "Tests/JNLCoreTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "printmap.save",
+    "area": "printmap",
+    "titleZh": "存储示意图",
+    "titleEn": "Save the map",
+    "mac": "Sources/JNLApp/Views/PrintMapView.swift#PrintMapView",
+    "windows": "ui/src/PrintMap.tsx#PrintMap",
+    "tests": [
+      "Tests/JNLCoreTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "printmap.reveal",
+    "area": "printmap",
+    "titleZh": "显示示意图文件",
+    "titleEn": "Show the saved map",
+    "mac": "Sources/JNLApp/Views/PrintMapView.swift#PrintMapView",
+    "windows": "ui/src/PrintMap.tsx#PrintMap",
+    "tests": [
+      "Tests/JNLCoreTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
     ]
   },
   {
@@ -3620,6 +3872,30 @@
     ]
   },
   {
+    "id": "settings.auto-balance",
+    "area": "settings",
+    "titleZh": "去色罩时自动校正整卷偏色",
+    "titleEn": "Correct the cast of a roll while developing",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioTests/AutoBalanceTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.auto-headroom",
+    "area": "settings",
+    "titleZh": "去色罩时保留低反差画面的暗调",
+    "titleEn": "Keep hazy scenes dark while developing",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioTests/AutoBalanceTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
     "id": "settings.preset-preview",
     "area": "settings",
     "titleZh": "指向预设时预览",
@@ -3688,6 +3964,18 @@
     "tests": [
       "Tests/JNLStudioTests/SignatureTests.swift",
       "ui/e2e/signature.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.drag-out",
+    "area": "settings",
+    "titleZh": "拖出的照片用什么设置",
+    "titleEn": "Settings for photos dragged out",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#ExportSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioTests/DragOutTests.swift",
+      "ui/e2e/drag-out.spec.ts"
     ]
   },
   {
@@ -3941,6 +4229,105 @@
       "ui/e2e/parity.spec.ts",
       "ui/tests/darkroom.test.ts",
       "Tests/JNLCoreTests/ClippingAnalysisTests.swift"
+    ]
+  },
+  {
+    "id": "preview.cast",
+    "area": "preview",
+    "titleZh": "放大偏色",
+    "titleEn": "Magnify color cast",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#HistogramView",
+    "windows": "ui/src/Inspector.tsx#CastButton",
+    "tests": [
+      "ui/e2e/cast-view.spec.ts",
+      "Tests/JNLStudioTests/CastViewTests.swift",
+      "Tests/JNLCoreTests/CastViewTests.swift"
+    ]
+  },
+  {
+    "id": "preview.cast-reading",
+    "area": "preview",
+    "titleZh": "偏色读数",
+    "titleEn": "Color cast reading",
+    "mac": "Sources/JNLApp/Views/Components/CastBadge.swift#CastBadge",
+    "windows": "ui/src/CastBadge.tsx#CastBadge",
+    "tests": [
+      "ui/e2e/cast-view.spec.ts",
+      "Tests/JNLStudioTests/CastViewTests.swift",
+      "Tests/JNLCoreTests/CastViewTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative",
+    "area": "inspector",
+    "titleZh": "底片",
+    "titleEn": "Negative",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift",
+      "Tests/JNLCoreTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.measure",
+    "area": "inspector",
+    "titleZh": "测量",
+    "titleEn": "Measure",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.measure-roll",
+    "area": "inspector",
+    "titleZh": "测量本卷其余画格",
+    "titleEn": "Measure the rest of the roll",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.stop",
+    "area": "inspector",
+    "titleZh": "停止测量",
+    "titleEn": "Stop measuring",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.sample",
+    "area": "inspector",
+    "titleZh": "取样片基",
+    "titleEn": "Sample the film base",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.copy",
+    "area": "inspector",
+    "titleZh": "拷贝底片数据",
+    "titleEn": "Copy negative readings",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
     ]
   },
   {
@@ -4272,6 +4659,69 @@
     "tests": [
       "ui/e2e/darkroom.spec.ts",
       "Tests/JNLCoreTests/MonochromeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.grade",
+    "area": "inspector",
+    "titleZh": "相纸号数",
+    "titleEn": "Paper grade",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift",
+      "Tests/JNLCoreTests/PaperGradeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.highlight-grade",
+    "area": "inspector",
+    "titleZh": "亮部号数",
+    "titleEn": "Highlight grade",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.shadow-grade",
+    "area": "inspector",
+    "titleZh": "暗部号数",
+    "titleEn": "Shadow grade",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.split-grade",
+    "area": "inspector",
+    "titleZh": "亮部与暗部分开",
+    "titleEn": "Separate highlights and shadows",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift",
+      "Tests/JNLCoreTests/PaperGradeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.grade-advice",
+    "area": "inspector",
+    "titleZh": "按底片推荐滤镜",
+    "titleEn": "Filter suggested for the negative",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift",
+      "Tests/JNLCoreTests/PaperGradeTests.swift"
     ]
   },
   {
@@ -4892,6 +5342,19 @@
     ]
   },
   {
+    "id": "preview.ahead",
+    "area": "preview",
+    "titleZh": "下一张提前显影",
+    "titleEn": "Next photo rendered ahead",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#pictureInAdvance",
+    "windows": "ui/src/Preview.tsx#previewAhead",
+    "tests": [
+      "Tests/JNLStudioTests/PreviewPageTests.swift",
+      "Tests/JNLStudioBridgeTests/PreviewPageBridgeTests.swift",
+      "ui/e2e/ahead.spec.ts"
+    ]
+  },
+  {
     "id": "lightbox.photo",
     "area": "lightbox",
     "titleZh": "灯箱中的照片",
@@ -5079,6 +5542,54 @@
     ]
   },
   {
+    "id": "canvas.grey-pair",
+    "area": "canvas",
+    "titleZh": "可拖动的灰点",
+    "titleEn": "Grey points to drag",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#GreyPairOverlay",
+    "windows": "ui/src/Preview.tsx#Overlay",
+    "tests": [
+      "Tests/JNLStudioTests/GreyPairTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.grey-summary",
+    "area": "canvas",
+    "titleZh": "校灰结果或不能校灰的原因",
+    "titleEn": "What was corrected, or why not",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#previewHeader",
+    "windows": "ui/src/Preview.tsx#canvas.grey-summary",
+    "tests": [
+      "Tests/JNLStudioTests/GreyPairTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.grey-apply",
+    "area": "canvas",
+    "titleZh": "校灰应用到所选照片",
+    "titleEn": "Apply the grey correction to the selection",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#greyPairControls",
+    "windows": "ui/src/Preview.tsx#canvas.grey-apply",
+    "tests": [
+      "Tests/JNLStudioTests/GreyPairTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.grey-discard",
+    "area": "canvas",
+    "titleZh": "放弃两点校灰",
+    "titleEn": "Discard two-point grey",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#greyPairControls",
+    "windows": "ui/src/Preview.tsx#canvas.grey-discard",
+    "tests": [
+      "Tests/JNLStudioTests/GreyPairTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
     "id": "heal.ring",
     "area": "heal",
     "titleZh": "画笔大小提示圈",
@@ -5235,6 +5746,30 @@
     "tests": [
       "Tests/JNLStudioTests/FrameLogTests.swift",
       "ui/e2e/frame-log.spec.ts"
+    ]
+  },
+  {
+    "id": "album.save-search",
+    "area": "album",
+    "titleZh": "把搜索存成相簿",
+    "titleEn": "Save a search as an album",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.left-out",
+    "area": "album",
+    "titleZh": "指出未能带入相簿的搜索词",
+    "titleEn": "Name the search terms an album cannot hold",
+    "mac": "Sources/JNLApp/Views/SmartAlbumView.swift#SmartAlbumView",
+    "windows": "ui/src/Albums.tsx#Editor",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/albums.spec.ts"
     ]
   },
   {
@@ -6175,6 +6710,101 @@
     ]
   },
   {
+    "id": "match.show",
+    "area": "match",
+    "titleZh": "按参考照片统一",
+    "titleEn": "Match photos to a reference",
+    "mac": "Sources/JNLApp/Views/MatchView.swift#MatchView",
+    "windows": "ui/src/Match.tsx#Match",
+    "tests": [
+      "Tests/JNLStudioTests/MatchTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "match.brightness",
+    "area": "match",
+    "titleZh": "统一亮度",
+    "titleEn": "Match brightness",
+    "mac": "Sources/JNLApp/Views/MatchView.swift#MatchView",
+    "windows": "ui/src/Match.tsx#Match",
+    "tests": [
+      "Tests/JNLStudioTests/MatchTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "match.colour",
+    "area": "match",
+    "titleZh": "统一冷暖",
+    "titleEn": "Match white balance",
+    "mac": "Sources/JNLApp/Views/MatchView.swift#MatchView",
+    "windows": "ui/src/Match.tsx#Match",
+    "tests": [
+      "Tests/JNLStudioTests/MatchTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "match.strength",
+    "area": "match",
+    "titleZh": "统一强度",
+    "titleEn": "Matching strength",
+    "mac": "Sources/JNLApp/Views/MatchView.swift#MatchView",
+    "windows": "ui/src/Match.tsx#Match",
+    "tests": [
+      "Tests/JNLStudioTests/MatchTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "match.frame",
+    "area": "match",
+    "titleZh": "统一前后对比",
+    "titleEn": "Before and after matching",
+    "mac": "Sources/JNLApp/Views/MatchView.swift#MatchView",
+    "windows": "ui/src/Match.tsx#Match",
+    "tests": [
+      "Tests/JNLStudioTests/MatchTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "match.progress",
+    "area": "match",
+    "titleZh": "比较进度",
+    "titleEn": "Matching progress",
+    "mac": "Sources/JNLApp/Views/MatchView.swift#MatchView",
+    "windows": "ui/src/Match.tsx#Match",
+    "tests": [
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "match.apply",
+    "area": "match",
+    "titleZh": "应用统一",
+    "titleEn": "Apply matching",
+    "mac": "Sources/JNLApp/Views/MatchView.swift#MatchView",
+    "windows": "ui/src/Match.tsx#Match",
+    "tests": [
+      "Tests/JNLStudioTests/MatchTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.match",
+    "area": "consistency",
+    "titleZh": "按当前照片统一异常画格",
+    "titleEn": "Match outliers to the current photo",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#ConsistencyView",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLStudioTests/MatchTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
     "id": "library.tether",
     "area": "library",
     "titleZh": "联机翻拍到本卷",
@@ -6439,6 +7069,18 @@
     ]
   },
   {
+    "id": "inspector.curve.grey-pair",
+    "area": "inspector.curve",
+    "titleZh": "从曲线面板开始两点校灰",
+    "titleEn": "Two-point grey from the curve panel",
+    "mac": "Sources/JNLApp/Views/Components/ToneCurveSection.swift#ToneCurveSection",
+    "windows": "ui/src/ToneCurve.tsx#ToneCurveGroup",
+    "tests": [
+      "Tests/JNLStudioTests/GreyPairTests.swift",
+      "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.mixer",
     "area": "inspector",
     "titleZh": "混色器",
@@ -6597,6 +7239,19 @@
     ]
   },
   {
+    "id": "shell.palette-places",
+    "area": "shell",
+    "titleZh": "从命令面板打开胶卷、相簿和预设",
+    "titleEn": "Open rolls, albums and presets from the command palette",
+    "mac": "Sources/JNLApp/Views/CommandPalette.swift#CommandPalette",
+    "windows": "ui/src/Sheets.tsx#Palette",
+    "tests": [
+      "Tests/JNLStudioTests/PaletteSearchTests.swift",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e/palette.spec.ts"
+    ]
+  },
+  {
     "id": "shell.duplicates",
     "area": "shell",
     "titleZh": "检查重复照片",
@@ -6693,6 +7348,18 @@
     ]
   },
   {
+    "id": "photo.show-roll",
+    "area": "photo",
+    "titleZh": "转到照片所在的胶卷",
+    "titleEn": "Go to the roll of a photo",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/PlacesTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
     "id": "photo.move",
     "area": "photo",
     "titleZh": "移到胶卷",
@@ -6738,6 +7405,42 @@
     "tests": [
       "Tests/JNLStudioTests/SurveyTests.swift",
       "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "survey.zoom",
+    "area": "survey",
+    "titleZh": "并排选片一起缩放和移动",
+    "titleEn": "Zoom and move all survey photos together",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#SurveyView",
+    "windows": "ui/src/Lightbox.tsx#Survey",
+    "tests": [
+      "Tests/JNLStudioTests/LinkedZoomTests.swift",
+      "ui/e2e/survey.spec.ts"
+    ]
+  },
+  {
+    "id": "survey.realign",
+    "area": "survey",
+    "titleZh": "单独移动一张后重新对齐",
+    "titleEn": "Realign after moving one photo alone",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#SurveyView",
+    "windows": "ui/src/Lightbox.tsx#Survey",
+    "tests": [
+      "Tests/JNLStudioTests/LinkedZoomTests.swift",
+      "ui/e2e/survey.spec.ts"
+    ]
+  },
+  {
+    "id": "survey.detail",
+    "area": "survey",
+    "titleZh": "并排选片载入细节的提示",
+    "titleEn": "Detail loading notice in the survey",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#SurveyPhoto",
+    "windows": "ui/src/Lightbox.tsx#SurveyDetail",
+    "tests": [
+      "Tests/JNLStudioTests/LinkedZoomTests.swift",
+      "ui/e2e/survey.spec.ts"
     ]
   },
   {

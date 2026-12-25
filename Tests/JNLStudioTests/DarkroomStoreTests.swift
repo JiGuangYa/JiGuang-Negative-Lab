@@ -19,7 +19,7 @@ final class DarkroomLibrary {
     private let environment: [String: String]
 
     init(_ names: [String] = ["A.png"], root existing: URL? = nil, looks: [ColorLook] = [],
-         prepare: (inout [FilmAsset]) -> Void = { _ in }) async throws {
+         probe: SourceProbe = SourceProbe(), prepare: (inout [FilmAsset]) -> Void = { _ in }) async throws {
         let folder = try existing ?? temporaryFolder()
         root = folder
         environment = [
@@ -44,6 +44,7 @@ final class DarkroomLibrary {
             try JSONEncoder().encode(ColorLookDocument(looks: looks)).write(to: folder.appendingPathComponent("looks.json"))
         }
         platform = TestPlatform(environment: environment)
+        platform.sourceProbe = probe
         store = LibraryStore(platform: platform, makeEngine: { [engine] in engine })
         store.undoManager = history
         try await settle()
@@ -1030,7 +1031,7 @@ struct LightboxStoreTests {
         #expect(store.routeShortcut("i") && !store.lightboxSettings.showsDetails)
         #expect(store.routeShortcut("z") && store.lightboxSettings.loupeScale == 2)
         #expect(LibraryStore.storedLightboxSettings(library.platform.defaults) == store.lightboxSettings)
-        #expect(store.routeShortcut("escape") && store.lightbox == nil && store.lightboxPages.isEmpty)
+        #expect(store.routeShortcut("escape") && store.lightbox == nil && store.previewPages.isEmpty)
         #expect(!store.routeShortcut("a") && names(store) == "A.png")
 
         // Anything else brings the workspace back first.
@@ -1091,15 +1092,15 @@ struct LightboxStoreTests {
         defer { library.close() }
         let store = library.store
         // Measurements of the photos arrive with their thumbnails.
-        func isReady(_ index: Int) -> Bool { store.lightboxPage(for: store.filteredAssets[index]) != nil }
+        func isReady(_ index: Int) -> Bool { store.previewPage(for: store.filteredAssets[index]) != nil }
         try await waitUntil { store.filteredAssets.allSatisfy { $0.filmAnalysis != nil } }
         store.openLightbox()
         try await waitUntil { isReady(1) && isReady(2) }
-        #expect(store.lightboxPages.count == 2)
+        #expect(store.previewPages.count == 2)
         #expect(store.routeShortcut("d") && store.lightboxImage != nil && isReady(0))
         try await waitUntil { isReady(3) }
         store.routeShortcut("end")
-        try await waitUntil { store.lightboxPages.count == 1 }
+        try await waitUntil { store.previewPages.count == 1 }
         #expect(isReady(3))
         // A picture of an older development is not shown.
         store.perform(.previous)

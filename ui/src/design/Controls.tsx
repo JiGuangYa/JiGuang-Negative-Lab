@@ -254,6 +254,8 @@ type SliderProps = Feature & {
   label?: string
   track?: string
   logarithmic?: boolean
+  /** Names of the whole steps, shown instead of a number to type. */
+  labels?: readonly string[]
 }
 export function Slider(p: SliderProps) {
   const [min, max, step] = p.range ?? [0, 1, 0.01],
@@ -288,10 +290,10 @@ export function Slider(p: SliderProps) {
         type="range"
         min={position(min)}
         max={position(max)}
-        step={p.logarithmic ? 'any' : step / 10}
+        step={p.logarithmic ? 'any' : p.labels ? step : step / 10}
         value={position(v)}
         aria-label={label}
-        aria-valuetext={String(v)}
+        aria-valuetext={p.labels?.[v] ?? String(v)}
         style={
           {
             '--fill': (100 * (position(v) - position(min))) / span + '%',
@@ -323,7 +325,7 @@ export function Slider(p: SliderProps) {
               v +
                 (['ArrowUp', 'ArrowRight'].includes(e.key) ? 1 : -1) *
                   step *
-                  (e.altKey || e.shiftKey ? 0.1 : 1),
+                  (!p.labels && (e.altKey || e.shiftKey) ? 0.1 : 1),
             )
           }
         }}
@@ -331,7 +333,7 @@ export function Slider(p: SliderProps) {
           if (!fineDrag.current) set(fromPosition(+e.target.value))
         }}
       />
-      <span className={s.number} data-feature="inspector.value">
+      {p.labels ? <output className={s.named}>{p.labels[v]}</output> : <span className={s.number} data-feature="inspector.value">
         <input
           type="number"
           step={step}
@@ -386,7 +388,7 @@ export function Slider(p: SliderProps) {
             </button>
           ))}
         </span>
-      </span>
+      </span>}
     </div>
   )
 }

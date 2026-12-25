@@ -192,9 +192,31 @@
   width: 100%;
   height: 40px;
 }
+.found {
+  height: 400px;
+  flex: none;
+}
 .results {
   display: grid;
   gap: 2px;
+}
+.results [role='group'] {
+  display: grid;
+  gap: 2px;
+}
+.results strong {
+  color: var(--dim);
+  font-size: 12px;
+  padding: 8px 12px 2px;
+}
+.results button[aria-disabled='true'] {
+  opacity: 0.55;
+}
+.results small {
+  margin-left: auto;
+}
+.results small + kbd {
+  margin-left: 0;
 }
 .results button {
   position: relative;
@@ -202,11 +224,11 @@
   min-height: 36px;
   max-width: 100%;
 }
-.results button[aria-pressed='true'] {
+.results button[aria-selected='true'] {
   background: var(--hover);
   color: var(--text);
 }
-.results button[aria-pressed='true']::before {
+.results button[aria-selected='true']::before {
   content: '';
   background: var(--accent);
   width: 3px;

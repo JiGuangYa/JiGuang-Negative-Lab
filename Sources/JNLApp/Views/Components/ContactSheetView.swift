@@ -21,6 +21,19 @@ struct ContactSheetView: View {
         .background(AppTheme.panel)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
+                if !store.searchText.trimmingCharacters(in: .whitespaces).isEmpty, store.canPerform(.newAlbum) {
+                    // jnl-feature: album.save-search
+                    HStack {
+                        Text(L10n.catalogueTitle("album.searchResults", fallback: "搜索结果"))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        Button(L10n.catalogueTitle("windows.album.save-search", fallback: "存为相簿")) { store.perform(.newAlbum) }
+                            .controlSize(.small)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                }
                 if store.isLibraryWriteProtected {
                     readOnlyBanner
                 }
@@ -120,10 +133,12 @@ struct ContactSheetView: View {
                 isPrimary: store.selectedAssetID == asset.id,
                 // jnl-feature: contact.offline
                 sourceMissing: store.isSourceMissing(asset),
-                changedSinceExport: store.exportState(of: asset) == .changed
+                changedSinceExport: store.exportState(of: asset) == .changed,
+                rollName: store.rollName(besides: asset)
             )
         }
         .buttonStyle(.plain)
+        .dragsOut(asset)
         // The second click of a double click opens the photo large.
         .simultaneousGesture(TapGesture(count: 2).onEnded {
             guard currentSelectionMode() == .single else { return }
@@ -169,6 +184,7 @@ struct ContactSheetView: View {
                 }
             }
             Divider()
+            photoCommand(.copyPhotos, asset)
             photoCommand(.copy, asset)
             photoCommand(.paste, asset)
             Menu(StudioMenu.Family.filmKind.title) {
@@ -176,6 +192,8 @@ struct ContactSheetView: View {
                 photoKind(.treatAsSlide, asset, isOn: asset.isSlide == true)
             }
             photoCommand(.reuse, asset)
+            photoCommand(.autoBalance, asset)
+            photoCommand(.matchReference, asset)
             Divider()
             if store.canPerform(.relinkPhoto, source: .photo(asset.id)) {
                 photoCommand(.relinkPhoto, asset)
@@ -193,6 +211,8 @@ struct ContactSheetView: View {
                 }
             }
             Divider()
+            // jnl-feature: photo.show-roll
+            photoCommand(.goToRoll, asset)
             photoCommand(.moveToRoll, asset)
             photoCommand(.splitRoll, asset)
             Divider()
@@ -391,6 +411,7 @@ private struct ContactSheetCell: View {
     let isPrimary: Bool
     let sourceMissing: Bool
     let changedSinceExport: Bool
+    let rollName: String?
 
     var body: some View {
         VStack(spacing: 5) {
@@ -472,7 +493,7 @@ private struct ContactSheetCell: View {
                 )
         }
         .contentShape(Rectangle())
-        .help(asset.filename)
+        .help([asset.filename, rollName].compactMap { $0 }.joined(separator: " · "))
     }
 }
 

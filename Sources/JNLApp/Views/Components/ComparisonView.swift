@@ -3,42 +3,6 @@ import JNLCore
 import JNLStudio
 import SwiftUI
 
-/// Zoom and pan of one pane. The offset is a share of the fitted picture, so
-/// linked panes show the same place even when their pictures differ in size.
-private struct PaneZoom: Equatable {
-    var scale: CGFloat = 1
-    var offset = CGSize.zero
-
-    var isFit: Bool { scale == 1 }
-
-    /// `anchor` is a share of the fitted picture from its centre; what lies
-    /// under it stays there.
-    mutating func zoom(to value: CGFloat, limit: CGFloat, at anchor: CGSize = .zero) {
-        let next = min(max(1, limit), max(1, value))
-        let ratio = next / scale
-        scale = next
-        move(to: CGSize(width: anchor.width - (anchor.width - offset.width) * ratio,
-                        height: anchor.height - (anchor.height - offset.height) * ratio))
-    }
-
-    mutating func move(to value: CGSize) {
-        let limit = max(0, scale - 1) / 2
-        offset = CGSize(width: min(limit, max(-limit, value.width)), height: min(limit, max(-limit, value.height)))
-    }
-
-    /// Top-left, normalized to the whole picture.
-    func visibleRect(fitted: CGSize, container: CGSize) -> CGRect {
-        let width = fitted.width * scale
-        let height = fitted.height * scale
-        guard width > 0, height > 0 else { return .zero }
-        return CGRect(
-            x: 0.5 - offset.width / scale - container.width / width / 2,
-            y: 0.5 - offset.height / scale - container.height / height / 2,
-            width: container.width / width, height: container.height / height
-        ).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-    }
-}
-
 /// The preview while the selected photo is compared with its original, a
 /// snapshot, a preset or another photo.
 // jnl-feature: compare.stage
@@ -462,7 +426,9 @@ struct ComparisonStage: View {
 }
 
 /// One picture with its sharper tile for the visible part once zoomed in.
-private struct ComparisonLayer: View {
+struct ComparisonLayer: View {
+    enum Detail { case none, loading, shown, failed }
+
     @Environment(LibraryStore.self) private var store
     @Environment(\.displayScale) private var displayScale
     let image: StudioImage
@@ -470,6 +436,9 @@ private struct ComparisonLayer: View {
     let fitted: CGSize
     let container: CGSize
     let zoom: PaneZoom
+    /// How the detail is fetched, and what has become of it.
+    var load: ((ComparisonRender, DetailRegionPlan) async throws -> StudioDetailRegion<StudioImage>)?
+    var report: (Detail) -> Void = { _ in }
     @State private var detail: (render: ComparisonRender, region: StudioDetailRegion<StudioImage>)?
 
     private struct Request: Equatable {
@@ -508,23 +477,31 @@ private struct ComparisonLayer: View {
     private func sharpen() async {
         guard let render, !zoom.isFit else {
             detail = nil
-            return
+            return report(.none)
         }
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled else { return }
         let size = await store.comparisonPixelSize(render)
+        guard !Task.isCancelled else { return }
         let native = max(size.width, size.height)
         let target = min(native, max(fitted.width, fitted.height) * displayScale * zoom.scale)
         guard target > max(image.size.width, image.size.height) * 1.1 else {
             detail = nil
-            return
+            return report(.none)
         }
-        let plan = DetailRegionPlan(visible: zoom.visibleRect(fitted: fitted, container: container), nativeSize: size, target: target)
+        let visible = zoom.visibleRect(fitted: fitted, container: container)
+        let plan = DetailRegionPlan(visible: visible, nativeSize: size, target: target)
         if let detail, detail.render == render,
-           DetailRegionPlan(detail.region).covers(zoom.visibleRect(fitted: fitted, container: container),
-                                                  required: plan.longEdge, native: native) { return }
-        guard let region = try? await store.comparisonDetail(render, targetLongEdge: plan.longEdge, rect: plan.rect),
-              !Task.isCancelled else { return }
-        detail = (render, region)
+           DetailRegionPlan(detail.region).covers(visible, required: plan.longEdge, native: native) { return report(.shown) }
+        report(.loading)
+        do {
+            let region = if let load { try await load(render, plan) }
+                else { try await store.comparisonDetail(render, targetLongEdge: plan.longEdge, rect: plan.rect) }
+            guard !Task.isCancelled else { return }
+            detail = (render, region)
+            report(.shown)
+        } catch {
+            if !Task.isCancelled { report(.failed) }
+        }
     }
 }

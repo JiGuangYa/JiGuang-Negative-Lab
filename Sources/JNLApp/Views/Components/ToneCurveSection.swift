@@ -105,6 +105,19 @@ struct ToneCurveSection: View {
                 Spacer(minLength: 0)
             }
             .font(.system(size: 10.5))
+
+            // jnl-feature: inspector.curve.grey-pair
+            if store.curveChannels.count > 1 {
+                Button { store.perform(.greyPair) } label: {
+                    Label(store.title(for: .greyPair), systemImage: "circle.lefthalf.filled")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .tint(store.greyPair == nil ? nil : Color.accentColor)
+                .controlSize(.small)
+                .disabled(!store.canPerform(.greyPair))
+                .help(store.refusal(of: .greyPair)?.text ?? L10n.catalogueTitle("grey.help", fallback: "各点一处暗的和亮的灰色，分别去掉暗部和亮部的偏色"))
+            }
         }
     }
 
@@ -247,7 +260,7 @@ private struct ToneCurvePlot: View {
             CGPoint(x: area.minX + x * area.width, y: area.maxY - y * area.height)
         }
         // The histogram of the picture as it is now.
-        let bins = store.histogram
+        let bins = store.shownHistogram
         let shown: [([Double], Color)] = switch channel {
         case .master: [(bins.red, color(.red)), (bins.green, color(.green)), (bins.blue, color(.blue))]
         case .red: [(bins.red, color(.red))]

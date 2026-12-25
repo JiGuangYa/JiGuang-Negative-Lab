@@ -129,7 +129,7 @@ package extension AdjustmentSyncGroups {
         case .tone: "曝光、对比度、高光、阴影、白色与黑色色阶"
         case .toneCurve: "RGB 曲线与红、绿、蓝单色曲线"
         case .whiteBalance: "色温与色调滑杆"
-        case .monochrome: "黑白开关、镜头滤镜、暗房调色与纸基色温"
+        case .monochrome: "黑白开关、镜头滤镜、相纸号数、暗房调色与纸基色温"
         case .colorGrading: "阴影、中间调与高光色轮"
         case .colorLook: "所引用的 Cube LUT，或无 LUT"
         case .skinProtection: "自动肤色保护强度"

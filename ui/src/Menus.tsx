@@ -129,6 +129,8 @@ function Command({ row }: { row: MenuRow }) {
       return <MenuItem {...props} data-feature="shell.reveal-log" />
     case 'shell.histogram':
       return <MenuItem {...props} data-feature="shell.histogram" />
+    case 'shell.photo-only':
+      return <MenuItem {...props} data-feature="shell.photo-only" />
     case 'contact.all':
       return <MenuItem {...props} data-feature="contact.all" />
     case 'contact.clear':

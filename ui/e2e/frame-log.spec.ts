@@ -89,7 +89,7 @@ test('photos line up by frame number and the roll menu opens the log', async ({ 
   await feature(page, 'record.numbering').getByRole('switch').click()
   await page.getByRole('dialog').getByRole('button', { name: '完成' }).click()
   await click(page, 'contact.sort')
-  await page.getByRole('button', { name: '按帧号' }).click()
+  await page.getByRole('button', { name: '按胶卷与帧号' }).click()
   await page.keyboard.press('Escape')
   await tab(page, 'info')
   await page.locator('[data-feature="contact.grid"] canvas').first().click()

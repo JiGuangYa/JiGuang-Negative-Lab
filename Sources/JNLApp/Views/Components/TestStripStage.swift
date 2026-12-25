@@ -65,6 +65,7 @@ private struct TestStripPicture: View {
                     Text(L10n.catalogueTitle("windows.testStrip.end", fallback: "到头了")).foregroundStyle(.secondary)
                 } else if let shown, shown.values == cell.values {
                     Image(decorative: shown.image.cgImage, scale: 1).resizable().interpolation(.high)
+                        .overlay { if store.isCastViewOn { CastOverlayImage(image: shown.image) } }
                 } else if failure == cell.values {
                     Text(L10n.catalogueTitle("windows.testStrip.failed", fallback: "这一格没有渲染出来")).foregroundStyle(.secondary)
                 } else {

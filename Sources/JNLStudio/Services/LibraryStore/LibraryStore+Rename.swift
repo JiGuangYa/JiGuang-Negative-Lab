@@ -150,6 +150,10 @@ package extension LibraryStore {
     private func renameFiles(_ moves: [FileRename], step: Int? = nil) -> Bool {
         let previous = rolls
         var started = false
+        let files = Set(moves.flatMap { [$0.from, $0.to] })
+        func renamed() -> [FilmAsset] {
+            rolls.flatMap { $0.assets.filter { files.contains($0.url.standardizedFileURL) } }
+        }
         do {
             guard !blocksUpdateRestart, !isLibraryWriteProtected, flushPendingSave(),
                   libraryWriter.canWrite() else { throw CocoaError(.fileWriteNoPermission) }
@@ -190,13 +194,13 @@ package extension LibraryStore {
             if started, !(error is FileRename.Failure), libraryWriter.canWrite() {
                 try? FileManager.default.removeItem(at: renameRecoveryURL)
             }
-            refreshSourceAvailability()
+            refreshSourceAvailability(of: renamed())
             alert = error is FileRename.Failure
                 ? StudioMessage("studio.rollbackFailed", "部分原片无法恢复原名，请检查文件夹并重新定位。")
                 : StudioMessage("studio.renameFailed", "无法重命名，请检查文件名、权限和图库状态。")
             return false
         }
-        refreshSourceAvailability()
+        refreshSourceAvailability(of: renamed())
         recordEvent(.renamed)
         let inverse = moves.reversed().map(\.inverse)
         let title = L10n.catalogueTitle("windows.photo.rename", fallback: "重命名文件")

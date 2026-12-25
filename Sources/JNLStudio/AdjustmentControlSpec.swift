@@ -19,7 +19,8 @@ package struct AdjustmentControlSpec: Identifiable {
         case ratio, sprockets, border, flatField, rating
         case label, favorite
         case monochrome, filter, filterStrength, toning, toningStrength, paperWarmth
-        case toneCurve
+        case paperGrade, splitGrade, highlightGrade, shadowGrade
+        case toneCurve, whiteHeadroom
     }
 
     package enum Section: String, Sendable {
@@ -29,11 +30,14 @@ package struct AdjustmentControlSpec: Identifiable {
     package enum Kind: String, Sendable { case slider, toggle, picker, wheel, curve }
     package enum Format: String, Sendable {
         case none, percent, fraction, signedDecimal, exposureEV, signedDegrees, degrees
-        case signedInteger, scaled, signedScaled, logRadius
+        case signedInteger, scaled, signedScaled, logRadius, factor
+        /// The value counts the filters of `PaperGrade.all` from the softest.
+        case paperGrade
 
         package func display(_ value: Double, shortSide: Int = 0) -> String {
             switch self {
             case .none: return ""
+            case .factor: return String(format: "%.2f×", value)
             case .percent: return String(format: "%.0f%%", value)
             case .fraction: return String(format: "%.1f%%", value * 100)
             case .signedDecimal: return String(format: "%+.2f", value)
@@ -43,6 +47,7 @@ package struct AdjustmentControlSpec: Identifiable {
             case .signedInteger: return String(format: "%+.0f", value)
             case .scaled: return String(format: "%.0f", value * 100)
             case .signedScaled: return String(format: "%+.0f", value * 100)
+            case .paperGrade: return PaperGrade.label(PaperGrade.all[min(PaperGrade.all.count - 1, max(0, Int(value.rounded())))])
             case .logRadius:
                 let radius = exp(value)
                 guard shortSide > 0 else { return String(format: "%.1f%%", radius * 100) }
@@ -52,6 +57,10 @@ package struct AdjustmentControlSpec: Identifiable {
 
         /// The number of the label alone, to type over in a field.
         package func entry(_ value: Double, shortSide: Int = 0) -> String {
+            if self == .paperGrade {
+                let grade = PaperGrade.all[min(PaperGrade.all.count - 1, max(0, Int(value.rounded())))]
+                return grade < 0 ? "00" : grade == grade.rounded() ? String(Int(grade)) : String(grade)
+            }
             let number = display(value, shortSide: shortSide).filter { "0123456789.-".contains($0) }
             return Double(number) == 0 ? "0" : number
         }
@@ -64,11 +73,16 @@ package struct AdjustmentControlSpec: Identifiable {
                 0xFF01...0xFF5E ~= scalar.value ? Unicode.Scalar(scalar.value - 0xFEE0) ?? scalar : scalar
             })).replacingOccurrences(of: "−", with: "-").replacingOccurrences(of: ",", with: ".")
                 .replacingOccurrences(of: "。", with: ".")
+            if self == .paperGrade {
+                let halves = plain.replacingOccurrences(of: "½", with: ".5").filter { "0123456789.".contains($0) }
+                return halves == "00" ? 0 : Double(halves).map { Double(PaperGrade.index(of: $0)) }
+            }
             guard let number = Double(plain.filter { "0123456789.-".contains($0) }) else { return nil }
             switch self {
             case .none: return nil
-            case .percent, .signedDecimal, .exposureEV, .signedDegrees, .degrees, .signedInteger: return number
+            case .percent, .factor, .signedDecimal, .exposureEV, .signedDegrees, .degrees, .signedInteger: return number
             case .fraction, .scaled, .signedScaled: return number / 100
+            case .paperGrade: return nil
             case .logRadius:
                 guard number > 0 else { return nil }
                 return log(number / (shortSide > 0 ? Double(shortSide) : 100))
@@ -79,10 +93,10 @@ package struct AdjustmentControlSpec: Identifiable {
         fileprivate var increment: Double {
             switch self {
             case .none: 0
-            case .percent, .degrees, .signedInteger: 1
+            case .percent, .degrees, .signedInteger, .paperGrade: 1
             case .signedDegrees: 0.1
             case .fraction: 0.001
-            case .signedDecimal, .exposureEV, .scaled, .signedScaled: 0.01
+            case .signedDecimal, .exposureEV, .scaled, .signedScaled, .factor: 0.01
             case .logRadius: 0.05
             }
         }
@@ -141,6 +155,7 @@ package struct AdjustmentControlSpec: Identifiable {
         return switch id {
         case .chartStrength: store.selectedAsset?.adjustments.densityCalibration?.hasColorChartCalibration == true
         case .neutralStrength: store.selectedAsset?.adjustments.neutralWhiteBalance != nil
+        case .whiteHeadroom: store.selectedAsset.map(store.isBalanceable) == true
         case .centerX, .centerY, .radiusX, .radiusY, .maskFeather, .maskEnabled,
              .localExposure, .localContrast, .localSaturation, .localTemperature, .localTint:
             store.selectedLocalAdjustment != nil
@@ -150,8 +165,10 @@ package struct AdjustmentControlSpec: Identifiable {
         case .stock: store.selectedAssetRoll != nil
         case .ratio: store.canEditCrop
         case .flatField: store.activeFlatFieldProfile?.isValid == true
-        case .filter, .toning, .paperWarmth: store.monochromeSettings.isEnabled
+        case .filter, .toning, .paperWarmth, .splitGrade: store.monochromeSettings.isEnabled
         case .filterStrength: store.monochromeSettings.isEnabled && store.monochromeSettings.filter != .none
+        case .paperGrade: store.monochromeSettings.isEnabled && !store.monochromeSettings.isSplitGrade
+        case .highlightGrade, .shadowGrade: store.monochromeSettings.isEnabled && store.monochromeSettings.isSplitGrade
         case .toningStrength: store.monochromeSettings.isEnabled && store.monochromeSettings.toning != .none
         case .rating, .label, .favorite: store.selectedSection != .trash
         default: true
@@ -169,6 +186,7 @@ package struct AdjustmentControlSpec: Identifiable {
         let value = min(range.upperBound, max(range.lowerBound, value))
         switch id {
         case .chartStrength: store.setColorChartStrength(value / 100)
+        case .whiteHeadroom: store.setWhiteHeadroom(value)
         case .straighten: store.setStraighten(value)
         case .keystoneVertical: store.setKeystoneVertical(value)
         case .keystoneHorizontal: store.setKeystoneHorizontal(value)
@@ -204,6 +222,8 @@ package struct AdjustmentControlSpec: Identifiable {
         case .filterStrength: store.setMonochromeFilterStrength(value)
         case .toningStrength: store.setMonochromeToningStrength(value)
         case .paperWarmth: store.setPaperWarmth(value)
+        case .paperGrade, .shadowGrade: store.setPaperGrade(PaperGrade.all[Int(value.rounded())])
+        case .highlightGrade: store.setHighlightGrade(PaperGrade.all[Int(value.rounded())])
         case .insetLeft: store.setManualApertureLeft(value)
         case .insetTop: store.setManualApertureTop(value)
         case .insetRight: store.setManualApertureRight(value)
@@ -235,6 +255,9 @@ package extension LibraryStore {
         case .chartStrength:
             return .init(.chartStrength, .develop, .calibration, "校准强度", .slider, \FilmAdjustments.densityCalibration,
                 range: 0...100, defaultValue: 100, format: .percent)
+        case .whiteHeadroom:
+            return .init(id, .develop, .calibration, "白点余量", .slider, \FilmAdjustments.densityCalibration,
+                         range: DensityCalibration.headroomRange, defaultValue: 1, format: .factor)
         case .straighten:
             return .init(.straighten, .frame, .geometry, "拉直", .slider, \FilmAdjustments.straightenDegrees,
                 range: -straightenLimit...straightenLimit, defaultValue: 0, format: .signedDegrees)
@@ -392,6 +415,13 @@ package extension LibraryStore {
         case .paperWarmth:
             return .init(.paperWarmth, .color, .monochrome, "纸基色温", .slider, \FilmAdjustments.monochrome,
                 range: -1...1, defaultValue: 0, format: .signedScaled)
+        case .paperGrade, .highlightGrade, .shadowGrade:
+            let titles: [AdjustmentControlSpec.ID: String] = [.paperGrade: "相纸号数", .highlightGrade: "亮部号数", .shadowGrade: "暗部号数"]
+            return .init(id, .color, .monochrome, titles[id] ?? "", .slider, \FilmAdjustments.monochrome,
+                range: 0...Double(PaperGrade.all.count - 1), step: 1,
+                defaultValue: Double(PaperGrade.index(of: PaperGrade.normal)), format: .paperGrade)
+        case .splitGrade:
+            return .init(.splitGrade, .color, .monochrome, "亮部与暗部分开", .toggle, \FilmAdjustments.monochrome)
         case .toneCurve:
             return .init(.toneCurve, .develop, .curve, "色调曲线", .curve, \FilmAdjustments.toneCurve)
         }

@@ -148,6 +148,9 @@ function Editor({ draft }: { draft: AlbumDraftState }) {
         >
           {t('album.add')}
         </B>
+        {!!draft.leftOut.length && (
+          <small data-feature="album.left-out" role="note">{t('album.left-out', draft.leftOut.join(t('listSeparator')))}</small>
+        )}
       </div>
     </Sheet>
   )

@@ -21,7 +21,7 @@ test('film gate crops keep the old print ratio separate and reach both pickers a
     await page.keyboard.press('Enter')
     await page.keyboard.press('Control+k')
     await page.getByRole('dialog').getByRole('searchbox').fill('XPan')
-    await page.getByRole('button', { name: /XPan/ }).click()
+    await page.getByRole('option', { name: /XPan/ }).click()
     await expect(ratio).toHaveValue('xpan')
   }
 })
