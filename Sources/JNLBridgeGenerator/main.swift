@@ -57,6 +57,7 @@ private func generate() throws {
         "depths": options.bitDepths.map(\.rawValue), "spaces": options.colorSpaces.map(\.rawValue),
         "sharpeningTargets": options.sharpeningTargets.map(\.rawValue),
         "sharpeningStrengths": options.sharpeningStrengths.map(\.rawValue),
+        "sameNamePolicies": options.sameNamePolicies.map(\.rawValue),
         "shapes": options.frameShapes.map(\.rawValue), "mattes": options.frameMattes.map(\.rawValue),
         "captions": options.frameCaptions.map(\.rawValue),
         "contactLayouts": options.contactSheetLayouts.map(\.rawValue), "contactSizes": options.contactSheetSizes.map(\.rawValue),

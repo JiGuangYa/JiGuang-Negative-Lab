@@ -220,6 +220,7 @@ struct JobSummary: Codable {
     let finishedAt: Date?
     let failureMessage: String?
     let cancellationRequested: Bool
+    let skipped: Bool?
 
     init(_ job: ExportJob) {
         id = job.id
@@ -235,6 +236,7 @@ struct JobSummary: Codable {
         finishedAt = job.finishedAt
         failureMessage = job.failureMessage
         cancellationRequested = job.cancellationRequested
+        skipped = job.skipped
     }
 }
 
@@ -471,6 +473,8 @@ struct StudioState: Codable {
     let exportDraftIDs: [UUID]?
     /// What was asked for as well but cannot be exported yet.
     let exportSkipped: ExportSkipped?
+    let exportSameName: SameNamePolicy
+    let exportPreflight: ExportPreflight?
     let exportRecipe: ExportRecipe
     let exportPlans: ExportPlans
     let exportDestinationFolder: String
@@ -520,7 +524,7 @@ struct StateDelta: Codable {
 }
 
 enum CommandName: String, Codable {
-    case photo, crop, cropDrag, resetGeometry, prepareExport, cancelExport
+    case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, reanalyze, reset, undo, redo
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
@@ -966,6 +970,14 @@ struct ExportCommand: Codable {
     let recipe: ExportRecipe
     let folder: String
     let ids: [UUID]
+    let sameName: SameNamePolicy?
+}
+
+/// Counts what the open export panel would do with these settings.
+struct CheckExportCommand: Codable {
+    let recipe: ExportRecipe
+    let folder: String
+    let sameName: SameNamePolicy?
 }
 
 enum QueueAction: String, Codable {

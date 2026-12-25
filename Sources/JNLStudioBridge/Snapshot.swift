@@ -159,6 +159,7 @@ extension StudioBridge {
             canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
             exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,
             exportSkipped: s.isShowingExportSetup && !s.exportDraftSkipped.ids.isEmpty ? s.exportDraftSkipped : nil,
+            exportSameName: s.exportSameName, exportPreflight: s.exportPreflight,
             exportRecipe: s.exportRecipe, exportPlans: s.exportPlans, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",
             exportJobs: s.exportJobs.map(JobSummary.init),
             contactSheet: s.contactSheet.map {

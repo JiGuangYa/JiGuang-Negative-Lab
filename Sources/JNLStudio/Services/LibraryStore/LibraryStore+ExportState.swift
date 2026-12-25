@@ -76,7 +76,7 @@ package extension LibraryStore {
     /// more, and those from before JNL kept a record.
     internal func recordExportsFromQueue() {
         guard !isLibraryWriteProtected else { return }
-        for job in exportJobs where job.status == .completed {
+        for job in exportJobs where job.status == .completed && job.skipped != true {
             guard let asset = asset(withID: job.asset.id), let date = job.finishedAt,
                   asset.lastExport.map({ $0.date < date }) ?? true else { continue }
             recordExport(job, date: date)

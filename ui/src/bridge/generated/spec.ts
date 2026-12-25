@@ -2638,6 +2638,11 @@ export const recordFields = [
   "place",
   "note"
 ] as const
+export const sameNamePolicies = [
+  "rename",
+  "skip",
+  "replace"
+] as const
 export const searchFields = {
   "camera": "camera",
   "date": "date",

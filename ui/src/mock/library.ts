@@ -234,6 +234,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     webAlbumRecipe: webAlbum,
     lightboxSettings,
     exportDestinationFolder: 'D:/JNL Exports',
+    exportSameName: 'rename',
     exportJobs: [],
     queuePaused: q.has('paused'),
     libraryFolderURL: 'D:/JNL/Library',

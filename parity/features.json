@@ -5439,6 +5439,53 @@
     ]
   },
   {
+    "id": "export.same-name",
+    "area": "export",
+    "titleZh": "同名文件的处理",
+    "titleEn": "What to do with existing files",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLStudioTests/SameNameTests.swift",
+      "ui/e2e/same-name.spec.ts"
+    ]
+  },
+  {
+    "id": "export.same-name.effect",
+    "area": "export",
+    "titleZh": "同名文件的结果",
+    "titleEn": "Count the affected files",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLStudioTests/SameNameTests.swift",
+      "ui/e2e/same-name.spec.ts"
+    ]
+  },
+  {
+    "id": "export.space",
+    "area": "export",
+    "titleZh": "预计大小与剩余空间",
+    "titleEn": "Estimated size and free space",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLStudioTests/SameNameTests.swift",
+      "ui/e2e/same-name.spec.ts"
+    ]
+  },
+  {
+    "id": "queue.skipped",
+    "area": "queue",
+    "titleZh": "队列中跳过的文件",
+    "titleEn": "Skipped files in the queue",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportJobRow",
+    "windows": "ui/src/Sheets.tsx#Queue",
+    "tests": [
+      "Tests/JNLStudioTests/SameNameTests.swift"
+    ]
+  },
+  {
     "id": "library.export-changed",
     "area": "library",
     "titleZh": "重新导出整卷中改过的照片",

@@ -144,6 +144,11 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     /// Persist the block across saves. Retrying without this snapshot would
     /// silently change the render.
     package var hasMissingSnapshot: Bool?
+    /// What to do when the file is already there. nil gives a new name, as
+    /// queues from before this choice do.
+    package var onSameName: SameNamePolicy? = nil
+    /// Finished without writing, because the file was already there.
+    package var skipped: Bool? = nil
 
     package var canRetry: Bool {
         (status == .failed || status == .cancelled) && hasMissingSnapshot != true
@@ -189,6 +194,7 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     package mutating func prepareForRetry(destinationURL: URL? = nil) {
         if let destinationURL { self.destinationURL = destinationURL }
         status = .queued
+        skipped = nil
         startedAt = nil
         finishedAt = nil
         failureMessage = missingColorLookWarning

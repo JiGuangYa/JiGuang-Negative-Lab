@@ -6,6 +6,8 @@ import type {
   FilmAsset,
   FilmRoll,
   ExportJob,
+  ExportRecipe,
+  SameNamePolicy,
   FilmAdjustments,
   PixelRequest,
   RecipeState,
@@ -269,6 +271,7 @@ export function mock(q: URLSearchParams): Transport {
           else {
             exported.completed++
             exported.file = job.destinationURL
+            disk.add(job.destinationURL)
           }
           update({
             status: failed ? 'failed' : 'completed',
@@ -299,6 +302,41 @@ export function mock(q: URLSearchParams): Transport {
       },
       q.has('slow') ? 8000 : 800,
     )
+  }
+  /** The files on the pretended disk. */
+  const disk = new Set<string>()
+  /** Under which name each file is written, as `ExportTargets` decides. */
+  function exportTargets(ids: string[], recipe: ExportRecipe, folder: string, policy: SameNamePolicy) {
+    const { plans, selected, usesSubfolders } = state.exportPlans,
+      outputs = [
+        { recipe, folder },
+        ...plans.filter((p) => selected.includes(p.id)).map((p) => ({
+          recipe: p.recipe, folder: folder + (usesSubfolders ? '/' + component(p.name) : ''),
+        })),
+      ],
+      used = new Set(state.exportJobs
+        .filter((j) => policy === 'rename' || j.status === 'queued' || j.status === 'running').map((j) => j.destinationURL))
+    return ids.flatMap((key, index) => outputs.map(({ recipe, folder }) => {
+      const r = state.rolls.find((r) => r.assets.some((a) => a.id === key))!,
+        asset = r.assets.find((a) => a.id === key)!,
+        base = folder + '/' + filename(asset, r, index + 1, recipe)
+      let url = base,
+        n = 2,
+        outcome: 'new' | 'renamed' | 'skipped' | 'replaced' = 'new'
+      for (;;) {
+        if (!used.has(url)) {
+          if (!disk.has(url)) break
+          if (policy !== 'rename' && (url === base || asset.lastExport?.url === url)) {
+            outcome = policy === 'skip' ? 'skipped' : 'replaced'
+            break
+          }
+        }
+        url = base.replace(/(\.[^.]+)$/, '-' + n++ + '$1')
+        outcome = 'renamed'
+      }
+      used.add(url)
+      return { asset, r, recipe, url, outcome }
+    }))
   }
   /** What an export takes and what it leaves out, as `exportScope(of:)` decides. */
   function beginExport(ids: string[], offersConversion = true) {
@@ -474,7 +512,7 @@ export function mock(q: URLSearchParams): Transport {
         if (c.skipped) {
           const skipped = [...(s.exportSkipped?.undeveloped ?? []), ...(s.exportSkipped?.offline ?? [])],
             all = [...(s.exportDraftIDs ?? []), ...skipped],
-            closed = { exportDraftIDs: undefined, exportSkipped: undefined }
+            closed = { exportDraftIDs: undefined, exportSkipped: undefined, exportPreflight: undefined }
           if (c.skipped === 'convert') {
             const undeveloped = s.exportSkipped?.undeveloped ?? []
             patch(closed)
@@ -493,8 +531,26 @@ export function mock(q: URLSearchParams): Transport {
           : photos?.map((item) => item.id) ?? s.selectedAssetIDs
         return beginExport(ids)
       }
+      case 'checkExport': {
+        const policy = c.sameName ?? s.exportSameName,
+          files = exportTargets(s.exportDraftIDs ?? [], c.recipe, c.folder, policy),
+          count = (outcome: string) => files.filter((f) => f.outcome === outcome).length,
+          written = files.length - count('skipped')
+        return patch({
+          exportSameName: policy,
+          exportPreflight: {
+            files: written,
+            renamed: count('renamed'),
+            skipped: count('skipped'),
+            replaced: count('replaced'),
+            protected: 0,
+            estimatedBytes: written * (c.recipe.format === 'jpeg' ? 14e6 : 117e6),
+            freeBytes: q.has('full') ? 8e6 : 412e9,
+          },
+        })
+      }
       case 'cancelExport':
-        return patch({ exportDraftIDs: undefined, exportSkipped: undefined })
+        return patch({ exportDraftIDs: undefined, exportSkipped: undefined, exportPreflight: undefined })
       case 'contactSheet': {
         if (c.recipe) patch({ contactSheetRecipe: c.recipe })
         const session = s.contactSheet
@@ -1755,21 +1811,10 @@ export function mock(q: URLSearchParams): Transport {
         return save({ plans: [...plans, { id: id(), name, recipe: c.recipe! }] })
       }
       case 'export': {
-        const jobs: ExportJob[] = [],
-          used = new Set(s.exportJobs.map((j) => j.destinationURL))
-        const plans = s.exportPlans.plans.filter((p) => s.exportPlans.selected.includes(p.id))
-        const outputs = [
-          { recipe: c.recipe, folder: c.folder },
-          ...plans.map((p) => ({ recipe: p.recipe, folder: c.folder + (s.exportPlans.usesSubfolders ? '/' + component(p.name) : '') })),
-        ]
-        for (const [index, key] of c.ids.entries()) for (const { recipe, folder } of outputs) {
-          const r = s.rolls.find((r) => r.assets.some((a) => a.id === key))!,
-            asset = r.assets.find((a) => a.id === key)!
-          const base = folder + '/' + filename(asset, r, index + 1, recipe)
-          let url = base,
-            n = 2
-          while (used.has(url)) url = base.replace(/(\.[^.]+)$/, '-' + n++ + '$1')
-          used.add(url)
+        const policy = c.sameName ?? s.exportSameName
+        const jobs: ExportJob[] = []
+        for (const { asset, r, recipe, url, outcome } of exportTargets(c.ids, c.recipe, c.folder, policy)) {
+          if (outcome === 'skipped') continue
           jobs.push({
             id: id(),
             asset,
@@ -1796,6 +1841,8 @@ export function mock(q: URLSearchParams): Transport {
         patch({
           exportDraftIDs: undefined,
           exportSkipped: undefined,
+          exportPreflight: undefined,
+          exportSameName: policy,
           exportRecipe: c.recipe,
           exportDestinationFolder: c.folder,
           exportJobs: [...s.exportJobs, ...jobs],

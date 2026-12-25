@@ -530,6 +530,13 @@ package final class LibraryStore {
     package var exportDraftAssets: [FilmAsset] = []
     /// What was asked for as well but cannot be exported yet.
     package var exportDraftSkipped = ExportSkipped()
+    /// See `LibraryStore+SameName.swift`.
+    package var exportSameName = SameNamePolicy.rename {
+        didSet { platform.defaults.set(exportSameName.rawValue, forKey: Self.sameNameDefaultsKey) }
+    }
+    package var exportPreflight: ExportPreflight?
+    @ObservationIgnored var exportCheckTask: Task<Void, Never>?
+    @ObservationIgnored var exportFreeSpace: @Sendable (URL) -> Int? = { ExportTargets.freeBytes(at: $0) }
     /// See `LibraryStore+ExportState.swift`.
     @ObservationIgnored var exportStates: [UUID: (input: ExportStateInput, state: ExportState)] = [:]
     @ObservationIgnored var selectionAnchorID: UUID?
@@ -675,6 +682,7 @@ package final class LibraryStore {
         contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
         webAlbumRecipe = Self.storedWebAlbumRecipe(platform.defaults)
         exportPlans = Self.storedExportPlans(platform.defaults)
+        exportSameName = platform.defaults.string(forKey: Self.sameNameDefaultsKey).flatMap(SameNamePolicy.init) ?? .rename
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
         tetherSettings = Self.storedTetherSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)

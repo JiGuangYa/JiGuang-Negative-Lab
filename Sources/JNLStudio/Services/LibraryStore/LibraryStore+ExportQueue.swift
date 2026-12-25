@@ -52,6 +52,7 @@ package extension LibraryStore {
         exportDraftAssets = []
         exportDraftSkipped = ExportSkipped()
         isShowingExportSetup = false
+        endExportCheck()
     }
 
     func enqueueExportDraft() {
@@ -62,12 +63,10 @@ package extension LibraryStore {
         }
 
         let recipe = exportRecipe.normalized
-        // The settings of the panel first, then every plan that goes along.
-        let outputs = [(recipe: recipe, folder: folder)]
-            + exportPlans.active.map { (recipe: $0.recipe.normalized, folder: exportFolder(for: $0, in: folder)) }
+        let requests = exportRequests(recipe: recipe, folder: folder, date: .now)
         do {
-            for output in outputs {
-                try FileManager.default.createDirectory(at: output.folder, withIntermediateDirectories: true)
+            for folder in Set(requests.map(\.request.folder)) {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             }
         } catch {
             alert = StudioMessage("studio.createFolder", "无法创建导出文件夹：%@", error.localizedDescription)
@@ -75,17 +74,11 @@ package extension LibraryStore {
         }
 
         exportRecipe = recipe
-        var reserved = Set(exportJobs.map { $0.destinationURL.standardizedFileURL })
-        let exportDate = Date.now
+        let policy = exportSameName
+        var targets = exportTargets(policy), skipped = 0
         // Photo by photo, so that each scan is decoded once.
-        let jobs = exportDraftAssets.enumerated().flatMap { offset, asset in outputs.map { recipe, folder -> ExportJob in
-            let destination = uniqueExportDestinationURL(
-                folder: folder,
-                baseName: exportBaseName(for: asset, sequence: offset + 1, date: exportDate, recipe: recipe)
-                    + recipe.filenameSuffix,
-                pathExtension: recipe.fileExtension,
-                reserved: &reserved
-            )
+        let jobs = requests.compactMap { asset, recipe, request -> ExportJob? in
+            let (destination, outcome) = targets.place(request)
             var job = ExportJob(
                 asset: asset,
                 colorLook: colorLook(for: asset),
@@ -95,16 +88,32 @@ package extension LibraryStore {
                 recipe: recipe,
                 metadata: exportMetadata(for: asset)
             )
+            switch outcome {
+            case .skipped:
+                skipped += 1
+                return nil
+            // The file may appear or go before the job gets its turn.
+            case .new, .replaced: job.onSameName = policy == .rename ? nil : policy
+            // This name was free, and is not the one that was asked for.
+            case .renamed: break
+            }
             job.failureMessage = job.missingColorLookWarning
             return job
-        } }
+        }
+        guard !jobs.isEmpty else {
+            cancelExportSetup()
+            statusNotice = StudioMessage("studio.allSkipped", "同名文件都已存在，没有需要导出的照片")
+            return
+        }
         exportJobs.append(contentsOf: jobs)
         exportDraftAssets = []
         exportDraftSkipped = ExportSkipped()
         isShowingExportSetup = false
+        endExportCheck()
         saveExportQueue()
-        statusNotice = outputs.count == 1 ? StudioMessage("studio.queued", "已加入导出队列 %@ 张", jobs.count)
-            : StudioMessage("studio.queuedFiles", "已加入导出队列：%@ 个文件", jobs.count)
+        statusNotice = (exportPlans.active.isEmpty ? StudioMessage("studio.queued", "已加入导出队列 %@ 张", jobs.count)
+            : StudioMessage("studio.queuedFiles", "已加入导出队列：%@ 个文件", jobs.count))
+            + (skipped > 0 ? StudioMessage("studio.sameNameSkipped", "，跳过 %@ 个已有文件", skipped) : .empty)
         startExportQueueIfNeeded()
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             self?.isShowingExportQueue = true
@@ -154,6 +163,20 @@ package extension LibraryStore {
             exportJobs[index].canRetry
         else { return }
         let original = exportJobs[index].destinationURL
+        // Skipping and replacing are about this very name.
+        if exportJobs[index].onSameName != nil {
+            var targets = ExportTargets()
+            let name = targets.key(original)
+            let isTaken = exportJobs.contains { $0.id != id && !$0.status.isFinished && targets.key($0.destinationURL) == name }
+            if !isTaken {
+                exportJobs[index].prepareForRetry()
+                adoptRelinkedSource(forJobAt: index)
+                saveExportQueue()
+                startExportQueueIfNeeded()
+                return
+            }
+            exportJobs[index].onSameName = nil
+        }
         var reserved = Set(
             exportJobs.enumerated().compactMap { offset, job in
                 offset == index ? nil : job.destinationURL.standardizedFileURL
@@ -263,7 +286,8 @@ package extension LibraryStore {
         var analysedRolls = Set<UUID>()
         // Count what this run did: the list keeps what earlier ones left and
         // may be cleared while the last file is still being recorded.
-        var completed = 0, failed = 0
+        var completed = 0, failed = 0, skipped = 0
+        var identities = [URL: OriginalIdentity?]()
         while canWriteExportQueue, let queuedIndex = exportJobs.firstIndex(where: { $0.status == .queued }) {
             var index = queuedIndex
             adoptRelinkedSource(forJobAt: index)
@@ -294,8 +318,27 @@ package extension LibraryStore {
             // Queued before its flat-field map was turned upright: take the
             // library's re-measured samples where there are any.
             let needsNewSamples = adoptRemeasuredSamples(forJobAt: index)
+            var replacement: OriginalIdentity?
+            if exportJobs[index].onSameName == .skip, ExportTargets.existing(at: exportJobs[index].destinationURL) != .nothing {
+                markSkipped(at: index)
+                skipped += 1
+                continue
+            }
+            if exportJobs[index].onSameName == .replace {
+                let id = exportJobs[index].id
+                let result = await replacementAnswer(for: exportJobs[index], identities: identities)
+                identities = result.identities
+                guard canWriteExportQueue else { break }
+                guard let refreshed = exportJobs.firstIndex(where: { $0.id == id }), exportJobs[refreshed].status == .queued else { continue }
+                index = refreshed
+                switch result.answer {
+                case .nothingThere: break
+                case .allowed(let identity): replacement = identity
+                case .denied: exportJobs[index].onSameName = nil
+                }
+            }
             var job = exportJobs[index]
-            job.destinationURL = availableDestinationForProcessing(job)
+            if replacement == nil { job.destinationURL = availableDestinationForProcessing(job) }
             job.status = .running
             job.startedAt = .now
             job.finishedAt = nil
@@ -306,6 +349,7 @@ package extension LibraryStore {
             statusNotice = StudioMessage("studio.export", "正在导出 %@…", job.asset.filename)
 
             do {
+                if replacement != nil { try ExportFile.checkReplaceable(job.destinationURL) }
                 var output = try ExportFile(for: job)
                 defer { output.discardIfNeeded() }
                 guard libraryWriter.canWrite() else { throw CancellationError() }
@@ -321,13 +365,44 @@ package extension LibraryStore {
                 #if JNL_STORE_DIAGNOSTICS
                 try beforeExportCommit?(output.temporaryURL)
                 #endif
-                guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
-                var collisions = Set<URL>()
-                while try !output.commit(to: exportJobs[current].destinationURL, canPublish: libraryWriter.canWrite) {
+                guard var current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
+                var collisions = Set<URL>(), looks = 0, isSkipped = false
+                while true {
+                    if replacement != nil, !mayStillReplace(exportJobs[current]) { replacement = nil }
+                    if try output.commit(
+                        to: exportJobs[current].destinationURL, replacing: replacement, canPublish: libraryWriter.canWrite
+                    ) { break }
+                    if exportJobs[current].onSameName == .skip {
+                        isSkipped = true
+                        break
+                    }
+                    if exportJobs[current].onSameName == .replace, looks < 3 {
+                        // The file appeared, went or was replaced meanwhile.
+                        looks += 1
+                        let result = await replacementAnswer(for: exportJobs[current], identities: identities)
+                        identities = result.identities
+                        guard let refreshed = exportJobs.firstIndex(where: { $0.id == job.id }) else { throw CancellationError() }
+                        current = refreshed
+                        switch result.answer {
+                        case .nothingThere: replacement = nil; continue
+                        case .allowed(let identity):
+                            replacement = identity
+                            try ExportFile.checkReplaceable(exportJobs[current].destinationURL)
+                            continue
+                        case .denied: break
+                        }
+                    }
+                    replacement = nil
+                    exportJobs[current].onSameName = nil
                     // fileExists misses dangling symlinks, but the rename sees them.
                     collisions.insert(exportJobs[current].destinationURL.standardizedFileURL)
-                    exportJobs[current].destinationURL = availableDestinationForProcessing(pending, excluding: collisions)
+                    exportJobs[current].destinationURL = availableDestinationForProcessing(exportJobs[current], excluding: collisions)
                     guard persistRunningJob(at: current) else { return }
+                }
+                if isSkipped {
+                    markSkipped(at: current)
+                    skipped += 1
+                    continue
                 }
                 exportJobs[current].status = .completed
                 completed += 1
@@ -377,8 +452,21 @@ package extension LibraryStore {
         } else if completed > 0 {
             recordEvent(.exported)
             statusNotice = StudioMessage("studio.done", "导出队列完成，共 %@ 项", completed)
+                + (skipped > 0 ? StudioMessage("studio.sameNameSkipped", "，跳过 %@ 个已有文件", skipped) : .empty)
             requestAttentionIfInactive()
+        } else if skipped > 0 {
+            statusNotice = StudioMessage("studio.allSkipped", "同名文件都已存在，没有需要导出的照片")
         }
+    }
+
+    /// Finished, but the file is not from this job.
+    private func markSkipped(at index: Int) {
+        exportJobs[index].status = .completed
+        exportJobs[index].skipped = true
+        exportJobs[index].failureMessage = nil
+        exportJobs[index].finishedAt = .now
+        exportJobs[index].cancellationRequested = false
+        saveExportQueue()
     }
 
     /// Analyses converted density frames of a roll that have no current
@@ -667,7 +755,7 @@ package extension LibraryStore {
         return switch job.status {
         case .queued: "等待中"
         case .running: "正在导出"
-        case .completed: "已完成"
+        case .completed: job.skipped == true ? L10n.catalogueTitle("windows.queue.skipped", fallback: "已跳过，文件已存在") : "已完成"
         case .failed: "失败"
         case .cancelled: "已取消"
         }

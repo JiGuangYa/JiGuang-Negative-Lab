@@ -1015,6 +1015,34 @@ extension BridgeTests {
         #expect(session.bridge.snapshot().exportDraftIDs == [id])
     }
 
+    @Test func theExportPanelIsToldWhatHappensToExistingFiles() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        let folder = session.root.appendingPathComponent("out")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let recipe = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe.standardJPEG))
+        let name = try #require(store.selectedAsset?.filenameStem) + "-JNL.jpg"
+        try Data("old".utf8).write(to: folder.appendingPathComponent(name))
+        try await session.send("command", ["type": "prepareExport"])
+        #expect(session.bridge.snapshot().exportSameName == .rename)
+        func check(_ policy: String) async throws -> ExportPreflight? {
+            store.exportPreflight = nil
+            try await session.send("command", ["type": "checkExport", "recipe": recipe, "folder": folder.path, "sameName": policy])
+            for _ in 0..<400 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
+            return session.bridge.snapshot().exportPreflight
+        }
+        #expect(try await check("rename")?.renamed == 1)
+        #expect(try await check("skip")?.skipped == 1)
+        #expect(try await check("replace")?.replaced == 1)
+        try await session.send("command", ["type": "export", "recipe": recipe, "folder": folder.path, "ids": [id.uuidString],
+                                           "sameName": "replace"])
+        #expect(store.exportJobs.map(\.filename) == [name] && store.exportJobs.first?.onSameName == .replace)
+        #expect(session.bridge.snapshot().exportPreflight == nil)
+    }
+
     @Test func changedExportsAreListedAndExportedAgain() async throws {
         let session = try Session()
         defer { session.cleanup() }

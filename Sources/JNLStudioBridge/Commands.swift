@@ -47,6 +47,10 @@ extension StudioBridge {
             else if c.changed == true { try run(.reexportChanged, c.rollID.map(StudioCommand.Source.roll) ?? .menu) }
             else if let id = c.rollID { await s.exportRoll(id) }
             else { try run(.exportSelection) }
+        case .checkExport:
+            let c = try read(CheckExportCommand.self)
+            if let policy = c.sameName { s.exportSameName = policy }
+            s.checkExport(recipe: c.recipe, folder: try path(c.folder))
         case .cancelExport: s.cancelExportSetup()
         case .contactSheet:
             let c = try read(ContactSheetCommand.self)
@@ -438,6 +442,7 @@ extension StudioBridge {
             if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
             s.exportDestinationFolder = try path(c.folder)
             s.exportRecipe = c.recipe.normalized
+            if let policy = c.sameName { s.exportSameName = policy }
             if !ready.isEmpty { s.exportDraftAssets = ready; s.enqueueExportDraft() }
         case .queue:
             let c = try read(QueueCommand.self)

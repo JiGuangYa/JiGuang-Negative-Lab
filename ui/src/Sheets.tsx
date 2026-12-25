@@ -1,5 +1,6 @@
 import {
   Info20Filled,
+  SubtractCircle20Regular,
   Add20Regular,
   ArrowDownload20Regular,
   Archive20Regular,
@@ -12,12 +13,12 @@ import {
   MoreHorizontal20Regular,
   Search20Regular,
 } from '@fluentui/react-icons'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position } from './design/Controls'
-import { t, studioText } from './i18n'
+import { language, t, studioText } from './i18n'
 import { displayPath } from './design/paths'
 import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
-import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths } from './bridge/generated/spec'
+import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
 import { execute, allCommands, can, keyOf, rowTitle, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
@@ -31,7 +32,7 @@ import { Album } from './Albums'
 import { Yearbook } from './Yearbook'
 import { Recipes } from './Recipes'
 import { filename, appendToken } from './bridge/helpers'
-import type { ExportRecipe, Preferences } from './bridge/generated/studio'
+import type { ExportPreflight, ExportRecipe, Preferences, SameNamePolicy } from './bridge/generated/studio'
 import s from './Sheets.module.css'
 const close = () => sheet()
 function Cancel() {
@@ -115,6 +116,25 @@ function Plans({ recipe, apply }: { recipe: ExportRecipe; apply: (recipe: Export
     </section>
   )
 }
+const effect = (c: ExportPreflight) =>
+  !c.files && c.skipped
+    ? t('sameName.nothing')
+    : (['replaced', 'skipped', 'renamed', 'protected'] as const)
+        .filter((key) => c[key])
+        .map((key) => t('sameName.' + key, c[key]))
+        .join(' · ') || t('sameName.none')
+function size(bytes: number) {
+  const units = ['kilobyte', 'megabyte', 'gigabyte', 'terabyte']
+  let value = bytes / 1000,
+    unit = 0
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000
+    unit++
+  }
+  return new Intl.NumberFormat(language === 'en' ? 'en' : 'zh-Hans', {
+    style: 'unit', unit: units[unit], unitDisplay: 'short', maximumFractionDigits: unit > 1 ? 1 : 0,
+  }).format(value)
+}
 /** The photos that were asked for as well, and what to do about them. */
 function Skipped() {
   const skipped = useUI((s) => s.state.exportSkipped)
@@ -153,8 +173,18 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   const update = (v: Partial<ExportRecipe>) => change({ ...d, ...v })
   const summary = summarize(d),
     outputs = settings ? 1 : 1 + state.exportPlans.selected.length
+  const policy = state.exportSameName,
+    check = settings ? undefined : state.exportPreflight,
+    nothing = !!check && !check.files && check.skipped > 0
+  const checkExport = (sameName?: SameNamePolicy) => void command({ type: 'checkExport', recipe: d, folder, sameName })
+  const open = !settings && ids.length > 0,
+    photos = ids.join()
+  useEffect(() => {
+    if (open) checkExport()
+  }, [open, d, folder, photos, state.exportPlans])
   function save() {
-    void command({ type: 'export', recipe: d, folder, ids: settings ? [] : ids })
+    if (nothing) return
+    void command({ type: 'export', recipe: d, folder, ids: settings ? [] : ids, sameName: settings ? undefined : policy })
     sheet(settings ? undefined : 'queue')
   }
   const form = (
@@ -304,10 +334,35 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         </span>
         <B data-feature="export.folder" label={t('browse')} onClick={() => pick('folder', setFolder)} />
       </div>
+      {!settings && (
+        <>
+          <Pick
+            data-feature="export.same-name"
+            value={policy}
+            options={sameNamePolicies}
+            format={(v) => t('sameName.' + v)}
+            change={checkExport}
+          />
+          {check && (
+            <small data-feature="export.same-name.effect" aria-live="polite">
+              {effect(check)}
+            </small>
+          )}
+        </>
+      )}
       <p data-feature="export.summary">
         {!settings && t(ids.length === 1 ? 'frame' : 'frames', ids.length) + (outputs > 1 ? ' × ' : ' · ')}
         {outputs > 1 ? t('export.outputs', outputs, outputs * ids.length) : summary}
       </p>
+      {check?.estimatedBytes !== undefined && check.freeBytes !== undefined && (
+        <small data-feature="export.space" className={check.estimatedBytes > check.freeBytes ? 'warn' : undefined} aria-live="polite">
+          {t(
+            check.estimatedBytes > check.freeBytes ? 'export.space.short' : 'export.space.estimate',
+            size(check.estimatedBytes),
+            size(check.freeBytes),
+          )}
+        </small>
+      )}
     </>
   )
   if (settings)
@@ -326,7 +381,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       onEnter={save}
       footer={
         <>
-          <B data-feature="export.enqueue" primary disabled={!ids.length} onClick={save} />
+          <B data-feature="export.enqueue" primary disabled={!ids.length || nothing} title={nothing ? t('sameName.nothing') : undefined} onClick={save} />
           <Cancel />
         </>
       }
@@ -384,7 +439,9 @@ function Queue() {
           </div>
           {jobs.map((j) => (
             <div key={j.id} className={'row ' + s.job}>
-              {j.status === 'completed' ? (
+              {j.skipped ? (
+                <SubtractCircle20Regular className="dim" />
+              ) : j.status === 'completed' ? (
                 <CheckmarkCircle20Filled className="good" />
               ) : j.status === 'failed' ? (
                 <DismissCircle20Filled className="danger" />
@@ -410,7 +467,7 @@ function Queue() {
                   </small>
                 )}
               </div>
-              <Badge>{t(j.status)}</Badge>
+              {j.skipped ? <span data-feature="queue.skipped"><Badge>{t('queue.skipped')}</Badge></span> : <Badge>{t(j.status)}</Badge>}
               {j.status === 'completed' ? (
                 <>
                   <B
