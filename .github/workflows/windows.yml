@@ -60,8 +60,14 @@ jobs:
           node-version: 23.11.1
           package-manager-cache: false
 
+      # Building takes about 7 minutes and the tests 3.
       - name: Run shared, WIC and bridge tests
-        run: swift test
+        timeout-minutes: 25
+        run: swift test --event-stream-output-path "${{ runner.temp }}\test-events.jsonl" --event-stream-version 0
+
+      - name: Name the tests that never ended
+        if: failure()
+        run: node scripts/unfinished-tests.mjs "${{ runner.temp }}\test-events.jsonl"
 
       - name: Verify generated bridge contract
         run: node scripts/generate-bridge.mjs --check
