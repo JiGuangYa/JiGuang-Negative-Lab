@@ -407,6 +407,9 @@ package final class LibraryStore {
         didSet { updateDockBadge() }
     }
     var exportPause: ExportPause?
+    var previousExport: PreviousExport?
+    package var exportSetupReason: StudioMessage?
+    var quickExportSkipped = 0
     package var isExportQueuePausedForSave = false
     package var exportRecipe = ExportRecipe.standardJPEG {
         didSet {

@@ -363,6 +363,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="version.create" {...target('virtualCopy')} />
           <Action menu data-feature="contact.reveal" {...target('reveal')} />
           <Action menu data-feature="export.setup" {...target('exportSelection')} />
+          <Action menu data-feature="export.previous" {...target('exportPrevious')} />
           {changed && <Action menu data-feature="export.changed" {...target('reexportChanged')} />}
           <hr />
           <Action menu data-feature="photo.move" label={t('command.moveToRoll')} {...target('moveToRoll')} />

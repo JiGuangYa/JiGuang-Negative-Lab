@@ -525,6 +525,8 @@ struct StudioState: Codable {
     let printer: PrinterKeys?
     let testStrip: TestStripState?
     let exportDraftIDs: [UUID]?
+    let exportSetupReason: [StudioPhrase]?
+    let previousExportSummary: String?
     /// What was asked for as well but cannot be exported yet.
     let exportSkipped: ExportSkipped?
     let exportSameName: SameNamePolicy
@@ -701,6 +703,7 @@ struct CropDragCommand: Codable {
 }
 
 struct PrepareExportCommand: Codable {
+    let previous: Bool?
     let rollID: UUID?
     /// Only what was changed since its last export.
     let changed: Bool?

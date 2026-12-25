@@ -59,6 +59,7 @@ export interface CanvasPoint {
   y: number
 }
 export interface PrepareExportCommand {
+  previous?: boolean
   rollID?: string
   changed?: boolean
   reveal?: string
@@ -778,6 +779,8 @@ export interface StudioState {
   printer?: PrinterKeys
   testStrip?: TestStripState
   exportDraftIDs?: string[]
+  exportSetupReason?: StudioPhrase[]
+  previousExportSummary?: string
   exportSkipped?: ExportSkipped
   exportSameName: SameNamePolicy
   exportPreflight?: ExportPreflight

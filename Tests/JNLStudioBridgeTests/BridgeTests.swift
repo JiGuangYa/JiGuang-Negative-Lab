@@ -1170,6 +1170,21 @@ extension BridgeTests {
         #expect(session.bridge.snapshot().exportDraftIDs == [id])
     }
 
+    @Test func previousExportOnlyOpensTheSheetToReview() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        let quick = ["type": "prepareExport", "previous": true] as [String: Any]
+        try await session.send("command", quick)
+        #expect(session.bridge.snapshot().exportSetupReason?.first?.key == "studio.firstExport")
+        try await session.send("command", ["type": "export", "ids": [id.uuidString], "folder": session.root.path,
+                                           "recipe": JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe.standardJPEG))])
+        try await session.send("command", quick)
+        #expect(session.bridge.snapshot().exportDraftIDs == nil && session.bridge.snapshot().exportJobs.count == 2)
+    }
+
     @Test func retryFailedPreservesCancelledJobs() async throws {
         let session = try Session()
         defer { session.cleanup() }

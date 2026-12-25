@@ -406,15 +406,32 @@ export function mock(q: URLSearchParams): Transport {
     }))
   }
   /** What an export takes and what it leaves out, as `exportScope(of:)` decides. */
-  function beginExport(ids: string[], offersConversion = true) {
+  let previous: { recipe: ExportRecipe; folder: string; policy: SameNamePolicy } | undefined
+  function beginExport(ids: string[], offersConversion = true, quick = false) {
     const assets = new Map(state.rolls.flatMap((r) => r.assets).map((x) => [x.id, x]))
     const photos = ids.flatMap((x) => assets.get(x) ?? []).filter((x) => !x.trashedAt)
     const online = photos.filter((x) => !state.missingOriginals.includes(x.id)),
       ready = online.filter((x) => developed(x)),
       undeveloped = online.filter((x) => !developed(x)).map((x) => x.id),
       offline = photos.filter((x) => state.missingOriginals.includes(x.id)).map((x) => x.id)
+    let reason = ''
+    if (quick && ready.length) {
+      if (!previous) reason = 'studio.firstExport'
+      else {
+        const { recipe, folder, policy } = previous, ids = ready.map((x) => x.id)
+        if (q.has('lostFolder')) reason = 'studio.reviewFolder'
+        else if (q.has('full')) reason = 'studio.reviewSpace'
+        else if (exportTargets(ids, recipe, folder, policy).some((f) => f.outcome === 'replaced')) reason = 'studio.reviewReplace'
+        else {
+          run({ type: 'export', ids, recipe, folder, sameName: policy })
+          if (undeveloped.length + offline.length) notice(t('studio.queued', ids.length) + t('studio.skippedPhotos', undeveloped.length + offline.length))
+          return
+        }
+      }
+    }
     if (ready.length)
       return patch({
+        exportSetupReason: reason ? [{ key: reason, arguments: [] }] : undefined,
         exportDraftIDs: ready.map((x) => x.id),
         exportSkipped: undeveloped.length + offline.length ? { undeveloped, offline } : undefined,
       })
@@ -653,7 +670,7 @@ export function mock(q: URLSearchParams): Transport {
         const ids = c.changed
           ? (photos?.map((x) => x.id) ?? (s.selectedAssetIDs.length > 1 ? s.selectedAssetIDs : s.filteredAssets)).filter((x) => s.changedExports.includes(x))
           : photos?.map((item) => item.id) ?? s.selectedAssetIDs
-        return beginExport(ids)
+        return beginExport(ids, true, c.previous)
       }
       case 'checkExport': {
         const policy = c.sameName ?? s.exportSameName,
@@ -2215,7 +2232,10 @@ export function mock(q: URLSearchParams): Transport {
             cancellationRequested: false,
           })
         }
+        if (jobs.length) previous = { recipe: c.recipe, folder: c.folder, policy }
         patch({
+          previousExportSummary: previous ? [previous.recipe.format.toUpperCase(), previous.recipe.maxLongEdge && previous.recipe.maxLongEdge + ' px']
+            .filter(Boolean).join(' ') + ' → ' + previous.folder.split('/').pop() : undefined,
           exportDraftIDs: undefined,
           exportSkipped: undefined,
           exportPreflight: undefined,

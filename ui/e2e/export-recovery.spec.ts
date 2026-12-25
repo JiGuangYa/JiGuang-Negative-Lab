@@ -6,6 +6,7 @@ test('a full disk pauses the queue and moving the batch keeps plan folders', asy
   await page.keyboard.press('Control+Shift+e')
   await feature(page, 'export.plan.select').locator('input').check()
   await click(page, 'export.enqueue')
+  await click(page, 'queue.show')
   await expect(feature(page, 'queue.paused')).toContainText('Disk full. Files remaining: 2')
   await click(page, 'queue.move-waiting')
   const queue = page.locator('dialog[data-feature="queue.show"]')

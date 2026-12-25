@@ -269,6 +269,9 @@
     "PrepareExportCommand": {
       "type": "object",
       "properties": {
+        "previous": {
+          "type": "boolean"
+        },
         "rollID": {
           "type": "string"
         },
@@ -3027,6 +3030,9 @@
             "type": {
               "const": "prepareExport"
             },
+            "previous": {
+              "type": "boolean"
+            },
             "rollID": {
               "type": "string"
             },
@@ -4946,6 +4952,15 @@
           "items": {
             "type": "string"
           }
+        },
+        "exportSetupReason": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "previousExportSummary": {
+          "type": "string"
         },
         "exportSkipped": {
           "$ref": "#/$defs/ExportSkipped"

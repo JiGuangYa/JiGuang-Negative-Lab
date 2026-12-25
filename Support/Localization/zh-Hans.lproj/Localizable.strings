@@ -2230,3 +2230,11 @@
 "studio.deniedFolder" = "无法写入导出文件夹，还有 %@ 个文件没有导出";
 "queue.retry-failed" = "全部重试（%@）";
 "queue.move-waiting" = "换个文件夹…";
+"command.exportPrevious" = "按上次设置导出";
+"windows.export.previous" = "按上次设置导出";
+"studio.firstExport" = "首次导出，请先确认设置和保存位置。";
+"studio.noReadyExport" = "没有可导出的照片，请检查原片和去色罩状态。";
+"studio.reviewFolder" = "上次的文件夹不可用，请重新选择保存位置。";
+"studio.reviewSpace" = "磁盘空间不足，请检查保存位置或调整导出设置。";
+"studio.reviewReplace" = "将替换已有文件，请先确认同名文件的处理方式。";
+"studio.skippedPhotos" = "，跳过 %@ 张未去色罩或离线的照片";

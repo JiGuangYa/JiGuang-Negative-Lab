@@ -38,6 +38,7 @@ const features: Record<string, string> = {
   cancelImport: 'shell.cancel-import',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
+  exportPrevious: 'export.previous',
   reexportChanged: 'export.changed',
   exportQueue: 'queue.show',
   contactSheet: 'print.sheet',
@@ -609,6 +610,7 @@ export function can(name: string) {
       return !!template && !busy &&
         (!state.enabledCommands || state.enabledCommands.includes('exportTemplate.' + template))
     }
+    case 'export.previous':
     case 'export.setup':
       return (
         !!a &&
@@ -957,6 +959,8 @@ export function execute(name: string, keyboard = false) {
       return sheet('selective')
     case 'export.setup':
       return void command({ type: 'prepareExport' })
+    case 'export.previous':
+      return void command({ type: 'prepareExport', previous: true })
     case 'export.changed':
       return void command({ type: 'prepareExport', changed: true })
     case 'print.sheet':

@@ -87,6 +87,7 @@ test('film shooting archive survives a real restart and exports XMP and filename
     await expect(feature(page, 'export.example')).toContainText('Leica M6-ISO400-JNL.tif')
     await click(page, 'export.folder')
     await click(page, 'export.enqueue')
+    await click(page, 'queue.show')
     await expect(feature(page, 'queue.reveal')).toBeVisible({ timeout: 30000 })
     const xmp = readFileSync(join(root, 'exports', 'Leica M6-ISO400-JNL.tif')).toString('utf8')
     expect(xmp).toContain('<rdf:li>Leica / M6</rdf:li><rdf:li>Summicron 35mm f/2</rdf:li><rdf:li>ISO 400</rdf:li>')
@@ -164,6 +165,7 @@ test('real negatives, spatial edits, history, presets, export, virtual frames an
       await click(page, 'export.' + style)
       if (style === 'archive') await click(page, 'export.folder')
       await click(page, 'export.enqueue')
+      await click(page, 'queue.show')
       await expect(feature(page, 'queue.reveal')).toBeVisible({
         timeout: 30000,
       })
@@ -448,6 +450,7 @@ test('retry a failed export, review legacy dust and unlink a missing LUT', async
     await page.keyboard.press('Control+Shift+e')
     await click(page, 'export.share')
     await click(page, 'export.enqueue')
+    await click(page, 'queue.show')
     await expect(feature(page, 'queue.reveal')).toBeVisible()
     await page.keyboard.press('Escape')
   })

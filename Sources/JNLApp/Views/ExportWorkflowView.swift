@@ -13,6 +13,10 @@ struct ExportSetupView: View {
             Divider()
 
             Form {
+                if let reason = store.exportSetupReason {
+                    Label(reason.text, systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
+                }
                 ExportPlanSection()
 
                 Section("输出文件") {

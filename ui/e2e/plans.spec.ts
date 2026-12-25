@@ -33,6 +33,7 @@ test('one export writes every chosen plan', async ({ page }) => {
   await expect(boxes).toHaveCount(2)
 
   await click(page, 'export.enqueue')
+  await click(page, 'queue.show')
   const queue = page.locator('dialog[data-feature="queue.show"]')
   await expect(queue).toContainText('\\TIFF 16-bit\\')
   await expect(queue.locator('strong.cut')).toHaveCount(2)

@@ -43,9 +43,17 @@ package extension LibraryStore {
 
     /// Opens the export settings for the photos that are ready. The panel
     /// names the others. When none is ready, says what has to happen first.
-    func beginExport(_ photos: [FilmAsset]) { beginExport(photos, offersConversion: true) }
+    func beginExport(_ photos: [FilmAsset], previous: Bool = false) {
+        beginExport(photos, offersConversion: true, previous: previous)
+    }
 
-    private func beginExport(_ photos: [FilmAsset], offersConversion: Bool) {
+    var previousExportSummary: String? {
+        guard let previousExport else { return nil }
+        return ([ExportPlan.suggestedName(for: previousExport.recipe)] + exportPlans.active.map(\.name))
+            .joined(separator: " + ") + " → " + previousExport.folder.lastPathComponent
+    }
+
+    private func beginExport(_ photos: [FilmAsset], offersConversion: Bool, previous: Bool = false) {
         if let protection = exportQueueProtectionNotice {
             alert = protection
             return
@@ -59,11 +67,20 @@ package extension LibraryStore {
             }
             return
         }
+        exportSetupReason = nil
         exportDraftAssets = scope.ready
         exportDraftSkipped = scope.skipped
         if exportDestinationFolder == nil {
             exportDestinationFolder = storage.exportDestination ?? platform.defaultExportFolder
         }
+        if previous, let last = previousExport {
+            exportRecipe = last.recipe
+            exportDestinationFolder = last.folder
+            exportSameName = last.policy
+            enqueueExportDraft(quick: true)
+            return
+        }
+        if previous { exportSetupReason = StudioMessage("studio.firstExport", "首次导出，请先确认设置和保存位置。") }
         isShowingExportSetup = true
     }
 

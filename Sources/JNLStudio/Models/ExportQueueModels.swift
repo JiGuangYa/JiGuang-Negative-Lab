@@ -237,6 +237,13 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+/// Only a confirmed export replaces the last settings. Cancelling a draft does not.
+struct PreviousExport: Codable, Hashable, Sendable {
+    var recipe: ExportRecipe
+    var folder: URL
+    var policy: SameNamePolicy
+}
+
 package struct ExportQueueDocument: Codable, Hashable, Sendable {
     package static let currentSchemaVersion = 3
 
@@ -244,6 +251,7 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
     package var lastRecipe: ExportRecipe
     package var jobs: [ExportJob]
     var pause: ExportPause?
+    var previous: PreviousExport?
 
     package init(
         schemaVersion: Int = currentSchemaVersion,
@@ -256,7 +264,7 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
     }
 
     private enum CodingKeys: CodingKey {
-        case schemaVersion, lastRecipe, jobs, pause, colorLooks, flatFieldProfiles
+        case schemaVersion, lastRecipe, jobs, pause, previous, colorLooks, flatFieldProfiles
     }
 
     private enum ReferenceKeys: CodingKey {
@@ -266,6 +274,7 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
     package func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(schemaVersion, forKey: .schemaVersion)
+        try container.encodeIfPresent(previous, forKey: .previous)
         try container.encodeIfPresent(pause, forKey: .pause)
         try container.encode(lastRecipe, forKey: .lastRecipe)
         guard schemaVersion >= 3 else {
@@ -296,6 +305,7 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
     package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        previous = try container.decodeIfPresent(PreviousExport.self, forKey: .previous)
         pause = try container.decodeIfPresent(ExportPause.self, forKey: .pause)
         lastRecipe = try container.decode(ExportRecipe.self, forKey: .lastRecipe)
         guard schemaVersion >= 3 else {

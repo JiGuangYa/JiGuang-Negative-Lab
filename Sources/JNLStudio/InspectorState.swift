@@ -115,6 +115,7 @@ package extension LibraryStore {
     }
 
     var exportQueueHelp: String {
+        if let exportPauseNotice { return exportPauseNotice.text }
         let pending = pendingExportCount
         let failed = failedExportCount
         if failed > 0 { return "导出队列：\(failed) 项失败（⇧⌘J）" }

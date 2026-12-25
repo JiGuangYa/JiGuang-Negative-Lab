@@ -189,10 +189,11 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   function save() {
     if (nothing) return
     void command({ type: 'export', recipe: d, folder, ids: settings ? [] : ids, sameName: settings ? undefined : policy })
-    sheet(settings ? undefined : 'queue')
+    ui({ sheet: undefined })
   }
   const form = (
     <>
+      {!settings && state.exportSetupReason && <p role="status" className="warn">{studioText(state.exportSetupReason)}</p>}
       {!settings && <Skipped />}
       {!settings && <Plans recipe={d} apply={change} />}
       <div className="wrap">

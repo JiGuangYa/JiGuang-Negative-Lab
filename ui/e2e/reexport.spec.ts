@@ -13,6 +13,7 @@ test('photos changed since their export are marked and exported again', async ({
 
   await page.keyboard.press('Control+Shift+e')
   await click(page, 'export.enqueue')
+  await click(page, 'queue.show')
   await expect(queue).toContainText('Complete')
   await page.keyboard.press('Escape')
   await expect(info).not.toContainText('Not exported')
@@ -54,6 +55,7 @@ test('photos changed since their export are marked and exported again', async ({
   await submenu(page, 'rollOutput').click()
   await click(page, 'library.export-changed')
   await click(page, 'export.enqueue')
+  await click(page, 'queue.show')
   await expect(queue).toContainText('Complete')
   await page.keyboard.press('Escape')
   await expect(badges).toHaveCount(0)

@@ -44,6 +44,7 @@ extension StudioBridge {
             if let id = c.reveal { s.revealLastExport(of: id) }
             else if c.skipped == .convert { s.convertSkippedForExport() }
             else if c.skipped == .select { await s.selectSkippedExports() }
+            else if c.previous == true { try run(.exportPrevious) }
             else if c.changed == true { try run(.reexportChanged, c.rollID.map(StudioCommand.Source.roll) ?? .menu) }
             else if let id = c.rollID { await s.exportRoll(id) }
             else { try run(.exportSelection) }
@@ -514,14 +515,11 @@ extension StudioBridge {
             let c = try read(ExportCommand.self)
             let assets = c.ids.compactMap(s.asset(id:))
             guard assets.count == c.ids.count else { throw StudioError.invalid }
-            // The library may have changed while the panel was open.
-            let ready = s.exportScope(of: assets).ready
-            guard assets.isEmpty || !ready.isEmpty else { throw StudioError.invalid }
             if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
             s.exportDestinationFolder = try path(c.folder)
             s.exportRecipe = c.recipe.normalized
             if let policy = c.sameName { s.exportSameName = policy }
-            if !ready.isEmpty { s.exportDraftAssets = ready; s.enqueueExportDraft() }
+            if !assets.isEmpty { s.enqueueExportDraft(photos: assets) }
         case .queue:
             let c = try read(QueueCommand.self)
             switch c.action {

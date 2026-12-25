@@ -96,6 +96,7 @@ package extension LibraryStore {
         }
         for (index, job) in changes { exportJobs[index] = job }
         if exportDestinationFolder?.standardizedFileURL.path == pause.root.path { exportDestinationFolder = folder }
+        if previousExport?.folder.standardizedFileURL.path == pause.root.path { previousExport?.folder = folder }
         exportPause = nil
         if pendingExportCount == 0 { statusNotice = StudioMessage("studio.allSkipped", "同名文件都已存在，没有需要导出的照片") }
         saveExportQueue()

@@ -55,8 +55,19 @@ package extension LibraryStore {
         endExportCheck()
     }
 
-    func enqueueExportDraft() {
+    func enqueueExportDraft(photos: [FilmAsset]? = nil, quick: Bool = false) {
         guard canWriteExportQueue else { return }
+        // All three entry points take the latest library snapshot at confirmation.
+        if let photos = photos ?? (isShowingExportSetup ? exportDraftAssets : nil) {
+            let scope = exportScope(of: photos.compactMap { asset(withID: $0.id) })
+            guard !scope.ready.isEmpty else {
+                cancelExportSetup()
+                alert = StudioMessage("studio.noReadyExport", "没有可导出的照片，请检查原片和去色罩状态。")
+                return
+            }
+            exportDraftAssets = scope.ready
+            exportDraftSkipped = scope.skipped
+        }
         guard let folder = exportDestinationFolder, !exportDraftAssets.isEmpty else {
             alert = StudioMessage("studio.chooseFolder", "请先选择导出文件夹。")
             return
@@ -64,18 +75,38 @@ package extension LibraryStore {
 
         let recipe = exportRecipe.normalized
         let now = Date.now, requests = exportRequests(recipe: recipe, folder: folder, date: now)
+        let policy = exportSameName
+        func review(_ reason: StudioMessage) {
+            exportSetupReason = reason
+            isShowingExportSetup = true
+        }
+        if quick {
+            guard ExportPause.isDirectory(folder), FileManager.default.isWritableFile(atPath: folder.path) else {
+                return review(StudioMessage("studio.reviewFolder", "上次的文件夹不可用，请重新选择保存位置。"))
+            }
+            var probe = exportTargets(policy)
+            let check = probe.preflight(requests.map(\.request), freeBytes: exportFreeSpace(folder))
+            if check.isShortOfSpace || check.freeBytes == 0 {
+                return review(StudioMessage("studio.reviewSpace", "磁盘空间不足，请检查保存位置或调整导出设置。"))
+            }
+            if check.replaced > 0 {
+                return review(StudioMessage("studio.reviewReplace", "将替换已有文件，请先确认同名文件的处理方式。"))
+            }
+        }
         do {
             for folder in Set(requests.map(\.request.folder)) {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             }
         } catch {
+            if quick { return review(StudioMessage("studio.reviewFolder", "上次的文件夹不可用，请重新选择保存位置。")) }
             alert = StudioMessage("studio.createFolder", "无法创建导出文件夹：%@", error.localizedDescription)
             return
         }
 
         exportRecipe = recipe
-        let policy = exportSameName
-        var targets = exportTargets(policy), skipped = 0
+        // A file appearing after the quick check was never approved for replacement.
+        let effectivePolicy: SameNamePolicy = quick && policy == .replace ? .rename : policy
+        var targets = exportTargets(effectivePolicy), skipped = 0
         // Photo by photo, so that each scan is decoded once.
         let jobs = requests.compactMap { asset, recipe, request -> ExportJob? in
             let (destination, outcome) = targets.place(request)
@@ -90,13 +121,13 @@ package extension LibraryStore {
             )
             job.exportRoot = folder.standardizedFileURL
             job.requestedName = request.baseName
-            job.requestedPolicy = policy == .rename ? nil : policy
+            job.requestedPolicy = effectivePolicy == .rename ? nil : effectivePolicy
             switch outcome {
             case .skipped:
                 skipped += 1
                 return nil
             // The file may appear or go before the job gets its turn.
-            case .new, .replaced: job.onSameName = policy == .rename ? nil : policy
+            case .new, .replaced: job.onSameName = effectivePolicy == .rename ? nil : effectivePolicy
             // This name was free, and is not the one that was asked for.
             case .renamed: break
             }
@@ -108,6 +139,9 @@ package extension LibraryStore {
             statusNotice = StudioMessage("studio.allSkipped", "同名文件都已存在，没有需要导出的照片")
             return
         }
+        previousExport = PreviousExport(recipe: recipe, folder: folder, policy: policy)
+        let skippedPhotos = quick ? exportDraftSkipped.ids.count : 0
+        quickExportSkipped += skippedPhotos
         exportJobs.append(contentsOf: jobs)
         exportDraftAssets = []
         exportDraftSkipped = ExportSkipped()
@@ -117,10 +151,9 @@ package extension LibraryStore {
         statusNotice = (exportPlans.active.isEmpty ? StudioMessage("studio.queued", "已加入导出队列 %@ 张", jobs.count)
             : StudioMessage("studio.queuedFiles", "已加入导出队列：%@ 个文件", jobs.count))
             + (skipped > 0 ? StudioMessage("studio.sameNameSkipped", "，跳过 %@ 个已有文件", skipped) : .empty)
+        if skippedPhotos > 0 { statusNotice += StudioMessage("studio.skippedPhotos", "，跳过 %@ 张未去色罩或离线的照片", skippedPhotos) }
+        if let exportPauseNotice { statusNotice = exportPauseNotice }
         startExportQueueIfNeeded()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            self?.isShowingExportQueue = true
-        }
     }
 
     func cancelExportJob(_ id: UUID) {
@@ -501,6 +534,10 @@ package extension LibraryStore {
         } else if skipped > 0 {
             statusNotice = StudioMessage("studio.allSkipped", "同名文件都已存在，没有需要导出的照片")
         }
+        if pendingExportCount == 0, quickExportSkipped > 0 {
+            statusNotice += StudioMessage("studio.skippedPhotos", "，跳过 %@ 张未去色罩或离线的照片", quickExportSkipped)
+            quickExportSkipped = 0
+        }
     }
 
     /// Finished, but the file is not from this job.
@@ -622,6 +659,7 @@ package extension LibraryStore {
             }
             exportJobs = document.jobs
             exportPause = document.pause
+            previousExport = document.previous
             exportRecipe = document.lastRecipe.normalized
             saveExportQueue()
         } catch {
@@ -646,6 +684,7 @@ package extension LibraryStore {
             }
             var document = ExportQueueDocument(lastRecipe: exportRecipe, jobs: exportJobs)
             document.pause = exportPause
+            document.previous = previousExport
             try libraryWriter.writeSideFile(JSONEncoder().encode(document), to: storage.exportQueue)
             hasUnwrittenExportChanges = false
             exportWriteFailed = false

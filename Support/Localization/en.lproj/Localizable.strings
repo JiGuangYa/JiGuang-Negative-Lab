@@ -2230,3 +2230,11 @@
 "studio.deniedFolder" = "Cannot write to the export folder. Files remaining: %@";
 "queue.retry-failed" = "Retry all (%@)";
 "queue.move-waiting" = "Change folder…";
+"command.exportPrevious" = "Export with Previous Settings";
+"windows.export.previous" = "Export with Previous Settings";
+"studio.firstExport" = "For your first export, confirm the settings and folder.";
+"studio.noReadyExport" = "No photos ready to export. Check the originals and conversion.";
+"studio.reviewFolder" = "The previous folder is unavailable. Choose another folder.";
+"studio.reviewSpace" = "Not enough disk space. Check the folder or adjust the export settings.";
+"studio.reviewReplace" = "Existing files will be replaced. Check the file name conflict setting.";
+"studio.skippedPhotos" = " · Skipped %@ unconverted or offline";
