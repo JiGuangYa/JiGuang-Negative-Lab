@@ -1,0 +1,48 @@
+.panel {
+  display: grid;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.panel section {
+  display: grid;
+  gap: 5px;
+  padding: 11px 14px;
+  background: var(--card);
+  border: 1px solid var(--stroke);
+  border-radius: var(--card-radius);
+}
+.panel small {
+  color: var(--dim);
+  font: var(--caption);
+}
+.panel strong {
+  font: var(--strong);
+}
+.panel [data-grade='light.good'] {
+  color: var(--good);
+}
+.panel [data-grade='light.poor'] {
+  color: var(--warning);
+}
+.panel [role='status']:empty {
+  display: none;
+}
+.reference {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.reference > div {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+}
+.reference canvas {
+  flex: none;
+  width: 126px;
+  height: 84px;
+  object-fit: contain;
+  border-radius: 4px;
+}

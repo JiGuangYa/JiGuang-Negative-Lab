@@ -342,6 +342,10 @@ export const colourProcesses = [
 ]
 export const commands = [
   {
+    "id": "lightCheck",
+    "title": "command.lightCheck"
+  },
+  {
     "id": "scanRigs",
     "title": "command.scanRigs"
   },
@@ -2571,6 +2575,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "command": "scanRigs"
+              },
+              {
+                "command": "lightCheck"
               }
             ]
           ]

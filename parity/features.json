@@ -6817,6 +6817,18 @@
     ]
   },
   {
+    "id": "rig.light",
+    "area": "rig",
+    "titleZh": "翻拍光源体检",
+    "titleEn": "Copy stand lighting",
+    "mac": "Sources/JNLApp/Views/Components/LightCheckView.swift#LightCheckView",
+    "windows": "ui/src/LightCheck.tsx#LightCheckPanel",
+    "tests": [
+      "Tests/JNLCoreTests/FlatFieldHealthTests.swift",
+      "ui/e2e/stand.spec.ts"
+    ]
+  },
+  {
     "id": "rig.setup",
     "area": "rig",
     "titleZh": "翻拍台设置",

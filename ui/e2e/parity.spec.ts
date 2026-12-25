@@ -196,6 +196,8 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await expect(feature(page, 'rig.setup')).toBeVisible()
   await esc()
   await use('inspector.frame.flat')
+  await expect(feature(page, 'rig.light')).toBeVisible()
+  await esc()
   await tab(page, 'develop')
   await expect(feature(page, 'inspector.develop.stale')).toBeVisible()
   await cells.nth(2).click()

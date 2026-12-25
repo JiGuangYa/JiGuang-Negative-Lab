@@ -514,6 +514,9 @@ package final class LibraryStore {
     @ObservationIgnored var frameSearchTask: Task<Void, Never>?
     @ObservationIgnored package var frameSearchDelay: Duration = .milliseconds(400)
     @ObservationIgnored var levelTask: Task<Void, Never>?
+    package var lightCheck: LightCheck?
+    @ObservationIgnored var lightProfile: FlatFieldProfile?
+    @ObservationIgnored var lightTask: Task<Void, Never>?
     package var scanRigs = ScanRigCatalog()
     package var scanRigPanel: ScanRigPanel?
     @ObservationIgnored var rigTask: Task<Void, Never>?

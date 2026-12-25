@@ -173,6 +173,15 @@ extension StudioBridge {
             case .apply: s.applyLevel()
             case .close: s.endLevel()
             }
+        case .lightCheck:
+            let c = try read(LightCheckCommand.self)
+            guard c.action == .open || s.lightCheck != nil else { throw StudioError.invalid }
+            switch c.action {
+            case .open: try run(.lightCheck)
+            case .compare: s.compareLight()
+            case .save: s.exportLightCheck()
+            case .close: s.closeLightCheck()
+            }
         case .scanRigs:
             let c = try read(ScanRigsCommand.self)
             guard c.action == .open || s.scanRigPanel != nil else { throw StudioError.invalid }

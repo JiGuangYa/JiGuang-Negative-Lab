@@ -6,6 +6,7 @@ import JNLCore
 package enum StudioCommand: Hashable, Sendable {
     case importPhotos
     case cancelImport
+    case lightCheck
     case scanRigs
     case cancelShare
     /// Starts or ends taking photos in from a folder.
@@ -171,6 +172,7 @@ package enum StudioCommand: Hashable, Sendable {
         switch self {
         case .importPhotos: "importPhotos"
         case .cancelImport: "cancelImport"
+        case .lightCheck: "lightCheck"
         case .scanRigs: "scanRigs"
         case .cancelShare: "cancelShare"
         case .tether: "tether"
@@ -356,6 +358,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
+            .lightCheck,
             .scanRigs, .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
@@ -493,6 +496,7 @@ package extension LibraryStore {
         return switch command {
         case .importPhotos: "导入胶片…"
         case .cancelImport: L10n.catalogueTitle("command.cancelImport", fallback: "取消导入")
+        case .lightCheck: L10n.catalogueTitle("command.lightCheck", fallback: "翻拍光源体检…")
         case .scanRigs: L10n.catalogueTitle("command.scanRigs", fallback: "翻拍台设置…")
         case .cancelShare: L10n.catalogueTitle("command.cancelShare", fallback: "取消准备照片")
         case .tether:
@@ -712,6 +716,7 @@ package extension LibraryStore {
         }
         return switch command {
         case .importPhotos: !isBatchRunning && !isImporting
+        case .lightCheck: activeFlatFieldProfile?.isValid == true && !isImportingFlatField
         case .scanRigs: true
         case .cancelImport: isImporting && importProgress?.isCancelling != true
         case .cancelShare: shareTask != nil
@@ -904,6 +909,7 @@ package extension LibraryStore {
         switch command {
         case .importPhotos: importWithPanel()
         case .cancelImport: cancelImport()
+        case .lightCheck: if let profile = activeFlatFieldProfile { showLightCheck(profile) }
         case .scanRigs: openScanRigs(roll?.id)
         case .cancelShare: cancelShare()
         case .tether: if tether != nil { stopTether() } else { beginTether(into: roll?.id) }

@@ -61,6 +61,7 @@ package extension LibraryStore {
                     rolls[currentIndex].flatFieldProfile = profile
                     reportedFlatFieldThumbnailErrors.removeValue(forKey: targetRollID)
                     saveLibrary()
+                    if !hasOpenPanel { showLightCheck(profile) }
                     didCommit = true
                     break
                 }

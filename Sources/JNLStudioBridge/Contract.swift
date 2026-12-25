@@ -605,6 +605,7 @@ struct StudioState: Codable {
     let printMap: PrintMapState?
     let printMapSettings: PrintMapSettings
     let autoLevel: AutoLevelState?
+    let lightCheck: LightCheck?
     let scanRigs: ScanRigState?
     let defaultRigName: String?
     let match: MatchState?
@@ -673,6 +674,14 @@ struct ScanRigState: Codable {
     let progress: ImportProgress?
 }
 
+enum LightCheckAction: String, Codable {
+    case open, compare, save, close
+}
+
+struct LightCheckCommand: Codable {
+    let action: LightCheckAction
+}
+
 enum ScanRigsAction: String, Codable {
     case open, save, choose, apply, delete, close
 }
@@ -686,6 +695,7 @@ struct ScanRigsCommand: Codable {
 }
 
 enum CommandName: String, Codable {
+    case lightCheck
     case scanRigs
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo

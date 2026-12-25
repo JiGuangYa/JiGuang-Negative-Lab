@@ -21,7 +21,7 @@ test('film gate crops keep the old print ratio separate and reach both pickers a
     await page.keyboard.press('Enter')
     await page.keyboard.press('Control+k')
     await page.getByRole('dialog').getByRole('searchbox').fill('XPan')
-    await page.getByRole('option', { name: /XPan/ }).click()
+    await page.getByRole('dialog').getByRole('option', { name: /XPan/ }).click()
     await expect(ratio).toHaveValue('xpan')
   }
 })
@@ -52,6 +52,27 @@ test('a saved copy stand can be chosen for new rolls, applied, undone and delete
     await panel.getByRole('button', { name: 'Delete setup' }).click()
     await panel.getByRole('button', { name: 'Delete setup' }).click()
     await expect(next).toHaveCount(0)
+    await page.keyboard.press('Escape')
+  }
+})
+
+test('blank light checks show the map, compare without replacing and export', async ({ page }) => {
+  for (const theme of ['light', 'dark']) {
+    await load(page, 'lang=en&theme=' + theme)
+    await tab(page, 'frame')
+    await feature(page, 'inspector.frame.flat').click()
+    const sheet = feature(page, 'rig.light')
+    await expect(sheet.locator('canvas')).toBeVisible()
+    await expect(sheet).toContainText('Possible flicker')
+    await sheet.getByRole('button', { name: 'Compare another blank…' }).click()
+    await expect(sheet).toContainText('Blank.tif')
+    await sheet.getByRole('button', { name: 'Export text…' }).click()
+    await expect(sheet).toContainText('Saved JNL-Light.txt')
+    await capture(page, 'light-' + theme)
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'View light check' }).click()
+    await expect(sheet).not.toContainText('Blank.tif')
+    await expect(sheet).toContainText('Lightbox.tif')
     await page.keyboard.press('Escape')
   }
 })

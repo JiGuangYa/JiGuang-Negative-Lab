@@ -219,6 +219,7 @@ extension StudioBridge {
             },
             printMapSettings: s.printMapSettings,
             autoLevel: autoLevelState(),
+            lightCheck: s.lightCheck,
             scanRigs: s.scanRigPanel.map { panel in
                 ScanRigState(items: s.scanRigs.items.map {
                     RigSummary(id: $0.id, name: $0.name, policy: $0.policy, turns: $0.turns, flipped: $0.flipped,

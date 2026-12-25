@@ -27,6 +27,7 @@ package enum StudioPanel {
     case importPhotos, relink(String), exportFolder(URL?), watchedFolder(URL?), importLooks, importPresets, exportPreset(String), flatField
     case importTemplates, exportTemplate(String)
     case contactSheet(String), recipeCard(String), importRecipe
+    case lightReport(String)
     case importFrameLog, exportFrameLog(String)
     case webAlbum(String), printMap(String)
 }

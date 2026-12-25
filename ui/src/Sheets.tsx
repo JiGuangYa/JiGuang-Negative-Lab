@@ -35,6 +35,7 @@ import { ContactSheet } from './ContactSheet'
 import { PrintMap } from './PrintMap'
 import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
+import { LightCheckPanel } from './LightCheck'
 import { ScanRigs } from './ScanRigs'
 import { Match } from './Match'
 import { Tether } from './Tether'
@@ -1077,6 +1078,8 @@ export function Sheets() {
       return <WebAlbum />
     case 'level':
       return <Level />
+    case 'lightCheck':
+      return <LightCheckPanel />
     case 'scanRigs':
       return <ScanRigs />
     case 'match':

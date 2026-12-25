@@ -1415,6 +1415,7 @@ function Frame({ a }: Photo) {
         ) : (
           <B data-feature="inspector.frame.flat" onClick={() => rollAction('inspector.frame.flat', r)} />
         )}
+        {p && <B label={t('light.show')} disabled={!can('rig.light')} onClick={() => execute('rig.light')} />}
         <B label={t('command.scanRigs')} onClick={() => execute('rig.setup')} />
         <p>{t('flatHint')}</p>
       </Group>

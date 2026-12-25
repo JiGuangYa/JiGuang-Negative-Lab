@@ -25,6 +25,10 @@ export interface Events extends HostEvents {
   "studio.prompt": Prompt
   "studio.error": StudioError
 }
+export interface LightCheckCommand {
+  action: LightCheckAction
+}
+export type LightCheckAction = "open" | "compare" | "save" | "close"
 export interface ScanRigsCommand {
   action: ScanRigsAction
   id?: string
@@ -885,6 +889,7 @@ export interface StudioState {
   printMap?: PrintMapState
   printMapSettings: PrintMapSettings
   autoLevel?: AutoLevelState
+  lightCheck?: LightCheck
   scanRigs?: ScanRigState
   defaultRigName?: string
   match?: MatchState
@@ -1038,6 +1043,7 @@ export interface FlatFieldDiagnostics {
   residualTextureEV: number
   validPixelFraction: number
   clippedPixelFraction: number
+  bandingPercent?: number
 }
 export interface FilmAsset {
   id: string
@@ -1601,6 +1607,21 @@ export interface LevelLineState {
   x2: number
   y2: number
 }
+export interface LightCheck {
+  name: string
+  columns: number
+  pixels: number[]
+  rows: LightReading[]
+  difference?: string
+  comparing: boolean
+  saved?: string
+}
+export interface LightReading {
+  title: string
+  result: string
+  value: string
+  advice: string
+}
 export interface ScanRigState {
   items: RigSummary[]
   defaultID?: string
@@ -1819,6 +1840,7 @@ export interface StudioError {
 export type ColorLook = LookSummary
 export type ExportJob = JobSummary
 export type StudioCommand =
+  | ({ type: "lightCheck" } & LightCheckCommand)
   | ({ type: "scanRigs" } & ScanRigsCommand)
   | ({ type: "photo" } & PhotoCommand)
   | ({ type: "crop" } & CropCommand)

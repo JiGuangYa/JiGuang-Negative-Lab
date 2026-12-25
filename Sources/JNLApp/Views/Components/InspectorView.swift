@@ -488,8 +488,6 @@ struct InspectorView: View {
     private var flatFieldSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Button(store.title(for: .scanRigs)) { store.perform(.scanRigs) }
-                    .buttonStyle(.glass).controlSize(.small)
                 Text("翻拍平场")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()
@@ -589,6 +587,14 @@ struct InspectorView: View {
                 .controlSize(.small)
                 .disabled(!store.canImportFlatField)
             }
+
+            HStack {
+                Button(store.title(for: .scanRigs)) { store.perform(.scanRigs) }
+                if store.activeFlatFieldProfile != nil {
+                    Button(L10n.catalogueTitle("light.show", fallback: "查看体检")) { store.perform(.lightCheck) }
+                        .disabled(!store.canPerform(.lightCheck))
+                }
+            }.buttonStyle(.glass).controlSize(.small)
 
             Text("请保持相机位置、镜头、光圈、焦距、灯箱和片夹不变，拍摄参考图时取下胶片。")
                 .font(.system(size: 10))

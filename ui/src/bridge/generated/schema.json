@@ -120,6 +120,25 @@
     }
   },
   "$defs": {
+    "LightCheckCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/LightCheckAction"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "LightCheckAction": {
+      "enum": [
+        "open",
+        "compare",
+        "save",
+        "close"
+      ]
+    },
     "ScanRigsCommand": {
       "type": "object",
       "properties": {
@@ -3175,6 +3194,21 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "lightCheck"
+            },
+            "action": {
+              "$ref": "#/$defs/LightCheckAction"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "scanRigs"
             },
             "action": {
@@ -5611,6 +5645,9 @@
         "autoLevel": {
           "$ref": "#/$defs/AutoLevelState"
         },
+        "lightCheck": {
+          "$ref": "#/$defs/LightCheck"
+        },
         "scanRigs": {
           "$ref": "#/$defs/ScanRigState"
         },
@@ -6235,6 +6272,9 @@
           "type": "number"
         },
         "clippedPixelFraction": {
+          "type": "number"
+        },
+        "bandingPercent": {
           "type": "number"
         }
       },
@@ -8471,6 +8511,68 @@
         "y1",
         "x2",
         "y2"
+      ]
+    },
+    "LightCheck": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "columns": {
+          "type": "integer"
+        },
+        "pixels": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LightReading"
+          }
+        },
+        "difference": {
+          "type": "string"
+        },
+        "comparing": {
+          "type": "boolean"
+        },
+        "saved": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "columns",
+        "pixels",
+        "rows",
+        "comparing"
+      ]
+    },
+    "LightReading": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "result": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "advice": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "result",
+        "value",
+        "advice"
       ]
     },
     "ScanRigState": {

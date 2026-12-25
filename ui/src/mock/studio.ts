@@ -962,6 +962,18 @@ export function mock(q: URLSearchParams): Transport {
           }, 30)
         return
       }
+      case 'lightCheck': {
+        if (c.action === 'close') return patch({ lightCheck: undefined })
+        if (c.action === 'open') return patch({ lightCheck: mockLighting(roll!.flatFieldProfile!.sourceFilename) })
+        if (!s.lightCheck) return
+        if (c.action === 'save') return patch({ lightCheck: { ...s.lightCheck, saved: 'JNL-Light.txt' } })
+        const check = { ...s.lightCheck, comparing: true, saved: undefined }
+        patch({ lightCheck: check })
+        setTimeout(() => {
+          if (state.lightCheck === check) patch({ lightCheck: { ...check, comparing: false, difference: 'Blank.tif · R +0.10 · G −0.03 · B +0.08 EV' } })
+        }, 200)
+        return
+      }
       case 'scanRigs': {
         if (c.action === 'close') return patch({ scanRigs: undefined })
         if (c.action === 'open') targetRig = c.rollID ?? roll?.id
@@ -2104,6 +2116,7 @@ export function mock(q: URLSearchParams): Transport {
             result.flatFieldProfile = { ...r.flatFieldProfile!, isEnabled: c.action === 'enable' }
             break
           case 'flat':
+            s.lightCheck = mockLighting(c.value!)
             result.flatFieldProfile = {
               version: 1,
               id: id(),
@@ -2876,5 +2889,19 @@ export function mock(q: URLSearchParams): Transport {
         })
       }
     },
+  }
+}
+
+function mockLighting(name: string) {
+  const pixels = Array.from({ length: 48 * 32 }, (_, i) =>
+    Math.round(230 - 100 * (((i % 48 - 23.5) / 24) ** 2 + ((Math.floor(i / 48) - 15.5) / 16) ** 2)))
+  return {
+    name, pixels, columns: 48, comparing: false,
+    rows: [
+      { title: 'light.even', result: 'light.fair', value: '0.47 / 0.25 EV', advice: 'light.correct' },
+      { title: 'light.tint', result: 'light.good', value: 'R/G 0.3% · B/G 0.7%', advice: 'light.steady' },
+      { title: 'light.bands', result: 'light.poor', value: '1.05%', advice: 'light.slower' },
+      { title: 'light.exposure', result: 'light.good', value: 'R 70.0% · G 68.0% · B 50.0% · ↓ B', advice: 'light.lock' },
+    ],
   }
 }
