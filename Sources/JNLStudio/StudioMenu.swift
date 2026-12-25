@@ -45,6 +45,7 @@ package struct StudioMenu: Identifiable, Sendable {
         ]),
         .init(id: .edit, sections: [
             [.command(.undo), .command(.redo)],
+            [.command(.copyPhotos)],
             [.command(.copy), .command(.paste), .command(.selectivePaste), .command(.reuse)],
             [.command(.search)],
         ]),

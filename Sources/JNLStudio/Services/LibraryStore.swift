@@ -725,6 +725,12 @@ package final class LibraryStore {
 
     @ObservationIgnored package var onStartupProgress: ((StartupProgress) -> Void)?
 
+    package internal(set) var sharePreparation: SharePreparation?
+    @ObservationIgnored var shareTask: Task<Void, Never>?
+    @ObservationIgnored var shareNumber = 0
+    @ObservationIgnored var shareCompleted = 0
+    @ObservationIgnored var sharePreparationDelay = Duration.milliseconds(500)
+    @ObservationIgnored var sharedPhotos: [SharedPhoto] = []
     package internal(set) var isImporting = false { didSet { updateActivity() } }
     /// Shown once an import takes longer than `importDelay`.
     package internal(set) var importProgress: ImportProgress? {

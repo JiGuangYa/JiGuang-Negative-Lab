@@ -39,6 +39,10 @@ package final class WebPlatform: StudioPlatformServices {
     package var isShortOfMemory: Bool { memoryIsShort() }
     private var release: (@MainActor @Sendable () -> Void)?
     package func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) { self.release = release }
+    package var clipboardCount: () -> Int = { 0 }
+    package var clipboardRevision: Int { clipboardCount() }
+    package var writePhotos: ([URL]) throws -> Void = { _ in throw StudioError.invalid }
+    package func copyPhotos(_ files: [URL]) throws { try writePhotos(files) }
     var report: ((Error) -> Void)?
     var present: ((Prompt) -> Void)?
     var scriptReply: ((StudioPrompt) -> String?)?

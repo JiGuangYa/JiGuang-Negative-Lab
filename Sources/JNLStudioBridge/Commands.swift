@@ -349,6 +349,8 @@ extension StudioBridge {
         case .empty: try run(.emptyTrash)
         case .cancelBatch: try run(.cancelBatch)
         case .cancelImport: try run(.cancelImport)
+        case .cancelShare: if s.canPerform(.cancelShare) { try run(.cancelShare) }
+        case .copyPhotos: try run(.copyPhotos)
         case .syncDensity: s.synchronizeDensityCalibrationToCurrentRoll()
         case .syncChart: s.synchronizeColorChartToCurrentRoll()
         case .recommend: s.applySelectedFilmStockRecommendation()

@@ -51,6 +51,8 @@ const features: Record<string, string> = {
   splitRoll: 'photo.split-roll',
   yearbook: 'yearbook.show',
   copy: 'edit.copy',
+  copyPhotos: 'edit.copy-photos',
+  cancelShare: 'share.cancel',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
   reuse: 'edit.reuse',
@@ -286,7 +288,7 @@ export const keyOf = (name: string) => {
 // For looking and marking. Everything else belongs to the workspace and
 // brings it back first, as StudioCommand.staysInLightbox does.
 const staysInLightbox = (name: string) =>
-  /^(lightbox|rating|label|previous|next|first|last|preview\.hud|contact\.(favorite|trash)$|edit\.(undo|redo|convert|copy|paste|reuse|cancel)$)/.test(name) ||
+  /^(lightbox|rating|label|previous|next|first|last|preview\.hud|contact\.(favorite|trash)$|share\.cancel$|edit\.(undo|redo|convert|copy-photos|copy|paste|reuse|cancel)$)/.test(name) ||
   ['preview.compare', 'preview.clipping'].includes(name) ||
   (!!get().state.lightbox?.survey && ['preview.zoom', 'preview.detail'].includes(name))
 function lightboxShortcut(e: KeyboardEvent, key: string) {
@@ -527,6 +529,10 @@ export function can(name: string) {
       return !!a
     case 'edit.copy':
       return !!a && !trash
+    case 'edit.copy-photos':
+      return !!a && !trash && !busy
+    case 'share.cancel':
+      return !!state.sharing
     case 'edit.paste':
     case 'edit.selective':
       return !!state.adjustmentClipboard && editable
@@ -794,6 +800,8 @@ export function execute(name: string, keyboard = false) {
       | 'virtualCopy'
       | 'cancelBatch'
       | 'cancelImport'
+      | 'cancelShare'
+      | 'copyPhotos'
       | 'checkUpdates'
       | 'reanalyze',
   ) => void command({ type })
@@ -943,6 +951,10 @@ export function execute(name: string, keyboard = false) {
       return simple('cancelImport')
     case 'edit.copy':
       return simple('copy')
+    case 'edit.copy-photos':
+      return simple('copyPhotos')
+    case 'share.cancel':
+      return simple('cancelShare')
     case 'edit.paste':
       ui({ compare: false, tool: 'none' })
       return void command({ type: 'paste', groups: state.pasteGroups })

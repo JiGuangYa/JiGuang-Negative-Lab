@@ -383,6 +383,14 @@ export const commands = [
     "title": "command.recoverLibrary"
   },
   {
+    "id": "copyPhotos",
+    "title": "command.copyPhotos"
+  },
+  {
+    "id": "cancelShare",
+    "title": "command.cancelShare"
+  },
+  {
     "id": "copy",
     "title": "command.copy"
   },
@@ -2172,6 +2180,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       ],
       [
         {
+          "command": "copyPhotos"
+        }
+      ],
+      [
+        {
           "command": "copy"
         },
         {
@@ -3042,6 +3055,13 @@ export const shortcutSpecs = [
     "modifiers": 1,
     "scope": "menu",
     "slot": "menu.contactSheet.p"
+  },
+  {
+    "id": "copyPhotos",
+    "key": "c",
+    "modifiers": 5,
+    "scope": "menu",
+    "slot": "menu.copyPhotos.c"
   },
   {
     "id": "copy",

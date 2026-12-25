@@ -47,6 +47,15 @@ final class TestPlatform: StudioPlatformServices {
     var announced: [String] = []
     func announce(_ text: String) { announced.append(text) }
     var isShortOfMemory = false
+    var clipboardRevision = 0
+    var copied: [[URL]] = []
+    var refusesPhotos = false
+    func copyPhotos(_ files: [URL]) throws {
+        guard !refusesPhotos else { throw CocoaError(.fileWriteUnknown) }
+        clipboardRevision += 1
+        copied.append(files)
+    }
+    var sharedFilesFolder: URL { storage.library.deletingLastPathComponent().appendingPathComponent("Shared", isDirectory: true) }
     var release: (@MainActor @Sendable () -> Void)?
     func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) { self.release = release }
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void) { self.refresh = refresh }
@@ -364,6 +373,11 @@ actor TestEngine: StudioImageEngine {
                      rawCoordinates: [:])
     }
 
+    /// The settings of every export, in order.
+    private(set) var recipes: [ExportRecipe] = []
+    private var holdsExports = false
+    func holdExports(_ value: Bool) { holdsExports = value }
+
     func export(
         asset: FilmAsset,
         colorLook: ColorLook?,
@@ -373,7 +387,9 @@ actor TestEngine: StudioImageEngine {
         recipe: ExportRecipe,
         metadata: ExportMetadata?
     ) async throws -> Bool {
+        recipes.append(recipe)
         try await Task.sleep(for: .milliseconds(5))
+        while holdsExports { try await Task.sleep(for: .milliseconds(5)) }
         await Self.beforeExport?()
         try Task.checkCancellation()
         let data = try Data(contentsOf: asset.url)

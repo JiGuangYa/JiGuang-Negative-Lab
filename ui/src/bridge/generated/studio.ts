@@ -801,6 +801,7 @@ export interface StudioState {
   lightboxSettings: LightboxSettings
   queuePaused: boolean
   batch?: BatchOperationState
+  sharing?: SharePreparation
   maskHint?: boolean
   libraryFolderURL: string
   recoveryBackupDate?: number
@@ -1551,6 +1552,10 @@ export interface BatchOperationState {
   isCancelling: boolean
 }
 export type BatchOperationKind = "conversion"
+export interface SharePreparation {
+  completed: number
+  total: number
+}
 export type Protection = "locked" | "damaged" | "readonly" | "saveFailed"
 export type UpdateStatus = "idle" | "checking" | "ready" | "failed" | "current"
 export interface PixelRequest {
@@ -1668,6 +1673,8 @@ export type StudioCommand =
   | ({ type: "empty" })
   | ({ type: "cancelBatch" })
   | ({ type: "cancelImport" })
+  | ({ type: "cancelShare" })
+  | ({ type: "copyPhotos" })
   | ({ type: "syncDensity" })
   | ({ type: "syncChart" })
   | ({ type: "recommend" })

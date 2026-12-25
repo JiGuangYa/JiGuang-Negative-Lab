@@ -30,6 +30,7 @@ package extension LibraryStore {
 
     func bootstrap() async {
         onStartupProgress?(.init(phase: .library))
+        removeOldSharedFiles()
         searchText = ""
         loadDevelopmentPresets()
         loadFilmStripTemplates()

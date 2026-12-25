@@ -105,6 +105,7 @@ export function Preview({ dropping }: { dropping: boolean }) {
       {a && !offline && <PrinterKeys />}
       <Batch />
       <Importing />
+      <Sharing />
     </main>
   )
 }
@@ -176,6 +177,21 @@ function Importing() {
         <Action data-feature="shell.cancel-import">{t('cancel')}</Action>
       </div>
       <progress aria-label={t('importing')} value={total === undefined ? undefined : completed} max={total || 1} />
+    </div>
+  )
+}
+/** Photos for the clipboard or another program, once that takes a moment. */
+function Sharing() {
+  const progress = useUI((s) => (s.state.batch || s.importing ? undefined : s.state.sharing))
+  if (!progress) return null
+  return (
+    <div className={'floating stack ' + s.batch} role="group" aria-label={t('share.progress')} data-feature="share.progress">
+      <div className="row">
+        <span className="cut grow">{t('share.preparing')}</span>
+        {progress.completed} / {progress.total}
+        <Action data-feature="share.cancel">{t('cancel')}</Action>
+      </div>
+      <progress aria-label={t('share.progress')} value={progress.completed} max={progress.total || 1} />
     </div>
   )
 }
@@ -258,6 +274,7 @@ function Photo({ a }: { a: FilmAsset }) {
     [attempt, retry] = useState(0),
     [raw, setView] = useState(kept),
     [popup, open] = useState<Position>(),
+    [photoMenu, openMenu] = useState<Position>(),
     [corners, setCorners] = useState(initialCorners)
   const zoom = useUI((s) => s.zoomRequest),
     real = useUI((s) => !!s.state.enabledCommands),
@@ -635,6 +652,11 @@ function Photo({ a }: { a: FilmAsset }) {
         data-tool={mode}
         data-metering={metering || undefined}
         style={{ cursor: bending ? 'crosshair' : active || metering ? undefined : view.z === 1 ? 'zoom-in' : 'grab' }}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          // The tools have the photo to themselves.
+          if (!active && !metering && !bending) openMenu({ x: e.clientX, y: e.clientY })
+        }}
         onDoubleClick={(e) => (mode === 'crop' ? execute('edit.finish') : !bending && !active && !metering && toggleZoom(...fromMiddle(e)))}
         onClick={(e) => {
           const from = pressed.current
@@ -946,6 +968,18 @@ function Photo({ a }: { a: FilmAsset }) {
       {popup && (
         <Menu point={popup} close={() => open(undefined)}>
           <Colors value={a.colorLabel} change={(colorLabel) => mark({ colorLabel })} />
+        </Menu>
+      )}
+      {photoMenu && (
+        <Menu point={photoMenu} close={() => openMenu(undefined)}>
+          <div className="stack" data-feature="preview.menu">
+            <Action menu data-feature="edit.copy-photos" />
+            <Action menu data-feature="edit.copy" />
+            <Action menu data-feature="edit.paste" />
+            <hr />
+            <Action menu data-feature="export.setup" />
+            <Action menu data-feature="contact.reveal" />
+          </div>
         </Menu>
       )}
     </>

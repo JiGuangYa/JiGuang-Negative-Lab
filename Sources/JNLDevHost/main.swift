@@ -17,11 +17,16 @@ final class DevHost {
     var peer: NWConnection?
     var clipboard = ""
 
+    /// Prepares photos for the clipboard but leaves this Mac's alone.
+    var sharingPlatform: WebPlatform {
+        platform.writePhotos = { _ in }
+        return platform
+    }
     lazy var platform = WebPlatform(environment: environment, root: root, defaults: defaults,
         choose: { [weak self] panel in
             self?.pick(panel.webPicker.kind).map { URL(fileURLWithPath: $0) } ?? []
         }, reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: { })
-    lazy var bridge = StudioBridge(platform: platform, version: environment["JNL_VERSION"] ?? "dev",
+    lazy var bridge = StudioBridge(platform: sharingPlatform, version: environment["JNL_VERSION"] ?? "dev",
         updater: offlineUpdates?.controller(),
         installOnQuit: { [offlineUpdates] in offlineUpdates?.installOnQuit($0) },
         makeEngine: { [infraredPlane] in

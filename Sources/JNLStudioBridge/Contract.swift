@@ -554,6 +554,8 @@ struct StudioState: Codable {
     let lightboxSettings: LightboxSettings
     let queuePaused: Bool
     let batch: BatchOperationState?
+    /// Photos on their way to the clipboard or to another program.
+    let sharing: SharePreparation?
     /// The line that explains the orange mask, under the first roll.
     let maskHint: Bool?
     let libraryFolderURL: URL
@@ -588,7 +590,7 @@ struct StateDelta: Codable {
 enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, reset, undo, redo
-    case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, syncDensity, syncChart, recommend
+    case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether

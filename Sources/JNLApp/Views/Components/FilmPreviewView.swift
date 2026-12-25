@@ -23,6 +23,11 @@ struct FilmPreviewView: View {
     @GestureState private var panStart: CGSize?
     @GestureState private var zoomStart: (scale: CGFloat, offset: CGSize)?
 
+    private func menuCommand(_ command: StudioCommand) -> some View {
+        Button(store.title(for: command)) { store.perform(command) }
+            .disabled(!store.canPerform(command))
+    }
+
     var body: some View {
         ZStack {
             AppTheme.canvas
@@ -330,6 +335,18 @@ struct FilmPreviewView: View {
                             if !store.isSpatialEditing, !store.isDensitometerReady { toggleZoom(at: value.location) }
                         })
                         .pointerStyle(store.isHandHeld ? .grabIdle : store.isDensitometerReady ? .rectSelection : nil)
+                        // jnl-feature: preview.menu
+                        .contextMenu {
+                            // The tools have the photo to themselves.
+                            if !store.isSpatialEditing, !store.isEditingFilmAperture, !store.showsDensitometer {
+                                menuCommand(.copyPhotos)
+                                menuCommand(.copy)
+                                menuCommand(.paste)
+                                Divider()
+                                menuCommand(.exportSelection)
+                                menuCommand(.reveal)
+                            }
+                        }
 
                     if let channel = store.curveTool, !store.isHandHeld, !store.isSpatialEditing,
                        !store.isEditingFilmAperture, !store.isShowingOriginal, !store.showsDensitometer {
@@ -734,6 +751,28 @@ struct FilmPreviewView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
 
+            // jnl-feature: share.progress
+            if let progress = store.sharePreparation, !store.isBatchRunning, store.importProgress == nil {
+                HStack(spacing: 8) {
+                    ProgressView(value: Double(progress.completed), total: Double(max(1, progress.total)))
+                        .progressViewStyle(.linear)
+                        .frame(width: 90)
+                    Text(L10n.catalogueTitle("windows.share.preparing", fallback: "正在准备照片") + "  \(progress.completed) / \(progress.total)")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .monospacedDigit()
+                    // jnl-feature: share.cancel
+                    Button("取消") { store.perform(.cancelShare) }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .accessibilityLabel(store.title(for: .cancelShare))
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .glassEffect(.regular, in: .capsule)
+                .accessibilityElement(children: .contain)
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+
             // While a tool is active its chip already carries the instruction.
             if store.spatialEditingMode == .none && !store.isEditingFilmAperture {
                 statusChip
@@ -741,6 +780,7 @@ struct FilmPreviewView: View {
         }
         .animation(.snappy(duration: 0.2), value: store.isBatchRunning)
         .animation(.snappy(duration: 0.2), value: store.importProgress != nil)
+        .animation(.snappy(duration: 0.2), value: store.sharePreparation != nil)
         .animation(.snappy(duration: 0.2), value: store.spatialEditingMode)
     }
 

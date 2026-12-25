@@ -1,3 +1,4 @@
+import CJNLWindowsShare
 import CJNLWindowsShell
 import Dispatch
 import Foundation
@@ -70,6 +71,11 @@ final class WindowsStudio {
                 window.submit { _ in _ = try hostCall("host.badge", ["count": Int(label ?? "") ?? 0]) }
             }, attention: { window.submit { _ in jnl_attention() } })
             platform.memoryIsShort = { jnl_memory_is_short() != 0 }
+            platform.clipboardCount = { Int(jnl_share_revision()) }
+            platform.writePhotos = { files in
+                let paths = files.flatMap { $0.path.wide } + [0]
+                try window.onWindow { _ in try check(jnl_share_copy(paths), "Copy photos") }
+            }
             // Both calls must run on the same thread.
             platform.activity = { active in window.submit { _ in jnl_keep_awake(active ? 1 : 0) } }
             if updates == nil { updates = makeUpdates(version: version, root: directory, env: env) }

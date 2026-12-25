@@ -196,6 +196,21 @@ export function mock(q: URLSearchParams): Transport {
   let removal = 0
   const undo: Snapshot[] = [],
     redo: Snapshot[] = []
+  /** Studio renders the photos one after the other; `?sharing=ms` for each. */
+  let sharing = 0
+  const share = (total: number, done: () => void) => {
+    clearInterval(sharing)
+    const each = Number(q.get('sharing') ?? 0)
+    if (!each) return done()
+    let completed = 0
+    patch({ sharing: { completed, total } })
+    sharing = window.setInterval(() => {
+      if (++completed < total) return patch({ sharing: { completed, total } })
+      clearInterval(sharing)
+      patch({ sharing: undefined })
+      done()
+    }, each)
+  }
   /** What the button of the import notice converts, while it is shown. */
   let imported: string[] = []
   const notice = (message: string, action?: NoticeAction) => {
@@ -1322,6 +1337,19 @@ export function mock(q: URLSearchParams): Transport {
         const { cropGuide = s.cropGuide, ...values } = c.values
         return patch({ cropGuide, preferences: { ...s.preferences, ...values } })
       }
+      case 'copyPhotos': {
+        const picked = s.filteredAssets.filter((id) => s.selectedAssetIDs.includes(id)).map((id) => s.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!)
+        const photos = picked.filter((x) => !s.missingOriginals.includes(x.id) && developed(x)),
+          raw = picked.filter((x) => !s.missingOriginals.includes(x.id) && !developed(x)).map((x) => x.filename)
+        if (picked.length > 20) return notice(t('studio.shareLimit', 20))
+        if (!photos.length) return notice(t('studio.shareUndeveloped', raw.join(', ')))
+        return share(photos.length, () =>
+          notice(t('studio.copiedPhotos', photos.length, 2048) + (raw.length ? t('studio.shareSkippedUndeveloped', raw.join(', ')) : '')))
+      }
+      case 'cancelShare':
+        clearInterval(sharing)
+        patch({ sharing: undefined })
+        return notice(t('studio.shareCancelled'))
       case 'copy':
         if (a) {
           patch({

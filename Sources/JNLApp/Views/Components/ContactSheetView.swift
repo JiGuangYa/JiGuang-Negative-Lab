@@ -169,6 +169,7 @@ struct ContactSheetView: View {
                 }
             }
             Divider()
+            photoCommand(.copyPhotos, asset)
             photoCommand(.copy, asset)
             photoCommand(.paste, asset)
             Menu(StudioMenu.Family.filmKind.title) {

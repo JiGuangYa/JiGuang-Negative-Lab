@@ -1012,6 +1012,54 @@
     ]
   },
   {
+    "id": "edit.copy-photos",
+    "area": "edit",
+    "titleZh": "拷贝成片到剪贴板",
+    "titleEn": "Copy finished photos to the clipboard",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLStudioTests/ShareTests.swift",
+      "ui/e2e/share.spec.ts"
+    ]
+  },
+  {
+    "id": "share.progress",
+    "area": "share",
+    "titleZh": "准备成片的进度",
+    "titleEn": "Progress of preparing finished photos",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Sharing",
+    "tests": [
+      "Tests/JNLStudioTests/ShareTests.swift",
+      "ui/e2e/share.spec.ts"
+    ]
+  },
+  {
+    "id": "share.cancel",
+    "area": "share",
+    "titleZh": "取消准备成片",
+    "titleEn": "Cancel preparing finished photos",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Sharing",
+    "tests": [
+      "Tests/JNLStudioTests/ShareTests.swift",
+      "ui/e2e/share.spec.ts"
+    ]
+  },
+  {
+    "id": "preview.menu",
+    "area": "preview",
+    "titleZh": "预览照片的右键菜单",
+    "titleEn": "Context menu of the photo in the preview",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Photo",
+    "tests": [
+      "Tests/JNLStudioTests/ShareTests.swift",
+      "ui/e2e/share.spec.ts"
+    ]
+  },
+  {
     "id": "edit.paste",
     "area": "edit",
     "titleZh": "粘贴显影设置",

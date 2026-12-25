@@ -258,6 +258,25 @@ final class AppKitPlatformServices: StudioPlatformServices {
         }
     }
 
+    var clipboardRevision: Int { NSPasteboard.general.changeCount }
+
+    func copyPhotos(_ files: [URL]) throws {
+        let items = files.map { file in
+            let item = NSPasteboardItem()
+            item.setString(file.absoluteString, forType: .fileURL)
+            return item
+        }
+        // Chat windows and image editors take the picture itself. Several
+        // pictures at once are understood as files only.
+        if files.count == 1 {
+            let data = try Data(contentsOf: files[0])
+            items[0].setData(data, forType: .init(UTType.jpeg.identifier))
+            if let tiff = NSImage(data: data)?.tiffRepresentation { items[0].setData(tiff, forType: .tiff) }
+        }
+        NSPasteboard.general.clearContents()
+        guard NSPasteboard.general.writeObjects(items) else { throw CocoaError(.fileWriteUnknown) }
+    }
+
     private var memoryPressure: (any DispatchSourceMemoryPressure)?
     private(set) var isShortOfMemory = false
 

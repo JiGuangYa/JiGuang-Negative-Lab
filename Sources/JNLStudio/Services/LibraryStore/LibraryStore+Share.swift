@@ -1,0 +1,204 @@
+import Foundation
+import JNLCore
+
+/// How far the finished photos for the clipboard or for a drag have come.
+package struct SharePreparation: Codable, Sendable, Equatable {
+    package var completed = 0
+    package let total: Int
+}
+
+/// A file made for another program. It is good as long as the photo would
+/// come out the same.
+struct SharedPhoto {
+    let render: ComparisonRender
+    let recipe: ExportRecipe
+    let metadata: ExportMetadata?
+    let url: URL
+}
+
+enum SharedPhotoFile {
+    /// Only the picture and its colour profile stay in the JPEG: no camera,
+    /// place, notes or names, whichever encoder wrote it.
+    static func removeMetadata(at url: URL) throws {
+        let data = try Data(contentsOf: url)
+        guard let bare = withoutMetadata(data) else { throw CocoaError(.fileReadCorruptFile) }
+        if bare != data { try bare.write(to: url) }
+    }
+
+    static func withoutMetadata(_ data: Data) -> Data? {
+        let bytes = [UInt8](data)
+        guard bytes.count > 4, bytes[0] == 0xff, bytes[1] == 0xd8 else { return nil }
+        var result = Data([0xff, 0xd8]), position = 2
+        while position + 3 < bytes.count, bytes[position] == 0xff {
+            let marker = bytes[position + 1]
+            if marker == 0xff { position += 1; continue }
+            // The rest is the picture.
+            if marker == 0xda { return result + bytes[position...] }
+            let next = position + 2 + Int(bytes[position + 2]) << 8 + Int(bytes[position + 3])
+            guard next > position + 3, next <= bytes.count else { return nil }
+            // JFIF, the colour profile and Adobe's colour transform are needed.
+            if !((0xe1...0xef).contains(marker) && marker != 0xe2 && marker != 0xee), marker != 0xfe {
+                result += bytes[position..<next]
+            }
+            position = next
+        }
+        return nil
+    }
+}
+
+package extension LibraryStore {
+    static let shareLimit = 20
+    static let shareEdge = 2048
+
+    internal static let clipboardRecipe = ExportRecipe(jpegQuality: 0.9, filenameSuffix: "", maxLongEdge: shareEdge, embedsMetadata: false)
+
+    /// What of these can leave JNL now, and what is said about the others.
+    /// nil after telling why nothing can.
+    internal func shareable(_ photos: [FilmAsset]) -> (photos: [FilmAsset], left: StudioMessage)? {
+        guard photos.count <= Self.shareLimit else {
+            statusNotice = StudioMessage("studio.shareLimit", "一次最多 %@ 张，请少选几张", Self.shareLimit)
+            return nil
+        }
+        func names(_ photos: [FilmAsset]) -> String {
+            photos.prefix(3).map(\.filename).joined(separator: ", ") + (photos.count > 3 ? " …" : "")
+        }
+        let offline = photos.filter(isSourceMissing), rest = photos.filter { !isSourceMissing($0) }
+        let undeveloped = rest.filter { !$0.isDeveloped }, ready = rest.filter(\.isDeveloped)
+        guard !ready.isEmpty else {
+            if !offline.isEmpty {
+                statusNotice = StudioMessage("studio.shareOffline", "原片已离线：%@", names(offline))
+            } else if !undeveloped.isEmpty {
+                statusNotice = StudioMessage("studio.shareUndeveloped", "还没有显影：%@", names(undeveloped))
+            }
+            return nil
+        }
+        return (ready, (offline.isEmpty ? .empty : StudioMessage("studio.shareSkippedOffline", "，跳过离线的 %@", names(offline)))
+            + (undeveloped.isEmpty ? .empty : StudioMessage("studio.shareSkippedUndeveloped", "，跳过未显影的 %@", names(undeveloped))))
+    }
+
+    /// The finished photos as files in JNL's temporary folder. What has been
+    /// made before and is still right is used again.
+    internal func sharedFiles(
+        _ photos: [FilmAsset], recipe: ExportRecipe, withMetadata: Bool, progress: @MainActor (Int) -> Void
+    ) async throws -> [URL] {
+        let recipe = recipe.normalized, now = Date.now
+        let folder = platform.sharedFilesFolder.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        var taken = Set<String>(), files: [URL] = []
+        for (index, photo) in photos.enumerated() {
+            try Task.checkCancellation()
+            await analyzeMissingRollDensity(forRollOf: photo.id)
+            try Task.checkCancellation()
+            guard let asset = asset(withID: photo.id), let render = comparisonRender(nil, for: asset) else { continue }
+            let base = exportBaseName(for: asset, sequence: index + 1, date: now, recipe: recipe) + recipe.filenameSuffix
+            var name = base + "." + recipe.fileExtension, number = 2
+            while !taken.insert(name.lowercased()).inserted {
+                name = "\(base)-\(number).\(recipe.fileExtension)"
+                number += 1
+            }
+            let metadata = withMetadata ? signedMetadata(exportMetadata(for: asset), date: now) : nil
+            if let known = sharedPhotos.first(where: {
+                $0.render == render && $0.recipe == recipe && $0.metadata == metadata && $0.url.lastPathComponent == name
+            }), FileManager.default.fileExists(atPath: known.url.path) {
+                files.append(known.url)
+            } else {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let file = folder.appendingPathComponent(name)
+                // As in the queue, the encoders open a file that is there.
+                try Data().write(to: file, options: .withoutOverwriting)
+                do {
+                    _ = try await withPagesPaused {
+                        try await exportPipeline.export(
+                            asset: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),
+                            rollDensityReference: renderedRollDensityReference(for: asset), to: file, recipe: recipe, metadata: metadata
+                        )
+                    }
+                    if !withMetadata { try SharedPhotoFile.removeMetadata(at: file) }
+                    try Task.checkCancellation()
+                } catch {
+                    try? FileManager.default.removeItem(at: file)
+                    throw error
+                }
+                sharedPhotos.append(SharedPhoto(render: render, recipe: recipe, metadata: metadata, url: file))
+                if sharedPhotos.count > 100 { sharedPhotos.removeFirst() }
+                files.append(file)
+            }
+            progress(index + 1)
+        }
+        return files
+    }
+
+    /// Prepares the photos and hands them over. A second request takes the
+    /// place of the first.
+    internal func prepareShare(_ photos: [FilmAsset], recipe: ExportRecipe, withMetadata: Bool, done: @escaping @MainActor ([URL]) -> Void) {
+        shareTask?.cancel()
+        shareNumber += 1
+        let number = shareNumber, total = photos.count
+        shareCompleted = 0
+        sharePreparation = nil
+        statusNotice = StudioMessage("studio.sharePreparing", "正在准备 %@ 张照片…", total)
+        shareTask = Task { [weak self, sharePreparationDelay] in
+            // A quick one is over before the panel could be read.
+            let shows = Task { [weak self] in
+                try await Task.sleep(for: sharePreparationDelay)
+                if let self, shareNumber == number, !Task.isCancelled { sharePreparation = SharePreparation(completed: shareCompleted, total: total) }
+            }
+            defer {
+                shows.cancel()
+                if let self, shareNumber == number {
+                    sharePreparation = nil
+                    shareTask = nil
+                }
+            }
+            do {
+                guard let files = try await self?.sharedFiles(photos, recipe: recipe, withMetadata: withMetadata, progress: { [weak self] completed in
+                    guard let self, shareNumber == number else { return }
+                    shareCompleted = completed
+                    sharePreparation?.completed = completed
+                }) else { return }
+                try Task.checkCancellation()
+                done(files)
+            } catch {
+                guard let self, shareNumber == number else { return }
+                statusNotice = Task.isCancelled || error is CancellationError ? StudioMessage("studio.shareCancelled", "已取消准备")
+                    : StudioMessage("studio.shareFailed", "没能准备好照片：%@", error.localizedDescription)
+            }
+        }
+    }
+
+    func cancelShare() { shareTask?.cancel() }
+
+    /// The finished photos for other programs. Text and development settings
+    /// have clipboard commands of their own.
+    func copyPhotos() {
+        guard let (photos, left) = shareable(selectedAssets) else { return }
+        let revision = platform.clipboardRevision
+        prepareShare(photos, recipe: Self.clipboardRecipe, withMetadata: false) { [weak self] files in
+            guard let self else { return }
+            guard platform.clipboardRevision == revision else {
+                statusNotice = StudioMessage("studio.copyOvertaken", "剪贴板里已有新内容，照片没有拷贝")
+                return
+            }
+            do {
+                try platform.copyPhotos(files)
+                statusNotice = StudioMessage("studio.copiedPhotos", "已拷贝 %@ 张 · %@ px", files.count, Self.shareEdge) + left
+            } catch {
+                statusNotice = StudioMessage("studio.copyFailed", "没能写入剪贴板：%@", error.localizedDescription)
+            }
+        }
+    }
+
+    /// Another program may still want a file from the last session, so only
+    /// those older than a day go.
+    internal func removeOldSharedFiles(now: Date = .now) {
+        let folder = platform.sharedFilesFolder
+        Task.detached(priority: .background) {
+            let files = FileManager.default
+            for item in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {
+                guard UUID(uuidString: item.lastPathComponent) != nil,
+                      let date = try? item.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+                      now.timeIntervalSince(date) > 86_400 else { continue }
+                try? files.removeItem(at: item)
+            }
+        }
+    }
+}

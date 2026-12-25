@@ -3349,6 +3349,28 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "cancelShare"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "copyPhotos"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "syncDensity"
             }
           },
@@ -5016,6 +5038,9 @@
         },
         "batch": {
           "$ref": "#/$defs/BatchOperationState"
+        },
+        "sharing": {
+          "$ref": "#/$defs/SharePreparation"
         },
         "maskHint": {
           "type": "boolean"
@@ -8017,6 +8042,21 @@
     "BatchOperationKind": {
       "enum": [
         "conversion"
+      ]
+    },
+    "SharePreparation": {
+      "type": "object",
+      "properties": {
+        "completed": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "completed",
+        "total"
       ]
     },
     "Protection": {
