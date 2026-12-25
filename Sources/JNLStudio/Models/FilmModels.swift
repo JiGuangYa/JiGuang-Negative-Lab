@@ -639,7 +639,8 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         self.url = url
         let previous = originalFileInfo
         originalFileInfo = info
-        guard changed || info?.differs(from: previous) == true else { return }
+        // A locked photo keeps its measurements, and so how it looks.
+        guard isLocked != true, changed || info?.differs(from: previous) == true else { return }
         otherDevelopment?.filmAnalysis?.version = FilmAnalysis.pendingSourceVersion
         // Keep the user's aperture through a save/restart, but no measured
         // values. A non-current version also forces legacy reanalysis.

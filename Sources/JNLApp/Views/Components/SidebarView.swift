@@ -243,6 +243,8 @@ struct SidebarView: View {
             rollCommand(.findNewPhotos, roll)
             // jnl-feature: library.relink
             rollCommand(.relinkRoll, roll)
+            // jnl-feature: library.history
+            rollCommand(.rollHistory, roll)
             // jnl-feature: library.folder
             if roll.sourceFolder != nil { rollCommand(.revealRoll, roll) }
             Divider()

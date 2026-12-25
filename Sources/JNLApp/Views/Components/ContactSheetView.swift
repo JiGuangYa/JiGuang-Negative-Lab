@@ -76,6 +76,14 @@ struct ContactSheetView: View {
         .navigationSubtitle(store.collectionSubtitle)
         .toolbar {
             ToolbarItemGroup {
+                if store.selectedSection == .missingOriginals {
+                    // jnl-feature: library.find-originals
+                    Button(store.title(for: .findOriginals), systemImage: "folder.badge.questionmark") {
+                        store.perform(.findOriginals)
+                    }
+                    .disabled(!store.canPerform(.findOriginals))
+                    .help(store.refusal(of: .findOriginals)?.text ?? store.title(for: .findOriginals))
+                }
                 filterMenu
                 sortMenu
             }

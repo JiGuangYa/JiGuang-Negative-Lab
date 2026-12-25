@@ -167,7 +167,8 @@ extension StudioBridge {
                 .init(album: draft.album, isNew: draft.isNew, count: s.photos(in: draft.album).count, canSave: s.canSaveAlbumDraft,
                       suggestions: albumSuggestions(for: draft.album), leftOut: draft.leftOut)
             },
-            yearbook: s.yearbook, renameDraft: s.renameDraft, moveDraft: s.moveDraft, stockDraft: s.stockDraft, newPhotosDraft: s.newPhotosDraft, filmStocks: s.filmStockChoices,
+            yearbook: s.yearbook, renameDraft: s.renameDraft, moveDraft: s.moveDraft, stockDraft: s.stockDraft, newPhotosDraft: s.newPhotosDraft, rollHistory: s.rollHistory,
+            filmStocks: s.filmStockChoices,
             processingSource: s.selectedAssetRoll.flatMap { s.processingSource(for: $0.id)?.name }, releaseNotes: s.releaseNotes,
             libraryFilter: s.libraryFilter, sortOrder: s.sortOrder, filteredAssets: s.filteredAssets.map(\.id),
             counts: counts, preferences: prefs, developmentPresets: s.allDevelopmentPresets,
@@ -247,7 +248,7 @@ extension StudioBridge {
             }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePaused,
             queueProblem: s.exportPauseNotice?.parts,
             batch: s.isBatchRunning ? s.batchState : nil, sharing: s.sharePreparation, draggingOut: s.isDraggingOut ? true : nil, maskHint: s.showsMaskHint ? true : nil, libraryFolderURL: s.libraryFolderURL,
-            recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, backupDate: s.backupStatus.date, protection: protection,
+            recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, archive: s.archive, backupDate: s.backupStatus.date, protection: protection,
             backupWarning: s.backupStatus.warning != nil,
             update: updater?.readyUpdate == nil || update == .checking ? update : .ready,
             updateFailure: updateFailure, restartBlocked: s.blocksUpdateRestart,

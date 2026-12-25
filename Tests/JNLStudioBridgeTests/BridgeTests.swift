@@ -110,6 +110,75 @@ final class Session {
 
 @MainActor
 struct BridgeTests {
+    @Test func safetyCardCopiesToBothChosenFolders() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let camera = session.root.appendingPathComponent("Card/DCIM/100CAM")
+        let extra = session.root.appendingPathComponent("Extra")
+        for folder in [camera, extra] { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) }
+        let original = camera.appendingPathComponent("01.tif")
+        try Data([9, 8]).write(to: original)
+        var destinations = [session.root, extra]
+        session.platform.choosePanel = { _ in [destinations.removeFirst()] }
+        let importing = Task { @MainActor () -> Void in
+            _ = try await session.send("command", ["type": "import", "paths": [original.path]])
+        }
+        for (index, key) in ["card.title", "card.confirm"].enumerated() {
+            for _ in 0..<500 where session.messages.count(where: { $0["event"] as? String == "studio.prompt" }) == index {
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            let payload = try #require(session.messages.last { $0["event"] as? String == "studio.prompt" }?["payload"])
+            let prompt = try JSONDecoder().decode(Prompt.self, from: JSONSerialization.data(withJSONObject: payload))
+            #expect(prompt.title.first?.key == key)
+            try await session.send("respond", ["id": prompt.id.uuidString, "text": "", "alternative": index == 1])
+        }
+        try await importing.value
+        for folder in [session.root, extra] {
+            #expect(try Data(contentsOf: folder.appendingPathComponent("100CAM/01.tif")) == Data([9, 8]))
+        }
+        #expect(session.bridge.store.activeRolls.count == 2)
+    }
+
+    @Test func safetyArchivePickerAndSchedule() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let root = session.root
+        session.platform.choosePanel = { if case .safetyFolder = $0 { return [root] }; return [] }
+        try await session.send("command", ["type": "archive", "action": "choose"])
+        for _ in 0..<500 where session.bridge.snapshot().archive.busy { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(session.bridge.snapshot().archive.folder == root.path)
+        #expect(session.bridge.snapshot().archive.last != nil)
+        try await session.send("command", ["type": "archive", "action": "stop"])
+        #expect(session.bridge.snapshot().archive.folder == nil)
+    }
+
+    @Test func safetyHistoryOpensOnlyForALiveRoll() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        let id = try #require(store.selectedRollID)
+        try await session.send("command", ["type": "rollHistory", "action": "open", "rollID": id.uuidString])
+        #expect(session.bridge.snapshot().rollHistory?.rollID == id)
+        try await session.send("command", ["type": "rollHistory", "action": "close"])
+        #expect(session.bridge.snapshot().rollHistory == nil)
+    }
+
+    @Test func findOriginalsUsesTheFolderPicker() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        try FileManager.default.removeItem(at: #require(store.selectedAsset?.url))
+        store.refreshSourceAvailability()
+        var chosen = false
+        session.platform.choosePanel = { if case .relink = $0 { chosen = true }; return [] }
+        try await session.send("command", ["type": "findOriginals"])
+        #expect(chosen && store.missingOriginalCount == 1)
+    }
+
     @Test func handshakeAndErrors() async throws {
         let session = try Session()
         defer { session.cleanup() }

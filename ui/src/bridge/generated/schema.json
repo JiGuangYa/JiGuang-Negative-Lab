@@ -1395,6 +1395,26 @@
         "apply"
       ]
     },
+    "ArchiveCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ArchiveAction"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "ArchiveAction": {
+      "enum": [
+        "choose",
+        "now",
+        "stop",
+        "restore",
+        "cancel"
+      ]
+    },
     "DragOutCommand": {
       "type": "object",
       "properties": {
@@ -2934,6 +2954,31 @@
         "blackAndWhiteNegative"
       ]
     },
+    "RollHistoryCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RollHistoryAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "date": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "RollHistoryAction": {
+      "enum": [
+        "open",
+        "inspect",
+        "restore",
+        "close"
+      ]
+    },
     "NewPhotosCommand": {
       "type": "object",
       "properties": {
@@ -3611,6 +3656,32 @@
           "properties": {
             "type": {
               "const": "redo"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "archive"
+            },
+            "action": {
+              "$ref": "#/$defs/ArchiveAction"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "findOriginals"
             }
           },
           "required": [
@@ -4771,6 +4842,27 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "rollHistory"
+            },
+            "action": {
+              "$ref": "#/$defs/RollHistoryAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "date": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "newPhotos"
             },
             "action": {
@@ -5429,6 +5521,9 @@
         "newPhotosDraft": {
           "$ref": "#/$defs/NewPhotosDraft"
         },
+        "rollHistory": {
+          "$ref": "#/$defs/RollHistory"
+        },
         "filmStocks": {
           "type": "array",
           "items": {
@@ -5660,6 +5755,9 @@
         "recoveryBackupDate": {
           "type": "number"
         },
+        "archive": {
+          "$ref": "#/$defs/ArchiveStatus"
+        },
         "backupDate": {
           "type": "number"
         },
@@ -5731,6 +5829,7 @@
         "lightboxSettings",
         "queuePaused",
         "libraryFolderURL",
+        "archive",
         "backupWarning",
         "update",
         "version",
@@ -7246,6 +7345,61 @@
         "id",
         "name",
         "modified"
+      ]
+    },
+    "RollHistory": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "fromSettings": {
+          "type": "boolean"
+        },
+        "dates": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "selected": {
+          "type": "number"
+        },
+        "busy": {
+          "type": "boolean"
+        },
+        "changed": {
+          "type": "integer"
+        },
+        "locked": {
+          "type": "integer"
+        },
+        "missingLooks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unreadable": {
+          "type": "boolean"
+        },
+        "canRestore": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rollID",
+        "name",
+        "fromSettings",
+        "dates",
+        "busy",
+        "locked",
+        "missingLooks",
+        "unreadable",
+        "canRestore"
       ]
     },
     "FilmStockChoice": {
@@ -9017,6 +9171,35 @@
         "total"
       ]
     },
+    "ArchiveStatus": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "last": {
+          "type": "number"
+        },
+        "sameVolume": {
+          "type": "boolean"
+        },
+        "overdue": {
+          "type": "boolean"
+        },
+        "busy": {
+          "type": "boolean"
+        },
+        "pending": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sameVolume",
+        "overdue",
+        "busy",
+        "pending"
+      ]
+    },
     "Protection": {
       "enum": [
         "locked",
@@ -9262,6 +9445,9 @@
         },
         "isCancelling": {
           "type": "boolean"
+        },
+        "activity": {
+          "type": "string"
         }
       },
       "required": [

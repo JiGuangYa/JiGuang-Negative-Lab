@@ -43,6 +43,10 @@ const kinds = {
 const features: Record<string, string> = {
   importPhotos: 'shell.import',
   cancelImport: 'shell.cancel-import',
+  backupNow: 'archive.now',
+  restoreArchive: 'archive.restore',
+  cancelArchive: 'archive.cancel',
+  findOriginals: 'library.find-originals',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
   exportPrevious: 'export.previous',
@@ -181,6 +185,7 @@ const rollFeatures: Record<string, string> = {
   webAlbum: 'library.web-album',
   renameRoll: 'library.rename',
   filmStock: 'library.stock',
+  rollHistory: 'library.history',
   findNewPhotos: 'library.new-photos',
   relinkRoll: 'library.relink',
   revealRoll: 'library.folder',
@@ -309,6 +314,7 @@ export const rowLabel = (row: MenuRow) => {
   if (row.command === 'batch') return batchTitle(get())
   const { state, assets } = get(),
     from = row.command === 'reuse' && assets.get(state.lastDevelopedID ?? '')
+  if (row.command === 'cancelArchive' && state.archive.pending) return t('archive.discard')
   return from ? t('command.reuseFrom', from.filename) : t(rowTitle(row))
 }
 /** Everything the menus hold, with the way there, for the command palette. */
@@ -473,6 +479,8 @@ export function canRoll(name: string, any = rollInView(get())) {
   switch (name) {
     case 'library.tether':
       return !!r && !tether?.session
+    case 'library.history':
+      return !!r && !batch && !get().importing && !get().state.protection
     case 'library.folder':
       return !!(r?.sourceFolder ?? r?.assets[0])
     case 'library.records':
@@ -719,6 +727,14 @@ export function can(name: string) {
       return true
     case 'shell.import':
       return !busy && !s.importing
+    case 'archive.now':
+      return !state.protection && !state.archive.pending && !state.archive.busy
+    case 'archive.restore':
+      return state.protection !== 'locked' && !state.archive.pending && !state.archive.busy
+    case 'archive.cancel':
+      return state.archive.busy || state.archive.pending
+    case 'library.find-originals':
+      return !busy && !s.importing && !!state.missingOriginals.length
     case 'shell.cancel-import':
       return state.enabledCommands ? true : !!s.importing && !s.importing.isCancelling
     case 'preset.import':
@@ -850,6 +866,9 @@ export function rollAction(name: string, r: FilmRoll) {
     case 'library.stock':
       void command({ type: 'filmStock', action: 'open', rollID: r.id })
       break
+    case 'library.history':
+      void command({ type: 'rollHistory', action: 'open', rollID: r.id })
+      break
     case 'library.new-photos':
       void command({ type: 'newPhotos', action: 'open', rollID: r.id })
       break
@@ -944,6 +963,7 @@ export function execute(name: string, keyboard = false) {
       | 'flip'
       | 'virtualCopy'
       | 'cancelBatch'
+      | 'findOriginals'
       | 'cancelImport'
       | 'cancelShare'
       | 'copyPhotos'
@@ -1124,6 +1144,14 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'batch' })
     case 'edit.cancel':
       return simple('cancelBatch')
+    case 'archive.now':
+      return void command({ type: 'archive', action: 'now' })
+    case 'archive.restore':
+      return void command({ type: 'archive', action: 'restore' })
+    case 'archive.cancel':
+      return void command({ type: 'archive', action: 'cancel' })
+    case 'library.find-originals':
+      return simple('findOriginals')
     case 'shell.cancel-import':
       return simple('cancelImport')
     case 'edit.copy':

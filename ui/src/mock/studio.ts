@@ -697,9 +697,20 @@ export function mock(q: URLSearchParams): Transport {
     }
     return [...found].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
   }
+  let cardDestination = ''
+  const cardFolder = 'D:/Studio/100CAM'
+  function cardPrompt(title: string, args: string[], message: string, values: string[], accept: string, alternative: string,
+                      reply: (accepted: boolean, alternative?: boolean) => void) {
+    promptReply = reply
+    receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+      id: id(), title: [{ key: 'card.' + title, arguments: args }], message: [{ key: message, arguments: values }],
+      accept: [{ key: 'card.' + accept, arguments: [] }], alternative: [{ key: 'card.' + alternative, arguments: [] }],
+      cancel: [{ key: 'studio.cancel', arguments: [] }], warning: false,
+    } })
+  }
   let intake: ImportProgress | undefined
   /** Reads the files one after another, as a slow disk would. */
-  function readSlowly(paths: string[], done: () => void) {
+  function readSlowly(paths: string[], done: () => void, activity?: string) {
     const show = (progress?: ImportProgress) => {
       intake = progress
       receive({ v: 1, kind: 'event', event: 'studio.importing', payload: { progress } })
@@ -714,7 +725,8 @@ export function mock(q: URLSearchParams): Transport {
         show()
         return done()
       }
-      show(completed < 0 ? { completed: 0, filename: '', isCancelling: false } : {
+      show(completed < 0 ? { completed: 0, filename: '', isCancelling: false, activity } : {
+        activity,
         completed, total: paths.length, filename: paths[Math.min(completed, paths.length - 1)].split(/[\\/]/).pop()!, isCancelling: false,
       })
       completed++
@@ -1264,6 +1276,28 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       }
+      case 'rollHistory': {
+        if (c.action === 'close') return patch({ rollHistory: undefined })
+        const draft = s.rollHistory
+        if (c.action === 'open') {
+          const r = s.rolls.find((r) => r.id === c.rollID && !r.removedAt)
+          if (!r) return
+          return patch({ rollHistory: { rollID: r.id, name: r.name, fromSettings: false, busy: false,
+            canRestore: false, unreadable: false, dates: [818400000, 818313600, 818227200], locked: 0, missingLooks: [] } })
+        }
+        if (!draft) return
+        const photo = s.rolls.find((r) => r.id === draft.rollID)?.assets[0]
+        if (c.action === 'inspect') {
+          const unreadable = c.date === draft.dates[2]
+          return patch({ rollHistory: { ...draft, selected: c.date, changed: unreadable ? undefined : photo?.isLocked ? 0 : 1, locked: !unreadable && photo?.isLocked ? 1 : 0,
+            canRestore: !unreadable, unreadable, missingLooks: c.date === draft.dates[1] ? ['Amber'] : [] } })
+        }
+        if (!draft.canRestore) return
+        if (photo && !photo.isLocked) change((x) => ({ rating: x.rating === 5 ? 1 : 5 }), new Set([photo.id]))
+        notice(t('studio.historyRestored', draft.changed ?? 0) + (photo ? leftLocked(s, [photo.id]) : ''), draft.locked ? 'locked' : undefined)
+        s.rollHistory = undefined
+        break
+      }
       case 'newPhotos': {
         const draft = s.newPhotosDraft
         if (c.action === 'close') return patch({ newPhotosDraft: undefined })
@@ -1758,7 +1792,11 @@ export function mock(q: URLSearchParams): Transport {
           written = []
           s.batch = undefined
         }
+        const copied = s.rolls.some((r) => r.assets.some((a) => a.url.startsWith(cardFolder + '/')))
         restore(s, entry)
+        if (copied && c.type === 'undo' && !s.rolls.some((r) => r.assets.some((a) => a.url.startsWith(cardFolder + '/')))) {
+          notice(t('card.undo', cardFolder))
+        }
         s.greyPair = undefined
         refresh = true
         record = false
@@ -1767,6 +1805,32 @@ export function mock(q: URLSearchParams): Transport {
       case 'import': {
         if (!c.paths.length) return
         if (intake && !ready) throw Error(t('studio.importBusy'))
+        if (!checked && c.paths.some((path) => path.toLowerCase().includes('/dcim/'))) {
+          const confirm = () => cardPrompt('confirm', ['48 MB', '240 GB'], 'card.where', [cardFolder], 'start', 'second',
+            (start, second) => {
+              if (!start && !second) return
+              const paths = c.paths.map((path) => cardFolder + '/' + path.split('/').pop())
+              const finish = () => {
+                if (q.has('cardFail')) return notice(t('card.failed'))
+                cardDestination = cardFolder
+                const known = new Set(state.rolls.flatMap((r) => r.assets.map((a) => a.url)))
+                const fresh = paths.filter((path) => !known.has(path))
+                const detail = t('card.verified', paths.length, cardFolder)
+                if (!fresh.length) return notice(t('studio.import', 0) + detail)
+                run({ ...c, paths: fresh }, true, false, detail, true)
+              }
+              if (ready) finish()
+              else readSlowly(paths, finish, 'card.verifying')
+            })
+          return cardPrompt('title', [String(c.paths.length)], 'card.detail', ['48 MB'], 'copy', 'reference',
+            (copy, direct) => {
+              if (direct) return run(c, true)
+              if (!copy) return
+              if (!cardDestination) return confirm()
+              cardPrompt('reuse', [], 'studio.literal', ['D:/Studio'], 'continue', 'change',
+                (reuse, change) => { if (reuse || change) confirm() })
+            })
+        }
         if (!checked) {
           const known = new Set(s.rolls.flatMap((r) => r.assets.map((a) => a.url)))
           const fresh = c.paths.filter((path) => !known.has(path))
@@ -2141,6 +2205,40 @@ export function mock(q: URLSearchParams): Transport {
         s.rolls = s.rolls.map((item) => (item === r ? next : item))
         notice(t('studio.rollArchive'))
         refresh = true
+        break
+      }
+      case 'archive': {
+        if (c.action === 'stop') return patch({ archive: { busy: false, pending: false, sameVolume: false, overdue: false } })
+        if (c.action === 'cancel') return patch({ archive: { ...s.archive, busy: false, pending: false } })
+        if (c.action === 'restore') {
+          if (!checked) {
+            promptReply = (accepted) => { if (accepted) run(c, true) }
+            receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+              id: id(), title: [{ key: 'archive.confirm', arguments: ['JNL 2026-12-24 101525 A42112BD'] }],
+              message: [{ key: 'archive.detail', arguments: [] }], accept: [{ key: 'archive.accept', arguments: [] }],
+              cancel: [{ key: 'studio.cancel', arguments: [] }], warning: true,
+            } })
+            return
+          }
+          return patch({ archive: { ...s.archive, pending: true } })
+        }
+        return patch({ archive: { ...s.archive, last: now(), folder: 'E:\\Backups\\Film' } })
+      }
+      case 'findOriginals': {
+        const ids = new Set(s.missingOriginals)
+        const rolls = s.rolls.filter((r) => !r.removedAt && r.assets.some((x) => ids.has(x.id)))
+        if (!checked) {
+          promptReply = (accepted) => { if (accepted) run(c, true) }
+          receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+            id: id(), title: [{ key: 'studio.located', arguments: [String(rolls.length), String(ids.size)] }],
+            message: [{ key: 'studio.locationsOnly', arguments: [] }], accept: [{ key: 'studio.linkTogether', arguments: [] }],
+            cancel: [{ key: 'studio.cancel', arguments: [] }], warning: false,
+          } })
+          return
+        }
+        change((x) => ({ url: 'file:///New/' + x.filename }), ids)
+        s.missingOriginals = []
+        notice(t('studio.linked', ids.size, 0, 0))
         break
       }
       case 'roll': {
@@ -2930,10 +3028,12 @@ export function mock(q: URLSearchParams): Transport {
             break
           case 'host.setTheme':
             break
-          case 'studio.respond':
-            promptReply?.((params as { text?: string }).text !== undefined, !!(params as { alternative?: boolean }).alternative)
+          case 'studio.respond': {
+            const reply = promptReply
             promptReply = undefined
+            reply?.((params as { text?: string }).text !== undefined, !!(params as { alternative?: boolean }).alternative)
             break
+          }
           case 'studio.close': result = true; break
           case 'studio.state':
             result = state
@@ -2963,7 +3063,8 @@ export function mock(q: URLSearchParams): Transport {
             if (q.has('pickerError')) throw Error(t('pickError'))
             result = (
               {
-                import: q.has('folders')
+                import: q.has('card') ? ['E:/DCIM/100CAM/001.NEF', 'E:/DCIM/100CAM/001.JPG']
+                  : q.has('folders')
                   ? ['D:/Scans/Roll 10/01.tif', 'D:/Scans/Roll 2/01.tif', 'D:/Scans/Roll 2/02.tif', 'D:/Scans/京都/01.tif']
                   : ['Scan_001.tif', 'Scan_002.tif', 'Scan_007.tif'],
                 folder: ['D:/Studio'],

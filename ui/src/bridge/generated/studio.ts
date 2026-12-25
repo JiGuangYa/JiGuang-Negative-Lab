@@ -338,6 +338,10 @@ export interface GreyPairCommand {
   dy?: number
 }
 export type GreyPairAction = "open" | "place" | "move" | "nudge" | "keep" | "discard" | "apply"
+export interface ArchiveCommand {
+  action: ArchiveAction
+}
+export type ArchiveAction = "choose" | "now" | "stop" | "restore" | "cancel"
 export interface DragOutCommand {
   id?: string
 }
@@ -685,6 +689,12 @@ export interface FilmStockCommand {
 }
 export type FilmStockAction = "open" | "apply" | "close"
 export type FilmStockFamily = "colorNegative" | "blackAndWhiteNegative"
+export interface RollHistoryCommand {
+  action: RollHistoryAction
+  rollID?: string
+  date?: number
+}
+export type RollHistoryAction = "open" | "inspect" | "restore" | "close"
 export interface NewPhotosCommand {
   action: NewPhotosAction
   rollID?: string
@@ -837,6 +847,7 @@ export interface StudioState {
   moveDraft?: MoveDraft
   stockDraft?: FilmStockDraft
   newPhotosDraft?: NewPhotosDraft
+  rollHistory?: RollHistory
   filmStocks: FilmStockChoice[]
   processingSource?: string
   releaseNotes?: ReleaseNotes
@@ -900,6 +911,7 @@ export interface StudioState {
   maskHint?: boolean
   libraryFolderURL: string
   recoveryBackupDate?: number
+  archive: ArchiveStatus
   backupDate?: number
   protection?: Protection
   backupWarning: boolean
@@ -1299,6 +1311,19 @@ export interface NewPhoto {
   id: string
   name: string
   modified: number
+}
+export interface RollHistory {
+  rollID: string
+  name: string
+  fromSettings: boolean
+  dates: number[]
+  selected?: number
+  busy: boolean
+  changed?: number
+  locked: number
+  missingLooks: string[]
+  unreadable: boolean
+  canRestore: boolean
 }
 export interface FilmStockChoice {
   name: string
@@ -1731,6 +1756,14 @@ export interface SharePreparation {
   completed: number
   total: number
 }
+export interface ArchiveStatus {
+  folder?: string
+  last?: number
+  sameVolume: boolean
+  overdue: boolean
+  busy: boolean
+  pending: boolean
+}
 export type Protection = "locked" | "damaged" | "readonly" | "saveFailed"
 export type UpdateStatus = "idle" | "checking" | "ready" | "failed" | "current"
 export interface PixelRequest {
@@ -1795,6 +1828,7 @@ export interface ImportProgress {
   total?: number
   filename: string
   isCancelling: boolean
+  activity?: string
 }
 export interface StartupProgress {
   phase: StartupPhase
@@ -1850,6 +1884,8 @@ export type StudioCommand =
   | ({ type: "reset" })
   | ({ type: "undo" })
   | ({ type: "redo" })
+  | ({ type: "archive" } & ArchiveCommand)
+  | ({ type: "findOriginals" })
   | ({ type: "copy" })
   | ({ type: "trash" })
   | ({ type: "restore" })
@@ -1910,6 +1946,7 @@ export type StudioCommand =
   | ({ type: "burnEdges" } & BurnEdgesCommand)
   | ({ type: "movePhotos" } & MovePhotosCommand)
   | ({ type: "filmStock" } & FilmStockCommand)
+  | ({ type: "rollHistory" } & RollHistoryCommand)
   | ({ type: "newPhotos" } & NewPhotosCommand)
   | ({ type: "explain" } & ExplainCommand)
   | ({ type: "reuse" })

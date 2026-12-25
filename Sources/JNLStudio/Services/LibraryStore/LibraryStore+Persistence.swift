@@ -30,6 +30,13 @@ package extension LibraryStore {
 
     func bootstrap() async {
         onStartupProgress?(.init(phase: .library))
+        let restoring = FileManager.default.fileExists(atPath: storage.pendingArchive.path)
+        if restoring {
+            guard await libraryWriter.installPending(storage) else {
+                alert = libraryWriter.lockNotice
+                return
+            }
+        }
         removeOldSharedFiles()
         searchText = ""
         loadDevelopmentPresets()
@@ -68,6 +75,10 @@ package extension LibraryStore {
         let rowFix = await remeasureSamplesAfterFlatFieldRowFix()
         if didUpgradeFlatFieldRows { announceFlatFieldRowFix(rowFix) }
         startExportQueueIfNeeded()
+        if restoring {
+            statusNotice = StudioMessage("studio.installed", safetyText("studio.installed", "已恢复图库。原图库副本保存在 Backups 文件夹中。"))
+        }
+        startArchiveSchedule()
     }
 
     func sortColorLooks() {
@@ -298,7 +309,7 @@ package extension LibraryStore {
             // Keep offline originals in the catalog so users can relink a moved drive/folder
             // without losing ratings, conversion state or non-destructive adjustments.
             rolls = loaded
-            libraryWriter.backUpOriginal(data)
+            libraryWriter.backUpOriginal(data, rolls: edits.rolls, looks: backupLookNames, replayed: edits.count > 0)
             if upgradedAnything || (edits.count > 0 && !isLibraryWriteProtected) { saveLibrary() }
         } catch {
             rolls = []
@@ -311,17 +322,26 @@ package extension LibraryStore {
         }
     }
 
+    private var backupLookNames: [String: String] {
+        Dictionary(customColorLooks.map { ($0.id.uuidString, $0.name) }, uniquingKeysWith: { first, _ in first })
+    }
+
     private func decodableBackup() -> (rolls: [FilmRoll], date: Date, upgradedFlatFieldRows: Bool)? {
         let backup = libraryWriter.backupURL
-        guard let data = try? Data(contentsOf: backup),
-              var rolls = try? JSONDecoder().decode([FilmRoll].self, from: data) else { return nil }
-        // The same upgrade as loading the library.
-        var upgradedFlatFieldRows = false
-        for index in rolls.indices {
-            upgradedFlatFieldRows = rolls[index].upgradeSavedData().flatField || upgradedFlatFieldRows
+        let legacy = (try? FileManager.default.attributesOfItem(atPath: backup.path))?[.modificationDate] as? Date
+        let history = HistoryBackup(library: storage.library)
+        var copies = history.entries()
+        if let legacy { copies.append(.init(url: backup, date: legacy, bytes: 0)) }
+        for entry in copies.sorted(by: { $0.date > $1.date }) {
+            let url = entry.url
+            let saved = url == backup ? (try? JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: url)))
+                : (try? HistoryBackup.read(url).rolls)
+            guard var rolls = saved else { continue }
+            var upgraded = false
+            for i in rolls.indices { upgraded = rolls[i].upgradeSavedData().flatField || upgraded }
+            return (rolls, entry.date, upgraded)
         }
-        let date = (try? FileManager.default.attributesOfItem(atPath: backup.path))?[.modificationDate] as? Date
-        return (rolls, date ?? .distantPast, upgradedFlatFieldRows)
+        return nil
     }
 
     /// Copies a partly readable side file (e.g. the LUT catalog) beside
@@ -435,7 +455,7 @@ package extension LibraryStore {
 
         librarySaveGeneration += 1
         let snapshot = LibraryWriter.Snapshot(
-            generation: librarySaveGeneration, rolls: rolls, allowsBackup: didReadLibraryIntact
+            generation: librarySaveGeneration, rolls: rolls, allowsBackup: didReadLibraryIntact, lookNames: backupLookNames
         )
         if synchronously {
             finishLibrarySave(libraryWriter.writeAndWait(snapshot))

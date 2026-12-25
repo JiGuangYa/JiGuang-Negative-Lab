@@ -7444,6 +7444,18 @@
     ]
   },
   {
+    "id": "shell.card-import",
+    "area": "shell",
+    "titleZh": "从存储卡拷入",
+    "titleEn": "Copy and verify originals from a card",
+    "mac": "Sources/JNLApp/Services/AppKitPlatformServices.swift#AppKitPlatformServices",
+    "windows": "ui/src/Sheets.tsx#Prompt",
+    "tests": [
+      "Tests/JNLStudioTests/CardCopyTests.swift",
+      "ui/e2e/safety.spec.ts"
+    ]
+  },
+  {
     "id": "shell.import-folders",
     "area": "shell",
     "titleZh": "按文件夹分卷导入",
@@ -7717,6 +7729,40 @@
     "tests": [
       "ui/e2e/failures.spec.ts",
       "Tests/JNLStudioTests/BatchFailureTests.swift"
+    ]
+  },
+  {
+    "id": "library.find-originals",
+    "area": "library",
+    "titleZh": "换盘后一次找回",
+    "titleEn": "Find originals across rolls",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "ui/e2e/safety.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.archive",
+    "area": "settings",
+    "titleZh": "备份图库到另一块硬盘",
+    "titleEn": "Back up the library to another drive",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#ArchiveSettings",
+    "windows": "ui/src/Sheets.tsx#ArchiveSettings",
+    "tests": [
+      "ui/e2e/safety.spec.ts",
+      "Tests/JNLStudioTests/LibraryArchiveTests.swift"
+    ]
+  },
+  {
+    "id": "library.history",
+    "area": "library",
+    "titleZh": "图库回到某一天",
+    "titleEn": "Restore a roll by date",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "ui/e2e/safety.spec.ts"
     ]
   }
 ]

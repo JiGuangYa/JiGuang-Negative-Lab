@@ -477,6 +477,9 @@ private struct RollSheets: ViewModifier {
             .sheet(isPresented: Binding(get: { store.moveDraft != nil }, set: { if !$0 { store.closeMove() } })) {
                 MoveRollView().workspaceAlert(store, in: .sheet)
             }
+            .sheet(isPresented: Binding(get: { store.rollHistory?.fromSettings == false }, set: { if !$0 { store.closeRollHistory() } })) {
+                RollHistoryView()
+            }
             .sheet(isPresented: Binding(get: { store.newPhotosDraft != nil }, set: { if !$0 { store.closeNewPhotos() } })) {
                 NewPhotosView().workspaceAlert(store, in: .sheet)
             }

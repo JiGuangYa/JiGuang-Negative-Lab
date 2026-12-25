@@ -52,6 +52,7 @@ export type Sheet =
   | 'renameFiles'
   | 'movePhotos'
   | 'filmStock'
+  | 'rollHistory'
   | 'newPhotos'
   | 'yearbook'
   | 'web'
@@ -102,6 +103,7 @@ export interface UI {
   error?: string
   prompt?: {
     title: string
+    card?: boolean
     duplicates?: boolean
     confirmLabel?: string
     cancelLabel?: string
@@ -262,6 +264,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.renameDraft && prev.state.renameDraft && prev.sheet === 'renameFiles') patch.sheet = undefined
   if (state.stockDraft && !prev.state.stockDraft) patch.sheet = 'filmStock'
   if (!state.stockDraft && prev.state.stockDraft && prev.sheet === 'filmStock') patch.sheet = undefined
+  if (state.rollHistory && !prev.state.rollHistory) patch.sheet = 'rollHistory'
+  if (!state.rollHistory && prev.state.rollHistory && prev.sheet === 'rollHistory') patch.sheet = undefined
   if (state.newPhotosDraft && !prev.state.newPhotosDraft) patch.sheet = 'newPhotos'
   if (!state.newPhotosDraft && prev.state.newPhotosDraft && prev.sheet === 'newPhotos') patch.sheet = undefined
   if (state.moveDraft && !prev.state.moveDraft) patch.sheet = 'movePhotos'
@@ -318,6 +322,7 @@ export function connect(c: Client) {
     const respond = (text?: string) => void c.invoke('studio.respond', { id: p.id, text }).catch(fail)
     ui({
       prompt: {
+        card: p.title[0]?.key.startsWith('card.'),
         duplicates: p.title[0]?.key === 'studio.duplicates',
         title: studioText(p.title),
         message: studioText(p.message),

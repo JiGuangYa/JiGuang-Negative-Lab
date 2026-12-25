@@ -155,6 +155,14 @@ package final class LibraryStore {
     @ObservationIgnored var placeTask: Task<Void, Never>?
     package var moveDraft: MoveDraft?
     package var newPhotosDraft: NewPhotosDraft?
+    package var archive = ArchiveStatus() { didSet { if archive.busy != oldValue.busy { updateActivity() } } }
+    @ObservationIgnored var archiveTask: Task<Void, Never>?
+    @ObservationIgnored var archiveTimer: Task<Void, Never>?
+    @ObservationIgnored var archiveRetry: Date?
+    @ObservationIgnored var archiveLocation: ArchiveLocation?
+    package var rollHistory: RollHistory?
+    @ObservationIgnored var historyTask: Task<Void, Never>?
+    @ObservationIgnored var historyPreview: RollHistoryPreview?
     @ObservationIgnored package var newPhotosTask: Task<Void, Never>?
     @ObservationIgnored var moveIDs: Set<UUID> = []
     /// See `canSplitRoll`, which every menu asks.
@@ -876,7 +884,7 @@ package final class LibraryStore {
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()
         }
-        platform.observeSourceChanges { [weak self] in self?.checkSources() }
+        platform.observeSourceChanges { [weak self] in self?.checkSources(); self?.backupIfDue() }
         platform.observeMemoryPressure { [weak self] in self?.dropPages() }
         startup = Task { [weak self] in await self?.bootstrap() }
     }
@@ -1012,7 +1020,7 @@ package final class LibraryStore {
     private func updateActivity() {
         renderPagesAhead()
         let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil
-            || webAlbumTask != nil || tetherTask != nil || isImporting
+            || webAlbumTask != nil || tetherTask != nil || isImporting || archive.busy
         guard active != keepingAwake else { return }
         keepingAwake = active
         platform.keepAwake(active)
@@ -1022,6 +1030,7 @@ package final class LibraryStore {
     /// exports, photos coming in from the camera, or edits a write-protected library would ask about on quit.
     package var blocksUpdateRestart: Bool {
         isBatchRunning
+            || archive.busy
             || isImporting
             || (pendingExportCount > 0 && !isExportQueuePaused)
             || contactSheet?.isPrinting == true
@@ -1362,22 +1371,33 @@ package final class LibraryStore {
             statusNotice = StudioMessage("studio.importCancelled", "已取消导入")
             return true
         }
+        let search = Task.detached(priority: .userInitiated) {
+            urls.flatMap(Self.expandURL).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
+                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        }
+        let found = await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+        guard !isCancelled() else { return }
+        let intake = await prepareCard(found, roll: targetRollID.flatMap(activeRoll))
+        guard !isCancelled(), let intake else { return }
+        let files = intake.files
+        if files.isEmpty, intake.folder != nil {
+            statusNotice = StudioMessage("studio.import", "已导入 %@ 张", 0) + intake.detail
+            return
+        }
         let originals = allAssets.filter { $0.trashedAt == nil }.map(\.url)
         let trashed = allAssets.filter { $0.trashedAt != nil }.map(\.url)
-        let search = Task.detached(priority: .userInitiated) {
-            let files = urls.flatMap(Self.expandURL).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
-                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        let lookup = Task.detached(priority: .userInitiated) {
             let duplicates = ImportDuplicates.find(in: files, originals: originals)
-            return (files, duplicates, ImportDuplicates.find(in: files.filter { !duplicates.contains($0) }, originals: trashed))
+            return (duplicates, ImportDuplicates.find(in: files.filter { !duplicates.contains($0) }, originals: trashed))
         }
-        let (files, duplicates, inTrash) = await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+        let (duplicates, inTrash) = await withTaskCancellationHandler { await lookup.value } onCancel: { lookup.cancel() }
         guard !isCancelled() else { return }
         guard !files.isEmpty else {
             alert = StudioMessage("studio.invalidImport", "没有找到支持的 RAW、JPEG、PNG、HEIC 或 TIFF 文件。")
             return
         }
 
-        let sourceFolder = urls.first.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
+        let sourceFolder = intake.folder ?? urls.first.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
         let rollName = sourceFolder?.deletingPathExtension().lastPathComponent ?? "新胶卷"
         var incoming = files
         let count = files.count { duplicates.contains($0) || inTrash.contains($0) }
@@ -1408,6 +1428,7 @@ package final class LibraryStore {
             : count == 0 ? .empty : incoming.count == files.count
             ? StudioMessage("studio.includingDuplicates", "，含重复照片 %@ 张", count)
             : StudioMessage("studio.skippedDuplicates", "，跳过重复照片 %@ 张", count)
+        detail += intake.detail
         guard !incoming.isEmpty else { statusNotice = notice + detail; return }
         var groups = [ImportGroup(folder: sourceFolder ?? files[0].deletingLastPathComponent(), name: rollName, files: incoming)]
         if targetRollID == nil, case let folders = ImportGroup.groups(of: incoming), folders.count > 1 {
@@ -1448,7 +1469,7 @@ package final class LibraryStore {
                 alert = StudioMessage("studio.changed", "导入期间胶卷或平场已更改，请重新导入。")
                 return
             }
-            guard registerUndo("导入胶片到本卷") else { return }
+            guard registerUndo("导入胶片到本卷", undoNotice: intake.undoNotice) else { return }
             rolls[index].appendImportedSources(assets)
             selectedRollID = targetRollID
             importedPhotos = rolls[index].assets.map(\.id).filter { !known.contains($0) }
@@ -1462,7 +1483,7 @@ package final class LibraryStore {
                 rest = rest.dropFirst(group.files.count)
                 added.append(roll)
             }
-            guard registerUndo("导入胶片") else { return }
+            guard registerUndo("导入胶片", undoNotice: intake.undoNotice) else { return }
             rolls += added
             selectedRollID = added.first?.id
             importedPhotos = added.flatMap { $0.assets.map(\.id) }
@@ -2055,7 +2076,7 @@ package final class LibraryStore {
     }
 
     package func relinkRollWithPanel(_ id: UUID) {
-        guard !refuseDuringBatch("重新定位原片") else { return }
+        guard !refuseDuringBatch("重新定位原片"), !refuseDuringImport() else { return }
         guard let rollIndex = rolls.firstIndex(where: { $0.id == id }) else { return }
 
         guard let folder = platform.choose(.relink(rolls[rollIndex].name)).first else { return }
@@ -2064,39 +2085,14 @@ package final class LibraryStore {
     }
 
     package func relinkRoll(_ id: UUID, to folder: URL) async {
-        guard let roll = rolls.first(where: { $0.id == id }) else { return }
-        let files = Self.expandURL(folder).filter(isSupported)
-        let result = await pipeline.relinkedSources(
-            for: roll.assets, among: files, flatFieldProfile: roll.flatFieldProfile
-        )
-        // Metadata reads can outlive an undo, a new import or a second relink.
-        guard let index = rolls.firstIndex(where: { $0.id == id }),
-              rolls[index].flatFieldProfile == roll.flatFieldProfile,
-              rolls[index].assets.elementsEqual(roll.assets, by: { $0.id == $1.id && $0.url == $1.url }) else {
-            alert = StudioMessage("studio.relinkChanged", "核对期间胶卷内容已更改，请重新定位原片。")
-            return
-        }
-        guard !result.matches.isEmpty else {
-            statusNotice = result.notice
-            alert = result.notice
-            return
-        }
-        guard registerUndo("重新定位原片") else { return }
-        var updated = rolls[index]
-        for i in updated.assets.indices {
-            guard let match = result.matches[updated.assets[i].id] else { continue }
-            updated.assets[i].relink(to: match.url, info: match.info, changed: match.changed)
-            thumbnails.removeValue(forKey: updated.assets[i].id)
-        }
-        // Photos moved here from another roll have a folder of their own.
-        let isElsewhere = result.matches.count * 2 < updated.assets.count
-            && updated.sourceFolder.map { FileManager.default.fileExists(atPath: $0.path) } == true
-        if !isElsewhere { updated.sourceFolder = folder }
+        await findOriginals(in: folder, rollID: id)
+    }
+
+    func finishRelink(_ result: SourceRelinking) async {
         if filmStripSplitDraft?.targetSourceAssetIDs.contains(where: { result.matches[$0] != nil }) == true {
             filmStripSplitDraft = nil
         }
-        rolls[index] = updated
-        refreshSourceAvailability(of: updated.assets)
+        refreshSourceAvailability(of: allAssets.filter { result.matches[$0.id] != nil })
         if let selectedAssetID, result.matches[selectedAssetID] != nil {
             // The ID and orientation can survive a change of pixels.
             cancelDustTasks()
@@ -3124,7 +3120,7 @@ package final class LibraryStore {
         }
     }
 
-    private nonisolated static func expandURL(_ url: URL) -> [URL] {
+    nonisolated static func expandURL(_ url: URL) -> [URL] {
         guard url.hasDirectoryPath else { return [url] }
         guard let enumerator = FileManager.default.enumerator(
             at: url,

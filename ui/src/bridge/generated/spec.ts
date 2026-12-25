@@ -343,6 +343,18 @@ export const colourProcesses = [
 ]
 export const commands = [
   {
+    "id": "backupNow",
+    "title": "command.backupNow"
+  },
+  {
+    "id": "restoreArchive",
+    "title": "command.restoreArchive"
+  },
+  {
+    "id": "cancelArchive",
+    "title": "command.cancelArchive"
+  },
+  {
     "id": "importPhotos",
     "title": "command.importPhotos"
   },
@@ -795,6 +807,10 @@ export const commands = [
     "title": "command.removeSpot"
   },
   {
+    "id": "findOriginals",
+    "title": "command.findOriginals"
+  },
+  {
     "id": "relinkPhoto",
     "title": "command.relinkPhoto"
   },
@@ -817,6 +833,10 @@ export const commands = [
   {
     "id": "filmStock",
     "title": "command.filmStock"
+  },
+  {
+    "id": "rollHistory",
+    "title": "command.rollHistory"
   },
   {
     "id": "findNewPhotos",
@@ -2322,10 +2342,33 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       ],
       [
         {
+          "command": "findOriginals"
+        },
+        {
           "command": "revealLibrary"
         },
         {
           "command": "recoverLibrary"
+        }
+      ],
+      [
+        {
+          "menu": "backups",
+          "sections": [
+            [
+              {
+                "command": "backupNow"
+              },
+              {
+                "command": "restoreArchive"
+              }
+            ],
+            [
+              {
+                "command": "cancelArchive"
+              }
+            ]
+          ]
         }
       ],
       [
@@ -2566,10 +2609,20 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "roll": "findNewPhotos"
         },
         {
-          "roll": "relinkRoll"
+          "menu": "sources",
+          "sections": [
+            [
+              {
+                "roll": "relinkRoll"
+              },
+              {
+                "roll": "revealRoll"
+              }
+            ]
+          ]
         },
         {
-          "roll": "revealRoll"
+          "roll": "rollHistory"
         }
       ],
       [

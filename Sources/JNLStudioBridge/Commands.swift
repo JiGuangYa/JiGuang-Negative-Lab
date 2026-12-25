@@ -214,6 +214,18 @@ extension StudioBridge {
                 s.applyFilmStock()
             case .close: s.stockDraft = nil
             }
+        case .rollHistory:
+            let c = try read(RollHistoryCommand.self)
+            switch c.action {
+            case .open:
+                guard let id = c.rollID else { throw StudioError.invalid }
+                try run(.rollHistory, .roll(id))
+            case .inspect:
+                guard let date = c.date else { throw StudioError.invalid }
+                s.inspectHistory(date)
+            case .restore: s.restoreRollHistory()
+            case .close: s.closeRollHistory()
+            }
         case .newPhotos:
             let c = try read(NewPhotosCommand.self)
             switch c.action {
@@ -409,6 +421,15 @@ extension StudioBridge {
         case .restoreRoll: try run(.restoreRoll)
         case .empty: try run(.emptyTrash)
         case .cancelBatch: try run(.cancelBatch)
+        case .archive:
+            switch try read(ArchiveCommand.self).action {
+            case .choose: s.chooseBackupFolder()
+            case .now: try run(.backupNow)
+            case .stop: s.stopDailyBackup()
+            case .restore: try run(.restoreArchive)
+            case .cancel: try run(.cancelArchive)
+            }
+        case .findOriginals: try run(.findOriginals)
         case .cancelImport: try run(.cancelImport)
         case .cancelShare: if s.canPerform(.cancelShare) { try run(.cancelShare) }
         case .copyPhotos: try run(.copyPhotos)

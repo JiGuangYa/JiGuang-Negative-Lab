@@ -19,7 +19,7 @@ package extension StudioPanel {
         case .importFrameLog: ("log", "")
         case .exportFrameLog(let name): ("saveLog", name)
         case .importLooks: ("cube", "")
-        case .exportFolder, .relink: ("folder", "")
+        case .exportFolder, .relink, .safetyFolder: ("folder", "")
         case .watchedFolder: ("watch", "")
         }
     }

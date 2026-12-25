@@ -568,6 +568,7 @@ struct StudioState: Codable {
     let moveDraft: MoveDraft?
     let stockDraft: FilmStockDraft?
     let newPhotosDraft: NewPhotosDraft?
+    let rollHistory: RollHistory?
     let filmStocks: [FilmStockChoice]
     /// The roll whose development record could be taken over.
     let processingSource: String?
@@ -638,6 +639,7 @@ struct StudioState: Codable {
     let maskHint: Bool?
     let libraryFolderURL: URL
     let recoveryBackupDate: Date?
+    let archive: ArchiveStatus
     let backupDate: Date?
     let protection: Protection?
     let backupWarning: Bool
@@ -668,11 +670,20 @@ struct StateDelta: Codable {
 enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
     case select, browse, mark, lock, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo
-    case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, dragOut, syncDensity, syncChart, recommend
+    case archive
+    case findOriginals, copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case castView, negative, printMap, burnEdges, movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
+    case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
+}
+
+enum ArchiveAction: String, Codable {
+    case choose, now, stop, restore, cancel
+}
+
+struct ArchiveCommand: Codable {
+    let action: ArchiveAction
 }
 
 enum TestStripAction: String, Codable {
@@ -966,6 +977,16 @@ struct ShortcutCommand: Codable {
 
 enum FilmStockAction: String, Codable {
     case open, apply, close
+}
+
+enum RollHistoryAction: String, Codable {
+    case open, inspect, restore, close
+}
+
+struct RollHistoryCommand: Codable {
+    let action: RollHistoryAction
+    let rollID: UUID?
+    let date: Date?
 }
 
 enum NewPhotosAction: String, Codable {

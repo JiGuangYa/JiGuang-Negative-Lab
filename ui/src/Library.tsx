@@ -27,6 +27,7 @@ import {
   Delete20Regular,
   Delete20Filled,
   Filter20Filled,
+  FolderSearch20Regular,
   FolderProhibited20Regular,
   FolderProhibited20Filled,
   VideoClip20Regular,
@@ -220,6 +221,7 @@ export function Library() {
               <B data-feature="library.rename" {...of('library.rename')} />
               <B data-feature="library.stock" {...of('library.stock')} />
               <B data-feature="library.new-photos" {...of('library.new-photos')} />
+              <B data-feature="library.history" {...of('library.history')} />
               <B data-feature="library.relink" {...of('library.relink')} />
               <B data-feature="library.folder" {...of('library.folder')} />
               <hr />
@@ -471,6 +473,9 @@ export function Contact({ strip = false }: { strip?: boolean }) {
             <h1 className="cut" data-tip={title}>{title}</h1>
             <small>{t(ids.length === 1 ? 'frame' : 'frames', ids.length)}</small>
           </div>
+          {section === 'missingOriginals' && (
+            <Action data-feature="library.find-originals" icon={<FolderSearch20Regular />} />
+          )}
           <B
             data-feature="contact.filter"
             icon={<Filter20Regular />}

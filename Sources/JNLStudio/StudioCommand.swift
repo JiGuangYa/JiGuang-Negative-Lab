@@ -28,6 +28,7 @@ package enum StudioCommand: Hashable, Sendable {
     /// To another roll; the photo and all after it to a new one.
     case moveToRoll, splitRoll, goToRoll
     case recoverLibrary
+    case backupNow, restoreArchive, cancelArchive
     case copy
     /// The finished photos, for other programs.
     case copyPhotos
@@ -141,6 +142,7 @@ package enum StudioCommand: Hashable, Sendable {
     case brushSmaller
     case brushLarger
     case removeSpot
+    case findOriginals
     case relinkPhoto
     case importRoll
     case rawPolicy(RAWOrientationPolicy)
@@ -150,6 +152,7 @@ package enum StudioCommand: Hashable, Sendable {
     case relinkRoll
     /// The film of a roll, also one that is not in the list.
     case filmStock
+    case rollHistory
     case findNewPhotos
     case revealRoll
     case removeRoll
@@ -191,6 +194,9 @@ package enum StudioCommand: Hashable, Sendable {
         case .moveToRoll: "moveToRoll"
         case .splitRoll: "splitRoll"
         case .goToRoll: "goToRoll"
+        case .backupNow: "backupNow"
+        case .restoreArchive: "restoreArchive"
+        case .cancelArchive: "cancelArchive"
         case .recoverLibrary: "recoverLibrary"
         case .copy: "copy"
         case .copyPhotos: "copyPhotos"
@@ -302,6 +308,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .brushSmaller: "brushSmaller"
         case .brushLarger: "brushLarger"
         case .removeSpot: "removeSpot"
+        case .findOriginals: "findOriginals"
         case .relinkPhoto: "relinkPhoto"
         case .importRoll: "importRoll"
         case .rawPolicy: "rawPolicy"
@@ -310,6 +317,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .renameRoll: "renameRoll"
         case .relinkRoll: "relinkRoll"
         case .filmStock: "filmStock"
+        case .rollHistory: "rollHistory"
         case .findNewPhotos: "findNewPhotos"
         case .revealRoll: "revealRoll"
         case .removeRoll: "removeRoll"
@@ -362,6 +370,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
+            .backupNow, .restoreArchive, .cancelArchive,
             .importPhotos, .cancelImport, .tether, .exportSelection, .exportPrevious, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .lock, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
@@ -372,8 +381,8 @@ package extension LibraryStore {
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .whatsNew, .revealLog, .revealLibrary,
             .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightGroups, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
-            .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
-            .exportRoll, .renameRoll, .filmStock, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
+            .brushSmaller, .brushLarger, .removeSpot, .findOriginals, .relinkPhoto, .importRoll, .convertRoll,
+            .exportRoll, .renameRoll, .filmStock, .rollHistory, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
             .undo, .redo, .sidebar, .photoOnly, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys, .burnEdges, .printMap,
         ]
         result += StudioCommand.fineTuning
@@ -412,7 +421,17 @@ package extension LibraryStore {
         switch command {
         case .convert, .reanalyze: break
         case .calibrate: if selectedAsset?.isSlide != true { return nil }
-        case .importPhotos:
+        case .backupNow, .restoreArchive:
+            if archive.pending { return StudioMessage("archive.pending", safetyText("archive.pending", "备份已核对。请退出并重新打开 JNL 以恢复图库。")) }
+            if archive.busy { return StudioMessage("archive.busy", safetyText("archive.busy", "正在核对备份…")) }
+            if libraryLockMessage != nil || (command == .backupNow && (isLibraryWriteProtected || !protectedSideFiles.isEmpty)) {
+                return StudioMessage("archive.readOnly", safetyText("archive.readOnly", "图库或附属文件只读，无法备份。"))
+            }
+            return nil
+        case .findOriginals where missingOriginalCount == 0:
+            return StudioMessage("studio.noOffline", safetyText("studio.noOffline", "没有离线原片"))
+        case .rollHistory where isLibraryWriteProtected: return StudioMessage("studio.locked", "图库只读")
+        case .rollHistory, .findOriginals, .relinkRoll, .relinkPhoto, .importPhotos:
             return isImporting ? importRefusal : isBatchRunning ? StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") : nil
         case .reuse: return reuseRefusal
         case .lock: return lockRefusal
@@ -539,6 +558,9 @@ package extension LibraryStore {
         case .splitRoll: L10n.catalogueTitle("command.splitRoll", fallback: "从这张起拆成新胶卷…")
         case .goToRoll: L10n.catalogueTitle("command.goToRoll", fallback: "转到所在胶卷")
         case .yearbook: L10n.catalogueTitle("command.yearbook", fallback: "胶片年鉴…")
+        case .backupNow: safetyText("archive.now", "现在备份")
+        case .restoreArchive: safetyText("archive.restore", "从备份文件夹恢复…")
+        case .cancelArchive: archive.pending ? safetyText("archive.discard", "取消恢复") : safetyText("archive.cancel", "取消备份操作")
         case .recoverLibrary: "恢复图库…"
         case .copy: "拷贝显影设置"
         case .copyPhotos: L10n.catalogueTitle("command.copyPhotos", fallback: "拷贝照片")
@@ -659,6 +681,7 @@ package extension LibraryStore {
         case .brushSmaller: "缩小画笔"
         case .brushLarger: "放大画笔"
         case .removeSpot: "删除所选除尘点"
+        case .findOriginals: safetyText("library.find-originals", "找回原片…")
         case .relinkPhoto: "重新定位所在胶卷…"
         case .importRoll: "导入照片到本卷…"
         case .rawPolicy(let policy): policy.title
@@ -667,6 +690,7 @@ package extension LibraryStore {
         case .renameRoll: "重命名…"
         case .relinkRoll: "重新定位原片文件夹…"
         case .filmStock: L10n.catalogueTitle("command.filmStock", fallback: "胶片型号…")
+        case .rollHistory: safetyText("library.history", "恢复到以前…")
         case .findNewPhotos: L10n.catalogueTitle("command.findNewPhotos", fallback: "查找新照片…")
         case .revealRoll: "在访达中显示文件夹"
         case .removeRoll: "从图库移除…"
@@ -717,7 +741,7 @@ package extension LibraryStore {
                 return selectedAssetIDs.contains(id) ? canReuseDevelopment : id != source
             case .rate(let value): return StudioOptions.ratings.contains(value)
             case .label, .favorite, .copy, .trash: return true
-            case .relinkPhoto: return isSourceMissing(asset)
+            case .relinkPhoto: return !isBatchRunning && !isImporting && isSourceMissing(asset)
             case .split: return !isBatchRunning && !isAnalyzingFilmStrip && !asset.isVirtualFrame && !isSourceMissing(asset)
             case .virtualCopy: return !isBatchRunning
             case .lock: return selectedAssetIDs.contains(id) ? lockRefusal == nil : asset.isDeveloped && !isWaiting(id)
@@ -753,6 +777,8 @@ package extension LibraryStore {
             } else { canMakeContactSheet }
         case .webAlbum:
             if case .roll(let id) = source { canMakeWebAlbum(ofRoll: id) } else { canMakeWebAlbum }
+        case .backupNow, .restoreArchive: refusal(of: command) == nil
+        case .cancelArchive: archive.busy || archive.pending
         case .recoverLibrary: canRecoverLibrary
         case .copy: canCopyAdjustments
         case .copyPhotos: selectedAsset != nil && selectedSection != .trash && !isBatchRunning
@@ -883,7 +909,10 @@ package extension LibraryStore {
         case .convertRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && !$0.isDeveloped } == true
         case .exportRoll: roll.map { roll in roll.assets.contains { $0.trashedAt == nil } && !exportWaits(for: roll.assets) } == true
         case .renameRoll: roll != nil && !isBatchRunning
-        case .relinkRoll, .filmStock: roll != nil && !isBatchRunning
+        case .findOriginals: !isBatchRunning && !isImporting && missingOriginalCount > 0
+        case .relinkRoll: roll != nil && !isBatchRunning && !isImporting
+        case .filmStock: roll != nil && !isBatchRunning
+        case .rollHistory: roll != nil && !isBatchRunning && !isImporting && !isLibraryWriteProtected
         case .findNewPhotos: roll.flatMap(newPhotosFolder(of:)) != nil && !isBatchRunning && !isImporting && !isLibraryWriteProtected
         case .revealRoll: roll?.sourceFolder != nil
         case .removeRoll: roll != nil && !isBatchRunning
@@ -952,6 +981,9 @@ package extension LibraryStore {
         case .yearbook: showYearbook()
         case .editAlbum: if let album = album(for: source) { editAlbum(album.id) }
         case .deleteAlbum: if let album = album(for: source) { deleteAlbumWithConfirmation(album.id) }
+        case .backupNow: backUpNow()
+        case .restoreArchive: chooseRestoreArchive()
+        case .cancelArchive: cancelArchive()
         case .recoverLibrary: presentLibraryRecovery()
         case .copy: copyAdjustments()
         case .copyPhotos: copyPhotos()
@@ -1087,6 +1119,7 @@ package extension LibraryStore {
         case .brushSmaller: stepHealBrushRadius(larger: false)
         case .brushLarger: stepHealBrushRadius(larger: true)
         case .removeSpot: removeSelectedHealSpot()
+        case .findOriginals: chooseOriginals()
         case .relinkPhoto: if let photo { relinkRollContainingAsset(photo) }
         case .importRoll: if let roll { importWithPanel(into: roll.id) }
         case .rawPolicy(let policy): if let roll { setRAWOrientationPolicy(policy, for: roll.id) }
@@ -1094,6 +1127,7 @@ package extension LibraryStore {
         case .exportRoll: if let roll { Task { await self.exportRoll(roll.id) } }
         case .renameRoll: if let roll { renameRollWithPrompt(roll.id) }
         case .filmStock: beginFilmStock(ofRoll: roll?.id)
+        case .rollHistory: if let roll { openRollHistory(roll.id) }
         case .findNewPhotos: if let roll { findNewPhotos(ofRoll: roll.id) }
         case .relinkRoll: if let roll { relinkRollWithPanel(roll.id) }
         case .revealRoll: if let folder = roll?.sourceFolder { platform.reveal(folder) }

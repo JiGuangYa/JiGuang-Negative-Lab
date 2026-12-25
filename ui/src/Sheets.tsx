@@ -730,13 +730,83 @@ function Signature() {
     </section>
   )
 }
+function RollHistorySheet() {
+  const draft = useUI((s) => s.state.rollHistory)
+  if (!draft) return null
+  const cancel = () => void command({ type: 'rollHistory', action: 'close' })
+  const apply = () => {
+    if (draft.canRestore) void command({ type: 'rollHistory', action: 'restore' })
+  }
+  return (
+    <Sheet title={draft.name} close={cancel} onEnter={apply} width={490} footer={
+      <>
+        <B primary label={t('history.restore')} disabled={!draft.canRestore} onClick={apply} />
+        <B label={t('cancel')} onClick={cancel} />
+      </>
+    }>
+      <div className="stack">
+        <p>{t('history.help')}</p>
+        {!!draft.dates.length && <Pick label={t('history.date')} value={String(draft.selected ?? '')}
+          options={['', ...draft.dates.map(String)]} format={(v) => v ? date(Number(v)) : t('history.choose')}
+          change={(v) => { if (v) void command({ type: 'rollHistory', action: 'inspect', date: Number(v) }) }} />}
+        <div role="status">
+          {draft.busy ? <progress aria-label={t('history.reading')} /> : !draft.dates.length ? t('history.empty')
+            : draft.unreadable ? t('history.damaged') : draft.changed !== undefined ? t('history.count', draft.changed)
+              : draft.selected !== undefined ? t('history.absent') : null}
+          {draft.locked > 0 && <p>{t('history.locked', draft.locked)}</p>}
+          {!!draft.missingLooks.length && <p className="warn">{t('history.missing', draft.missingLooks.join(', '))}</p>}
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
+function ArchiveSettings() {
+  const a = useUI((s) => s.state.archive)
+  return (
+    <div data-feature="settings.archive" className="stack">
+      <strong>{t('settings.archive')}</strong>
+      <small>{t('archive.help')}</small>
+      {a.folder && <div className="row">
+        <span className="grow cut" title={a.folder}>{a.folder}</span>
+        {a.last && <small>{t('settings.backup')} · {date(a.last)}</small>}
+      </div>}
+      {a.sameVolume && <small className="warn">{t('archive.same')}</small>}
+      {a.overdue && <small role="status" className="warn">{t('archive.overdue')}</small>}
+      {a.busy || a.pending ? (
+        <div className="row">
+          {a.busy && <progress aria-label={t('archive.busy')} />}
+          <span role="status" className="grow">{t(a.busy ? 'archive.busy' : 'archive.pending')}</span>
+          <B label={t(a.pending ? 'archive.discard' : 'archive.cancel')} onClick={() => execute('archive.cancel')} />
+        </div>
+      ) : (
+        <>
+          <div className="row">
+            <B label={t('archive.choose')} disabled={!can('archive.now')} onClick={() => command({ type: 'archive', action: 'choose' })} />
+            {a.folder && <>
+              <B label={t('archive.now')} disabled={!can('archive.now')} onClick={() => execute('archive.now')} />
+              <B label={t('archive.stop')} onClick={() => command({ type: 'archive', action: 'stop' })} />
+            </>}
+          </div>
+          {!can('archive.now') && <small>{t('archive.readOnly')}</small>}
+          <div className="row">
+            <B label={t('archive.restore')} disabled={!can('archive.restore')} onClick={() => execute('archive.restore')} />
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 function Settings() {
   const [tab, select] = useState('settings.general'),
     state = useUI((s) => s.state),
     p = state.preferences
+  const roll = state.rolls.find((r) => !r.removedAt && r.id === state.selectedRollID) ?? state.rolls.find((r) => !r.removedAt)
   const set = (values: Partial<Preferences>) => command({ type: 'preferences', values })
   return (
-    <Sheet title={t('shell.settings')} width={tab === 'settings.help' ? 820 : 580} close={close}>
+    <Sheet title={t('shell.settings')} width={tab === 'settings.help' ? 820 : 580} close={close}
+      footer={tab === 'settings.general' ? <Done /> : undefined}>
       <Tabs
         label="shell.settings"
         options={['settings.general', 'settings.export', 'settings.help']}
@@ -804,11 +874,16 @@ function Settings() {
             {t('settings.backup')}
             <small className="end">{state.backupDate ? date(state.backupDate) : t('never')}</small>
           </div>
+          {roll && <div className="row">
+            <span className="grow cut">{roll.name}</span>
+            <B data-feature="library.history" disabled={!!state.batch || !!state.protection || !!get().importing}
+              onClick={() => command({ type: 'rollHistory', action: 'open', rollID: roll.id })} />
+          </div>}
           <p>
             <Info20Regular />
-            {t('safe')}
+            {t('history.keep')}
           </p>
-          <Done />
+          <ArchiveSettings />
         </div>
       ) : tab === 'settings.export' ? (
         <div className="stack" data-feature="settings.export">
@@ -1107,6 +1182,8 @@ export function Sheets() {
       return <RenameFiles />
     case 'filmStock':
       return <FilmStock />
+    case 'rollHistory':
+      return <RollHistorySheet />
     case 'newPhotos':
       return <NewPhotos />
     case 'movePhotos':
@@ -1183,7 +1260,7 @@ export function Prompt() {
     <Sheet
       title={prompt.title}
       close={dismiss}
-      width={440}
+      width={prompt.card ? 540 : 440}
       onEnter={prompt.duplicates ? alternative ?? dismiss : submit}
       footer={prompt.duplicates ? (
         <>
@@ -1210,7 +1287,9 @@ export function Prompt() {
           <span>{error}</span>
         </div>
       )}
-      {prompt.message && <p>{prompt.message}</p>}
+      {prompt.card
+        ? <p data-feature="shell.card-import" style={{ overflowWrap: 'anywhere' }}>{prompt.message}</p>
+        : prompt.message && <p>{prompt.message}</p>}
       {prompt.name !== undefined && (
         <input
           autoFocus
