@@ -1747,3 +1747,4 @@ export type StudioCommand =
   | ({ type: "revealLog" })
   | ({ type: "failures" } & FailuresCommand)
   | ({ type: "openPlace" } & OpenPlaceCommand)
+  | ({ type: "goToRoll" })

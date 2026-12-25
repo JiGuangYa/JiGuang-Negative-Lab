@@ -24,7 +24,7 @@ package enum StudioCommand: Hashable, Sendable {
     /// What was shot, on which film and with which camera.
     case yearbook, renameFiles
     /// To another roll; the photo and all after it to a new one.
-    case moveToRoll, splitRoll
+    case moveToRoll, splitRoll, goToRoll
     case recoverLibrary
     case copy
     case paste
@@ -170,6 +170,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .renameFiles: "renameFiles"
         case .moveToRoll: "moveToRoll"
         case .splitRoll: "splitRoll"
+        case .goToRoll: "goToRoll"
         case .recoverLibrary: "recoverLibrary"
         case .copy: "copy"
         case .paste: "paste"
@@ -328,7 +329,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .recoverLibrary, .copy, .paste,
+            .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
             .emptyTrash, .trash, .convert, .treatAsSlide, .treatAsNegative, .reset, .neutralBalance, .addMask,
@@ -381,6 +382,10 @@ package extension LibraryStore {
         case .importPhotos:
             return isImporting ? importRefusal : isBatchRunning ? StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") : nil
         case .reuse: return reuseRefusal
+        case .goToRoll:
+            if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
+            return selectedSection == .trash ? StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库")
+                : StudioMessage("studio.alreadyInRoll", "这张照片就在当前胶卷里")
         case .printerKeys, .fineTune: return developmentRefusal
         case .testStrip:
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
@@ -472,6 +477,7 @@ package extension LibraryStore {
         case .renameFiles: L10n.catalogueTitle("command.renameFiles", fallback: "重命名文件…")
         case .moveToRoll: L10n.catalogueTitle("command.moveToRoll", fallback: "移到胶卷…")
         case .splitRoll: L10n.catalogueTitle("command.splitRoll", fallback: "从这张起拆成新胶卷…")
+        case .goToRoll: L10n.catalogueTitle("command.goToRoll", fallback: "转到所在胶卷")
         case .yearbook: L10n.catalogueTitle("command.yearbook", fallback: "胶片年鉴…")
         case .recoverLibrary: "恢复图库…"
         case .copy: "拷贝显影设置"
@@ -647,6 +653,7 @@ package extension LibraryStore {
                     : !isBatchRunning && (asset.isSlide == true) != slide
             case .moveToRoll: return !isBatchRunning && !isLibraryWriteProtected
             case .splitRoll: return canSplitRoll(at: id)
+            case .goToRoll: return canGoToRoll(of: id)
             case .reveal: return !isSourceMissing(asset)
             case .exportSelection: return !isBatchRunning
             case .reexportChanged: return !isBatchRunning && !changedSinceExport(source).isEmpty
@@ -747,6 +754,7 @@ package extension LibraryStore {
         case .renameFiles: canRenameFiles
         case .moveToRoll: canMovePhotos
         case .splitRoll: canSplitRoll(at: selectedAssetID)
+        case .goToRoll: canGoToRoll(of: selectedAssetID)
         case .yearbook: canShowYearbook
         case .consistency:
             if case .roll = source { roll?.assets.contains { $0.trashedAt == nil && $0.isSlide != true } == true } else { canShowConsistency }
@@ -844,6 +852,7 @@ package extension LibraryStore {
         case .renameFiles: beginRename()
         case .moveToRoll: beginMove()
         case .splitRoll: beginSplit(at: photo ?? selectedAssetID)
+        case .goToRoll: goToRoll(of: photo ?? selectedAssetID)
         case .yearbook: showYearbook()
         case .editAlbum: if let album = album(for: source) { editAlbum(album.id) }
         case .deleteAlbum: if let album = album(for: source) { deleteAlbumWithConfirmation(album.id) }

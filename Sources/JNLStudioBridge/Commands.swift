@@ -290,6 +290,7 @@ extension StudioBridge {
             if let album = v.selectedAlbumID { await s.selectAlbum(album) }
             else if let roll = v.selectedRollID { await s.selectRoll(roll) }
             else if let section = v.selectedSection { await s.selectSection(section) }
+        case .goToRoll: try run(.goToRoll)
         case .openPlace:
             let c = try read(OpenPlaceCommand.self)
             await s.openPlace(c.target, id: c.id)

@@ -72,7 +72,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite),
              .submenu(.filmKind, [[.command(.treatAsNegative), .command(.treatAsSlide)]])],
             [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal),
-             .submenu(.move, [[.command(.moveToRoll), .command(.splitRoll)]])],
+             .submenu(.move, [[.command(.goToRoll)], [.command(.moveToRoll), .command(.splitRoll)]])],
             [.command(.trash), .submenu(.trash, [[.command(.restore), .command(.restoreRoll)], [.command(.emptyTrash)]])],
         ]),
         .init(id: .develop, sections: [

@@ -120,7 +120,8 @@ struct ContactSheetView: View {
                 isPrimary: store.selectedAssetID == asset.id,
                 // jnl-feature: contact.offline
                 sourceMissing: store.isSourceMissing(asset),
-                changedSinceExport: store.exportState(of: asset) == .changed
+                changedSinceExport: store.exportState(of: asset) == .changed,
+                rollName: store.rollName(besides: asset)
             )
         }
         .buttonStyle(.plain)
@@ -193,6 +194,8 @@ struct ContactSheetView: View {
                 }
             }
             Divider()
+            // jnl-feature: photo.show-roll
+            photoCommand(.goToRoll, asset)
             photoCommand(.moveToRoll, asset)
             photoCommand(.splitRoll, asset)
             Divider()
@@ -391,6 +394,7 @@ private struct ContactSheetCell: View {
     let isPrimary: Bool
     let sourceMissing: Bool
     let changedSinceExport: Bool
+    let rollName: String?
 
     var body: some View {
         VStack(spacing: 5) {
@@ -472,7 +476,7 @@ private struct ContactSheetCell: View {
                 )
         }
         .contentShape(Rectangle())
-        .help(asset.filename)
+        .help([asset.filename, rollName].compactMap { $0 }.joined(separator: " · "))
     }
 }
 

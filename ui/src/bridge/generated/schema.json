@@ -4584,6 +4584,17 @@
             "target",
             "id"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "goToRoll"
+            }
+          },
+          "required": [
+            "type"
+          ]
         }
       ]
     },

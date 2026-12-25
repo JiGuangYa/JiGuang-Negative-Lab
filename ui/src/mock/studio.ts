@@ -639,6 +639,13 @@ export function mock(q: URLSearchParams): Transport {
         }
         return publish(next)
       }
+      case 'goToRoll': {
+        const r = rollShown(s)!, hides = !browse({ ...s, selectedSection: 'roll', selectedRollID: r.id, searchText: '' }).filteredAssets.includes(a!.id)
+        if (hides) notice(t('studio.filterCleared'))
+        places.set('roll' + r.id, a!.id)
+        return run({ type: 'browse', values: { selectedSection: 'roll', selectedRollID: r.id, searchText: '',
+          ...(hides && { libraryFilter: { minimumRating: 0, favoritesOnly: false, developmentState: 'any' as const } }) } })
+      }
       case 'openPlace':
         if (c.target === 'roll') return run({ type: 'browse', values: { selectedSection: 'roll', selectedRollID: c.id } })
         if (c.target === 'album') return run({ type: 'browse', values: { selectedSection: 'smartAlbum', selectedAlbumID: c.id } })

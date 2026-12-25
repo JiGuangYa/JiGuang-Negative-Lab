@@ -15,6 +15,7 @@ import {
   Crop20Regular,
   Crop20Filled,
   Info20Regular,
+  ArrowCircleRight20Regular,
   Info20Filled,
   ArrowCounterclockwise20Regular,
   ArrowDownload20Regular,
@@ -1383,9 +1384,20 @@ function RollArchive({ roll }: { roll: FilmRoll }) {
     ({ state }) => !!state.batch || state.selectedSection === 'trash' ||
       ['locked', 'damaged', 'readonly'].includes(state.protection ?? ''),
   )
+  const shows = useUI(() => can('photo.show-roll')),
+    trash = useUI((s) => s.state.selectedSection === 'trash')
   return (
     <Group title="inspector.info.roll-archive">
-      <small className="cut" data-tip={roll.name}>{roll.name}</small>
+      <div className="row">
+        <small className="cut grow" data-tip={roll.name}>{roll.name}</small>
+        <B
+          data-feature="photo.show-roll"
+          icon={<ArrowCircleRight20Regular />}
+          label={t(shows ? 'command.goToRoll' : trash ? 'studio.restoreFirst' : 'studio.alreadyInRoll')}
+          disabled={!shows}
+          onClick={() => execute('photo.show-roll')}
+        />
+      </div>
       <fieldset
         disabled={disabled}
         className={s.archive}

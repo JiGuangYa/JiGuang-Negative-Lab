@@ -1463,7 +1463,7 @@
 "windows.record.export" = "导出 CSV…";
 "windows.record.notice" = "处理结果";
 "windows.library.records" = "拍摄记录表…";
-"windows.frameNumber" = "按帧号";
+"windows.frameNumber" = "按胶卷与帧号";
 "windows.frameCaption.exposure" = "光圈快门";
 "windows.frameCaption.date" = "拍摄日期";
 "windows.token.frame" = "帧号";
@@ -2237,3 +2237,7 @@
 "windows.studio.openRollFirst" = "先打开一卷胶卷";
 "windows.shell.palette-places" = "从命令面板打开胶卷、相簿和预设";
 "windows.palette.stockFor" = "用于“%@”";
+"command.goToRoll" = "转到所在胶卷";
+"windows.photo.show-roll" = "转到所在胶卷";
+"windows.studio.alreadyInRoll" = "这张照片就在当前胶卷里";
+"windows.studio.filterCleared" = "已清除筛选，以显示这张照片";

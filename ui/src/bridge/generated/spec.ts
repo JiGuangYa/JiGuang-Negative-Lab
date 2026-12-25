@@ -379,6 +379,10 @@ export const commands = [
     "title": "command.splitRoll"
   },
   {
+    "id": "goToRoll",
+    "title": "command.goToRoll"
+  },
+  {
     "id": "recoverLibrary",
     "title": "command.recoverLibrary"
   },
@@ -2445,6 +2449,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         {
           "menu": "move",
           "sections": [
+            [
+              {
+                "command": "goToRoll"
+              }
+            ],
             [
               {
                 "command": "moveToRoll"

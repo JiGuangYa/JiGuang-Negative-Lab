@@ -47,6 +47,71 @@ struct PlacesTests {
         #expect(store.selectedAssetIDs == Set(ids) && store.selectedAssetID == ids[0])
     }
 
+    @Test func aPhotoLeadsToItsRoll() async throws {
+        let library = try await library()
+        defer { library.close() }
+        let store = library.store
+        let (first, second) = (store.rolls[0].id, store.rolls[1].id)
+        let photo = store.rolls[0].assets[1].id, other = store.rolls[1].assets[0].id
+        #expect(!store.canPerform(.goToRoll))
+        #expect(store.refusal(of: .goToRoll)?.parts.first?.key == "studio.alreadyInRoll")
+        #expect(store.canPerform(.goToRoll, source: .photo(other)))
+        #expect(store.rollName(besides: store.asset(withID: photo)!) == nil)
+
+        await store.selectSection(.allPhotos)
+        store.searchText = "B"
+        await store.selectAsset(photo)
+        #expect(store.rollName(besides: store.asset(withID: photo)!) == "测试")
+        #expect(store.assetDescription(store.asset(withID: photo)!, index: 0).contains("测试"))
+        // Several photos: the one in view decides.
+        store.selectedAssetIDs = [photo, other]
+        #expect(store.perform(.goToRoll))
+        while store.selectedSection != .roll { await Task.yield() }
+        await store.awaitPreview()
+        #expect(store.selectedRollID == first && store.selectedAssetID == photo && store.selectedAssetIDs == [photo])
+        #expect(store.searchText.isEmpty)
+
+        // A filter that shows the photo stays; one that hides it goes.
+        await store.selectRoll(second)
+        store.rolls[0].assets[1].rating = 3
+        store.libraryFilter.minimumRating = 3
+        await store.selectSection(.allPhotos)
+        store.goToRoll(of: photo)
+        while store.selectedSection != .roll { await Task.yield() }
+        #expect(store.libraryFilter.minimumRating == 3 && store.selectedAssetID == photo)
+        store.goToRoll(of: other)
+        while store.selectedRollID != second { await Task.yield() }
+        #expect(!store.libraryFilter.isActive && store.selectedAssetID == other)
+
+        await store.selectSection(.trash)
+        #expect(!store.canPerform(.goToRoll, source: .photo(photo)))
+        // The roll goes on with the photo it was opened on.
+        await store.selectRoll(first)
+        #expect(store.selectedAssetID == photo)
+    }
+
+    @Test func photosOfRollsWithTheSameNameStayTogether() async throws {
+        let library = try await library()
+        defer { library.close() }
+        let store = library.store
+        store.rolls[1].name = store.rolls[0].name
+        func photo(_ name: String, _ number: String? = nil) -> FilmAsset {
+            var asset = FilmAsset(url: library.root.appendingPathComponent(name))
+            if let number { asset.record = FrameRecord(); asset.record?.number = number }
+            return asset
+        }
+        let master = photo("DSC0001.png", "2")
+        var copy = photo("DSC0001.png", "2")
+        copy.copyOf = master.id
+        copy.copyIndex = 1
+        store.rolls[0].assets = [master, photo("DSC0002.png", "1"), copy]
+        store.rolls[1].assets = [photo("DSC0001.png"), photo("DSC0002.png")]
+        await store.selectSection(.allPhotos)
+        store.sortOrder = .frameNumber
+        let expected = [store.rolls[0].assets[1], master, copy].map(\.id) + store.rolls[1].assets.map(\.id)
+        #expect(store.filteredAssets.map(\.id) == expected)
+    }
+
     @Test func aPhotoThatIsHiddenOrGoneGivesWayToTheFirst() async throws {
         let library = try await library()
         defer { library.close() }

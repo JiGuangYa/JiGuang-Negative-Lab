@@ -6682,6 +6682,18 @@
     ]
   },
   {
+    "id": "photo.show-roll",
+    "area": "photo",
+    "titleZh": "转到照片所在的胶卷",
+    "titleEn": "Go to the roll of a photo",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/PlacesTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
     "id": "photo.move",
     "area": "photo",
     "titleZh": "移到胶卷",

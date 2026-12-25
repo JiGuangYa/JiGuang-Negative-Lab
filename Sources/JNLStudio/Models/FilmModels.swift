@@ -172,7 +172,7 @@ package enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable, Codab
         case .importOldest: "最早导入"
         case .ratingDescending: "评分优先"
         case .colorLabel: "按色标"
-        case .frameNumber: "按帧号"
+        case .frameNumber: "按胶卷与帧号"
         }
     }
 }

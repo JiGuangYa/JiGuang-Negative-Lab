@@ -1463,7 +1463,7 @@
 "windows.record.export" = "Export CSV…";
 "windows.record.notice" = "Result";
 "windows.library.records" = "Frame Log…";
-"windows.frameNumber" = "Frame Number";
+"windows.frameNumber" = "Roll and frame number";
 "windows.frameCaption.exposure" = "Aperture and shutter";
 "windows.frameCaption.date" = "Date exposed";
 "windows.token.frame" = "Frame";
@@ -2237,3 +2237,7 @@
 "windows.studio.openRollFirst" = "Open a roll first";
 "windows.shell.palette-places" = "Open rolls, albums and presets from the command palette";
 "windows.palette.stockFor" = "For “%@”";
+"command.goToRoll" = "Go to roll";
+"windows.photo.show-roll" = "Go to roll";
+"windows.studio.alreadyInRoll" = "This photo is in the open roll.";
+"windows.studio.filterCleared" = "The filter was cleared to show this photo.";

@@ -365,6 +365,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="export.setup" {...target('exportSelection')} />
           {changed && <Action menu data-feature="export.changed" {...target('reexportChanged')} />}
           <hr />
+          <Action menu data-feature="photo.show-roll" label={t('command.goToRoll')} {...target('goToRoll')} />
           <Action menu data-feature="photo.move" label={t('command.moveToRoll')} {...target('moveToRoll')} />
           <Action menu data-feature="photo.split-roll" label={t('command.splitRoll')} {...target('splitRoll')} />
           <hr />
@@ -394,6 +395,9 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     sort = useUI((s) => s.state.sortOrder)
   const [width, setWidth] = useState(() => get().state.preferences.layout?.thumbnail ?? 110),
     [ref, size] = useSize<HTMLDivElement>()
+  // Cameras count from one again and again: outside a roll its name helps.
+  const rolled = useUI((s) => s.state.selectedSection !== 'roll'),
+    rollFor = useUI((s) => s.rollFor)
   const [menu, open] = useState<{ kind: 'filter' | 'sort' | 'photo'; point: Position; asset?: FilmAsset }>()
   useLayoutEffect(() => {
     if (menu?.asset && !ids.includes(menu.asset.id)) open(undefined)
@@ -496,8 +500,8 @@ export function Contact({ strip = false }: { strip?: boolean }) {
             return (
               <button
                 type="button"
-                data-tip={a.filename}
-                aria-label={changed ? a.filename + ', ' + t('contact.changed') : a.filename}
+                data-tip={rolled ? a.filename + ' · ' + rollFor.get(id)?.name : a.filename}
+                aria-label={[a.filename, rolled && rollFor.get(id)?.name, changed && t('contact.changed')].filter(Boolean).join(', ')}
                 data-feature="contact.select"
                 key={id}
                 className={s.cell}

@@ -42,6 +42,7 @@ package extension LibraryStore {
 
     func assetDescription(_ asset: FilmAsset, index: Int) -> String {
         var parts = ["第 \(index + 1) 张", asset.filename]
+        if let roll = rollName(besides: asset) { parts.append(roll) }
         if asset.rating > 0 { parts.append("\(asset.rating) 星") }
         if asset.isFavorite { parts.append("已收藏") }
         let label = FilmColorLabel(storedValue: asset.colorLabel)
