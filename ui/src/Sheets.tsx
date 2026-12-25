@@ -728,6 +728,43 @@ function RollHistorySheet() {
   )
 }
 
+function ArchiveSettings() {
+  const a = useUI((s) => s.state.archive)
+  return (
+    <div data-feature="settings.archive" className="stack">
+      <strong>{t('settings.archive')}</strong>
+      <small>{t('archive.help')}</small>
+      {a.folder && <div className="row">
+        <span className="grow cut" title={a.folder}>{a.folder}</span>
+        {a.last && <small>{t('settings.backup')} · {date(a.last)}</small>}
+      </div>}
+      {a.sameVolume && <small className="warn">{t('archive.same')}</small>}
+      {a.overdue && <small role="status" className="warn">{t('archive.overdue')}</small>}
+      {a.busy || a.pending ? (
+        <div className="row">
+          {a.busy && <progress aria-label={t('archive.busy')} />}
+          <span role="status" className="grow">{t(a.busy ? 'archive.busy' : 'archive.pending')}</span>
+          <B label={t(a.pending ? 'archive.discard' : 'archive.cancel')} onClick={() => execute('archive.cancel')} />
+        </div>
+      ) : (
+        <>
+          <div className="row">
+            <B label={t('archive.choose')} disabled={!can('archive.now')} onClick={() => command({ type: 'archive', action: 'choose' })} />
+            {a.folder && <>
+              <B label={t('archive.now')} disabled={!can('archive.now')} onClick={() => execute('archive.now')} />
+              <B label={t('archive.stop')} onClick={() => command({ type: 'archive', action: 'stop' })} />
+            </>}
+          </div>
+          {!can('archive.now') && <small>{t('archive.readOnly')}</small>}
+          <div className="row">
+            <B label={t('archive.restore')} disabled={!can('archive.restore')} onClick={() => execute('archive.restore')} />
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 function Settings() {
   const [tab, select] = useState('settings.general'),
     state = useUI((s) => s.state),
@@ -735,7 +772,8 @@ function Settings() {
   const roll = state.rolls.find((r) => !r.removedAt && r.id === state.selectedRollID) ?? state.rolls.find((r) => !r.removedAt)
   const set = (values: Partial<Preferences>) => command({ type: 'preferences', values })
   return (
-    <Sheet title={t('shell.settings')} width={tab === 'settings.help' ? 820 : 580} close={close}>
+    <Sheet title={t('shell.settings')} width={tab === 'settings.help' ? 820 : 580} close={close}
+      footer={tab === 'settings.general' ? <Done /> : undefined}>
       <Tabs
         label="shell.settings"
         options={['settings.general', 'settings.export', 'settings.help']}
@@ -812,7 +850,7 @@ function Settings() {
             <Info20Regular />
             {t('history.keep')}
           </p>
-          <Done />
+          <ArchiveSettings />
         </div>
       ) : tab === 'settings.export' ? (
         <div className="stack" data-feature="settings.export">

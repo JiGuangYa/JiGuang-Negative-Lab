@@ -7527,6 +7527,18 @@
     ]
   },
   {
+    "id": "settings.archive",
+    "area": "settings",
+    "titleZh": "备份图库到另一块硬盘",
+    "titleEn": "Back up the library to another drive",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#ArchiveSettings",
+    "windows": "ui/src/Sheets.tsx#ArchiveSettings",
+    "tests": [
+      "ui/e2e/safety.spec.ts",
+      "Tests/JNLStudioTests/LibraryArchiveTests.swift"
+    ]
+  },
+  {
     "id": "library.history",
     "area": "library",
     "titleZh": "图库回到某一天",

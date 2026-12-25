@@ -121,10 +121,64 @@ private struct GeneralSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
+            ArchiveSettings()
         }
         .formStyle(.grouped)
         .onChange(of: appearance) { _, value in AppAppearance.apply(value) }
         .onChange(of: previewQuality) { _, _ in store.previewQualityDidChange() }
+    }
+}
+
+// jnl-feature: settings.archive
+private struct ArchiveSettings: View {
+    @Environment(LibraryStore.self) private var store
+
+    var body: some View {
+        let state = store.archive
+        Section(safetyText("settings.archive", "另外备份到硬盘")) {
+            Text(safetyText("archive.help", "选择文件夹后，每天备份图库、预设、分帧模板、LUT、相簿和导出队列。不含原片。"))
+                .font(.caption).foregroundStyle(.secondary)
+            if let folder = state.folder {
+                Text(folder).textSelection(.enabled).lineLimit(2).truncationMode(.middle)
+                if let date = state.last {
+                    LabeledContent(safetyText("settings.backup", "最近备份")) {
+                        Text(date.formatted(date: .abbreviated, time: .shortened))
+                    }
+                }
+                if state.sameVolume {
+                    Text(safetyText("archive.same", "与图库在同一磁盘上。建议选择另一块硬盘。")).foregroundStyle(.orange)
+                }
+                if state.overdue {
+                    Text(safetyText("archive.overdue", "已一周未能备份，请连接备份硬盘并检查剩余空间。")).foregroundStyle(.orange)
+                }
+            }
+            if state.busy || state.pending {
+                HStack {
+                    if state.busy {
+                        ProgressView(safetyText("archive.busy", "正在核对备份…")).controlSize(.small)
+                    } else {
+                        Text(safetyText("archive.pending", "备份已核对。请退出并重新打开 JNL 以恢复图库。"))
+                    }
+                    Spacer()
+                    Button(store.title(for: .cancelArchive)) { store.cancelArchive() }
+                }
+            } else {
+                HStack {
+                    Button(safetyText("archive.choose", "选择备份文件夹…")) { store.chooseBackupFolder() }
+                        .disabled(!store.canPerform(.backupNow))
+                    if state.folder != nil {
+                        Button(store.title(for: .backupNow)) { store.perform(.backupNow) }
+                            .disabled(!store.canPerform(.backupNow))
+                        Button(safetyText("archive.stop", "停止每日备份")) { store.stopDailyBackup() }
+                    }
+                }
+                if let reason = store.refusal(of: .backupNow) {
+                    Text(reason.text).font(.caption).foregroundStyle(.secondary)
+                }
+                Button(store.title(for: .restoreArchive)) { store.perform(.restoreArchive) }
+                    .disabled(!store.canPerform(.restoreArchive))
+            }
+        }
     }
 }
 

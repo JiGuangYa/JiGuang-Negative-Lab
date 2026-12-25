@@ -27,6 +27,7 @@ package enum StudioCommand: Hashable, Sendable {
     /// To another roll; the photo and all after it to a new one.
     case moveToRoll, splitRoll, goToRoll
     case recoverLibrary
+    case backupNow, restoreArchive, cancelArchive
     case copy
     /// The finished photos, for other programs.
     case copyPhotos
@@ -188,6 +189,9 @@ package enum StudioCommand: Hashable, Sendable {
         case .moveToRoll: "moveToRoll"
         case .splitRoll: "splitRoll"
         case .goToRoll: "goToRoll"
+        case .backupNow: "backupNow"
+        case .restoreArchive: "restoreArchive"
+        case .cancelArchive: "cancelArchive"
         case .recoverLibrary: "recoverLibrary"
         case .copy: "copy"
         case .copyPhotos: "copyPhotos"
@@ -358,6 +362,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
+            .backupNow, .restoreArchive, .cancelArchive,
             .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
@@ -408,6 +413,13 @@ package extension LibraryStore {
         switch command {
         case .convert, .reanalyze: break
         case .calibrate: if selectedAsset?.isSlide != true { return nil }
+        case .backupNow, .restoreArchive:
+            if archive.pending { return StudioMessage("archive.pending", safetyText("archive.pending", "备份已核对。请退出并重新打开 JNL 以恢复图库。")) }
+            if archive.busy { return StudioMessage("archive.busy", safetyText("archive.busy", "正在核对备份…")) }
+            if libraryLockMessage != nil || (command == .backupNow && (isLibraryWriteProtected || !protectedSideFiles.isEmpty)) {
+                return StudioMessage("archive.readOnly", safetyText("archive.readOnly", "图库或附属文件只读，无法备份。"))
+            }
+            return nil
         case .findOriginals where missingOriginalCount == 0:
             return StudioMessage("studio.noOffline", safetyText("studio.noOffline", "没有离线原片"))
         case .rollHistory where isLibraryWriteProtected: return StudioMessage("studio.locked", "图库只读")
@@ -519,6 +531,9 @@ package extension LibraryStore {
         case .splitRoll: L10n.catalogueTitle("command.splitRoll", fallback: "从这张起拆成新胶卷…")
         case .goToRoll: L10n.catalogueTitle("command.goToRoll", fallback: "转到所在胶卷")
         case .yearbook: L10n.catalogueTitle("command.yearbook", fallback: "胶片年鉴…")
+        case .backupNow: safetyText("archive.now", "现在备份")
+        case .restoreArchive: safetyText("archive.restore", "从备份文件夹恢复…")
+        case .cancelArchive: archive.pending ? safetyText("archive.discard", "取消恢复") : safetyText("archive.cancel", "取消备份操作")
         case .recoverLibrary: "恢复图库…"
         case .copy: "拷贝显影设置"
         case .copyPhotos: L10n.catalogueTitle("command.copyPhotos", fallback: "拷贝照片")
@@ -731,6 +746,8 @@ package extension LibraryStore {
             } else { canMakeContactSheet }
         case .webAlbum:
             if case .roll(let id) = source { canMakeWebAlbum(ofRoll: id) } else { canMakeWebAlbum }
+        case .backupNow, .restoreArchive: refusal(of: command) == nil
+        case .cancelArchive: archive.busy || archive.pending
         case .recoverLibrary: canRecoverLibrary
         case .copy: canCopyAdjustments
         case .copyPhotos: selectedAsset != nil && selectedSection != .trash && !isBatchRunning
@@ -928,6 +945,9 @@ package extension LibraryStore {
         case .yearbook: showYearbook()
         case .editAlbum: if let album = album(for: source) { editAlbum(album.id) }
         case .deleteAlbum: if let album = album(for: source) { deleteAlbumWithConfirmation(album.id) }
+        case .backupNow: backUpNow()
+        case .restoreArchive: chooseRestoreArchive()
+        case .cancelArchive: cancelArchive()
         case .recoverLibrary: presentLibraryRecovery()
         case .copy: copyAdjustments()
         case .copyPhotos: copyPhotos()

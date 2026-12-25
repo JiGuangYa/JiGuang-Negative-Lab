@@ -1377,6 +1377,26 @@
         "apply"
       ]
     },
+    "ArchiveCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ArchiveAction"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "ArchiveAction": {
+      "enum": [
+        "choose",
+        "now",
+        "stop",
+        "restore",
+        "cancel"
+      ]
+    },
     "DragOutCommand": {
       "type": "object",
       "properties": {
@@ -3589,6 +3609,21 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "archive"
+            },
+            "action": {
+              "$ref": "#/$defs/ArchiveAction"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "findOriginals"
             }
           },
@@ -5639,6 +5674,9 @@
         "recoveryBackupDate": {
           "type": "number"
         },
+        "archive": {
+          "$ref": "#/$defs/ArchiveStatus"
+        },
         "backupDate": {
           "type": "number"
         },
@@ -5710,6 +5748,7 @@
         "lightboxSettings",
         "queuePaused",
         "libraryFolderURL",
+        "archive",
         "backupWarning",
         "update",
         "version",
@@ -8933,6 +8972,35 @@
       "required": [
         "completed",
         "total"
+      ]
+    },
+    "ArchiveStatus": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "last": {
+          "type": "number"
+        },
+        "sameVolume": {
+          "type": "boolean"
+        },
+        "overdue": {
+          "type": "boolean"
+        },
+        "busy": {
+          "type": "boolean"
+        },
+        "pending": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sameVolume",
+        "overdue",
+        "busy",
+        "pending"
       ]
     },
     "Protection": {

@@ -44,3 +44,23 @@ for (const theme of ['light', 'dark']) {
     await expect(feature(page, 'edit.undo')).toBeDisabled()
   })
 }
+
+for (const theme of ['light', 'dark']) {
+  test('choose an archive disk and cancel a scheduled restore in ' + theme, async ({ page }) => {
+    await load(page, 'lang=en&theme=' + theme)
+    await page.keyboard.press('Control+,')
+    const archive = feature(page, 'settings.archive')
+    await archive.getByRole('button', { name: /Choose backup folder/ }).click()
+    await expect(archive).toContainText('Backups')
+    await archive.getByRole('button', { name: 'Back up now' }).click()
+    await archive.scrollIntoViewIfNeeded()
+    await capture(page, 'archive-' + theme)
+    await archive.getByRole('button', { name: /Restore from backup folder/ }).click()
+    await page.getByRole('button', { name: 'Restore on next launch' }).click()
+    await expect(archive).toContainText('Quit and reopen JNL')
+    await archive.getByRole('button', { name: 'Cancel restore' }).click()
+    await archive.getByRole('button', { name: 'Stop daily backups' }).click()
+    await expect(archive).not.toContainText('Backups')
+    await expect(archive.getByRole('button', { name: 'Back up now' })).toHaveCount(0)
+  })
+}

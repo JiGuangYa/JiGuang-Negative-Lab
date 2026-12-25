@@ -622,6 +622,7 @@ struct StudioState: Codable {
     let maskHint: Bool?
     let libraryFolderURL: URL
     let recoveryBackupDate: Date?
+    let archive: ArchiveStatus
     let backupDate: Date?
     let protection: Protection?
     let backupWarning: Bool
@@ -652,11 +653,20 @@ struct StateDelta: Codable {
 enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo
+    case archive
     case findOriginals, copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
     case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
+}
+
+enum ArchiveAction: String, Codable {
+    case choose, now, stop, restore, cancel
+}
+
+struct ArchiveCommand: Codable {
+    let action: ArchiveAction
 }
 
 enum TestStripAction: String, Codable {

@@ -155,6 +155,11 @@ package final class LibraryStore {
     @ObservationIgnored var placeTask: Task<Void, Never>?
     package var moveDraft: MoveDraft?
     package var newPhotosDraft: NewPhotosDraft?
+    package var archive = ArchiveStatus() { didSet { if archive.busy != oldValue.busy { updateActivity() } } }
+    @ObservationIgnored var archiveTask: Task<Void, Never>?
+    @ObservationIgnored var archiveTimer: Task<Void, Never>?
+    @ObservationIgnored var archiveRetry: Date?
+    @ObservationIgnored var archiveLocation: ArchiveLocation?
     package var rollHistory: RollHistory?
     @ObservationIgnored var historyTask: Task<Void, Never>?
     @ObservationIgnored var historyPreview: RollHistoryPreview?
@@ -858,7 +863,7 @@ package final class LibraryStore {
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()
         }
-        platform.observeSourceChanges { [weak self] in self?.checkSources() }
+        platform.observeSourceChanges { [weak self] in self?.checkSources(); self?.backupIfDue() }
         platform.observeMemoryPressure { [weak self] in self?.dropPages() }
         startup = Task { [weak self] in await self?.bootstrap() }
     }
@@ -994,7 +999,7 @@ package final class LibraryStore {
     private func updateActivity() {
         renderPagesAhead()
         let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil
-            || webAlbumTask != nil || tetherTask != nil || isImporting
+            || webAlbumTask != nil || tetherTask != nil || isImporting || archive.busy
         guard active != keepingAwake else { return }
         keepingAwake = active
         platform.keepAwake(active)
@@ -1004,6 +1009,7 @@ package final class LibraryStore {
     /// exports, photos coming in from the camera, or edits a write-protected library would ask about on quit.
     package var blocksUpdateRestart: Bool {
         isBatchRunning
+            || archive.busy
             || isImporting
             || pendingExportCount > 0
             || contactSheet?.isPrinting == true

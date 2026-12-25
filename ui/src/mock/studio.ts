@@ -2004,6 +2004,23 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       }
+      case 'archive': {
+        if (c.action === 'stop') return patch({ archive: { busy: false, pending: false, sameVolume: false, overdue: false } })
+        if (c.action === 'cancel') return patch({ archive: { ...s.archive, busy: false, pending: false } })
+        if (c.action === 'restore') {
+          if (!checked) {
+            promptReply = (accepted) => { if (accepted) run(c, true) }
+            receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+              id: id(), title: [{ key: 'archive.confirm', arguments: ['JNL 2026-12-24 101525 A42112BD'] }],
+              message: [{ key: 'archive.detail', arguments: [] }], accept: [{ key: 'archive.accept', arguments: [] }],
+              cancel: [{ key: 'studio.cancel', arguments: [] }], warning: true,
+            } })
+            return
+          }
+          return patch({ archive: { ...s.archive, pending: true } })
+        }
+        return patch({ archive: { ...s.archive, last: now(), folder: 'E:\\Backups\\Film' } })
+      }
       case 'findOriginals': {
         const ids = new Set(s.missingOriginals)
         const rolls = s.rolls.filter((r) => !r.removedAt && r.assets.some((x) => ids.has(x.id)))

@@ -79,6 +79,14 @@ final class AppKitPlatformServices: StudioPlatformServices {
 
     func choose(_ request: StudioPanel) -> [URL] {
         switch request {
+        case .safetyFolder(let title, let previous):
+            let panel = NSOpenPanel()
+            panel.title = title
+            panel.directoryURL = previous
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.canCreateDirectories = true
+            return panel.runModal() == .OK ? panel.urls : []
         case .exportFolder(let exportDestinationFolder):
             let panel = NSOpenPanel()
             panel.title = "选择导出文件夹"

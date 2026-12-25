@@ -66,7 +66,26 @@ package final class LibraryWriter: @unchecked Sendable {
     }
 
     @MainActor
-    package func canWrite() -> Bool { lock.checkAccess() }
+    package func canWrite() -> Bool { !installing && lock.status.notice == nil && lock.checkAccess() }
+
+    @MainActor private var installing = false
+    func holdsLock() -> Bool { lock.isValid() }
+
+    /// No side file can be used or written during a partial restore.
+    @MainActor func installPending(_ storage: LibraryStorageLocations) async -> Bool {
+        guard canWrite() else { return false }
+        installing = true
+        defer { installing = false }
+        do {
+            try await Task.detached(priority: .userInitiated) { [self] in
+                try LibraryArchive.install(at: storage, allowed: holdsLock)
+            }.value
+            return true
+        } catch {
+            lock.status.notice = StudioMessage("studio.installFailed", safetyText("studio.installFailed", "恢复未完成。请检查磁盘空间和权限，重新打开 JNL 以继续。"))
+            return false
+        }
+    }
 
     @MainActor
     package func writeSideFile(_ data: Data, to url: URL) throws {

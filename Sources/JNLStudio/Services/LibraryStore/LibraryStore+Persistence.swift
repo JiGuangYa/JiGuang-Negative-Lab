@@ -30,6 +30,13 @@ package extension LibraryStore {
 
     func bootstrap() async {
         onStartupProgress?(.init(phase: .library))
+        let restoring = FileManager.default.fileExists(atPath: storage.pendingArchive.path)
+        if restoring {
+            guard await libraryWriter.installPending(storage) else {
+                alert = libraryWriter.lockNotice
+                return
+            }
+        }
         removeOldSharedFiles()
         searchText = ""
         loadDevelopmentPresets()
@@ -68,6 +75,10 @@ package extension LibraryStore {
         let rowFix = await remeasureSamplesAfterFlatFieldRowFix()
         if didUpgradeFlatFieldRows { announceFlatFieldRowFix(rowFix) }
         startExportQueueIfNeeded()
+        if restoring {
+            statusNotice = StudioMessage("studio.installed", safetyText("studio.installed", "已恢复图库。原图库副本保存在 Backups 文件夹中。"))
+        }
+        startArchiveSchedule()
     }
 
     func sortColorLooks() {

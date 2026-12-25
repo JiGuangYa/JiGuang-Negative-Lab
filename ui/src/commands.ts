@@ -38,6 +38,9 @@ import { balanceable, developed, monochrome } from './film'
 const features: Record<string, string> = {
   importPhotos: 'shell.import',
   cancelImport: 'shell.cancel-import',
+  backupNow: 'archive.now',
+  restoreArchive: 'archive.restore',
+  cancelArchive: 'archive.cancel',
   findOriginals: 'library.find-originals',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
@@ -277,6 +280,7 @@ export const rowTitle = (row: MenuRow) =>
 export const rowLabel = (row: MenuRow) => {
   const { state, assets } = get(),
     from = row.command === 'reuse' && assets.get(state.lastDevelopedID ?? '')
+  if (row.command === 'cancelArchive' && state.archive.pending) return t('archive.discard')
   return from ? t('command.reuseFrom', from.filename) : t(rowTitle(row))
 }
 /** Everything the menus hold, with the way there, for the command palette. */
@@ -661,6 +665,12 @@ export function can(name: string) {
       return true
     case 'shell.import':
       return !busy && !s.importing
+    case 'archive.now':
+      return !state.protection && !state.archive.pending && !state.archive.busy
+    case 'archive.restore':
+      return state.protection !== 'locked' && !state.archive.pending && !state.archive.busy
+    case 'archive.cancel':
+      return state.archive.busy || state.archive.pending
     case 'library.find-originals':
       return !busy && !s.importing && !!state.missingOriginals.length
     case 'shell.cancel-import':
@@ -1063,6 +1073,12 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'batch' })
     case 'edit.cancel':
       return simple('cancelBatch')
+    case 'archive.now':
+      return void command({ type: 'archive', action: 'now' })
+    case 'archive.restore':
+      return void command({ type: 'archive', action: 'restore' })
+    case 'archive.cancel':
+      return void command({ type: 'archive', action: 'cancel' })
     case 'library.find-originals':
       return simple('findOriginals')
     case 'shell.cancel-import':

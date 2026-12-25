@@ -244,6 +244,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     exportJobs: [],
     queuePaused: q.has('paused'),
     libraryFolderURL: 'D:/JNL/Library',
+    archive: { busy: false, pending: false, sameVolume: false, overdue: false },
     backupDate: 818400000,
     recoveryBackupDate: 818400000,
     protection: q.has('locked')

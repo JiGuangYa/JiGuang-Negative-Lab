@@ -109,6 +109,20 @@ final class Session {
 
 @MainActor
 struct BridgeTests {
+    @Test func safetyArchivePickerAndSchedule() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let root = session.root
+        session.platform.choosePanel = { if case .safetyFolder = $0 { return [root] }; return [] }
+        try await session.send("command", ["type": "archive", "action": "choose"])
+        for _ in 0..<500 where session.bridge.snapshot().archive.busy { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(session.bridge.snapshot().archive.folder == root.path)
+        #expect(session.bridge.snapshot().archive.last != nil)
+        try await session.send("command", ["type": "archive", "action": "stop"])
+        #expect(session.bridge.snapshot().archive.folder == nil)
+    }
+
     @Test func safetyHistoryOpensOnlyForALiveRoll() async throws {
         let session = try Session()
         defer { session.cleanup() }

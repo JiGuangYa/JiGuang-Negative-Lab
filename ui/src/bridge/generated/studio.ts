@@ -332,6 +332,10 @@ export interface GreyPairCommand {
   dy?: number
 }
 export type GreyPairAction = "open" | "place" | "move" | "nudge" | "keep" | "discard" | "apply"
+export interface ArchiveCommand {
+  action: ArchiveAction
+}
+export type ArchiveAction = "choose" | "now" | "stop" | "restore" | "cancel"
 export interface DragOutCommand {
   id?: string
 }
@@ -896,6 +900,7 @@ export interface StudioState {
   maskHint?: boolean
   libraryFolderURL: string
   recoveryBackupDate?: number
+  archive: ArchiveStatus
   backupDate?: number
   protection?: Protection
   backupWarning: boolean
@@ -1712,6 +1717,14 @@ export interface SharePreparation {
   completed: number
   total: number
 }
+export interface ArchiveStatus {
+  folder?: string
+  last?: number
+  sameVolume: boolean
+  overdue: boolean
+  busy: boolean
+  pending: boolean
+}
 export type Protection = "locked" | "damaged" | "readonly" | "saveFailed"
 export type UpdateStatus = "idle" | "checking" | "ready" | "failed" | "current"
 export interface PixelRequest {
@@ -1830,6 +1843,7 @@ export type StudioCommand =
   | ({ type: "reset" })
   | ({ type: "undo" })
   | ({ type: "redo" })
+  | ({ type: "archive" } & ArchiveCommand)
   | ({ type: "findOriginals" })
   | ({ type: "copy" })
   | ({ type: "trash" })

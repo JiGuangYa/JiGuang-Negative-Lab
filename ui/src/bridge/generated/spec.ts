@@ -342,6 +342,18 @@ export const colourProcesses = [
 ]
 export const commands = [
   {
+    "id": "backupNow",
+    "title": "command.backupNow"
+  },
+  {
+    "id": "restoreArchive",
+    "title": "command.restoreArchive"
+  },
+  {
+    "id": "cancelArchive",
+    "title": "command.cancelArchive"
+  },
+  {
     "id": "importPhotos",
     "title": "command.importPhotos"
   },
@@ -2315,6 +2327,17 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "recoverLibrary"
+        }
+      ],
+      [
+        {
+          "command": "backupNow"
+        },
+        {
+          "command": "restoreArchive"
+        },
+        {
+          "command": "cancelArchive"
         }
       ],
       [

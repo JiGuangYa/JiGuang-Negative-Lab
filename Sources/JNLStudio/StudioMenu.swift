@@ -14,7 +14,7 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, masks, correction, trash
+        case backups, sources, albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, masks, correction, trash
     }
 
     /// Rows that come from a list of options or from the library.
@@ -41,6 +41,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.submenu(.albums, [[.command(.newAlbum)], [.command(.editAlbum), .command(.deleteAlbum)]])],
             [.command(.exportSelection), .command(.reexportChanged), .command(.contactSheet), .command(.webAlbum), .command(.exportQueue)],
             [.command(.findOriginals), .command(.revealLibrary), .command(.recoverLibrary)],
+            [.submenu(.backups, [[.command(.backupNow), .command(.restoreArchive)], [.command(.cancelArchive)]])],
             [.command(.settings)],
         ]),
         .init(id: .edit, sections: [
@@ -63,7 +64,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.roll(.convertRoll), .command(.levelRoll), .command(.rollWhites), .command(.consistency)],
             [.submenu(.rollOutput, [[.roll(.exportRoll), .roll(.reexportChanged)], [.roll(.contactSheet), .roll(.webAlbum)]])],
             [.command(.frameLog), .command(.yearbook)],
-            [.roll(.renameRoll), .roll(.findNewPhotos), .roll(.relinkRoll), .roll(.revealRoll), .roll(.rollHistory)],
+            [.roll(.renameRoll), .roll(.findNewPhotos), .submenu(.sources, [[.roll(.relinkRoll), .roll(.revealRoll)]]), .roll(.rollHistory)],
             [.roll(.removeRoll)],
         ]),
         .init(id: .photo, sections: [
@@ -133,6 +134,8 @@ package extension StudioMenu.Title {
 package extension StudioMenu.Family {
     var title: String {
         switch self {
+        case .backups: L10n.catalogueTitle("windows.menu.backups", fallback: "图库备份")
+        case .sources: L10n.catalogueTitle("windows.menu.sources", fallback: "原片文件夹")
         case .albums: L10n.catalogueTitle("windows.menu.albums", fallback: "智能相簿")
         case .compare: L10n.catalogueTitle("windows.menu.compare", fallback: "对比")
         case .orientation: L10n.catalogueTitle("windows.menu.orientation", fallback: "RAW 方向")

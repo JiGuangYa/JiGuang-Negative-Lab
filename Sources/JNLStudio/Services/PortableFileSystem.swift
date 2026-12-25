@@ -828,6 +828,16 @@ struct OriginalIdentity: Codable, Equatable {
 
 /// Both paths must be siblings. Never fall back to a copy over the live file.
 enum VerifiedStorage {
+    static func volume(_ folder: URL) throws -> UInt64 {
+        #if os(Windows)
+        return UInt64(try FileIdentity(path: folder.path, directory: true).volume)
+        #else
+        var info = stat()
+        guard stat(folder.path, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        return UInt64(truncatingIfNeeded: info.st_dev)
+        #endif
+    }
+
     static func publish(_ stage: URL, to url: URL, replace: Bool) throws {
         guard stage.deletingLastPathComponent().standardizedFileURL == url.deletingLastPathComponent().standardizedFileURL
         else { throw CocoaError(.fileWriteInvalidFileName) }
