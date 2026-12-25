@@ -2227,8 +2227,8 @@
 "windows.shell.duplicates-trash" = "Restore from Trash";
 "command.autoBalance" = "Auto white balance";
 "command.rollHeadroom" = "Set headroom from roll";
-"inspector.whiteHeadroom" = "White headroom";
-"windows.inspector.develop.headroom" = "White headroom";
+"inspector.whiteHeadroom" = "Headroom";
+"windows.inspector.develop.headroom" = "Headroom";
 "windows.inspector.develop.headroom.hint" = "Above 1, the brightest part stays below white, as dark as it is on the film";
 "windows.inspector.develop.roll-headroom" = "From roll";
 "windows.inspector.develop.auto-balance" = "Auto white balance";

@@ -9,7 +9,7 @@ test('moves a selection to another roll, says what changes and undoes it at once
   const count = page.locator(rolls).first().locator('[data-feature="library.counts"]')
   await expect(count).toHaveText('18')
   await page.locator(cells).nth(1).click()
-  await page.locator(cells).nth(2).click({ modifiers: ['Control'] })
+  await page.locator(cells).nth(2).click({ modifiers: ['Shift'] })
   await page.locator(cells).nth(2).click({ button: 'right' })
   await feature(page, 'photo.move').click()
   const sheet = page.getByRole('dialog')

@@ -89,7 +89,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await use('inspector.develop.auto-balance')
   await expect(feature(page, 'inspector.develop.balance-strength')).toBeVisible()
   await use('inspector.develop.remove-balance')
-  await cells.nth(1).click({ modifiers: ['Control'] })
+  await cells.nth(1).click({ modifiers: ['Shift'] })
   await page.locator('nav button').nth(2).click()
   await page.getByRole('menuitem', { name: /并排选片|Survey/ }).click()
   await expect(feature(page, 'lightbox.survey')).toBeVisible()

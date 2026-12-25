@@ -56,7 +56,7 @@ test('two greys set the channel curves in one step', async ({ page }) => {
     summary = feature(page, 'canvas.grey-summary'),
     markers = page.locator('[data-feature="canvas.grey-pair"]')
   await photos.nth(1).click()
-  await photos.nth(0).click({ modifiers: ['Control'] })
+  await photos.nth(0).click({ modifiers: ['Shift'] })
   await click(page, 'inspector.local.grey-pair')
   await expect(summary).toHaveText('点选一处暗的和一处亮的灰色')
   const box = (await picture.boundingBox())!,
