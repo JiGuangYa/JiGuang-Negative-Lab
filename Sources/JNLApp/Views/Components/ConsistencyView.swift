@@ -197,6 +197,16 @@ struct ConsistencyView: View {
                 }
                 .buttonStyle(.borderless)
                 .tint(.accentColor)
+                let refusal = store.consistencyMatchRefusal
+                // jnl-feature: consistency.match
+                Button(L10n.catalogueTitle("consistency.match", fallback: "统一…")) {
+                    store.matchConsistencyOutliers()
+                }
+                .buttonStyle(.borderless)
+                .tint(.accentColor)
+                .disabled(refusal != nil)
+                .help(refusal?.text ?? L10n.catalogueTitle(
+                    "consistency.match.hint", fallback: "让这些画格的亮度和冷暖接近正在预览的照片"))
             }
         }
         .fixedSize()

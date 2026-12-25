@@ -131,9 +131,30 @@ targets.append(
     )
 )
 targets.append(
+    .target(
+        name: "CJNLWindowsShare",
+        path: "Sources/CJNLWindowsShare",
+        publicHeadersPath: "include",
+        linkerSettings: [
+            .linkedLibrary("ole32"),
+            .linkedLibrary("shell32"),
+            .linkedLibrary("user32"),
+            .linkedLibrary("uuid"),
+            .linkedLibrary("windowscodecs")
+        ]
+    )
+)
+targets.append(
+    .testTarget(
+        name: "JNLWindowsShareTests",
+        dependencies: ["CJNLWindowsShare"],
+        path: "Tests/JNLWindowsShareTests"
+    )
+)
+targets.append(
     .executableTarget(
         name: "JNLWindowsApp",
-        dependencies: ["JNLCore", "JNLWindowsCodecs", "JNLWindowsImage", "CJNLWindowsShell", "JNLWindowsBridge", "JNLStudioBridge", "JNLStudio", "JNLRender", "JNLWindowsUpdate"],
+        dependencies: ["JNLCore", "JNLWindowsCodecs", "JNLWindowsImage", "CJNLWindowsShare", "CJNLWindowsShell", "JNLWindowsBridge", "JNLStudioBridge", "JNLStudio", "JNLRender", "JNLWindowsUpdate"],
         path: "Sources/JNLWindowsApp",
         exclude: ["Bridge"],
         linkerSettings: [.unsafeFlags([

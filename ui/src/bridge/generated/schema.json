@@ -17,6 +17,14 @@
         "$ref": "#/$defs/PhotoMenu"
       }
     },
+    "studio.palette": {
+      "params": {
+        "$ref": "#/$defs/PaletteQuery"
+      },
+      "result": {
+        "$ref": "#/$defs/PaletteResults"
+      }
+    },
     "studio.measure": {
       "params": {
         "$ref": "#/$defs/CanvasPoint"
@@ -845,6 +853,12 @@
         },
         "paperWarmth": {
           "type": "number"
+        },
+        "paperGrade": {
+          "type": "number"
+        },
+        "highlightGrade": {
+          "type": "number"
         }
       },
       "required": [
@@ -943,6 +957,9 @@
         },
         "sourceFlatFieldRevision": {
           "type": "string"
+        },
+        "isAutomatic": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1135,6 +1152,12 @@
         },
         "colorChart": {
           "$ref": "#/$defs/ColorChartFit"
+        },
+        "whiteHeadroom": {
+          "type": "number"
+        },
+        "isHeadroomAutomatic": {
+          "type": "boolean"
         }
       },
       "required": []
@@ -1294,6 +1317,78 @@
         "bottom"
       ]
     },
+    "MatchCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/MatchAction"
+        },
+        "brightness": {
+          "type": "boolean"
+        },
+        "colour": {
+          "type": "boolean"
+        },
+        "strength": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "MatchAction": {
+      "enum": [
+        "open",
+        "outliers",
+        "settings",
+        "apply",
+        "close"
+      ]
+    },
+    "GreyPairCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/GreyPairAction"
+        },
+        "point": {
+          "$ref": "#/$defs/NormalizedPoint"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "dx": {
+          "type": "number"
+        },
+        "dy": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "GreyPairAction": {
+      "enum": [
+        "open",
+        "place",
+        "move",
+        "nudge",
+        "keep",
+        "discard",
+        "apply"
+      ]
+    },
+    "DragOutCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
     "PasteCommand": {
       "type": "object",
       "properties": {
@@ -1330,6 +1425,7 @@
       "enum": [
         "none",
         "neutralWhiteBalance",
+        "greyPair",
         "radialMask",
         "densityFilmBase",
         "densityMaximum",
@@ -1670,11 +1766,23 @@
         "convertsImports": {
           "type": "boolean"
         },
+        "balancesColour": {
+          "type": "boolean"
+        },
+        "keepsQuietScenes": {
+          "type": "boolean"
+        },
         "exportAuthor": {
           "type": "string"
         },
         "exportCopyright": {
           "type": "string"
+        },
+        "recentCommand": {
+          "type": "string"
+        },
+        "dragOut": {
+          "$ref": "#/$defs/DragOutFormat"
         }
       },
       "required": []
@@ -1742,6 +1850,12 @@
         "grid",
         "center",
         "none"
+      ]
+    },
+    "DragOutFormat": {
+      "enum": [
+        "share",
+        "recipe"
       ]
     },
     "ExportCommand": {
@@ -1938,6 +2052,7 @@
       "enum": [
         "sleeve",
         "date",
+        "process",
         "developer",
         "time",
         "temperature",
@@ -2657,6 +2772,87 @@
         "playsSound"
       ]
     },
+    "CastViewCommand": {
+      "type": "object",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    },
+    "NegativeCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/NegativeAction"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "NegativeAction": {
+      "enum": [
+        "toggle",
+        "measure",
+        "measureRoll",
+        "stop"
+      ]
+    },
+    "PrintMapCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/PrintMapAction"
+        },
+        "settings": {
+          "$ref": "#/$defs/PrintMapSettings"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "PrintMapAction": {
+      "enum": [
+        "open",
+        "edit",
+        "save",
+        "reveal",
+        "close"
+      ]
+    },
+    "PrintMapSettings": {
+      "type": "object",
+      "properties": {
+        "seconds": {
+          "type": "number"
+        },
+        "format": {
+          "$ref": "#/$defs/PrintMapFormat"
+        }
+      },
+      "required": [
+        "seconds",
+        "format"
+      ]
+    },
+    "PrintMapFormat": {
+      "enum": [
+        "png",
+        "pdf"
+      ]
+    },
+    "BurnEdgesCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": []
+    },
     "MovePhotosCommand": {
       "type": "object",
       "properties": {
@@ -2911,6 +3107,29 @@
         "open",
         "close",
         "retry"
+      ]
+    },
+    "OpenPlaceCommand": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/PaletteTarget"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "id"
+      ]
+    },
+    "PaletteTarget": {
+      "enum": [
+        "roll",
+        "album",
+        "preset",
+        "stock"
       ]
     },
     "StudioCommand": {
@@ -3249,6 +3468,79 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "autoBalance"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "rollHeadroom"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "match"
+            },
+            "action": {
+              "$ref": "#/$defs/MatchAction"
+            },
+            "brightness": {
+              "type": "boolean"
+            },
+            "colour": {
+              "type": "boolean"
+            },
+            "strength": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "greyPair"
+            },
+            "action": {
+              "$ref": "#/$defs/GreyPairAction"
+            },
+            "point": {
+              "$ref": "#/$defs/NormalizedPoint"
+            },
+            "index": {
+              "type": "integer"
+            },
+            "dx": {
+              "type": "number"
+            },
+            "dy": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "reset"
             }
           },
@@ -3349,6 +3641,42 @@
           "properties": {
             "type": {
               "const": "cancelImport"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "cancelShare"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "copyPhotos"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "dragOut"
+            },
+            "id": {
+              "type": "string"
             }
           },
           "required": [
@@ -4287,6 +4615,67 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "castView"
+            },
+            "on": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "negative"
+            },
+            "action": {
+              "$ref": "#/$defs/NegativeAction"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "printMap"
+            },
+            "action": {
+              "$ref": "#/$defs/PrintMapAction"
+            },
+            "settings": {
+              "$ref": "#/$defs/PrintMapSettings"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "burnEdges"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "movePhotos"
             },
             "action": {
@@ -4541,6 +4930,36 @@
             "type",
             "action"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "openPlace"
+            },
+            "target": {
+              "$ref": "#/$defs/PaletteTarget"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "target",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "goToRoll"
+            }
+          },
+          "required": [
+            "type"
+          ]
         }
       ]
     },
@@ -4613,6 +5032,110 @@
       },
       "required": [
         "commands"
+      ]
+    },
+    "PaletteQuery": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "PaletteResults": {
+      "type": "object",
+      "properties": {
+        "places": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PalettePlace"
+          }
+        },
+        "recentCommands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "places",
+        "recentCommands"
+      ]
+    },
+    "PalettePlace": {
+      "type": "object",
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/PaletteGroup"
+        },
+        "target": {
+          "$ref": "#/$defs/PaletteTarget"
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "rank": {
+          "type": "integer"
+        },
+        "refusal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        }
+      },
+      "required": [
+        "group",
+        "target",
+        "id",
+        "title",
+        "detail",
+        "rank"
+      ]
+    },
+    "PaletteGroup": {
+      "enum": [
+        "recentPlaces",
+        "recentCommands",
+        "commands",
+        "rolls",
+        "albums",
+        "presets",
+        "stocks"
+      ]
+    },
+    "StudioPhrase": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "argumentKeys": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "key",
+        "arguments"
       ]
     },
     "Measurement": {
@@ -5018,8 +5541,32 @@
         "densitometer": {
           "$ref": "#/$defs/DensitometerState"
         },
+        "castView": {
+          "type": "boolean"
+        },
+        "paperAdvice": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "negative": {
+          "$ref": "#/$defs/NegativeState"
+        },
+        "printMap": {
+          "$ref": "#/$defs/PrintMapState"
+        },
+        "printMapSettings": {
+          "$ref": "#/$defs/PrintMapSettings"
+        },
         "autoLevel": {
           "$ref": "#/$defs/AutoLevelState"
+        },
+        "match": {
+          "$ref": "#/$defs/MatchState"
+        },
+        "greyPair": {
+          "$ref": "#/$defs/GreyPairState"
         },
         "tether": {
           "$ref": "#/$defs/TetherState"
@@ -5047,6 +5594,12 @@
         },
         "batch": {
           "$ref": "#/$defs/BatchOperationState"
+        },
+        "sharing": {
+          "$ref": "#/$defs/SharePreparation"
+        },
+        "draggingOut": {
+          "type": "boolean"
         },
         "maskHint": {
           "type": "boolean"
@@ -5124,6 +5677,7 @@
         "exportJobs",
         "contactSheetRecipe",
         "webAlbumRecipe",
+        "printMapSettings",
         "lightboxSettings",
         "queuePaused",
         "libraryFolderURL",
@@ -5474,6 +6028,9 @@
           "type": "string"
         },
         "date": {
+          "type": "string"
+        },
+        "process": {
           "type": "string"
         },
         "developer": {
@@ -6014,8 +6571,20 @@
         "maximumDensityBaseLinear": {
           "$ref": "#/$defs/RGBValue"
         },
+        "shadowLinear": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "middleLinear": {
+          "$ref": "#/$defs/RGBValue"
+        },
         "scanSession": {
           "$ref": "#/$defs/DensityScanSession"
+        },
+        "greenDensities": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
         }
       },
       "required": [
@@ -6269,30 +6838,6 @@
         "orientedPixelHeight"
       ]
     },
-    "StudioPhrase": {
-      "type": "object",
-      "properties": {
-        "key": {
-          "type": "string"
-        },
-        "arguments": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "argumentKeys": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "key",
-        "arguments"
-      ]
-    },
     "AlbumDraftState": {
       "type": "object",
       "properties": {
@@ -6316,6 +6861,12 @@
               "type": "string"
             }
           }
+        },
+        "leftOut": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -6323,7 +6874,8 @@
         "isNew",
         "count",
         "canSave",
-        "suggestions"
+        "suggestions",
+        "leftOut"
       ]
     },
     "Yearbook": {
@@ -6709,11 +7261,20 @@
         "convertsImports": {
           "type": "boolean"
         },
+        "balancesColour": {
+          "type": "boolean"
+        },
+        "keepsQuietScenes": {
+          "type": "boolean"
+        },
         "exportAuthor": {
           "type": "string"
         },
         "exportCopyright": {
           "type": "string"
+        },
+        "dragOut": {
+          "$ref": "#/$defs/DragOutFormat"
         }
       },
       "required": [
@@ -7444,6 +8005,12 @@
         "withoutWhite": {
           "type": "integer"
         },
+        "matchRefusal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "current": {
           "type": "string"
         }
@@ -7654,6 +8221,131 @@
         "zones"
       ]
     },
+    "NegativeState": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/NegativeStatus"
+        },
+        "verdict": {
+          "$ref": "#/$defs/NegativeVerdict"
+        },
+        "summary": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "thinnest": {
+          "type": "number"
+        },
+        "densest": {
+          "type": "number"
+        },
+        "bareShare": {
+          "type": "number"
+        },
+        "roll": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "unmeasured": {
+          "type": "integer"
+        },
+        "pending": {
+          "type": "integer"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/StudioPhrase"
+            }
+          }
+        },
+        "isOpen": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "status",
+        "summary",
+        "unmeasured",
+        "lines",
+        "isOpen"
+      ]
+    },
+    "NegativeStatus": {
+      "enum": [
+        "ready",
+        "needsBase",
+        "needsMeasuring",
+        "analyzing",
+        "failed"
+      ]
+    },
+    "NegativeVerdict": {
+      "enum": [
+        "thin",
+        "darkScene",
+        "normal",
+        "dense",
+        "veryDense"
+      ]
+    },
+    "PrintMapState": {
+      "type": "object",
+      "properties": {
+        "assetID": {
+          "type": "string"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PrintMapLineState"
+          }
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "isBusy": {
+          "type": "boolean"
+        },
+        "file": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "assetID",
+        "lines",
+        "revision",
+        "isBusy"
+      ]
+    },
+    "PrintMapLineState": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "time": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        }
+      },
+      "required": [
+        "action",
+        "time"
+      ]
+    },
     "AutoLevelState": {
       "type": "object",
       "properties": {
@@ -7745,6 +8437,104 @@
         "y1",
         "x2",
         "y2"
+      ]
+    },
+    "MatchState": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "string"
+        },
+        "brightness": {
+          "type": "boolean"
+        },
+        "colour": {
+          "type": "boolean"
+        },
+        "strength": {
+          "type": "number"
+        },
+        "changes": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MatchFrameState"
+          }
+        }
+      },
+      "required": [
+        "reference",
+        "brightness",
+        "colour",
+        "strength",
+        "changes",
+        "summary",
+        "frames"
+      ]
+    },
+    "MatchFrameState": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/MatchStatus"
+        },
+        "label": {
+          "type": "string"
+        },
+        "picture": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "label"
+      ]
+    },
+    "MatchStatus": {
+      "enum": [
+        "waiting",
+        "matched",
+        "light",
+        "same",
+        "failed"
+      ]
+    },
+    "GreyPairState": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
+        "dark": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "isRefused": {
+          "type": "boolean"
+        },
+        "targets": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "points",
+        "summary",
+        "isRefused",
+        "targets"
       ]
     },
     "TetherState": {
@@ -7952,6 +8742,12 @@
             "type": "string"
           }
         },
+        "surveySizes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PhotoSize"
+          }
+        },
         "isPlaying": {
           "type": "boolean"
         },
@@ -7980,6 +8776,21 @@
         "position",
         "count",
         "details"
+      ]
+    },
+    "PhotoSize": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height"
       ]
     },
     "LightboxMark": {
@@ -8042,6 +8853,21 @@
     "BatchOperationKind": {
       "enum": [
         "conversion"
+      ]
+    },
+    "SharePreparation": {
+      "type": "object",
+      "properties": {
+        "completed": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "completed",
+        "total"
       ]
     },
     "Protection": {
@@ -8111,6 +8937,12 @@
         },
         "strip": {
           "$ref": "#/$defs/TestStripValues"
+        },
+        "printMap": {
+          "type": "boolean"
+        },
+        "match": {
+          "$ref": "#/$defs/MatchPicture"
         }
       },
       "required": [
@@ -8125,6 +8957,12 @@
     "RecipePicture": {
       "enum": [
         "card",
+        "before",
+        "after"
+      ]
+    },
+    "MatchPicture": {
+      "enum": [
         "before",
         "after"
       ]

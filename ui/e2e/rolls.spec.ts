@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { click, feature, load, submenu, tab } from './helpers'
+import { click, feature, load, shot, submenu, tab } from './helpers'
 
 const cells = '[data-feature="contact.select"]'
 const rolls = '[data-feature="library.roll"]'
@@ -9,7 +9,7 @@ test('moves a selection to another roll, says what changes and undoes it at once
   const count = page.locator(rolls).first().locator('[data-feature="library.counts"]')
   await expect(count).toHaveText('18')
   await page.locator(cells).nth(1).click()
-  await page.locator(cells).nth(2).click({ modifiers: ['Control'] })
+  await page.locator(cells).nth(2).click({ modifiers: ['Shift'] })
   await page.locator(cells).nth(2).click({ button: 'right' })
   await feature(page, 'photo.move').click()
   const sheet = page.getByRole('dialog')
@@ -67,6 +67,26 @@ test('names a film of one’s own from the roll menu and offers it again', async
   await expect(film).toHaveValue('Kodak Gold 200')
 })
 
+test('names a cinema film and the process it went through', async ({ page }) => {
+  await load(page, 'lang=en')
+  await page.locator(rolls).first().click()
+  await tab(page, 'develop')
+  const film = feature(page, 'inspector.develop.stock')
+  await film.selectOption('Kodak Vision3 500T 5219')
+  await expect(film).toHaveValue('Kodak Vision3 500T 5219')
+  // Nobody measured it, and the inspector says so.
+  await expect(page.getByText('general one for color negative', { exact: false }).last()).toBeVisible()
+  await tab(page, 'info')
+  await click(page, 'inspector.info.processing')
+  const process = page.getByRole('group', { name: 'Film Processing' }).locator('[name=process]')
+  await process.fill('ecn2')
+  await process.press('Enter')
+  await expect(process).toHaveValue('ECN-2')
+  await page.locator('[data-feature="inspector.info.processing-entries"]').first().selectOption('C-41')
+  await expect(process).toHaveValue('C-41')
+  await shot(page, 'cinema-process')
+})
+
 test('keeps how a roll was developed, explains odd text and repeats it on the next roll', async ({ page }) => {
   await load(page, 'lang=en')
   const section = feature(page, 'inspector.info.processing')
@@ -106,7 +126,7 @@ test('keeps how a roll was developed, explains odd text and repeats it on the ne
   await expect(feature(page, 'inspector.info.repeat-processing')).toBeDisabled()
   await entry('developer').fill('')
   await entry('developer').press('Enter')
-  await feature(page, 'inspector.info.processing-entries').first().selectOption('XTOL 1+1')
+  await page.locator('[data-feature="inspector.info.processing-entries"]').nth(1).selectOption('XTOL 1+1')
   await expect(entry('developer')).toHaveValue('XTOL 1+1')
 
   // Found again by its sleeve, and named after it.
@@ -128,7 +148,7 @@ test('a roll goes on with the photo it was left at', async ({ page }) => {
   await expect(feature(page, 'preview.status')).toContainText('KAM_015.tif')
   await page.locator(rolls).nth(1).click()
   await expect(feature(page, 'preview.status')).toContainText('ALP_001.tif')
-  await page.locator(cells + '[aria-label="ALP_004.tif"]').click()
+  await page.locator(cells + '[aria-label^="ALP_004.tif,"]').click()
   // All photos were not open yet and begin with the first.
   await click(page, 'library.all')
   await expect(feature(page, 'preview.status')).toContainText('ALP_001.tif')
@@ -218,4 +238,35 @@ test('one photo brings its removed roll back, and emptying the trash deletes it'
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm' }).click()
   await expect(page.getByRole('status').filter({ hasText: 'including removed rolls (3)' })).toBeVisible()
   await expect(page.locator(rolls)).toHaveCount(1)
+})
+
+test('a photo leads to its roll', async ({ page }) => {
+  await load(page, 'lang=en')
+  const roll = page.locator(rolls).nth(1), name = (await roll.locator('.cut').innerText()).trim()
+  await tab(page, 'info')
+  const button = page.locator('aside [data-feature="photo.show-roll"]')
+  await expect(button).toBeDisabled()
+  await click(page, 'library.all')
+  await feature(page, 'workspace.search').fill('ALP_003')
+  await expect(page.locator(cells)).toHaveCount(1)
+  await expect(page.locator(cells).first()).toHaveAccessibleName(new RegExp('ALP_003.*' + name))
+  await page.locator(cells).first().click()
+  await button.click()
+  await expect(roll).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator(cells).nth(2)).toHaveAttribute('aria-pressed', 'true')
+  // Inside its roll the name goes without it.
+  await expect(page.locator(cells).nth(2)).toHaveAccessibleName(/^ALP_003\.tif, /)
+  await expect(page.locator(cells).nth(2)).not.toHaveAccessibleName(new RegExp(name))
+
+  // From the menu. A filter that shows the photo stays.
+  await click(page, 'library.all')
+  await click(page, 'contact.filter')
+  await feature(page, 'contact.min').selectOption('1')
+  await page.keyboard.press('Escape')
+  await page.locator(cells).filter({ hasText: '001' }).first().click()
+  await page.locator('nav button').nth(4).click()
+  await submenu(page, 'move').click()
+  await feature(page.locator('[data-submenu]'), 'photo.show-roll').click()
+  await expect(page.locator('[data-feature="library.roll"][aria-pressed=true]')).toHaveCount(1)
+  await expect(feature(page, 'contact.filter')).toHaveAttribute('aria-pressed', 'true')
 })

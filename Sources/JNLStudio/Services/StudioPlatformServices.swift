@@ -7,7 +7,7 @@ package struct StudioPrompt {
         case duplicateImport, importFolders, emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
         case saveExportPlan, renameExportPlan, deleteExportPlan, convertForExport
         case saveSnapshot, renameSnapshot, deleteAlbum
-        case removeFlatField, replaceStrip, saveTemplate, deleteTemplate, quitWithoutSaving, quitReadOnly
+        case removeFlatField, replaceChannelCurves, replaceStrip, saveTemplate, deleteTemplate, quitWithoutSaving, quitReadOnly
     }
     package let kind: Kind
     package let title: StudioMessage
@@ -28,7 +28,7 @@ package enum StudioPanel {
     case importTemplates, exportTemplate(String)
     case contactSheet(String), recipeCard(String), importRecipe
     case importFrameLog, exportFrameLog(String)
-    case webAlbum(String)
+    case webAlbum(String), printMap(String)
 }
 
 @MainActor
@@ -49,11 +49,31 @@ package protocol StudioPlatformServices: AnyObject {
     /// Reads a finished answer to a screen reader.
     func announce(_ text: String)
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void)
+    var sourceProbe: SourceProbe { get }
+    /// Calls when the system runs short of memory, to give up what can be rendered again.
+    func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void)
+    var isShortOfMemory: Bool { get }
+    /// Changes whenever any program writes to the clipboard.
+    var clipboardRevision: Int { get }
+    /// Puts finished photos on the clipboard as files, a single one also as a picture.
+    func copyPhotos(_ files: [URL]) throws
+    /// Where files for other programs are made. Old ones go at the next start.
+    var sharedFilesFolder: URL { get }
+    /// Drags these files out of the window, as copies, while the button is
+    /// held. macOS starts its drags from the thumbnail instead.
+    func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void)
 }
 
 package extension StudioPlatformServices {
+    var sourceProbe: SourceProbe { SourceProbe() }
+    func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) { done(.cancelled) }
     /// The web UI has a live region.
     func announce(_ text: String) {}
+    func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) {}
+    var isShortOfMemory: Bool { false }
+    var sharedFilesFolder: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("JNL Photos", isDirectory: true)
+    }
 
     func preserveCopy(of original: URL, at destination: URL) throws {
         try FileManager.default.copyItem(at: original, to: destination)

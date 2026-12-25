@@ -1,3 +1,4 @@
+import Foundation
 import JNLCore
 import Testing
 
@@ -15,6 +16,14 @@ import Testing
         #expect(reads(.time, "1h") == "60:00" && reads(.time, "1:00:00") == "60:00" && reads(.time, "1.5 h") == "90:00")
         #expect(reads(.time, "60:00") == "60:00")
         for text in ["9:75", "soon", "0", "-3", "9:", "::", "30h", "9 s 3 min", "1:2:3:4", "m"] { #expect(reads(.time, text) == nil, "\(text)") }
+    }
+
+    @Test func processesAreWrittenAsOnTheLabel() throws {
+        for text in ["ecn2", "ECN-2", "ecn 2", "ECN II", "ＥＣＮ－２"] { #expect(reads(.process, text) == "ECN-2", "\(text)") }
+        #expect(reads(.process, "c41") == "C-41" && reads(.process, "e6") == "E-6" && reads(.process, "黑白反转") == "黑白反转")
+        let earlier = try JSONDecoder().decode(ProcessingRecord.self, from: Data(#"{"lab":"X"}"#.utf8))
+        let written = String(decoding: try JSONEncoder().encode(earlier), as: UTF8.self)
+        #expect(earlier.process == nil && !written.contains("process"))
     }
 
     @Test func temperaturesAreCelsius() {

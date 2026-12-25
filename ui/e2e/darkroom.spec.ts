@@ -123,11 +123,13 @@ test('virtual copies share the frame, develop on their own and compare as versio
     exposure = feature(page, 'inspector.develop.exposure').locator('input[type=number]'),
     cells = page.locator('[data-feature="contact.select"]')
   const before = await exposure.inputValue(),
-    name = await cells.first().getAttribute('aria-label')
+    fileName = async (index: number) => (await cells.nth(index).getAttribute('aria-label'))!.split(', ')[0],
+    name = await fileName(0)
   await page.keyboard.press("Control+'")
   await expect(versions).toHaveCount(2)
   await expect(cells.nth(1)).toHaveAttribute('data-focus', 'true')
-  expect(await cells.nth(1).getAttribute('aria-label')).toBe(name!.replace('.', '-副本1.'))
+  expect(await fileName(1)).toBe(name.replace('.', '-副本1.'))
+  await expect(cells.nth(1)).toHaveAccessibleName(/, 虚拟副本 1, /)
   await expect(cells.nth(1).locator('[data-feature="version.badge"]')).toHaveText('1')
   await exposure.fill('1.5')
   await exposure.press('Enter')

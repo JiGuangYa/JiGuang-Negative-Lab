@@ -1,3 +1,4 @@
+import { developed } from '../film'
 import type { FilmRoll, RollConsistencyFrame, ConsistencyState, StudioPhrase } from '../bridge/generated/studio'
 
 const limits = { baseDensity: 0.04, exposure: 1.4, warmth: 60, tint: 15 }
@@ -47,6 +48,9 @@ export function consistency(roll: FilmRoll, selected: string | undefined, pendin
     notes,
     pending,
     withoutWhite: withoutWhite(roll).length,
+    matchRefusal: !family || !developed(family) ? note('studio.matchReference')
+      : outliers.some((f) => f.id === (family.copyOf ?? family.id)) ? note('studio.matchOutlier')
+      : undefined,
     current: photos.find((a) => a.id === (family?.copyOf ?? family?.id))?.id,
   }
 }

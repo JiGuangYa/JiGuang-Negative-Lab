@@ -138,7 +138,7 @@ test('command hints, menu toggles and keyboard context actions stay inside the w
   await expect(cell).toBeFocused()
   await page.keyboard.press('Control+k')
   await page.getByRole('dialog').getByRole('searchbox').fill('xxxxx-no-command')
-  await expect(page.getByRole('status').filter({ hasText: 'No matching commands' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Nothing found' })).toBeVisible()
 })
 
 test('empty roll offers an import and only file drags display the drop target', async ({ page }) => {

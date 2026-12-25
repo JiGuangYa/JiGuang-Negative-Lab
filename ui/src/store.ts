@@ -46,6 +46,7 @@ export type Sheet =
   | 'export'
   | 'contact'
   | 'recipe'
+  | 'printMap'
   | 'log'
   | 'album'
   | 'renameFiles'
@@ -55,6 +56,7 @@ export type Sheet =
   | 'yearbook'
   | 'web'
   | 'level'
+  | 'match'
   | 'tether'
   | 'queue'
   | 'failures'
@@ -76,11 +78,15 @@ export interface UI {
   sheet?: Sheet
   sidebar: boolean
   inspector: boolean
+  /** Only the photo and its tools. Never stored; the panes keep their own state. */
+  photoOnly: boolean
   compare: boolean
   comparison?: Comparison
   overlay: boolean
   /** The anchor is where the pointer is, as a share of the pane from its middle. */
   zoomRequest?: { type: 'actual' | 'toggle' | 'fit'; x?: number; y?: number }
+  /** The same for all photos of the survey. */
+  surveyZoom?: 'actual' | 'toggle'
   /** Space is down: a drag moves the photo, whatever tool is open. */
   hand: boolean
   /** Photos per row of the contact sheet, for the up and down keys. */
@@ -131,6 +137,7 @@ const store = createStore<UI>({
   tool: 'none',
   sidebar: true,
   inspector: true,
+  photoOnly: false,
   compare: false,
   overlay: false,
   hand: false,
@@ -140,6 +147,12 @@ const store = createStore<UI>({
   mode: 'heal',
 })
 export const { use: useUI, set: ui, get, subscribe } = store
+let offlineList: UUID[] | undefined, offlineSet = new Set<UUID>()
+/** The photos whose original is offline, for one lookup per cell. */
+export function missingIn({ missingOriginals }: UI['state']) {
+  if (missingOriginals !== offlineList) offlineSet = new Set((offlineList = missingOriginals))
+  return offlineSet
+}
 /** Removed rolls wait in the trash, with their photos. */
 export const isActive = (r: FilmRoll) => !r.removedAt
 /** There is no roll to work with. The trash may still hold some. */
@@ -154,6 +167,14 @@ function reuseInputs(old: FilmAsset | undefined, asset: FilmAsset) {
     asset.filmAnalysis = old.filmAnalysis
 }
 
+// Another tool or the lightbox takes over: the curves stay, as on macOS.
+let lastTool: string
+subscribe(() => {
+  const { tool, state } = get(),
+    left = lastTool === 'greyPair' && tool !== 'greyPair'
+  lastTool = tool
+  if (left && state.greyPair) void command({ type: 'greyPair', action: 'keep' })
+})
 export function receive(state: StudioState, delta?: StateDelta) {
   const prev = get()
   if (state.revision <= prev.state.revision && state !== prev.state) return
@@ -206,10 +227,15 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (state.exportDraftIDs?.length && !prev.state.exportDraftIDs) patch.sheet = 'export'
   if (state.contactSheet && !prev.state.contactSheet) patch.sheet = 'contact'
   if (state.recipe && !prev.state.recipe) patch.sheet = 'recipe'
+  if (state.printMap && !prev.state.printMap) patch.sheet = 'printMap'
   if (state.frameLog && !prev.state.frameLog) patch.sheet = 'log'
   if (state.webAlbum && !prev.state.webAlbum) patch.sheet = 'web'
   if (state.autoLevel && !prev.state.autoLevel) patch.sheet = 'level'
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
+  if (state.greyPair && !prev.state.greyPair) Object.assign(patch, { tool: 'greyPair', compare: false, curveTool: undefined })
+  if (!state.greyPair && prev.state.greyPair && prev.tool === 'greyPair') patch.tool = 'none'
+  if (state.match && !prev.state.match) patch.sheet = 'match'
+  if (!state.match && prev.state.match && prev.sheet === 'match') patch.sheet = undefined
   if (state.tether?.draft && !prev.state.tether?.draft) patch.sheet = 'tether'
   if (!state.tether?.draft && prev.state.tether?.draft && prev.sheet === 'tether') patch.sheet = undefined
   if (state.releaseNotes && !prev.state.releaseNotes) patch.sheet = 'whatsNew'
@@ -393,6 +419,8 @@ export function confirmAction(
 ) {
   ui({ prompt: { title, accept, message, name } })
 }
+/** Opens the inspector for a tool, unless only the photo is wanted. */
+export const opened = () => (get().photoOnly ? {} : { inspector: true })
 export function tool(mode: SpatialEditingMode, tab?: Tab) {
   const active = get().tool === mode ? 'none' : mode
   const id = get().state.selectedAssetID
@@ -401,7 +429,7 @@ export function tool(mode: SpatialEditingMode, tab?: Tab) {
   ui({
     tool: active,
     compare: false,
-    ...(tab && active !== 'none' ? { tab, inspector: true } : {}),
+    ...(tab && active !== 'none' ? { tab, ...opened() } : {}),
   })
 }
 type Adjustments = FilmAsset['adjustments']

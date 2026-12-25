@@ -7,7 +7,7 @@ extension StudioCommand {
     /// Everything else puts the strip away without a change.
     var staysInTestStrip: Bool {
         switch self {
-        case .testStrip, .finishEditing, .palette, .shortcuts, .settings, .sidebar, .inspector, .filmstrip: true
+        case .testStrip, .castView, .finishEditing, .palette, .shortcuts, .settings, .photoOnly, .sidebar, .inspector, .filmstrip: true
         default: false
         }
     }
@@ -179,6 +179,9 @@ package extension LibraryStore {
         case "return": if strip.focus == 4 { finishTestStrip() } else { takeTestStripCell(strip.focus) }
         case "space": takeTestStripCell(strip.focus)
         case _ where workspaceShortcuts.contains { $0.command == .testStrip && $0.key == key }: finishTestStrip()
+        case _ where workspaceShortcuts.contains { $0.command == .castView && $0.key == key }:
+            holdCastView(key)
+            perform(.castView, source: .keyboard)
         default: return workspaceShortcuts.contains { $0.key == key }
         }
         return true

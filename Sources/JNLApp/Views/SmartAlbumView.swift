@@ -26,6 +26,14 @@ struct SmartAlbumView: View {
                 }
                 .fixedSize()
                 rules(draft.album.rules)
+                // jnl-feature: album.left-out
+                if !draft.leftOut.isEmpty {
+                    Label(L10n.catalogueTitle("windows.album.left-out", fallback: "未能完整带入：%@")
+                        .replacingOccurrences(of: "%@", with: draft.leftOut.joined(separator: "、")), systemImage: "exclamationmark.circle")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
                 footer(draft)
             }
             .padding(20)

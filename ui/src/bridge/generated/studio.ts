@@ -4,6 +4,7 @@ export type UUID = string
 export interface Methods extends HostMethods {
   "studio.hello": [{}, Hello]
   "studio.photoMenu": [PhotoTarget, PhotoMenu]
+  "studio.palette": [PaletteQuery, PaletteResults]
   "studio.measure": [CanvasPoint, Measurement]
   "studio.curveTarget": [CurvePress, CurveTarget]
   "studio.state": [{}, StudioState]
@@ -201,6 +202,8 @@ export interface MonochromeSettings {
   toning: MonochromeToning
   toningStrength: number
   paperWarmth: number
+  paperGrade?: number
+  highlightGrade?: number
 }
 export type MonochromeFilter = "none" | "yellow" | "orange" | "red" | "green"
 export type MonochromeToning = "none" | "selenium" | "sepia" | "cold"
@@ -221,6 +224,7 @@ export interface NeutralWhiteBalance {
   strength: number
   sampleRadius: number
   sourceFlatFieldRevision?: string
+  isAutomatic?: boolean
 }
 export interface RGBValue {
   red: number
@@ -269,6 +273,8 @@ export interface DensityCalibration {
   crosstalkStrength?: number
   channelSlope?: RGBValue
   colorChart?: ColorChartFit
+  whiteHeadroom?: number
+  isHeadroomAutomatic?: boolean
 }
 export interface DensityReference {
   linearRGB: RGBValue
@@ -312,6 +318,24 @@ export interface ApertureCommand {
   group?: string
 }
 export type FilmApertureEdge = "left" | "top" | "right" | "bottom"
+export interface MatchCommand {
+  action: MatchAction
+  brightness?: boolean
+  colour?: boolean
+  strength?: number
+}
+export type MatchAction = "open" | "outliers" | "settings" | "apply" | "close"
+export interface GreyPairCommand {
+  action: GreyPairAction
+  point?: NormalizedPoint
+  index?: number
+  dx?: number
+  dy?: number
+}
+export type GreyPairAction = "open" | "place" | "move" | "nudge" | "keep" | "discard" | "apply"
+export interface DragOutCommand {
+  id?: string
+}
 export interface PasteCommand {
   groups: string[]
 }
@@ -319,7 +343,7 @@ export interface SampleCommand {
   mode: SpatialEditingMode
   points: NormalizedPoint[]
 }
-export type SpatialEditingMode = "none" | "neutralWhiteBalance" | "radialMask" | "densityFilmBase" | "densityMaximum" | "straightenLine" | "colorChecker" | "healSpots" | "crop"
+export type SpatialEditingMode = "none" | "neutralWhiteBalance" | "greyPair" | "radialMask" | "densityFilmBase" | "densityMaximum" | "straightenLine" | "colorChecker" | "healSpots" | "crop"
 export interface HealCommand {
   values?: HealProperties
   assetID: string
@@ -403,8 +427,12 @@ export interface PreferencePatch {
   cropGuide?: CropGuide
   presetPreview?: boolean
   convertsImports?: boolean
+  balancesColour?: boolean
+  keepsQuietScenes?: boolean
   exportAuthor?: string
   exportCopyright?: string
+  recentCommand?: string
+  dragOut?: DragOutFormat
 }
 export interface WorkspaceLayout {
   sidebar: boolean
@@ -418,6 +446,7 @@ export type Appearance = "dark" | "light" | "system" | "contrast"
 export type PreviewQuality = "standard" | "high" | "maximum"
 export type PhotoScope = "histogram" | "waveform" | "parade" | "vectorscope"
 export type CropGuide = "thirds" | "golden" | "diagonal" | "triangle" | "grid" | "center" | "none"
+export type DragOutFormat = "share" | "recipe"
 export interface ExportCommand {
   recipe: ExportRecipe
   folder: string
@@ -466,7 +495,7 @@ export interface ProcessingCommand {
   text?: string
 }
 export type ProcessingAction = "set" | "repeat"
-export type ProcessingField = "sleeve" | "date" | "developer" | "time" | "temperature" | "push" | "lab"
+export type ProcessingField = "sleeve" | "date" | "process" | "developer" | "time" | "temperature" | "push" | "lab"
 export interface ContactSheetCommand {
   action: ContactSheetAction
   rollID?: string
@@ -616,6 +645,26 @@ export interface TetherSettings {
   followsNewest: boolean
   playsSound: boolean
 }
+export interface CastViewCommand {
+  on?: boolean
+}
+export interface NegativeCommand {
+  action: NegativeAction
+}
+export type NegativeAction = "toggle" | "measure" | "measureRoll" | "stop"
+export interface PrintMapCommand {
+  action: PrintMapAction
+  settings?: PrintMapSettings
+}
+export type PrintMapAction = "open" | "edit" | "save" | "reveal" | "close"
+export interface PrintMapSettings {
+  seconds: number
+  format: PrintMapFormat
+}
+export type PrintMapFormat = "png" | "pdf"
+export interface BurnEdgesCommand {
+  id?: string
+}
 export interface MovePhotosCommand {
   action: MovePhotosAction
   rollID?: string
@@ -678,6 +727,11 @@ export interface FailuresCommand {
   action: FailuresAction
 }
 export type FailuresAction = "open" | "close" | "retry"
+export interface OpenPlaceCommand {
+  target: PaletteTarget
+  id: string
+}
+export type PaletteTarget = "roll" | "album" | "preset" | "stock"
 export interface Hello {
   version: string
   build: number
@@ -695,6 +749,28 @@ export interface PhotoTarget {
 }
 export interface PhotoMenu {
   commands: string[]
+}
+export interface PaletteQuery {
+  text: string
+}
+export interface PaletteResults {
+  places: PalettePlace[]
+  recentCommands: string[]
+}
+export interface PalettePlace {
+  group: PaletteGroup
+  target: PaletteTarget
+  id: string
+  title: string
+  detail: string
+  rank: number
+  refusal?: StudioPhrase[]
+}
+export type PaletteGroup = "recentPlaces" | "recentCommands" | "commands" | "rolls" | "albums" | "presets" | "stocks"
+export interface StudioPhrase {
+  key: string
+  arguments: string[]
+  argumentKeys?: Record<string, string>
 }
 export interface Measurement {
   reading?: DensityReading
@@ -797,7 +873,14 @@ export interface StudioState {
   consistency?: ConsistencyState
   failures?: FailuresState
   densitometer?: DensitometerState
+  castView?: boolean
+  paperAdvice?: StudioPhrase[]
+  negative?: NegativeState
+  printMap?: PrintMapState
+  printMapSettings: PrintMapSettings
   autoLevel?: AutoLevelState
+  match?: MatchState
+  greyPair?: GreyPairState
   tether?: TetherState
   frameLog?: FrameLogState
   record?: RecordState
@@ -806,6 +889,8 @@ export interface StudioState {
   queuePaused: boolean
   queueProblem?: StudioPhrase[]
   batch?: BatchOperationState
+  sharing?: SharePreparation
+  draggingOut?: boolean
   maskHint?: boolean
   libraryFolderURL: string
   recoveryBackupDate?: number
@@ -902,6 +987,7 @@ export interface FilmRoll {
 export interface ProcessingRecord {
   sleeve?: string
   date?: string
+  process?: string
   developer?: string
   time?: string
   temperature?: string
@@ -1049,7 +1135,10 @@ export interface DensityStatistics {
   apertureHighlightLinear?: RGBValue
   maximumDensitySource?: DensityMaximumSource
   maximumDensityBaseLinear?: RGBValue
+  shadowLinear?: RGBValue
+  middleLinear?: RGBValue
   scanSession?: DensityScanSession
+  greenDensities?: number[]
 }
 export type DensityFilmBaseSource = "filmBorder" | "frameHighlight"
 export type DensityMaximumSource = "densestRegion" | "neutralHighlight" | "chromaLimited"
@@ -1120,17 +1209,13 @@ export interface ImageMetadata {
   orientedPixelWidth: number
   orientedPixelHeight: number
 }
-export interface StudioPhrase {
-  key: string
-  arguments: string[]
-  argumentKeys?: Record<string, string>
-}
 export interface AlbumDraftState {
   album: SmartAlbum
   isNew: boolean
   count: number
   canSave: boolean
   suggestions: Record<string, string[]>
+  leftOut: string[]
 }
 export interface Yearbook {
   year?: number
@@ -1226,8 +1311,11 @@ export interface Preferences {
   layout?: WorkspaceLayout
   presetPreview?: boolean
   convertsImports?: boolean
+  balancesColour?: boolean
+  keepsQuietScenes?: boolean
   exportAuthor?: string
   exportCopyright?: string
+  dragOut?: DragOutFormat
 }
 export interface DevelopmentPreset {
   version: number
@@ -1411,6 +1499,7 @@ export interface ConsistencyState {
   notes: StudioPhrase[][]
   pending: number
   withoutWhite: number
+  matchRefusal?: StudioPhrase[]
   current?: string
 }
 export interface RollConsistencyReport {
@@ -1462,6 +1551,32 @@ export interface DensitometerRange {
   zones: number
   density?: number
 }
+export interface NegativeState {
+  status: NegativeStatus
+  verdict?: NegativeVerdict
+  summary: StudioPhrase[]
+  thinnest?: number
+  densest?: number
+  bareShare?: number
+  roll?: StudioPhrase[]
+  unmeasured: number
+  pending?: number
+  lines: StudioPhrase[][]
+  isOpen: boolean
+}
+export type NegativeStatus = "ready" | "needsBase" | "needsMeasuring" | "analyzing" | "failed"
+export type NegativeVerdict = "thin" | "darkScene" | "normal" | "dense" | "veryDense"
+export interface PrintMapState {
+  assetID: string
+  lines: PrintMapLineState[]
+  revision: number
+  isBusy: boolean
+  file?: string
+}
+export interface PrintMapLineState {
+  action: StudioPhrase[]
+  time: StudioPhrase[]
+}
 export interface AutoLevelState {
   title: string
   leftOut: number
@@ -1483,6 +1598,29 @@ export interface LevelLineState {
   y1: number
   x2: number
   y2: number
+}
+export interface MatchState {
+  reference: string
+  brightness: boolean
+  colour: boolean
+  strength: number
+  changes: number
+  summary: string
+  frames: MatchFrameState[]
+}
+export interface MatchFrameState {
+  id: string
+  status: MatchStatus
+  label: string
+  picture?: string
+}
+export type MatchStatus = "waiting" | "matched" | "light" | "same" | "failed"
+export interface GreyPairState {
+  points: NormalizedPoint[]
+  dark?: number
+  summary: string
+  isRefused: boolean
+  targets: number
 }
 export interface TetherState {
   settings: TetherSettings
@@ -1533,12 +1671,17 @@ export interface RecordState {
 }
 export interface LightboxState {
   survey?: string[]
+  surveySizes?: PhotoSize[]
   isPlaying: boolean
   showsOriginal: boolean
   position: number
   count: number
   details: string[]
   mark?: LightboxMark
+}
+export interface PhotoSize {
+  width: number
+  height: number
 }
 export interface LightboxMark {
   number: number
@@ -1556,6 +1699,10 @@ export interface BatchOperationState {
   isCancelling: boolean
 }
 export type BatchOperationKind = "conversion"
+export interface SharePreparation {
+  completed: number
+  total: number
+}
 export type Protection = "locked" | "damaged" | "readonly" | "saveFailed"
 export type UpdateStatus = "idle" | "checking" | "ready" | "failed" | "current"
 export interface PixelRequest {
@@ -1575,8 +1722,11 @@ export interface PixelRequest {
   page?: number
   recipe?: RecipePicture
   strip?: TestStripValues
+  printMap?: boolean
+  match?: MatchPicture
 }
 export type RecipePicture = "card" | "before" | "after"
+export type MatchPicture = "before" | "after"
 export interface Cancel {
   id: string
 }
@@ -1663,6 +1813,10 @@ export type StudioCommand =
   | ({ type: "treatAsSlide" })
   | ({ type: "treatAsNegative" })
   | ({ type: "reanalyze" })
+  | ({ type: "autoBalance" })
+  | ({ type: "rollHeadroom" })
+  | ({ type: "match" } & MatchCommand)
+  | ({ type: "greyPair" } & GreyPairCommand)
   | ({ type: "reset" })
   | ({ type: "undo" })
   | ({ type: "redo" })
@@ -1673,6 +1827,9 @@ export type StudioCommand =
   | ({ type: "empty" })
   | ({ type: "cancelBatch" })
   | ({ type: "cancelImport" })
+  | ({ type: "cancelShare" })
+  | ({ type: "copyPhotos" })
+  | ({ type: "dragOut" } & DragOutCommand)
   | ({ type: "syncDensity" })
   | ({ type: "syncChart" })
   | ({ type: "recommend" })
@@ -1717,6 +1874,10 @@ export type StudioCommand =
   | ({ type: "densitometer" } & DensitometerCommand)
   | ({ type: "autoLevel" } & AutoLevelCommand)
   | ({ type: "tether" } & TetherCommand)
+  | ({ type: "castView" } & CastViewCommand)
+  | ({ type: "negative" } & NegativeCommand)
+  | ({ type: "printMap" } & PrintMapCommand)
+  | ({ type: "burnEdges" } & BurnEdgesCommand)
   | ({ type: "movePhotos" } & MovePhotosCommand)
   | ({ type: "filmStock" } & FilmStockCommand)
   | ({ type: "newPhotos" } & NewPhotosCommand)
@@ -1732,3 +1893,5 @@ export type StudioCommand =
   | ({ type: "closeNotes" })
   | ({ type: "revealLog" })
   | ({ type: "failures" } & FailuresCommand)
+  | ({ type: "openPlace" } & OpenPlaceCommand)
+  | ({ type: "goToRoll" })

@@ -7,6 +7,8 @@ package let bridgeVersion = 1
 enum Method: String, Codable {
     case hello = "studio.hello"
     case photoMenu = "studio.photoMenu"
+    /// The rolls, albums, presets and films the command palette finds.
+    case palette = "studio.palette"
     /// One reading for the pointer. It is not part of the state, which would
     /// have to be compared again for every step the pointer makes.
     case measure = "studio.measure"
@@ -149,6 +151,10 @@ package struct PixelRequest: Codable, Sendable {
     package let recipe: RecipePicture?
     /// A cell of the open test strip.
     package let strip: TestStripValues?
+    /// The page of dodging and burning being prepared.
+    package let printMap: Bool?
+    /// A photo in the open matching panel.
+    package let match: MatchPicture?
 }
 
 enum Appearance: String, Codable {
@@ -169,8 +175,12 @@ struct Preferences: Codable {
     var layout: WorkspaceLayout?
     var presetPreview: Bool?
     var convertsImports: Bool?
+    var balancesColour: Bool?
+    var keepsQuietScenes: Bool?
     var exportAuthor: String?
     var exportCopyright: String?
+    /// Absent means the sharing size.
+    var dragOut: DragOutFormat?
 }
 
 /// How the window was left: which panes show and how wide they are.
@@ -198,8 +208,13 @@ struct PreferencePatch: Codable {
     let cropGuide: CropGuide?
     let presetPreview: Bool?
     let convertsImports: Bool?
+    let balancesColour: Bool?
+    let keepsQuietScenes: Bool?
     let exportAuthor: String?
     let exportCopyright: String?
+    /// A command chosen in the palette.
+    let recentCommand: String?
+    let dragOut: DragOutFormat?
 }
 
 enum Maximum: String, Codable {
@@ -329,6 +344,37 @@ struct AutoLevelState: Codable {
     let frames: [LevelFrameState]
 }
 
+struct MatchFrameState: Codable {
+    let id: UUID
+    let status: MatchStatus
+    /// What the photo gets, in words.
+    let label: String
+    /// Changes with the picture after matching. Absent while there is none.
+    let picture: String?
+}
+
+/// The open two-point grey tool.
+struct GreyPairState: Codable {
+    /// On the scan. At most two.
+    let points: [NormalizedPoint]
+    /// Which of them is the dark one.
+    let dark: Int?
+    let summary: String
+    let isRefused: Bool
+    /// How many other selected photos can take the same curves.
+    let targets: Int
+}
+
+struct MatchState: Codable {
+    let reference: UUID
+    let brightness: Bool
+    let colour: Bool
+    let strength: Double
+    let changes: Int
+    let summary: String
+    let frames: [MatchFrameState]
+}
+
 struct TetherDraftState: Codable {
     let folder: String?
     let problem: TetherProblem?
@@ -389,6 +435,8 @@ struct AlbumDraftState: Codable {
     let canSave: Bool
     /// What the library already knows, per text field.
     let suggestions: [String: [String]]
+    /// Parts of the search that no rule finds in just the same way.
+    let leftOut: [String]
 }
 
 struct ConsistencyState: Codable {
@@ -400,6 +448,8 @@ struct ConsistencyState: Codable {
     let pending: Int
     /// Developed frames without a white of their own that could take the roll's.
     let withoutWhite: Int
+    /// Why the outliers cannot be matched to the photo in view.
+    let matchRefusal: [StudioPhrase]?
     /// The frame of the previewed photo.
     let current: UUID?
 }
@@ -425,8 +475,15 @@ struct DensitometerSpotState: Codable {
     let reading: DensityReading?
 }
 
+struct PhotoSize: Codable {
+    let width: Int
+    let height: Int
+}
+
 struct LightboxState: Codable {
     let survey: [UUID]?
+    /// Of the finished photos at 100 %, in the order of `survey`; zero while unknown.
+    let surveySizes: [PhotoSize]?
     let isPlaying: Bool
     let showsOriginal: Bool
     /// The photo on screen, counted from one, and how many there are.
@@ -544,7 +601,16 @@ struct StudioState: Codable {
     let consistency: ConsistencyState?
     let failures: FailuresState?
     let densitometer: DensitometerState?
+    /// Casts are shown at four times their strength.
+    let castView: Bool?
+    /// The filter to begin with under an enlarger, for black-and-white film.
+    let paperAdvice: [StudioPhrase]?
+    let negative: NegativeState?
+    let printMap: PrintMapState?
+    let printMapSettings: PrintMapSettings
     let autoLevel: AutoLevelState?
+    let match: MatchState?
+    let greyPair: GreyPairState?
     let tether: TetherState?
     let frameLog: FrameLogState?
     let record: RecordState?
@@ -553,6 +619,10 @@ struct StudioState: Codable {
     let queuePaused: Bool
     let queueProblem: [StudioPhrase]?
     let batch: BatchOperationState?
+    /// Photos on their way to the clipboard or to another program.
+    let sharing: SharePreparation?
+    /// JNL's own photos are being dragged, so the window takes no drop.
+    let draggingOut: Bool?
     /// The line that explains the orange mask, under the first roll.
     let maskHint: Bool?
     let libraryFolderURL: URL
@@ -586,12 +656,12 @@ struct StateDelta: Codable {
 
 enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
-    case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, reset, undo, redo
-    case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, syncDensity, syncChart, recommend
+    case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo
+    case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures
+    case castView, negative, printMap, burnEdges, movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
 }
 
 enum TestStripAction: String, Codable {
@@ -633,6 +703,21 @@ struct PhotoTarget: Codable {
     let id: UUID
 }
 
+struct PaletteQuery: Codable {
+    let text: String
+}
+
+struct PaletteResults: Codable {
+    let places: [PalettePlace]
+    /// Commands chosen before, newest first.
+    let recentCommands: [String]
+}
+
+struct OpenPlaceCommand: Codable {
+    let target: PaletteTarget
+    let id: String
+}
+
 struct PhotoMenu: Codable {
     let commands: [String]
 }
@@ -659,6 +744,62 @@ struct DensitometerCommand: Codable {
     let x: Double?
     let y: Double?
     let zone: Int?
+}
+
+enum PrintMapAction: String, Codable {
+    case open, edit, save, reveal, close
+}
+
+struct PrintMapCommand: Codable {
+    let action: PrintMapAction
+    let settings: PrintMapSettings?
+}
+
+struct BurnEdgesCommand: Codable {
+    /// The new mask of the photo in view.
+    let id: UUID?
+}
+
+struct PrintMapLineState: Codable {
+    let action: [StudioPhrase]
+    let time: [StudioPhrase]
+}
+
+struct PrintMapState: Codable {
+    let assetID: UUID
+    let lines: [PrintMapLineState]
+    let revision: Int
+    let isBusy: Bool
+    let file: String?
+}
+
+enum NegativeAction: String, Codable {
+    case toggle, measure, measureRoll, stop
+}
+
+struct NegativeCommand: Codable {
+    let action: NegativeAction
+}
+
+/// How the negative itself was exposed, for the section under the histogram.
+struct NegativeState: Codable {
+    let status: NegativeStatus
+    let verdict: NegativeVerdict?
+    let summary: [StudioPhrase]
+    let thinnest: Double?
+    let densest: Double?
+    let bareShare: Double?
+    let roll: [StudioPhrase]?
+    let unmeasured: Int
+    let pending: Int?
+    /// The lines to copy.
+    let lines: [[StudioPhrase]]
+    let isOpen: Bool
+}
+
+struct CastViewCommand: Codable {
+    /// Switches over without it.
+    let on: Bool?
 }
 
 struct PhotoCommand: Codable {
@@ -761,6 +902,31 @@ struct AutoLevelCommand: Codable {
     let id: UUID?
     let reference: LevelReference?
     let value: Bool?
+}
+
+enum GreyPairAction: String, Codable {
+    case open, place, move, nudge, keep, discard, apply
+}
+
+struct GreyPairCommand: Codable {
+    let action: GreyPairAction
+    /// On the scan.
+    let point: NormalizedPoint?
+    let index: Int?
+    /// Shares of the picture as it is shown.
+    let dx: Double?
+    let dy: Double?
+}
+
+enum MatchAction: String, Codable {
+    case open, outliers, settings, apply, close
+}
+
+struct MatchCommand: Codable {
+    let action: MatchAction
+    let brightness: Bool?
+    let colour: Bool?
+    let strength: Double?
 }
 
 enum TetherAction: String, Codable {
@@ -902,6 +1068,11 @@ struct LightboxCommand: Codable {
 
 enum RowStep: String, Codable {
     case up, down
+}
+
+/// Without a photo, the button went up again.
+struct DragOutCommand: Codable {
+    let id: UUID?
 }
 
 struct SelectCommand: Codable {

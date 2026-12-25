@@ -115,6 +115,15 @@ export function Consistency() {
             onClick={() => command({ type: 'consistency', action: 'outliers' })}
           />
         )}
+        {outliers.length > 0 && (
+          <B
+            className={'ghost ' + s.all}
+            data-feature="consistency.match"
+            disabled={!!session.matchRefusal}
+            data-tip={session.matchRefusal ? studioText(session.matchRefusal) : t('consistency.match.hint')}
+            onClick={() => command({ type: 'match', action: 'outliers' })}
+          />
+        )}
       </div>
       {notes.map((note, i) => (
         <p key={i} className={s.note}>

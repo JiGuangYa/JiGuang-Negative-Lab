@@ -9,22 +9,11 @@ package extension LibraryStore {
     /// never touched, and only photos that are already developed count.
     internal func rollWhites(of roll: FilmRoll, for ids: Set<UUID>? = nil) -> [UUID: DensityReference?] {
         let revision = roll.flatFieldProfile?.effectiveRenderRevision
-        // A different camera sees the dyes differently.
-        var groups: [String?: [(asset: FilmAsset, profile: DensityDevelopmentProfile)]] = [:]
-        for asset in roll.assets where asset.trashedAt == nil && asset.isConverted && asset.isSlide != true
-            && asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
-            guard let analysis = asset.filmAnalysis, let statistics = analysis.densityStatistics,
-                  statistics.filmBaseSource != nil, analysis.sourceFlatFieldRevision == revision else { continue }
-            let profile = DensityDevelopmentProfile(
-                analysis: analysis,
-                calibration: DensityCalibration(filmBase: asset.adjustments.densityCalibration?.filmBase),
-                sourceFlatFieldRevision: revision,
-                rollReference: rollDensityReference(for: asset)
-            )
-            groups[statistics.scanSession?.camera, default: []].append((asset, profile))
+        let groups = measuredFrames(of: roll).map { frames in
+            frames.map { (asset: $0.asset, profile: densityProfile(of: $0.asset, DensityCalibration(filmBase: $0.asset.adjustments.densityCalibration?.filmBase), $0.analysis)) }
         }
         var changes: [UUID: DensityReference?] = [:]
-        for frames in groups.values {
+        for frames in groups {
             // Virtual copies show the same negative and count once.
             var seen = Set<UUID>()
             let reference = RollWhiteReference(frames.filter { seen.insert($0.asset.familyID).inserted }.map(\.profile))
@@ -42,6 +31,25 @@ package extension LibraryStore {
             }
         }
         return changes
+    }
+
+    /// The developed frames whose film was measured, by camera: a different
+    /// one sees the dyes differently.
+    internal func measuredFrames(of roll: FilmRoll) -> [[(asset: FilmAsset, analysis: FilmAnalysis)]] {
+        let revision = roll.flatFieldProfile?.effectiveRenderRevision
+        var groups: [String?: [(asset: FilmAsset, analysis: FilmAnalysis)]] = [:]
+        for asset in roll.assets where asset.trashedAt == nil && asset.isConverted && asset.isSlide != true
+            && asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
+            guard let analysis = asset.filmAnalysis, let statistics = analysis.densityStatistics,
+                  statistics.filmBaseSource != nil, analysis.sourceFlatFieldRevision == revision else { continue }
+            groups[statistics.scanSession?.camera, default: []].append((asset, analysis))
+        }
+        return Array(groups.values)
+    }
+
+    internal func densityProfile(of asset: FilmAsset, _ calibration: DensityCalibration?, _ analysis: FilmAnalysis) -> DensityDevelopmentProfile {
+        DensityDevelopmentProfile(analysis: analysis, calibration: calibration, sourceFlatFieldRevision: analysis.sourceFlatFieldRevision,
+                                  rollReference: rollDensityReference(for: asset))
     }
 
     private static func isSame(_ a: DensityReference, _ b: DensityReference) -> Bool {
@@ -69,8 +77,10 @@ package extension LibraryStore {
         let measured = photosAwaitingRollWhite.filter { asset(withID: $0)?.filmAnalysis?.densityStatistics != nil }
         photosAwaitingRollWhite.formIntersection(rolls.flatMap(\.assets).map(\.id))
         photosAwaitingRollWhite.subtract(measured)
-        guard takeRollWhites(for: measured) > 0, let selectedAssetID, measured.contains(selectedAssetID) else { return }
+        let whites = takeRollWhites(for: measured), balanced = balanceAutomatically(measured)
+        guard whites + balanced > 0, let selectedAssetID, measured.contains(selectedAssetID) else { return }
         schedulePreviewRender()
+        guard whites > 0 else { return }
         statusNotice = StudioMessage("studio.rollWhite", "画面里没有白色，白点取自同卷的其他画格")
     }
 

@@ -27,7 +27,7 @@ struct PortableParity {
         for preset in DevelopmentPresetCatalog.builtIn {
             variant(preset.name) { $0 = preset.adjustments }
         }
-        for stock in FilmStockProfileCatalog.builtIn {
+        for stock in FilmStockProfileCatalog.builtIn where !stock.isNameOnly {
             variant(stock.id) { $0 = stock.recommendedAdjustments }
         }
         variant("legacy-tone") {
@@ -59,9 +59,19 @@ struct PortableParity {
                                      blue: [CurvePoint(0, 0.12), CurvePoint(0.5, 0.44), CurvePoint(1, 0.9)])
             $0.preserveSprockets = false
         }
+        if let pair = try? TwoPointNeutral(.init(RGBValue(red: 0.25, green: 0.31, blue: 0.24)), .init(RGBValue(red: 0.74, green: 0.69, blue: 0.75))) {
+            variant("curve-two-greys") { $0.toneCurve = pair.applied(to: ToneCurve()) }
+        }
         variant("curve-mono") {
             $0.toneCurve = ToneCurve(master: CurveStyle.strong.points, red: bend)
             $0.monochrome = MonochromeSettings(filter: .orange, toning: .sepia)
+        }
+        variant("paper-grade") {
+            $0.toneCurve = ToneCurve(master: CurveStyle.soft.points)
+            $0.monochrome = MonochromeSettings(filter: .yellow, toning: .selenium, paperGrade: 4)
+        }
+        variant("split-grade") {
+            $0.monochrome = MonochromeSettings(paperGrade: 5, highlightGrade: -1)
         }
         variant("roll-off") {
             $0.highlightRollOff = 0.8

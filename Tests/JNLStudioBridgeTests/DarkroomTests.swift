@@ -85,6 +85,26 @@ struct DarkroomTests {
         #expect(session.bridge.snapshot().printer == nil)
     }
 
+    @Test func theNegativeUnderTheHistogram() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isSlide = true }
+        #expect(session.bridge.snapshot().negative == nil)
+        store.mutateSelectedAsset {
+            $0.isSlide = false
+            $0.isConverted = true
+            $0.adjustments.negativeConversionMethod = .densityV1
+        }
+        let shown = try #require(session.bridge.snapshot().negative)
+        try await session.send("command", ["type": "negative", "action": "toggle"])
+        #expect(session.bridge.snapshot().negative?.isOpen == !shown.isOpen)
+        let photo = store.selectedAsset
+        try await session.send("command", ["type": "negative", "action": "stop"])
+        #expect(store.selectedAsset == photo && session.bridge.snapshot().negative?.pending == nil)
+    }
+
     @Test func theTestStripSendsItsNineCells() async throws {
         let session = try Session()
         defer { session.cleanup() }
@@ -140,6 +160,90 @@ struct DarkroomTests {
         #expect(session.bridge.snapshot().preferences.presetPreview == true)
         try await session.send("command", ["type": "preferences", "values": ["presetPreview": false]])
         #expect(session.bridge.snapshot().preferences.presetPreview == false)
+    }
+
+    @Test func headroomAndTheSettingsOfTheAutomaticBalanceArrive() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.perform(.convert)
+        await store.awaitPreview()
+        func calibration() -> DensityCalibration? { store.asset(id: id)?.adjustments.densityCalibration }
+        try await session.send("command", ["type": "adjust", "id": id.uuidString, "values": ["densityCalibration": ["whiteHeadroom": 1.4]]])
+        #expect(calibration()?.whiteHeadroom == 1.4 && calibration()?.isHeadroomAutomatic == nil)
+        try await session.send("command", ["type": "adjust", "id": id.uuidString, "values": ["densityCalibration": [String: Any]()]])
+        #expect(calibration() == nil)
+        let preferences = session.bridge.snapshot().preferences
+        #expect(preferences.balancesColour == true && preferences.keepsQuietScenes == true)
+        try await session.send("command", ["type": "preferences", "values": ["balancesColour": false, "keepsQuietScenes": false]])
+        #expect(!store.balancesColour && !store.keepsQuietScenes)
+        #expect(try await session.send("command", ["type": "rollHeadroom"])?["ok"] as? Bool == true)
+    }
+
+    @Test func aPhotoIsMatchedToTheOneInFront() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.perform(.convert)
+        await store.awaitPreview()
+        store.selectedAssetIDs = [id]
+        #expect(store.perform(.virtualCopy))
+        let copy = try #require(store.allAssets.first { $0.id != id }?.id)
+        let start = try #require(store.asset(id: copy)?.adjustments.exposure)
+        await store.selectAsset(id)
+        try await session.send("command", ["type": "adjust", "id": id.uuidString, "values": ["exposure": 0.5]])
+        store.selectedAssetIDs = [id, copy]
+        try await session.send("command", ["type": "match", "action": "open"])
+        for _ in 0..<1_500 where session.bridge.snapshot().match?.changes != 1 { try await Task.sleep(for: .milliseconds(5)) }
+        let state = try #require(session.bridge.snapshot().match)
+        #expect(state.reference == id && state.frames.map(\.id) == [copy] && state.changes == 1)
+        #expect(state.frames[0].picture != nil && state.frames[0].label.contains("+0."))
+        for (revision, side) in ["before", "after"].enumerated() {
+            let rpc = UUID()
+            try await session.send("preview", [
+                "assetID": copy.uuidString, "purpose": "match-" + side, "revision": revision, "renderRevision": 0,
+                "maxDimension": 400, "original": false, "match": side
+            ], id: rpc)
+            func answer() -> [String: Any]? { session.messages.first { $0["id"] as? String == rpc.uuidString } }
+            for _ in 0..<800 where answer() == nil { try await Task.sleep(for: .milliseconds(5)) }
+            #expect(answer()?["ok"] as? Bool == true)
+        }
+        try await session.send("command", ["type": "match", "action": "settings", "colour": false, "strength": 0.5])
+        #expect(session.bridge.snapshot().match?.colour == false && session.bridge.snapshot().match?.strength == 0.5)
+        try await session.send("command", ["type": "match", "action": "settings", "strength": 1])
+        try await session.send("command", ["type": "match", "action": "apply"])
+        #expect(session.bridge.snapshot().match == nil)
+        // The same negative, so the same light is found again.
+        #expect(abs((store.asset(id: copy)?.adjustments.exposure ?? 0) - 0.5) < 0.06)
+        try await session.send("command", ["type": "undo"])
+        #expect(store.asset(id: copy)?.adjustments.exposure == start)
+    }
+
+    /// A real render: the places are measured in it and grey afterwards.
+    @Test func twoGreysAreSetOverTheBridge() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.perform(.convert)
+        await store.awaitPreview()
+        try await session.send("command", ["type": "greyPair", "action": "open"])
+        #expect(session.bridge.snapshot().greyPair?.points.isEmpty == true)
+        let center = try #require(store.selectedFraming?.scanCenter)
+        try await session.send("command", ["type": "greyPair", "action": "place", "point": ["x": center.x, "y": center.y]])
+        #expect(session.bridge.snapshot().greyPair?.points.count == 1)
+        try await session.send("command", ["type": "greyPair", "action": "nudge", "dx": 0.05, "dy": 0])
+        #expect(session.bridge.snapshot().greyPair?.points.first != center)
+        // The same place twice has one lightness.
+        try await session.send("command", ["type": "greyPair", "action": "place", "point": ["x": center.x, "y": center.y]])
+        try await session.send("command", ["type": "greyPair", "action": "move", "index": 0, "point": ["x": center.x, "y": center.y]])
+        for _ in 0..<1_500 where session.bridge.snapshot().greyPair?.dark == nil { try await Task.sleep(for: .milliseconds(5)) }
+        let state = try #require(session.bridge.snapshot().greyPair)
+        #expect(state.isRefused && state.targets == 0 && !state.summary.isEmpty)
+        try await session.send("command", ["type": "greyPair", "action": "discard"])
+        #expect(session.bridge.snapshot().greyPair == nil && store.asset(id: id)?.adjustments.toneCurve == nil)
     }
 
     @Test func curveTargetReadsBeforeTheChosenCurve() async throws {
@@ -221,6 +325,26 @@ struct DarkroomTests {
         #expect(session.bridge.store.showsClippingOverlay)
         #expect(session.bridge.store.routeShortcut("j"))
         #expect(!session.bridge.store.showsClippingOverlay)
+    }
+
+    @Test func theMagnifiedCastReachesTheClientAndIsNotSaved() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        await store.awaitPreview()
+        let revision = session.bridge.snapshot().renderRevisions[id.uuidString]
+        #expect(session.bridge.snapshot().castView == nil)
+        try await session.send("command", ["type": "castView", "on": true])
+        try await session.send("command", ["type": "castView", "on": true])
+        #expect(session.bridge.snapshot().castView == true)
+        #expect(session.bridge.snapshot().renderRevisions[id.uuidString] == revision)
+        try await session.send("command", ["type": "castView"])
+        #expect(session.bridge.snapshot().castView == nil)
+        try await session.send("command", ["type": "castView", "on": false])
+        store.setMonochrome(true)
+        #expect(try await session.send("command", ["type": "castView", "on": true])?["ok"] as? Bool == false)
     }
 
     @Test func snapshotCommandsAnswerPromptsAndReachTheLibrary() async throws {

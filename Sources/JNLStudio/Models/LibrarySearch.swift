@@ -25,8 +25,11 @@ package struct LibrarySearch {
         }
     }
 
-    private var rules: [(rule: SmartAlbumRule, excluded: Bool)] = []
+    /// With the words as they were typed.
+    private(set) var rules: [(rule: SmartAlbumRule, excluded: Bool, text: String)] = []
     private(set) var phrases: [String] = []
+
+    init(phrase: String) { phrases = [phrase] }
 
     init(_ query: String) {
         var quoted = false, token = "", plain: [String] = []
@@ -37,7 +40,7 @@ package struct LibrarySearch {
                 let excluded = token.first == "-"
                 let body = token.dropFirst(excluded ? 1 : 0)
                 if let rule = Self.rule(body), rule.isComplete {
-                    rules.append((rule, excluded))
+                    rules.append((rule, excluded, token))
                 } else if token.first == "\"", token.last == "\"", token.count > 2 {
                     phrases.append(String(token.dropFirst().dropLast()))
                 } else {
@@ -100,13 +103,13 @@ package struct LibrarySearch {
 
     func matcher(in roll: FilmRoll, isMissing: @escaping (FilmAsset) -> Bool,
                  exportState: @escaping (FilmAsset) -> ExportState = { $0.lastExport == nil ? .never : .current }) -> (FilmAsset) -> Bool {
-        let tests = rules.map { rule, excluded in
+        let tests = rules.map { rule, excluded, _ in
             let matches = SmartAlbum(rules: [rule]).matcher(in: roll, isMissing: isMissing, exportState: exportState)
             return { (asset: FilmAsset) in matches(asset) != excluded }
         }
         let remaining = phrases.filter { phrase in
             ![roll.name, roll.filmStock, roll.filmCamera, roll.filmLens, roll.rollNotes, roll.ratedISO.map { "ISO \($0)" },
-              roll.processing?.sleeve, roll.processing?.developer, roll.processing?.lab]
+              roll.processing?.sleeve, roll.processing?.developer, roll.processing?.process, roll.processing?.lab]
                 .contains { $0?.localizedCaseInsensitiveContains(phrase) == true }
         }
         return { asset in

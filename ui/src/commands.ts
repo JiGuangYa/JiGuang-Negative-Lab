@@ -15,6 +15,8 @@ import {
   type UI,
   isActive,
   isEmpty,
+  opened,
+  notice,
 } from './store'
 import { t } from './i18n'
 import type {
@@ -30,7 +32,7 @@ import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeSc
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
-import { developed } from './film'
+import { balanceable, developed, monochrome } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const features: Record<string, string> = {
@@ -50,19 +52,25 @@ const features: Record<string, string> = {
   renameFiles: 'photo.rename',
   moveToRoll: 'photo.move',
   splitRoll: 'photo.split-roll',
+  goToRoll: 'photo.show-roll',
   yearbook: 'yearbook.show',
   copy: 'edit.copy',
+  copyPhotos: 'edit.copy-photos',
+  cancelShare: 'share.cancel',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
   reuse: 'edit.reuse',
   printerKeys: 'edit.printer-keys',
   testStrip: 'edit.test-strip',
   sidebar: 'shell.sidebar',
+  photoOnly: 'shell.photo-only',
   inspector: 'shell.inspector',
   filmstrip: 'shell.filmstrip',
   actualPixels: 'preview.detail',
   histogram: 'shell.histogram',
   clipping: 'preview.clipping',
+  castView: 'preview.cast',
+  negativeHealth: 'inspector.negative',
   densitometer: 'preview.densitometer',
   consistency: 'consistency.show',
   rollWhites: 'consistency.whites',
@@ -83,7 +91,13 @@ const features: Record<string, string> = {
   reveal: 'contact.reveal',
   convert: 'edit.convert',
   neutralBalance: 'inspector.local.sample',
+  autoBalance: 'inspector.develop.auto-balance',
+  rollHeadroom: 'inspector.develop.roll-headroom',
+  matchReference: 'match.show',
+  greyPair: 'inspector.local.grey-pair',
   addMask: 'inspector.local.add',
+  burnEdges: 'inspector.local.edges',
+  printMap: 'inspector.local.print-map',
   savePreset: 'preset.save',
   batch: 'edit.batch',
   cancelBatch: 'edit.cancel',
@@ -287,11 +301,14 @@ export const keyOf = (name: string) => {
 // For looking and marking. Everything else belongs to the workspace and
 // brings it back first, as StudioCommand.staysInLightbox does.
 const staysInLightbox = (name: string) =>
-  /^(lightbox|rating|label|previous|next|first|last|preview\.hud|contact\.(favorite|trash)$|edit\.(undo|redo|convert|copy|paste|reuse|cancel)$)/.test(name) ||
-  ['preview.compare', 'preview.clipping'].includes(name)
+  /^(lightbox|rating|label|previous|next|first|last|preview\.hud|contact\.(favorite|trash)$|share\.cancel$|edit\.(undo|redo|convert|copy-photos|copy|paste|reuse|cancel)$)/.test(name) ||
+  ['preview.compare', 'preview.clipping'].includes(name) ||
+  (!!get().state.lightbox?.survey && ['preview.zoom', 'preview.detail'].includes(name))
 function lightboxShortcut(e: KeyboardEvent, key: string) {
   if (e.ctrlKey || e.altKey) return e.repeat ? undefined : shortcuts[key]
-  const name = lightboxKeys[key] ?? shortcuts[key]
+  // Without a loupe, its key zooms as it does in the workspace.
+  const survey = !!get().state.lightbox?.survey
+  const name = survey && lightboxKeys[key] === 'lightbox.zoom' ? shortcuts[key] : (lightboxKeys[key] ?? shortcuts[key])
   if (!name) return
   // Keys of the hidden workspace are swallowed, so nothing happens out of
   // sight and the lightbox does not end by accident.
@@ -331,7 +348,7 @@ export function printerStep(e: KeyboardEvent) {
 }
 /** Everything else puts the test strip away without a change. */
 const staysInStrip = (name: string) =>
-  ['edit.test-strip', 'edit.finish', 'shell.palette', 'shell.help', 'shell.settings', 'shell.sidebar', 'shell.inspector',
+  ['edit.test-strip', 'preview.cast', 'edit.finish', 'shell.palette', 'shell.help', 'shell.settings', 'shell.photo-only', 'shell.sidebar', 'shell.inspector',
     'shell.filmstrip', 'shell.histogram', 'workspace.search'].includes(name)
 /** The strip takes every key; nothing happens behind it. */
 export function stripKey(e: KeyboardEvent): boolean {
@@ -355,8 +372,10 @@ export function stripKey(e: KeyboardEvent): boolean {
       return run(strip.focus === 4 ? { action: 'finish' } : { action: 'take', index: strip.focus })
   }
   if (shortcuts[e.key.toLowerCase()] === 'edit.test-strip') return run({ action: 'finish' })
+  if (shortcuts[e.key.toLowerCase()] === 'preview.cast') return false
   return e.key.length === 1 || e.key === 'Delete' || e.key === 'Backspace'
 }
+const greyKeys: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 export function shortcut(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing || e.metaKey) return
   const el = e.target
@@ -375,11 +394,25 @@ export function shortcut(e: KeyboardEvent) {
     (e.shiftKey ? 'Shift+' : '') +
     (e.key.length === 1 ? e.key.toLowerCase() : e.key)
   if (get().state.lightbox) return lightboxShortcut(e, key)
+  if (get().tool === 'greyPair') {
+    const way = greyKeys[e.key]
+    if (way && !e.ctrlKey && !e.altKey && get().state.greyPair?.points.length) {
+      const step = e.shiftKey ? 0.01 : 0.002
+      e.preventDefault()
+      return void command({ type: 'greyPair', action: 'nudge', dx: way[0] * step, dy: way[1] * step })
+    }
+    if (key === 'Escape') return 'canvas.grey-discard'
+    if (key === 'Enter') return 'edit.finish'
+  }
   const name = (get().tool === 'crop' && cropKeys[key]) || shortcuts[key]
   if (e.repeat && !key.includes('Arrow') && !['[', ']'].includes(key)) return
   if (['smaller', 'larger'].includes(name) && get().tool !== 'healSpots') return
   if (name === 'contact.trash' && get().tool === 'healSpots') return e.ctrlKey ? undefined : 'heal.delete'
   return name
+}
+/** The magnified cast is never compared with anything. */
+function endCast() {
+  if (get().state.castView) void command({ type: 'castView', on: false })
 }
 /** Counts through the lightbox also without the keyboard. */
 export function mark(
@@ -442,12 +475,15 @@ export const changedPhotos = ({ selectedAssetIDs, filteredAssets, changedExports
 export function checked(name: string, s: UI): boolean | undefined {
   const { state } = s
   switch (name) {
-    case 'shell.sidebar': return s.sidebar
-    case 'shell.inspector': return s.inspector
-    case 'shell.filmstrip': return state.preferences.showsFilmstrip
+    case 'shell.photo-only': return s.photoOnly
+    case 'shell.sidebar': return s.sidebar && !s.photoOnly
+    case 'shell.inspector': return s.inspector && !s.photoOnly
+    case 'shell.filmstrip': return state.preferences.showsFilmstrip && !s.photoOnly
     case 'shell.histogram': return state.preferences.showHistogram
     case 'preview.clipping': return state.preferences.showClipping
+    case 'preview.cast': return !!state.castView
     case 'preview.densitometer': return !!state.densitometer
+    case 'inspector.negative': return !!state.negative?.isOpen
     case 'edit.printer-keys': return showsPrinter(s)
     case 'edit.test-strip': return !!s.state.testStrip
     case 'preview.compare': return s.compare
@@ -496,12 +532,15 @@ export function can(name: string) {
   )
     return !!a && !trash
   switch (name) {
+    case 'shell.photo-only':
     case 'shell.inspector':
     case 'shell.filmstrip':
       return !isEmpty(s)
     case 'album.new':
     case 'photo.rename':
       return !!a && !trash && !busy && !state.protection && !state.tether?.session && !activeJobs()
+    case 'photo.show-roll':
+      return !!a && !trash && (state.selectedSection !== 'roll' || state.selectedRollID !== s.rollFor.get(a.id)?.id)
     case 'photo.move':
       return !!a && !trash && !busy && !state.protection
     case 'photo.split-roll':
@@ -525,6 +564,10 @@ export function can(name: string) {
       return !!a
     case 'edit.copy':
       return !!a && !trash
+    case 'edit.copy-photos':
+      return !!a && !trash && !busy
+    case 'share.cancel':
+      return !!state.sharing
     case 'edit.paste':
     case 'edit.selective':
       return !!state.adjustmentClipboard && editable
@@ -535,14 +578,32 @@ export function can(name: string) {
       return !!a && !busy && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id)?.isSlide !== (name === 'edit.slide'))
     case 'edit.reuse':
       return !!state.lastDevelopedID && !busy && !trash && state.selectedAssetIDs.some((id) => id !== state.lastDevelopedID)
+    case 'inspector.develop.auto-balance':
+    case 'inspector.develop.roll-headroom':
+      return !!a && !busy && !trash && state.selectedAssetIDs.some((id) => balanceable(s.assets.get(id)))
+    case 'match.show':
+      return !!a && developed(a) && !busy && !trash && state.selectedAssetIDs.some((id) => id !== a.id && s.assets.has(id) && developed(s.assets.get(id)!))
     case 'edit.cancel':
       return busy
     case 'edit.finish':
       return s.tool !== 'none' || comparing(s) || !!state.densitometer || showsPrinter(s) || !!state.testStrip
+    case 'preview.cast':
+      return !!a && developed(a) && !monochrome(a) && !s.compare && !comparing(s) && !state.lightbox &&
+        !state.missingOriginals.includes(a.id)
+    case 'inspector.negative':
+      return !!state.negative
     case 'preview.densitometer':
       return !!state.densitometer || (!!a && !comparing(s) && !state.lightbox)
     case 'canvas.cancel':
       return s.tool === 'crop'
+    case 'canvas.grey-discard':
+      return s.tool === 'greyPair'
+    case 'canvas.grey-apply':
+      return s.tool === 'greyPair' && !!state.greyPair?.targets
+    case 'inspector.local.grey-pair':
+    case 'inspector.curve.grey-pair':
+      return editable && developed(a!) && (!a!.adjustments.monochrome?.isEnabled || !!a!.adjustments.pausedSections?.includes('monochrome')) &&
+        !a!.adjustments.pausedSections?.includes('curve')
     case 'workspace.search':
       return state.rolls.length > 0
     case 'compare.wipe':
@@ -565,8 +626,9 @@ export function can(name: string) {
     case 'lightbox.close':
     case 'lightbox.backdrop':
     case 'lightbox.details':
-    case 'lightbox.zoom':
       return !!state.lightbox
+    case 'lightbox.zoom':
+      return !!state.lightbox && !state.lightbox.survey
     case 'inspector.frame.level':
       return !!a && editable
     case 'level.show':
@@ -635,6 +697,14 @@ export function can(name: string) {
       return editable && !a?.sourceAssetID
     case 'inspector.local.add':
       return editable && developed(a!) && (a!.adjustments.localAdjustments?.length ?? 0) < maskLimit
+    case 'inspector.local.edges':
+      return editable && state.selectedAssetIDs.some((id) => {
+        const x = s.assets.get(id)
+        return !!x && developed(x) && (x.adjustments.localAdjustments?.length ?? 0) < maskLimit
+      })
+    case 'inspector.local.print-map':
+      return editable && !a!.isSlide && developed(a!) &&
+        !!a!.adjustments.localAdjustments?.some((m) => m.isEnabled && (m.amount ?? 1) > 0 && (m.tone.exposure !== 0 || m.tone.contrast !== 0))
     case 'inspector.frame.clear':
     case 'inspector.frame.orientation':
     case 'inspector.local.sample':
@@ -750,12 +820,28 @@ export const lightbox = (action: Extract<StudioCommand, { type: 'lightbox' }>['a
 export const lightboxSettings = (values: Partial<LightboxSettings>) =>
   void command({ type: 'lightbox', action: 'settings', settings: { ...get().state.lightboxSettings, ...values } })
 const after = <T,>(list: readonly T[], value: T) => list[(list.indexOf(value) + 1) % list.length]
+let explained = false
+function togglePhotoOnly() {
+  const photoOnly = !get().photoOnly, key = keyOf('shell.photo-only')
+  ui({ photoOnly })
+  if (!photoOnly || explained || !key) return
+  explained = true
+  notice(t('studio.photoOnly', key))
+}
+/** Ends the photo on its own with one pane; the others stay hidden. */
+export function showPane(pane: 'sidebar' | 'inspector' | 'filmstrip') {
+  ui({ photoOnly: false, sidebar: pane === 'sidebar', inspector: pane === 'inspector' })
+  const showsFilmstrip = pane === 'filmstrip'
+  if (get().state.preferences.showsFilmstrip !== showsFilmstrip) void command({ type: 'preferences', values: { showsFilmstrip } })
+}
 export function execute(name: string, keyboard = false) {
   if (get().state.lightbox) {
     if (!staysInLightbox(name)) lightbox('close')
     else if (/^(preview\.hud\.)?(previous|next|first|last)/.test(name))
       return lightbox(name.match(/previous|next|first|last/)![0] as 'next')
   }
+  // Escape first ends whatever is open over the photo.
+  if (name === 'edit.finish' && keyboard && get().photoOnly && !can(name)) return togglePhotoOnly()
   if (!can(name)) {
     // A button is greyed out; a key would do nothing without a word.
     const action = fineTuning(name) ? name : commandIDs.get(name) ?? name.replace(/^rating/, 'rate.').replace(/^label/, 'label.')
@@ -781,6 +867,8 @@ export function execute(name: string, keyboard = false) {
       | 'redo'
       | 'copy'
       | 'reuse'
+      | 'autoBalance'
+      | 'rollHeadroom'
       | 'empty'
       | 'restore'
       | 'restoreRoll'
@@ -792,6 +880,8 @@ export function execute(name: string, keyboard = false) {
       | 'virtualCopy'
       | 'cancelBatch'
       | 'cancelImport'
+      | 'cancelShare'
+      | 'copyPhotos'
       | 'checkUpdates'
       | 'reanalyze',
   ) => void command({ type })
@@ -841,9 +931,13 @@ export function execute(name: string, keyboard = false) {
       return pick('import', (_, paths) => command({ type: 'import', paths }))
     case 'tether.setup':
       return void command({ type: 'tether', action: state.tether?.session ? 'stop' : 'open' })
+    case 'shell.photo-only':
+      return togglePhotoOnly()
     case 'shell.sidebar':
+      if (s.photoOnly) return showPane('sidebar')
       return ui({ sidebar: !s.sidebar })
     case 'shell.inspector':
+      if (s.photoOnly) return showPane('inspector')
       return ui({ inspector: !s.inspector })
     case 'shell.histogram':
       return void command({
@@ -855,10 +949,16 @@ export function execute(name: string, keyboard = false) {
         type: 'preferences',
         values: { showClipping: !state.preferences.showClipping },
       })
+    case 'preview.cast':
+      return void command({ type: 'castView', on: !state.castView })
+    case 'inspector.negative':
+      ui({ inspector: true })
+      return void command({ type: 'negative', action: 'toggle' })
     case 'preview.densitometer':
-      if (!state.densitometer) ui({ compare: false, tool: 'none', inspector: true })
+      if (!state.densitometer) ui({ compare: false, tool: 'none', ...opened() })
       return void command({ type: 'densitometer', action: 'toggle' })
     case 'shell.filmstrip':
+      if (s.photoOnly) return showPane('filmstrip')
       return void command({
         type: 'preferences',
         values: { showsFilmstrip: !state.preferences.showsFilmstrip },
@@ -904,6 +1004,15 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'treatAsSlide' })
     case 'edit.negative':
       return void command({ type: 'treatAsNegative' })
+    case 'inspector.develop.auto-balance':
+      ui({ compare: false, tool: 'none' })
+      return simple('autoBalance')
+    case 'inspector.develop.roll-headroom':
+      ui({ compare: false, tool: 'none' })
+      return simple('rollHeadroom')
+    case 'match.show':
+      ui({ compare: false, tool: 'none' })
+      return void command({ type: 'match', action: 'open' })
     case 'library.empty':
       return studioPrompt(t(name), () => simple('empty'), t('safe'))
     case 'edit.finish':
@@ -918,6 +1027,15 @@ export function execute(name: string, keyboard = false) {
       if (s.tool === 'none' && !comparing(s) && state.densitometer)
         return void command({ type: 'densitometer', action: 'toggle' })
       return ui(s.tool === 'none' ? { comparison: undefined } : { tool: 'none' })
+    case 'inspector.local.grey-pair':
+    case 'inspector.curve.grey-pair':
+      if (s.tool === 'greyPair') return ui({ tool: 'none' })
+      ui({ compare: false, tool: 'none', curveTool: undefined })
+      return void command({ type: 'greyPair', action: 'open' })
+    case 'canvas.grey-apply':
+      return void command({ type: 'greyPair', action: 'apply' })
+    case 'canvas.grey-discard':
+      return void command({ type: 'greyPair', action: 'discard' })
     case 'canvas.cancel':
       void command({ type: 'crop', id: a.id, action: 'cancel' })
       return ui({ tool: 'none' })
@@ -941,6 +1059,10 @@ export function execute(name: string, keyboard = false) {
       return simple('cancelImport')
     case 'edit.copy':
       return simple('copy')
+    case 'edit.copy-photos':
+      return simple('copyPhotos')
+    case 'share.cancel':
+      return simple('cancelShare')
     case 'edit.paste':
       ui({ compare: false, tool: 'none' })
       return void command({ type: 'paste', groups: state.pasteGroups })
@@ -980,6 +1102,8 @@ export function execute(name: string, keyboard = false) {
       })
     case 'photo.rename':
       return void command({ type: 'renameFiles', action: 'open' })
+    case 'photo.show-roll':
+      return void command({ type: 'goToRoll' })
     case 'photo.move':
       return void command({ type: 'movePhotos', action: 'open' })
     case 'photo.split-roll':
@@ -1030,11 +1154,14 @@ export function execute(name: string, keyboard = false) {
       return simple('flip')
     case 'preview.compare':
       if (state.lightbox) return lightbox('compare')
+      endCast()
       if (comparing(s)) return ui({ comparison: { ...s.comparison!, swapped: !s.comparison!.swapped } })
       return ui({ compare: !s.compare, tool: 'none' })
     case 'compare.wipe':
+      endCast()
       return toggle('wipe')
     case 'compare.side':
+      endCast()
       return toggle('sideBySide')
     case 'snapshot.save':
       return studioPrompt(
@@ -1044,9 +1171,9 @@ export function execute(name: string, keyboard = false) {
         t('studio.suggestSnapshot', (a.snapshots?.length ?? 0) + 1),
       )
     case 'preview.zoom':
-      return ui({ zoomRequest: { type: 'toggle' } })
+      return ui(state.lightbox?.survey ? { surveyZoom: 'toggle' } : { zoomRequest: { type: 'toggle' } })
     case 'preview.detail':
-      return ui({ zoomRequest: { type: 'actual' } })
+      return ui(state.lightbox?.survey ? { surveyZoom: 'actual' } : { zoomRequest: { type: 'actual' } })
     case 'preset.save':
       return studioPrompt(
         t(name),
@@ -1088,6 +1215,13 @@ export function execute(name: string, keyboard = false) {
           }),
         preset?.name,
       )
+    case 'inspector.local.edges': {
+      const id = crypto.randomUUID().toUpperCase()
+      void command({ type: 'burnEdges', id })
+      return ui({ mask: id, maskPart: 0, tool: 'none', tab: 'local', inspector: true, compare: false })
+    }
+    case 'inspector.local.print-map':
+      return void command({ type: 'printMap', action: 'open' })
     case 'inspector.local.add': {
       const items = d.localAdjustments ?? []
       const mask: RadialLocalAdjustment = {
@@ -1115,7 +1249,7 @@ export function execute(name: string, keyboard = false) {
         mask: mask.id,
         maskPart: 0,
         tab: 'local',
-        inspector: true,
+        ...opened(),
         compare: false,
       })
     }
@@ -1154,7 +1288,7 @@ export function execute(name: string, keyboard = false) {
       ui({
         tool: 'healSpots',
         tab: 'local',
-        inspector: true,
+        ...opened(),
         compare: false,
         spot: undefined,
       })

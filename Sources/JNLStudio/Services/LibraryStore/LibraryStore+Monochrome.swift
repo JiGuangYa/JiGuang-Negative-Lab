@@ -34,6 +34,20 @@ package extension LibraryStore {
         updateMonochrome("纸基色温", coalescing: "paper") { $0.paperWarmth = min(1, max(-1, value)) }
     }
 
+    func setPaperGrade(_ grade: Double) {
+        updateMonochrome("相纸号数", coalescing: "grade") { $0.setPaperGrade(grade) }
+    }
+
+    func setHighlightGrade(_ grade: Double) {
+        updateMonochrome("亮部号数", coalescing: "highlightGrade") { $0.highlightGrade = PaperGrade.nearest(to: grade) }
+    }
+
+    /// Both begin where the single grade was, so nothing moves yet.
+    func setSplitGrade(_ split: Bool) {
+        guard split != monochromeSettings.isSplitGrade else { return }
+        updateMonochrome("亮部与暗部分开") { $0.highlightGrade = split ? $0.shadowPaperGrade : nil }
+    }
+
     /// Settings that say nothing are not stored, so switching black and white
     /// on and off again leaves the photo exactly as it was.
     private func updateMonochrome(
