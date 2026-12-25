@@ -629,6 +629,12 @@ export interface FilmStockCommand {
 }
 export type FilmStockAction = "open" | "apply" | "close"
 export type FilmStockFamily = "colorNegative" | "blackAndWhiteNegative"
+export interface RollHistoryCommand {
+  action: RollHistoryAction
+  rollID?: string
+  date?: number
+}
+export type RollHistoryAction = "open" | "inspect" | "restore" | "close"
 export interface NewPhotosCommand {
   action: NewPhotosAction
   rollID?: string
@@ -754,6 +760,7 @@ export interface StudioState {
   moveDraft?: MoveDraft
   stockDraft?: FilmStockDraft
   newPhotosDraft?: NewPhotosDraft
+  rollHistory?: RollHistory
   filmStocks: FilmStockChoice[]
   processingSource?: string
   releaseNotes?: ReleaseNotes
@@ -1197,6 +1204,18 @@ export interface NewPhoto {
   id: string
   name: string
   modified: number
+}
+export interface RollHistory {
+  rollID: string
+  name: string
+  fromSettings: boolean
+  dates: number[]
+  selected?: number
+  busy: boolean
+  changed?: number
+  missingLooks: string[]
+  unreadable: boolean
+  canRestore: boolean
 }
 export interface FilmStockChoice {
   name: string
@@ -1711,6 +1730,7 @@ export type StudioCommand =
   | ({ type: "tether" } & TetherCommand)
   | ({ type: "movePhotos" } & MovePhotosCommand)
   | ({ type: "filmStock" } & FilmStockCommand)
+  | ({ type: "rollHistory" } & RollHistoryCommand)
   | ({ type: "newPhotos" } & NewPhotosCommand)
   | ({ type: "explain" } & ExplainCommand)
   | ({ type: "reuse" })

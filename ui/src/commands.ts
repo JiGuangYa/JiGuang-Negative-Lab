@@ -158,6 +158,7 @@ const rollFeatures: Record<string, string> = {
   webAlbum: 'library.web-album',
   renameRoll: 'library.rename',
   filmStock: 'library.stock',
+  rollHistory: 'library.history',
   findNewPhotos: 'library.new-photos',
   relinkRoll: 'library.relink',
   revealRoll: 'library.folder',
@@ -407,6 +408,8 @@ export function canRoll(name: string, any = rollInView(get())) {
   switch (name) {
     case 'library.tether':
       return !!r && !tether?.session
+    case 'library.history':
+      return !!r && !batch && !get().importing && !get().state.protection
     case 'library.folder':
       return !!(r?.sourceFolder ?? r?.assets[0])
     case 'library.records':
@@ -715,6 +718,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.stock':
       void command({ type: 'filmStock', action: 'open', rollID: r.id })
+      break
+    case 'library.history':
+      void command({ type: 'rollHistory', action: 'open', rollID: r.id })
       break
     case 'library.new-photos':
       void command({ type: 'newPhotos', action: 'open', rollID: r.id })

@@ -23,3 +23,24 @@ for (const theme of ['light', 'dark']) {
     await expect(feature(page, 'library.find-originals')).toBeEnabled()
   })
 }
+
+for (const theme of ['light', 'dark']) {
+  test('preview a roll by date and skip an unreadable backup in ' + theme, async ({ page }) => {
+    await load(page, 'lang=en&theme=' + theme)
+    await feature(page, 'library.roll').click({ button: 'right' })
+    await click(page, 'library.history')
+    const picker = page.getByRole('combobox', { name: 'Backup date' })
+    const restore = page.getByRole('button', { name: 'Restore this roll' })
+    await expect(restore).toBeDisabled()
+    await picker.selectOption({ index: 3 })
+    await expect(page.getByText(/This backup is unreadable/)).toBeVisible()
+    await expect(restore).toBeDisabled()
+    await picker.selectOption({ index: 2 })
+    await expect(page.getByText(/Missing LUTs · Amber/)).toBeVisible()
+    await capture(page, 'history-' + theme)
+    await restore.click()
+    await expect(restore).toHaveCount(0)
+    await page.keyboard.press('Control+z')
+    await expect(feature(page, 'edit.undo')).toBeDisabled()
+  })
+}

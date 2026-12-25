@@ -687,10 +687,41 @@ function Signature() {
     </section>
   )
 }
+function RollHistorySheet() {
+  const draft = useUI((s) => s.state.rollHistory)
+  if (!draft) return null
+  const cancel = () => void command({ type: 'rollHistory', action: 'close' })
+  const apply = () => {
+    if (draft.canRestore) void command({ type: 'rollHistory', action: 'restore' })
+  }
+  return (
+    <Sheet title={draft.name} close={cancel} onEnter={apply} width={490} footer={
+      <>
+        <B primary label={t('history.restore')} disabled={!draft.canRestore} onClick={apply} />
+        <B label={t('cancel')} onClick={cancel} />
+      </>
+    }>
+      <div className="stack">
+        <p>{t('history.help')}</p>
+        {!!draft.dates.length && <Pick label={t('history.date')} value={String(draft.selected ?? '')}
+          options={['', ...draft.dates.map(String)]} format={(v) => v ? date(Number(v)) : t('history.choose')}
+          change={(v) => { if (v) void command({ type: 'rollHistory', action: 'inspect', date: Number(v) }) }} />}
+        <div role="status">
+          {draft.busy ? <progress aria-label={t('history.reading')} /> : !draft.dates.length ? t('history.empty')
+            : draft.unreadable ? t('history.damaged') : draft.changed !== undefined ? t('history.count', draft.changed)
+              : draft.selected !== undefined ? t('history.absent') : null}
+          {!!draft.missingLooks.length && <p className="warn">{t('history.missing', draft.missingLooks.join(', '))}</p>}
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
 function Settings() {
   const [tab, select] = useState('settings.general'),
     state = useUI((s) => s.state),
     p = state.preferences
+  const roll = state.rolls.find((r) => !r.removedAt && r.id === state.selectedRollID) ?? state.rolls.find((r) => !r.removedAt)
   const set = (values: Partial<Preferences>) => command({ type: 'preferences', values })
   return (
     <Sheet title={t('shell.settings')} width={tab === 'settings.help' ? 820 : 580} close={close}>
@@ -750,9 +781,14 @@ function Settings() {
             {t('settings.backup')}
             <small className="end">{state.backupDate ? date(state.backupDate) : t('never')}</small>
           </div>
+          {roll && <div className="row">
+            <span className="grow cut">{roll.name}</span>
+            <B data-feature="library.history" disabled={!!state.batch || !!state.protection || !!get().importing}
+              onClick={() => command({ type: 'rollHistory', action: 'open', rollID: roll.id })} />
+          </div>}
           <p>
             <Info20Regular />
-            {t('safe')}
+            {t('history.keep')}
           </p>
           <Done />
         </div>
@@ -966,6 +1002,8 @@ export function Sheets() {
       return <RenameFiles />
     case 'filmStock':
       return <FilmStock />
+    case 'rollHistory':
+      return <RollHistorySheet />
     case 'newPhotos':
       return <NewPhotos />
     case 'movePhotos':

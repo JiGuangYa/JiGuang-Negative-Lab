@@ -94,7 +94,18 @@ private struct GeneralSettingsView: View {
                         .foregroundStyle(AppTheme.secondaryLabel)
                 }
                 .onAppear { store.backupStatus.refresh() }
-                Text("JNL 只保存链接与非破坏参数，不复制、不修改原片。每天自动保留一份最近可读的图库备份 \(store.backupStatus.filename)。若图库无法读取，JNL 不会覆盖它，并可从备份恢复。")
+                if let roll = store.activeRoll(store.selectedRollID) ?? store.activeRolls.first {
+                    LabeledContent(roll.name) {
+                        Button(safetyText("library.history", "恢复到以前…")) {
+                            store.openRollHistory(roll.id, fromSettings: true)
+                        }
+                        .disabled(!store.canPerform(.rollHistory, source: .roll(roll.id)))
+                    }
+                    .sheet(isPresented: Binding(get: { store.rollHistory?.fromSettings == true }, set: { if !$0 { store.closeRollHistory() } })) {
+                        RollHistoryView()
+                    }
+                }
+                Text(safetyText("history.keep", "按天保留最近一周的图库，再按周保留八周。空间不足时至少保留三份。备份不含原片。"))
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }

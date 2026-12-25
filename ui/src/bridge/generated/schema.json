@@ -2709,6 +2709,31 @@
         "blackAndWhiteNegative"
       ]
     },
+    "RollHistoryCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RollHistoryAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "date": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "RollHistoryAction": {
+      "enum": [
+        "open",
+        "inspect",
+        "restore",
+        "close"
+      ]
+    },
     "NewPhotosCommand": {
       "type": "object",
       "properties": {
@@ -4333,6 +4358,27 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "rollHistory"
+            },
+            "action": {
+              "$ref": "#/$defs/RollHistoryAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "date": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "newPhotos"
             },
             "action": {
@@ -4856,6 +4902,9 @@
         },
         "newPhotosDraft": {
           "$ref": "#/$defs/NewPhotosDraft"
+        },
+        "rollHistory": {
+          "$ref": "#/$defs/RollHistory"
         },
         "filmStocks": {
           "type": "array",
@@ -6606,6 +6655,57 @@
         "id",
         "name",
         "modified"
+      ]
+    },
+    "RollHistory": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "fromSettings": {
+          "type": "boolean"
+        },
+        "dates": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "selected": {
+          "type": "number"
+        },
+        "busy": {
+          "type": "boolean"
+        },
+        "changed": {
+          "type": "integer"
+        },
+        "missingLooks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unreadable": {
+          "type": "boolean"
+        },
+        "canRestore": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rollID",
+        "name",
+        "fromSettings",
+        "dates",
+        "busy",
+        "missingLooks",
+        "unreadable",
+        "canRestore"
       ]
     },
     "FilmStockChoice": {

@@ -109,6 +109,18 @@ final class Session {
 
 @MainActor
 struct BridgeTests {
+    @Test func safetyHistoryOpensOnlyForALiveRoll() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        let id = try #require(store.selectedRollID)
+        try await session.send("command", ["type": "rollHistory", "action": "open", "rollID": id.uuidString])
+        #expect(session.bridge.snapshot().rollHistory?.rollID == id)
+        try await session.send("command", ["type": "rollHistory", "action": "close"])
+        #expect(session.bridge.snapshot().rollHistory == nil)
+    }
+
     @Test func findOriginalsUsesTheFolderPicker() async throws {
         let session = try Session()
         defer { session.cleanup() }

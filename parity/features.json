@@ -6822,5 +6822,16 @@
     "tests": [
       "ui/e2e/safety.spec.ts"
     ]
+  },
+  {
+    "id": "library.history",
+    "area": "library",
+    "titleZh": "图库回到某一天",
+    "titleEn": "Restore a roll by date",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "ui/e2e/safety.spec.ts"
+    ]
   }
 ]

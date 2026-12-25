@@ -2233,3 +2233,17 @@
 "windows.studio.locationsOnly" = "Only links in the library will change. Files will stay where they are.";
 "windows.studio.linkTogether" = "Relink all";
 "windows.studio.linkOne" = "Only this roll";
+"command.rollHistory" = "Restore earlier version…";
+"windows.library.history" = "Restore earlier version…";
+"windows.history.keep" = "Daily for a week, then weekly for eight weeks, space permitting. The last three copies are kept. Originals are excluded.";
+"windows.history.help" = "Restore edits, ratings and roll notes. New photos, file locations and export records stay as they are. Deleted photos return to Trash.";
+"windows.history.date" = "Backup date";
+"windows.history.choose" = "Choose a date";
+"windows.history.reading" = "Reading backup…";
+"windows.history.empty" = "No backups yet.";
+"windows.history.damaged" = "This backup is unreadable. Choose another date.";
+"windows.history.count" = "Photos changed · %@";
+"windows.history.missing" = "Missing LUTs · %@";
+"windows.history.absent" = "This backup does not contain the roll.";
+"windows.history.restore" = "Restore this roll";
+"windows.studio.historyChanged" = "The roll changed. Choose the backup again.";

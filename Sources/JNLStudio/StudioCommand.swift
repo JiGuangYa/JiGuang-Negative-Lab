@@ -138,6 +138,7 @@ package enum StudioCommand: Hashable, Sendable {
     case relinkRoll
     /// The film of a roll, also one that is not in the list.
     case filmStock
+    case rollHistory
     case findNewPhotos
     case revealRoll
     case removeRoll
@@ -281,6 +282,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .renameRoll: "renameRoll"
         case .relinkRoll: "relinkRoll"
         case .filmStock: "filmStock"
+        case .rollHistory: "rollHistory"
         case .findNewPhotos: "findNewPhotos"
         case .revealRoll: "revealRoll"
         case .removeRoll: "removeRoll"
@@ -341,7 +343,7 @@ package extension LibraryStore {
             .histogram, .overlay, .clipping, .densitometer, .consistency, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .findOriginals, .relinkPhoto, .importRoll, .convertRoll,
-            .exportRoll, .renameRoll, .filmStock, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
+            .exportRoll, .renameRoll, .filmStock, .rollHistory, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
             .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys,
         ]
         result += StudioCommand.fineTuning
@@ -382,7 +384,8 @@ package extension LibraryStore {
         case .calibrate: if selectedAsset?.isSlide != true { return nil }
         case .findOriginals where missingOriginalCount == 0:
             return StudioMessage("studio.noOffline", safetyText("studio.noOffline", "没有离线原片"))
-        case .findOriginals, .relinkRoll, .relinkPhoto, .importPhotos:
+        case .rollHistory where isLibraryWriteProtected: return StudioMessage("studio.locked", "图库只读")
+        case .rollHistory, .findOriginals, .relinkRoll, .relinkPhoto, .importPhotos:
             return isImporting ? importRefusal : isBatchRunning ? StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") : nil
         case .reuse: return reuseRefusal
         case .printerKeys, .fineTune: return developmentRefusal
@@ -596,6 +599,7 @@ package extension LibraryStore {
         case .renameRoll: "重命名…"
         case .relinkRoll: "重新定位原片文件夹…"
         case .filmStock: L10n.catalogueTitle("command.filmStock", fallback: "胶片型号…")
+        case .rollHistory: safetyText("library.history", "恢复到以前…")
         case .findNewPhotos: L10n.catalogueTitle("command.findNewPhotos", fallback: "查找新照片…")
         case .revealRoll: "在访达中显示文件夹"
         case .removeRoll: "从图库移除…"
@@ -792,6 +796,7 @@ package extension LibraryStore {
         case .findOriginals: !isBatchRunning && !isImporting && missingOriginalCount > 0
         case .relinkRoll: roll != nil && !isBatchRunning && !isImporting
         case .filmStock: roll != nil && !isBatchRunning
+        case .rollHistory: roll != nil && !isBatchRunning && !isImporting && !isLibraryWriteProtected
         case .findNewPhotos: roll.flatMap(newPhotosFolder(of:)) != nil && !isBatchRunning && !isImporting && !isLibraryWriteProtected
         case .revealRoll: roll?.sourceFolder != nil
         case .removeRoll: roll != nil && !isBatchRunning
@@ -986,6 +991,7 @@ package extension LibraryStore {
         case .exportRoll: if let roll { Task { await self.exportRoll(roll.id) } }
         case .renameRoll: if let roll { renameRollWithPrompt(roll.id) }
         case .filmStock: beginFilmStock(ofRoll: roll?.id)
+        case .rollHistory: if let roll { openRollHistory(roll.id) }
         case .findNewPhotos: if let roll { findNewPhotos(ofRoll: roll.id) }
         case .relinkRoll: if let roll { relinkRollWithPanel(roll.id) }
         case .revealRoll: if let folder = roll?.sourceFolder { platform.reveal(folder) }

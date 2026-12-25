@@ -825,3 +825,46 @@ struct OriginalIdentity: Codable, Equatable {
         #endif
     }
 }
+
+/// Both paths must be siblings. Never fall back to a copy over the live file.
+enum VerifiedStorage {
+    static func publish(_ stage: URL, to url: URL, replace: Bool) throws {
+        guard stage.deletingLastPathComponent().standardizedFileURL == url.deletingLastPathComponent().standardizedFileURL
+        else { throw CocoaError(.fileWriteInvalidFileName) }
+        #if os(Windows)
+        let flags = DWORD(MOVEFILE_WRITE_THROUGH) | (replace ? DWORD(MOVEFILE_REPLACE_EXISTING) : 0)
+        let result = WindowsFile.withPath(stage.path) { from in
+            WindowsFile.withPath(url.path) { to in
+                MoveFileExW(from, to, flags) ? DWORD(0) : GetLastError()
+            }
+        }
+        guard result == 0 else { throw WindowsFile.error(result) }
+        #else
+        if replace {
+            guard rename(stage.path, url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        } else {
+            #if canImport(Darwin)
+            guard renamex_np(stage.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            #else
+            try FileManager.default.moveItem(at: stage, to: url)
+            #endif
+        }
+        #endif
+    }
+
+    /// A failed write, flush, readback or lock check leaves the previous file in place.
+    static func write(_ data: Data, to url: URL, replace: Bool = true,
+                      beforeVerify: (URL) throws -> Void = { _ in }, allowed: () -> Bool = { true }) throws {
+        let stage = url.deletingLastPathComponent().appendingPathComponent(".jnl-\(UUID().uuidString).part")
+        defer { try? FileManager.default.removeItem(at: stage) }
+        try data.write(to: stage, options: .withoutOverwriting)
+        let file = try FileHandle(forWritingTo: stage)
+        do { try file.synchronize(); try file.close() } catch { try? file.close(); throw error }
+        try beforeVerify(stage)
+        guard try Data(contentsOf: stage) == data else { throw CocoaError(.fileReadCorruptFile) }
+        guard allowed() else { throw CocoaError(.fileWriteNoPermission) }
+        try publish(stage, to: url, replace: replace)
+    }
+}

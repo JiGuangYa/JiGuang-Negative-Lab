@@ -61,7 +61,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.roll(.convertRoll), .command(.levelRoll), .command(.rollWhites), .command(.consistency)],
             [.submenu(.rollOutput, [[.roll(.exportRoll), .roll(.reexportChanged)], [.roll(.contactSheet), .roll(.webAlbum)]])],
             [.command(.frameLog), .command(.yearbook)],
-            [.roll(.renameRoll), .roll(.findNewPhotos), .roll(.relinkRoll), .roll(.revealRoll)],
+            [.roll(.renameRoll), .roll(.findNewPhotos), .roll(.relinkRoll), .roll(.revealRoll), .roll(.rollHistory)],
             [.roll(.removeRoll)],
         ]),
         .init(id: .photo, sections: [

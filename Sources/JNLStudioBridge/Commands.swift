@@ -188,6 +188,18 @@ extension StudioBridge {
                 s.applyFilmStock()
             case .close: s.stockDraft = nil
             }
+        case .rollHistory:
+            let c = try read(RollHistoryCommand.self)
+            switch c.action {
+            case .open:
+                guard let id = c.rollID else { throw StudioError.invalid }
+                try run(.rollHistory, .roll(id))
+            case .inspect:
+                guard let date = c.date else { throw StudioError.invalid }
+                s.inspectHistory(date)
+            case .restore: s.restoreRollHistory()
+            case .close: s.closeRollHistory()
+            }
         case .newPhotos:
             let c = try read(NewPhotosCommand.self)
             switch c.action {

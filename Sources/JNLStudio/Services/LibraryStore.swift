@@ -154,6 +154,9 @@ package final class LibraryStore {
     @ObservationIgnored var placeTask: Task<Void, Never>?
     package var moveDraft: MoveDraft?
     package var newPhotosDraft: NewPhotosDraft?
+    package var rollHistory: RollHistory?
+    @ObservationIgnored var historyTask: Task<Void, Never>?
+    @ObservationIgnored var historyPreview: RollHistoryPreview?
     @ObservationIgnored package var newPhotosTask: Task<Void, Never>?
     @ObservationIgnored var moveIDs: Set<UUID> = []
     /// See `canSplitRoll`, which every menu asks.

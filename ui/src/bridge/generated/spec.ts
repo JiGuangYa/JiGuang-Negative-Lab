@@ -743,6 +743,10 @@ export const commands = [
     "title": "command.filmStock"
   },
   {
+    "id": "rollHistory",
+    "title": "command.rollHistory"
+  },
+  {
     "id": "findNewPhotos",
     "title": "command.findNewPhotos"
   },
@@ -2370,6 +2374,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "roll": "revealRoll"
+        },
+        {
+          "roll": "rollHistory"
         }
       ],
       [

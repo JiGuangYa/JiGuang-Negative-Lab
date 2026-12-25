@@ -968,6 +968,27 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       }
+      case 'rollHistory': {
+        if (c.action === 'close') return patch({ rollHistory: undefined })
+        const draft = s.rollHistory
+        if (c.action === 'open') {
+          const r = s.rolls.find((r) => r.id === c.rollID && !r.removedAt)
+          if (!r) return
+          return patch({ rollHistory: { rollID: r.id, name: r.name, fromSettings: false, busy: false,
+            canRestore: false, unreadable: false, dates: [818400000, 818313600, 818227200], missingLooks: [] } })
+        }
+        if (!draft) return
+        if (c.action === 'inspect') {
+          const unreadable = c.date === draft.dates[2]
+          return patch({ rollHistory: { ...draft, selected: c.date, changed: unreadable ? undefined : 1,
+            canRestore: !unreadable, unreadable, missingLooks: c.date === draft.dates[1] ? ['Amber'] : [] } })
+        }
+        if (!draft.canRestore) return
+        const photo = s.rolls.find((r) => r.id === draft.rollID)?.assets[0]
+        if (photo) change((x) => ({ rating: x.rating === 5 ? 1 : 5 }), new Set([photo.id]))
+        s.rollHistory = undefined
+        break
+      }
       case 'newPhotos': {
         const draft = s.newPhotosDraft
         if (c.action === 'close') return patch({ newPhotosDraft: undefined })
