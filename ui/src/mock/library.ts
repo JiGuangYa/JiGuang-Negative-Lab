@@ -198,6 +198,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     selectedAssetIDs: first ? [first.id] : [],
     selectedRollID: rolls[0]?.id,
     selectedSection: 'roll',
+    rollList: { filter: '', grouping: 'none', groups: [] },
     smartAlbums: [],
     filmStocks: [],
     searchText: '',

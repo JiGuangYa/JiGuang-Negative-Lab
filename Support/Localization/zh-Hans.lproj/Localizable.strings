@@ -1483,6 +1483,10 @@
 "windows.key.Space" = "按住空格";
 "windows.consistency.summary" = "一致性结论";
 "command.search" = "搜索照片";
+"command.filterRolls" = "筛选胶卷";
+"command.groupRolls.none" = "胶卷不分组";
+"command.groupRolls.year" = "胶卷按年份分组";
+"command.groupRolls.stock" = "胶卷按胶片型号分组";
 "command.previousRow" = "上一行";
 "command.nextRow" = "下一行";
 "command.cancelCrop" = "放弃这次裁剪";
@@ -1498,6 +1502,7 @@
 "help.cropDrag" = "裁剪保持形状 / 从中心缩放；框外拖动为旋转";
 "windows.studio.cancelledCrop" = "已放弃这次裁剪，撤销可找回";
 "windows.studio.selectFirst" = "先选择一张照片";
+"windows.studio.rollsTooFew" = "图库里有两卷以上胶卷时才需要筛选和分组";
 "windows.studio.waitForBatch" = "批量去色罩完成后再试";
 "windows.studio.restoreFirst" = "先把这张照片恢复到图库";
 "windows.studio.relinkFirst" = "原片已离线，先重新定位原片";
@@ -1578,6 +1583,19 @@
 "command.deleteAlbum" = "删除相簿…";
 "windows.album.new" = "新建智能相簿";
 "windows.album.open" = "智能相簿";
+"windows.library.roll-filter" = "筛选胶卷";
+"windows.library.roll-clear" = "清除胶卷筛选";
+"windows.library.roll-none" = "没有符合的胶卷";
+"windows.library.roll-other" = "当前打开，不符合筛选";
+"windows.library.roll-group" = "胶卷分组";
+"windows.library.group-none" = "胶卷不分组";
+"windows.library.group-year" = "胶卷按年份分组";
+"windows.library.group-stock" = "胶卷按胶片型号分组";
+"windows.rolls.noStock" = "未注明胶片";
+"windows.rolls.folded" = "已收起";
+"windows.rolls.unfolded" = "已展开";
+"windows.rolls.count" = "%@，%@ 卷";
+"%@，%lld 卷" = "%@，%lld 卷";
 "windows.album.edit" = "编辑相簿条件";
 "windows.album.delete" = "删除相簿";
 "windows.album.name" = "相簿名称";
@@ -1951,6 +1969,7 @@
 "windows.level.applyCount" = "扶正 %@ 张";
 "windows.menu.roll" = "胶卷";
 "windows.menu.albums" = "智能相簿";
+"windows.menu.rollList" = "胶卷列表";
 "windows.menu.compare" = "对比";
 "windows.menu.orientation" = "RAW 方向";
 "windows.menu.rollOutput" = "整卷输出";

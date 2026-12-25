@@ -27,6 +27,7 @@ import type {
   LightboxSettings,
   FineTuneControl,
   CropAspectPreset,
+  RollGrouping,
 } from './bridge/generated/studio'
 import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeScales, type MenuRow } from './bridge/generated/spec'
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
@@ -87,6 +88,10 @@ const features: Record<string, string> = {
   deselect: 'contact.clear',
   palette: 'palette',
   search: 'workspace.search',
+  filterRolls: 'library.roll-filter',
+  'groupRolls.none': 'library.group-none',
+  'groupRolls.year': 'library.group-year',
+  'groupRolls.stock': 'library.group-stock',
   reveal: 'contact.reveal',
   convert: 'edit.convert',
   neutralBalance: 'inspector.local.sample',
@@ -493,6 +498,9 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'inspector.frame.crop': return s.tool === 'crop'
     case 'heal.brush': return s.tool === 'healSpots'
     case 'inspector.frame.bounds': return s.overlay
+    case 'library.group-none':
+    case 'library.group-year':
+    case 'library.group-stock': return state.rollList.grouping === name.slice(14)
     case 'edit.slide': return !!current(s)?.isSlide
     case 'edit.negative': return !!current(s) && !current(s)!.isSlide
     case 'library.slides': return !!rollInView(s)?.isSlide
@@ -605,6 +613,11 @@ export function can(name: string) {
         !a!.adjustments.pausedSections?.includes('curve')
     case 'workspace.search':
       return state.rolls.length > 0
+    case 'library.roll-filter':
+    case 'library.group-none':
+    case 'library.group-year':
+    case 'library.group-stock':
+      return state.rolls.filter(isActive).length > 1
     case 'compare.wipe':
     case 'compare.side':
       return editable
@@ -1039,6 +1052,14 @@ export function execute(name: string, keyboard = false) {
       return ui({ tool: 'none' })
     case 'workspace.search':
       return void document.querySelector<HTMLInputElement>('[data-feature="workspace.search"]')?.focus()
+    case 'library.roll-filter':
+      ui({ photoOnly: false, sidebar: true })
+      // The sidebar may only just be on its way.
+      return void requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[data-feature="library.roll-filter"] input')?.focus())
+    case 'library.group-none':
+    case 'library.group-year':
+    case 'library.group-stock':
+      return void command({ type: 'rollList', action: 'group', grouping: name.slice(14) as RollGrouping })
     case 'edit.undo':
       return simple('undo')
     case 'edit.redo':

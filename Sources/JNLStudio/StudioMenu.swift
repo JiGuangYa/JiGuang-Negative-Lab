@@ -14,7 +14,7 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, masks, correction, trash
+        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, masks, correction, trash, rollList
     }
 
     /// Rows that come from a list of options or from the library.
@@ -47,7 +47,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.undo), .command(.redo)],
             [.command(.copyPhotos)],
             [.command(.copy), .command(.paste), .command(.selectivePaste), .command(.reuse)],
-            [.command(.search)],
+            [.command(.search), .submenu(.rollList, [[.command(.filterRolls)], RollGrouping.allCases.map { .command(.groupRolls($0)) }])],
         ]),
         .init(id: .view, sections: [
             [.command(.photoOnly), .command(.sidebar), .command(.inspector), .command(.filmstrip)],
@@ -152,6 +152,7 @@ package extension StudioMenu.Family {
         case .masks: L10n.catalogueTitle("windows.menu.masks", fallback: "局部蒙版")
         case .correction: L10n.catalogueTitle("windows.menu.correction", fallback: "校正颜色与白点")
         case .trash: L10n.catalogueTitle("windows.menu.trash", fallback: "回收站")
+        case .rollList: L10n.catalogueTitle("windows.menu.rollList", fallback: "胶卷列表")
         }
     }
 }
@@ -223,6 +224,7 @@ package extension LibraryStore {
         case .label(let label): selectedAsset?.colorLabel == label.rawValue
         case .cropRatio(let ratio): selectedAsset?.adjustments.crop?.aspect == ratio
         case .cropGuide(let guide?): cropGuide == guide
+        case .groupRolls(let grouping): rollGrouping == grouping
         case .applyPreset(let id): activeDevelopmentPresetID == id
         case .applySnapshot(let id): activeSnapshotID == id
         case .rawPolicy(let policy):

@@ -687,6 +687,13 @@ export type NewPhotosAction = "open" | "toggle" | "add" | "close"
 export interface ExplainCommand {
   action: string
 }
+export interface RollListCommand {
+  action: RollListAction
+  value?: string
+  grouping?: RollGrouping
+}
+export type RollListAction = "filter" | "group" | "toggle" | "open"
+export type RollGrouping = "none" | "year" | "stock"
 export interface FineTuneCommand {
   control: FineTuneControl
   up: boolean
@@ -822,6 +829,7 @@ export interface StudioState {
   searchText: string
   shortcutOverrides: Record<string, ShortcutBinding>
   shortcutIssue?: StudioPhrase[]
+  rollList: RollList
   selectedAlbumID?: string
   smartAlbums: SmartAlbum[]
   albumDraft?: AlbumDraftState
@@ -1203,6 +1211,19 @@ export interface ImageMetadata {
   mayHaveInfraredChannel: boolean
   orientedPixelWidth: number
   orientedPixelHeight: number
+}
+export interface RollList {
+  filter: string
+  grouping: RollGrouping
+  groups: RollGroup[]
+  other?: string
+}
+export interface RollGroup {
+  id: string
+  title: string
+  count: number
+  rolls: string[]
+  isFolded: boolean
 }
 export interface AlbumDraftState {
   album: SmartAlbum
@@ -1872,6 +1893,7 @@ export type StudioCommand =
   | ({ type: "filmStock" } & FilmStockCommand)
   | ({ type: "newPhotos" } & NewPhotosCommand)
   | ({ type: "explain" } & ExplainCommand)
+  | ({ type: "rollList" } & RollListCommand)
   | ({ type: "reuse" })
   | ({ type: "printerKeys" })
   | ({ type: "fineTune" } & FineTuneCommand)

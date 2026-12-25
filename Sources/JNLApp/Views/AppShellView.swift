@@ -130,6 +130,9 @@ struct AppShellView: View {
         // Return goes on with the photos it found.
         .onSubmit(of: .search) { searching = false }
         .onChange(of: store.searchRequest) { _, _ in searching = true }
+        .onChange(of: store.wantsRollFilter) { _, wanted in
+            if wanted, columnsShown.wrappedValue != .all { columnsShown.wrappedValue = .all }
+        }
         // The key is released in another window then.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
             if note.object as? NSWindow === hostWindow {

@@ -45,6 +45,8 @@ package enum StudioCommand: Hashable, Sendable {
     case selectAll
     case deselect
     case search, palette
+    /// The rolls of the sidebar.
+    case filterRolls, groupRolls(RollGrouping)
     case rate(Int)
     case label(FilmColorLabel)
     case favorite
@@ -203,6 +205,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .deselect: "deselect"
         case .search: "search"
         case .palette: "palette"
+        case .filterRolls: "filterRolls"
+        case .groupRolls(let grouping): "groupRolls." + grouping.rawValue
         case .rate: "rate"
         case .label: "label"
         case .favorite: "favorite"
@@ -368,6 +372,7 @@ package extension LibraryStore {
             .exportRoll, .renameRoll, .filmStock, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
             .undo, .redo, .sidebar, .photoOnly, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys, .burnEdges, .printMap,
         ]
+        result += [.filterRolls] + RollGrouping.allCases.map { .groupRolls($0) }
         result += StudioCommand.fineTuning
         result += StudioOptions.ratings.map(StudioCommand.rate)
         result += StudioOptions.colorLabels.map(StudioCommand.label)
@@ -407,6 +412,7 @@ package extension LibraryStore {
         case .importPhotos:
             return isImporting ? importRefusal : isBatchRunning ? StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") : nil
         case .reuse: return reuseRefusal
+        case .filterRolls, .groupRolls: return canArrangeRolls ? nil : StudioMessage("studio.rollsTooFew", "图库里有两卷以上胶卷时才需要筛选和分组")
         case .goToRoll:
             if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
             return selectedSection == .trash ? StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库")
@@ -529,6 +535,8 @@ package extension LibraryStore {
         case .deselect: "取消选择"
         case .palette: L10n.catalogueTitle("command.palette", fallback: "命令面板")
         case .search: L10n.catalogueTitle("command.search", fallback: "搜索照片")
+        case .filterRolls: L10n.catalogueTitle("command.filterRolls", fallback: "筛选胶卷")
+        case .groupRolls(let grouping): grouping.title
         case .rate(let value): value == 0 ? "无评分（0）" : String(repeating: "★", count: min(5, max(0, value))) + "（\(value)）"
         case .label(let label): label.keyboardDigit.map { "\(label.title)（\(String($0))）" } ?? label.title
         case .favorite: selectionIsFavorite ? "取消收藏" : "收藏"
@@ -739,6 +747,7 @@ package extension LibraryStore {
         case .deselect: selectedAssetCount > 0
         case .palette: hasLayout
         case .search: !rolls.isEmpty
+        case .filterRolls, .groupRolls: canArrangeRolls
         case .rate(let value): canMark && StudioOptions.ratings.contains(value)
         case .label: canMark
         case .favorite: canMark
@@ -941,6 +950,8 @@ package extension LibraryStore {
         case .deselect: clearSelection()
         case .palette: showsCommandPalette = true
         case .search: searchRequest &+= 1
+        case .filterRolls: wantsRollFilter = true
+        case .groupRolls(let grouping): rollGrouping = grouping
         case .rate(let value): setRating(value)
         case .label(let label): setColorLabel(label)
         case .favorite: toggleFavoriteForSelection()

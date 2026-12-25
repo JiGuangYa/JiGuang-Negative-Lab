@@ -10,6 +10,7 @@ enum SidebarItem: Hashable {
 
 struct SidebarView: View {
     @Environment(LibraryStore.self) private var store
+    @FocusState private var isFiltering: Bool
 
     private var selection: Binding<SidebarItem?> {
         Binding(
@@ -38,6 +39,20 @@ struct SidebarView: View {
     }
 
     var body: some View {
+        ScrollViewReader { scroll in
+            list
+                .onChange(of: store.wantsRollFilter, initial: true) { _, wanted in
+                    guard wanted else { return }
+                    store.wantsRollFilter = false
+                    scroll.scrollTo(Self.filterRow, anchor: .center)
+                    isFiltering = true
+                }
+        }
+    }
+
+    private static let filterRow = "rollFilter"
+
+    private var list: some View {
         List(selection: selection) {
             Section("图库") {
                 // jnl-feature: library.all
@@ -50,7 +65,7 @@ struct SidebarView: View {
                 libraryRow(.favorites, count: store.favoriteCount)
             }
 
-            Section("胶卷") {
+            Section {
                 if store.activeRolls.isEmpty {
                     Button {
                         store.importWithPanel()
@@ -60,8 +75,12 @@ struct SidebarView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                ForEach(store.activeRolls) { roll in
-                    rollRow(roll)
+                rollList
+            } header: {
+                HStack {
+                    Text("胶卷")
+                    Spacer()
+                    if store.canArrangeRolls { groupingMenu }
                 }
             }
 
@@ -109,6 +128,118 @@ struct SidebarView: View {
         .dropDestination(for: URL.self, isEnabled: !store.isBatchRunning) { urls, _ in
             Task { await store.importURLs(urls) }
         }
+    }
+
+    // MARK: The rolls
+
+    // jnl-feature: library.group-none
+    // jnl-feature: library.group-year
+    // jnl-feature: library.group-stock
+    private var groupingMenu: some View {
+        Menu(StudioMenu.Family.rollList.title, systemImage: "line.3.horizontal.decrease") {
+            ForEach(RollGrouping.allCases, id: \.self) { grouping in
+                Toggle(grouping.title, isOn: Binding(
+                    get: { store.rollGrouping == grouping }, set: { _ in store.perform(.groupRolls(grouping), source: .sidebar) }
+                ))
+            }
+        }
+        .labelStyle(.iconOnly)
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(StudioMenu.Family.rollList.title)
+        .padding(.trailing, 8)
+    }
+
+    @ViewBuilder
+    private var rollList: some View {
+        let list = store.rollList
+        let rolls = Dictionary(store.activeRolls.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        if store.canArrangeRolls { rollFilter }
+        ForEach(list.groups) { group in
+            if list.grouping != .none { heading(group) }
+            ForEach(group.rolls, id: \.self) { id in
+                if let roll = rolls[id] { rollRow(roll) }
+            }
+        }
+        if list.groups.isEmpty, !list.filter.isEmpty {
+            // jnl-feature: library.roll-none
+            Text(L10n.catalogueTitle("windows.library.roll-none", fallback: "没有符合的胶卷"))
+                .font(.callout)
+                .foregroundStyle(AppTheme.secondaryLabel)
+                .selectionDisabled()
+        }
+        if let other = list.other.flatMap({ rolls[$0] }) {
+            // jnl-feature: library.roll-other
+            Text(L10n.catalogueTitle("windows.library.roll-other", fallback: "当前打开，不符合筛选"))
+                .font(.caption)
+                .foregroundStyle(AppTheme.secondaryLabel)
+                .lineLimit(2)
+                .selectionDisabled()
+            rollRow(other)
+        }
+    }
+
+    // jnl-feature: library.roll-filter
+    private var rollFilter: some View {
+        let title = store.title(for: .filterRolls)
+        return HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(AppTheme.secondaryLabel)
+                .accessibilityHidden(true)
+            TextField(title, text: Binding(get: { store.rollFilter }, set: { store.filterRolls($0) }))
+                .textFieldStyle(.plain)
+                .focused($isFiltering)
+                .onSubmit {
+                    store.openFirstRollFound()
+                    isFiltering = false
+                }
+                .onExitCommand {
+                    store.filterRolls("")
+                    isFiltering = false
+                }
+                .accessibilityLabel(title)
+            if !store.rollFilter.isEmpty {
+                Button(L10n.catalogueTitle("windows.library.roll-clear", fallback: "清除胶卷筛选"), systemImage: "xmark.circle.fill") {
+                    store.filterRolls("")
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .foregroundStyle(AppTheme.secondaryLabel)
+                .help(L10n.catalogueTitle("windows.library.roll-clear", fallback: "清除胶卷筛选"))
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(.quaternary, in: .capsule)
+        .selectionDisabled()
+        .id(Self.filterRow)
+    }
+
+    // jnl-feature: library.roll-group
+    private func heading(_ group: RollGroup) -> some View {
+        Button {
+            store.toggleRollGroup(group.id)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "chevron.right")
+                    .font(.caption2.bold())
+                    .rotationEffect(.degrees(group.isFolded ? 0 : 90))
+                    .accessibilityHidden(true)
+                Text(group.heading).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(group.count, format: .number).monospacedDigit()
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(AppTheme.secondaryLabel)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .help(group.heading)
+        .disabled(!store.rollFilter.isEmpty)
+        .selectionDisabled()
+        .accessibilityLabel("\(group.heading)，\(group.count) 卷")
+        .accessibilityValue(group.isFolded ? L10n.catalogueTitle("windows.rolls.folded", fallback: "已收起") : L10n.catalogueTitle("windows.rolls.unfolded", fallback: "已展开"))
     }
 
     // jnl-feature: library.counts

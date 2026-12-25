@@ -866,6 +866,22 @@ export const commands = [
     "title": "command.printMap"
   },
   {
+    "id": "filterRolls",
+    "title": "command.filterRolls"
+  },
+  {
+    "id": "groupRolls.none",
+    "title": "command.groupRolls.none"
+  },
+  {
+    "id": "groupRolls.year",
+    "title": "command.groupRolls.year"
+  },
+  {
+    "id": "groupRolls.stock",
+    "title": "command.groupRolls.stock"
+  },
+  {
     "id": "fineTune.exposure.up",
     "title": "command.fineTune.exposure.up"
   },
@@ -2346,6 +2362,27 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       [
         {
           "command": "search"
+        },
+        {
+          "menu": "rollList",
+          "sections": [
+            [
+              {
+                "command": "filterRolls"
+              }
+            ],
+            [
+              {
+                "command": "groupRolls.none"
+              },
+              {
+                "command": "groupRolls.year"
+              },
+              {
+                "command": "groupRolls.stock"
+              }
+            ]
+          ]
         }
       ]
     ]
@@ -3419,6 +3456,13 @@ export const shortcutSpecs = [
     "modifiers": 1,
     "scope": "menu",
     "slot": "menu.search.f"
+  },
+  {
+    "id": "filterRolls",
+    "key": "r",
+    "modifiers": 5,
+    "scope": "menu",
+    "slot": "menu.filterRolls.r"
   },
   {
     "id": "reveal",

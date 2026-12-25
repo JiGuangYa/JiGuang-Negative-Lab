@@ -1483,6 +1483,10 @@
 "windows.key.Space" = "Hold Space";
 "windows.consistency.summary" = "Consistency summary";
 "command.search" = "Search photos";
+"command.filterRolls" = "Filter rolls";
+"command.groupRolls.none" = "Do not group rolls";
+"command.groupRolls.year" = "Group rolls by year";
+"command.groupRolls.stock" = "Group rolls by film";
 "command.previousRow" = "Row above";
 "command.nextRow" = "Row below";
 "command.cancelCrop" = "Discard this crop";
@@ -1498,6 +1502,7 @@
 "help.cropDrag" = "Keep the crop's shape / resize from its centre; drag outside to turn the photo";
 "windows.studio.cancelledCrop" = "Crop discarded. Undo brings it back.";
 "windows.studio.selectFirst" = "Select a photo first.";
+"windows.studio.rollsTooFew" = "Filtering and grouping need at least two rolls.";
 "windows.studio.waitForBatch" = "Try again when the batch is done.";
 "windows.studio.restoreFirst" = "Restore this photo from the trash first.";
 "windows.studio.relinkFirst" = "The original is offline. Locate it first.";
@@ -1578,6 +1583,19 @@
 "command.deleteAlbum" = "Delete album…";
 "windows.album.new" = "New smart album";
 "windows.album.open" = "Smart album";
+"windows.library.roll-filter" = "Filter rolls";
+"windows.library.roll-clear" = "Clear roll filter";
+"windows.library.roll-none" = "No rolls match";
+"windows.library.roll-other" = "Open now, does not match";
+"windows.library.roll-group" = "Roll group";
+"windows.library.group-none" = "Do not group rolls";
+"windows.library.group-year" = "Group rolls by year";
+"windows.library.group-stock" = "Group rolls by film";
+"windows.rolls.noStock" = "No film noted";
+"windows.rolls.folded" = "Collapsed";
+"windows.rolls.unfolded" = "Expanded";
+"windows.rolls.count" = "%@, %@ rolls";
+"%@，%lld 卷" = "%@, %lld rolls";
 "windows.album.edit" = "Edit album rules";
 "windows.album.delete" = "Delete album";
 "windows.album.name" = "Album name";
@@ -1951,6 +1969,7 @@
 "windows.level.applyCount" = "Straighten %@";
 "windows.menu.roll" = "Roll";
 "windows.menu.albums" = "Smart albums";
+"windows.menu.rollList" = "Roll list";
 "windows.menu.compare" = "Compare";
 "windows.menu.orientation" = "RAW orientation";
 "windows.menu.rollOutput" = "Export roll";

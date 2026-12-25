@@ -46,6 +46,7 @@ package struct ShortcutSpec: Sendable {
         .init(.deselect, "a", [.command, .shift]),
         .init(.palette, "k", [.command]),
         .init(.search, "f", [.command]),
+        .init(.filterRolls, "r", [.command, .option]),
         .init(.reveal, "r", [.command, .shift]),
         .init(.trash, "delete", [.command]),
         .init(.convert, "n", [.command]),

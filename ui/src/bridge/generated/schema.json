@@ -2941,6 +2941,38 @@
         "action"
       ]
     },
+    "RollListCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RollListAction"
+        },
+        "value": {
+          "type": "string"
+        },
+        "grouping": {
+          "$ref": "#/$defs/RollGrouping"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "RollListAction": {
+      "enum": [
+        "filter",
+        "group",
+        "toggle",
+        "open"
+      ]
+    },
+    "RollGrouping": {
+      "enum": [
+        "none",
+        "year",
+        "stock"
+      ]
+    },
     "FineTuneCommand": {
       "type": "object",
       "properties": {
@@ -4747,6 +4779,27 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "rollList"
+            },
+            "action": {
+              "$ref": "#/$defs/RollListAction"
+            },
+            "value": {
+              "type": "string"
+            },
+            "grouping": {
+              "$ref": "#/$defs/RollGrouping"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "reuse"
             }
           },
@@ -5342,6 +5395,9 @@
             "$ref": "#/$defs/StudioPhrase"
           }
         },
+        "rollList": {
+          "$ref": "#/$defs/RollList"
+        },
         "selectedAlbumID": {
           "type": "string"
         },
@@ -5626,6 +5682,7 @@
         "selectedSection",
         "searchText",
         "shortcutOverrides",
+        "rollList",
         "smartAlbums",
         "filmStocks",
         "libraryFilter",
@@ -6805,6 +6862,61 @@
         "mayHaveInfraredChannel",
         "orientedPixelWidth",
         "orientedPixelHeight"
+      ]
+    },
+    "RollList": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "type": "string"
+        },
+        "grouping": {
+          "$ref": "#/$defs/RollGrouping"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RollGroup"
+          }
+        },
+        "other": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "filter",
+        "grouping",
+        "groups"
+      ]
+    },
+    "RollGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "rolls": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "isFolded": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "count",
+        "rolls",
+        "isFolded"
       ]
     },
     "AlbumDraftState": {

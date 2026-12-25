@@ -195,7 +195,7 @@ package extension LibraryStore {
                 .prefix(Self.palettePlaceLimit).map { $0.element.place() }
         }
         let rolls = activeRolls.compactMap { roll -> (rank: Int, place: () -> PalettePlace)? in
-            let day = Self.day(of: roll)
+            let day = RollList.day(of: roll)
             let details = [roll.filmStock, roll.processing?.sleeve ?? "", day, roll.processing?.date ?? ""]
             guard let rank = PaletteSearch.rank(typed, in: PaletteSearch.folded(roll.name), details: details) else { return nil }
             return (rank, { Self.place(roll, in: .rolls, rank: rank) })
@@ -238,7 +238,7 @@ package extension LibraryStore {
 
     private static func place(_ roll: FilmRoll, in group: PaletteGroup, rank: Int) -> PalettePlace {
         let count = roll.assets.count { $0.trashedAt == nil }
-        let details = [roll.filmStock, day(of: roll), photoCount(count)].filter { !$0.isEmpty }
+        let details = [roll.filmStock, RollList.day(of: roll), photoCount(count)].filter { !$0.isEmpty }
         return PalettePlace(group: group, target: .roll, id: roll.id.uuidString, title: roll.name,
                             detail: details.joined(separator: " · "), rank: rank, refusal: nil)
     }
@@ -250,12 +250,6 @@ package extension LibraryStore {
 
     private static func photoCount(_ count: Int) -> String {
         String(format: L10n.catalogueTitle("windows.frames", fallback: "%@ 张"), String(count))
-    }
-
-    /// When the roll was shot, developed or imported, whichever is known.
-    private static func day(of roll: FilmRoll) -> String {
-        let shot = roll.assets.lazy.filter { $0.trashedAt == nil }.compactMap { $0.record?.exposedAt }.min()
-        return String((shot ?? roll.processing?.date ?? SmartAlbumRule.day(of: roll.createdAt)).prefix(10))
     }
 
     // MARK: Choosing

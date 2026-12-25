@@ -145,6 +145,9 @@ function Command({ row }: { row: MenuRow }) {
       return <MenuItem {...props} radio data-feature="edit.slide" />
     case 'edit.negative':
       return <MenuItem {...props} radio data-feature="edit.negative" />
+    case 'library.group-none':
+    case 'library.group-year':
+    case 'library.group-stock':
     case 'library.slides':
     case 'library.negatives':
       return <MenuItem {...props} radio data-feature={name} />

@@ -36,13 +36,17 @@ import {
   Warning16Regular,
   ChevronDown20Regular,
   Add20Regular,
+  Search16Regular,
+  Dismiss16Regular,
+  ChevronRight16Regular,
+  GroupList20Regular,
 } from '@fluentui/react-icons'
 import { t } from './i18n'
-import { get, ui, useUI, command, client, fail, isActive, rememberLayout, missingIn } from './store'
+import { get, ui, useUI, command, client, fail, rememberLayout, missingIn } from './store'
 import { Action } from './Action'
 import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
-import type { LibrarySection, FilmAsset, FilmRoll, LibraryFilter, SmartAlbum } from './bridge/generated/studio'
+import type { LibrarySection, FilmAsset, FilmRoll, RollGroup, LibraryFilter, SmartAlbum } from './bridge/generated/studio'
 import { albumAction, can, canRoll, execute, mark, rollCommand, rowLabel } from './commands'
 import { developed, spokenName } from './film'
 import s from './Library.module.css'
@@ -122,8 +126,86 @@ function Row({
     </div>
   )
 }
+function RollFilter() {
+  // Typing is quicker than the answers of the host.
+  const [text, type] = useState(get().state.rollList.filter)
+  const filter = (value: string) => {
+    type(value)
+    void command({ type: 'rollList', action: 'filter', value })
+  }
+  return (
+    <div className={s.filter} data-feature="library.roll-filter">
+      <Search16Regular />
+      <input
+        type="text"
+        aria-label={t('library.roll-filter')}
+        placeholder={t('library.roll-filter')}
+        maxLength={200}
+        value={text}
+        onChange={(e) => filter(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return
+          if (e.key === 'Enter') {
+            void command({ type: 'rollList', action: 'open' })
+            e.currentTarget.blur()
+          }
+          if (e.key === 'Escape') {
+            e.stopPropagation()
+            if (text) filter('')
+            else e.currentTarget.blur()
+          }
+        }}
+      />
+      {text && <B label={t('library.roll-clear')} icon={<Dismiss16Regular />} onClick={() => filter('')} />}
+    </div>
+  )
+}
+/** The rolls under their headings. The open one never leaves the list. */
+function Rolls({ open }: { open: (menu: RollMenu) => void }) {
+  const rolls = useUI((s) => s.state.rolls),
+    { groups, grouping, filter, other } = useUI((s) => s.state.rollList),
+    many = useUI(() => can('library.roll-filter'))
+  const byID = useMemo(() => new Map(rolls.map((r) => [r.id, r])), [rolls])
+  const row = (id: string) => {
+    const r = byID.get(id)
+    return r && <Row open={open} id="roll" icon={VideoClip20} data-feature="library.roll" r={r} key={id} />
+  }
+  const heading = ({ id, title, count, isFolded }: RollGroup) => {
+    const name = title || t('rolls.noStock')
+    return (
+      <button
+        type="button"
+        className={'ghost ' + s.group}
+        data-feature="library.roll-group"
+        aria-expanded={!isFolded}
+        aria-label={t('rolls.count', name, count)}
+        disabled={!!filter.trim()}
+        onClick={() => command({ type: 'rollList', action: 'toggle', value: id })}
+      >
+        <ChevronRight16Regular />
+        <span className="cut grow">{name}</span>
+        <span>{count}</span>
+      </button>
+    )
+  }
+  return (
+    <>
+      {many && <RollFilter />}
+      {groups.map((group) => (
+        <div key={group.id} role={grouping === 'none' ? undefined : 'group'} aria-label={grouping === 'none' ? undefined : group.title || t('rolls.noStock')}>
+          {grouping !== 'none' && heading(group)}
+          {group.rolls.map(row)}
+        </div>
+      ))}
+      <div role="status">
+        {!groups.length && !!filter.trim() && <small className={s.note} data-feature="library.roll-none">{t('library.roll-none')}</small>}
+        {other && <small className={s.note} data-feature="library.roll-other">{t('library.roll-other')}</small>}
+      </div>
+      {other && row(other)}
+    </>
+  )
+}
 export function Library() {
-  const rolls = useUI((s) => s.state.rolls)
   const section = useUI((s) => s.state.selectedSection)
   const roll = useUI((s) => s.state.selectedRollID)
   const albums = useUI((s) => s.state.smartAlbums),
@@ -137,6 +219,9 @@ export function Library() {
     item.style.setProperty('--from', (previous.current === undefined ? 0 : previous.current - top) + 'px')
     previous.current = top
   }, [section, roll, album])
+  const list = useUI((s) => s.state.rollList),
+    many = useUI(() => can('library.roll-filter'))
+  const [grouping, group] = useState<Position>()
   const [menu, open] = useState<RollMenu>()
   const toggle = (next: RollMenu) =>
     open(next.point.trigger && next.point.trigger === menu?.point.trigger ? undefined : next)
@@ -153,11 +238,19 @@ export function Library() {
         <Row open={toggle} id="favorites" icon={Heart20} data-feature="library.favorites" />
         <h2>
           {t('library.roll')}
-          <Action data-feature="shell.import" icon={<Add20Regular />} />
+          <span className={s.tools}>
+            {many && (
+              <B
+                label={t('menu.rollList')}
+                icon={<GroupList20Regular />}
+                aria-haspopup="menu"
+                onClick={(e) => group(grouping ? undefined : below(e.currentTarget))}
+              />
+            )}
+            <Action data-feature="shell.import" icon={<Add20Regular />} />
+          </span>
         </h2>
-        {rolls.filter(isActive).map((r) => (
-          <Row open={toggle} id="roll" icon={VideoClip20} data-feature="library.roll" r={r} key={r.id} />
-        ))}
+        <Rolls open={toggle} />
         <h2>
           {t('smart')}
           <Action data-feature="album.new" icon={<Add20Regular />} />
@@ -178,6 +271,13 @@ export function Library() {
           <span>{t('shell.help')}</span>
         </Action>
       </div>
+      {grouping && (
+        <Menu role="menu" label={t('menu.rollList')} point={grouping} close={() => group(undefined)}>
+          <MenuItem radio checked={list.grouping === 'none'} data-feature="library.group-none" onClick={() => execute('library.group-none')} />
+          <MenuItem radio checked={list.grouping === 'year'} data-feature="library.group-year" onClick={() => execute('library.group-year')} />
+          <MenuItem radio checked={list.grouping === 'stock'} data-feature="library.group-stock" onClick={() => execute('library.group-stock')} />
+        </Menu>
+      )}
       {menu && (
         <Menu point={menu.point} close={() => open(undefined)}>
           {r ? (

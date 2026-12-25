@@ -315,6 +315,90 @@
     ]
   },
   {
+    "id": "library.roll-filter",
+    "area": "library",
+    "titleZh": "筛选胶卷",
+    "titleEn": "Filter rolls",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#RollFilter",
+    "tests": [
+      "Tests/JNLStudioTests/RollListTests.swift",
+      "ui/e2e/roll-list.spec.ts"
+    ]
+  },
+  {
+    "id": "library.roll-none",
+    "area": "library",
+    "titleZh": "没有符合的胶卷",
+    "titleEn": "No rolls match",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Rolls",
+    "tests": [
+      "Tests/JNLStudioTests/RollListTests.swift",
+      "ui/e2e/roll-list.spec.ts"
+    ]
+  },
+  {
+    "id": "library.roll-other",
+    "area": "library",
+    "titleZh": "当前打开的胶卷不符合筛选",
+    "titleEn": "Open roll does not match",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Rolls",
+    "tests": [
+      "Tests/JNLStudioTests/RollListTests.swift",
+      "ui/e2e/roll-list.spec.ts"
+    ]
+  },
+  {
+    "id": "library.roll-group",
+    "area": "library",
+    "titleZh": "收起或展开胶卷分组",
+    "titleEn": "Collapse or expand a roll group",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Rolls",
+    "tests": [
+      "Tests/JNLStudioTests/RollListTests.swift",
+      "ui/e2e/roll-list.spec.ts"
+    ]
+  },
+  {
+    "id": "library.group-none",
+    "area": "library",
+    "titleZh": "胶卷不分组",
+    "titleEn": "Do not group rolls",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/RollListTests.swift",
+      "ui/e2e/roll-list.spec.ts"
+    ]
+  },
+  {
+    "id": "library.group-year",
+    "area": "library",
+    "titleZh": "胶卷按年份分组",
+    "titleEn": "Group rolls by year",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/RollListTests.swift",
+      "ui/e2e/roll-list.spec.ts"
+    ]
+  },
+  {
+    "id": "library.group-stock",
+    "area": "library",
+    "titleZh": "胶卷按胶片型号分组",
+    "titleEn": "Group rolls by film",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/RollListTests.swift",
+      "ui/e2e/roll-list.spec.ts"
+    ]
+  },
+  {
     "id": "library.add",
     "area": "library",
     "titleZh": "导入到本卷",

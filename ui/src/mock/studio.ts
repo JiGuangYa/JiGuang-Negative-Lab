@@ -62,6 +62,7 @@ import { changeTether } from './tether'
 import { adapt, complete, draftState, newRule, picture, searchRules } from './albums'
 import * as film from './processing'
 import { yearbook } from './yearbook'
+import { dayOf, rollList } from './rollList'
 import { rank } from '../palette'
 import { balanceable, developed, monochrome, neutralTones } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
@@ -222,9 +223,6 @@ export function mock(q: URLSearchParams): Transport {
         detail: rollShown(state) ? t('palette.stockFor', rollShown(state)!.name) : '', rank: n, refusal: rollShown(state) ? undefined : phrase('openRollFirst') })),
     ]
   }
-  const dayOf = (r: FilmRoll) =>
-    r.assets.flatMap((a) => (!a.trashedAt && a.record?.exposedAt) || []).sort()[0]?.slice(0, 10) ??
-    r.processing?.date ?? new Date((r.createdAt + 978307200) * 1000).toISOString().slice(0, 10)
   const collection = (s: StudioState) =>
     s.selectedSection + (s.selectedSection === 'roll' ? s.selectedRollID : s.selectedSection === 'smartAlbum' ? s.selectedAlbumID : '')
   /** The owner's films, most used first, then the built-in ones. */
@@ -310,7 +308,8 @@ export function mock(q: URLSearchParams): Transport {
       cropGuideLines: guideLines(s.cropGuide, (crop.width * rect.width) / (crop.height * rect.height)),
     }
   }
-  state = { ...state, ...shown(state), filmStocks: films(state.rolls) }
+  let folded = new Set<string>()
+  state = { ...state, ...shown(state), filmStocks: films(state.rolls), rollList: rollList(state, '', 'none', folded) }
   if (state.selectedAssetID) places.set(collection(state), state.selectedAssetID)
   function publish(next: StudioState, refresh = false) {
     const previous = state
@@ -331,6 +330,7 @@ export function mock(q: URLSearchParams): Transport {
       places.set(collection(state), state.selectedAssetID)
     }
     state.filmStocks = films(state.rolls)
+    state.rollList = rollList(state, state.rollList.filter, state.rollList.grouping, folded)
     state.processingSource = film.source(state.rolls, owner?.id)?.name
     state.record = owner && recordState(owner.assets.find((a) => a.id === state.selectedAssetID)!.record, owner.ratedISO)
     Object.assign(state, shown(state))
@@ -710,6 +710,19 @@ export function mock(q: URLSearchParams): Transport {
         return run({ type: 'filmStock', action: 'apply', name: c.id })
       case 'explain':
         return
+      case 'rollList': {
+        const list = s.rollList
+        if (c.action === 'filter') return patch({ rollList: { ...list, filter: c.value ?? '' } })
+        if (c.action === 'group') return patch({ rollList: { ...list, grouping: c.grouping! } })
+        if (c.action === 'toggle') {
+          folded = new Set(folded)
+          if (!folded.delete(c.value!)) folded.add(c.value!)
+          return patch({})
+        }
+        const first = list.groups.find((g) => g.rolls.length)?.rolls[0]
+        if (first) run({ type: 'browse', values: { selectedSection: 'roll', selectedRollID: first } })
+        return
+      }
       case 'select': {
         s.presetAmount = undefined
         if (c.row) {

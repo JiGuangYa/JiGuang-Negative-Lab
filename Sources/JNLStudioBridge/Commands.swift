@@ -334,6 +334,16 @@ extension StudioBridge {
             if let album = v.selectedAlbumID { await s.selectAlbum(album) }
             else if let roll = v.selectedRollID { await s.selectRoll(roll) }
             else if let section = v.selectedSection { await s.selectSection(section) }
+        case .rollList:
+            let c = try read(RollListCommand.self)
+            switch c.action {
+            case .filter: s.filterRolls(c.value ?? "")
+            case .group:
+                guard let grouping = c.grouping else { throw StudioError.invalid }
+                try run(.groupRolls(grouping))
+            case .toggle: s.toggleRollGroup(c.value ?? "")
+            case .open: s.openFirstRollFound()
+            }
         case .goToRoll: try run(.goToRoll)
         case .openPlace:
             let c = try read(OpenPlaceCommand.self)

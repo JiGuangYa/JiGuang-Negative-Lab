@@ -85,6 +85,13 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
     await load(page, q)
   }
   await load(page)
+  await page.getByRole('button', { name: /^(胶卷列表|Roll list)$/ }).click()
+  await use('library.group-stock')
+  await expect(feature(page, 'library.roll-group')).toBeVisible()
+  await feature(page, 'library.roll-filter').locator('input').fill('zz')
+  await expect(feature(page, 'library.roll-none')).toBeVisible()
+  await expect(feature(page, 'library.roll-other')).toBeVisible()
+  await next('')
   await tab(page, 'develop')
   await use('inspector.develop.auto-balance')
   await expect(feature(page, 'inspector.develop.balance-strength')).toBeVisible()

@@ -181,6 +181,16 @@ package final class LibraryStore {
             platform.defaults.set(sortOrder.rawValue, forKey: Self.sortOrderDefaultsKey)
         }
     }
+    /// What the rolls of the sidebar are filtered by, for this session.
+    package var rollFilter = ""
+    /// Set to put the cursor into the filter of the rolls, which takes it back.
+    package var wantsRollFilter = false
+    package var rollGrouping = RollGrouping.none {
+        didSet { platform.defaults.set(rollGrouping.rawValue, forKey: Self.rollGroupingDefaultsKey) }
+    }
+    package var foldedRollGroups = Set<String>() {
+        didSet { platform.defaults.set(foldedRollGroups.sorted(), forKey: Self.foldedRollGroupsDefaultsKey) }
+    }
     package var libraryFilter = LibraryFilter() {
         didSet {
             guard oldValue != libraryFilter else { return }
@@ -836,6 +846,8 @@ package final class LibraryStore {
            let order = AssetSortOrder(rawValue: raw) {
             sortOrder = order
         }
+        rollGrouping = defaults.string(forKey: Self.rollGroupingDefaultsKey).flatMap(RollGrouping.init) ?? .none
+        foldedRollGroups = Set(defaults.stringArray(forKey: Self.foldedRollGroupsDefaultsKey) ?? [])
         showsNegativeHealth = defaults.bool(forKey: "JNLShowsNegativeHealth")
         foldedSections = Set((defaults.stringArray(forKey: "JNLFoldedSections") ?? []).compactMap(DevelopmentSection.init(rawValue:)))
         photoScope = defaults.string(forKey: "JNLPhotoScope").flatMap(PhotoScope.init) ?? .histogram

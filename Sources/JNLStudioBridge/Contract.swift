@@ -547,6 +547,8 @@ struct StudioState: Codable {
     let searchText: String
     let shortcutOverrides: [String: ShortcutBinding]
     let shortcutIssue: [StudioPhrase]?
+    /// The sidebar: which rolls show, and under which headings.
+    let rollList: RollList
     let selectedAlbumID: UUID?
     let smartAlbums: [SmartAlbum]
     let albumDraft: AlbumDraftState?
@@ -655,7 +657,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case castView, negative, printMap, burnEdges, movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
+    case castView, negative, printMap, burnEdges, movePhotos, filmStock, newPhotos, explain, rollList, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
 }
 
 enum TestStripAction: String, Codable {
@@ -1079,6 +1081,19 @@ struct SelectCommand: Codable {
 /// A key was pressed whose command is not available.
 struct ExplainCommand: Codable {
     let action: String
+}
+
+enum RollListAction: String, Codable {
+    case filter, group, toggle, open
+}
+
+/// Filters the rolls, sorts them into groups, folds a group and opens the
+/// first roll found.
+struct RollListCommand: Codable {
+    let action: RollListAction
+    /// The text of the filter, or the group to fold.
+    let value: String?
+    let grouping: RollGrouping?
 }
 
 struct BrowseValues: Codable {
