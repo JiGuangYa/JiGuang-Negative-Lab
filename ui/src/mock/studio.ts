@@ -187,7 +187,7 @@ export function mock(q: URLSearchParams): Transport {
       ...[...uses].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
         .map(([name]) => ({ name, family: kinds[name.toLowerCase()], isBuiltIn: false })),
       ...stocks.map((name, i) => ({
-        name, isBuiltIn: true, family: [8, 9, 11].includes(i) ? 'blackAndWhiteNegative' as const : 'colorNegative' as const,
+        name, isBuiltIn: true, family: [12, 13, 15].includes(i) ? 'blackAndWhiteNegative' as const : 'colorNegative' as const,
       })),
     ]
   }
@@ -1828,7 +1828,7 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'recommend': {
         const film = s.filmStocks.find((x) => x.name === roll!.filmStock)
-        const n = film?.isBuiltIn ? stocks.indexOf(film.name) : film?.family === 'blackAndWhiteNegative' ? 11 : 10
+        const n = film?.isBuiltIn ? stocks.indexOf(film.name) : film?.family === 'blackAndWhiteNegative' ? 15 : 14
         const [temperature, tint, contrast, highlights] = [
           [220, 5, 0.06, -0.18],
           [120, 7, -0.02, -0.28],
@@ -1838,13 +1838,14 @@ export function mock(q: URLSearchParams): Transport {
           [-80, -2, 0.04, -0.17],
           [-100, -3, 0.12, -0.15],
           [-420, 6, 0.1, -0.22],
+          ...Array.from({ length: 4 }, () => [0, 0, 0.04, -0.18]),
           [0, 0, 0.07, -0.2],
           [0, 0, 0.18, -0.12],
           [0, 0, 0.04, -0.18],
           [0, 0, 0.08, -0.18],
         ][n]
         edit(
-          () => ({ temperature, tint, contrast, highlights, saturation: [8, 9, 11].includes(n) ? -1 : 0 }),
+          () => ({ temperature, tint, contrast, highlights, saturation: [12, 13, 15].includes(n) ? -1 : 0 }),
           selected,
           true,
         )
@@ -2361,7 +2362,7 @@ export function mock(q: URLSearchParams): Transport {
       asset,
       tilt,
       index: scene(source.url.split('/').pop()!),
-      mono: [stocks[8], stocks[9], stocks[11]].includes(r.filmStock),
+      mono: [stocks[12], stocks[13], stocks[15]].includes(r.filmStock),
       flat: r.flatFieldProfile?.isEnabled,
       revision: r.flatFieldProfile?.isEnabled ? r.flatFieldProfile.renderRevision : undefined,
       look: state.colorLooks.findIndex((l) => l.id === asset.adjustments.colorLookID),

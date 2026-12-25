@@ -47,7 +47,7 @@ struct ProcessingTests {
         store.repeatProcessing(for: last)
         #expect(store.rolls[2].processing == record([.developer: "XTOL 1+1", .time: "8"]))
         #expect(store.processingSource(for: last) == nil)
-        #expect(store.processingEntries(.developer) == ["XTOL 1+1"] && store.processingEntries(.time).isEmpty)
+        #expect(store.processingEntries(.developer) == ["XTOL 1+1"] && Set(store.processingEntries(.process)) == ["C-41", "ECN-2", "E-6", "黑白"] && store.processingEntries(.time).isEmpty)
         library.undo()
         #expect(store.rolls[2].processing == record([.time: "8"]))
     }

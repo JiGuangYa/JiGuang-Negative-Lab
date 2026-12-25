@@ -313,6 +313,11 @@ export const clipping = {
   ],
   "shadowThreshold": 1
 }
+export const colourProcesses = [
+  "C-41",
+  "ECN-2",
+  "E-6"
+]
 export const commands = [
   {
     "id": "importPhotos",
@@ -1044,6 +1049,22 @@ export const commands = [
   },
   {
     "id": "chooseStock.cinestill-800t",
+    "title": "command.chooseStock"
+  },
+  {
+    "id": "chooseStock.kodak-vision3-50d",
+    "title": "command.chooseStock"
+  },
+  {
+    "id": "chooseStock.kodak-vision3-250d",
+    "title": "command.chooseStock"
+  },
+  {
+    "id": "chooseStock.kodak-vision3-200t",
+    "title": "command.chooseStock"
+  },
+  {
+    "id": "chooseStock.kodak-vision3-500t",
     "title": "command.chooseStock"
   },
   {
@@ -2772,6 +2793,12 @@ export const mixerHues = [
   "purple",
   "magenta"
 ] as const
+export const namedStocks = [
+  "Kodak Vision3 50D 5203",
+  "Kodak Vision3 250D 5207",
+  "Kodak Vision3 200T 5213",
+  "Kodak Vision3 500T 5219"
+]
 export const photoScopes = [
   "histogram",
   "waveform",
@@ -2788,6 +2815,7 @@ export const presetKeys = {
 export const processingFields = [
   "sleeve",
   "date",
+  "process",
   "developer",
   "time",
   "temperature",
@@ -3935,6 +3963,10 @@ export const stocks = [
   "Fujicolor C200",
   "Fujifilm Superia 400",
   "CineStill 800T",
+  "Kodak Vision3 50D 5203",
+  "Kodak Vision3 250D 5207",
+  "Kodak Vision3 200T 5213",
+  "Kodak Vision3 500T 5219",
   "Ilford HP5 Plus",
   "Kodak Tri-X 400",
   "通用彩色负片",

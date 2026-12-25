@@ -117,7 +117,7 @@ package extension LibraryStore {
     /// Says so when a film of one's own gets the general starting point.
     var filmStockSummary: String? {
         guard let profile = recommendedFilmStockProfile else { return nil }
-        if selectedFilmStockProfile != nil { return profile.summary }
+        if let selectedFilmStockProfile, !selectedFilmStockProfile.isNameOnly { return profile.summary }
         return L10n.catalogueTitle(
             profile.family == .colorNegative ? "windows.film.genericColor" : "windows.film.genericBW",
             fallback: profile.family == .colorNegative ? "没有专门的建议，按通用彩色负片起步" : "没有专门的建议，按通用黑白负片起步"

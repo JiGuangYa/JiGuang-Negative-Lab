@@ -2250,3 +2250,6 @@
 "studio.headroomEven" = "The density range is not shorter than usual on this roll. Nothing to change";
 "studio.headroomTaken" = "Set the headroom of %@ photos from the roll";
 "windows.menu.correction" = "Colour and white point";
+"processing.process" = "Process";
+"processing.process.example" = "C-41";
+"processing.process.blackAndWhite" = "B&W";

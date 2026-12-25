@@ -47,7 +47,7 @@ import { Thumbnail } from './Library'
 import { PresetPicker } from './PresetPicker'
 import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
-import { photoScopes, defaults, ranges, mixerHues, frame, ratios, brushDefault, filters, tonings } from './bridge/generated/spec'
+import { photoScopes, namedStocks, defaults, ranges, mixerHues, frame, ratios, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
   DevelopmentSection,
   FilmAsset,
@@ -498,7 +498,7 @@ function Develop({ a }: Photo) {
               : command({ type: 'roll', id: roll.id, action: 'stock', value })
           }
         />
-        {film && !film.isBuiltIn && film.family && (
+        {film?.family && (!film.isBuiltIn || namedStocks.includes(film.name)) && (
           <small>{t(film.family === 'colorNegative' ? 'film.genericColor' : 'film.genericBW')}</small>
         )}
         <B

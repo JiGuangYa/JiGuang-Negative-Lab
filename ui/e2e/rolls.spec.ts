@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { click, feature, load, submenu, tab } from './helpers'
+import { click, feature, load, shot, submenu, tab } from './helpers'
 
 const cells = '[data-feature="contact.select"]'
 const rolls = '[data-feature="library.roll"]'
@@ -67,6 +67,26 @@ test('names a film of one’s own from the roll menu and offers it again', async
   await expect(film).toHaveValue('Kodak Gold 200')
 })
 
+test('names a cinema film and the process it went through', async ({ page }) => {
+  await load(page, 'lang=en')
+  await page.locator(rolls).first().click()
+  await tab(page, 'develop')
+  const film = feature(page, 'inspector.develop.stock')
+  await film.selectOption('Kodak Vision3 500T 5219')
+  await expect(film).toHaveValue('Kodak Vision3 500T 5219')
+  // Nobody measured it, and the inspector says so.
+  await expect(page.getByText('general one for color negative', { exact: false }).last()).toBeVisible()
+  await tab(page, 'info')
+  await click(page, 'inspector.info.processing')
+  const process = page.getByRole('group', { name: 'Film Processing' }).locator('[name=process]')
+  await process.fill('ecn2')
+  await process.press('Enter')
+  await expect(process).toHaveValue('ECN-2')
+  await page.locator('[data-feature="inspector.info.processing-entries"]').first().selectOption('C-41')
+  await expect(process).toHaveValue('C-41')
+  await shot(page, 'cinema-process')
+})
+
 test('keeps how a roll was developed, explains odd text and repeats it on the next roll', async ({ page }) => {
   await load(page, 'lang=en')
   const section = feature(page, 'inspector.info.processing')
@@ -106,7 +126,7 @@ test('keeps how a roll was developed, explains odd text and repeats it on the ne
   await expect(feature(page, 'inspector.info.repeat-processing')).toBeDisabled()
   await entry('developer').fill('')
   await entry('developer').press('Enter')
-  await feature(page, 'inspector.info.processing-entries').first().selectOption('XTOL 1+1')
+  await page.locator('[data-feature="inspector.info.processing-entries"]').nth(1).selectOption('XTOL 1+1')
   await expect(entry('developer')).toHaveValue('XTOL 1+1')
 
   // Found again by its sleeve, and named after it.

@@ -470,7 +470,7 @@ export interface ProcessingCommand {
   text?: string
 }
 export type ProcessingAction = "set" | "repeat"
-export type ProcessingField = "sleeve" | "date" | "developer" | "time" | "temperature" | "push" | "lab"
+export type ProcessingField = "sleeve" | "date" | "process" | "developer" | "time" | "temperature" | "push" | "lab"
 export interface ContactSheetCommand {
   action: ContactSheetAction
   rollID?: string
@@ -902,6 +902,7 @@ export interface FilmRoll {
 export interface ProcessingRecord {
   sleeve?: string
   date?: string
+  process?: string
   developer?: string
   time?: string
   temperature?: string

@@ -27,7 +27,7 @@ struct PortableParity {
         for preset in DevelopmentPresetCatalog.builtIn {
             variant(preset.name) { $0 = preset.adjustments }
         }
-        for stock in FilmStockProfileCatalog.builtIn {
+        for stock in FilmStockProfileCatalog.builtIn where !stock.isNameOnly {
             variant(stock.id) { $0 = stock.recommendedAdjustments }
         }
         variant("legacy-tone") {

@@ -66,7 +66,7 @@ export function makeRoll(name: string, index: number, count: number, paths?: str
     sourceFolder,
     assets,
     createdAt: now(),
-    filmStock: stocks[[2, 7, 8, 0][index]],
+    filmStock: stocks[[2, 7, 12, 0][index]],
     rawOrientationPolicy: 'camera',
   }
 }

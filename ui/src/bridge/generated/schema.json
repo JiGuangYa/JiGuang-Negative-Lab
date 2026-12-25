@@ -1948,6 +1948,7 @@
       "enum": [
         "sleeve",
         "date",
+        "process",
         "developer",
         "time",
         "temperature",
@@ -5480,6 +5481,9 @@
           "type": "string"
         },
         "date": {
+          "type": "string"
+        },
+        "process": {
           "type": "string"
         },
         "developer": {

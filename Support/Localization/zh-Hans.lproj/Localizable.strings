@@ -2250,3 +2250,6 @@
 "studio.headroomEven" = "密度范围不比本卷短，白点余量不用改";
 "studio.headroomTaken" = "已按本卷设定 %@ 张的白点余量";
 "windows.menu.correction" = "校正颜色与白点";
+"processing.process" = "冲洗工艺";
+"processing.process.example" = "C-41";
+"processing.process.blackAndWhite" = "黑白";
