@@ -49,7 +49,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.search)],
         ]),
         .init(id: .view, sections: [
-            [.command(.sidebar), .command(.inspector), .command(.filmstrip)],
+            [.command(.photoOnly), .command(.sidebar), .command(.inspector), .command(.filmstrip)],
             [.command(.zoom), .command(.actualPixels)],
             [.submenu(.compare, [[.command(.compare)], [.command(.compareWipe), .command(.compareSideBySide)]])],
             [.command(.lightbox), .command(.survey), .command(.slideshow)],
@@ -199,6 +199,7 @@ package extension LibraryStore {
     /// already says so.
     func isOn(_ command: StudioCommand, source: StudioCommand.Source = .menu) -> Bool? {
         switch command {
+        case .photoOnly: isPhotoOnly
         case .histogram: showHistogram
         case .clipping: showsClippingOverlay
         case .densitometer: showsDensitometer

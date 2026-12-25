@@ -149,6 +149,8 @@ package enum StudioCommand: Hashable, Sendable {
     case undo
     case redo
     case sidebar
+    /// Hides every panel around the photo until it is chosen again.
+    case photoOnly
     case settings
     case checkUpdates
 
@@ -290,6 +292,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .undo: "undo"
         case .redo: "redo"
         case .sidebar: "sidebar"
+        case .photoOnly: "photoOnly"
         case .settings: "settings"
         case .checkUpdates: "checkUpdates"
         }
@@ -341,7 +344,7 @@ package extension LibraryStore {
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .filmStock, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
-            .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys,
+            .undo, .redo, .sidebar, .photoOnly, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys,
         ]
         result += StudioCommand.fineTuning
         result += StudioOptions.ratings.map(StudioCommand.rate)
@@ -618,6 +621,7 @@ package extension LibraryStore {
         case .undo: "撤销"
         case .redo: "重做"
         case .sidebar: "边栏"
+        case .photoOnly: "只留照片"
         case .settings: "设置"
         case .checkUpdates: L10n.string(.updateCheck)
         }
@@ -803,6 +807,7 @@ package extension LibraryStore {
         case .undo: testStrip != nil || (undoManager?.canUndo == true)
         case .redo: undoManager?.canRedo == true
         case .sidebar: hasLayout
+        case .photoOnly: hasLayout && (isPhotoOnly || !activeRolls.isEmpty)
         case .settings: true
         case .checkUpdates: updatesEnabled
         }
@@ -998,6 +1003,7 @@ package extension LibraryStore {
         case .undo: undoManager?.undo()
         case .redo: undoManager?.redo()
         case .sidebar: return false // Host UI
+        case .photoOnly: togglePhotoOnly()
         case .settings: return false // Host UI
         case .checkUpdates: return false // Host UI
         }

@@ -177,6 +177,8 @@
 "command.undo" = "撤销";
 "command.redo" = "重做";
 "command.sidebar" = "边栏";
+"command.photoOnly" = "只留照片";
+"shell.photo-only" = "只留照片";
 "command.settings" = "设置";
 /* Windows Studio */
 "windows.shell.menu" = "应用菜单";
@@ -2240,6 +2242,7 @@
 "command.goToRoll" = "转到所在胶卷";
 "windows.photo.show-roll" = "转到所在胶卷";
 "windows.studio.alreadyInRoll" = "这张照片就在当前胶卷里";
+"windows.studio.photoOnly" = "按 %@ 恢复面板";
 "windows.studio.filterCleared" = "已清除筛选，以显示这张照片";
 "windows.album.save-search" = "存为相簿";
 "windows.album.left-out" = "未能完整带入：%@";

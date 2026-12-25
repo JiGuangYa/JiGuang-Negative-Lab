@@ -26,7 +26,7 @@ import { displayPath } from './design/paths'
 import { client, sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { rank } from './palette'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
-import { execute, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { execute, showPane, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
@@ -889,6 +889,7 @@ function Palette() {
     void command({ type: 'preferences', values: { recentCommand: k } })
     // Picker commands expose their choices through the appropriate inspector tab.
     if (['contact.rating', 'contact.label', 'preset.choose', 'inspector.frame.ratio'].includes(k)) {
+      if (get().photoOnly) showPane('inspector')
       ui({
         inspector: true,
         tab: k === 'preset.choose' ? 'develop' : k === 'inspector.frame.ratio' ? 'frame' : 'info',

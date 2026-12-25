@@ -19,6 +19,40 @@ struct AppShellView: View {
     @State private var pendingCommand: PaletteRow?
     @FocusState private var searching: Bool
 
+    // jnl-feature: shell.photo-only
+    /// The stored layout stays as it is while only the photo shows. A panel
+    /// called back by its own command ends that and leaves the others hidden.
+    private var inspectorShown: Binding<Bool> {
+        Binding(get: { showsInspector && !store.isPhotoOnly }, set: { shown in
+            guard store.isPhotoOnly else { return showsInspector = shown }
+            if shown { leavePhotoOnly(inspector: true) }
+        })
+    }
+
+    private var filmstripShown: Binding<Bool> {
+        Binding(get: { showsFilmstrip && !store.isPhotoOnly }, set: { shown in
+            guard store.isPhotoOnly else { return showsFilmstrip = shown }
+            if shown { leavePhotoOnly(filmstrip: true) }
+        })
+    }
+
+    private var columnsShown: Binding<NavigationSplitViewVisibility> {
+        Binding(get: { store.isPhotoOnly ? .detailOnly : columnVisibility }, set: { columns in
+            guard store.isPhotoOnly else { return columnVisibility = columns }
+            if columns != .detailOnly { leavePhotoOnly(columns: .all) }
+        })
+    }
+
+    /// The contact sheet has no switch of its own on Windows, so it returns
+    /// with whichever panel is asked for.
+    private func leavePhotoOnly(columns: NavigationSplitViewVisibility = .doubleColumn,
+                                inspector: Bool = false, filmstrip: Bool = false) {
+        columnVisibility = columns
+        showsInspector = inspector
+        showsFilmstrip = filmstrip
+        store.endPhotoOnly()
+    }
+
     private func runPendingCommand() {
         guard let chosen = pendingCommand else { return }
         pendingCommand = nil
@@ -28,9 +62,9 @@ struct AppShellView: View {
         }
         store.rememberCommand(row.recentID)
         switch row.command {
-        case .sidebar: columnVisibility = columnVisibility == .all ? .doubleColumn : .all
-        case .inspector: showsInspector.toggle()
-        case .filmstrip: showsFilmstrip.toggle()
+        case .sidebar: columnsShown.wrappedValue = columnsShown.wrappedValue == .all ? .doubleColumn : .all
+        case .inspector: inspectorShown.wrappedValue.toggle()
+        case .filmstrip: filmstripShown.wrappedValue.toggle()
         case .shortcuts: openWindow(id: "shortcuts")
         case .settings: openSettings()
         case .checkUpdates: if updater.canCheck { updater.checkForUpdates() }
@@ -41,12 +75,12 @@ struct AppShellView: View {
     // jnl-feature: workspace.resize
     var body: some View {
         @Bindable var store = store
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+        NavigationSplitView(columnVisibility: columnsShown) {
             SidebarView()
         } content: {
             ContactSheetView()
         } detail: {
-            DetailWorkspaceView(showsFilmstrip: showsFilmstrip)
+            DetailWorkspaceView(showsFilmstrip: filmstripShown.wrappedValue)
                 .toolbar { detailToolbar }
                 // jnl-feature: protection.readonly
                 // jnl-feature: protection.recover
@@ -78,7 +112,7 @@ struct AppShellView: View {
                 } message: { failure in
                     Text(failure.message)
                 }
-                .inspector(isPresented: $showsInspector) {
+                .inspector(isPresented: inspectorShown) {
                     InspectorView()
                 }
         }
@@ -122,9 +156,9 @@ struct AppShellView: View {
         // jnl-feature: edit.redo
         .onChange(of: undoManager) { _, manager in store.undoManager = manager }
         .focusedSceneValue(\.workspaceLayout, WorkspaceLayout(
-            showsInspector: $showsInspector,
-            showsFilmstrip: $showsFilmstrip,
-            columnVisibility: $columnVisibility
+            showsInspector: inspectorShown,
+            showsFilmstrip: filmstripShown,
+            columnVisibility: columnsShown
         ))
         .sheet(isPresented: Binding(
             get: { store.renameDraft != nil },
@@ -171,7 +205,7 @@ struct AppShellView: View {
             }
         }
         .sheet(isPresented: $store.showsCommandPalette, onDismiss: runPendingCommand) {
-            CommandPalette(inspector: showsInspector, filmstrip: showsFilmstrip) { row in
+            CommandPalette(inspector: inspectorShown.wrappedValue, filmstrip: filmstripShown.wrappedValue) { row in
                 pendingCommand = row
                 store.showsCommandPalette = false
             }

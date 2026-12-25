@@ -144,6 +144,18 @@
     ]
   },
   {
+    "id": "shell.photo-only",
+    "area": "shell",
+    "titleZh": "只留照片",
+    "titleEn": "Photo only",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoOnlyTests.swift",
+      "ui/e2e/photo-only.spec.ts"
+    ]
+  },
+  {
     "id": "shell.histogram",
     "area": "shell",
     "titleZh": "直方图",

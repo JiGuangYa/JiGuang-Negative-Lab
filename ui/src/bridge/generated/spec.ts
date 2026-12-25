@@ -775,6 +775,10 @@ export const commands = [
     "title": "command.sidebar"
   },
   {
+    "id": "photoOnly",
+    "title": "command.photoOnly"
+  },
+  {
     "id": "settings",
     "title": "command.settings"
   },
@@ -2200,6 +2204,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
     "sections": [
       [
         {
+          "command": "photoOnly"
+        },
+        {
           "command": "sidebar"
         },
         {
@@ -3604,6 +3611,13 @@ export const shortcutSpecs = [
     "modifiers": 0,
     "scope": "workspace",
     "slot": "workspace.testStrip.t"
+  },
+  {
+    "id": "photoOnly",
+    "key": "h",
+    "modifiers": 0,
+    "scope": "workspace",
+    "slot": "workspace.photoOnly.h"
   },
   {
     "id": "cropOrientation",

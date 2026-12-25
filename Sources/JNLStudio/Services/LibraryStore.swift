@@ -196,6 +196,9 @@ package final class LibraryStore {
     var lastDevelopedID: UUID?
     package var printer: PrinterKeys?
     package internal(set) var testStrip: TestStripState?
+    /// Only the photo and its tools. Never stored; the panels keep their own state.
+    package internal(set) var isPhotoOnly = false
+    @ObservationIgnored internal var hasExplainedPhotoOnly = false
     package var presetPreview: PresetPreview?
     @ObservationIgnored var presetPreviewTask: Task<Void, Never>?
     @ObservationIgnored var presetPictures: [(key: ThumbnailRenderFingerprint, edge: CGFloat, image: StudioImage)] = []

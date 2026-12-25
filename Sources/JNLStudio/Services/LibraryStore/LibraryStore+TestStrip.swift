@@ -7,7 +7,7 @@ extension StudioCommand {
     /// Everything else puts the strip away without a change.
     var staysInTestStrip: Bool {
         switch self {
-        case .testStrip, .finishEditing, .palette, .shortcuts, .settings, .sidebar, .inspector, .filmstrip: true
+        case .testStrip, .finishEditing, .palette, .shortcuts, .settings, .photoOnly, .sidebar, .inspector, .filmstrip: true
         default: false
         }
     }
