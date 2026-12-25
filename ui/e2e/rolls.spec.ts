@@ -138,3 +138,25 @@ test('a roll goes on with the photo it was left at', async ({ page }) => {
   await expect(feature(page, 'preview.status')).toContainText('KAM_015.tif')
   await expect(open.first()).toBeInViewport({ ratio: 0.9 })
 })
+
+test('finds what joined the folder of a roll and adds only what was chosen', async ({ page }) => {
+  await load(page, 'lang=en')
+  const find = async (index: number) => {
+    await page.locator(rolls).nth(index).click({ button: 'right' })
+    await feature(page, 'library.new-photos').click()
+  }
+  await find(1)
+  await expect(page.getByRole('status').filter({ hasText: 'No new photos' })).toBeVisible()
+  await find(3)
+  await expect(page.getByRole('status').filter({ hasText: 'cannot be found' })).toBeVisible()
+  await find(0)
+  const sheet = page.getByRole('dialog')
+  await expect(sheet).toContainText('3 new photos')
+  await sheet.getByRole('checkbox', { name: 'KAM_102' }).uncheck()
+  await sheet.getByRole('button', { name: 'Add 2 photos' }).click()
+  await expect(sheet).toHaveCount(0)
+  const count = page.locator(rolls).first().locator('[data-feature="library.counts"]')
+  await expect(count).toHaveText('20')
+  await page.keyboard.press('Control+z')
+  await expect(count).toHaveText('18')
+})

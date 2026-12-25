@@ -2036,3 +2036,13 @@
 "windows.token.sleeve" = "底片编号";
 "windows.token.developer" = "显影液";
 "windows.token.push" = "迫冲";
+"command.findNewPhotos" = "查找新照片…";
+"windows.library.new-photos" = "查找新照片…";
+"windows.newPhotos.searching" = "正在查找新照片…";
+"windows.newPhotos.one" = "发现 1 张新照片";
+"windows.newPhotos.found" = "发现 %@ 张新照片";
+"windows.newPhotos.addOne" = "添加 1 张";
+"windows.newPhotos.add" = "添加 %@ 张";
+"windows.newPhotos.hint" = "只会加入本卷，不移动磁盘上的文件。已导出的照片和 RAW 旁边的 JPEG 不在其中。";
+"windows.studio.newPhotosOffline" = "找不到“%@”的文件夹。它可能在未连接的磁盘上，或已被移动。连接磁盘或重新定位后再试。";
+"windows.studio.noNewPhotos" = "“%@”的文件夹里没有新照片";

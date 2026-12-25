@@ -2635,6 +2635,31 @@
         "blackAndWhiteNegative"
       ]
     },
+    "NewPhotosCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/NewPhotosAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "NewPhotosAction": {
+      "enum": [
+        "open",
+        "toggle",
+        "add",
+        "close"
+      ]
+    },
     "ExplainCommand": {
       "type": "object",
       "properties": {
@@ -4047,6 +4072,27 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "newPhotos"
+            },
+            "action": {
+              "$ref": "#/$defs/NewPhotosAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "file": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "explain"
             },
             "action": {
@@ -4448,6 +4494,9 @@
         },
         "stockDraft": {
           "$ref": "#/$defs/FilmStockDraft"
+        },
+        "newPhotosDraft": {
+          "$ref": "#/$defs/NewPhotosDraft"
         },
         "filmStocks": {
           "type": "array",
@@ -6035,6 +6084,58 @@
         "rollName",
         "name",
         "family"
+      ]
+    },
+    "NewPhotosDraft": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "rollName": {
+          "type": "string"
+        },
+        "isSearching": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NewPhoto"
+          }
+        },
+        "leftOut": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "rollID",
+        "rollName",
+        "isSearching",
+        "files",
+        "leftOut"
+      ]
+    },
+    "NewPhoto": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "modified": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "modified"
       ]
     },
     "FilmStockChoice": {

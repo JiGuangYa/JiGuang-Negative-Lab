@@ -1346,3 +1346,22 @@ extension BridgeTests {
         #expect(refused?["ok"] as? Bool == false)
     }
 }
+
+extension BridgeTests {
+    @Test func newPhotosAreOfferedThroughTheBridge() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        try await session.load()
+        let store = session.bridge.store, roll = try #require(store.rolls.first)
+        let folder = try #require(store.newPhotosFolder(of: roll))
+        try Data("a new file".utf8).write(to: folder.appendingPathComponent("zz-new.png"))
+        try await session.send("command", ["type": "newPhotos", "action": "open", "rollID": roll.id.uuidString])
+        await store.newPhotosTask?.value
+        let draft = try #require(session.bridge.snapshot().newPhotosDraft)
+        #expect(draft.files.map(\.name).contains("zz-new.png"))
+        try await session.send("command", ["type": "newPhotos", "action": "toggle", "file": draft.files[0].id])
+        #expect(session.bridge.snapshot().newPhotosDraft?.leftOut == [draft.files[0].id])
+        try await session.send("command", ["type": "newPhotos", "action": "close"])
+        #expect(session.bridge.snapshot().newPhotosDraft == nil)
+    }
+}

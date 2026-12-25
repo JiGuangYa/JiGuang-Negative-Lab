@@ -179,6 +179,18 @@ extension StudioBridge {
                 s.applyFilmStock()
             case .close: s.stockDraft = nil
             }
+        case .newPhotos:
+            let c = try read(NewPhotosCommand.self)
+            switch c.action {
+            case .open:
+                guard let id = c.rollID else { throw StudioError.invalid }
+                try run(.findNewPhotos, .roll(id))
+            case .toggle:
+                guard let file = c.file else { throw StudioError.invalid }
+                s.toggleNewPhoto(file)
+            case .add: await s.addNewPhotos()
+            case .close: s.closeNewPhotos()
+            }
         case .movePhotos:
             let c = try read(MovePhotosCommand.self)
             switch c.action {

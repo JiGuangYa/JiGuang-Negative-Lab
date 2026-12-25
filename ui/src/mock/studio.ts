@@ -752,6 +752,31 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       }
+      case 'newPhotos': {
+        const draft = s.newPhotosDraft
+        if (c.action === 'close') return patch({ newPhotosDraft: undefined })
+        if (c.action === 'open') {
+          // Three files wait beside the first roll, the last folder is offline.
+          const r = s.rolls.find((r) => r.id === c.rollID)!
+          if (r === s.rolls.at(-1)) return notice(t('studio.newPhotosOffline', r.name))
+          const known = new Set(s.rolls.flatMap((r) => r.assets.map((a) => a.url)))
+          const last = r.assets.at(-1)!, folder = last.url.slice(0, -last.filename.length)
+          const files = (r === s.rolls[0] ? ['KAM_101.tif', 'KAM_102.tif', 'KAM_103.tif'] : [])
+            .map((name, i) => ({ id: folder + name, name, modified: last.capturedAt! + i * 60 }))
+            .filter((file) => !known.has(file.id))
+          if (!files.length) return notice(t('studio.noNewPhotos', r.name))
+          return patch({ newPhotosDraft: { rollID: r.id, rollName: r.name, isSearching: false, files, leftOut: [] } })
+        }
+        if (!draft) return
+        if (c.action === 'toggle') {
+          const leftOut = draft.leftOut.includes(c.file!) ? draft.leftOut.filter((x) => x !== c.file) : [...draft.leftOut, c.file!]
+          return patch({ newPhotosDraft: { ...draft, leftOut } })
+        }
+        patch({ newPhotosDraft: undefined })
+        const paths = draft.files.map((file) => file.id).filter((x) => !draft.leftOut.includes(x))
+        run({ type: 'import', rollID: draft.rollID, paths }, true)
+        return
+      }
       case 'movePhotos': {
         if (c.action === 'close') return patch({ moveDraft: undefined })
         if (c.action === 'open' || c.action === 'split') {

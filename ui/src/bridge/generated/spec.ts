@@ -708,6 +708,10 @@ export const commands = [
     "title": "command.filmStock"
   },
   {
+    "id": "findNewPhotos",
+    "title": "command.findNewPhotos"
+  },
+  {
     "id": "relinkRoll",
     "title": "command.relinkRoll"
   },
@@ -2243,6 +2247,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "roll": "filmStock"
+        },
+        {
+          "roll": "findNewPhotos"
         },
         {
           "roll": "relinkRoll"

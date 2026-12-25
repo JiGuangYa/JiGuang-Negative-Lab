@@ -450,6 +450,7 @@ struct StudioState: Codable {
     let renameDraft: RenameDraft?
     let moveDraft: MoveDraft?
     let stockDraft: FilmStockDraft?
+    let newPhotosDraft: NewPhotosDraft?
     let filmStocks: [FilmStockChoice]
     /// The roll whose development record could be taken over.
     let processingSource: String?
@@ -527,7 +528,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case movePhotos, filmStock, explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
+    case movePhotos, filmStock, newPhotos, explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
 }
 
 struct JumpToStepCommand: Codable {
@@ -686,6 +687,17 @@ struct ShortcutCommand: Codable {
 
 enum FilmStockAction: String, Codable {
     case open, apply, close
+}
+
+enum NewPhotosAction: String, Codable {
+    case open, toggle, add, close
+}
+
+struct NewPhotosCommand: Codable {
+    let action: NewPhotosAction
+    let rollID: UUID?
+    /// One of the files on offer.
+    let file: String?
 }
 
 struct FilmStockCommand: Codable {

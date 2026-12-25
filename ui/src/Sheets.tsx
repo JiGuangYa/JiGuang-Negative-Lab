@@ -28,6 +28,7 @@ import { Tether } from './Tether'
 import { FrameLog } from './FrameLog'
 import { Album } from './Albums'
 import { FilmStock } from './FilmStock'
+import { NewPhotos } from './NewPhotos'
 import { MoveRoll } from './MoveRoll'
 import { Yearbook } from './Yearbook'
 import { Recipes } from './Recipes'
@@ -814,6 +815,8 @@ export function Sheets() {
       return <RenameFiles />
     case 'filmStock':
       return <FilmStock />
+    case 'newPhotos':
+      return <NewPhotos />
     case 'movePhotos':
       return <MoveRoll />
     case 'yearbook':

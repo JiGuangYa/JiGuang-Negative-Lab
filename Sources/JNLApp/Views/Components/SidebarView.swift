@@ -227,6 +227,7 @@ struct SidebarView: View {
             // jnl-feature: library.rename
             rollCommand(.renameRoll, roll)
             rollCommand(.filmStock, roll)
+            rollCommand(.findNewPhotos, roll)
             // jnl-feature: library.relink
             rollCommand(.relinkRoll, roll)
             // jnl-feature: library.folder

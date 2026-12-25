@@ -6240,6 +6240,18 @@
     ]
   },
   {
+    "id": "library.new-photos",
+    "area": "library",
+    "titleZh": "查找胶卷文件夹里的新照片",
+    "titleEn": "Find new photos in the folder of a roll",
+    "mac": "Sources/JNLApp/Views/NewPhotosView.swift#NewPhotosView",
+    "windows": "ui/src/Library.tsx#library.new-photos",
+    "tests": [
+      "Tests/JNLStudioTests/NewPhotosTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
     "id": "photo.move",
     "area": "photo",
     "titleZh": "移到胶卷",

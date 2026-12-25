@@ -141,6 +141,7 @@ const rollFeatures: Record<string, string> = {
   webAlbum: 'library.web-album',
   renameRoll: 'library.rename',
   filmStock: 'library.stock',
+  findNewPhotos: 'library.new-photos',
   relinkRoll: 'library.relink',
   revealRoll: 'library.folder',
   removeRoll: 'library.remove',
@@ -577,6 +578,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.stock':
       void command({ type: 'filmStock', action: 'open', rollID: r.id })
+      break
+    case 'library.new-photos':
+      void command({ type: 'newPhotos', action: 'open', rollID: r.id })
       break
     case 'library.relink':
       pick('folder', (v) => update('relink', v))

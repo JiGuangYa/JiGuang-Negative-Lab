@@ -610,6 +610,12 @@ export interface FilmStockCommand {
 }
 export type FilmStockAction = "open" | "apply" | "close"
 export type FilmStockFamily = "colorNegative" | "blackAndWhiteNegative"
+export interface NewPhotosCommand {
+  action: NewPhotosAction
+  rollID?: string
+  file?: string
+}
+export type NewPhotosAction = "open" | "toggle" | "add" | "close"
 export interface ExplainCommand {
   action: string
 }
@@ -705,6 +711,7 @@ export interface StudioState {
   renameDraft?: RenameDraft
   moveDraft?: MoveDraft
   stockDraft?: FilmStockDraft
+  newPhotosDraft?: NewPhotosDraft
   filmStocks: FilmStockChoice[]
   processingSource?: string
   releaseNotes?: ReleaseNotes
@@ -1104,6 +1111,18 @@ export interface FilmStockDraft {
   rollName: string
   name: string
   family: FilmStockFamily
+}
+export interface NewPhotosDraft {
+  rollID: string
+  rollName: string
+  isSearching: boolean
+  files: NewPhoto[]
+  leftOut: string[]
+}
+export interface NewPhoto {
+  id: string
+  name: string
+  modified: number
 }
 export interface FilmStockChoice {
   name: string
@@ -1542,6 +1561,7 @@ export type StudioCommand =
   | ({ type: "tether" } & TetherCommand)
   | ({ type: "movePhotos" } & MovePhotosCommand)
   | ({ type: "filmStock" } & FilmStockCommand)
+  | ({ type: "newPhotos" } & NewPhotosCommand)
   | ({ type: "explain" } & ExplainCommand)
   | ({ type: "jumpToStep" } & JumpToStepCommand)
   | ({ type: "renameFiles" } & RenameFilesCommand)

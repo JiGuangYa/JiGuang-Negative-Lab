@@ -536,6 +536,9 @@ private struct RollSheets: ViewModifier {
             .sheet(isPresented: Binding(get: { store.moveDraft != nil }, set: { if !$0 { store.closeMove() } })) {
                 MoveRollView().workspaceAlert(store, in: .sheet)
             }
+            .sheet(isPresented: Binding(get: { store.newPhotosDraft != nil }, set: { if !$0 { store.closeNewPhotos() } })) {
+                NewPhotosView().workspaceAlert(store, in: .sheet)
+            }
     }
 }
 
@@ -549,7 +552,7 @@ extension View {
     /// Route file errors to the active presenter so they are immediately actionable.
     func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
         var active: AlertHost {
-            if store.moveDraft != nil || store.stockDraft != nil { return .sheet }
+            if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil { return .sheet }
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil
                 || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
