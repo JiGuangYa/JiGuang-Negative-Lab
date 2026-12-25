@@ -43,7 +43,7 @@ import { displayPath } from './design/paths'
 import { language, presetText, studioText, t } from './i18n'
 import { ui, useUI, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
-import { execute, can, cropTo, keyTitle, mark, pick, rollAction } from './commands'
+import { execute, can, convertTitle, cropTo, keyTitle, mark, pick, rollAction } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
 import { compare, comparing, reference, versions, versionTitle } from './comparison'
 import { Thumbnail } from './Library'
@@ -333,6 +333,7 @@ function Develop({ a }: Photo) {
     cal = d.densityCalibration,
     roll = useUI(currentRoll)!,
     tool = useUI((s) => s.tool),
+    convert = useUI((s) => (s.state.selectedAssetIDs.length > 1 || !a.isConverted ? convertTitle(s) : undefined)),
     films = useUI((s) => s.state.filmStocks),
     film = films.find((film) => film.name.toLowerCase() === roll.filmStock.toLowerCase())
   const preset = useUI((s) =>
@@ -370,7 +371,7 @@ function Develop({ a }: Photo) {
           <Action
             primary={!a.isConverted}
             data-feature="edit.convert"
-            label={t(a.isConverted ? 'reconvert' : 'edit.convert')}
+            label={convert ?? t('reconvert')}
           />
           <Pick
             compact

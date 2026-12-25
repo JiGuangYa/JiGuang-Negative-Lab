@@ -433,6 +433,7 @@ package extension LibraryStore {
         if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
         if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
         if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
+        if command == .convert, canConvertSelection { return nil }
         if selectedAsset?.isSlide == true, [.convert, .reanalyze, .calibrate, .fitFrame, .editAperture].contains(command) {
             return StudioMessage("studio.notForSlides", "反转片不去色罩，这一步只用于负片")
         }
@@ -539,7 +540,7 @@ package extension LibraryStore {
         case .restoreRoll: L10n.catalogueTitle("command.restoreRoll", fallback: "恢复胶卷")
         case .emptyTrash: "清空回收站…"
         case .trash: "移到回收站"
-        case .convert: "一键去色罩"
+        case .convert: conversionTitle
         case .treatAsSlide: L10n.catalogueTitle("command.treatAsSlide", fallback: "按反转片处理")
         case .treatAsNegative: L10n.catalogueTitle("command.treatAsNegative", fallback: "按负片处理")
         case .reset: "重置调整"
@@ -567,7 +568,7 @@ package extension LibraryStore {
         case .reanalyze: "重新分析画幅与片基"
         case .editAperture: isEditingFilmAperture ? "完成画幅微调" : "手动微调画幅"
         case .automaticAperture: "恢复自动画幅"
-        case .batch: "批量去色罩"
+        case .batch: batchConversionTitle
         case .cancelBatch: "取消批处理"
         case .compare: isShowingOriginal ? "返回显影效果" : "对比未调整原片"
         case .rotateLeft: "逆时针旋转"
@@ -632,7 +633,7 @@ package extension LibraryStore {
         case .relinkPhoto: "重新定位所在胶卷…"
         case .importRoll: "导入照片到本卷…"
         case .rawPolicy(let policy): policy.title
-        case .convertRoll: "批量去色罩本卷"
+        case .convertRoll: L10n.catalogueTitle("command.convertRoll", fallback: "整卷去色罩")
         case .exportRoll: "导出整卷…"
         case .renameRoll: "重命名…"
         case .relinkRoll: "重新定位原片文件夹…"
@@ -749,7 +750,7 @@ package extension LibraryStore {
         case .restoreRoll: selectedSection == .trash && !isBatchRunning && !removedRolls(of: effectiveSelectionIDs).isEmpty
         case .emptyTrash: trashCount > 0 && (source != .sidebar || !isBatchRunning)
         case .trash: selectedSection != .trash && selectedAssetCount > 0 && !isBatchRunning
-        case .convert: canDevelopSelection && !isBatchRunning && selectedAsset?.isSlide != true
+        case .convert: canConvertSelection
         case .treatAsSlide, .treatAsNegative:
             if case .roll = source { roll.map { canTreat(asSlide: command == .treatAsSlide, roll: $0) } == true }
             else { canTreat(asSlide: command == .treatAsSlide) }

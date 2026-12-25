@@ -122,6 +122,7 @@
 "command.emptyTrash" = "Empty trash…";
 "command.trash" = "Move to trash";
 "command.convert" = "Develop negative";
+"command.convertCount" = "Develop %@ negatives";
 "command.reset" = "Reset adjustments";
 "command.neutralBalance" = "Sample neutral white balance";
 "command.addMask" = "Add radial mask";
@@ -136,7 +137,10 @@
 "command.reanalyze" = "Reanalyze aperture and film base";
 "command.editAperture" = "Adjust aperture manually";
 "command.automaticAperture" = "Restore automatic aperture";
-"command.batch" = "Batch develop negatives";
+"command.batch" = "Develop all";
+"command.batchCount" = "Develop all %@";
+"command.batchRoll" = "Develop whole roll";
+"command.batchRollCount" = "Develop whole roll (%@)";
 "command.cancelBatch" = "Cancel batch";
 "command.compare" = "Compare with original";
 "command.rotateLeft" = "Rotate counterclockwise";
@@ -167,7 +171,7 @@
 "command.relinkPhoto" = "Relink containing roll…";
 "command.importRoll" = "Import photos into roll…";
 "command.rawPolicy" = "RAW orientation";
-"command.convertRoll" = "Develop roll";
+"command.convertRoll" = "Develop whole roll";
 "command.exportRoll" = "Export roll…";
 "command.renameRoll" = "Rename…";
 "command.relinkRoll" = "Relink original folder…";
@@ -209,7 +213,7 @@
 "windows.library.roll-menu" = "Roll menu";
 "windows.library.add" = "Import into roll";
 "windows.library.orientation" = "RAW orientation";
-"windows.library.batch" = "Convert roll";
+"windows.library.batch" = "Develop whole roll";
 "windows.library.export" = "Export roll";
 "windows.library.rename" = "Rename roll";
 "windows.library.relink" = "Relink originals";
@@ -271,8 +275,10 @@
 "windows.edit.paste" = "Paste adjustments";
 "windows.edit.selective" = "Selective paste";
 "windows.edit.convert" = "Convert";
+"windows.edit.convertCount" = "Convert %@";
 "windows.edit.reset" = "Reset adjustments";
-"windows.edit.batch" = "Batch convert";
+"windows.edit.batch" = "Convert all";
+"windows.convertMore" = "More conversion options";
 "windows.edit.cancel" = "Cancel batch";
 "windows.edit.finish" = "Finish editing";
 "windows.batch.progress" = "Batch progress";
@@ -795,6 +801,8 @@
 "windows.studio.deselect" = "Selection cleared";
 "windows.studio.batch" = "Analyzing %@ scans…";
 "windows.studio.converted" = "Converted %@";
+"windows.studio.allConverted" = "The selected photos are already converted";
+"windows.studio.skippedConverted" = ", left %@ already converted as they were";
 "windows.studio.queued" = "Added to export queue · %@";
 "windows.studio.export" = "Exporting %@…";
 "windows.studio.done" = "Export complete · %@";
@@ -2325,6 +2333,7 @@
 "windows.settings.convert-imports" = "Remove the mask after importing";
 "export.notice.convertRoll" = "Convert roll";
 "export.notice.convertAll" = "Convert all";
+"export.notice.reanalyze" = "Analyze again";
 "windows.shell.import-folders" = "Import folders as rolls";
 "windows.shell.import-progress" = "Import progress";
 "windows.shell.convert-import" = "Convert what was imported";

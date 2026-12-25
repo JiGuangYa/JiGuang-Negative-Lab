@@ -528,20 +528,18 @@ export function mock(q: URLSearchParams): Transport {
       } })
     } else if (offline.length) notice(t('studio.exportOffline', offline.length))
   }
-  function batch(rollID?: string, photos?: string[], completion?: () => void) {
+  function batch(rollID?: string, photos?: string[], completion?: () => void, untouched = '') {
     if (state.batch) return
     const scope = photos ?? (rollID
       ? state.rolls
           .find((r) => r.id === rollID)
           ?.assets.filter((a) => !a.trashedAt)
           .map((a) => a.id)
-      : state.selectedAssetIDs.length > 1
-        ? state.selectedAssetIDs
-        : state.filteredAssets)
+      : state.filteredAssets)
     const ids = new Set(scope),
       items = state.rolls.flatMap((r) => r.assets).filter((a) => !developed(a) && ids.has(a.id)),
       slides = state.rolls.flatMap((r) => r.assets).filter((a) => a.isSlide && ids.has(a.id)).length,
-      skipped = slides ? t('studio.skippedSlides', slides) : ''
+      skipped = untouched + (slides ? t('studio.skippedSlides', slides) : '')
     if (!items.length) return notice(t('noWork') + skipped)
     undo.push(snapshot(state))
     redo.length = 0
@@ -1715,6 +1713,16 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'convert':
       case 'reanalyze':
+        if (selected.size > 1) {
+          const items = s.rolls.flatMap((r) => r.assets).filter((x) => selected.has(x.id)),
+            done = items.filter((x) => x.isConverted)
+          if (c.type === 'convert' && items.some((x) => !developed(x) && !s.missingOriginals.includes(x.id)))
+            return batch(undefined, s.selectedAssetIDs, undefined, done.length ? t('studio.skippedConverted', done.length) : '')
+          if (c.type === 'convert') return notice(t(done.length ? 'studio.allConverted' : 'noWork'), done.length ? 'reanalyze' : undefined)
+          change(() => ({ filmAnalysis: analysis() }), new Set(done.map((x) => x.id)))
+          notice(t('studio.converted', done.length))
+          break
+        }
         if (a?.isSlide) return
         s.degraded = { ...s.degraded }
         delete s.degraded[focus!]
@@ -2506,6 +2514,8 @@ export function mock(q: URLSearchParams): Transport {
           removal = 0
           return run({ type: 'undo' })
         }
+        if (c.action === 'follow' && s.selectedAssetIDs.length > 1 && s.rolls.every((r) => r.assets.every((x) => !selected.has(x.id) || developed(x))))
+          return run({ type: 'reanalyze' })
         if (c.action === 'follow' && imported.length) return batch(undefined, imported)
         if (c.action === 'follow') return notice(t('mockPath', exported.file))
         const jobs = s.exportJobs.map((j): ExportJob => {

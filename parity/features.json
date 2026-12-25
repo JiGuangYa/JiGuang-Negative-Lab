@@ -1157,12 +1157,14 @@
   {
     "id": "edit.convert",
     "area": "edit",
-    "titleZh": "一键去色罩",
-    "titleEn": "Convert",
+    "titleZh": "去色罩（所选照片）",
+    "titleEn": "Convert the selected photos",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/batch.spec.ts",
+      "Tests/JNLStudioTests/ConvertSelectionTests.swift"
     ]
   },
   {
@@ -1201,8 +1203,8 @@
   {
     "id": "edit.batch",
     "area": "edit",
-    "titleZh": "批量去色罩",
-    "titleEn": "Batch convert",
+    "titleZh": "整卷去色罩",
+    "titleEn": "Convert the whole roll",
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
     "windows": "ui/src/Menus.tsx#CommandMenu",
     "tests": [

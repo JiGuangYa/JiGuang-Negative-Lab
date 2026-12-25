@@ -116,7 +116,9 @@ test('what cannot be done now keeps its place, dimmed', async ({ page }) => {
   await load(page, 'lang=en')
   const names = await menuRows(page)
   await load(page, 'lang=en&empty')
-  expect(await menuRows(page)).toEqual(names)
+  // An empty library has no photos to count.
+  const plain = (all: (string | null)[]) => all.map((name) => name?.replace(/ \(\d+\)$/, ''))
+  expect(plain(await menuRows(page))).toEqual(plain(names))
   await expect(feature(menu(page), 'shell.about')).toBeEnabled()
   await title(page, 3).hover()
   for (const id of ['library.add', 'library.tether', 'library.batch', 'library.rename', 'library.remove'])

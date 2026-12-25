@@ -121,7 +121,8 @@
 "command.restore" = "恢复所选照片";
 "command.emptyTrash" = "清空回收站…";
 "command.trash" = "移到回收站";
-"command.convert" = "一键去色罩";
+"command.convert" = "去色罩";
+"command.convertCount" = "去色罩 %@ 张";
 "command.reset" = "重置调整";
 "command.neutralBalance" = "点选中性白平衡";
 "command.addMask" = "添加径向蒙版";
@@ -136,7 +137,10 @@
 "command.reanalyze" = "重新分析画幅与片基";
 "command.editAperture" = "手动微调画幅";
 "command.automaticAperture" = "恢复自动画幅";
-"command.batch" = "批量去色罩";
+"command.batch" = "全部去色罩";
+"command.batchCount" = "全部去色罩 %@ 张";
+"command.batchRoll" = "整卷去色罩";
+"command.batchRollCount" = "整卷去色罩 %@ 张";
 "command.cancelBatch" = "取消批处理";
 "command.compare" = "对比未调整原片";
 "command.rotateLeft" = "逆时针旋转";
@@ -167,7 +171,7 @@
 "command.relinkPhoto" = "重新定位所在胶卷…";
 "command.importRoll" = "导入照片到本卷…";
 "command.rawPolicy" = "RAW 方向";
-"command.convertRoll" = "批量去色罩本卷";
+"command.convertRoll" = "整卷去色罩";
 "command.exportRoll" = "导出整卷…";
 "command.renameRoll" = "重命名…";
 "command.relinkRoll" = "重新定位原片文件夹…";
@@ -209,7 +213,7 @@
 "windows.library.roll-menu" = "胶卷菜单";
 "windows.library.add" = "导入到本卷";
 "windows.library.orientation" = "RAW方向";
-"windows.library.batch" = "批量去色罩本卷";
+"windows.library.batch" = "整卷去色罩";
 "windows.library.export" = "导出整卷";
 "windows.library.rename" = "重命名胶卷";
 "windows.library.relink" = "重新定位原片文件夹";
@@ -270,9 +274,11 @@
 "windows.edit.copy" = "拷贝显影设置";
 "windows.edit.paste" = "粘贴显影设置";
 "windows.edit.selective" = "选择性粘贴";
-"windows.edit.convert" = "一键去色罩";
+"windows.edit.convert" = "去色罩";
+"windows.edit.convertCount" = "去色罩 %@ 张";
 "windows.edit.reset" = "重置调整";
-"windows.edit.batch" = "批量去色罩";
+"windows.edit.batch" = "全部去色罩";
+"windows.convertMore" = "更多去色罩选项";
 "windows.edit.cancel" = "取消批处理";
 "windows.edit.finish" = "完成编辑";
 "windows.batch.progress" = "批处理进度";
@@ -599,7 +605,7 @@
 "windows.deleteLut" = "使用此 LUT 的照片和预设将改为无 LUT，其他调整不变。";
 "windows.skinHint" = "按像素保护肤色，不影响局部曝光和对比度。";
 "windows.local" = "局部校正";
-"windows.convertFirst" = "请先一键去色罩";
+"windows.convertFirst" = "请先去色罩";
 "windows.maskTone" = "蒙版内调整";
 "windows.dust" = "除尘";
 "windows.heal" = "修复";
@@ -795,6 +801,8 @@
 "windows.studio.deselect" = "已取消选择";
 "windows.studio.batch" = "正在批量分析 %@ 张负片…";
 "windows.studio.converted" = "已批量去色罩 %@ 张";
+"windows.studio.allConverted" = "所选照片都已去色罩";
+"windows.studio.skippedConverted" = "，%@ 张早已去色罩，保持不变";
 "windows.studio.queued" = "已加入导出队列 %@ 张";
 "windows.studio.export" = "正在导出 %@…";
 "windows.studio.done" = "导出队列完成，共 %@ 项";
@@ -969,7 +977,7 @@
 "windows.studio.dustFailed" = "自动除尘失败";
 "windows.studio.accepted" = "已应用 %@ 处除尘候选";
 "windows.studio.discarded" = "已丢弃 %@ 处除尘候选";
-"windows.studio.unconverted" = "所选照片中有 %@ 张尚未去色罩。请先运行一键去色罩或批量处理。";
+"windows.studio.unconverted" = "所选照片中有 %@ 张尚未去色罩。请先运行去色罩或批量处理。";
 "windows.studio.chooseFolder" = "请先选择导出文件夹。";
 "windows.studio.createFolder" = "无法创建导出文件夹：%@";
 "windows.studio.cancelling" = "正在取消当前导出…";
@@ -1074,7 +1082,7 @@
 "windows.studio.layoutVersion" = "分帧模板文件版本 %@ 新于当前 JNL，请先升级软件。";
 "windows.studio.unsupported" = "无法读取图像：%@";
 "windows.studio.render" = "图像渲染失败";
-"windows.studio.balanceFirst" = "请先完成一键去色罩，再取样白平衡";
+"windows.studio.balanceFirst" = "请先完成去色罩，再取样白平衡";
 "windows.studio.badSample" = "该区域过暗或已过曝，请选择有细节的中性区域";
 "windows.studio.outside" = "白平衡只能在主体画幅内取样";
 "windows.studio.badDensity" = "该区域信号过低、过曝或无效，请改选均匀片基区域";
@@ -2325,6 +2333,7 @@
 "windows.settings.convert-imports" = "导入后自动去色罩";
 "export.notice.convertRoll" = "去色罩整卷";
 "export.notice.convertAll" = "全部去色罩";
+"export.notice.reanalyze" = "重新分析";
 "windows.shell.import-folders" = "按文件夹分卷导入";
 "windows.shell.import-progress" = "导入进度";
 "windows.shell.convert-import" = "导入后去色罩";

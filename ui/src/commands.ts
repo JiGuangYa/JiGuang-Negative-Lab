@@ -271,8 +271,31 @@ export const rowTitle = (row: MenuRow) =>
       : row.roll === 'tether' ? 'command.tetherRoll'
         : row.command === 'tether' && get().state.tether?.session ? 'command.tetherStop'
           : 'command.' + (row.command ?? row.roll)
+const plain = (s: UI) => {
+  const f = s.state.libraryFilter
+  return !s.state.searchText.trim() && !f.minimumRating && !f.colorLabel && !f.favoritesOnly && f.developmentState === 'any' && !f.exportState
+}
+/** Negatives among these photos that are still to be developed. */
+const pending = (s: UI, ids: string[]) =>
+  ids.filter((id) => {
+    const a = s.assets.get(id)
+    return !!a && !developed(a) && !s.state.missingOriginals.includes(id)
+  }).length
+/** Follows the selection, with the number of photos that change. */
+export function convertTitle(s: UI, prefix = 'edit.') {
+  const count = s.state.selectedAssetIDs.length > 1 && s.state.selectedSection !== 'trash' ? pending(s, s.state.selectedAssetIDs) : 0
+  return count ? t(prefix + 'convertCount', count) : t(prefix + 'convert')
+}
+/** Everything on screen: the whole roll unless something hides part of it. */
+function batchTitle(s: UI) {
+  const count = s.state.selectedSection === 'trash' ? 0 : pending(s, s.state.filteredAssets),
+    key = 'command.batch' + (s.state.selectedSection === 'roll' && plain(s) ? 'Roll' : '')
+  return count ? t(key + 'Count', count) : t(key)
+}
 /** The text of a row. One names the photo it takes its settings from. */
 export const rowLabel = (row: MenuRow) => {
+  if (row.command === 'convert') return convertTitle(get(), 'command.')
+  if (row.command === 'batch') return batchTitle(get())
   const { state, assets } = get(),
     from = row.command === 'reuse' && assets.get(state.lastDevelopedID ?? '')
   return from ? t('command.reuseFrom', from.filename) : t(rowTitle(row))
@@ -571,7 +594,7 @@ export function can(name: string) {
     case 'edit.selective':
       return !!state.adjustmentClipboard && editable
     case 'edit.convert':
-      return editable && !a?.isSlide
+      return !busy && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && !s.assets.get(id)!.isSlide && !state.missingOriginals.includes(id))
     case 'edit.slide':
     case 'edit.negative':
       return !!a && !busy && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id)?.isSlide !== (name === 'edit.slide'))
@@ -637,6 +660,7 @@ export function can(name: string) {
     case 'consistency.show':
       return !!state.consistency || !!currentRoll(s)?.assets.some((x) => !x.trashedAt)
     case 'edit.batch':
+      return !busy && !trash && pending(s, state.filteredAssets) > 0
     case 'print.sheet':
       return !busy && !trash && state.filteredAssets.length > 0
     case 'webalbum.show':

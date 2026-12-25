@@ -1768,7 +1768,7 @@ export interface Notice {
   message: StudioPhrase[]
   action?: NoticeAction
 }
-export type NoticeAction = "reveal" | "queue" | "failures" | "undo" | "convertRoll" | "convertAll"
+export type NoticeAction = "reveal" | "queue" | "failures" | "undo" | "convertRoll" | "convertAll" | "reanalyze"
 export interface Prompt {
   id: string
   title: StudioPhrase[]

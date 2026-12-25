@@ -36,7 +36,7 @@ import { Lightbox } from './Lightbox'
 import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
 import { B, Sheet, below, clamp } from './design/Controls'
-import { execute, stripKey, fineTune, printerKeys, printerStep, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can } from './commands'
+import { execute, stripKey, fineTune, printerKeys, printerStep, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can, convertTitle } from './commands'
 import { searchFields } from './bridge/generated/spec'
 import s from './Workspace.module.css'
 function Toolbar() {
@@ -49,7 +49,8 @@ function Toolbar() {
     strip = useUI((s) => s.state.preferences.showsFilmstrip && !s.photoOnly),
     sidebar = useUI((s) => s.sidebar && !s.photoOnly),
     inspector = useUI((s) => s.inspector && !s.photoOnly && !isEmpty(s)),
-    compare = useUI((s) => s.compare)
+    compare = useUI((s) => s.compare),
+    convert = useUI((s) => convertTitle(s))
   const [suggest, show] = useState(false)
   const [choice, choose] = useState(-1)
   const prefix = suggest && search.split('"').length % 2 ? search.match(/(?:^|\s)-?([^\s:：]+)$/)?.[1] : undefined
@@ -157,11 +158,11 @@ function Toolbar() {
         />
         <span className="grow" />
         <div className={s.convert}>
-          <Action data-feature="edit.convert" icon={<Wand20Regular />}>
-            <span>{t('edit.convert')}</span>
+          <Action data-feature="edit.convert" label={convert} icon={<Wand20Regular />}>
+            <span>{convert}</span>
           </Action>
           <B
-            label={t('edit.batch')}
+            label={t('convertMore')}
             icon={<ChevronDown20Regular />}
             onClick={(e) => open(menu?.point.trigger === e.currentTarget ? undefined : { name: 'convert', point: below(e.currentTarget) })}
           />

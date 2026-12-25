@@ -3,31 +3,57 @@ import Foundation
 // MARK: - Batch conversion
 
 package extension LibraryStore {
-    var batchConversionCandidates: [FilmAsset] {
-        batchScope.filter { !$0.isDeveloped && !isSourceMissing($0) }
+    /// Everything on screen, whatever is selected.
+    var batchConversionCandidates: [FilmAsset] { convertible(batchScope) }
+
+    private var batchScope: [FilmAsset] { selectedSection == .trash ? [] : filteredAssets }
+
+    private func convertible(_ photos: [FilmAsset]) -> [FilmAsset] {
+        photos.filter { !$0.isDeveloped && !isSourceMissing($0) }
     }
 
-    private var batchScope: [FilmAsset] {
-        selectedSection == .trash ? [] : hasMultipleSelection ? selectedAssets : filteredAssets
+    /// What "develop" leaves to do among several selected photos.
+    internal var selectionToConvert: [FilmAsset] {
+        hasMultipleSelection && selectedSection != .trash ? convertible(selectedAssets) : []
+    }
+
+    /// Negatives that are here, so there is something to develop or measure.
+    internal var canConvertSelection: Bool {
+        guard selectedSection != .trash, !isBatchRunning else { return false }
+        return selectedAssets.contains { $0.isSlide != true && !isSourceMissing($0) }
+    }
+
+    /// The selection as one step. Finished photos are left alone.
+    internal func convertSelection() {
+        let photos = selectedAssets
+        settleSources(of: photos)
+        let pending = convertible(photos), done = photos.count(where: \.isConverted)
+        if pending.isEmpty, done > 0 {
+            statusNotice = StudioMessage("studio.allConverted", "所选照片都已去色罩")
+            return
+        }
+        convert(photos, untouched: done == 0 ? .empty : StudioMessage("studio.skippedConverted", "，%@ 张早已去色罩，保持不变", done))
     }
 
     var isBatchRunning: Bool { batchState.isRunning }
 
-    /// Converts these photos, or what the selection offers. `completion`
+    /// Converts these photos, or everything on screen. `completion`
     /// is not called when the batch was cancelled.
     func startBatchConversion(of photos: [FilmAsset]? = nil, completion: (@MainActor () -> Void)? = nil) {
         guard !batchState.isRunning else { return }
         settleSources(of: photos ?? batchScope)
-        let assets = photos ?? batchConversionCandidates
-        let slides = photos == nil ? batchScope.count { $0.isSlide == true } : 0
-        let skipped = slides == 0 ? StudioMessage.empty : StudioMessage("studio.skippedSlides", "，跳过 %@ 张反转片", slides)
-        guard !assets.isEmpty else {
+        if let photos { convert(photos.map(\.id), completion: completion) } else { convert(batchScope, completion: completion) }
+    }
+
+    /// What can be done of these photos; the answer names the rest.
+    private func convert(_ photos: [FilmAsset], untouched: StudioMessage = .empty, completion: (@MainActor () -> Void)? = nil) {
+        let slides = photos.count { $0.isSlide == true }, pending = convertible(photos)
+        let skipped = untouched + (slides == 0 ? .empty : StudioMessage("studio.skippedSlides", "，跳过 %@ 张反转片", slides))
+        guard !pending.isEmpty else {
             statusNotice = StudioMessage("studio.nonePending", "当前范围没有待处理负片") + skipped
             return
         }
-
-        let offline = photos == nil ? batchScope.filter { !$0.isDeveloped && isSourceMissing($0) } : []
-        convert(assets.map(\.id), offline: offline, skipped: skipped, completion: completion)
+        convert(pending.map(\.id), offline: photos.filter { !$0.isDeveloped && isSourceMissing($0) }, skipped: skipped, completion: completion)
     }
 
     /// One step, for the batch and for another try at what it left behind.

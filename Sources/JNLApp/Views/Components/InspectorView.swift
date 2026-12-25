@@ -648,16 +648,16 @@ struct InspectorView: View {
             }
 
             Button {
-                store.convertSelected()
+                store.perform(.convert)
             } label: {
-                Text(store.selectedAsset?.isConverted == true ? "重新分析色罩" : "一键去色罩")
+                Text(!store.hasMultipleSelection && store.selectedAsset?.isConverted == true ? "重新分析色罩" : store.title(for: .convert))
                 .font(.system(size: 12.5, weight: .semibold))
                 .frame(maxWidth: .infinity)
                 .frame(height: 28)
             }
             .buttonStyle(.glassProminent)
             .controlSize(.small)
-            .disabled(!store.control(.negativeMethod).isEnabled(in: store))
+            .disabled(!store.canPerform(.convert))
 
             if store.selectedAsset?.isConverted == false { treatButton(.treatAsSlide) }
 
@@ -1563,7 +1563,7 @@ struct InspectorView: View {
                     }
                 }
             } else {
-                Text(store.selectedAsset?.isConverted == true ? "正在生成画幅与片基分析…" : "一键去色罩后会自动识别主体边界、片基色与信号端点。")
+                Text(store.selectedAsset?.isConverted == true ? "正在生成画幅与片基分析…" : "去色罩后会自动识别主体边界、片基色与信号端点。")
                     .font(.system(size: 11))
                     .foregroundStyle(AppTheme.tertiaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1640,10 +1640,10 @@ struct InspectorView: View {
             HStack {
                 SectionEye(section: .tone, heading: Text("基础调整"))
                 Spacer()
-                Button("自动") { store.convertSelected() }
+                Button("自动") { store.perform(.convert) }
                     .buttonStyle(.glass)
                     .controlSize(.small)
-                    .disabled(store.selectedAsset?.isSlide == true)
+                    .disabled(!store.canPerform(.convert))
                 Button {
                     store.resetSelected()
                 } label: {
@@ -2090,7 +2090,7 @@ struct InspectorView: View {
                         .padding(.top, 4)
                     Text(L10n.catalogueTitle("windows.mask.hint", fallback: "叠加或减去不同区域，单独调整曝光和颜色。"))
                     if store.selectedAsset?.isDeveloped != true {
-                        Label("请先一键去色罩，再进行局部校正。", systemImage: "info.circle")
+                        Label("请先去色罩，再进行局部校正。", systemImage: "info.circle")
                             .foregroundStyle(.orange)
                             .padding(.top, 4)
                     }

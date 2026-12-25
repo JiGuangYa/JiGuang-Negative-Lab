@@ -225,6 +225,7 @@ package extension LibraryStore {
         case "studio.failed": .queue
         case "studio.import":
             isBatchRunning || importedNegatives.isEmpty ? nil : importedOneRoll ? .convertRoll : .convertAll
+        case "studio.allConverted": canPerform(.reanalyze) ? .reanalyze : nil
         // Only while it takes back the roll and nothing else.
         case "studio.removedRoll", "studio.removedEmptyRoll":
             removalStep == editPosition && undoManager?.canUndo == true && !isBatchRunning ? .undo : nil
@@ -240,6 +241,7 @@ package extension LibraryStore {
         case .queue: isShowingExportQueue = true
         case .failures: showBatchFailures()
         case .undo: perform(.undo)
+        case .reanalyze: perform(.reanalyze)
         case .convertRoll, .convertAll: convertImport()
         case nil: break
         }

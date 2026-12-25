@@ -68,7 +68,7 @@ struct Progress: Codable {
 }
 
 enum NoticeAction: String, Codable {
-    case reveal, queue, failures, undo, convertRoll, convertAll
+    case reveal, queue, failures, undo, convertRoll, convertAll, reanalyze
 }
 
 enum FailuresAction: String, Codable {

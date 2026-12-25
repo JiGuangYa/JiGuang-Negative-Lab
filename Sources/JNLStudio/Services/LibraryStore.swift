@@ -1472,13 +1472,15 @@ package final class LibraryStore {
         }
     }
 
+    /// One photo at once; several as a batch of those that are not done yet.
     package func convertSelected() {
+        guard !hasMultipleSelection || selectedSection == .trash else { return convertSelection() }
         guard selectedSection != .trash, let selectedAsset, selectedAsset.isSlide != true else { return }
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        guard registerUndo("一键去色罩") else { return }
+        guard registerUndo("去色罩") else { return }
         mutateSelectedAsset { asset in
             asset.filmAnalysis?.densityStatistics = nil
             asset.adjustments.negativeConversionMethod = .densityV1
