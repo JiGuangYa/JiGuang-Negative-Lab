@@ -39,7 +39,7 @@ import {
   Drop16Regular,
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
-import { language, presetText, t } from './i18n'
+import { language, presetText, studioText, t } from './i18n'
 import { ui, useUI, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
 import { execute, can, cropTo, keyTitle, mark, pick, rollAction } from './commands'
@@ -49,7 +49,7 @@ import { Thumbnail } from './Library'
 import { PresetPicker } from './PresetPicker'
 import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
-import { photoScopes, defaults, ranges, mixerHues, frame, ratios, brushDefault, filters, tonings } from './bridge/generated/spec'
+import { photoScopes, defaults, ranges, mixerHues, frame, ratios, brushDefault, filters, tonings, paperGrades } from './bridge/generated/spec'
 import type {
   DevelopmentSection,
   FilmAsset,
@@ -842,6 +842,35 @@ const colour: MonochromeSettings = {
   toningStrength: 0.5,
   paperWarmth: 0,
 }
+const gradeLabels = paperGrades.map((g) => g.label),
+  normalGrade = paperGrades.findIndex((g) => g.grade === 2)
+function PaperGrade({ mono, set }: { mono: MonochromeSettings; set: (values: Partial<MonochromeSettings>, g?: string) => void }) {
+  const advice = useUI((s) => s.state.paperAdvice),
+    split = mono.highlightGrade !== undefined,
+    index = (grade = 2) => paperGrades.findIndex((g) => g.grade === grade)
+  // Grade 2 is stored as nothing.
+  const paper = (i: number) => ({ paperGrade: i === normalGrade ? undefined : paperGrades[i].grade }),
+    slider = { range: [0, paperGrades.length - 1, 1] as const, reset: normalGrade, labels: gradeLabels }
+  return (
+    <>
+      {split ? (
+        <>
+          <Slider {...slider} data-feature="inspector.color.highlight-grade" value={index(mono.highlightGrade)}
+            change={(i, g) => set({ highlightGrade: paperGrades[Math.round(i)].grade }, g)} />
+          <Slider {...slider} data-feature="inspector.color.shadow-grade" value={index(mono.paperGrade)}
+            change={(i, g) => set(paper(Math.round(i)), g)} />
+        </>
+      ) : (
+        <Slider {...slider} data-feature="inspector.color.grade" value={index(mono.paperGrade)}
+          change={(i, g) => set(paper(Math.round(i)), g)} />
+      )}
+      <Check data-feature="inspector.color.split-grade" value={split}
+        change={(on) => set({ highlightGrade: on ? (mono.paperGrade ?? 2) : undefined })} />
+      {advice && <p data-feature="inspector.color.grade-advice">{studioText(advice)}</p>}
+      <p>{t('mono.gradeHint')}</p>
+    </>
+  )
+}
 function Monochrome({ a }: Photo) {
   const mono = a.adjustments.monochrome ?? colour
   const set = (values: Partial<MonochromeSettings>, g?: string) =>
@@ -871,6 +900,7 @@ function Monochrome({ a }: Photo) {
               change={(filterStrength, g) => set({ filterStrength }, g)}
             />
           )}
+          <PaperGrade mono={mono} set={set} />
           <Pick
             data-feature="inspector.color.toning"
             value={mono.toning}

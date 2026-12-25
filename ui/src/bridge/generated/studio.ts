@@ -200,6 +200,8 @@ export interface MonochromeSettings {
   toning: MonochromeToning
   toningStrength: number
   paperWarmth: number
+  paperGrade?: number
+  highlightGrade?: number
 }
 export type MonochromeFilter = "none" | "yellow" | "orange" | "red" | "green"
 export type MonochromeToning = "none" | "selenium" | "sepia" | "cold"
@@ -797,6 +799,7 @@ export interface StudioState {
   failures?: FailuresState
   densitometer?: DensitometerState
   castView?: boolean
+  paperAdvice?: StudioPhrase[]
   autoLevel?: AutoLevelState
   tether?: TetherState
   frameLog?: FrameLogState

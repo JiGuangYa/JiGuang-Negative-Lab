@@ -541,6 +541,8 @@ struct StudioState: Codable {
     let densitometer: DensitometerState?
     /// Casts are shown at four times their strength.
     let castView: Bool?
+    /// The filter to begin with under an enlarger, for black-and-white film.
+    let paperAdvice: [StudioPhrase]?
     let autoLevel: AutoLevelState?
     let tether: TetherState?
     let frameLog: FrameLogState?

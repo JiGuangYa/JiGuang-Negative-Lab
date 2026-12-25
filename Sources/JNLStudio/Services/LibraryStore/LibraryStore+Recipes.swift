@@ -136,15 +136,21 @@ package extension LibraryStore {
                     .literal(AdjustmentControlSpec.Format.degrees.display(wheel.hueDegrees) + " · " + strength(wheel.amount)))
             }
         }
-        if values.toneCurveTable != nil, let curve = values.toneCurve {
-            let shown = values.activeMonochrome == nil ? CurveChannel.allCases : [.master]
-            let bent = shown.filter { !ToneCurve.isLine(curve[$0]) }
+        let shown = values.activeMonochrome == nil ? CurveChannel.allCases : [.master]
+        if let curve = values.toneCurve, case let bent = shown.filter({ !ToneCurve.isLine(curve[$0]) }), !bent.isEmpty {
             let names = bent.map { StudioMessage("curve." + $0.rawValue, $0.title) }
             add("inspector.toneCurve", "色调曲线", names.dropFirst().reduce(names[0]) { $0 + .literal(" · ") + $1 })
         }
         if let mono = values.activeMonochrome {
             let filter = StudioMessage("mono.filter." + mono.filter.rawValue, mono.filter == .none ? mono.filter.title : mono.filter.title + "滤镜")
             add("inspector.monochrome", "黑白", mono.filter == .none ? filter : filter + .literal(" · " + strength(mono.filterStrength)))
+            if mono.isSplitGrade {
+                for (id, grade) in [(AdjustmentControlSpec.ID.highlightGrade, mono.highlightPaperGrade), (.shadowGrade, mono.shadowPaperGrade)] {
+                    add(control(id).titleKey, control(id).title, .literal(PaperGrade.label(grade)))
+                }
+            } else if mono.changesContrast {
+                add("inspector.paperGrade", "相纸号数", .literal(PaperGrade.label(mono.shadowPaperGrade)))
+            }
             if mono.toning != .none {
                 add("inspector.toning", "暗房调色",
                     StudioMessage("mono.toning." + mono.toning.rawValue, mono.toning.title) + .literal(" · " + strength(mono.toningStrength)))

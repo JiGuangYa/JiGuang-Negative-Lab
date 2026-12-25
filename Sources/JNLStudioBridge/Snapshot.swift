@@ -188,6 +188,7 @@ extension StudioBridge {
                 range: s.densitometerRange, base: s.densitometerBase?.origin
             ),
             castView: s.isCastViewOn ? true : nil,
+            paperAdvice: s.paperAdvice?.parts,
             autoLevel: autoLevelState(),
             tether: tetherState(),
             frameLog: s.frameLog.map {

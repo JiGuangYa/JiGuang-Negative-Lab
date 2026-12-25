@@ -255,6 +255,10 @@ export function mock(q: URLSearchParams): Transport {
     }
     const seen = photos.find((x) => x.id === state.selectedAssetID)
     if (state.lightbox || state.exportDraftIDs || !seen || !(seen.isConverted || seen.isSlide) || monochrome(seen)) state.castView = undefined
+    // A plain example of a normal negative; the density range is measured by the engine.
+    const bw = state.filmStocks?.find((f) => f.name === owner?.filmStock)?.family === 'blackAndWhiteNegative'
+    state.paperAdvice = bw && seen?.isConverted && !seen.isSlide && seen.adjustments.monochrome?.isEnabled
+      ? [{ key: 'mono.paperAdvice', arguments: ['1', '1.32', '130'] }] : undefined
     if (state.lightbox) {
       const selected = state.selectedAssetID,
         ids = lightboxPhotos(state),

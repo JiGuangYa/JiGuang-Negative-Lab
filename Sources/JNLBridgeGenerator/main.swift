@@ -78,6 +78,7 @@ private func generate() throws {
         "maskKinds": MaskKind.allCases.map(\.rawValue), "maskPartLimit": MaskComponent.limit,
         "photoScopes": PhotoScope.allCases.map(\.rawValue),
         "cropGuides": CropGuide.allCases.map(\.rawValue), "filters": options.monochromeFilters.map(\.rawValue), "tonings": options.monochromeTonings.map(\.rawValue),
+        "paperGrades": PaperGrade.all.map { ["grade": $0, "label": PaperGrade.label($0), "slope": PaperGrade.slope($0)] as [String: Any] },
         "tokens": options.namingTokens.map(\.key), "groups": pasteOptions.map { $0.0 },
         "archiveLimits": ["equipment": FilmRollArchive.equipmentLimit, "notes": FilmRollArchive.notesLimit,
                           "minISO": FilmRollArchive.isoRange.lowerBound, "maxISO": FilmRollArchive.isoRange.upperBound],

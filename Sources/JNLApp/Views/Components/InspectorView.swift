@@ -2462,6 +2462,7 @@ struct InspectorView: View {
                     // jnl-feature: inspector.color.filter-strength
                     AdjustmentSlider(store.control(.filterStrength), value: settings.filterStrength, store: store)
                 }
+                paperGrade(settings)
                 // jnl-feature: inspector.color.toning
                 choice(.toning, StudioOptions.monochromeTonings, settings.toning, detail: settings.toning.detail,
                        title: \.title, set: store.setMonochromeToning)
@@ -2483,6 +2484,38 @@ struct InspectorView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    @ViewBuilder
+    private func paperGrade(_ settings: MonochromeSettings) -> some View {
+        let shadows = Double(PaperGrade.index(of: settings.shadowPaperGrade))
+        if settings.isSplitGrade {
+            // jnl-feature: inspector.color.highlight-grade
+            AdjustmentSlider(store.control(.highlightGrade), value: Double(PaperGrade.index(of: settings.highlightPaperGrade)),
+                             store: store)
+            // jnl-feature: inspector.color.shadow-grade
+            AdjustmentSlider(store.control(.shadowGrade), value: shadows, store: store)
+        } else {
+            // jnl-feature: inspector.color.grade
+            AdjustmentSlider(store.control(.paperGrade), value: shadows, store: store)
+        }
+        // jnl-feature: inspector.color.split-grade
+        Toggle(store.control(.splitGrade).title, isOn: Binding(get: { settings.isSplitGrade }, set: store.setSplitGrade))
+            .toggleStyle(.checkbox)
+            .font(.system(size: 12))
+            .foregroundStyle(AppTheme.secondaryLabel)
+        if let advice = store.paperAdvice {
+            // jnl-feature: inspector.color.grade-advice
+            Text(advice.text)
+                .font(.system(size: 10.5))
+                .foregroundStyle(AppTheme.secondaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        Text(L10n.catalogueTitle("windows.mono.gradeHint",
+            fallback: "2 号与原来的反差相同，号数越大反差越强。按 ILFORD MULTIGRADE IV RC 的 ISO R 值换算。"))
+            .font(.system(size: 10.5))
+            .foregroundStyle(AppTheme.tertiaryLabel)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func choice<Value: Hashable & Identifiable>(

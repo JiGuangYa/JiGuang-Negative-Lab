@@ -842,6 +842,12 @@
         },
         "paperWarmth": {
           "type": "number"
+        },
+        "paperGrade": {
+          "type": "number"
+        },
+        "highlightGrade": {
+          "type": "number"
         }
       },
       "required": [
@@ -5018,6 +5024,12 @@
         },
         "castView": {
           "type": "boolean"
+        },
+        "paperAdvice": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
         },
         "autoLevel": {
           "$ref": "#/$defs/AutoLevelState"

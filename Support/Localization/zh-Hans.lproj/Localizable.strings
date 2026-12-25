@@ -1218,6 +1218,10 @@
 "inspector.toning" = "暗房调色";
 "inspector.toningStrength" = "调色强度";
 "inspector.paperWarmth" = "纸基色温";
+"inspector.paperGrade" = "相纸号数";
+"inspector.highlightGrade" = "亮部号数";
+"inspector.shadowGrade" = "暗部号数";
+"inspector.splitGrade" = "亮部与暗部分开";
 "windows.monochrome" = "黑白与暗房调色";
 "windows.paste.mono" = "黑白与暗房调色";
 "windows.inspector.color.mono" = "转为黑白";
@@ -1226,6 +1230,13 @@
 "windows.inspector.color.toning" = "暗房调色";
 "windows.inspector.color.toning-strength" = "调色强度";
 "windows.inspector.color.paper" = "纸基色温";
+"windows.inspector.color.grade" = "相纸号数";
+"windows.inspector.color.highlight-grade" = "亮部号数";
+"windows.inspector.color.shadow-grade" = "暗部号数";
+"windows.inspector.color.split-grade" = "亮部与暗部分开";
+"windows.inspector.color.grade-advice" = "按底片推荐滤镜";
+"windows.mono.gradeHint" = "2 号与原来的反差相同，号数越大反差越强。按 ILFORD MULTIGRADE IV RC 的 ISO R 值换算。";
+"windows.mono.paperAdvice" = "按底片推荐：在暗房放大时可以先用 %@ 号滤镜。翻拍测得的密度范围是 %@，接近 ISO R %@。这里的设置不会跟着改。";
 "windows.mono.filter.none" = "无";
 "windows.mono.filter.yellow" = "黄滤镜";
 "windows.mono.filter.orange" = "橙滤镜";
@@ -1245,7 +1256,7 @@
 "windows.mono.toningHint.sepia" = "从高光开始变成暖棕，暗部仍接近黑。";
 "windows.mono.toningHint.cold" = "冷调相纸显影液的蓝黑色。";
 "windows.monoHint" = "滤镜按扫描里的颜色改变反差，适合把彩色负片或反转片转成黑白。黑白底片的扫描几乎不带颜色，滤镜对它作用很小。";
-"windows.detail.mono" = "黑白开关、镜头滤镜、暗房调色与纸基色温";
+"windows.detail.mono" = "黑白开关、镜头滤镜、相纸号数、暗房调色与纸基色温";
 "windows.export.frame" = "画廊留白与说明";
 "windows.export.frame.preview" = "留白效果预览";
 "windows.export.frame.shape" = "版式";

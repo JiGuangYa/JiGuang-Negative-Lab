@@ -5,7 +5,7 @@ import { curveValues } from '../bridge/curve'
 import { around, flipY } from '../bridge/picture'
 import { pictureOf } from './geometry'
 import { developed } from '../film'
-import { contactGrid, contactPage, frame, full } from '../bridge/generated/spec'
+import { contactGrid, contactPage, frame, full, paperGrades } from '../bridge/generated/spec'
 type Work = {
   request: PixelRequest
   key: string
@@ -248,9 +248,10 @@ function render(job: Work) {
   const print = darkroomPrint(d.monochrome)
   const inputs = Array.from({ length: 256 }, (_, i) => i / 255),
     curve = d.toneCurve
-  const curves = curve
+  const graded = print ? paperCurve(d.monochrome!, inputs) : inputs
+  const curves = curve || graded !== inputs
     ? (['red', 'green', 'blue'] as const).map((k) =>
-        Float64Array.from(curveValues(curve.master, print ? inputs : curveValues(curve[k], inputs)), (v) => v * 255),
+        Float64Array.from(curve ? curveValues(curve.master, print ? graded : curveValues(curve[k], inputs)) : graded, (v) => v * 255),
       )
     : undefined
   const bend = (table: Float64Array, v: number) => table[Math.round(Math.min(255, Math.max(0, v)))]
@@ -420,6 +421,16 @@ const toningTints: Record<MonochromeSettings['toning'], number[]> = {
   selenium: [0.055, -0.021, 0.05],
   sepia: [0.13, -0.022, -0.17],
   cold: [-0.055, 0.006, 0.1],
+}
+/** Black, white and middle grey stay, as in JNLCore's PaperGrade. */
+function paperCurve(m: MonochromeSettings, inputs: number[]) {
+  const slope = (grade = 2) => paperGrades.find((g) => g.grade === grade)!.slope,
+    dark = slope(m.paperGrade), light = slope(m.highlightGrade ?? m.paperGrade)
+  if (dark === 1 && light === 1) return inputs
+  return inputs.map((x) => {
+    const t = Math.min(1, Math.max(0, 2 * x - 0.5)), s = dark + (light - dark) * t * t * (3 - 2 * t)
+    return x ** s / (x ** s + (1 - x) ** s)
+  })
 }
 function darkroomPrint(m?: MonochromeSettings) {
   if (!m?.isEnabled) return

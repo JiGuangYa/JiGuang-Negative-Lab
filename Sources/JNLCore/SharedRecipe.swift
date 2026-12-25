@@ -154,7 +154,9 @@ public struct SharedRecipe: Hashable, Sendable {
         }
         result.monochrome = source.activeMonochrome.map {
             MonochromeSettings(filter: $0.filter, filterStrength: round($0.filterStrength, 0...1, or: 1), toning: $0.toning,
-                               toningStrength: round($0.toningStrength, 0...1, or: 0.5), paperWarmth: round($0.paperWarmth, -1...1, or: 0))
+                               toningStrength: round($0.toningStrength, 0...1, or: 0.5), paperWarmth: round($0.paperWarmth, -1...1, or: 0),
+                               paperGrade: $0.shadowPaperGrade == PaperGrade.normal ? nil : $0.shadowPaperGrade,
+                               highlightGrade: $0.isSplitGrade ? $0.highlightPaperGrade : nil)
         }
         result.highlightRollOff = source.highlightRollOff.map { round($0, 0...1, or: 0) }
         result.shadowRollOff = source.shadowRollOff.map { round($0, 0...1, or: 0) }
@@ -189,6 +191,8 @@ private struct Wire: Codable {
 
     struct Mono: Codable {
         var f: MonochromeFilter?, fs: Double?, t: MonochromeToning?, ts: Double?, p: Double?
+        /// Paper grade, and that of the light tones when it is split.
+        var g: Double?, gh: Double?
     }
 
     private static var values: [(WritableKeyPath<Wire, Double?>, WritableKeyPath<FilmAdjustments, Double>)] {
@@ -217,7 +221,7 @@ private struct Wire: Codable {
         m = source.activeMonochrome.map {
             Mono(f: $0.filter == .none ? nil : $0.filter, fs: $0.filter == .none ? nil : $0.filterStrength,
                  t: $0.toning == .none ? nil : $0.toning, ts: $0.toning == .none ? nil : $0.toningStrength,
-                 p: $0.paperWarmth == 0 ? nil : $0.paperWarmth)
+                 p: $0.paperWarmth == 0 ? nil : $0.paperWarmth, g: $0.paperGrade, gh: $0.highlightGrade)
         }
         tc = source.toneCurve.map { curve in
             CurveChannel.allCases.map { channel in
@@ -249,7 +253,7 @@ private struct Wire: Codable {
             let plain = MonochromeSettings()
             result.monochrome = MonochromeSettings(filter: m.f ?? .none, filterStrength: m.fs ?? plain.filterStrength,
                                                    toning: m.t ?? .none, toningStrength: m.ts ?? plain.toningStrength,
-                                                   paperWarmth: m.p ?? 0)
+                                                   paperWarmth: m.p ?? 0, paperGrade: m.g, highlightGrade: m.gh)
         }
         if let tc, tc.count == CurveChannel.allCases.count {
             var curve = ToneCurve()

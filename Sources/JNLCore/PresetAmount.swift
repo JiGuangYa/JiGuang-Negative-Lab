@@ -36,6 +36,9 @@ public extension FilmAdjustments {
             mono.filterStrength = mix(start.filterStrength, mono.filterStrength)
             mono.toningStrength = mix(start.toningStrength, mono.toningStrength)
             mono.paperWarmth = mix(start.paperWarmth, mono.paperWarmth, -1...1)
+            let highlights = mix(start.highlightPaperGrade, mono.highlightPaperGrade, -1...5)
+            mono.setPaperGrade(mix(start.shadowPaperGrade, mono.shadowPaperGrade, -1...5))
+            if mono.isSplitGrade || start.isSplitGrade { mono.highlightGrade = PaperGrade.nearest(to: highlights) }
             result.monochrome = mono
         }
         if colorMixer != nil || preset.colorMixer != nil {

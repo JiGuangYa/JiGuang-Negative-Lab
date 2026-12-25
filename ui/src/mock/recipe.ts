@@ -1,7 +1,7 @@
 // The browser workspace reads and writes real recipe links, so a copied one
 // can be pasted back. Swift owns the format and its limits.
 import type { CurvePoint, FilmAdjustments, RecipeValue, StudioPhrase } from '../bridge/generated/studio'
-import { curveChannels, defaults, mixerHues } from '../bridge/generated/spec'
+import { curveChannels, defaults, mixerHues, paperGrades } from '../bridge/generated/spec'
 import { isLine, line } from '../bridge/curve'
 
 export interface Recipe {
@@ -38,8 +38,8 @@ export function link(r: Recipe) {
   if (a.colorGrading && ranges.some((k) => a.colorGrading![k].amount))
     wire.cg = ranges.flatMap((k) => [a.colorGrading![k].hueDegrees, a.colorGrading![k].amount])
   if (a.monochrome?.isEnabled) {
-    const { filter, filterStrength, toning, toningStrength, paperWarmth } = a.monochrome
-    wire.m = { f: filter, fs: filterStrength, t: toning, ts: toningStrength, p: paperWarmth }
+    const { filter, filterStrength, toning, toningStrength, paperWarmth, paperGrade, highlightGrade } = a.monochrome
+    wire.m = { f: filter, fs: filterStrength, t: toning, ts: toningStrength, p: paperWarmth, g: paperGrade, gh: highlightGrade }
   }
   if (a.toneCurve)
     wire.tc = curveChannels.map((k) =>
@@ -79,6 +79,8 @@ export function read(text: string): Recipe | string {
           toning: m.t ?? 'none',
           toningStrength: m.ts ?? 0.5,
           paperWarmth: m.p ?? 0,
+          paperGrade: m.g,
+          highlightGrade: m.gh,
         },
       },
     }
@@ -87,6 +89,7 @@ export function read(text: string): Recipe | string {
   }
 }
 
+const paperLabel = (grade = 2) => paperGrades.find((g) => g.grade === grade)!.label
 export function values(r: Recipe): RecipeValue[] {
   const a = r.adjustments,
     result: RecipeValue[] = [],
@@ -113,6 +116,9 @@ export function values(r: Recipe): RecipeValue[] {
   if (mono?.isEnabled) {
     const strength = (value: number) => text(' · ' + (value * 100).toFixed())
     add('inspector.monochrome', phrase('mono.filter.' + mono.filter), ...(mono.filter === 'none' ? [] : [strength(mono.filterStrength)]))
+    if (mono.highlightGrade !== undefined) add('inspector.highlightGrade', text(paperLabel(mono.highlightGrade)))
+    if (mono.highlightGrade !== undefined || mono.paperGrade !== undefined)
+      add(mono.highlightGrade !== undefined ? 'inspector.shadowGrade' : 'inspector.paperGrade', text(paperLabel(mono.paperGrade)))
     if (mono.toning !== 'none') add('inspector.toning', phrase('mono.toning.' + mono.toning), strength(mono.toningStrength))
     if (mono.paperWarmth) add('inspector.paperWarmth', text(signed(mono.paperWarmth * 100)))
   }

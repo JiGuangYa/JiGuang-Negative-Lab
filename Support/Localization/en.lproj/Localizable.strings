@@ -1218,6 +1218,10 @@
 "inspector.toning" = "Darkroom Toning";
 "inspector.toningStrength" = "Toning Strength";
 "inspector.paperWarmth" = "Paper Warmth";
+"inspector.paperGrade" = "Paper Grade";
+"inspector.highlightGrade" = "Highlight Grade";
+"inspector.shadowGrade" = "Shadow Grade";
+"inspector.splitGrade" = "Separate Highlights and Shadows";
 "windows.monochrome" = "Black and White";
 "windows.paste.mono" = "Black and white";
 "windows.inspector.color.mono" = "Convert to black and white";
@@ -1226,6 +1230,13 @@
 "windows.inspector.color.toning" = "Darkroom toning";
 "windows.inspector.color.toning-strength" = "Toning strength";
 "windows.inspector.color.paper" = "Paper warmth";
+"windows.inspector.color.grade" = "Paper grade";
+"windows.inspector.color.highlight-grade" = "Highlight grade";
+"windows.inspector.color.shadow-grade" = "Shadow grade";
+"windows.inspector.color.split-grade" = "Separate highlights and shadows";
+"windows.inspector.color.grade-advice" = "Filter suggested for the negative";
+"windows.mono.gradeHint" = "Grade 2 keeps the contrast as it was; higher grades are harder. Converted from the ISO R values of ILFORD MULTIGRADE IV RC.";
+"windows.mono.paperAdvice" = "For this negative: under an enlarger, start with filter %@. The density range measured from the scan is %@, close to ISO R %@. The setting here does not change.";
 "windows.mono.filter.none" = "None";
 "windows.mono.filter.yellow" = "Yellow";
 "windows.mono.filter.orange" = "Orange";
@@ -1245,7 +1256,7 @@
 "windows.mono.toningHint.sepia" = "Warm brown from the highlights down, with blacks intact.";
 "windows.mono.toningHint.cold" = "The blue-black of a cold-tone paper developer.";
 "windows.monoHint" = "Filters change contrast by the colour in the scan, so they suit colour negatives and slides. Scans of black-and-white film hold almost no colour and barely change.";
-"windows.detail.mono" = "Black and white switch, lens filter, toning and paper warmth";
+"windows.detail.mono" = "Black and white switch, lens filter, paper grade, toning and paper warmth";
 "windows.export.frame" = "Gallery margin and caption";
 "windows.export.frame.preview" = "Preview of the finished sheet";
 "windows.export.frame.shape" = "Layout";

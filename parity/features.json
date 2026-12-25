@@ -4289,6 +4289,69 @@
     ]
   },
   {
+    "id": "inspector.color.grade",
+    "area": "inspector",
+    "titleZh": "相纸号数",
+    "titleEn": "Paper grade",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift",
+      "Tests/JNLCoreTests/PaperGradeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.highlight-grade",
+    "area": "inspector",
+    "titleZh": "亮部号数",
+    "titleEn": "Highlight grade",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.shadow-grade",
+    "area": "inspector",
+    "titleZh": "暗部号数",
+    "titleEn": "Shadow grade",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.split-grade",
+    "area": "inspector",
+    "titleZh": "亮部与暗部分开",
+    "titleEn": "Separate highlights and shadows",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift",
+      "Tests/JNLCoreTests/PaperGradeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.grade-advice",
+    "area": "inspector",
+    "titleZh": "按底片推荐滤镜",
+    "titleEn": "Filter suggested for the negative",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift",
+      "Tests/JNLCoreTests/PaperGradeTests.swift"
+    ]
+  },
+  {
     "id": "paste.mono",
     "area": "paste",
     "titleZh": "黑白与暗房调色",
