@@ -2221,6 +2221,7 @@
         "close",
         "set",
         "fill",
+        "fillDates",
         "number",
         "import",
         "export"
@@ -4954,6 +4955,12 @@
             "type": "string"
           }
         },
+        "exportDateNotice": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "exportSetupReason": {
           "type": "array",
           "items": {
@@ -7205,6 +7212,12 @@
         },
         "record": {
           "$ref": "#/$defs/FrameRecord"
+        },
+        "exposureIndex": {
+          "type": "integer"
+        },
+        "digitizedAt": {
+          "type": "string"
         },
         "creator": {
           "type": "string"

@@ -1,4 +1,6 @@
+#if os(Windows)
 import CJNLWindowsImage
+#endif
 import Foundation
 import JNLStudio
 import JNLCore
@@ -62,6 +64,11 @@ final class CameraEXIF {
         }
     }
 
+    init(scanTime: String? = nil) {
+        if let scanTime { capture[36867] = .text(scanTime) }
+    }
+
+    #if os(Windows)
     init(source: URL) throws {
         // HEIF and non-TIFF RAW containers may expose capture data only
         // through WIC or LibRaw. Fill those fields before visiting any
@@ -91,7 +98,22 @@ final class CameraEXIF {
         }
     }
 
+    #endif
+
+    var scanTime: String? {
+        guard let value = capture[36867] ?? capture[36868] else { return nil }
+        return String(decoding: value.data.prefix { $0 != 0 }, as: UTF8.self)
+    }
+
     func segment(width: Int, height: Int, colorSpace: ExportColorSpace, catalog: ExportMetadata?, version: String?) -> Data {
+        var image = image, capture = capture
+        if let original = catalog?.originalTime {
+            if let scan = scanTime ?? catalog?.digitizedAt { capture[36868] = .text(scan) }
+            capture[36867] = .text(original)
+            // The source camera's offset and subseconds do not describe the film.
+            capture[36881] = nil
+            capture[37521] = nil
+        }
         // The camera's owner digitised the film, which is another thing.
         if let creator = catalog?.creator { image[315] = .text(creator) }
         if let rights = catalog?.rights { image[33432] = .text(rights) }

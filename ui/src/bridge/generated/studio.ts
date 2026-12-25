@@ -525,7 +525,7 @@ export interface FrameLogCommand {
   text?: string
   numbering?: FrameNumbering
 }
-export type FrameLogAction = "open" | "close" | "set" | "fill" | "number" | "import" | "export"
+export type FrameLogAction = "open" | "close" | "set" | "fill" | "fillDates" | "number" | "import" | "export"
 export type FrameRecordField = "number" | "date" | "aperture" | "shutter" | "lens" | "place" | "note"
 export interface FrameNumbering {
   start: number
@@ -779,6 +779,7 @@ export interface StudioState {
   printer?: PrinterKeys
   testStrip?: TestStripState
   exportDraftIDs?: string[]
+  exportDateNotice?: StudioPhrase[]
   exportSetupReason?: StudioPhrase[]
   previousExportSummary?: string
   exportSkipped?: ExportSkipped
@@ -1355,6 +1356,8 @@ export interface ExportMetadata {
   rollNotes?: string
   frameNumber?: number
   record?: FrameRecord
+  exposureIndex?: number
+  digitizedAt?: string
   creator?: string
   rights?: string
   isSignatureOnly?: boolean

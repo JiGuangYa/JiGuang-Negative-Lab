@@ -8,6 +8,33 @@ import Testing
 
 @Suite("Linear Windows image codecs")
 struct LinearCodecTests {
+    @Test(arguments: ExportFileFormat.allCases)
+    func filmDatesSurviveWIC(_ format: ExportFileFormat) throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + format.fileExtension)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let image = try LinearImage(width: 80, height: 64, pixels: Array(repeating: SIMD4(0.2, 0.2, 0.2, 1), count: 80 * 64))
+        let request = RenderRequest(source: image, isConverted: false)
+        let tags = try JSONDecoder().decode(ExportMetadata.self, from: Data(
+            #"{"title":"Film","rating":2,"colorLabel":0,"record":{"exposedAt":"1999-01-02"},"exposureIndex":4,"digitizedAt":"2025:09:08 08:07:06"}"#.utf8))
+        let written = try WindowsImageEncoder.export(request, to: url, recipe: ExportRecipe(format: format), metadata: tags)
+        try #require(written)
+        let bytes = try Data(contentsOf: url)
+        let start = format == .jpeg ? try #require(bytes.range(of: Data("Exif\0\0".utf8))?.upperBound) : 0
+        func integer(_ offset: Int, _ length: Int) -> Int {
+            (0..<length).reduce(0) { $0 | (Int(bytes[start + offset + $1]) << (8 * $1)) }
+        }
+        func pointer(_ tag: Int, in directory: Int) throws -> Int {
+            let entries = stride(from: directory + 2, to: directory + 2 + 12 * integer(directory, 2), by: 12)
+            let offset = try #require(entries.first { integer($0, 2) == tag })
+            return integer(offset + 8, 4)
+        }
+        let exif = try pointer(34665, in: integer(4, 4))
+        for (tag, value) in [(36867, "1999:01:02 12:00:04"), (36868, "2025:09:08 08:07:06")] {
+            let offset = start + (try pointer(tag, in: exif))
+            #expect(String(decoding: bytes[offset..<(offset + 19)], as: UTF8.self) == value)
+        }
+    }
+
     @Test(arguments: ExportColorSpace.allCases)
     func roundTrip(_ gamut: ExportColorSpace) throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

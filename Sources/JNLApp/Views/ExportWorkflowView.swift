@@ -96,6 +96,12 @@ struct ExportSetupView: View {
                         get: { store.exportRecipe.resolvedEmbedsMetadata },
                         set: { store.exportRecipe.embedsMetadata = $0 }
                     ))
+                    if store.exportRecipe.resolvedEmbedsMetadata {
+                        // jnl-feature: export.exposure-date
+                        Text(store.exportDateNotice.text)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 ExportFrameSection()

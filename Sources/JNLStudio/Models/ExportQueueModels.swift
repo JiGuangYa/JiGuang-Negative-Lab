@@ -32,6 +32,9 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
     package var frameNumber: Int? = nil
     /// Notes about this very frame. They win over those of the roll.
     package var record: FrameRecord? = nil
+    /// Zero-based film order and scan time frozen with the exposure notes.
+    package var exposureIndex: Int? = nil
+    package var digitizedAt: String? = nil
     /// Who made the picture and who holds the rights, as set in Settings.
     package var creator: String? = nil
     package var rights: String? = nil
@@ -105,9 +108,8 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
         var spaces = "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\""
         var attributes = "xmp:Rating=\"\(min(5, max(0, rating)))\" xmp:CreatorTool=\"\(escaped(name))\""
         if let colorLabelName { attributes += " xmp:Label=\"\(colorLabelName)\"" }
-        // When and where the film was exposed. The EXIF block keeps
-        // describing the camera that digitised it.
-        if let date = record?.isoDate {
+        // XMP and EXIF describe the same wall clock, without a time zone.
+        if let date = filmTimestamp {
             spaces += " xmlns:photoshop=\"http://ns.adobe.com/photoshop/1.0/\""
             attributes += " photoshop:DateCreated=\"\(date)\""
         }

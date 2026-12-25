@@ -47,6 +47,17 @@ package extension LibraryStore {
         beginExport(photos, offersConversion: true, previous: previous)
     }
 
+    var exportDateNotice: StudioMessage {
+        let dates = exportDraftAssets.compactMap { $0.record?.exposedAt }
+        guard let date = dates.first else {
+            return StudioMessage("export.noDate", "未填写拍摄日期，保留原有的翻拍日期")
+        }
+        if dates.count == exportDraftAssets.count, dates.allSatisfy({ $0 == date }) {
+            return StudioMessage("export.oneDate", "拍摄日期：%@（来自拍摄记录）", date)
+        }
+        return StudioMessage("export.manyDates", "%@ 张照片使用拍摄记录中的日期，共 %@ 张", dates.count, exportDraftAssets.count)
+    }
+
     var previousExportSummary: String? {
         guard let previousExport else { return nil }
         return ([ExportPlan.suggestedName(for: previousExport.recipe)] + exportPlans.active.map(\.name))

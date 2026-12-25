@@ -1469,6 +1469,13 @@
 "windows.token.frame" = "Frame";
 "windows.token.shot" = "Date exposed";
 "record.number" = "Frame";
+"record.fillDates" = "Fill missing dates";
+"record.fillDatesHelp" = "Enter a day to fill only the blank dates on this roll";
+"record.dayOnly" = "Enter a date such as 2026-10-03.";
+"record.datesComplete" = "All frames already have a date";
+"export.noDate" = "No exposure date recorded. Existing scan dates are kept.";
+"export.oneDate" = "Exposure date from the frame log: %@";
+"export.manyDates" = "Using dates from the frame log for %@ of %@ photos";
 "record.date" = "Date";
 "record.aperture" = "Aperture";
 "record.shutter" = "Shutter";

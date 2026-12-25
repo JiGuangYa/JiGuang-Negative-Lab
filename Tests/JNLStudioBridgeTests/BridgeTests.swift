@@ -368,6 +368,8 @@ struct BridgeTests {
         try await session.send("command", ["type": "frameLog", "action": "set", "id": id.uuidString, "field": "date", "text": "soon"])
         log = try #require(session.bridge.snapshot().frameLog)
         #expect(log.isWarning && log.notice?.first?.arguments.first == "soon" && log.notice?.first?.argumentKeys == ["1": "record.date"])
+        try await session.send("command", ["type": "frameLog", "action": "fillDates", "text": "2008-01-02"])
+        #expect(session.bridge.snapshot().frameLog?.rows.first?.values[1] == "2008-01-02")
         #expect(try await session.send("command", ["type": "frameLog", "action": "set", "text": "x"])?["ok"] as? Bool == false)
         try await session.send("command", ["type": "frameLog", "action": "close"])
         #expect(session.bridge.snapshot().frameLog == nil)

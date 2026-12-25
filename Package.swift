@@ -171,6 +171,13 @@ targets.append(
 #if os(macOS)
 products.append(.executable(name: "jnl-devhost", targets: ["JNLDevHost"]))
 targets.append(.executableTarget(name: "JNLDevHost", dependencies: ["JNLStudioBridge", "JNLCore", "JNLStudio", "JNLRender"]))
+// Read the files back with ImageIO on macOS, including the same EXIF and
+// TIFF directory writers used after WIC has compressed the pixels.
+targets.append(.target(name: "WindowsImageTags", dependencies: ["JNLCore", "JNLStudio"],
+                       path: "Sources/JNLWindowsImage",
+                       exclude: ["LinearDecoder.swift", "WindowsImageDecoder.swift", "WindowsImageEncoder.swift", "WindowsTextRasterizer.swift"]))
+targets.append(.testTarget(name: "JNLExportWriterTests",
+                           dependencies: ["JNLApp", "JNLStudio", "JNLCore", "JNLRender", "JNLStudioBridge", "WindowsImageTags"]))
 products.append(.executable(name: "JiGuangNegativeLab", targets: ["JNLApp"]))
 targets.append(
     .executableTarget(

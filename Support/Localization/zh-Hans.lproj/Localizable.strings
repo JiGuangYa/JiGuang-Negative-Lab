@@ -1469,6 +1469,13 @@
 "windows.token.frame" = "帧号";
 "windows.token.shot" = "拍摄日期";
 "record.number" = "帧号";
+"record.fillDates" = "补齐本卷日期";
+"record.fillDatesHelp" = "输入日期，只填写本卷空白的拍摄日期";
+"record.dayOnly" = "请输入日期，例如 2026-10-03。";
+"record.datesComplete" = "本卷已填好所有拍摄日期";
+"export.noDate" = "未填写拍摄日期，保留原有的翻拍日期";
+"export.oneDate" = "拍摄日期：%@（来自拍摄记录）";
+"export.manyDates" = "%@ 张照片使用拍摄记录中的日期，共 %@ 张";
 "record.date" = "拍摄日期";
 "record.aperture" = "光圈";
 "record.shutter" = "快门";

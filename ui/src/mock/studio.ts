@@ -442,9 +442,14 @@ export function mock(q: URLSearchParams): Transport {
         }
       }
     }
+    const dates = ready.flatMap((a) => a.record?.exposedAt ? [a.record.exposedAt] : [])
     if (ready.length)
       return patch({
         exportSetupReason: reason ? [{ key: reason, arguments: [] }] : undefined,
+        exportDateNotice: [!dates.length ? { key: 'export.noDate', arguments: [] }
+          : dates.length === ready.length && new Set(dates).size === 1
+            ? { key: 'export.oneDate', arguments: [dates[0]] }
+            : { key: 'export.manyDates', arguments: [String(dates.length), String(ready.length)] }],
         exportDraftIDs: ready.map((x) => x.id),
         exportSkipped: undeveloped.length + offline.length ? { undeveloped, offline } : undefined,
       })
@@ -898,6 +903,12 @@ export function mock(q: URLSearchParams): Transport {
             const a = s.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!
             changes.set(a.copyOf ?? a.id, values)
           }
+        } else if (c.action === 'fillDates') {
+          const day = c.text?.trim() ?? ''
+          if (!/^\d{4}-\d\d-\d\d$/.test(day) || !Number.isFinite(Date.parse(day)) ||
+            new Date(day).toISOString().slice(0, 10) !== day) return answer(t('record.dayOnly'), true)
+          for (const a of frames) if (!a.record?.exposedAt) changes.set(a.copyOf ?? a.id, { exposedAt: day })
+          if (!changes.size) return answer(t('record.datesComplete'))
         } else if (c.action === 'fill') {
           const index = frames.findIndex((a) => a.id === c.id),
             { record } = frames[index]

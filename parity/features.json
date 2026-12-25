@@ -3365,6 +3365,18 @@
     ]
   },
   {
+    "id": "export.exposure-date",
+    "area": "export",
+    "titleZh": "导出拍摄日期",
+    "titleEn": "Export exposure dates",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLExportWriterTests/ExportWriterTests.swift",
+      "ui/e2e/export-dates.spec.ts"
+    ]
+  },
+  {
     "id": "export.template",
     "area": "export",
     "titleZh": "命名模板",
@@ -5230,6 +5242,18 @@
     "tests": [
       "Tests/JNLStudioTests/FrameLogTests.swift",
       "ui/e2e/frame-log.spec.ts"
+    ]
+  },
+  {
+    "id": "record.fill-dates",
+    "area": "record",
+    "titleZh": "补齐本卷日期",
+    "titleEn": "Fill missing dates",
+    "mac": "Sources/JNLApp/Views/FrameLogView.swift#FrameLogView",
+    "windows": "ui/src/FrameLog.tsx#FrameLog",
+    "tests": [
+      "Tests/JNLStudioTests/FrameLogTests.swift",
+      "ui/e2e/export-dates.spec.ts"
     ]
   },
   {

@@ -66,8 +66,10 @@ package enum WindowsImageEncoder {
         let profile = ICCProfile.data(for: recipe.colorSpace)
         let rows = 64
         var writer: OpaquePointer?
-        let camera = try (kind == 0 ? sourceURL : nil).map { try CameraEXIF(source: $0) }
-        let catalog = recipe.embedded(metadata)
+        var catalog = recipe.embedded(metadata)
+        let dated = catalog?.originalTime != nil
+        let camera = try (kind == 0 || (kind == 1 && dated) ? sourceURL : nil).map { try CameraEXIF(source: $0) }
+        if dated, let scan = camera?.scanTime { catalog?.digitizedAt = scan }
         var exif = Data()
         func check(_ status: Int32) throws {
             if status < 0 { throw WindowsImageDecoderError.windowsImagingFailure(status) }
@@ -76,7 +78,7 @@ package enum WindowsImageEncoder {
             guard width <= Int(UInt32.max) / 8 / rows, height <= Int(UInt32.max) else {
                 throw RenderError.invalidImage
             }
-            if let camera {
+            if kind == 0, let camera = camera ?? (dated ? CameraEXIF() : nil) {
                 exif = camera.segment(width: width, height: height, colorSpace: recipe.colorSpace,
                                       catalog: catalog, version: version)
             }
@@ -138,7 +140,7 @@ package enum WindowsImageEncoder {
         try Task.checkCancellation()
         let packet = catalog.map { XMP.packet($0, version: version) }
         guard packet != nil || !exif.isEmpty || kind == 2 else { return true }
-        return try XMP.embed(packet ?? Data(), at: url, kind: kind, exif: exif,
+        return try XMP.embed(packet ?? Data(), at: url, kind: kind, exif: exif, dates: catalog,
                              fields: [(315, catalog?.creator), (33432, catalog?.rights)])
     }
 }

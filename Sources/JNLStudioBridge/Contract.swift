@@ -525,6 +525,7 @@ struct StudioState: Codable {
     let printer: PrinterKeys?
     let testStrip: TestStripState?
     let exportDraftIDs: [UUID]?
+    let exportDateNotice: [StudioPhrase]?
     let exportSetupReason: [StudioPhrase]?
     let previousExportSummary: String?
     /// What was asked for as well but cannot be exported yet.
@@ -837,7 +838,7 @@ struct RecipeCommand: Codable {
 }
 
 enum FrameLogAction: String, Codable {
-    case open, close, set, fill, number, `import`, export
+    case open, close, set, fill, fillDates, number, `import`, export
 }
 
 struct FrameLogCommand: Codable {

@@ -282,6 +282,9 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         value={d.embedsMetadata ?? true}
         change={(embedsMetadata) => update({ embedsMetadata })}
       />
+      {!settings && d.embedsMetadata !== false && state.exportDateNotice && (
+        <span data-feature="export.exposure-date" className="caption dim">{studioText(state.exportDateNotice)}</span>
+      )}
       {!settings && (
         <FrameSettings
           frame={d.frame}

@@ -30,6 +30,7 @@ function Table({ log }: { log: FrameLogState }) {
     grid = useRef<HTMLDivElement>(null)
   // Buttons take the focus, but still act on the cell in use.
   const [current, setCurrent] = useState<{ id: string; field: FrameRecordField }>()
+  const [day, setDay] = useState('')
   const close = () => {
     void run('close')
     sheet()
@@ -85,6 +86,19 @@ function Table({ log }: { log: FrameLogState }) {
             <B label={t('record.numbering')} onClick={() => number({})} />
           </div>
           <span className="grow" />
+          <div className="row" data-feature="record.fill-dates" data-tip={t('record.fillDatesHelp')}>
+            <input
+              type="text" aria-label={t('record.date')} placeholder="2026-10-03"
+              value={day} onChange={(e) => setDay(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && day) {
+                  e.preventDefault()
+                  void run('fillDates', { text: day })
+                }
+              }}
+            />
+            <B label={t('record.fillDates')} disabled={!day} onClick={() => void run('fillDates', { text: day })} />
+          </div>
           <B
             data-feature="record.fill"
             icon={<ArrowDownload20Regular />}

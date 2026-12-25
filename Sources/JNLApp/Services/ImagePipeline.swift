@@ -1062,7 +1062,10 @@ actor ImagePipeline: StudioSourceReader {
         defer { context.clearCaches() }
         let recipe = recipe.normalized
         let caption = recipe.captionLines(metadata)
-        let metadata = recipe.embedded(metadata)
+        var metadata = recipe.embedded(metadata)
+        if metadata?.originalTime != nil, metadata?.digitizedAt == nil {
+            metadata?.digitizedAt = ExportMetadata.scanTime(self.metadata(for: asset.url).capturedAt)
+        }
         let written = try autoreleasepool {
             try writeExport(
                 asset: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
@@ -1156,7 +1159,15 @@ actor ImagePipeline: StudioSourceReader {
     }
 
     private nonisolated static func xmpMetadata(for metadata: ExportMetadata) -> CGImageMetadata? {
-        CGImageMetadataCreateFromXMPData(Data(xmpPacket(for: metadata).utf8) as CFData)
+        guard let packet = CGImageMetadataCreateFromXMPData(Data(xmpPacket(for: metadata).utf8) as CFData) else { return nil }
+        guard let original = metadata.originalTime else { return packet }
+        guard let tags = CGImageMetadataCreateMutableCopy(packet) else { return nil }
+        for (key, value) in [(kCGImagePropertyExifDateTimeOriginal, original), (kCGImagePropertyExifDateTimeDigitized, metadata.digitizedAt)] {
+            if let value, !CGImageMetadataSetValueMatchingImageProperty(tags, kCGImagePropertyExifDictionary, key, value as CFString) {
+                return nil
+            }
+        }
+        return tags
     }
 
     nonisolated static func xmpPacket(for metadata: ExportMetadata) -> String {

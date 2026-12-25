@@ -11,6 +11,7 @@ package struct PortableTIFF: ScanEncoder {
     package func encode(to file: URL, recipe: ExportRecipe, metadata: ExportMetadata?,
                         rows: (_ consume: (Int, RenderedPixels) throws -> Void) throws -> Void) throws -> Bool {
         guard recipe.format == .tiff else { throw RenderError.invalidSettings }
+        let metadata = recipe.embedded(metadata)
         let handle = try FileHandle(forWritingTo: file)
         defer { try? handle.close() }
         try handle.truncate(atOffset: 0)
@@ -56,6 +57,10 @@ package struct PortableTIFF: ScanEncoder {
             return (bytes.count, place)
         }
         let artist = try field(metadata?.creator), copyright = try field(metadata?.rights)
+        let dates = try handle.offset()
+        guard dates < UInt32.max - 128 else { throw RenderError.invalidImage }
+        let exif = metadata?.dateDirectory(at: UInt32(dates))
+        if let exif { try handle.write(contentsOf: exif) }
         let offset = try handle.offset()
         guard offset < UInt32.max else { throw RenderError.invalidImage }
         var directory = Data()
@@ -68,7 +73,8 @@ package struct PortableTIFF: ScanEncoder {
             number(length)
             number(value)
         }
-        number(11 + (xmp.isEmpty ? 0 : 1) + (artist == nil ? 0 : 1) + (copyright == nil ? 0 : 1), 2)
+        let base = exif == nil ? 11 : 12
+        number(base + (xmp.isEmpty ? 0 : 1) + (artist == nil ? 0 : 1) + (copyright == nil ? 0 : 1), 2)
         tag(256, 4, 1, width)
         tag(257, 4, 1, height)
         tag(258, 3, 3, depths)
@@ -82,6 +88,7 @@ package struct PortableTIFF: ScanEncoder {
         if let artist { tag(315, 2, artist.count, artist.value) }
         if !xmp.isEmpty { tag(700, 1, xmp.count, depths + 6 + icc.count) }
         if let copyright { tag(33432, 2, copyright.count, copyright.value) }
+        if exif != nil { tag(34665, 4, 1, Int(dates)) }
         tag(34675, 7, icc.count, depths + 6)
         number(0)
         try handle.write(contentsOf: directory)

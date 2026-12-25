@@ -107,6 +107,7 @@ package extension LibraryStore {
         // A file appearing after the quick check was never approved for replacement.
         let effectivePolicy: SameNamePolicy = quick && policy == .replace ? .rename : policy
         var targets = exportTargets(effectivePolicy), skipped = 0
+        let indices = filmOrderForExport()
         // Photo by photo, so that each scan is decoded once.
         let jobs = requests.compactMap { asset, recipe, request -> ExportJob? in
             let (destination, outcome) = targets.place(request)
@@ -117,7 +118,7 @@ package extension LibraryStore {
                 rollDensityReference: renderedRollDensityReference(for: asset),
                 destinationURL: destination,
                 recipe: recipe,
-                metadata: signedMetadata(exportMetadata(for: asset), date: now)
+                metadata: signedMetadata(exportMetadata(for: asset, exposureIndex: indices[asset.familyID]), date: now)
             )
             job.exportRoot = folder.standardizedFileURL
             job.requestedName = request.baseName
@@ -811,7 +812,23 @@ package extension LibraryStore {
         }
     }
 
-    func exportMetadata(for asset: FilmAsset) -> ExportMetadata {
+    /// Independent of the selection and its screen sort. Copies share one second.
+    private func filmOrderForExport() -> [UUID: Int] {
+        let wanted = Set(exportDraftAssets.compactMap { asset in
+            asset.record?.exposedAt?.count == 10 ? location(of: asset.id)?.roll : nil
+        })
+        guard !wanted.isEmpty else { return [:] }
+        let frames = wanted.flatMap { rolls[$0].assets.filter { $0.trashedAt == nil } }
+        var result = [UUID: Int](), counts = [Int: Int]()
+        for frame in sortedByFrameNumber(frames) where result[frame.familyID] == nil {
+            guard let roll = location(of: frame.id)?.roll else { continue }
+            result[frame.familyID] = counts[roll, default: 0]
+            counts[roll, default: 0] += 1
+        }
+        return result
+    }
+
+    func exportMetadata(for asset: FilmAsset, exposureIndex: Int? = nil) -> ExportMetadata {
         let roll = location(of: asset.id).map { rolls[$0.roll] }
         return ExportMetadata(
             title: asset.filenameStem,
@@ -824,7 +841,9 @@ package extension LibraryStore {
             ratedISO: roll?.ratedISO,
             rollNotes: roll?.rollNotes,
             frameNumber: frameNumber(of: asset),
-            record: asset.record
+            record: asset.record,
+            exposureIndex: asset.record?.exposedAt?.count == 10 ? exposureIndex : nil,
+            digitizedAt: asset.record?.exposedAt == nil ? nil : ExportMetadata.scanTime(asset.capturedAt)
         )
     }
 }

@@ -162,6 +162,7 @@ extension StudioBridge {
             canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
             lastDevelopedID: s.lastDevelopedPhoto?.id, printer: s.printer, testStrip: s.testStrip,
             exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,
+            exportDateNotice: s.isShowingExportSetup ? s.exportDateNotice.parts : nil,
             exportSetupReason: s.isShowingExportSetup ? s.exportSetupReason?.parts : nil,
             previousExportSummary: s.previousExportSummary,
             exportSkipped: s.isShowingExportSetup && !s.exportDraftSkipped.ids.isEmpty ? s.exportDraftSkipped : nil,

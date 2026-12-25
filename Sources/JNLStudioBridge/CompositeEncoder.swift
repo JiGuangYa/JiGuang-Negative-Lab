@@ -41,6 +41,10 @@ package struct CompositeEncoder: ScanEncoder {
         }
         try segment(0xe2, Data("ICC_PROFILE\0\u{1}\u{1}".utf8) + ICCProfile.data(for: recipe.colorSpace))
         if let tags {
+            if let dates = tags.dateDirectory(at: 26) {
+                let header = Data([73, 73, 42, 0, 8, 0, 0, 0, 1, 0, 105, 135, 4, 0, 1, 0, 0, 0, 26, 0, 0, 0, 0, 0, 0, 0])
+                try segment(0xe1, Data("Exif\0\0".utf8) + header + dates)
+            }
             try segment(0xe1, Data(("http://ns.adobe.com/xap/1.0/\0" + PortableTIFF.xmpPacket(for: tags)).utf8))
         }
         try handle.write(contentsOf: data.dropFirst(2))

@@ -87,6 +87,9 @@ extension StudioBridge {
             case .set:
                 guard let field = c.field, let text = c.text else { throw StudioError.invalid }
                 if let id = c.id { s.setRecord(field, text, for: [id]) } else { s.setSelectedRecord(field, text) }
+            case .fillDates:
+                guard let text = c.text else { throw StudioError.invalid }
+                s.fillMissingDates(text)
             case .fill:
                 guard let field = c.field, let id = c.id else { throw StudioError.invalid }
                 s.fillRecords(field, from: id)
