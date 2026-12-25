@@ -583,7 +583,7 @@ export interface ExportPlanCommand {
   recipe?: ExportRecipe
   value?: boolean
 }
-export type ExportPlanAction = "select" | "subfolders" | "save" | "update" | "rename" | "delete"
+export type ExportPlanAction = "select" | "subfolders" | "rollFolders" | "save" | "update" | "rename" | "delete"
 export interface DensitometerCommand {
   action: DensitometerAction
   id?: string
@@ -1313,11 +1313,13 @@ export interface ExportPreflight {
   protected: number
   estimatedBytes?: number
   freeBytes?: number
+  folderExample?: string
 }
 export interface ExportPlans {
   plans: ExportPlan[]
   selected: string[]
   usesSubfolders: boolean
+  usesRollFolders?: boolean
 }
 export interface ExportPlan {
   id: string

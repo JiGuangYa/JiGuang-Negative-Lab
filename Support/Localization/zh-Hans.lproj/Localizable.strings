@@ -2238,3 +2238,5 @@
 "studio.reviewSpace" = "磁盘空间不足，请检查保存位置或调整导出设置。";
 "studio.reviewReplace" = "将替换已有文件，请先确认同名文件的处理方式。";
 "studio.skippedPhotos" = "，跳过 %@ 张未去色罩或离线的照片";
+"export.roll-folders" = "每卷一个子文件夹";
+"export.roll-hint" = "所选照片来自多卷，当前会存到一起。";

@@ -121,6 +121,7 @@ extension StudioBridge {
             switch c.action {
             case .select: s.selectExportPlan(try plan(), c.value == true)
             case .subfolders: s.exportPlans.usesSubfolders = c.value == true
+            case .rollFolders: s.usesRollFolders = c.value == true
             case .save: s.saveExportPlanWithPrompt(try recipe())
             case .update: s.updateExportPlan(try plan(), try recipe())
             case .rename: s.renameExportPlanWithPrompt(try plan())

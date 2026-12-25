@@ -1170,6 +1170,20 @@ extension BridgeTests {
         #expect(session.bridge.snapshot().exportDraftIDs == [id])
     }
 
+    @Test func rollSubfoldersReachThePreflight() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        try await session.send("command", ["type": "prepareExport"])
+        try await session.send("command", ["type": "exportPlan", "action": "rollFolders", "value": true])
+        #expect(session.bridge.snapshot().exportPlans.usesRollFolders == true)
+        store.checkExport(folder: session.root)
+        for _ in 0..<400 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(session.bridge.snapshot().exportPreflight?.folderExample?.contains("/") == true)
+    }
+
     @Test func previousExportOnlyOpensTheSheetToReview() async throws {
         let session = try Session()
         defer { session.cleanup() }

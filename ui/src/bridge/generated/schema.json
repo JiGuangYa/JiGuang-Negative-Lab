@@ -2512,6 +2512,7 @@
       "enum": [
         "select",
         "subfolders",
+        "rollFolders",
         "save",
         "update",
         "rename",
@@ -7050,6 +7051,9 @@
         },
         "freeBytes": {
           "type": "integer"
+        },
+        "folderExample": {
+          "type": "string"
         }
       },
       "required": [
@@ -7076,6 +7080,9 @@
           }
         },
         "usesSubfolders": {
+          "type": "boolean"
+        },
+        "usesRollFolders": {
           "type": "boolean"
         }
       },

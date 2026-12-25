@@ -1,5 +1,16 @@
 [
   {
+    "id": "export.roll-folders",
+    "area": "export",
+    "titleZh": "每卷一个子文件夹",
+    "titleEn": "One subfolder per roll",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "ui/e2e/export-folders.spec.ts"
+    ]
+  },
+  {
     "id": "export.previous",
     "area": "export",
     "titleZh": "按上次设置导出",

@@ -10,9 +10,15 @@ package extension LibraryStore {
     internal func exportRequests(recipe: ExportRecipe, folder: URL, date: Date) -> [(asset: FilmAsset, recipe: ExportRecipe, request: ExportRequest)] {
         let recipe = recipe.normalized
         // The settings of the panel first, then every plan that goes along.
-        let outputs = [(recipe: recipe, folder: folder)]
-            + exportPlans.active.map { (recipe: $0.recipe.normalized, folder: exportFolder(for: $0, in: folder)) }
-        return exportDraftAssets.enumerated().flatMap { offset, asset in
+        let plans = exportPlans.active
+        let names = usesRollFolders ? rollFolderNames(in: folder) : [:]
+        var numbers = [URL: Int]()
+        return exportDraftAssets.flatMap { asset in
+            let name = names.isEmpty ? nil : location(of: asset.id).flatMap { names[rolls[$0.roll].id] }
+            let root = name.map { folder.appendingPathComponent($0, isDirectory: true) } ?? folder
+            numbers[root, default: 0] += 1
+            let outputs = [(recipe: recipe, folder: root)]
+                + plans.map { (recipe: $0.recipe.normalized, folder: exportFolder(for: $0, in: root)) }
             let size = asset.originalFileInfo.map {
                 StudioGeometry.detailPixelSize(
                     metadata: ImageMetadata(pixelWidth: $0.width, pixelHeight: $0.height).oriented(for: asset), asset: asset
@@ -21,7 +27,7 @@ package extension LibraryStore {
             return outputs.map { recipe, folder in
                 (asset, recipe, ExportRequest(
                     photo: asset.id, folder: folder,
-                    baseName: exportBaseName(for: asset, sequence: offset + 1, date: date, recipe: recipe) + recipe.filenameSuffix,
+                    baseName: exportBaseName(for: asset, sequence: numbers[root] ?? 1, date: date, recipe: recipe) + recipe.filenameSuffix,
                     pathExtension: recipe.fileExtension,
                     estimatedBytes: size.map { recipe.estimatedBytes(width: Double($0.width), height: Double($0.height)) }
                 ))
@@ -68,7 +74,12 @@ package extension LibraryStore {
             }
             let result = await withTaskCancellationHandler { await check.value } onCancel: { check.cancel() }
             guard !Task.isCancelled, isShowingExportSetup else { return }
-            exportPreflight = result
+            var checked = result
+            if usesRollFolders, let sample = requests.dropFirst(exportPlans.active.count).first {
+                let relative = sample.folder.pathComponents.dropFirst(folder.pathComponents.count)
+                checked.folderExample = (Array(relative) + [sample.baseName + "." + sample.pathExtension]).joined(separator: "/")
+            }
+            exportPreflight = checked
         }
     }
 

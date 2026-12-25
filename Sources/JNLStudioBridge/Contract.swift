@@ -728,7 +728,7 @@ struct ContactSheetCommand: Codable {
 }
 
 enum ExportPlanAction: String, Codable {
-    case select, subfolders, save, update, rename, delete
+    case select, subfolders, rollFolders, save, update, rename, delete
 }
 
 struct ExportPlanCommand: Codable {

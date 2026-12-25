@@ -2238,3 +2238,5 @@
 "studio.reviewSpace" = "Not enough disk space. Check the folder or adjust the export settings.";
 "studio.reviewReplace" = "Existing files will be replaced. Check the file name conflict setting.";
 "studio.skippedPhotos" = " · Skipped %@ unconverted or offline";
+"export.roll-folders" = "One subfolder per roll";
+"export.roll-hint" = "Photos from different rolls will share a folder.";

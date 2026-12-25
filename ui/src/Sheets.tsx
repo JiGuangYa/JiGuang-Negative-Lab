@@ -341,6 +341,14 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       </div>
       {!settings && (
         <>
+          <Check
+            data-feature="export.roll-folders"
+            value={!!state.exportPlans.usesRollFolders}
+            change={(value) => command({ type: 'exportPlan', action: 'rollFolders', value })}
+          />
+          {state.exportPlans.usesRollFolders ? check?.folderExample && (
+            <small className="cut" data-tip={check.folderExample}>{check.folderExample.replaceAll('/', '\\')}</small>
+          ) : new Set(ids.map((id) => get().rollFor.get(id)?.id)).size > 1 && <small>{t('export.roll-hint')}</small>}
           <Pick
             data-feature="export.same-name"
             value={policy}

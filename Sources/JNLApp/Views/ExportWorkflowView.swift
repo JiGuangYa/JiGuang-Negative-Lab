@@ -142,6 +142,15 @@ struct ExportSetupView: View {
                         .buttonStyle(.glass)
                         .accessibilityLabel("选择导出文件夹")
                     }
+                    // jnl-feature: export.roll-folders
+                    Toggle(isOn: $store.usesRollFolders) {
+                        Text(L10n.catalogueTitle("export.roll-folders", fallback: "每卷一个子文件夹"))
+                        if store.usesRollFolders, let path = store.exportPreflight?.folderExample {
+                            Text(path).lineLimit(1).truncationMode(.middle)
+                        } else if !store.usesRollFolders && store.exportRollCount > 1 {
+                            Text(L10n.catalogueTitle("export.roll-hint", fallback: "所选照片来自多卷，当前会存到一起。"))
+                        }
+                    }
                     // jnl-feature: export.same-name
                     Picker(L10n.catalogueTitle("windows.export.same-name", fallback: "同名文件"), selection: $store.exportSameName) {
                         ForEach(StudioOptions.sameNamePolicies) { Text($0.title).tag($0) }

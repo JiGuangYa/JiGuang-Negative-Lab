@@ -30,6 +30,7 @@ package struct ExportPreflight: Codable, Equatable, Sendable {
     /// nil when the size of a photo is not known yet.
     package var estimatedBytes: Int?
     package var freeBytes: Int?
+    package var folderExample: String?
 
     package var isShortOfSpace: Bool {
         guard let estimatedBytes, let freeBytes else { return false }

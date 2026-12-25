@@ -268,6 +268,13 @@ public enum ExportFilenameTemplate {
             .split(whereSeparator: { $0 == " " || $0 == "\t" })
             .joined(separator: " ")
             .trimmingCharacters(in: CharacterSet(charactersIn: " ."))
-        return String(collapsed.prefix(120))
+        let safe = String(collapsed.prefix(120)).trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+        // Windows device names are reserved even with a suffix like ".jpg".
+        let stem = safe.prefix { $0 != "." }.trimmingCharacters(in: .whitespaces).uppercased()
+        if ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(stem)
+            || (["COM", "LPT"].contains(String(stem.prefix(3))) && stem.count == 4 && "123456789¹²³".contains(stem.last!)) {
+            return "_" + safe
+        }
+        return safe
     }
 }

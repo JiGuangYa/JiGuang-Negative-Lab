@@ -383,10 +383,23 @@ export function mock(q: URLSearchParams): Transport {
       ],
       used = new Set(state.exportJobs
         .filter((j) => policy === 'rename' || j.status === 'queued' || j.status === 'running').map((j) => j.destinationURL))
-    return ids.flatMap((key, index) => outputs.map(({ recipe, folder }) => {
+    const names = new Map<string, string>(), usedNames = new Set<string>(), counts = new Map<string, number>()
+    if (state.exportPlans.usesRollFolders) {
+      for (const roll of state.rolls.filter((r) => !r.removedAt)) {
+        const stem = component(roll.name) || 'JNL'
+        let name = stem, n = 2
+        while (usedNames.has(name.toLowerCase())) name = stem + ' (' + n++ + ')'
+        usedNames.add(name.toLowerCase())
+        names.set(roll.id, name)
+      }
+    }
+    return ids.flatMap((key, index) => outputs.map(({ recipe, folder: destination }, output) => {
       const r = state.rolls.find((r) => r.assets.some((a) => a.id === key))!,
         asset = r.assets.find((a) => a.id === key)!,
-        base = folder + '/' + filename(asset, r, index + 1, recipe)
+        name = names.get(r.id)
+      if (!output) counts.set(r.id, (counts.get(r.id) ?? 0) + 1)
+      const base = folder + (name ? '/' + name : '') + destination.slice(folder.length) + '/' +
+        filename(asset, r, name ? counts.get(r.id)! : index + 1, recipe)
       let url = base,
         n = 2,
         outcome: 'new' | 'renamed' | 'skipped' | 'replaced' = 'new'
@@ -680,6 +693,7 @@ export function mock(q: URLSearchParams): Transport {
         return patch({
           exportSameName: policy,
           exportPreflight: {
+            folderExample: s.exportPlans.usesRollFolders ? files[s.exportPlans.selected.length]?.url.slice(c.folder.length + 1) : undefined,
             files: written,
             renamed: count('renamed'),
             skipped: count('skipped'),
@@ -2196,6 +2210,7 @@ export function mock(q: URLSearchParams): Transport {
         const save = (value: Partial<StudioState['exportPlans']>) => patch({ exportPlans: { ...s.exportPlans, ...value } })
         const change = (value: Partial<(typeof plans)[0]>) => save({ plans: plans.map((p) => (p.id === c.id ? { ...p, ...value } : p)) })
         if (c.action === 'select') return save({ selected: plans.map((p) => p.id).filter((x) => (x === c.id ? c.value : selected.includes(x))) })
+        if (c.action === 'rollFolders') return save({ usesRollFolders: c.value || undefined })
         if (c.action === 'subfolders') return save({ usesSubfolders: !!c.value })
         if (c.action === 'update') return change({ recipe: c.recipe! })
         if (c.action === 'rename') return change({ name: plans.find((p) => p.id === c.id)!.name + ' 2' })
