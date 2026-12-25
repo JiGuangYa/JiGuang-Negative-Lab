@@ -9,7 +9,7 @@ package enum DragOutFormat: String, CaseIterable, Codable, Identifiable, Sendabl
 
     package var title: String {
         self == .share ? L10n.catalogueTitle("windows.dragOut.share", fallback: "分享尺寸（JPEG，2048 px）")
-            : L10n.catalogueTitle("windows.dragOut.recipe", fallback: "默认导出设置")
+            : L10n.catalogueTitle("windows.dragOut.recipe", fallback: "默认导出配方")
     }
 }
 

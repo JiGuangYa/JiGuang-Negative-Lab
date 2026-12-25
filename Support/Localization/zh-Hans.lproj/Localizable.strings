@@ -2255,7 +2255,7 @@
 "windows.studio.copyFailed" = "没能写入剪贴板：%@";
 "windows.preview.ahead" = "下一张提前显影";
 "windows.dragOut.share" = "分享尺寸（JPEG，2048 px）";
-"windows.dragOut.recipe" = "默认导出设置";
+"windows.dragOut.recipe" = "默认导出配方";
 "windows.settings.drag-out" = "拖出的照片";
 "windows.settings.dragOutHint" = "把缩略图拖到其他程序，得到成片的副本；一次最多 20 张，原片不会移动。";
 "windows.share.drag-out" = "把成片拖到其他程序";

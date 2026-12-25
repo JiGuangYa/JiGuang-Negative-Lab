@@ -47,7 +47,7 @@ test('letting go too early keeps the files, and the settings choose what they ar
 
   await click(page, 'shell.settings')
   await page.getByRole('tab', { name: /导出|Export/ }).click()
-  const choice = feature(page, 'settings.drag-out').locator('select')
+  const choice = feature(page, 'settings.drag-out')
   await expect(choice).toHaveValue('share')
   await choice.selectOption('recipe')
   await expect(choice).toHaveValue('recipe')
