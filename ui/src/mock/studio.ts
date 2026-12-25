@@ -1,3 +1,4 @@
+import { changeStrip, openStrip, valuesOf } from './testStrip'
 import { line, takePoint } from '../bridge/curve'
 import type {
   CurvePress,
@@ -16,7 +17,7 @@ import type {
   UpdatePhase,
   FilmStockFamily,
 } from '../bridge/generated/studio'
-import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ranges, ratios, stocks } from '../bridge/generated/spec'
+import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, ranges, ratios, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -435,7 +436,11 @@ export function mock(q: URLSearchParams): Transport {
     function choose(ids: string[], primary = ids.at(-1)) {
       s.selectedAssetIDs = ids
       s.selectedAssetID = primary
-      if (primary !== focus) s.activeDevelopmentPresetID = undefined
+      if (primary !== focus) {
+        s.activeDevelopmentPresetID = undefined
+        s.testStrip = undefined
+        if (s.printer) s.printer = { isAtLimit: false, count: s.printer.count }
+      }
     }
     const current = new Set(focus ? [focus] : [])
     switch (c.type) {
@@ -1148,6 +1153,13 @@ export function mock(q: URLSearchParams): Transport {
           notice(t('copied', a.filename))
         }
         return
+      case 'reuse': {
+        const from = s.rolls.flatMap((r) => r.assets).find((x) => x.id === s.lastDevelopedID)
+        if (!from) return
+        edit((d) => paste(d, from.adjustments), new Set([...selected].filter((id) => id !== from.id)), from.isConverted)
+        notice(t('studio.reused', from.filename))
+        break
+      }
       case 'paste': {
         const cb = s.adjustmentClipboard
         if (!cb || !c.groups.length) return
@@ -1310,6 +1322,34 @@ export function mock(q: URLSearchParams): Transport {
             'keystoneVertical', 'crop', 'preserveSprockets'].includes(k))
         edit(() => values, linked ? selected : new Set([c.id]))
         refresh = !a?.isEdited
+        break
+      }
+      case 'testStrip': {
+        if (!a) return
+        if (c.action === 'open') return s.testStrip ? undefined : patch({ testStrip: openStrip(a.id, a.adjustments) })
+        if (!s.testStrip) return
+        if (c.action === 'close') return patch({ testStrip: undefined })
+        if (c.action !== 'finish') return patch({ testStrip: changeStrip(s.testStrip, a.adjustments, c) })
+        const values = s.testStrip.values
+        s.testStrip = undefined
+        if (JSON.stringify(values) === JSON.stringify(valuesOf(a.adjustments))) return patch({ testStrip: undefined })
+        // Only what the strip changed reaches the linked photos.
+        const changed = Object.fromEntries(Object.entries(values).filter(([k, v]) => v !== a.adjustments[k as 'tint']))
+        edit(() => changed, s.linkDevelopment ? selected : current)
+        break
+      }
+      case 'printerKeys':
+        return patch({ printer: s.printer ? undefined : { isAtLimit: false, count: 0 } })
+      case 'fineTune': {
+        if (!a) return
+        const [min, max] = ranges[c.control],
+          was = a.adjustments[c.control],
+          value = +clamp(was + (fineTuneSteps[c.control] / (c.fine ? 3 : 1)) * (c.up ? 1 : -1), min, max).toFixed(6)
+        if (s.printer) s.printer = { changed: c.control, isAtLimit: value === was, count: s.printer.count + 1 }
+        else notice(value === was ? t(c.up ? 'studio.atMaximum' : 'studio.atMinimum', t('inspector.' + c.control))
+          : t('studio.fineTuned', t('inspector.' + c.control), String(value)))
+        if (value === was) return s.printer && patch({ printer: s.printer })
+        edit(() => ({ [c.control]: value }), s.linkDevelopment ? selected : current)
         break
       }
       case 'aperture': {
@@ -2001,6 +2041,13 @@ export function mock(q: URLSearchParams): Transport {
     }
     if (record && !(c.type === 'preset' && c.action === 'apply') &&
         !(c.type === 'adjust' && c.values.presetAmount !== undefined)) s.presetAmount = undefined
+    if (['adjust', 'fineTune', 'testStrip', 'preset', 'paste', 'look', 'recipe'].includes(c.type)) {
+      const look = (rolls: FilmRoll[]) => {
+        const item = rolls.flatMap((r) => r.assets).find((x) => x.id === focus)
+        return item && JSON.stringify(paste(defaults, item.adjustments))
+      }
+      if (look(s.rolls) !== look(state.rolls)) s.lastDevelopedID = focus
+    }
     s.rolls = shareFraming(s.rolls, state.rolls)
     const nextGroup = 'group' in c ? c.group : undefined
     if (record && (!nextGroup || nextGroup !== group)) {
@@ -2106,7 +2153,8 @@ export function mock(q: URLSearchParams): Transport {
     }
     const r = state.rolls.find((r) => r.assets.some((a) => a.id === request.assetID))!,
       a = r.assets.find((a) => a.id === request.assetID)!
-    const asset = request.recipe === 'after' && opened
+    const asset = request.strip ? { ...a, adjustments: { ...a.adjustments, ...request.strip } }
+      : request.recipe === 'after' && opened
       ? { ...a, isConverted: !a.isSlide, adjustments: applied(a.adjustments, opened.adjustments) }
       : compared(a, request.reference)
     if (!asset)

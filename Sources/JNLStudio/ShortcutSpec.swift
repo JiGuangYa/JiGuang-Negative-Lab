@@ -11,6 +11,8 @@ package struct ShortcutSpec: Sendable {
     }
     package enum Scope: Sendable { 
         case menu, workspace, crop, heal
+        /// While the keys of a lab printer are on. Shift takes a third of the step.
+        case printer
         /// While the lightbox is open, before the workspace keys.
         case lightbox
     }
@@ -35,6 +37,7 @@ package struct ShortcutSpec: Sendable {
         .init(.copy, "c", [.command, .shift]),
         .init(.paste, "v", [.command, .shift]),
         .init(.selectivePaste, "v", [.command, .shift, .option]),
+        .init(.reuse, "v", [.command, .option]),
         .init(.inspector, "i", [.command, .option]),
         .init(.filmstrip, "f", [.command, .option]),
         .init(.actualPixels, "0", [.option, .command]),
@@ -67,7 +70,7 @@ package struct ShortcutSpec: Sendable {
         .init(.redo, "z", [.command, .shift]),
         .init(.sidebar, "s", [.command, .control]),
         .init(.settings, ",", [.command]),
-    ]
+    ] + StudioCommand.fineTuning.map { .init($0, "") }
 
     package static let workspace: [Self] = {
         // The keys of an open tool come before the ones for browsing.
@@ -90,6 +93,8 @@ package struct ShortcutSpec: Sendable {
             .init(.compareWipe, "y", scope: .workspace),
             .init(.compareSideBySide, "c", scope: .workspace), .init(.lightbox, "f", scope: .workspace),
             .init(.crop, "r", scope: .workspace), .init(.heal, "q", scope: .workspace),
+            .init(.reuse, "v", scope: .workspace), .init(.printerKeys, "k", scope: .workspace),
+            .init(.testStrip, "t", scope: .workspace),
             .init(.cropOrientation, "x", scope: .crop), .init(.cropGuide(nil), "o", scope: .crop), .init(.finishEditing, "return", scope: .crop),
             .init(.brushSmaller, "[", scope: .heal), .init(.brushLarger, "]", scope: .heal),
             .init(.removeSpot, "delete", scope: .heal), .init(.trash, "delete", scope: .workspace)
@@ -110,6 +115,8 @@ package struct ShortcutSpec: Sendable {
             .init(.lightboxBackdrop, "b", scope: .lightbox), .init(.lightboxDetails, "i", scope: .lightbox),
             .init(.loupeScale, "z", scope: .lightbox), .init(.lightbox, "escape", scope: .lightbox),
         ]
+        // Pairs above each other: up is more, down is less.
+        keys += zip(StudioCommand.fineTuning, ["q", "a", "w", "s", "e", "d", "r", "f"]).map { .init($0, $1, scope: .printer) }
         return keys
     }()
 }
@@ -129,6 +136,8 @@ package extension LibraryStore {
                        editingText: Bool = false, adjustable: Bool = false, sheet: Bool = false) -> Bool {
         guard !editingText, !sheet, modifiers.isEmpty || modifiers == .shift else { return false }
         if lightbox != nil { return routeLightboxKey(key, repeating: repeating) }
+        if routeTestStripKey(key, repeating: repeating, adjustable: adjustable) { return true }
+        if routePrinterKey(key, fine: modifiers == .shift, repeating: repeating) { return true }
         if adjustable && ["left", "right", "up", "down"].contains(key) { return false }
         if key == "delete" {
             if repeating { return true }
@@ -149,7 +158,7 @@ package extension LibraryStore {
             case .crop: return spatialEditingMode == .crop
             case .heal: return spatialEditingMode == .healSpots
             case .workspace: return true
-            case .menu, .lightbox: return false
+            case .menu, .lightbox, .printer: return false
             }
         }) else { return false }
         switch spec.command {
@@ -173,6 +182,7 @@ package extension LibraryStore {
     /// than tapped, shows only while the key is down.
     @discardableResult
     func routeShortcutRelease(_ key: String) -> Bool {
+        if printerHold?.key == key { printerHold = nil }
         switch key {
         case "space":
             defer { isHandHeld = false }

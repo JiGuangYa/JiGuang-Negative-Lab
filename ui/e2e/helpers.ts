@@ -21,6 +21,11 @@ export async function drag(page: Page, el: Locator, dx: number, dy: number, x = 
   await page.mouse.up()
 }
 export const preview = (p: Page) => p.locator('main svg[viewBox="0 0 1 1"]')
+/** Counts the presets from one, as they stand in the list. */
+export async function choosePreset(page: Page, index: number) {
+  await click(page, 'preset.choose')
+  await page.locator('[data-preset]').nth(index - 1).click()
+}
 export async function shot(page: Page, id: string) {
   await page.waitForTimeout(420)
   await page.screenshot({ path: 'output/screenshots/' + id + '.png', animations: 'disabled' })

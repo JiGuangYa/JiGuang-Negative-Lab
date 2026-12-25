@@ -86,6 +86,7 @@ package extension LibraryStore {
             return false
         }
         defer { if !keepsPreset { presetBlend = nil } }
+        cancelTestStrip()
         guard !isApplyingUndoSnapshot, let undoManager else { return true }
         let now = Date.now
         let key = key.map { control in activeDragID.map { "\($0)|\(control)" } ?? control }
@@ -124,6 +125,7 @@ package extension LibraryStore {
     }
 
     private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String, step: Int) {
+        cancelTestStrip()
         var current = makeUndoSnapshot()
         if let policy = snapshot.lastRAWPolicy {
             current.lastRAWPolicy = lastRAWPolicy

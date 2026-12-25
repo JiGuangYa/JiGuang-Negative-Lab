@@ -27,7 +27,9 @@ struct FilmPreviewView: View {
         ZStack {
             AppTheme.canvas
 
-            if store.isComparing, store.previewImage != nil {
+            if store.testStrip != nil {
+                TestStripStage()
+            } else if store.isComparing, store.previewImage != nil {
                 ComparisonStage()
             } else {
                 previewContent
@@ -48,7 +50,7 @@ struct FilmPreviewView: View {
                         .padding(.top, 6)
                         .allowsHitTesting(false)
                 }
-                if viewport.zoomScale > 1, !store.isComparing, let image = store.previewImage {
+                if viewport.zoomScale > 1, !store.isComparing, store.testStrip == nil, let image = store.previewImage {
                     GeometryReader { proxy in
                         navigator(image, available: proxy.size)
                             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -57,12 +59,35 @@ struct FilmPreviewView: View {
                 } else {
                     Spacer()
                 }
-                if store.previewImage != nil, !store.isComparing {
+                if store.testStrip != nil {
+                    TestStripBar()
+                } else if store.previewImage != nil, !store.isComparing {
                     previewControls
                 }
             }
             .padding(14)
+
+            if let preset = store.shownPresetPreview, let name = store.developmentPreset(withID: preset.presetID)?.name {
+                Text(L10n.catalogueTitle("windows.preset.previewing", fallback: "预设预览") + " · " + name)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.top, 52)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .allowsHitTesting(false)
+            }
+
+            if store.showsPrinterKeys {
+                PrinterKeysLegend()
+                    .padding(.top, 52)
+                    .padding(.leading, 14)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .transition(.opacity)
+            }
         }
+        .animation(.snappy(duration: 0.2), value: store.showsPrinterKeys)
         .clipped()
         .onChange(of: store.isEditingFilmAperture) { _, isEditing in
             if isEditing { resetViewport() }
@@ -74,9 +99,9 @@ struct FilmPreviewView: View {
         .task(id: DetailRequest(
             viewport: viewport, displayScale: displayScale,
             preview: store.previewImage.map(ObjectIdentifier.init),
-            enabled: store.canRequestDetail && !store.isComparing && store.lightbox == nil
+            enabled: store.canRequestDetail && !store.isComparing && store.lightbox == nil && store.testStrip == nil
         )) {
-            guard store.canRequestDetail, !store.isComparing, store.lightbox == nil, let target = viewport.detailTarget(for: zoom) else {
+            guard store.canRequestDetail, !store.isComparing, store.lightbox == nil, store.testStrip == nil, let target = viewport.detailTarget(for: zoom) else {
                 store.clearDetailPreview()
                 return
             }
@@ -103,12 +128,16 @@ struct FilmPreviewView: View {
             toggleZoom()
         }
         .onExitCommand {
-            if store.spatialEditingMode == .crop {
+            if store.testStrip != nil {
+                store.cancelTestStrip()
+            } else if store.spatialEditingMode == .crop {
                 store.cancelCropEditing()
             } else if store.isSpatialEditing {
                 store.finishSpatialEditing()
             } else if store.isEditingFilmAperture {
                 store.finishManualApertureEditing()
+            } else if store.showsPrinterKeys {
+                store.endPrinterKeys()
             } else if store.isComparing {
                 store.endComparison()
             }
@@ -178,6 +207,16 @@ struct FilmPreviewView: View {
                         }
                         // Beside a tilted scan there is no photo.
                         .clipShape(ScanShape(corners: store.scanOutline))
+
+                        if let preset = store.shownPresetPreview {
+                            Image(nsImage: preset.image.nsImage)
+                                .resizable()
+                                .interpolation(.high)
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: fittedSize.width, height: fittedSize.height)
+                                .background(AppTheme.canvas)
+                                .allowsHitTesting(false)
+                        }
 
                         if let guide = store.analysisGuideRect {
                             // Straightening and keystone push the frame edge

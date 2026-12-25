@@ -30,7 +30,7 @@ private func flattened(_ sections: [[Row]]) -> [Row] {
 @Test func noKeyMeansTwoThingsOnEitherPlatform() {
     for windows in [false, true] {
         var taken: [String: String] = [:]
-        for spec in ShortcutSpec.menu {
+        for spec in ShortcutSpec.menu where spec.hasKey {
             var held = spec.modifiers
             if windows, held.contains(.control) {
                 held.remove(.control)

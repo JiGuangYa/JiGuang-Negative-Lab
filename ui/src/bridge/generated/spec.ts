@@ -384,6 +384,10 @@ export const commands = [
     "title": "command.selectivePaste"
   },
   {
+    "id": "reuse",
+    "title": "command.reuse"
+  },
+  {
     "id": "inspector",
     "title": "command.inspector"
   },
@@ -762,6 +766,46 @@ export const commands = [
   {
     "id": "importTemplates",
     "title": "command.importTemplates"
+  },
+  {
+    "id": "testStrip",
+    "title": "command.testStrip"
+  },
+  {
+    "id": "printerKeys",
+    "title": "command.printerKeys"
+  },
+  {
+    "id": "fineTune.exposure.up",
+    "title": "command.fineTune.exposure.up"
+  },
+  {
+    "id": "fineTune.exposure.down",
+    "title": "command.fineTune.exposure.down"
+  },
+  {
+    "id": "fineTune.contrast.up",
+    "title": "command.fineTune.contrast.up"
+  },
+  {
+    "id": "fineTune.contrast.down",
+    "title": "command.fineTune.contrast.down"
+  },
+  {
+    "id": "fineTune.tint.up",
+    "title": "command.fineTune.tint.up"
+  },
+  {
+    "id": "fineTune.tint.down",
+    "title": "command.fineTune.tint.down"
+  },
+  {
+    "id": "fineTune.temperature.up",
+    "title": "command.fineTune.temperature.up"
+  },
+  {
+    "id": "fineTune.temperature.down",
+    "title": "command.fineTune.temperature.down"
   },
   {
     "id": "rate.0",
@@ -1950,6 +1994,12 @@ export const filters = [
   "red",
   "green"
 ] as const
+export const fineTuneSteps = {
+  "contrast": 0.06,
+  "exposure": 0.15,
+  "temperature": 150,
+  "tint": 3
+}
 export const formats = [
   "jpeg",
   "tiff"
@@ -2108,6 +2158,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "selectivePaste"
+        },
+        {
+          "command": "reuse"
         }
       ],
       [
@@ -2542,16 +2595,59 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               {
                 "command": "overlay"
               }
+            ],
+            [
+              {
+                "command": "calibrate"
+              }
             ]
           ]
         }
       ],
       [
         {
-          "command": "neutralBalance"
+          "menu": "fineTune",
+          "sections": [
+            [
+              {
+                "command": "testStrip"
+              },
+              {
+                "command": "printerKeys"
+              }
+            ],
+            [
+              {
+                "command": "fineTune.exposure.up"
+              },
+              {
+                "command": "fineTune.exposure.down"
+              },
+              {
+                "command": "fineTune.contrast.up"
+              },
+              {
+                "command": "fineTune.contrast.down"
+              }
+            ],
+            [
+              {
+                "command": "fineTune.tint.up"
+              },
+              {
+                "command": "fineTune.tint.down"
+              },
+              {
+                "command": "fineTune.temperature.up"
+              },
+              {
+                "command": "fineTune.temperature.down"
+              }
+            ]
+          ]
         },
         {
-          "command": "calibrate"
+          "command": "neutralBalance"
         }
       ],
       [
@@ -2928,6 +3024,13 @@ export const shortcutSpecs = [
     "slot": "menu.selectivePaste.v"
   },
   {
+    "id": "reuse",
+    "key": "v",
+    "modifiers": 5,
+    "scope": "menu",
+    "slot": "menu.reuse.v"
+  },
+  {
     "id": "inspector",
     "key": "i",
     "modifiers": 5,
@@ -3150,6 +3253,62 @@ export const shortcutSpecs = [
     "modifiers": 1,
     "scope": "menu",
     "slot": ""
+  },
+  {
+    "id": "fineTune.exposure.up",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.exposure.up."
+  },
+  {
+    "id": "fineTune.exposure.down",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.exposure.down."
+  },
+  {
+    "id": "fineTune.contrast.up",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.contrast.up."
+  },
+  {
+    "id": "fineTune.contrast.down",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.contrast.down."
+  },
+  {
+    "id": "fineTune.tint.up",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.tint.up."
+  },
+  {
+    "id": "fineTune.tint.down",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.tint.down."
+  },
+  {
+    "id": "fineTune.temperature.up",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.temperature.up."
+  },
+  {
+    "id": "fineTune.temperature.down",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.temperature.down."
   },
   {
     "id": "nudgeCrop.-1.0",
@@ -3376,6 +3535,27 @@ export const shortcutSpecs = [
     "slot": "workspace.heal.q"
   },
   {
+    "id": "reuse",
+    "key": "v",
+    "modifiers": 0,
+    "scope": "workspace",
+    "slot": "workspace.reuse.v"
+  },
+  {
+    "id": "printerKeys",
+    "key": "k",
+    "modifiers": 0,
+    "scope": "workspace",
+    "slot": "workspace.printerKeys.k"
+  },
+  {
+    "id": "testStrip",
+    "key": "t",
+    "modifiers": 0,
+    "scope": "workspace",
+    "slot": "workspace.testStrip.t"
+  },
+  {
     "id": "cropOrientation",
     "key": "x",
     "modifiers": 0,
@@ -3576,6 +3756,62 @@ export const shortcutSpecs = [
     "key": "escape",
     "modifiers": 0,
     "scope": "lightbox",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.exposure.up",
+    "key": "q",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.exposure.down",
+    "key": "a",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.contrast.up",
+    "key": "w",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.contrast.down",
+    "key": "s",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.tint.up",
+    "key": "e",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.tint.down",
+    "key": "d",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.temperature.up",
+    "key": "r",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.temperature.down",
+    "key": "f",
+    "modifiers": 0,
+    "scope": "printer",
     "slot": ""
   }
 ]

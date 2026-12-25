@@ -93,7 +93,10 @@ struct AppShellView: View {
         .onChange(of: store.searchRequest) { _, _ in searching = true }
         // The key is released in another window then.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
-            if note.object as? NSWindow === hostWindow { store.isHandHeld = false }
+            if note.object as? NSWindow === hostWindow {
+                store.isHandHeld = false
+                store.printerHold = nil
+            }
         }
         .background(WindowReader(window: $hostWindow))
         .onChange(of: hostWindow) { _, window in
@@ -496,6 +499,8 @@ struct LibraryKeyboardShortcuts: ViewModifier {
         case 116: key = "pageup"
         case 121: key = "pagedown"
         case 49: key = "space"
+        // Only the test strip waits for it.
+        case 36, 76: key = "return"
         default:
             guard let character = event.charactersIgnoringModifiers?.lowercased().first else { return false }
             key = String(character)
@@ -505,6 +510,7 @@ struct LibraryKeyboardShortcuts: ViewModifier {
         if key == "up" || key == "down", window.firstResponder is NSTableView { return false }
         // Delete removes the chosen point of the curve, not the photo.
         if store.isEditingCurve, ["up", "down", "left", "right", "delete", "escape"].contains(key) { return false }
+        if key == "return", store.testStrip == nil { return false }
         // With full keyboard access Space presses the focused control.
         if key == "space", NSApp.isFullKeyboardAccessEnabled { return false }
         return store.routeShortcut(key, modifiers: flags == .shift ? .shift : [], repeating: event.isARepeat,

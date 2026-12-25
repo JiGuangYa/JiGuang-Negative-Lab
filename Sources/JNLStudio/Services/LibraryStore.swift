@@ -96,6 +96,11 @@ package final class LibraryStore {
         didSet {
             guard oldValue != selectedAssetID else { return }
             presetBlend = nil
+            if printer?.changed != nil { printer = PrinterKeys() }
+            cancelTestStrip()
+            presetPreview = nil
+            presetPreviewTask?.cancel()
+            presetPictures = []
             lightboxWillLeavePhoto(oldValue)
             isAwaitingRelinkPreview = false
             refreshedDetailSource = nil
@@ -187,6 +192,19 @@ package final class LibraryStore {
         didSet { platform.defaults.set(pasteGroups.rawValue, forKey: Self.pasteGroupsDefaultsKey) }
     }
     package var isShowingSelectivePaste = false
+    /// Not saved: the next session starts with nothing to follow.
+    var lastDevelopedID: UUID?
+    package var printer: PrinterKeys?
+    package internal(set) var testStrip: TestStripState?
+    package var presetPreview: PresetPreview?
+    @ObservationIgnored var presetPreviewTask: Task<Void, Never>?
+    @ObservationIgnored var presetPictures: [(key: ThumbnailRenderFingerprint, edge: CGFloat, image: StudioImage)] = []
+    // What the last strip looked like, for this session.
+    @ObservationIgnored var testStripPage = TestStripPage.color
+    @ObservationIgnored var testStripStep = TestStripStep.medium
+    @ObservationIgnored var testStripImages: [(key: ThumbnailRenderFingerprint, image: StudioImage)] = []
+    @ObservationIgnored package var printerHold: (key: String, id: UUID, last: ContinuousClock.Instant)?
+    @ObservationIgnored var isReusingDevelopment = false
     package var libraryLoadFailure: LibraryLoadFailure?
     /// Incremented by the Z shortcut; the preview toggles fit / actual pixels.
     package var zoomToggleRequest = 0
@@ -201,6 +219,7 @@ package final class LibraryStore {
         // Any new or cleared preview supersedes a sharper zoom render.
         didSet {
             if previewImage !== oldValue {
+                if presetPreview?.isApplied == true { presetPreview = nil }
                 previewFingerprint = nil
                 clearDetailPreview()
                 refreshDensitometer()
@@ -2613,11 +2632,13 @@ package final class LibraryStore {
         let before = family == nil ? nil : rolls[location.roll].assets[location.asset]
         let contribution = Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset])
         let compared = showsConsistency ? rolls[location.roll].assets[location.asset] : nil
+        let development = id == selectedAssetID ? rolls[location.roll].assets[location.asset].adjustments : nil
         // Editing one asset in place never moves another, so the location
         // index stays valid; only derived collections are invalidated.
         isMutatingAssetInPlace = true
         mutation(&rolls[location.roll].assets[location.asset])
         isMutatingAssetInPlace = false
+        if let development { noteDevelopment(of: id, from: development, to: rolls[location.roll].assets[location.asset].adjustments) }
         if let family, let before {
             let asset = rolls[location.roll].assets[location.asset]
             // Virtual copies differ in development only.

@@ -1072,58 +1072,7 @@ struct InspectorView: View {
                 }
             }
 
-            Menu {
-                Section("内置外观") {
-                    ForEach(store.builtInDevelopmentPresets) { preset in
-                        developmentPresetButton(preset)
-                    }
-                }
-
-                Section("自定义") {
-                    if store.customDevelopmentPresets.isEmpty {
-                        Text("尚无自定义预设")
-                    } else {
-                        ForEach(store.customDevelopmentPresets) { preset in
-                            developmentPresetButton(preset)
-                        }
-                    }
-                }
-                if store.canDeleteActiveDevelopmentPreset {
-                    Divider()
-                    // jnl-feature: preset.rename
-                    Button("重命名当前自定义预设…", systemImage: "pencil") {
-                        store.perform(.renamePreset)
-                    }
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "camera.filters")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(AppTheme.accent)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(store.activeDevelopmentPreset?.name ?? "选择显影外观")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(AppTheme.label)
-                            .lineLimit(1)
-                        Text(store.partiallyAppliedPresetID != nil
-                             ? "LUT 不可用，已按无 LUT 套用"
-                             : store.activeDevelopmentPreset?.summary ?? "调整后可存为个人预设")
-                            .font(.system(size: 10))
-                            .foregroundStyle(AppTheme.tertiaryLabel)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(AppTheme.tertiaryLabel)
-                }
-                .padding(.horizontal, 9)
-                .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
-                .jnlGlass(cornerRadius: 9, interactive: true)
-            }
-            .menuStyle(.borderlessButton)
-            .disabled(!store.control(.preset).isEnabled(in: store))
-            .accessibilityLabel("显影预设：\(store.activeDevelopmentPreset?.name ?? "未选择")")
+            PresetPicker()
 
             // jnl-feature: inspector.preset-amount
             if let amount = store.presetAmount {
@@ -1170,6 +1119,17 @@ struct InspectorView: View {
                 .disabled(!store.canExportActiveDevelopmentPreset)
                 .help("导出当前显影预设")
                 .accessibilityLabel("导出当前显影预设")
+
+                Button {
+                    // jnl-feature: preset.rename
+                    store.perform(.renamePreset)
+                } label: {
+                    Image(systemName: "pencil")
+                        .frame(width: 22)
+                }
+                .disabled(!store.canDeleteActiveDevelopmentPreset)
+                .help("重命名当前自定义预设…")
+                .accessibilityLabel("重命名当前自定义预设…")
 
                 Button(role: .destructive) {
                     // jnl-feature: preset.delete
@@ -1391,20 +1351,6 @@ struct InspectorView: View {
         Button(store.title(for: .deleteSnapshot(snapshot.id)), role: .destructive) {
             store.perform(.deleteSnapshot(snapshot.id))
         }
-    }
-
-    private func developmentPresetButton(_ preset: DevelopmentPreset) -> some View {
-        Button {
-            store.perform(.applyPreset(preset.id))
-        } label: {
-            Label(
-                preset.name,
-                systemImage: store.activeDevelopmentPresetID == preset.id
-                    ? "checkmark.circle.fill"
-                    : store.partiallyAppliedPresetID == preset.id ? "exclamationmark.triangle" : "circle"
-            )
-        }
-        .help(preset.summary)
     }
 
     // jnl-feature: inspector.frame.analysis
@@ -1669,6 +1615,14 @@ struct InspectorView: View {
             }
             HStack {
                 SectionEye(section: .whiteBalance, heading: Text("白平衡"), size: 12.5)
+                Spacer()
+                Button(store.title(for: .testStrip)) { store.perform(.testStrip) }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .disabled(!store.canPerform(.testStrip))
+                    .help(store.refusal(of: .testStrip).flatMap { store.canPerform(.testStrip) ? nil : $0.text }
+                        ?? L10n.catalogueTitle("windows.testStrip.hint",
+                                               fallback: "点选更好的一格，它会移到中间。方向键移动，⏎ 选用，Esc 放弃。"))
             }
             .padding(.top, 10)
 

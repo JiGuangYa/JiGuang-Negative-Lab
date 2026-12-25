@@ -317,6 +317,23 @@ extension StudioBridge {
         case .undo: try run(.undo)
         case .redo: try run(.redo)
         case .copy: try run(.copy)
+        case .reuse: try run(.reuse)
+        case .printerKeys: try run(.printerKeys)
+        case .testStrip:
+            let c = try read(TestStripCommand.self)
+            switch c.action {
+            case .open: if s.testStrip == nil { try run(.testStrip) }
+            case .close: s.cancelTestStrip()
+            case .finish: s.finishTestStrip()
+            case .take: s.takeTestStripCell(c.index ?? s.testStrip?.focus ?? 4)
+            case .focus: s.focusTestStripCell(c.index ?? 4)
+            case .move: s.moveTestStripFocus(dx: min(1, max(-1, c.dx ?? 0)), dy: min(1, max(-1, c.dy ?? 0)))
+            case .page, .step: s.setTestStrip(page: c.page, step: c.step)
+            }
+        case .fineTune:
+            let c = try read(FineTuneCommand.self)
+            guard s.canFineTune else { throw StudioError.invalid }
+            s.fineTune(c.control, up: c.up, fine: c.fine == true, hold: c.group)
         case .trash: try run(.trash)
         case .restore: try run(.restore)
         case .empty: try run(.emptyTrash)
@@ -466,6 +483,7 @@ extension StudioBridge {
             if let sensitivity = v.sensitivity { s.dustDetectionSensitivity = min(1, max(0, sensitivity)) }
             if let value = v.appearance { d.set(value.rawValue, forKey: "JNLAppearance") }
             if let value = v.autoAdvance { d.set(value, forKey: AutoAdvance.defaultsKey) }
+            if let value = v.presetPreview { d.set(value, forKey: PresetHoverPreview.defaultsKey) }
             if let value = v.showsFilmstrip { d.set(value, forKey: "JNLShowsFilmstrip") }
             if let value = v.showHistogram { d.set(value, forKey: "JNLShowHistogram"); s.showHistogram = value }
             if let scope = v.photoScope { s.photoScope = scope }

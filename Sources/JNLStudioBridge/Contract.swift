@@ -136,6 +136,8 @@ package struct PixelRequest: Codable, Sendable {
     package let page: Int?
     /// A picture of the recipe panel, instead of the photo itself.
     package let recipe: RecipePicture?
+    /// A cell of the open test strip.
+    package let strip: TestStripValues?
 }
 
 enum Appearance: String, Codable {
@@ -154,6 +156,7 @@ struct Preferences: Codable {
     var brush: Double?
     var sensitivity: Double?
     var layout: WorkspaceLayout?
+    var presetPreview: Bool?
 }
 
 /// How the window was left: which panes show and how wide they are.
@@ -179,6 +182,7 @@ struct PreferencePatch: Codable {
     let foldedSections: [DevelopmentSection]?
     let showClipping: Bool?
     let cropGuide: CropGuide?
+    let presetPreview: Bool?
 }
 
 enum Maximum: String, Codable {
@@ -494,6 +498,9 @@ struct StudioState: Codable {
     let canUndo: Bool
     let canRedo: Bool
     let adjustmentClipboard: AdjustmentClipboard?
+    let lastDevelopedID: UUID?
+    let printer: PrinterKeys?
+    let testStrip: TestStripState?
     let exportDraftIDs: [UUID]?
     let exportRecipe: ExportRecipe
     let exportPlans: ExportPlans
@@ -551,7 +558,30 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case movePhotos, filmStock, newPhotos, explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures
+    case movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures
+}
+
+enum TestStripAction: String, Codable {
+    case open, close, finish, take, focus, move, page, step
+}
+
+struct TestStripCommand: Codable {
+    let action: TestStripAction
+    /// The cell, row by row, for `take` and `focus`.
+    let index: Int?
+    let dx: Int?
+    let dy: Int?
+    let page: TestStripPage?
+    let step: TestStripStep?
+}
+
+struct FineTuneCommand: Codable {
+    let control: FineTuneControl
+    let up: Bool
+    /// A third of the step.
+    let fine: Bool?
+    /// One press of the key.
+    let group: UUID?
 }
 
 struct JumpToStepCommand: Codable {

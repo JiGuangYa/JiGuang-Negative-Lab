@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { feature, click, load, tab, preview, drag, submenu } from './helpers'
+import { choosePreset, feature, click, load, tab, preview, drag, submenu } from './helpers'
 
 test('film archive edits stay on the roll, respect typing and preview both filename tokens', async ({ page }) => {
   await load(page)
@@ -153,6 +153,9 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await expect(feature(page, 'preview.densitometer.spot')).toBeVisible()
   await use('inspector.densitometer.clear')
   await use('preview.densitometer')
+  await key('k')
+  await expect(feature(page, 'edit.fine-tune')).toBeVisible()
+  await esc()
   await tab(page, 'color')
   await expect(feature(page, 'inspector.mixer')).toBeVisible()
   await use('inspector.color.mono')
@@ -403,7 +406,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await use('update.check')
   await expect(feature(page, 'update.failed')).toBeVisible()
   await next('current')
-  await feature(page, 'preset.choose').selectOption({ index: 2 })
+  await choosePreset(page, 2)
   await expect(feature(page, 'inspector.preset-amount')).toBeVisible()
   await page.locator('nav button').last().click()
   await use('update.check')

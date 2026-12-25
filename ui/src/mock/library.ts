@@ -211,6 +211,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
       previewQuality: 'standard',
       showsFilmstrip: q.has('strip'),
       showHistogram: true,
+      presetPreview: true,
       foldedSections: JSON.parse(globalThis.sessionStorage?.getItem('jnl.mock.folded') ?? '[]'),
       photoScope: JSON.parse(globalThis.sessionStorage?.getItem('jnl.mock.scope') ?? '"histogram"'),
       layout: JSON.parse(globalThis.sessionStorage?.getItem(layoutKey) ?? 'null') ?? undefined,

@@ -357,6 +357,7 @@ export interface PreferencePatch {
   foldedSections?: DevelopmentSection[]
   showClipping?: boolean
   cropGuide?: CropGuide
+  presetPreview?: boolean
 }
 export interface WorkspaceLayout {
   sidebar: boolean
@@ -620,6 +621,24 @@ export type NewPhotosAction = "open" | "toggle" | "add" | "close"
 export interface ExplainCommand {
   action: string
 }
+export interface FineTuneCommand {
+  control: FineTuneControl
+  up: boolean
+  fine?: boolean
+  group?: string
+}
+export type FineTuneControl = "exposure" | "contrast" | "tint" | "temperature"
+export interface TestStripCommand {
+  action: TestStripAction
+  index?: number
+  dx?: number
+  dy?: number
+  page?: TestStripPage
+  step?: TestStripStep
+}
+export type TestStripAction = "open" | "close" | "finish" | "take" | "focus" | "move" | "page" | "step"
+export type TestStripPage = "color" | "tone"
+export type TestStripStep = "small" | "medium" | "large"
 export interface JumpToStepCommand {
   id: string
 }
@@ -737,6 +756,9 @@ export interface StudioState {
   canUndo: boolean
   canRedo: boolean
   adjustmentClipboard?: AdjustmentClipboard
+  lastDevelopedID?: string
+  printer?: PrinterKeys
+  testStrip?: TestStripState
   exportDraftIDs?: string[]
   exportRecipe: ExportRecipe
   exportPlans: ExportPlans
@@ -1161,6 +1183,7 @@ export interface Preferences {
   brush?: number
   sensitivity?: number
   layout?: WorkspaceLayout
+  presetPreview?: boolean
 }
 export interface DevelopmentPreset {
   version: number
@@ -1209,6 +1232,31 @@ export interface AdjustmentClipboard {
   adjustments: FilmAdjustments
   sourceWasConverted: boolean
   sourceFilename: string
+}
+export interface PrinterKeys {
+  changed?: FineTuneControl
+  isAtLimit: boolean
+  count: number
+}
+export interface TestStripState {
+  assetID: string
+  page: TestStripPage
+  step: TestStripStep
+  pages: TestStripPage[]
+  values: TestStripValues
+  focus: number
+  isChanged: boolean
+  cells: TestStripCell[]
+}
+export interface TestStripValues {
+  exposure: number
+  contrast: number
+  temperature: number
+  tint: number
+}
+export interface TestStripCell {
+  values: TestStripValues
+  isAvailable: boolean
 }
 export interface ExportPlans {
   plans: ExportPlan[]
@@ -1460,6 +1508,7 @@ export interface PixelRequest {
   contactSheet?: ContactSheetRecipe
   page?: number
   recipe?: RecipePicture
+  strip?: TestStripValues
 }
 export type RecipePicture = "card" | "before" | "after"
 export interface Cancel {
@@ -1592,6 +1641,10 @@ export type StudioCommand =
   | ({ type: "filmStock" } & FilmStockCommand)
   | ({ type: "newPhotos" } & NewPhotosCommand)
   | ({ type: "explain" } & ExplainCommand)
+  | ({ type: "reuse" })
+  | ({ type: "printerKeys" })
+  | ({ type: "fineTune" } & FineTuneCommand)
+  | ({ type: "testStrip" } & TestStripCommand)
   | ({ type: "jumpToStep" } & JumpToStepCommand)
   | ({ type: "renameFiles" } & RenameFilesCommand)
   | ({ type: "shortcut" } & ShortcutCommand)

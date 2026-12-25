@@ -11,10 +11,10 @@ struct ShortcutOverrideTests {
         let menu = try #require(ShortcutSpec.menu.first { $0.command == .palette }?.slot)
         let workspace = try #require(ShortcutSpec.workspace.first { $0.command == .rate(4) }?.slot)
         store.setShortcut(menu, binding: .init(key: "u", modifiers: 1))
-        store.setShortcut(workspace, binding: .init(key: "v", modifiers: 0))
+        store.setShortcut(workspace, binding: .init(key: "g", modifiers: 0))
         #expect(store.menuShortcuts.first { $0.command == .palette }?.key == "u")
-        #expect(store.menuActions(matching: "").first { $0.command == .rate(4) }?.shortcut?.key == "v")
-        #expect(store.routeShortcut("v"))
+        #expect(store.menuActions(matching: "").first { $0.command == .rate(4) }?.shortcut?.key == "g")
+        #expect(store.routeShortcut("g"))
         #expect(store.selectedAsset?.rating == 4)
         #expect(!store.routeShortcut("4"))
         store.shortcutOverrides = [:]
@@ -25,6 +25,29 @@ struct ShortcutOverrideTests {
         store.resetShortcuts()
         store.restoreShortcuts()
         #expect(store.shortcutOverrides.isEmpty)
+    }
+
+    /// V was free before a later version gave it to a new command.
+    @Test func aChosenKeyWinsOverANewDefault() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store
+        let mine = try #require(ShortcutSpec.workspace.first { $0.command == .rate(4) }?.slot)
+        let new = try #require(ShortcutSpec.workspace.first { $0.command == .reuse }?.slot)
+        library.platform.defaults.set(try JSONEncoder().encode([mine: ShortcutBinding(key: "v", modifiers: 0)]),
+                                      forKey: "JNLShortcutOverrides")
+        store.restoreShortcuts()
+        #expect(store.routeShortcut("v") && store.selectedAsset?.rating == 4)
+        #expect(store.workspaceShortcuts.first { $0.command == .reuse }?.hasKey == false)
+        // The menu key of the new command is not affected.
+        #expect(store.menuShortcuts.first { $0.command == .reuse }?.key == "v")
+        store.setShortcut(new, binding: nil)
+        #expect(store.shortcutIssue?.parts.first?.key == "shortcut.taken")
+        store.setShortcut(new, binding: .init(key: "g", modifiers: 0))
+        #expect(store.shortcutIssue == nil && store.workspaceShortcuts.first { $0.command == .reuse }?.key == "g")
+        store.setShortcut(mine, binding: nil)
+        store.setShortcut(new, binding: nil)
+        #expect(store.shortcutOverrides.isEmpty && store.workspaceShortcuts.first { $0.command == .reuse }?.key == "v")
     }
 
     @Test func refusesConflictsAndSystemKeys() async throws {

@@ -1466,6 +1466,9 @@
         },
         "cropGuide": {
           "$ref": "#/$defs/CropGuide"
+        },
+        "presetPreview": {
+          "type": "boolean"
         }
       },
       "required": []
@@ -2675,6 +2678,86 @@
       },
       "required": [
         "action"
+      ]
+    },
+    "FineTuneCommand": {
+      "type": "object",
+      "properties": {
+        "control": {
+          "$ref": "#/$defs/FineTuneControl"
+        },
+        "up": {
+          "type": "boolean"
+        },
+        "fine": {
+          "type": "boolean"
+        },
+        "group": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "control",
+        "up"
+      ]
+    },
+    "FineTuneControl": {
+      "enum": [
+        "exposure",
+        "contrast",
+        "tint",
+        "temperature"
+      ]
+    },
+    "TestStripCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/TestStripAction"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "dx": {
+          "type": "integer"
+        },
+        "dy": {
+          "type": "integer"
+        },
+        "page": {
+          "$ref": "#/$defs/TestStripPage"
+        },
+        "step": {
+          "$ref": "#/$defs/TestStripStep"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "TestStripAction": {
+      "enum": [
+        "open",
+        "close",
+        "finish",
+        "take",
+        "focus",
+        "move",
+        "page",
+        "step"
+      ]
+    },
+    "TestStripPage": {
+      "enum": [
+        "color",
+        "tone"
+      ]
+    },
+    "TestStripStep": {
+      "enum": [
+        "small",
+        "medium",
+        "large"
       ]
     },
     "JumpToStepCommand": {
@@ -4154,6 +4237,83 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "reuse"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "printerKeys"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "fineTune"
+            },
+            "control": {
+              "$ref": "#/$defs/FineTuneControl"
+            },
+            "up": {
+              "type": "boolean"
+            },
+            "fine": {
+              "type": "boolean"
+            },
+            "group": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "control",
+            "up"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "testStrip"
+            },
+            "action": {
+              "$ref": "#/$defs/TestStripAction"
+            },
+            "index": {
+              "type": "integer"
+            },
+            "dx": {
+              "type": "integer"
+            },
+            "dy": {
+              "type": "integer"
+            },
+            "page": {
+              "$ref": "#/$defs/TestStripPage"
+            },
+            "step": {
+              "$ref": "#/$defs/TestStripStep"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "jumpToStep"
             },
             "id": {
@@ -4642,6 +4802,15 @@
         },
         "adjustmentClipboard": {
           "$ref": "#/$defs/AdjustmentClipboard"
+        },
+        "lastDevelopedID": {
+          "type": "string"
+        },
+        "printer": {
+          "$ref": "#/$defs/PrinterKeys"
+        },
+        "testStrip": {
+          "$ref": "#/$defs/TestStripState"
         },
         "exportDraftIDs": {
           "type": "array",
@@ -6311,6 +6480,9 @@
         },
         "layout": {
           "$ref": "#/$defs/WorkspaceLayout"
+        },
+        "presetPreview": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -6508,6 +6680,107 @@
         "adjustments",
         "sourceWasConverted",
         "sourceFilename"
+      ]
+    },
+    "PrinterKeys": {
+      "type": "object",
+      "properties": {
+        "changed": {
+          "$ref": "#/$defs/FineTuneControl"
+        },
+        "isAtLimit": {
+          "type": "boolean"
+        },
+        "count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "isAtLimit",
+        "count"
+      ]
+    },
+    "TestStripState": {
+      "type": "object",
+      "properties": {
+        "assetID": {
+          "type": "string"
+        },
+        "page": {
+          "$ref": "#/$defs/TestStripPage"
+        },
+        "step": {
+          "$ref": "#/$defs/TestStripStep"
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TestStripPage"
+          }
+        },
+        "values": {
+          "$ref": "#/$defs/TestStripValues"
+        },
+        "focus": {
+          "type": "integer"
+        },
+        "isChanged": {
+          "type": "boolean"
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TestStripCell"
+          }
+        }
+      },
+      "required": [
+        "assetID",
+        "page",
+        "step",
+        "pages",
+        "values",
+        "focus",
+        "isChanged",
+        "cells"
+      ]
+    },
+    "TestStripValues": {
+      "type": "object",
+      "properties": {
+        "exposure": {
+          "type": "number"
+        },
+        "contrast": {
+          "type": "number"
+        },
+        "temperature": {
+          "type": "number"
+        },
+        "tint": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "exposure",
+        "contrast",
+        "temperature",
+        "tint"
+      ]
+    },
+    "TestStripCell": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "$ref": "#/$defs/TestStripValues"
+        },
+        "isAvailable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "values",
+        "isAvailable"
       ]
     },
     "ExportPlans": {
@@ -7523,6 +7796,9 @@
         },
         "recipe": {
           "$ref": "#/$defs/RecipePicture"
+        },
+        "strip": {
+          "$ref": "#/$defs/TestStripValues"
         }
       },
       "required": [

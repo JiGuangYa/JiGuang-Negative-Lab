@@ -52,6 +52,96 @@ struct DarkroomTests {
         #expect(store.filteredAssets.allSatisfy { $0.adjustments.exposure == 1.3 })
     }
 
+    @Test func theLastDevelopmentReachesTheNextPhoto() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        #expect(session.bridge.snapshot().lastDevelopedID == nil)
+        try await session.send("command", ["type": "adjust", "id": id.uuidString, "values": ["exposure": 0.9]])
+        #expect(session.bridge.snapshot().lastDevelopedID == id)
+        store.createVirtualCopies()
+        let copy = try #require(store.selectedAssetID)
+        store.perform(.reset)
+        #expect(session.bridge.snapshot().lastDevelopedID == id)
+        #expect(try await session.send("command", ["type": "reuse"])?["ok"] as? Bool == true)
+        #expect(store.asset(id: copy)?.adjustments.exposure == 0.9 && session.bridge.snapshot().adjustmentClipboard == nil)
+    }
+
+    @Test func aHeldPrinterKeyIsOneStep() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store, start = try #require(store.selectedAsset?.adjustments.temperature)
+        try await session.send("command", ["type": "printerKeys"])
+        #expect(session.bridge.snapshot().printer == PrinterKeys())
+        let steps = store.editPosition, group = UUID().uuidString
+        for fine in [false, true] {
+            try await session.send("command", ["type": "fineTune", "control": "temperature", "up": true, "fine": fine, "group": group])
+        }
+        #expect(store.selectedAsset?.adjustments.temperature == start + 200 && store.editPosition == steps + 1)
+        #expect(session.bridge.snapshot().printer?.changed == .temperature && session.bridge.snapshot().printer?.count == 2)
+        try await session.send("command", ["type": "printerKeys"])
+        #expect(session.bridge.snapshot().printer == nil)
+    }
+
+    @Test func theTestStripSendsItsNineCells() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store, start = try #require(store.selectedAsset?.adjustments)
+        await store.awaitPreview()
+        func strip(_ values: [String: Any]) async throws {
+            #expect(try await session.send("command", values.merging(["type": "testStrip"]) { $1 })?["ok"] as? Bool == true)
+        }
+        func cell(_ values: TestStripValues, _ revision: Int) async throws -> Bool {
+            let data = try JSONSerialization.jsonObject(with: JSONEncoder().encode(values)), rpc = UUID()
+            try await session.send("preview", [
+                "assetID": id.uuidString, "renderRevision": 0, "purpose": "cell0", "revision": revision,
+                "maxDimension": 720, "original": false, "strip": data
+            ], id: rpc)
+            func answer() -> [String: Any]? { session.messages.first { $0["id"] as? String == rpc.uuidString } }
+            for _ in 0..<800 where answer() == nil { try await Task.sleep(for: .milliseconds(5)) }
+            return try #require(answer())["ok"] as? Bool == true
+        }
+        try await strip(["action": "open"])
+        try await strip(["action": "step", "step": "large"])
+        let state = try #require(session.bridge.snapshot().testStrip)
+        #expect(state.cells.count == 9 && state.step == .large)
+        #expect(try await cell(state.cells[5].values, 1))
+        try await strip(["action": "move", "dx": 1])
+        try await strip(["action": "take"])
+        #expect(session.bridge.snapshot().testStrip?.values == state.cells[5].values)
+        #expect(try await !cell(state.cells[3].values, 2), "no longer part of the strip")
+        #expect(store.selectedAsset?.adjustments == start)
+        try await strip(["action": "finish"])
+        #expect(session.bridge.snapshot().testStrip == nil)
+        #expect(store.selectedAsset?.adjustments.temperature == start.temperature + 500)
+    }
+
+    @Test func aPresetIsShownWithoutTouchingThePhoto() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        await store.awaitPreview()
+        let photo = store.selectedAsset, steps = store.editPosition
+        for (revision, purpose) in ["preset", "presetThumb"].enumerated() {
+            let rpc = UUID()
+            try await session.send("preview", [
+                "assetID": id.uuidString, "purpose": purpose, "revision": revision, "maxDimension": 160, "original": false,
+                "reference": "preset:" + store.builtInDevelopmentPresets[1].id.uuidString
+            ], id: rpc)
+            func answer() -> [String: Any]? { session.messages.first { $0["id"] as? String == rpc.uuidString } }
+            for _ in 0..<800 where answer() == nil { try await Task.sleep(for: .milliseconds(5)) }
+            #expect(answer()?["ok"] as? Bool == true)
+        }
+        #expect(store.selectedAsset == photo && store.editPosition == steps)
+        #expect(session.bridge.snapshot().preferences.presetPreview == true)
+        try await session.send("command", ["type": "preferences", "values": ["presetPreview": false]])
+        #expect(session.bridge.snapshot().preferences.presetPreview == false)
+    }
+
     @Test func curveTargetReadsBeforeTheChosenCurve() async throws {
         let session = try Session()
         defer { session.cleanup() }

@@ -1009,6 +1009,55 @@
     ]
   },
   {
+    "id": "edit.reuse",
+    "area": "edit",
+    "titleZh": "沿用上次调整",
+    "titleEn": "Use last adjustments",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "ui/e2e/darkroom-keys.spec.ts",
+      "Tests/JNLStudioTests/DarkroomKeyTests.swift"
+    ]
+  },
+  {
+    "id": "edit.printer-keys",
+    "area": "edit",
+    "titleZh": "冲印台按键",
+    "titleEn": "Lab printer keys",
+    "mac": "Sources/JNLApp/Views/Components/PrinterKeysLegend.swift#PrinterKeysLegend",
+    "windows": "ui/src/PrinterKeys.tsx#PrinterKeys",
+    "tests": [
+      "ui/e2e/darkroom-keys.spec.ts",
+      "Tests/JNLStudioTests/DarkroomKeyTests.swift"
+    ]
+  },
+  {
+    "id": "edit.fine-tune",
+    "area": "edit",
+    "titleZh": "微调",
+    "titleEn": "Fine tuning",
+    "mac": "Sources/JNLApp/Views/Components/PrinterKeysLegend.swift#PrinterKeysLegend",
+    "windows": "ui/src/PrinterKeys.tsx#PrinterKeys",
+    "tests": [
+      "ui/e2e/darkroom-keys.spec.ts",
+      "Tests/JNLStudioTests/DarkroomKeyTests.swift"
+    ]
+  },
+  {
+    "id": "edit.test-strip",
+    "area": "edit",
+    "titleZh": "试条",
+    "titleEn": "Test strip",
+    "mac": "Sources/JNLApp/Views/Components/TestStripStage.swift#TestStripStage",
+    "windows": "ui/src/TestStrip.tsx#TestStrip",
+    "tests": [
+      "ui/e2e/test-strip.spec.ts",
+      "Tests/JNLStudioTests/TestStripTests.swift",
+      "Tests/JNLStudioBridgeTests/DarkroomTests.swift"
+    ]
+  },
+  {
     "id": "edit.convert",
     "area": "edit",
     "titleZh": "一键去色罩",
@@ -1615,10 +1664,23 @@
     "titleZh": "显影预设",
     "titleEn": "Presets",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Presets",
+    "windows": "ui/src/PresetPicker.tsx#PresetPicker",
     "tests": [
       "ui/e2e/parity.spec.ts",
       "ui/e2e/workflows.spec.ts"
+    ]
+  },
+  {
+    "id": "preset.preview",
+    "area": "preset",
+    "titleZh": "预设悬停预览",
+    "titleEn": "Preset hover preview",
+    "mac": "Sources/JNLApp/Views/Components/PresetPicker.swift#PresetPicker",
+    "windows": "ui/src/PresetPicker.tsx#PresetPicker",
+    "tests": [
+      "ui/e2e/preset-preview.spec.ts",
+      "Tests/JNLStudioTests/PresetPreviewTests.swift",
+      "Tests/JNLStudioBridgeTests/DarkroomTests.swift"
     ]
   },
   {
@@ -3506,6 +3568,18 @@
     "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.preset-preview",
+    "area": "settings",
+    "titleZh": "指向预设时预览",
+    "titleEn": "Preview presets on hover",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "ui/e2e/preset-preview.spec.ts",
+      "Tests/JNLStudioTests/PresetPreviewTests.swift"
     ]
   },
   {

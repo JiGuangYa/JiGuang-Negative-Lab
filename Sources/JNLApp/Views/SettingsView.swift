@@ -32,6 +32,8 @@ private struct GeneralSettingsView: View {
     @AppStorage(PreviewQuality.defaultsKey) private var previewQuality = PreviewQuality.standard.rawValue
     @AppStorage("JNLShowsFilmstrip") private var showsFilmstrip = false
     @AppStorage(AutoAdvance.defaultsKey) private var autoAdvance = false
+    // jnl-feature: settings.preset-preview
+    @AppStorage(PresetHoverPreview.defaultsKey) private var presetPreview = true
 
     var body: some View {
         Form {
@@ -66,6 +68,7 @@ private struct GeneralSettingsView: View {
                     .foregroundStyle(AppTheme.secondaryLabel)
                 // jnl-feature: settings.strip
                 Toggle("始终显示底部胶片条", isOn: $showsFilmstrip)
+                Toggle(L10n.catalogueTitle("windows.settings.preset-preview", fallback: "指向预设时在照片上预览"), isOn: $presetPreview)
             }
 
             Section("图库") {
@@ -188,6 +191,8 @@ struct KeyboardShortcutsView: View {
                 section(L10n.catalogueTitle("help.canvas", fallback: "画面工具"), ShortcutSpec.workspace.filter {
                     $0.scope == .crop || $0.scope == .heal
                 })
+                section(store.title(for: .printerKeys) + " · " + L10n.catalogueTitle("windows.printer.third", fallback: "⇧ 三分之一步"),
+                        ShortcutSpec.workspace.filter { $0.scope == .printer })
                 Text(L10n.catalogueTitle("help.space", fallback: "按住空格") + " · " + L10n.catalogueTitle("help.hand", fallback: "拖动画面"))
                 Text(L10n.catalogueTitle("help.cropDrag", fallback: "裁剪保持形状或从中心缩放"))
             }

@@ -3,7 +3,7 @@ import { useUI, current, command, get, client, confirmAction, fail } from './sto
 import { language, presetText, t } from './i18n'
 import { menuSpecs, labels, ratios, cropGuides, type MenuRow } from './bridge/generated/spec'
 import type { CropAspectPreset } from './bridge/generated/studio'
-import { can, checked, cropTo, execute, keyOf, mark, menus, pickers, rollInView, rowFeature, rowTitle } from './commands'
+import { can, checked, cropTo, execute, keyOf, mark, menus, pickers, rollInView, rowFeature, rowLabel } from './commands'
 import { activeSnapshot } from './Inspector'
 import { B, Dot, Menu, MenuItem, SubMenu, below, type Position } from './design/Controls'
 
@@ -117,7 +117,7 @@ function Command({ row }: { row: MenuRow }) {
   const on = useUI((s) => checked(name, s)),
     enabled = useUI(() => can(name))
   const props = {
-    label: t(rowTitle(row)),
+    label: useUI(() => rowLabel(row)),
     checked: on,
     disabled: !enabled,
     hint: row.roll ? undefined : keyOf(name),

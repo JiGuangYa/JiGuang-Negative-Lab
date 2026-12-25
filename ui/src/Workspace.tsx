@@ -35,7 +35,7 @@ import { Lightbox } from './Lightbox'
 import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
 import { B, Sheet, below, clamp } from './design/Controls'
-import { execute, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can } from './commands'
+import { execute, stripKey, fineTune, printerKeys, printerStep, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can } from './commands'
 import { searchFields } from './bridge/generated/spec'
 import s from './Workspace.module.css'
 function Toolbar() {
@@ -348,11 +348,24 @@ export function Workspace() {
   useEffect(() => {
     // The original's key shows it while it is held; a tap switches.
     let held: number | undefined
+    // All one press of a printer key changes is one undo step.
+    let press: { key: string; group: string; last: number } | undefined
     function keydown(e: KeyboardEvent) {
       if (e.defaultPrevented || get().sheet || get().prompt || get().error) return
+      if (stripKey(e)) return e.preventDefault()
       if (takesHand(e)) {
         e.preventDefault()
         return ui({ hand: true })
+      }
+      const step = printerStep(e)
+      if (step) {
+        e.preventDefault()
+        const now = performance.now(),
+          running = e.repeat && press?.key === step
+        // The keyboard may repeat faster than an eye can follow.
+        if (running && now - press!.last < 90) return
+        press = { key: step, group: running ? press!.group : crypto.randomUUID(), last: now }
+        return fineTune(step, e.shiftKey, press.group)
       }
       const key = shortcut(e)
       if (key) {
@@ -362,6 +375,7 @@ export function Workspace() {
       }
     }
     function keyup(e: KeyboardEvent) {
+      if (press && printerKeys[e.key.toLowerCase()] === press.key) press = undefined
       if (e.key === ' ' && get().hand) {
         e.preventDefault()
         ui({ hand: false })
@@ -371,7 +385,10 @@ export function Workspace() {
       held = undefined
     }
     // The key is released in another window then.
-    const blur = () => ui({ hand: false })
+    const blur = () => {
+      press = undefined
+      ui({ hand: false })
+    }
     document.addEventListener('keydown', keydown)
     document.addEventListener('keyup', keyup)
     window.addEventListener('blur', blur)

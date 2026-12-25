@@ -1,0 +1,67 @@
+.open {
+  width: 100%;
+  min-width: 0;
+  padding-right: 8px;
+}
+.open > span {
+  text-align: left;
+}
+.open > svg {
+  font-size: 16px;
+}
+.list {
+  width: 288px;
+}
+.list button {
+  display: flex;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 4px 8px;
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: inherit;
+}
+.list button:focus {
+  background: var(--hover);
+}
+.list button:focus-visible {
+  outline-offset: -2px;
+}
+.list button > svg {
+  margin-left: auto;
+  font-size: 16px;
+  color: var(--accent);
+}
+.heading,
+.none {
+  display: block;
+  padding: 6px 8px 4px;
+  color: var(--dim);
+}
+.heading {
+  font-weight: 600;
+}
+.text {
+  display: grid;
+  min-width: 0;
+  text-align: left;
+}
+.text small {
+  color: var(--dim);
+}
+.small {
+  flex: none;
+  width: 60px;
+  height: 40px;
+  object-fit: contain;
+  border-radius: 4px;
+  background: #0006;
+}
+canvas.overlay {
+  object-fit: contain;
+  background: #08090a;
+  pointer-events: none;
+}

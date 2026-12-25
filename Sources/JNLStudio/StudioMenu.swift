@@ -14,7 +14,7 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move
+        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune
     }
 
     /// Rows that come from a list of options or from the library.
@@ -45,7 +45,7 @@ package struct StudioMenu: Identifiable, Sendable {
         ]),
         .init(id: .edit, sections: [
             [.command(.undo), .command(.redo)],
-            [.command(.copy), .command(.paste), .command(.selectivePaste)],
+            [.command(.copy), .command(.paste), .command(.selectivePaste), .command(.reuse)],
             [.command(.search)],
         ]),
         .init(id: .view, sections: [
@@ -96,9 +96,16 @@ package struct StudioMenu: Identifiable, Sendable {
                 ]),
                 .submenu(.film, [
                     [.command(.fitFrame), .command(.reanalyze)], [.command(.editAperture), .command(.automaticAperture)], [.command(.overlay)],
+                    [.command(.calibrate)],
                 ]),
             ],
-            [.command(.neutralBalance), .command(.calibrate)],
+            [
+                .submenu(.fineTune, [
+                    [.command(.testStrip), .command(.printerKeys)],
+                    StudioCommand.fineTuning.prefix(4).map(Item.command), StudioCommand.fineTuning.suffix(4).map(Item.command),
+                ]),
+                .command(.neutralBalance),
+            ],
             [.command(.addMask), .command(.heal), .command(.detectDust)],
         ]),
         .init(id: .help, sections: [[.command(.shortcuts), .command(.palette)], [.command(.whatsNew), .command(.checkUpdates)], [.command(.revealLog)]]),
@@ -139,6 +146,7 @@ package extension StudioMenu.Family {
         case .filmKind: L10n.catalogueTitle("windows.menu.filmKind", fallback: "底片类型")
         case .rollFilmKind: L10n.catalogueTitle("windows.menu.rollFilmKind", fallback: "整卷胶片类型与型号")
         case .move: L10n.catalogueTitle("windows.menu.move", fallback: "移动与拆分")
+        case .fineTune: L10n.catalogueTitle("windows.menu.fineTune", fallback: "微调")
         }
     }
 }
@@ -193,6 +201,8 @@ package extension LibraryStore {
         case .histogram: showHistogram
         case .clipping: showsClippingOverlay
         case .densitometer: showsDensitometer
+        case .printerKeys: showsPrinterKeys
+        case .testStrip: testStrip != nil
         case .consistency: showsConsistency
         case .overlay: showFilmAnalysisOverlay
         case .compareWipe: isComparing && comparison?.layout == .wipe
@@ -246,7 +256,7 @@ package extension LibraryStore {
                 }
                 guard command != .palette, canPerform(command, source: source, updatesEnabled: updatesEnabled) else { continue }
                 let name = title(for: command, source: source, inspectorVisible: inspector, filmstripVisible: filmstrip)
-                let shortcut = source == .menu ? keys.first { $0.command == command } : nil
+                let shortcut = source == .menu ? keys.first { $0.command == command && $0.hasKey } : nil
                 let row = MenuAction(command: command, source: source, title: name, path: path, shortcut: shortcut)
                 if text.isEmpty || name.localizedCaseInsensitiveContains(text) { named.append(row) }
                 else if path.localizedCaseInsensitiveContains(text) { related.append(row) }

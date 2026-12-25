@@ -41,7 +41,7 @@ import { Action } from './Action'
 import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, LibraryFilter, SmartAlbum } from './bridge/generated/studio'
-import { albumAction, can, canRoll, execute, mark, rollCommand } from './commands'
+import { albumAction, can, canRoll, execute, mark, rollCommand, rowLabel } from './commands'
 import { developed } from './film'
 import s from './Library.module.css'
 const ImageMultiple20 = bundleIcon(ImageMultiple20Filled, ImageMultiple20Regular)
@@ -346,6 +346,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
               )
             })}
           </SubMenu>
+          <Action menu data-feature="edit.reuse" label={rowLabel({ command: 'reuse' })} {...target('reuse')} />
           <Action data-feature="library.relink" {...target('relinkPhoto')} />
           <Action data-feature="inspector.frame.split" {...target('split')} />
           <Action menu data-feature="version.create" {...target('virtualCopy')} />
