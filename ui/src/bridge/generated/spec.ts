@@ -2321,14 +2321,19 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "reveal"
-        }
-      ],
-      [
-        {
-          "command": "moveToRoll"
         },
         {
-          "command": "splitRoll"
+          "menu": "move",
+          "sections": [
+            [
+              {
+                "command": "moveToRoll"
+              },
+              {
+                "command": "splitRoll"
+              }
+            ]
+          ]
         }
       ],
       [

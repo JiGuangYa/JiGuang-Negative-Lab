@@ -128,7 +128,7 @@ test('a roll goes on with the photo it was left at', async ({ page }) => {
   await expect(feature(page, 'preview.status')).toContainText('KAM_015.tif')
   await page.locator(rolls).nth(1).click()
   await expect(feature(page, 'preview.status')).toContainText('ALP_001.tif')
-  await page.locator(cells).nth(3).click()
+  await page.locator(cells + '[aria-label="ALP_004.tif"]').click()
   // All photos were not open yet and begin with the first.
   await click(page, 'library.all')
   await expect(feature(page, 'preview.status')).toContainText('ALP_001.tif')

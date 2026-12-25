@@ -14,7 +14,7 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film
+        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, move
     }
 
     /// Rows that come from a list of options or from the library.
@@ -69,8 +69,8 @@ package struct StudioMenu: Identifiable, Sendable {
             // take the key on macOS.
             [.command(.selectAll), .command(.deselect)],
             [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite)],
-            [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal)],
-            [.command(.moveToRoll), .command(.splitRoll)],
+            [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal),
+             .submenu(.move, [[.command(.moveToRoll), .command(.splitRoll)]])],
             [.command(.trash), .command(.restore), .command(.emptyTrash)],
         ]),
         .init(id: .develop, sections: [
@@ -134,6 +134,7 @@ package extension StudioMenu.Family {
         case .guide: L10n.catalogueTitle("windows.menu.guide", fallback: "裁剪参考线")
         case .geometry: L10n.catalogueTitle("windows.menu.geometry", fallback: "拉直与旋转")
         case .film: L10n.catalogueTitle("windows.menu.film", fallback: "画幅与片基")
+        case .move: L10n.catalogueTitle("windows.menu.move", fallback: "移动与拆分")
         }
     }
 }

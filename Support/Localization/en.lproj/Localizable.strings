@@ -2046,3 +2046,4 @@
 "windows.newPhotos.hint" = "They only join this roll; no file is moved. Exported photos and the JPEG next to a RAW are left out.";
 "windows.studio.newPhotosOffline" = "The folder of “%@” cannot be found. It may be on a disk that is not connected, or was moved. Connect the disk or relocate the originals, then try again.";
 "windows.studio.noNewPhotos" = "No new photos in the folder of “%@”";
+"windows.menu.move" = "Move and split";
