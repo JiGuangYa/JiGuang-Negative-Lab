@@ -3648,6 +3648,8 @@ struct JNLStoreDiagnostics {
 
         // A filter that hides the roll's first photo, and a sort order
         // that puts its last photo first.
+        await store.selectRoll(first.id)
+        await store.selectAsset(first.assets[0].id)
         store.sortOrder = .filenameDescending
         await store.selectRoll(first.id)
         try require(store.selectedAssetID == first.assets[0].id, "切换胶卷应回到上次那一张")
