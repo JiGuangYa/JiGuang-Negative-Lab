@@ -959,6 +959,9 @@
         },
         "sampledAt": {
           "type": "number"
+        },
+        "isRollWhite": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1992,7 +1995,8 @@
         "open",
         "close",
         "select",
-        "outliers"
+        "outliers",
+        "whites"
       ]
     },
     "RollConsistencyIssue": {
@@ -4708,7 +4712,8 @@
         "manual",
         "automatic",
         "neutralHighlight",
-        "limited"
+        "limited",
+        "roll"
       ]
     },
     "StripLayout": {
@@ -6417,6 +6422,9 @@
         "pending": {
           "type": "integer"
         },
+        "withoutWhite": {
+          "type": "integer"
+        },
         "current": {
           "type": "string"
         }
@@ -6425,7 +6433,8 @@
         "rollID",
         "report",
         "notes",
-        "pending"
+        "pending",
+        "withoutWhite"
       ]
     },
     "RollConsistencyReport": {

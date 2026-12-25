@@ -78,7 +78,13 @@ extension FilmAdjustments {
             result.negativeConversionMethod = source.negativeConversionMethod
             result.gamma = source.gamma
             result.saturation = source.saturation
-            result.densityCalibration = source.densityCalibration?.withoutSpatialMarkers
+            var calibration = source.densityCalibration?.withoutRollWhite.withoutSpatialMarkers
+            // The white of a frame without one of its own stays with that frame.
+            if let own = densityCalibration?.maximumDensity, own.isRollWhite == true, calibration?.maximumDensity == nil {
+                calibration = calibration ?? DensityCalibration()
+                calibration?.maximumDensity = own
+            }
+            result.densityCalibration = calibration?.isEmpty == false ? calibration : nil
         }
         if groups.contains(.tone) {
             result.exposure = source.exposure

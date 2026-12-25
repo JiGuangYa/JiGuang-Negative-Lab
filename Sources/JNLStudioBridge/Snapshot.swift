@@ -108,7 +108,7 @@ extension StudioBridge {
         if let id = s.selectedAssetID, let p = s.activeDensityProfile {
             let source = s.filmAnalysis?.densityStatistics?.maximumDensitySource
             density[id.uuidString] = .init(filmBaseOrigin: p.filmBaseOrigin,
-                maximumSource: p.usesManualMaximumDensity ? .manual : source == .neutralHighlight ? .neutralHighlight
+                maximumSource: s.densityInspector.rollWhite ? .roll : p.usesManualMaximumDensity ? .manual : source == .neutralHighlight ? .neutralHighlight
                     : source == .chromaLimited ? .limited : .automatic,
                 densityRange: p.densityRange, legacyFallback: !p.isValid,
                 staleReferences: s.densityReferencesNeedFlatFieldResampling || s.neutralWhiteBalanceNeedsFlatFieldResampling)
@@ -169,7 +169,7 @@ extension StudioBridge {
             },
             webAlbumRecipe: s.webAlbumRecipe, recipe: recipeState(),
             consistency: s.consistency.map {
-                .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, current: s.consistencyFrame)
+                .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, withoutWhite: $0.withoutWhite, current: s.consistencyFrame)
             },
             failures: !s.isShowingBatchFailures ? nil : s.batchFailures.map { failures in
                 .init(work: failures.work, photos: s.openBatchFailures.map { .init(id: $0.id, filename: $0.filename, reason: $0.reason.parts) })

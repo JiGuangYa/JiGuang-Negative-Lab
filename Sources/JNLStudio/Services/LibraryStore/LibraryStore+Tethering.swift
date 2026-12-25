@@ -293,6 +293,7 @@ package extension LibraryStore {
         if tetherSettings.converts {
             for index in count..<roll.assets.count {
                 roll.assets[index].develop(like: tetherSettings.carriesSettings ? before : [], policy: roll.resolvedRAWOrientationPolicy)
+                if roll.assets[index].isConverted { photosAwaitingRollWhite.insert(roll.assets[index].id) }
             }
         }
         // Not an undo step of its own: ⌘Z belongs to what the user did last,

@@ -232,6 +232,7 @@ export interface DensityReference {
   sourceAssetID?: string
   sourceFlatFieldRevision?: string
   sampledAt: number
+  isRollWhite?: boolean
 }
 export interface DensityCrosstalkMatrix {
   row0: RGBValue
@@ -473,7 +474,7 @@ export interface ConsistencyCommand {
   id?: string
   issue?: RollConsistencyIssue
 }
-export type ConsistencyAction = "open" | "close" | "select" | "outliers"
+export type ConsistencyAction = "open" | "close" | "select" | "outliers" | "whites"
 export type RollConsistencyIssue = "dimBase" | "brightBase" | "underexposed" | "overexposed" | "warm" | "cool" | "green" | "magenta"
 export interface LightboxCommand {
   action: LightboxAction
@@ -770,7 +771,7 @@ export interface DensityStatus {
   staleReferences?: boolean
 }
 export type DensityFilmBaseOrigin = "manual" | "filmBorder" | "roll" | "frameHighlight"
-export type Maximum = "manual" | "automatic" | "neutralHighlight" | "limited"
+export type Maximum = "manual" | "automatic" | "neutralHighlight" | "limited" | "roll"
 export interface StripLayout {
   axis: FilmStripAxis
   frames: FilmStripFrame[]
@@ -1212,6 +1213,7 @@ export interface ConsistencyState {
   report: RollConsistencyReport
   notes: StudioPhrase[][]
   pending: number
+  withoutWhite: number
   current?: string
 }
 export interface RollConsistencyReport {

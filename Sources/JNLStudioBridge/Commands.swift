@@ -194,6 +194,7 @@ extension StudioBridge {
             case .close: s.endConsistency()
             case .select: if let id = c.id { s.selectConsistencyFrame(id) }
             case .outliers: s.selectConsistencyOutliers(c.issue)
+            case .whites: try run(.rollWhites, (c.rollID ?? s.consistency?.rollID).map(StudioCommand.Source.roll) ?? .menu)
             }
         case .densitometer:
             let c = try read(DensitometerCommand.self)

@@ -4611,6 +4611,18 @@
     ]
   },
   {
+    "id": "consistency.whites",
+    "area": "consistency",
+    "titleZh": "按整卷校正没有白色的画格",
+    "titleEn": "Match frames without white to the roll",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#whites",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
     "id": "consistency.table",
     "area": "consistency",
     "titleZh": "以表格显示数值",
@@ -4651,6 +4663,18 @@
     "area": "library",
     "titleZh": "从胶卷菜单打开一致性",
     "titleEn": "Open consistency from a roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#rollCommand",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "library.whites",
+    "area": "library",
+    "titleZh": "从胶卷菜单按整卷校正白点",
+    "titleEn": "Match whites from the roll menu",
     "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#rollCommand",
     "windows": "ui/src/Library.tsx#Library",
     "tests": [

@@ -41,7 +41,7 @@ import { around } from '../bridge/picture'
 import { clamp } from '../design/Controls'
 import { presetText, studioText, t } from '../i18n'
 import { filename, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
-import { consistency } from './consistency'
+import { consistency, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import { changeTether } from './tether'
@@ -798,6 +798,15 @@ export function mock(q: URLSearchParams): Transport {
         }
         if (c.action === 'close') return patch({ consistency: undefined })
         if (c.action === 'select') return show([c.id!])
+        if (c.action === 'whites') {
+          const roll = s.rolls.find((r) => (c.rollID ? r.id === c.rollID : r.assets.some((x) => x.id === s.selectedAssetID))),
+            photos = new Set(roll ? withoutWhite(roll).map((a) => a.id) : [])
+          if (!photos.size) return notice(t('studio.whitesEven'))
+          change((a) => ({ isEdited: true, adjustments: { ...a.adjustments, densityCalibration: { ...a.adjustments.densityCalibration,
+            maximumDensity: { linearRGB: { red: 0.09, green: 0.05, blue: 0.03 }, sampledAt: a.importedAt, isRollWhite: true } } } }), photos)
+          notice(t('studio.whitesTaken', photos.size))
+          break
+        }
         if (c.action === 'outliers')
           return show(s.consistency!.report.frames
             .filter((f) => (c.issue ? f.issues.includes(c.issue) : f.issues.length)).map((f) => f.id))

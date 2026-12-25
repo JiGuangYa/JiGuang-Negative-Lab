@@ -227,6 +227,8 @@ package struct DensityInspectorState {
     package let rollFrames: Int
     package let converted: Bool
     package let canSynchronize: Bool
+    /// White comes from the other frames of the roll.
+    package let rollWhite: Bool
     package let resamplingWarning: String?
 
     @MainActor
@@ -236,7 +238,8 @@ package struct DensityInspectorState {
         rollFrames = profile?.filmBaseOrigin == .roll ? store.activeRollDensityReference?.contributingFrameCount ?? 0 : 0
         converted = store.selectedAsset?.isConverted == true
         let calibration = store.selectedAsset?.adjustments.densityCalibration
-        canSynchronize = calibration?.hasAnyManualReference(for: store.activeFlatFieldRevision) == true
+        canSynchronize = calibration?.withoutRollWhite.hasAnyManualReference(for: store.activeFlatFieldRevision) == true
+        rollWhite = calibration?.maximumDensityReference(for: store.activeFlatFieldRevision)?.isRollWhite == true
         if store.densityReferencesNeedFlatFieldResampling,
            profile?.usesManualBase != true, profile?.usesManualMaximumDensity != true {
             resamplingWarning = store.flatFieldRowFixNeedsResampling
@@ -257,16 +260,16 @@ package struct DensityInspectorState {
         }
     }
 
-    package var manualMaximum: Bool { profile?.usesManualMaximumDensity == true }
+    package var manualMaximum: Bool { profile?.usesManualMaximumDensity == true && !rollWhite }
     package var twoPoint: Bool { profile?.usesManualBase == true && manualMaximum }
     package var anchorTitle: String { twoPoint ? "双锚点" : "自动补全" }
     private var corrected: Bool {
         let source = statistics?.maximumDensitySource
-        return !manualMaximum && (source == .neutralHighlight || source == .chromaLimited)
+        return !manualMaximum && !rollWhite && (source == .neutralHighlight || source == .chromaLimited)
     }
-    package var maximumTitle: String { manualMaximum ? "Dmax 手动" : (corrected ? "Dmax 去偏色" : "Dmax 自动") }
+    package var maximumTitle: String { rollWhite ? "Dmax 同卷" : manualMaximum ? "Dmax 手动" : (corrected ? "Dmax 去偏色" : "Dmax 自动") }
     package var maximumHelp: String {
-        corrected
+        rollWhite ? "画面里没有白色，白点取自同卷的其他画格" : corrected
             ? "画面最亮处是彩色高光（如晚霞），已改用中性高光或限制其偏色，避免整张偏色"
             : "画面中密度最高的区域作为白点"
     }
@@ -295,7 +298,9 @@ package struct DensityInspectorState {
         case .manual, .filmBorder:
             break
         }
-        if !manualMaximum {
+        if rollWhite {
+            notes.append("画面里没有可靠的白色，白点取自同卷的其他画格。不合适时可用“Dmax 片头”取样，或恢复自动。")
+        } else if !manualMaximum {
             switch statistics?.maximumDensitySource {
             case .neutralHighlight:
                 notes.append("最亮处是彩色高光，白点已改用同样明亮的中性高光")

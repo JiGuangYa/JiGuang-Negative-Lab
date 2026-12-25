@@ -85,6 +85,7 @@ struct ConsistencyView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+                whites(session)
                 if showsTable {
                     ConsistencyTable(frames: session.report.frames, current: store.consistencyFrame)
                 } else {
@@ -199,6 +200,24 @@ struct ConsistencyView: View {
             }
         }
         .fixedSize()
+    }
+
+    /// Frames without anything white have the opposite cast of what is there.
+    @ViewBuilder
+    private func whites(_ session: ConsistencySession) -> some View {
+        if session.withoutWhite > 0 {
+            HStack(spacing: 8) {
+                Text(L10n.catalogueTitle("windows.consistency.withoutWhite", fallback: "%@ 张画面里没有白色，颜色可能偏")
+                    .replacingOccurrences(of: "%@", with: String(session.withoutWhite)))
+                    .foregroundStyle(.secondary)
+                // jnl-feature: consistency.whites
+                Button(store.title(for: .rollWhites)) { store.takeRollWhites(ofRoll: session.rollID) }
+                    .disabled(!store.canTakeRollWhites(ofRoll: session.rollID))
+                    .help(L10n.catalogueTitle("windows.consistency.whites.hint", fallback: "这些画格的白点改用同卷其他画格的，已手动取样的不变"))
+            }
+            .font(.caption)
+            .controlSize(.small)
+        }
     }
 }
 

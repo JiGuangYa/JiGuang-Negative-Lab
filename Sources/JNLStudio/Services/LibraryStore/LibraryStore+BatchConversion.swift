@@ -47,6 +47,7 @@ package extension LibraryStore {
     private func runBatchConversion(ids: [UUID], offline: [FilmAsset], skipped: StudioMessage) async {
         var failures = [BatchFailures.Photo]()
         var missingStep: String?
+        var converted = Set<UUID>()
 
         for (index, id) in ids.enumerated() {
             if Task.isCancelled { break }
@@ -74,6 +75,7 @@ package extension LibraryStore {
                     storedAsset.isEdited = true
                     storedAsset.adjustments.negativeConversionMethod = .densityV1
                     storedAsset.filmAnalysis = frame.analysisToSave
+                    converted.insert(id)
                 }
                 // Debounced, so a long batch still writes rarely, but
                 // quitting mid-batch keeps the frames already converted.
@@ -98,6 +100,8 @@ package extension LibraryStore {
             batchState.failed = failures.count
         }
 
+        // Every frame is measured now, so the roll can lend its white.
+        let whites = takeRollWhites(for: converted)
         saveLibrary()
         let wasCancelled = Task.isCancelled || batchState.isCancelling
         let completed = batchState.completed
@@ -126,7 +130,7 @@ package extension LibraryStore {
         }
         // Later frames can change the roll base used by earlier thumbnails.
         if !isBatchRunning { refreshCachedThumbnails() }
-        statusNotice = completionMessage + skipped
+        statusNotice = completionMessage + (whites == 0 ? .empty : StudioMessage("studio.batchWhites", "，%@ 张没有白色，已按整卷校正", whites)) + skipped
         // The hand that stopped it is still here.
         if !wasCancelled { platform.requestAttentionIfInactive() }
     }

@@ -303,7 +303,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         child.healSpots = nil
         child.crop = nil
         child.skinProtection = nil
-        child.densityCalibration = densityCalibration?.withoutSpatialMarkers
+        child.densityCalibration = densityCalibration?.withoutRollWhite.withoutSpatialMarkers
         return child
     }
 }

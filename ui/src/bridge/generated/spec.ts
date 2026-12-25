@@ -469,6 +469,10 @@ export const commands = [
     "title": "command.levelRoll"
   },
   {
+    "id": "rollWhites",
+    "title": "command.rollWhites"
+  },
+  {
     "id": "level",
     "title": "command.level"
   },
@@ -2126,6 +2130,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "levelRoll"
+        },
+        {
+          "command": "rollWhites"
         },
         {
           "command": "consistency"

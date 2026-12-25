@@ -355,7 +355,7 @@ function Develop({ a }: Photo) {
       (ref) => ref && ref.sourceFlatFieldRevision !== revision,
     )
   const base = cal?.filmBase && !stale ? 'manual' : status?.filmBaseOrigin
-  const max = cal?.maximumDensity && !stale ? 'manual' : status?.maximumSource
+  const max = cal?.maximumDensity && !stale ? (cal.maximumDensity.isRollWhite ? 'roll' : 'manual') : status?.maximumSource
   return (
     <div data-feature="inspector.develop">
       {a.isSlide ? (

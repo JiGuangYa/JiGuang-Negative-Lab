@@ -83,6 +83,9 @@ actor TestEngine: StudioImageEngine {
     func record(uprightFrame: NormalizedRect) { self.uprightFrame = uprightFrame }
     /// What a measurement of the file finds.
     func record(_ value: DensityStatistics, forFile name: String) { scans[name] = value }
+    /// What developing a file measures.
+    func record(developed value: DensityStatistics, forFile name: String) { developments[name] = value }
+    private var developments: [String: DensityStatistics] = [:]
     private(set) var measurements: [String] = []
 
     var tags: [URL: ImageMetadata] = [:]
@@ -127,6 +130,7 @@ actor TestEngine: StudioImageEngine {
             maximumDensityLinear: RGBValue(red: 0.02, green: 0.012, blue: 0.008),
             apertureSampleCount: 1_000, filmBaseSampleCount: 0, filmBaseSource: .frameHighlight
         )
+        if let own = developments[asset.sourceFilename] { analysis.densityStatistics = own }
         return analysis
     }
 

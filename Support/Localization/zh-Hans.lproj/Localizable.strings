@@ -2005,3 +2005,14 @@
 "windows.studio.frameChanged" = "查找期间照片已被调整，保持原样";
 "windows.studio.stripUnclear" = "没有识别到稳定画格";
 "windows.studio.stripChanged" = "识别期间原片已离线或更改";
+
+"command.rollWhites" = "按整卷校正白点";
+"windows.library.whites" = "按整卷校正白点";
+"windows.consistency.whites" = "按整卷校正白点";
+"windows.consistency.whites.hint" = "这些画格的白点改用同卷其他画格的，已手动取样的不变";
+"windows.consistency.withoutWhite" = "%@ 张画面里没有白色，颜色可能偏";
+"windows.maximum.roll" = "Dmax 同卷";
+"studio.batchWhites" = "，%@ 张没有白色，已按整卷校正";
+"studio.rollWhite" = "画面里没有白色，白点取自同卷的其他画格";
+"studio.whitesEven" = "不用校正：每张都有可靠的白色，或同卷可比较的画格不足 3 张";
+"studio.whitesTaken" = "已按整卷校正 %@ 张的白点";

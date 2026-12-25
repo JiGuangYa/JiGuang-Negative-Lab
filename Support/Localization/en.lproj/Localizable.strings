@@ -2005,3 +2005,14 @@
 "windows.studio.frameChanged" = "The photo was adjusted meanwhile and stays as it is";
 "windows.studio.stripUnclear" = "No reliable frames found";
 "windows.studio.stripChanged" = "The original went offline or changed meanwhile";
+
+"command.rollWhites" = "Match whites to roll";
+"windows.library.whites" = "Match whites to roll";
+"windows.consistency.whites" = "Match whites to roll";
+"windows.consistency.whites.hint" = "These frames take their white from the rest of the roll. Whites sampled by hand stay.";
+"windows.consistency.withoutWhite" = "%@ frames show nothing white and may have a cast";
+"windows.maximum.roll" = "Dmax from roll";
+"studio.batchWhites" = "; %@ without white were matched to the roll";
+"studio.rollWhite" = "Nothing white in this photo: its white comes from the rest of the roll";
+"studio.whitesEven" = "Nothing to match: every frame has its own white, or fewer than 3 frames can be compared";
+"studio.whitesTaken" = "Matched the white of %@ photos to the roll";

@@ -7,6 +7,8 @@ package struct ConsistencySession: Equatable, Sendable {
     package fileprivate(set) var report: RollConsistencyReport
     /// Frames that are still to be measured.
     package fileprivate(set) var pending: Int
+    /// Developed frames without a white of their own that could take the roll's.
+    package fileprivate(set) var withoutWhite = 0
 }
 
 /// A measurement made for the panel only. Looking at a roll never changes how
@@ -148,7 +150,8 @@ package extension LibraryStore {
                      statistics: storedConsistency(asset, roll) ?? consistencyMeasurements[asset.id]?.statistics)
         }
         let session = ConsistencySession(rollID: roll.id, report: RollConsistencyReport(scans),
-                                         pending: pending ?? missingConsistency(of: roll).count)
+                                         pending: pending ?? missingConsistency(of: roll).count,
+                                         withoutWhite: rollWhites(of: roll).values.reduce(0) { $0 + ($1 == nil ? 0 : 1) })
         if session != consistency { consistency = session }
     }
 

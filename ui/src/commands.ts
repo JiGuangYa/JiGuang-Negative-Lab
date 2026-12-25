@@ -54,6 +54,7 @@ const features: Record<string, string> = {
   clipping: 'preview.clipping',
   densitometer: 'preview.densitometer',
   consistency: 'consistency.show',
+  rollWhites: 'consistency.whites',
   survey: 'lightbox.survey',
   lightbox: 'lightbox.open',
   slideshow: 'lightbox.play',
@@ -333,6 +334,8 @@ export function canRoll(name: string, r = rollInView(get())) {
       return photos.length > 0
     case 'library.consistency':
       return photos.some((a) => !a.isSlide)
+    case 'library.whites':
+      return !batch && photos.some((a) => a.isConverted && !a.isSlide)
     case 'library.slides':
     case 'library.negatives': {
       const slide = name === 'library.slides'
@@ -470,6 +473,8 @@ export function can(name: string) {
       return !!a && editable
     case 'level.show':
       return !busy && !trash && !!currentRoll(s)?.assets.some((x) => !x.trashedAt)
+    case 'consistency.whites':
+      return canRoll('library.whites')
     case 'consistency.show':
       return !!state.consistency || !!currentRoll(s)?.assets.some((x) => !x.trashedAt)
     case 'edit.batch':
@@ -588,6 +593,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.records':
       void command({ type: 'frameLog', action: 'open', rollID: r.id })
+      break
+    case 'library.whites':
+      void command({ type: 'consistency', action: 'whites', rollID: r.id })
       break
     case 'library.consistency':
       void command({ type: 'consistency', action: 'open', rollID: r.id })
@@ -851,6 +859,8 @@ export function execute(name: string, keyboard = false) {
       return lightboxSettings({ showsDetails: !state.lightboxSettings.showsDetails })
     case 'lightbox.zoom':
       return lightboxSettings({ loupeScale: after(loupeScales, state.lightboxSettings.loupeScale) })
+    case 'consistency.whites':
+      return void command({ type: 'consistency', action: 'whites', rollID: rollInView(get())?.id })
     case 'consistency.show':
       return void command({ type: 'consistency', action: state.consistency ? 'close' : 'open' })
     case 'queue.show':

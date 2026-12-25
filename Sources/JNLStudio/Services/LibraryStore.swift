@@ -468,6 +468,8 @@ package final class LibraryStore {
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
     @ObservationIgnored var consistencyIsStale = false
+    /// Developed one at a time and not measured yet; see `takeAwaitedRollWhites`.
+    @ObservationIgnored var photosAwaitingRollWhite = Set<UUID>()
     package var customDevelopmentPresets: [DevelopmentPreset] = []
     package var customFilmStripTemplates: [FilmStripTemplate] = []
     package var customColorLooks: [ColorLook] = []
@@ -1243,9 +1245,11 @@ package final class LibraryStore {
         mutateSelectedAsset { asset in
             asset.filmAnalysis?.densityStatistics = nil
             asset.adjustments.negativeConversionMethod = .densityV1
+            asset.adjustments.densityCalibration = asset.adjustments.densityCalibration?.withoutRollWhite
             asset.isConverted = true
             asset.isEdited = true
         }
+        photosAwaitingRollWhite.insert(selectedAsset.id)
         filmAnalysis?.densityStatistics = nil
         syncActiveDevelopmentPreset()
         statusNotice = StudioMessage("studio.analysis", "正在分析片基色罩…")
@@ -1528,7 +1532,7 @@ package final class LibraryStore {
     package func synchronizeDensityCalibrationToCurrentRoll() {
         guard
             let source = selectedAsset,
-            let calibration = source.adjustments.densityCalibration,
+            let calibration = source.adjustments.densityCalibration?.withoutRollWhite,
             calibration.hasAnyManualReference(for: activeFlatFieldRevision),
             let rollIndex = rolls.firstIndex(where: { $0.assets.contains(where: { $0.id == source.id }) })
         else { return }
@@ -1543,11 +1547,11 @@ package final class LibraryStore {
                 // are removed only from the other frames in the roll. Only
                 // Dmin/Dmax travel: each frame keeps its own chart calibration.
                 if id == source.id {
-                    asset.adjustments.densityCalibration = calibration
+                    // Unchanged.
                 } else {
                     var target = asset.adjustments.densityCalibration ?? DensityCalibration()
                     target.filmBase = sharedBase
-                    target.maximumDensity = sharedMaximum
+                    if sharedMaximum != nil || target.maximumDensity?.isRollWhite != true { target.maximumDensity = sharedMaximum }
                     asset.adjustments.densityCalibration = target.isEmpty ? nil : target
                 }
                 asset.isEdited = true
@@ -2074,6 +2078,7 @@ package final class LibraryStore {
                    current.adjustments.resolvedNegativeConversionMethod
                     == asset.adjustments.resolvedNegativeConversionMethod {
                     mutateAsset(asset.id) { $0.filmAnalysis = analysis }
+                    takeAwaitedRollWhites()
                     saveLibrary()
                 }
                 // A temporary editing variant or a changed input must never
@@ -2265,6 +2270,7 @@ package final class LibraryStore {
                         continue
                     }
                     mutateAsset(assetID) { $0.filmAnalysis = analysis }
+                    takeAwaitedRollWhites()
                     saveLibrary()
                     var rendered = fingerprint
                     rendered.analysis = analysis

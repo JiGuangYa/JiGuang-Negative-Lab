@@ -335,6 +335,12 @@ test('the frames of a roll are compared and the outliers selected', async ({ pag
   await expect(panel.locator('tbody tr').nth(5)).toContainText('偏暖')
   await expect(feature(page, 'preview.status')).toContainText('KAM_006.tif')
 
+  // Frames without anything white take their white from the others.
+  await expect(panel).toContainText('张画面里没有白色')
+  await click(page, 'consistency.whites')
+  await expect(panel).not.toContainText('张画面里没有白色')
+  await expect(page.getByRole('status').filter({ hasText: /已按整卷校正 \d+ 张的白点/ })).toBeVisible()
+
   // It follows the opened roll and closes again.
   await page.locator('[data-feature="library.roll"]', { hasText: '银盐日记' }).click()
   await expect(panel).toContainText('银盐日记')

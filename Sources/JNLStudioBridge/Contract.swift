@@ -182,7 +182,7 @@ struct PreferencePatch: Codable {
 }
 
 enum Maximum: String, Codable {
-    case manual, automatic, neutralHighlight, limited
+    case manual, automatic, neutralHighlight, limited, roll
 }
 
 struct DensityStatus: Codable {
@@ -373,6 +373,8 @@ struct ConsistencyState: Codable {
     let notes: [[StudioPhrase]]
     /// Frames still to be measured.
     let pending: Int
+    /// Developed frames without a white of their own that could take the roll's.
+    let withoutWhite: Int
     /// The frame of the previewed photo.
     let current: UUID?
 }
@@ -762,6 +764,8 @@ struct YearbookCommand: Codable {
 
 enum ConsistencyAction: String, Codable {
     case open, close, select, outliers
+    /// Lends the white of the roll to frames without one.
+    case whites
 }
 
 struct ConsistencyCommand: Codable {

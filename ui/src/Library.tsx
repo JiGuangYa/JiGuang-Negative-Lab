@@ -201,6 +201,7 @@ export function Library() {
               <hr />
               <B data-feature="library.batch" {...of('library.batch')} />
               <B data-feature="library.level" {...of('library.level')} />
+              <B data-feature="library.whites" {...of('library.whites')} />
               <B data-feature="library.consistency" {...of('library.consistency')} />
               <hr />
               <SubMenu name="rollOutput">

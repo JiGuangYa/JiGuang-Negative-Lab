@@ -58,7 +58,7 @@ package struct StudioMenu: Identifiable, Sendable {
         .init(id: .roll, sections: [
             [.roll(.importRoll), .roll(.tether), .submenu(.orientation, [[.choices(.orientations)]]),
              .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsSlide)]])],
-            [.roll(.convertRoll), .command(.levelRoll), .command(.consistency)],
+            [.roll(.convertRoll), .command(.levelRoll), .command(.rollWhites), .command(.consistency)],
             [.submenu(.rollOutput, [[.roll(.exportRoll)], [.roll(.contactSheet), .roll(.webAlbum)]])],
             [.command(.frameLog), .command(.yearbook)],
             [.roll(.renameRoll), .roll(.relinkRoll), .roll(.revealRoll)],
