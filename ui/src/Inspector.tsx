@@ -50,7 +50,7 @@ import { Thumbnail } from './Library'
 import { PresetPicker } from './PresetPicker'
 import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
-import { photoScopes, defaults, ranges, mixerHues, frame, ratios, brushDefault, filters, tonings, paperGrades } from './bridge/generated/spec'
+import { photoScopes, namedStocks, defaults, ranges, mixerHues, frame, ratios, brushDefault, filters, tonings, paperGrades } from './bridge/generated/spec'
 import type {
   DevelopmentSection,
   FilmAsset,
@@ -69,7 +69,7 @@ import { DensitometerPanel } from './Densitometer'
 import { NegativePanel } from './NegativeHealth'
 import type { ClippingSummary } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
-import { developed, neutralTones } from './film'
+import { balanceable, developed, neutralTones } from './film'
 import { Processing } from './Processing'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
@@ -454,6 +454,20 @@ function Develop({ a }: Photo) {
                 />
               </div>
             )}
+            {balanceable(a) && (
+              <div className={s.beside} title={t('inspector.develop.headroom.hint')}>
+                <Slider
+                  data-feature="inspector.develop.headroom"
+                  value={cal?.whiteHeadroom ?? 1}
+                  range={ranges.headroom}
+                  reset={1}
+                  change={(v, g) =>
+                    revise('densityCalibration', (c) => ({ ...c, whiteHeadroom: v > 1 ? v : undefined, isHeadroomAutomatic: undefined }), g)
+                  }
+                />
+                <Action data-feature="inspector.develop.roll-headroom" />
+              </div>
+            )}
             <Action data-feature="inspector.develop.chart" active={tool === 'colorChecker'} />
             {cal?.colorChart && (
               <>
@@ -496,7 +510,7 @@ function Develop({ a }: Photo) {
               : command({ type: 'roll', id: roll.id, action: 'stock', value })
           }
         />
-        {film && !film.isBuiltIn && film.family && (
+        {film?.family && (!film.isBuiltIn || namedStocks.includes(film.name)) && (
           <small>{t(film.family === 'colorNegative' ? 'film.genericColor' : 'film.genericBW')}</small>
         )}
         <B
@@ -568,6 +582,26 @@ function Develop({ a }: Photo) {
           track="linear-gradient(90deg,#6bd5a9,#e97bcc)"
           {...tone('tint')}
         />
+        {d.neutralWhiteBalance?.isAutomatic ? (
+          <>
+            <div className="row">
+              <small className="good">{t('inspector.develop.balanced')}</small>
+              <B
+                className="ghost end"
+                data-feature="inspector.develop.remove-balance"
+                onClick={() => adjust({ neutralWhiteBalance: undefined })}
+              />
+            </div>
+            <Slider
+              data-feature="inspector.develop.balance-strength"
+              value={d.neutralWhiteBalance.strength}
+              reset={1}
+              change={(strength, g) => revise('neutralWhiteBalance', (v) => v && { ...v, strength }, g)}
+            />
+          </>
+        ) : (
+          !d.neutralWhiteBalance && !a.isSlide && <Action data-feature="inspector.develop.auto-balance" />
+        )}
       </Group>
       {/* Last, because it grows with every edit and would push the controls away. */}
       <EditHistory />
@@ -935,7 +969,7 @@ function Monochrome({ a }: Photo) {
 }
 function Local({ a }: Photo) {
   const d = a.adjustments,
-    w = d.neutralWhiteBalance,
+    w = d.neutralWhiteBalance?.isAutomatic ? undefined : d.neutralWhiteBalance,
     masks = d.localAdjustments ?? [],
     maskID = useUI((s) => s.mask),
     m = masks.find((m) => m.id === maskID) ?? masks[0],
@@ -968,8 +1002,9 @@ function Local({ a }: Photo) {
       <Group section="local" title="local" extra={mode !== 'none' && <Action data-feature="edit.finish" />}>
         <div className={s.two}>
           <Action data-feature="inspector.local.sample" active={mode === 'neutralWhiteBalance'} />
-          <Action data-feature="inspector.local.add" />
+          <Action data-feature="inspector.local.grey-pair" active={mode === 'greyPair'} />
         </div>
+        <Action data-feature="inspector.local.add" />
         <div className={s.two}>
           <Action data-feature="inspector.local.edges" />
           <Action data-feature="inspector.local.print-map" />

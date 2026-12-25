@@ -53,7 +53,7 @@ private func generate() throws {
         "sizes": options.longEdges, "labels": options.colorLabels.map { String(describing: $0) },
         "ratios": Dictionary(uniqueKeysWithValues: options.cropRatios.map { ($0.rawValue, $0.longToShort ?? 0) }),
         "quality": Dictionary(uniqueKeysWithValues: PreviewQuality.allCases.map { ($0.rawValue, Int($0.maxDimension)) }),
-        "stocks": options.filmStocks.map(\.name), "formats": options.formats.map(\.rawValue),
+        "stocks": options.filmStocks.map(\.name), "namedStocks": options.filmStocks.filter(\.isNameOnly).map(\.name), "formats": options.formats.map(\.rawValue),
         "depths": options.bitDepths.map(\.rawValue), "spaces": options.colorSpaces.map(\.rawValue),
         "sharpeningTargets": options.sharpeningTargets.map(\.rawValue),
         "sharpeningStrengths": options.sharpeningStrengths.map(\.rawValue),
@@ -98,6 +98,7 @@ private func generate() throws {
         "lightboxSettings": try JSONSerialization.jsonObject(with: JSONEncoder().encode(LightboxSettings())),
         "recordFields": FrameRecordField.allCases.map(\.rawValue),
         "processingFields": ProcessingField.allCases.map(\.rawValue),
+        "colourProcesses": ProcessingRecord.colourProcesses,
         "searchFields": LibrarySearch.fields.mapValues(\.rawValue),
         "albumFields": SmartAlbumField.allCases.map { field in
             ["id": field.rawValue, "comparisons": field.comparisons.map(\.rawValue), "choices": field.choices, "isText": field.isText]

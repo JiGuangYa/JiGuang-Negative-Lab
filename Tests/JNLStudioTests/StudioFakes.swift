@@ -81,7 +81,8 @@ actor TestEngine: StudioImageEngine {
 
     nonisolated var typesetter: (any TextRasterizer)? { nil }
     nonisolated func raster(_ image: StudioImage) throws -> PrintRaster {
-        PrintRaster(width: image.width, height: image.height, color: RGBValue(red: 0.2, green: 0.4, blue: 0.6))
+        if let raster = image.storage as? PrintRaster { return raster }
+        return PrintRaster(width: image.width, height: image.height, color: RGBValue(red: 0.2, green: 0.4, blue: 0.6))
     }
     nonisolated func image(_ raster: PrintRaster) throws -> StudioImage {
         StudioImage(width: raster.width, height: raster.height, storage: raster)
@@ -182,6 +183,23 @@ actor TestEngine: StudioImageEngine {
         return image()
     }
 
+    /// What `variant` draws for a file. Others are a flat colour.
+    private var pictures: [String: @Sendable (FilmAdjustments) -> PrintRaster] = [:]
+    func record(picture: @escaping @Sendable (FilmAdjustments) -> PrintRaster, forFile name: String) { pictures[name] = picture }
+    private(set) var variants = 0
+    func variant(
+        for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?, rollDensityReference: RollDensityReference?,
+        sourceDimension: CGFloat, maxDimension: CGFloat
+    ) throws -> StudioImage {
+        guard !unreadable.contains(asset.sourceFilename) else { throw ImagePipelineError.unsupportedImage(asset.url) }
+        variants += 1
+        return try pictures[asset.sourceFilename].map { try image($0(asset.adjustments)) } ?? image()
+    }
+
+    /// What `preview` draws for a file, with the settings it was asked for.
+    private var drawnPreviews: [String: @Sendable (FilmAdjustments) -> PrintRaster] = [:]
+    func record(preview: @escaping @Sendable (FilmAdjustments) -> PrintRaster, forFile name: String) { drawnPreviews[name] = preview }
+
     func thumbnailFrame(
         for asset: FilmAsset,
         colorLook: ColorLook?,
@@ -218,7 +236,8 @@ actor TestEngine: StudioImageEngine {
         let size = StudioGeometry.detailPixelSize(metadata: tags, asset: variant)
         let aspect = Double(tags.orientedPixelWidth) / Double(tags.orientedPixelHeight)
         let crop = asset.adjustments.preserveSprockets ? nil : asset.adjustments.effectiveCrop(frameAspect: aspect)
-        return .init(image: image(Int(size.width), Int(size.height)), thumbnail: image(), histogram: .empty,
+        let picture = try drawnPreviews[asset.sourceFilename].map { try image($0(asset.adjustments)) } ?? image(Int(size.width), Int(size.height))
+        return .init(image: picture, thumbnail: image(), histogram: .empty,
                      filmBase: .fallback, analysis: analysis, sourceIdentity: PreviewSourceIdentity(asset),
                      missingStep: missing ? "平场校正" : nil, crop: crop)
     }

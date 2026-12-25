@@ -57,7 +57,7 @@ package extension LibraryStore {
         for id in ids {
             mutateAsset(id) { asset in
                 asset.filmAnalysis?.densityStatistics = nil
-                asset.adjustments.densityCalibration = asset.adjustments.densityCalibration?.withoutRollWhite
+                asset.adjustments.removeAutomaticBalance()
             }
         }
         if let selectedAssetID, ids.contains(selectedAssetID) { filmAnalysis?.densityStatistics = nil }
@@ -128,6 +128,7 @@ package extension LibraryStore {
 
         // Every frame is measured now, so the roll can lend its white.
         let whites = takeRollWhites(for: converted)
+        balanceAutomatically(converted)
         saveLibrary()
         let wasCancelled = Task.isCancelled || batchState.isCancelling
         let completed = batchState.completed

@@ -360,6 +360,8 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
             })}
           </SubMenu>
           <Action menu data-feature="edit.reuse" label={rowLabel({ command: 'reuse' })} {...target('reuse')} />
+          <Action menu data-feature="inspector.develop.auto-balance" {...target('autoBalance')} />
+          <Action menu data-feature="match.show" {...target('matchReference')} />
           <Action data-feature="library.relink" {...target('relinkPhoto')} />
           <Action data-feature="inspector.frame.split" {...target('split')} />
           <Action menu data-feature="version.create" {...target('virtualCopy')} />

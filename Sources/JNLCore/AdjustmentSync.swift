@@ -78,11 +78,16 @@ extension FilmAdjustments {
             result.negativeConversionMethod = source.negativeConversionMethod
             result.gamma = source.gamma
             result.saturation = source.saturation
-            var calibration = source.densityCalibration?.withoutRollWhite.withoutSpatialMarkers
+            var calibration = source.densityCalibration?.withoutAutomaticValues.withoutSpatialMarkers
             // The white of a frame without one of its own stays with that frame.
             if let own = densityCalibration?.maximumDensity, own.isRollWhite == true, calibration?.maximumDensity == nil {
                 calibration = calibration ?? DensityCalibration()
                 calibration?.maximumDensity = own
+            }
+            // So does the headroom its own scene asked for.
+            if let own = densityCalibration, own.isHeadroomAutomatic == true, calibration?.whiteHeadroom == nil {
+                calibration = calibration ?? DensityCalibration()
+                calibration?.setHeadroom(own.whiteHeadroom, isAutomatic: true)
             }
             result.densityCalibration = calibration?.isEmpty == false ? calibration : nil
         }
@@ -195,6 +200,12 @@ public extension FilmAdjustments {
         if let before = old.neutralWhiteBalance, let after = new.neutralWhiteBalance,
            before.strength != after.strength {
             result.neutralWhiteBalance?.strength = after.strength
+        }
+        if old.densityCalibration?.whiteHeadroom != new.densityCalibration?.whiteHeadroom,
+           resolvedNegativeConversionMethod == .densityV1 {
+            var calibration = densityCalibration ?? DensityCalibration()
+            calibration.setHeadroom(new.densityCalibration?.whiteHeadroom)
+            result.densityCalibration = calibration.isEmpty ? nil : calibration
         }
         if old.colorMixer != new.colorMixer {
             let a = old.mixerBands, b = new.mixerBands

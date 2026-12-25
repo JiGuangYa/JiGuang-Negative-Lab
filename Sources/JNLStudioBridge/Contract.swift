@@ -153,6 +153,8 @@ package struct PixelRequest: Codable, Sendable {
     package let strip: TestStripValues?
     /// The page of dodging and burning being prepared.
     package let printMap: Bool?
+    /// A photo in the open matching panel.
+    package let match: MatchPicture?
 }
 
 enum Appearance: String, Codable {
@@ -173,6 +175,8 @@ struct Preferences: Codable {
     var layout: WorkspaceLayout?
     var presetPreview: Bool?
     var convertsImports: Bool?
+    var balancesColour: Bool?
+    var keepsQuietScenes: Bool?
     var exportAuthor: String?
     var exportCopyright: String?
     /// Absent means the sharing size.
@@ -204,6 +208,8 @@ struct PreferencePatch: Codable {
     let cropGuide: CropGuide?
     let presetPreview: Bool?
     let convertsImports: Bool?
+    let balancesColour: Bool?
+    let keepsQuietScenes: Bool?
     let exportAuthor: String?
     let exportCopyright: String?
     /// A command chosen in the palette.
@@ -336,6 +342,37 @@ struct AutoLevelState: Codable {
     let frames: [LevelFrameState]
 }
 
+struct MatchFrameState: Codable {
+    let id: UUID
+    let status: MatchStatus
+    /// What the photo gets, in words.
+    let label: String
+    /// Changes with the picture after matching. Absent while there is none.
+    let picture: String?
+}
+
+/// The open two-point grey tool.
+struct GreyPairState: Codable {
+    /// On the scan. At most two.
+    let points: [NormalizedPoint]
+    /// Which of them is the dark one.
+    let dark: Int?
+    let summary: String
+    let isRefused: Bool
+    /// How many other selected photos can take the same curves.
+    let targets: Int
+}
+
+struct MatchState: Codable {
+    let reference: UUID
+    let brightness: Bool
+    let colour: Bool
+    let strength: Double
+    let changes: Int
+    let summary: String
+    let frames: [MatchFrameState]
+}
+
 struct TetherDraftState: Codable {
     let folder: String?
     let problem: TetherProblem?
@@ -409,6 +446,8 @@ struct ConsistencyState: Codable {
     let pending: Int
     /// Developed frames without a white of their own that could take the roll's.
     let withoutWhite: Int
+    /// Why the outliers cannot be matched to the photo in view.
+    let matchRefusal: [StudioPhrase]?
     /// The frame of the previewed photo.
     let current: UUID?
 }
@@ -565,6 +604,8 @@ struct StudioState: Codable {
     let printMap: PrintMapState?
     let printMapSettings: PrintMapSettings
     let autoLevel: AutoLevelState?
+    let match: MatchState?
+    let greyPair: GreyPairState?
     let tether: TetherState?
     let frameLog: FrameLogState?
     let record: RecordState?
@@ -609,7 +650,7 @@ struct StateDelta: Codable {
 
 enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
-    case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, reset, undo, redo
+    case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo
     case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
@@ -854,6 +895,31 @@ struct AutoLevelCommand: Codable {
     let id: UUID?
     let reference: LevelReference?
     let value: Bool?
+}
+
+enum GreyPairAction: String, Codable {
+    case open, place, move, nudge, keep, discard, apply
+}
+
+struct GreyPairCommand: Codable {
+    let action: GreyPairAction
+    /// On the scan.
+    let point: NormalizedPoint?
+    let index: Int?
+    /// Shares of the picture as it is shown.
+    let dx: Double?
+    let dy: Double?
+}
+
+enum MatchAction: String, Codable {
+    case open, outliers, settings, apply, close
+}
+
+struct MatchCommand: Codable {
+    let action: MatchAction
+    let brightness: Bool?
+    let colour: Bool?
+    let strength: Double?
 }
 
 enum TetherAction: String, Codable {

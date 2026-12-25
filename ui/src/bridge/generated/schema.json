@@ -954,6 +954,9 @@
         },
         "sourceFlatFieldRevision": {
           "type": "string"
+        },
+        "isAutomatic": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1146,6 +1149,12 @@
         },
         "colorChart": {
           "$ref": "#/$defs/ColorChartFit"
+        },
+        "whiteHeadroom": {
+          "type": "number"
+        },
+        "isHeadroomAutomatic": {
+          "type": "boolean"
         }
       },
       "required": []
@@ -1305,6 +1314,69 @@
         "bottom"
       ]
     },
+    "MatchCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/MatchAction"
+        },
+        "brightness": {
+          "type": "boolean"
+        },
+        "colour": {
+          "type": "boolean"
+        },
+        "strength": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "MatchAction": {
+      "enum": [
+        "open",
+        "outliers",
+        "settings",
+        "apply",
+        "close"
+      ]
+    },
+    "GreyPairCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/GreyPairAction"
+        },
+        "point": {
+          "$ref": "#/$defs/NormalizedPoint"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "dx": {
+          "type": "number"
+        },
+        "dy": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "GreyPairAction": {
+      "enum": [
+        "open",
+        "place",
+        "move",
+        "nudge",
+        "keep",
+        "discard",
+        "apply"
+      ]
+    },
     "DragOutCommand": {
       "type": "object",
       "properties": {
@@ -1350,6 +1422,7 @@
       "enum": [
         "none",
         "neutralWhiteBalance",
+        "greyPair",
         "radialMask",
         "densityFilmBase",
         "densityMaximum",
@@ -1690,6 +1763,12 @@
         "convertsImports": {
           "type": "boolean"
         },
+        "balancesColour": {
+          "type": "boolean"
+        },
+        "keepsQuietScenes": {
+          "type": "boolean"
+        },
         "exportAuthor": {
           "type": "string"
         },
@@ -1968,6 +2047,7 @@
       "enum": [
         "sleeve",
         "date",
+        "process",
         "developer",
         "time",
         "temperature",
@@ -3372,6 +3452,79 @@
           },
           "required": [
             "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "autoBalance"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "rollHeadroom"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "match"
+            },
+            "action": {
+              "$ref": "#/$defs/MatchAction"
+            },
+            "brightness": {
+              "type": "boolean"
+            },
+            "colour": {
+              "type": "boolean"
+            },
+            "strength": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "greyPair"
+            },
+            "action": {
+              "$ref": "#/$defs/GreyPairAction"
+            },
+            "point": {
+              "$ref": "#/$defs/NormalizedPoint"
+            },
+            "index": {
+              "type": "integer"
+            },
+            "dx": {
+              "type": "number"
+            },
+            "dy": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "action"
           ]
         },
         {
@@ -5384,6 +5537,12 @@
         "autoLevel": {
           "$ref": "#/$defs/AutoLevelState"
         },
+        "match": {
+          "$ref": "#/$defs/MatchState"
+        },
+        "greyPair": {
+          "$ref": "#/$defs/GreyPairState"
+        },
         "tether": {
           "$ref": "#/$defs/TetherState"
         },
@@ -5838,6 +5997,9 @@
           "type": "string"
         },
         "date": {
+          "type": "string"
+        },
+        "process": {
           "type": "string"
         },
         "developer": {
@@ -6376,6 +6538,12 @@
           "$ref": "#/$defs/DensityMaximumSource"
         },
         "maximumDensityBaseLinear": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "shadowLinear": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "middleLinear": {
           "$ref": "#/$defs/RGBValue"
         },
         "scanSession": {
@@ -7060,6 +7228,12 @@
           "type": "boolean"
         },
         "convertsImports": {
+          "type": "boolean"
+        },
+        "balancesColour": {
+          "type": "boolean"
+        },
+        "keepsQuietScenes": {
           "type": "boolean"
         },
         "exportAuthor": {
@@ -7785,6 +7959,12 @@
         "withoutWhite": {
           "type": "integer"
         },
+        "matchRefusal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "current": {
           "type": "string"
         }
@@ -8213,6 +8393,104 @@
         "y2"
       ]
     },
+    "MatchState": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "string"
+        },
+        "brightness": {
+          "type": "boolean"
+        },
+        "colour": {
+          "type": "boolean"
+        },
+        "strength": {
+          "type": "number"
+        },
+        "changes": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "frames": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MatchFrameState"
+          }
+        }
+      },
+      "required": [
+        "reference",
+        "brightness",
+        "colour",
+        "strength",
+        "changes",
+        "summary",
+        "frames"
+      ]
+    },
+    "MatchFrameState": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/MatchStatus"
+        },
+        "label": {
+          "type": "string"
+        },
+        "picture": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "label"
+      ]
+    },
+    "MatchStatus": {
+      "enum": [
+        "waiting",
+        "matched",
+        "light",
+        "same",
+        "failed"
+      ]
+    },
+    "GreyPairState": {
+      "type": "object",
+      "properties": {
+        "points": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
+        "dark": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "isRefused": {
+          "type": "boolean"
+        },
+        "targets": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "points",
+        "summary",
+        "isRefused",
+        "targets"
+      ]
+    },
     "TetherState": {
       "type": "object",
       "properties": {
@@ -8616,6 +8894,9 @@
         },
         "printMap": {
           "type": "boolean"
+        },
+        "match": {
+          "$ref": "#/$defs/MatchPicture"
         }
       },
       "required": [
@@ -8630,6 +8911,12 @@
     "RecipePicture": {
       "enum": [
         "card",
+        "before",
+        "after"
+      ]
+    },
+    "MatchPicture": {
+      "enum": [
         "before",
         "after"
       ]

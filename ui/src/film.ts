@@ -6,6 +6,11 @@ export const developed = (a: Pick<FilmAsset, 'isConverted' | 'isSlide'>) => a.is
 /** Rendered in black and white, not merely set up for it. */
 export const monochrome = (a: Pick<FilmAsset, 'adjustments'>) =>
   !!a.adjustments.monochrome?.isEnabled && !a.adjustments.pausedSections?.includes('monochrome')
+
+/** As LibraryStore.isBalanceable: a chart settles colour and white itself. */
+export const balanceable = (a?: FilmAsset) =>
+  !!a?.isConverted && !a.isSlide && a.adjustments.negativeConversionMethod === 'densityV1' &&
+  !(a.adjustments.densityCalibration?.crosstalkMatrix && a.adjustments.densityCalibration.channelSlope)
 /** The tones that leave a slide as it was scanned. */
 export const neutralTones = {
   exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, temperature: 0, tint: 0, saturation: 0, gamma: 1,

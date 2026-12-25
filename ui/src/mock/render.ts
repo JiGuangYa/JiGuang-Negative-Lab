@@ -251,7 +251,7 @@ function render(job: Work) {
     cal = d.densityCalibration
   const base = cal?.filmBase?.sourceFlatFieldRevision === revision ? cal?.filmBase : undefined
   const maximum = cal?.maximumDensity?.sourceFlatFieldRevision === revision ? cal?.maximumDensity : undefined
-  const ev = Math.pow(2, d.exposure * 0.55) * (legacy ? 0.91 : 1)
+  const ev = Math.pow(2, d.exposure * 0.55) * (legacy ? 0.91 : 1) / Math.sqrt(cal?.channelSlope ? 1 : (cal?.whiteHeadroom ?? 1))
   const grade = d.colorGrading
   const tones = [grade?.shadows, grade?.midtones, grade?.highlights].map((g) =>
     [0, 120, 240].map((h) => (g ? Math.cos(((g.hueDegrees - h) * Math.PI) / 180) * g.amount * 80 : 0)),

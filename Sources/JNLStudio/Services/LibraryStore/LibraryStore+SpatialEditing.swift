@@ -62,6 +62,7 @@ package extension LibraryStore {
     func finishSpatialEditing(silent: Bool = false) {
         guard spatialEditingMode != .none || selectedLocalAdjustmentID != nil else { return }
         let finishedMode = spatialEditingMode
+        if finishedMode == .greyPair { keepGreyPair(silent: silent) }
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
         spatialEditingMode = .none
@@ -72,6 +73,7 @@ package extension LibraryStore {
         if !silent {
             switch finishedMode {
             case .densityFilmBase, .densityMaximum: statusNotice = StudioMessage("studio.cancelledDensity", "已取消密度取样")
+            case .greyPair: break
             case .straightenLine: statusNotice = StudioMessage("studio.cancelledLine", "已取消画线拉直")
             case .colorChecker: statusNotice = StudioMessage("studio.cancelledChart", "已取消色卡校准")
             case .healSpots: statusNotice = StudioMessage("studio.savedHeal", "除尘已保存")
@@ -474,6 +476,7 @@ package extension LibraryStore {
             Task { await sampleMask(at: display) }
             return
         }
+        if spatialEditingMode == .greyPair { return placeGreyPoint(previewCoordinateMapper.sourcePoint(forDisplayPoint: display)) }
         guard spatialEditingMode == .neutralWhiteBalance
                 || spatialEditingMode == .densityFilmBase
                 || spatialEditingMode == .densityMaximum else { return }

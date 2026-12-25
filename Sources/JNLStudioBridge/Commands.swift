@@ -136,6 +136,27 @@ extension StudioBridge {
             case .reveal: s.revealWebAlbum()
             case .close: s.endWebAlbum()
             }
+        case .greyPair:
+            let c = try read(GreyPairCommand.self)
+            switch c.action {
+            case .open: try run(.greyPair)
+            case .place, .move:
+                guard let point = c.point else { throw StudioError.invalid }
+                if c.action == .place { s.placeGreyPoint(point) } else { s.moveGreyPoint(c.index ?? 0, to: point) }
+            case .nudge: s.nudgeGreyPoint(dx: c.dx ?? 0, dy: c.dy ?? 0)
+            case .keep: if s.spatialEditingMode == .greyPair { s.finishSpatialEditing() }
+            case .discard: s.discardGreyPair()
+            case .apply: s.applyGreyPairToSelection()
+            }
+        case .match:
+            let c = try read(MatchCommand.self)
+            switch c.action {
+            case .open: try run(.matchReference)
+            case .outliers: s.matchConsistencyOutliers()
+            case .settings: s.setMatch(brightness: c.brightness, colour: c.colour, strength: c.strength)
+            case .apply: s.applyMatch()
+            case .close: s.endMatch()
+            }
         case .autoLevel:
             let c = try read(AutoLevelCommand.self)
             switch c.action {
@@ -354,6 +375,8 @@ extension StudioBridge {
         case .redo: try run(.redo)
         case .copy: try run(.copy)
         case .reuse: try run(.reuse)
+        case .autoBalance: try run(.autoBalance)
+        case .rollHeadroom: try run(.rollHeadroom)
         case .printerKeys: try run(.printerKeys)
         case .testStrip:
             let c = try read(TestStripCommand.self)
@@ -529,6 +552,8 @@ extension StudioBridge {
             if let value = v.autoAdvance { d.set(value, forKey: AutoAdvance.defaultsKey) }
             if let value = v.presetPreview { d.set(value, forKey: PresetHoverPreview.defaultsKey) }
             if let value = v.convertsImports { s.convertsImports = value }
+            if let value = v.balancesColour { s.balancesColour = value }
+            if let value = v.keepsQuietScenes { s.keepsQuietScenes = value }
             if let value = v.showsFilmstrip { d.set(value, forKey: "JNLShowsFilmstrip") }
             if let value = v.showHistogram { d.set(value, forKey: "JNLShowHistogram"); s.showHistogram = value }
             if let scope = v.photoScope { s.photoScope = scope }

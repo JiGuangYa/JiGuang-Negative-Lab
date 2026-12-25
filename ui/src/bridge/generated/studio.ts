@@ -223,6 +223,7 @@ export interface NeutralWhiteBalance {
   strength: number
   sampleRadius: number
   sourceFlatFieldRevision?: string
+  isAutomatic?: boolean
 }
 export interface RGBValue {
   red: number
@@ -271,6 +272,8 @@ export interface DensityCalibration {
   crosstalkStrength?: number
   channelSlope?: RGBValue
   colorChart?: ColorChartFit
+  whiteHeadroom?: number
+  isHeadroomAutomatic?: boolean
 }
 export interface DensityReference {
   linearRGB: RGBValue
@@ -314,6 +317,21 @@ export interface ApertureCommand {
   group?: string
 }
 export type FilmApertureEdge = "left" | "top" | "right" | "bottom"
+export interface MatchCommand {
+  action: MatchAction
+  brightness?: boolean
+  colour?: boolean
+  strength?: number
+}
+export type MatchAction = "open" | "outliers" | "settings" | "apply" | "close"
+export interface GreyPairCommand {
+  action: GreyPairAction
+  point?: NormalizedPoint
+  index?: number
+  dx?: number
+  dy?: number
+}
+export type GreyPairAction = "open" | "place" | "move" | "nudge" | "keep" | "discard" | "apply"
 export interface DragOutCommand {
   id?: string
 }
@@ -324,7 +342,7 @@ export interface SampleCommand {
   mode: SpatialEditingMode
   points: NormalizedPoint[]
 }
-export type SpatialEditingMode = "none" | "neutralWhiteBalance" | "radialMask" | "densityFilmBase" | "densityMaximum" | "straightenLine" | "colorChecker" | "healSpots" | "crop"
+export type SpatialEditingMode = "none" | "neutralWhiteBalance" | "greyPair" | "radialMask" | "densityFilmBase" | "densityMaximum" | "straightenLine" | "colorChecker" | "healSpots" | "crop"
 export interface HealCommand {
   values?: HealProperties
   assetID: string
@@ -408,6 +426,8 @@ export interface PreferencePatch {
   cropGuide?: CropGuide
   presetPreview?: boolean
   convertsImports?: boolean
+  balancesColour?: boolean
+  keepsQuietScenes?: boolean
   exportAuthor?: string
   exportCopyright?: string
   recentCommand?: string
@@ -474,7 +494,7 @@ export interface ProcessingCommand {
   text?: string
 }
 export type ProcessingAction = "set" | "repeat"
-export type ProcessingField = "sleeve" | "date" | "developer" | "time" | "temperature" | "push" | "lab"
+export type ProcessingField = "sleeve" | "date" | "process" | "developer" | "time" | "temperature" | "push" | "lab"
 export interface ContactSheetCommand {
   action: ContactSheetAction
   rollID?: string
@@ -855,6 +875,8 @@ export interface StudioState {
   printMap?: PrintMapState
   printMapSettings: PrintMapSettings
   autoLevel?: AutoLevelState
+  match?: MatchState
+  greyPair?: GreyPairState
   tether?: TetherState
   frameLog?: FrameLogState
   record?: RecordState
@@ -960,6 +982,7 @@ export interface FilmRoll {
 export interface ProcessingRecord {
   sleeve?: string
   date?: string
+  process?: string
   developer?: string
   time?: string
   temperature?: string
@@ -1107,6 +1130,8 @@ export interface DensityStatistics {
   apertureHighlightLinear?: RGBValue
   maximumDensitySource?: DensityMaximumSource
   maximumDensityBaseLinear?: RGBValue
+  shadowLinear?: RGBValue
+  middleLinear?: RGBValue
   scanSession?: DensityScanSession
   greenDensities?: number[]
 }
@@ -1281,6 +1306,8 @@ export interface Preferences {
   layout?: WorkspaceLayout
   presetPreview?: boolean
   convertsImports?: boolean
+  balancesColour?: boolean
+  keepsQuietScenes?: boolean
   exportAuthor?: string
   exportCopyright?: string
   dragOut?: DragOutFormat
@@ -1462,6 +1489,7 @@ export interface ConsistencyState {
   notes: StudioPhrase[][]
   pending: number
   withoutWhite: number
+  matchRefusal?: StudioPhrase[]
   current?: string
 }
 export interface RollConsistencyReport {
@@ -1560,6 +1588,29 @@ export interface LevelLineState {
   y1: number
   x2: number
   y2: number
+}
+export interface MatchState {
+  reference: string
+  brightness: boolean
+  colour: boolean
+  strength: number
+  changes: number
+  summary: string
+  frames: MatchFrameState[]
+}
+export interface MatchFrameState {
+  id: string
+  status: MatchStatus
+  label: string
+  picture?: string
+}
+export type MatchStatus = "waiting" | "matched" | "light" | "same" | "failed"
+export interface GreyPairState {
+  points: NormalizedPoint[]
+  dark?: number
+  summary: string
+  isRefused: boolean
+  targets: number
 }
 export interface TetherState {
   settings: TetherSettings
@@ -1662,8 +1713,10 @@ export interface PixelRequest {
   recipe?: RecipePicture
   strip?: TestStripValues
   printMap?: boolean
+  match?: MatchPicture
 }
 export type RecipePicture = "card" | "before" | "after"
+export type MatchPicture = "before" | "after"
 export interface Cancel {
   id: string
 }
@@ -1750,6 +1803,10 @@ export type StudioCommand =
   | ({ type: "treatAsSlide" })
   | ({ type: "treatAsNegative" })
   | ({ type: "reanalyze" })
+  | ({ type: "autoBalance" })
+  | ({ type: "rollHeadroom" })
+  | ({ type: "match" } & MatchCommand)
+  | ({ type: "greyPair" } & GreyPairCommand)
   | ({ type: "reset" })
   | ({ type: "undo" })
   | ({ type: "redo" })

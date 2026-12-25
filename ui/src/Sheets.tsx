@@ -34,6 +34,7 @@ import { ContactSheet } from './ContactSheet'
 import { PrintMap } from './PrintMap'
 import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
+import { Match } from './Match'
 import { Tether } from './Tether'
 import { FrameLog } from './FrameLog'
 import { Album } from './Albums'
@@ -745,6 +746,17 @@ function Settings() {
             value={!!p.convertsImports}
             change={(convertsImports) => set({ convertsImports })}
           />
+          <Check
+            data-feature="settings.auto-balance"
+            value={p.balancesColour !== false}
+            change={(balancesColour) => set({ balancesColour })}
+          />
+          <Check
+            data-feature="settings.auto-headroom"
+            value={p.keepsQuietScenes !== false}
+            change={(keepsQuietScenes) => set({ keepsQuietScenes })}
+          />
+          <small>{t('settings.development.hint')}</small>
           <div className="row">
             <strong>{t('settings.library')}</strong>
             <span style={{ userSelect: 'text' }} className="grow">
@@ -1053,6 +1065,8 @@ export function Sheets() {
       return <WebAlbum />
     case 'level':
       return <Level />
+    case 'match':
+      return <Match />
     case 'tether':
       return <Tether />
     case 'whatsNew':

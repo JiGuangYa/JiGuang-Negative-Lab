@@ -109,7 +109,7 @@ package struct LibrarySearch {
         }
         let remaining = phrases.filter { phrase in
             ![roll.name, roll.filmStock, roll.filmCamera, roll.filmLens, roll.rollNotes, roll.ratedISO.map { "ISO \($0)" },
-              roll.processing?.sleeve, roll.processing?.developer, roll.processing?.lab]
+              roll.processing?.sleeve, roll.processing?.developer, roll.processing?.process, roll.processing?.lab]
                 .contains { $0?.localizedCaseInsensitiveContains(phrase) == true }
         }
         return { asset in

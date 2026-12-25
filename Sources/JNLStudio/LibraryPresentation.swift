@@ -95,6 +95,7 @@ package extension LibraryStore {
         case .densityFilmBase: return "点选 Dmin · 透明橙色片基"
         case .densityMaximum: return "点选 Dmax · 充分曝光的最深区域"
         case .neutralWhiteBalance: return "点选中性灰或白色区域"
+        case .greyPair: return greyPairSummary
         case .radialMask:
             return switch selectedPart?.kind {
             case .luminance, .color: L10n.catalogueTitle("windows.mask.pick", fallback: "点按照片取样")
@@ -131,7 +132,7 @@ package extension LibraryStore {
     /// Says so when a film of one's own gets the general starting point.
     var filmStockSummary: String? {
         guard let profile = recommendedFilmStockProfile else { return nil }
-        if selectedFilmStockProfile != nil { return profile.summary }
+        if let selectedFilmStockProfile, !selectedFilmStockProfile.isNameOnly { return profile.summary }
         return L10n.catalogueTitle(
             profile.family == .colorNegative ? "windows.film.genericColor" : "windows.film.genericBW",
             fallback: profile.family == .colorNegative ? "没有专门的建议，按通用彩色负片起步" : "没有专门的建议，按通用黑白负片起步"

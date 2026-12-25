@@ -36,6 +36,10 @@ private struct GeneralSettingsView: View {
     @AppStorage(PresetHoverPreview.defaultsKey) private var presetPreview = true
     // jnl-feature: settings.convert-imports
     @AppStorage(ImportConversion.defaultsKey) private var convertsImports = false
+    // jnl-feature: settings.auto-balance
+    @AppStorage(AutomaticBalance.colourKey) private var balancesColour = true
+    // jnl-feature: settings.auto-headroom
+    @AppStorage(AutomaticBalance.toneKey) private var keepsQuietScenes = true
 
     var body: some View {
         Form {
@@ -71,6 +75,14 @@ private struct GeneralSettingsView: View {
                 // jnl-feature: settings.strip
                 Toggle("始终显示底部胶片条", isOn: $showsFilmstrip)
                 Toggle(L10n.catalogueTitle("windows.settings.preset-preview", fallback: "指向预设时在照片上预览"), isOn: $presetPreview)
+            }
+
+            Section(L10n.catalogueTitle("windows.settings.development", fallback: "去色罩")) {
+                Toggle(L10n.catalogueTitle("windows.settings.auto-balance", fallback: "自动校正整卷共有的偏色"), isOn: $balancesColour)
+                Toggle(L10n.catalogueTitle("windows.settings.auto-headroom", fallback: "不把灰蒙蒙的画面提到全白"), isOn: $keepsQuietScenes)
+                Text(L10n.catalogueTitle("windows.settings.development.hint", fallback: "去色罩和重新分析时生效，结果可在检查器里调整或移除。以前处理过的照片不变。"))
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryLabel)
             }
 
             Section("图库") {

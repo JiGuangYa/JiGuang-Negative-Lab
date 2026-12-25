@@ -131,7 +131,7 @@ const ranges = {...specs.stripRanges, size:[72,220,4]}
 for (const [id, step] of Object.entries({exposure:.05,contrast:.01,highlights:.01,shadows:.01,whites:.01,
   blacks:.01,highlightRollOff:.01,shadowRollOff:.01,temperature:10,tint:1,keystoneHorizontal:.01,keystoneVertical:.01})) ranges[id] = range(id,step)
 Object.assign(ranges, {straightenDegrees:range('straighten',.1),amount:range('gradeAmount',.01),hue:range('gradeHue',1),
-  brush:range('brushRadius',.001),radius:range('spotRadius',.001),paper:range('paperWarmth',.01),localRadius:range('radiusX',.005),localEV:range('localExposure',.05)})
+  brush:range('brushRadius',.001),radius:range('spotRadius',.001),paper:range('paperWarmth',.01),localRadius:range('radiusX',.005),localEV:range('localExposure',.05),headroom:range('whiteHeadroom',.01)})
 delete specs.stripRanges
 const annotations = {menuSpecs:'{ id: string; sections: MenuRow[][] }[]',curveStyles:'{ id: string; points: CurvePoint[] }[]',defaults:'FilmAdjustments',recipe:'ExportRecipe',sheet:'ExportFrame',contactSheet:'ContactSheetRecipe',webAlbum:'WebAlbumRecipe',lightboxSettings:'LightboxSettings',paperGrades:'{ grade: number; label: string; slope: number }[]',ratios:'Record<CropAspectPreset, number>',albumFields:'{ id: SmartAlbumField; comparisons: SmartAlbumComparison[]; choices: string[]; isText: boolean }[]'}
 const stable = value => Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ?

@@ -20,7 +20,7 @@ package struct AdjustmentControlSpec: Identifiable {
         case label, favorite
         case monochrome, filter, filterStrength, toning, toningStrength, paperWarmth
         case paperGrade, splitGrade, highlightGrade, shadowGrade
-        case toneCurve
+        case toneCurve, whiteHeadroom
     }
 
     package enum Section: String, Sendable {
@@ -30,13 +30,14 @@ package struct AdjustmentControlSpec: Identifiable {
     package enum Kind: String, Sendable { case slider, toggle, picker, wheel, curve }
     package enum Format: String, Sendable {
         case none, percent, fraction, signedDecimal, exposureEV, signedDegrees, degrees
-        case signedInteger, scaled, signedScaled, logRadius
+        case signedInteger, scaled, signedScaled, logRadius, factor
         /// The value counts the filters of `PaperGrade.all` from the softest.
         case paperGrade
 
         package func display(_ value: Double, shortSide: Int = 0) -> String {
             switch self {
             case .none: return ""
+            case .factor: return String(format: "%.2f×", value)
             case .percent: return String(format: "%.0f%%", value)
             case .fraction: return String(format: "%.1f%%", value * 100)
             case .signedDecimal: return String(format: "%+.2f", value)
@@ -79,7 +80,7 @@ package struct AdjustmentControlSpec: Identifiable {
             guard let number = Double(plain.filter { "0123456789.-".contains($0) }) else { return nil }
             switch self {
             case .none: return nil
-            case .percent, .signedDecimal, .exposureEV, .signedDegrees, .degrees, .signedInteger: return number
+            case .percent, .factor, .signedDecimal, .exposureEV, .signedDegrees, .degrees, .signedInteger: return number
             case .fraction, .scaled, .signedScaled: return number / 100
             case .paperGrade: return nil
             case .logRadius:
@@ -95,7 +96,7 @@ package struct AdjustmentControlSpec: Identifiable {
             case .percent, .degrees, .signedInteger, .paperGrade: 1
             case .signedDegrees: 0.1
             case .fraction: 0.001
-            case .signedDecimal, .exposureEV, .scaled, .signedScaled: 0.01
+            case .signedDecimal, .exposureEV, .scaled, .signedScaled, .factor: 0.01
             case .logRadius: 0.05
             }
         }
@@ -154,6 +155,7 @@ package struct AdjustmentControlSpec: Identifiable {
         return switch id {
         case .chartStrength: store.selectedAsset?.adjustments.densityCalibration?.hasColorChartCalibration == true
         case .neutralStrength: store.selectedAsset?.adjustments.neutralWhiteBalance != nil
+        case .whiteHeadroom: store.selectedAsset.map(store.isBalanceable) == true
         case .centerX, .centerY, .radiusX, .radiusY, .maskFeather, .maskEnabled,
              .localExposure, .localContrast, .localSaturation, .localTemperature, .localTint:
             store.selectedLocalAdjustment != nil
@@ -184,6 +186,7 @@ package struct AdjustmentControlSpec: Identifiable {
         let value = min(range.upperBound, max(range.lowerBound, value))
         switch id {
         case .chartStrength: store.setColorChartStrength(value / 100)
+        case .whiteHeadroom: store.setWhiteHeadroom(value)
         case .straighten: store.setStraighten(value)
         case .keystoneVertical: store.setKeystoneVertical(value)
         case .keystoneHorizontal: store.setKeystoneHorizontal(value)
@@ -252,6 +255,9 @@ package extension LibraryStore {
         case .chartStrength:
             return .init(.chartStrength, .develop, .calibration, "校准强度", .slider, \FilmAdjustments.densityCalibration,
                 range: 0...100, defaultValue: 100, format: .percent)
+        case .whiteHeadroom:
+            return .init(id, .develop, .calibration, "白点余量", .slider, \FilmAdjustments.densityCalibration,
+                         range: DensityCalibration.headroomRange, defaultValue: 1, format: .factor)
         case .straighten:
             return .init(.straighten, .frame, .geometry, "拉直", .slider, \FilmAdjustments.straightenDegrees,
                 range: -straightenLimit...straightenLimit, defaultValue: 0, format: .signedDegrees)

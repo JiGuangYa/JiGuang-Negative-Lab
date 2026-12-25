@@ -161,153 +161,16 @@ struct AppShellView: View {
             showsFilmstrip: filmstripShown,
             columnVisibility: columnsShown
         ))
-        .sheet(isPresented: Binding(
-            get: { store.renameDraft != nil },
-            set: { if !$0 { store.closeRename() } }
-        )) {
-            RenameFilesView()
-                .workspaceAlert(store, in: .sheet)
-        }
+        // One chain of all sheets is too much for the type checker.
         .modifier(RollSheets())
-        // jnl-feature: shell.whats-new
-        .sheet(isPresented: Binding(
-            get: { store.releaseNotes != nil },
-            set: { if !$0 { store.releaseNotes = nil } }
-        )) {
-            if let notes = store.releaseNotes {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(store.title(for: .whatsNew) + " · " + notes.version).font(.title2.bold())
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(notes.lines.indices, id: \.self) { i in
-                                let line = notes.lines[i], isItem = line.hasPrefix("- ")
-                                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                    if isItem { Text("•").foregroundStyle(.secondary) }
-                                    Text(isItem ? String(line.dropFirst(2)) : line)
-                                        .font(isItem || i == 0 ? .body : .headline)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                        .textSelection(.enabled)
-                                }
-                                .padding(.top, isItem || i == 0 ? 0 : 8)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                    .frame(maxHeight: 440)
-                    HStack {
-                        Spacer()
-                        Button(L10n.catalogueTitle("windows.done", fallback: "完成")) { store.releaseNotes = nil }
-                            .keyboardShortcut(.defaultAction)
-                    }
-                }
-                .padding(24)
-                .frame(width: 520)
-            }
-        }
+        .modifier(PhotoSheets())
+        .modifier(ExportSheets())
+        .modifier(ReleaseNotesSheet())
         .sheet(isPresented: $store.showsCommandPalette, onDismiss: runPendingCommand) {
             CommandPalette(inspector: inspectorShown.wrappedValue, filmstrip: filmstripShown.wrappedValue) { row in
                 pendingCommand = row
                 store.showsCommandPalette = false
             }
-        }
-        .sheet(item: $store.filmStripSplitDraft) { draft in
-            FilmStripSplitView(draft: draft)
-                .environment(store)
-                .workspaceAlert(store, in: .sheet)
-        }
-        .sheet(isPresented: $store.isShowingExportSetup) {
-            ExportSetupView()
-                .environment(store)
-        }
-        .sheet(isPresented: $store.isShowingExportQueue) {
-            ExportQueueView()
-                .environment(store)
-        }
-        .sheet(isPresented: $store.isShowingBatchFailures) {
-            BatchFailuresView()
-                .environment(store)
-                .environment(store.thumbnailCache)
-                .workspaceAlert(store, in: .sheet)
-        }
-        .sheet(isPresented: Binding(
-            get: { store.contactSheet != nil },
-            set: { if !$0 { store.endContactSheet() } }
-        )) {
-            PrintSheetView()
-                .environment(store)
-                .workspaceAlert(store, in: .sheet)
-        }
-        .sheet(isPresented: Binding(
-            get: { store.webAlbum != nil },
-            set: { if !$0 { store.endWebAlbum() } }
-        )) {
-            WebAlbumView()
-                .environment(store)
-                .environment(store.thumbnailCache)
-                .workspaceAlert(store, in: .sheet)
-        }
-        .sheet(isPresented: Binding(
-            get: { store.tetherDraft != nil },
-            set: { if !$0 { store.endTetherSetup() } }
-        )) {
-            TetherView()
-                .environment(store)
-                .workspaceAlert(store, in: .sheet)
-        }
-        .sheet(isPresented: Binding(
-            get: { store.level != nil },
-            set: { if !$0 { store.endLevel() } }
-        )) {
-            LevelView()
-                .environment(store)
-                .environment(store.thumbnailCache)
-                .workspaceAlert(store, in: .sheet)
-        }
-        .sheet(isPresented: Binding(
-            get: { store.frameLog != nil },
-            set: { if !$0 { store.endFrameLog() } }
-        )) {
-            FrameLogView()
-                .environment(store)
-                .environment(store.thumbnailCache)
-                .workspaceAlert(store, in: .sheet)
-        }
-        .sheet(isPresented: Binding(
-            get: { store.albumDraft != nil },
-            set: { if !$0 { store.albumDraft = nil } }
-        )) {
-            SmartAlbumView()
-                .environment(store)
-                .workspaceAlert(store, in: .sheet)
-        }
-        .sheet(isPresented: Binding(
-            get: { store.yearbook != nil },
-            set: { if !$0 { store.yearbook = nil } }
-        )) {
-            YearbookView()
-                .environment(store)
-                .workspaceAlert(store, in: .sheet)
-        }
-        .sheet(isPresented: Binding(
-            get: { store.printMap != nil },
-            set: { if !$0 { store.endPrintMap() } }
-        )) {
-            PrintMapView()
-                .environment(store)
-                .workspaceAlert(store, in: .sheet)
-        }
-        .sheet(isPresented: Binding(
-            get: { store.recipe != nil },
-            set: { if !$0 { store.endRecipe() } }
-        )) {
-            RecipeView()
-                .environment(store)
-                .workspaceAlert(store, in: .sheet)
-        }
-        .sheet(isPresented: $store.isShowingSelectivePaste) {
-            SelectivePasteView()
-                .environment(store)
         }
         // jnl-feature: workspace.alert
         .workspaceAlert(store, in: .window)
@@ -612,6 +475,184 @@ private struct RollSheets: ViewModifier {
             .sheet(isPresented: Binding(get: { store.newPhotosDraft != nil }, set: { if !$0 { store.closeNewPhotos() } })) {
                 NewPhotosView().workspaceAlert(store, in: .sheet)
             }
+            .sheet(isPresented: Binding(
+                get: { store.renameDraft != nil },
+                set: { if !$0 { store.closeRename() } }
+            )) {
+                RenameFilesView()
+                    .workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(
+                get: { store.contactSheet != nil },
+                set: { if !$0 { store.endContactSheet() } }
+            )) {
+                PrintSheetView()
+                    .environment(store)
+                    .workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(
+                get: { store.webAlbum != nil },
+                set: { if !$0 { store.endWebAlbum() } }
+            )) {
+                WebAlbumView()
+                    .environment(store)
+                    .environment(store.thumbnailCache)
+                    .workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(
+                get: { store.tetherDraft != nil },
+                set: { if !$0 { store.endTetherSetup() } }
+            )) {
+                TetherView()
+                    .environment(store)
+                    .workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(
+                get: { store.frameLog != nil },
+                set: { if !$0 { store.endFrameLog() } }
+            )) {
+                FrameLogView()
+                    .environment(store)
+                    .environment(store.thumbnailCache)
+                    .workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(
+                get: { store.albumDraft != nil },
+                set: { if !$0 { store.albumDraft = nil } }
+            )) {
+                SmartAlbumView()
+                    .environment(store)
+                    .workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(
+                get: { store.yearbook != nil },
+                set: { if !$0 { store.yearbook = nil } }
+            )) {
+                YearbookView()
+                    .environment(store)
+                    .workspaceAlert(store, in: .sheet)
+            }
+    }
+}
+
+/// Sheets that work on the chosen photos.
+private struct PhotoSheets: ViewModifier {
+    @Environment(LibraryStore.self) private var store
+
+    func body(content: Content) -> some View {
+        @Bindable var store = store
+        content
+            .sheet(item: $store.filmStripSplitDraft) { draft in
+                FilmStripSplitView(draft: draft)
+                    .environment(store)
+                    .workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(
+                get: { store.level != nil },
+                set: { if !$0 { store.endLevel() } }
+            )) {
+                LevelView()
+                    .environment(store)
+                    .environment(store.thumbnailCache)
+                    .workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(
+                get: { store.match != nil },
+                set: { if !$0 { store.endMatch() } }
+            )) {
+                MatchView()
+                    .environment(store)
+                    .workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(
+                get: { store.printMap != nil },
+                set: { if !$0 { store.endPrintMap() } }
+            )) {
+                PrintMapView()
+                    .environment(store)
+                    .workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(
+                get: { store.recipe != nil },
+                set: { if !$0 { store.endRecipe() } }
+            )) {
+                RecipeView()
+                    .environment(store)
+                    .workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: $store.isShowingSelectivePaste) {
+                SelectivePasteView()
+                    .environment(store)
+            }
+    }
+}
+
+/// Exports and what a batch left behind.
+private struct ExportSheets: ViewModifier {
+    @Environment(LibraryStore.self) private var store
+
+    func body(content: Content) -> some View {
+        @Bindable var store = store
+        content
+            .sheet(isPresented: $store.isShowingExportSetup) {
+                ExportSetupView()
+                    .environment(store)
+            }
+            .sheet(isPresented: $store.isShowingExportQueue) {
+                ExportQueueView()
+                    .environment(store)
+            }
+            .sheet(isPresented: $store.isShowingBatchFailures) {
+                BatchFailuresView()
+                    .environment(store)
+                    .environment(store.thumbnailCache)
+                    .workspaceAlert(store, in: .sheet)
+            }
+    }
+}
+
+/// What a new version brings.
+private struct ReleaseNotesSheet: ViewModifier {
+    @Environment(LibraryStore.self) private var store
+
+    func body(content: Content) -> some View {
+        content
+            // jnl-feature: shell.whats-new
+            .sheet(isPresented: Binding(
+                get: { store.releaseNotes != nil },
+                set: { if !$0 { store.releaseNotes = nil } }
+            )) {
+                if let notes = store.releaseNotes {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(store.title(for: .whatsNew) + " · " + notes.version).font(.title2.bold())
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 8) {
+                                ForEach(notes.lines.indices, id: \.self) { i in
+                                    let line = notes.lines[i], isItem = line.hasPrefix("- ")
+                                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                        if isItem { Text("•").foregroundStyle(.secondary) }
+                                        Text(isItem ? String(line.dropFirst(2)) : line)
+                                            .font(isItem || i == 0 ? .body : .headline)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .textSelection(.enabled)
+                                    }
+                                    .padding(.top, isItem || i == 0 ? 0 : 8)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .frame(maxHeight: 440)
+                        HStack {
+                            Spacer()
+                            Button(L10n.catalogueTitle("windows.done", fallback: "完成")) { store.releaseNotes = nil }
+                                .keyboardShortcut(.defaultAction)
+                        }
+                    }
+                    .padding(24)
+                    .frame(width: 520)
+                }
+            }
     }
 }
 
@@ -627,7 +668,7 @@ extension View {
         var active: AlertHost {
             if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil { return .sheet }
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.printMap != nil || store.frameLog != nil
-                || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil
+                || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil || store.match != nil
                 || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }

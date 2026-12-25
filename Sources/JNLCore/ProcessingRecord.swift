@@ -1,7 +1,7 @@
 import Foundation
 
 public enum ProcessingField: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
-    case sleeve, date, developer, time, temperature, push, lab
+    case sleeve, date, process, developer, time, temperature, push, lab
 
     public var id: String { rawValue }
 }
@@ -13,6 +13,8 @@ public struct ProcessingRecord: Codable, Hashable, Sendable {
     public var sleeve: String?
     /// "2026-10-03"
     public var date: String?
+    /// "C-41", "ECN-2", "E-6" or whatever was typed. Absent before 0.32.
+    public var process: String?
     /// Developer and dilution: "Rodinal 1+50".
     public var developer: String?
     /// Minutes and seconds: "9:30".
@@ -36,6 +38,7 @@ public struct ProcessingRecord: Codable, Hashable, Sendable {
         switch field {
         case .sleeve: \.sleeve
         case .date: \.date
+        case .process: \.process
         case .developer: \.developer
         case .time: \.time
         case .temperature: \.temperature
@@ -60,6 +63,7 @@ public struct ProcessingRecord: Codable, Hashable, Sendable {
         }
         let parsed: String? = switch field {
         case .sleeve, .developer, .lab: value
+        case .process: Self.process(value)
         case .date: FrameRecord.date(value, dayFirst: false).map { String($0.prefix(10)) }
         case .time: Self.time(value)
         case .temperature: Self.temperature(value)
@@ -87,6 +91,18 @@ public struct ProcessingRecord: Codable, Hashable, Sendable {
     }
 
     // MARK: Reading
+
+    /// The ones a lab offers for colour film.
+    public static let colourProcesses = ["C-41", "ECN-2", "E-6"]
+
+    /// "c41", "ECN II" and "e 6" are written as on the label.
+    static func process(_ text: String) -> String {
+        func bare(_ text: String) -> String {
+            FrameRecord.plain(text).filter { $0.isLetter || $0.isNumber }.replacingOccurrences(of: "ii", with: "2")
+        }
+        let key = bare(text)
+        return colourProcesses.first { bare($0) == key } ?? text
+    }
 
     /// 9:30, 9.5, 9'30", 9 分 30 秒 or 1 h. A bare number means minutes.
     static func time(_ text: String) -> String? {

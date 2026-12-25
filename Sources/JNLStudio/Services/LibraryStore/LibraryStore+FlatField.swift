@@ -262,7 +262,7 @@ package extension LibraryStore {
             // White balance is read from the developed picture, so after Dmin/Dmax.
             for assetID in assetIDs {
                 guard let asset = asset(withID: assetID), asset.isDeveloped, !isSourceMissing(asset),
-                      let balance = asset.adjustments.neutralWhiteBalance,
+                      let balance = asset.adjustments.neutralWhiteBalance, balance.isAutomatic != true,
                       balance.sourceFlatFieldRevision == oldRevision,
                       var measured = try? await exportPipeline.sampleNeutralWhiteBalance(
                         for: asset,

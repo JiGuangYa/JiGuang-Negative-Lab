@@ -192,6 +192,8 @@ struct ContactSheetView: View {
                 photoKind(.treatAsSlide, asset, isOn: asset.isSlide == true)
             }
             photoCommand(.reuse, asset)
+            photoCommand(.autoBalance, asset)
+            photoCommand(.matchReference, asset)
             Divider()
             if store.canPerform(.relinkPhoto, source: .photo(asset.id)) {
                 photoCommand(.relinkPhoto, asset)

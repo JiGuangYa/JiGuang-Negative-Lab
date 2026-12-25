@@ -140,6 +140,16 @@ package extension LibraryStore {
         if lightbox != nil { return routeLightboxKey(key, repeating: repeating) }
         if routeTestStripKey(key, repeating: repeating, adjustable: adjustable) { return true }
         if routePrinterKey(key, fine: modifiers == .shift, repeating: repeating) { return true }
+        if spatialEditingMode == .greyPair, modifiers.isEmpty, key == "escape" || key == "return" {
+            if !repeating { key == "escape" ? discardGreyPair() : finishSpatialEditing() }
+            return true
+        }
+        if spatialEditingMode == .greyPair, greyPair?.points.isEmpty == false, !adjustable, modifiers.isEmpty || modifiers == .shift,
+           let way = ["left": (-1.0, 0.0), "right": (1, 0), "up": (0, -1), "down": (0, 1)][key] {
+            let step = modifiers == .shift ? 0.01 : 0.002
+            nudgeGreyPoint(dx: way.0 * step, dy: way.1 * step)
+            return true
+        }
         // Whatever is open ends first.
         if key == "escape", modifiers.isEmpty, isPhotoOnly, !canPerform(.finishEditing) {
             if !repeating { togglePhotoOnly() }

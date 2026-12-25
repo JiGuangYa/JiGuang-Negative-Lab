@@ -1,11 +1,12 @@
 import { changeStrip, openStrip, valuesOf } from './testStrip'
 import { edges, mapLines, mapText } from './printMap'
-import { line, takePoint } from '../bridge/curve'
+import { isLine, line, takePoint } from '../bridge/curve'
 import type {
   CurvePress,
   StudioCommand,
   StudioState,
   FilmAsset,
+  Preferences,
   FailedPhoto,
   ImportProgress,
   NoticeAction,
@@ -54,13 +55,15 @@ import { filename, component, degrees, frameNumber, prefix, spot } from '../brid
 import { consistency, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
 import { negative } from './negative'
+import { changeGreyPair, openGreyPair, type GreyPair } from './greyPair'
+import { changeMatch, changes, compareNext, matched, openMatch } from './match'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import { changeTether } from './tether'
 import { adapt, complete, draftState, newRule, picture, searchRules } from './albums'
 import * as film from './processing'
 import { yearbook } from './yearbook'
 import { rank } from '../palette'
-import { developed, monochrome, neutralTones } from '../film'
+import { balanceable, developed, monochrome, neutralTones } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 type Snapshot = Pick<
@@ -112,6 +115,18 @@ const framing = (a: FilmAsset) => {
   const { rotationQuarterTurns, isHorizontallyFlipped, straightenDegrees, keystoneVertical, keystoneHorizontal, crop, healSpots } =
     a.adjustments
   return { rotationQuarterTurns, isHorizontallyFlipped, straightenDegrees, keystoneVertical, keystoneHorizontal, crop, healSpots }
+}
+/** The simulated roll leans to blue; every fifth frame is a hazy one. */
+function balanced(a: FilmAsset, roll: FilmRoll, { balancesColour, keepsQuietScenes }: Preferences) {
+  const d = a.adjustments,
+    cal = d.densityCalibration
+  if (cal?.channelSlope) return d
+  const neutralWhiteBalance = !balancesColour || (d.neutralWhiteBalance && !d.neutralWhiteBalance.isAutomatic) ? d.neutralWhiteBalance : {
+    point: { x: 0.5, y: 0.5 }, sampledColor: rgb(0.47, 0.49, 0.55), gains: rgb(1.05, 1, 0.88), strength: 0.75, sampleRadius: 0.012, isAutomatic: true,
+    sourceFlatFieldRevision: roll.flatFieldProfile?.isEnabled ? roll.flatFieldProfile.renderRevision : undefined,
+  }
+  const quiet = keepsQuietScenes && roll.assets.indexOf(a) % 5 === 4 && (cal?.whiteHeadroom === undefined || cal.isHeadroomAutomatic)
+  return { ...d, neutralWhiteBalance, ...(quiet && { densityCalibration: { ...cal, whiteHeadroom: 1.3, isHeadroomAutomatic: true } }) }
 }
 /** As FilmAsset.treatAsSlide: each kind of film keeps its own settings. */
 function treated(a: FilmAsset, slide: boolean): FilmAsset {
@@ -220,7 +235,7 @@ export function mock(q: URLSearchParams): Transport {
       ...[...uses].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
         .map(([name]) => ({ name, family: kinds[name.toLowerCase()], isBuiltIn: false })),
       ...stocks.map((name, i) => ({
-        name, isBuiltIn: true, family: [8, 9, 11].includes(i) ? 'blackAndWhiteNegative' as const : 'colorNegative' as const,
+        name, isBuiltIn: true, family: [12, 13, 15].includes(i) ? 'blackAndWhiteNegative' as const : 'colorNegative' as const,
       })),
     ]
   }
@@ -569,7 +584,7 @@ export function mock(q: URLSearchParams): Transport {
                   ...r,
                   assets: r.assets.map((a) =>
                     a.id === asset.id
-                      ? { ...a, isConverted: true, isEdited: true, filmAnalysis: analysis() }
+                      ? { ...a, isConverted: true, isEdited: true, filmAnalysis: analysis(), adjustments: balanced(a, r, state.preferences) }
                       : a,
                   ),
                 })),
@@ -657,6 +672,7 @@ export function mock(q: URLSearchParams): Transport {
       refresh = true
     }
     function choose(ids: string[], primary = ids.at(-1)) {
+      if (primary !== focus) s.greyPair = undefined
       s.selectedAssetIDs = ids
       s.selectedAssetID = primary
       if (primary !== focus) {
@@ -800,6 +816,77 @@ export function mock(q: URLSearchParams): Transport {
             notice(t('studio.contactSheetDone', name))
           }, 40)
         }
+        return
+      }
+      case 'greyPair': {
+        const session = s.greyPair as GreyPair | undefined,
+          channels = a?.adjustments.toneCurve,
+          others = new Set(s.rolls.flatMap((r) => r.assets).filter((x) => x.id !== focus && selected.has(x.id) && developed(x)).map((x) => x.id))
+        if (c.action === 'open') {
+          if (!a || !developed(a)) return
+          if (!checked && channels && [channels.red, channels.green, channels.blue].some((points) => !isLine(points))) {
+            promptReply = (accepted) => {
+              if (accepted) run(c, true)
+            }
+            receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+              id: id(),
+              title: [{ key: 'studio.greyReplace', arguments: [] }],
+              message: [{ key: 'studio.greyReplaceText', arguments: [] }],
+              accept: [{ key: 'studio.greyReplaceAccept', arguments: [] }],
+              cancel: [{ key: 'studio.cancel', arguments: [] }],
+              warning: false,
+            } })
+            return
+          }
+          return patch({ greyPair: openGreyPair(a) })
+        }
+        if (!session) return
+        if (c.action === 'keep') {
+          notice(t(session.isRefused || session.points.length < 2 ? 'studio.greyNothing' : 'studio.greyKept'))
+          return patch({ greyPair: undefined })
+        }
+        if (c.action === 'discard') {
+          if (session.step === undo.length) run({ type: 'undo' })
+          notice(t('studio.greyDiscarded'))
+          return patch({ greyPair: undefined })
+        }
+        if (c.action === 'apply') {
+          const { red, green, blue } = channels!
+          s.greyPair = undefined
+          edit((v) => ({ toneCurve: { master: v.toneCurve?.master ?? line, red, green, blue } }), others)
+          notice(t('studio.greyApplied', others.size))
+          break
+        }
+        const { next, curve } = changeGreyPair(session, c, others.size)
+        if (!curve && session.step === undefined) return patch({ greyPair: next })
+        // All moves of the points are one step.
+        record = session.step !== undo.length
+        s.greyPair = { ...next, step: undo.length + (record ? 1 : 0) } as GreyPair
+        edit(() => ({ toneCurve: curve ?? session.original }), new Set([focus!]))
+        break
+      }
+      case 'match': {
+        clearInterval(printing)
+        const photos = s.rolls.flatMap((r) => r.assets),
+          outliers = s.consistency?.report.frames.filter((f) => f.issues.length).map((f) => f.id)
+        if (c.action === 'apply' && s.match) {
+          const values = new Map(changes(s.match))
+          s.match = undefined
+          change((item) => ({ isEdited: true, adjustments: { ...item.adjustments, ...values.get(item.id) } }), new Set(values.keys()))
+          notice(t('studio.matched', values.size))
+          break
+        }
+        if (c.action === 'open' || c.action === 'outliers') {
+          const targets = photos.filter((x) => x.id !== focus && (c.action === 'open' ? s.selectedAssetIDs : outliers)?.includes(x.id))
+          if (!a || !developed(a) || !targets.some(developed)) return
+          patch({ match: openMatch(a, targets.filter(developed)) })
+        } else patch({ match: s.match && changeMatch(s.match, c) })
+        if (state.match?.frames.some((f) => f.status === 'waiting'))
+          printing = window.setInterval(() => {
+            const next = state.match && compareNext(state.match)
+            if (next) patch({ match: next })
+            else clearInterval(printing)
+          }, 60)
         return
       }
       case 'autoLevel': {
@@ -1526,6 +1613,7 @@ export function mock(q: URLSearchParams): Transport {
         if (!entry) return
         to.push(snapshot(state))
         restore(s, entry)
+        s.greyPair = undefined
         refresh = true
         record = false
         break
@@ -1630,9 +1718,24 @@ export function mock(q: URLSearchParams): Transport {
         if (a?.isSlide) return
         s.degraded = { ...s.degraded }
         delete s.degraded[focus!]
-        change(() => ({ isConverted: true, isEdited: true, filmAnalysis: analysis() }), current)
+        change((item) => ({ isConverted: true, isEdited: true, filmAnalysis: analysis(), adjustments: balanced(item, roll!, s.preferences) }), current)
         refresh = true
         break
+      case 'autoBalance':
+      case 'rollHeadroom': {
+        const photos = s.rolls.flatMap((r) => r.assets.map((x) => ({ x, r }))).filter(({ x }) => selected.has(x.id) && balanceable(x)),
+          white = c.type === 'autoBalance'
+        if (!photos.length || s.batch) return
+        if (white ? photos.every(({ x }) => x.adjustments.neutralWhiteBalance?.isAutomatic) : photos.every(({ x }) => x.adjustments.densityCalibration?.whiteHeadroom === 1.2))
+          return notice(t(white ? 'studio.balanceSame' : 'studio.headroomEven'))
+        const rolls = new Map(photos.map(({ x, r }) => [x.id, r]))
+        change((item) => ({ isEdited: true, adjustments: white
+          ? balanced({ ...item, adjustments: { ...item.adjustments, neutralWhiteBalance: undefined } }, rolls.get(item.id)!, { ...s.preferences, balancesColour: true, keepsQuietScenes: false })
+          : { ...item.adjustments, densityCalibration: { ...item.adjustments.densityCalibration, whiteHeadroom: 1.2, isHeadroomAutomatic: undefined } },
+        }), new Set(rolls.keys()))
+        notice(t(white ? 'studio.balanced' : 'studio.headroomTaken', photos.length))
+        break
+      }
       case 'reset':
         change((item) => {
           const policy = s.rolls.find((r) => r.assets.includes(item))?.rawOrientationPolicy
@@ -1977,7 +2080,7 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'recommend': {
         const film = s.filmStocks.find((x) => x.name === roll!.filmStock)
-        const n = film?.isBuiltIn ? stocks.indexOf(film.name) : film?.family === 'blackAndWhiteNegative' ? 11 : 10
+        const n = film?.isBuiltIn ? stocks.indexOf(film.name) : film?.family === 'blackAndWhiteNegative' ? 15 : 14
         const [temperature, tint, contrast, highlights] = [
           [220, 5, 0.06, -0.18],
           [120, 7, -0.02, -0.28],
@@ -1987,13 +2090,14 @@ export function mock(q: URLSearchParams): Transport {
           [-80, -2, 0.04, -0.17],
           [-100, -3, 0.12, -0.15],
           [-420, 6, 0.1, -0.22],
+          ...Array.from({ length: 4 }, () => [0, 0, 0.04, -0.18]),
           [0, 0, 0.07, -0.2],
           [0, 0, 0.18, -0.12],
           [0, 0, 0.04, -0.18],
           [0, 0, 0.08, -0.18],
         ][n]
         edit(
-          () => ({ temperature, tint, contrast, highlights, saturation: [8, 9, 11].includes(n) ? -1 : 0 }),
+          () => ({ temperature, tint, contrast, highlights, saturation: [12, 13, 15].includes(n) ? -1 : 0 }),
           selected,
           true,
         )
@@ -2510,7 +2614,7 @@ export function mock(q: URLSearchParams): Transport {
       asset,
       tilt,
       index: scene(source.url.split('/').pop()!),
-      mono: [stocks[8], stocks[9], stocks[11]].includes(r.filmStock),
+      mono: [stocks[12], stocks[13], stocks[15]].includes(r.filmStock),
       flat: r.flatFieldProfile?.isEnabled,
       revision: r.flatFieldProfile?.isEnabled ? r.flatFieldProfile.renderRevision : undefined,
       look: state.colorLooks.findIndex((l) => l.id === asset.adjustments.colorLookID),
@@ -2573,7 +2677,8 @@ export function mock(q: URLSearchParams): Transport {
     }
     const r = state.rolls.find((r) => r.assets.some((a) => a.id === request.assetID))!,
       a = r.assets.find((a) => a.id === request.assetID)!
-    const asset = request.strip ? { ...a, adjustments: { ...a.adjustments, ...request.strip } }
+    const asset = request.match ? matched(a, request.match, state.match)
+      : request.strip ? { ...a, adjustments: { ...a.adjustments, ...request.strip } }
       : request.recipe === 'after' && opened
       ? { ...a, isConverted: !a.isSlide, adjustments: applied(a.adjustments, opened.adjustments) }
       : compared(a, request.reference)
