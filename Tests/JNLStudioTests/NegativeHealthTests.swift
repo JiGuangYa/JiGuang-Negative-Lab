@@ -15,7 +15,10 @@ struct NegativeHealthStoreTests {
             filmBaseLinear: light(border ? 0 : thin), maximumDensityLinear: light(dense), apertureSampleCount: 1_000,
             filmBaseSampleCount: border ? 200 : 0, filmBaseSource: border ? .filmBorder : .frameHighlight,
             apertureHighlightLinear: light(thin),
-            greenDensities: measured ? (0..<21).map { Int(((0.30103 + thin + (dense - thin) * Double($0) / 20) * 1000).rounded()) } : nil)
+            greenDensities: measured ? (0..<21).map { (step: Int) -> Int in
+                let density: Double = 0.30103 + thin + (dense - thin) * Double(step) / 20
+                return Int((density * 1000).rounded())
+            } : nil)
     }
 
     private func library(_ scans: [DensityStatistics?], stock: String = "") async throws -> DarkroomLibrary {

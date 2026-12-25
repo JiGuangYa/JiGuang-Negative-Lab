@@ -19,8 +19,17 @@ struct ShareTests {
 
     static let picture: [UInt8] = [0xff, 0xda, 0, 2, 7, 0xff, 0xe1, 9, 0xff, 0xd9]
     static let kept: [UInt8] = [0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 1, 0xff, 0xe2, 0, 3, 5, 0xff, 0xdb, 0, 3, 6]
-    static let jpeg = Data(kept[0..<8] + [0xff, 0xe1, 0, 6] + Array("GPS!".utf8) + kept[8..<13]
-        + [0xff, 0xed, 0, 3, 1, 0xff, 0xfe, 0, 3, 1] + kept[13...] + picture)
+    static let jpeg: Data = {
+        // One step at a time: a single sum is too much for the type checker.
+        var file = Data(kept[0..<8])
+        file.append(contentsOf: [0xff, 0xe1, 0, 6] as [UInt8])
+        file.append(contentsOf: "GPS!".utf8)
+        file.append(contentsOf: kept[8..<13])
+        file.append(contentsOf: [0xff, 0xed, 0, 3, 1, 0xff, 0xfe, 0, 3, 1] as [UInt8])
+        file.append(contentsOf: kept[13...])
+        file.append(contentsOf: picture)
+        return file
+    }()
 
     private func wait(_ store: LibraryStore) async throws {
         for _ in 0..<800 where store.shareTask != nil { try await Task.sleep(for: .milliseconds(5)) }
