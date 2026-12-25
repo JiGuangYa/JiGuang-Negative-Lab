@@ -80,6 +80,12 @@ struct InspectorView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
+            if let report = store.negativeReport {
+                NegativeHealthPanel(report: report)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 10)
+            }
+
             // jnl-feature: inspector.link-development
             if store.selectedAssetCount > 1, store.selectedSection != .trash {
                 @Bindable var store = store
@@ -137,6 +143,7 @@ struct InspectorView: View {
         }
         .animation(.snappy(duration: 0.2), value: store.showHistogram)
         .animation(.snappy(duration: 0.2), value: store.showsDensitometer)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: store.showsNegativeHealth)
         .inspectorColumnWidth(min: 280, ideal: AppTheme.inspectorIdealWidth, max: 400)
         // A tool brings the panel with its own controls, as on Windows.
         .onChange(of: store.spatialEditingMode) { _, tool in

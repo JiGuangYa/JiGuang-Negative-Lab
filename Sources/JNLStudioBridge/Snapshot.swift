@@ -189,6 +189,12 @@ extension StudioBridge {
             ),
             castView: s.isCastViewOn ? true : nil,
             paperAdvice: s.paperAdvice?.parts,
+            negative: s.negativeReport.map {
+                .init(status: $0.status, verdict: $0.health?.verdict, summary: $0.summary.parts,
+                      thinnest: $0.health?.thinnest, densest: $0.health?.densest, bareShare: $0.health?.bareShare,
+                      roll: $0.roll?.parts, unmeasured: $0.unmeasured, pending: $0.pending,
+                      lines: s.negativeReportLines.map(\.parts), isOpen: s.showsNegativeHealth)
+            },
             autoLevel: autoLevelState(),
             tether: tetherState(),
             frameLog: s.frameLog.map {

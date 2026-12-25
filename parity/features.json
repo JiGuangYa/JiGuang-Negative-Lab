@@ -3958,6 +3958,79 @@
     ]
   },
   {
+    "id": "inspector.negative",
+    "area": "inspector",
+    "titleZh": "底片",
+    "titleEn": "Negative",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift",
+      "Tests/JNLCoreTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.measure",
+    "area": "inspector",
+    "titleZh": "测量",
+    "titleEn": "Measure",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.measure-roll",
+    "area": "inspector",
+    "titleZh": "测量本卷其余画格",
+    "titleEn": "Measure the rest of the roll",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.stop",
+    "area": "inspector",
+    "titleZh": "停止测量",
+    "titleEn": "Stop measuring",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.sample",
+    "area": "inspector",
+    "titleZh": "取样片基",
+    "titleEn": "Sample the film base",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.copy",
+    "area": "inspector",
+    "titleZh": "拷贝底片数据",
+    "titleEn": "Copy negative readings",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
     "id": "compare.wipe",
     "area": "compare",
     "titleZh": "拉帘对比",

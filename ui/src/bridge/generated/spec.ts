@@ -669,6 +669,10 @@ export const commands = [
     "title": "command.densitometer"
   },
   {
+    "id": "negativeHealth",
+    "title": "command.negativeHealth"
+  },
+  {
     "id": "consistency",
     "title": "command.consistency"
   },
@@ -2329,9 +2333,14 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "castView"
-        },
+        }
+      ],
+      [
         {
           "command": "densitometer"
+        },
+        {
+          "command": "negativeHealth"
         },
         {
           "menu": "guide",

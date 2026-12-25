@@ -48,6 +48,7 @@ import { presetText, studioText, t } from '../i18n'
 import { filename, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
 import { consistency, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
+import { negative } from './negative'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import { changeTether } from './tether'
 import { adapt, complete, draftState, newRule, picture } from './albums'
@@ -159,6 +160,8 @@ export function mock(q: URLSearchParams): Transport {
   const release = { version: '0.29.0', lines: [t('windows.inspector.frame.fit'), t('windows.canvas.guide')] }
   if (q.has('updated')) state.releaseNotes = release
   const rendering = new Set<string>()
+  let negativeOpen = false, measuring: number | undefined, measureTimer = 0
+  const measured = new Set<string>()
   let contactPhotos: string[] = []
   let moving = new Set<string>()
   const kinds: Record<string, FilmStockFamily> = {}
@@ -196,6 +199,17 @@ export function mock(q: URLSearchParams): Transport {
   let removal = 0
   const undo: Snapshot[] = [],
     redo: Snapshot[] = []
+  function readNegative() {
+    const owner = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID)),
+      seen = owner?.assets.find((x) => x.id === state.selectedAssetID),
+      bw = films(state.rolls).find((f) => f.name === owner?.filmStock)?.family === 'blackAndWhiteNegative',
+      shown = seen?.isConverted && !seen.isSlide && state.selectedSection !== 'trash' && !state.missingOriginals.includes(seen.id)
+    state.negative = shown ? negative(owner!, seen, bw, measured, negativeOpen, measuring) : undefined
+    // The density range is measured by the engine.
+    state.paperAdvice = shown && bw && seen.adjustments.monochrome?.isEnabled
+      ? [{ key: 'mono.paperAdvice', arguments: ['1', '1.32', '130'] }] : undefined
+  }
+  readNegative()
   /** What the button of the import notice converts, while it is shown. */
   let imported: string[] = []
   const notice = (message: string, action?: NoticeAction) => {
@@ -255,10 +269,7 @@ export function mock(q: URLSearchParams): Transport {
     }
     const seen = photos.find((x) => x.id === state.selectedAssetID)
     if (state.lightbox || state.exportDraftIDs || !seen || !(seen.isConverted || seen.isSlide) || monochrome(seen)) state.castView = undefined
-    // A plain example of a normal negative; the density range is measured by the engine.
-    const bw = state.filmStocks?.find((f) => f.name === owner?.filmStock)?.family === 'blackAndWhiteNegative'
-    state.paperAdvice = bw && seen?.isConverted && !seen.isSlide && seen.adjustments.monochrome?.isEnabled
-      ? [{ key: 'mono.paperAdvice', arguments: ['1', '1.32', '130'] }] : undefined
+    readNegative()
     if (state.lightbox) {
       const selected = state.selectedAssetID,
         ids = lightboxPhotos(state),
@@ -1080,6 +1091,24 @@ export function mock(q: URLSearchParams): Transport {
         const saved = { ...album, name: album.name.trim() || c.name!, rules: album.rules.filter(complete) }
         show({ smartAlbums: [...rest, saved].sort((x, y) => x.name.localeCompare(y.name)), selectedSection: 'smartAlbum', selectedAlbumID: saved.id })
         return notice(t('studio.albumSaved', saved.name))
+      }
+      case 'negative': {
+        clearTimeout(measureTimer)
+        measuring = undefined
+        const roll = s.rolls.find((r) => r.assets.some((x) => x.id === s.selectedAssetID))
+        const waiting = roll?.assets.filter((x) => c.action === 'measureRoll' || x.id === s.selectedAssetID).map((x) => x.id) ?? []
+        const step = () => {
+          measured.add(waiting.shift()!)
+          measuring = waiting.length || undefined
+          if (measuring) measureTimer = window.setTimeout(step, 120)
+          patch({})
+        }
+        if (c.action === 'toggle') negativeOpen = !negativeOpen
+        else if (c.action !== 'stop') {
+          measuring = waiting.length
+          measureTimer = window.setTimeout(step, 400)
+        }
+        return patch({})
       }
       case 'castView':
         return patch({ castView: (c.on ?? !s.castView) || undefined })

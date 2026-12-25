@@ -97,6 +97,8 @@ package enum StudioCommand: Hashable, Sendable {
     case clipping
     /// Faint casts at four times their strength.
     case castView
+    /// How well the negative itself was exposed.
+    case negativeHealth
     case densitometer
     case consistency
     case lightbox, survey
@@ -242,6 +244,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .overlay: "overlay"
         case .clipping: "clipping"
         case .castView: "castView"
+        case .negativeHealth: "negativeHealth"
         case .densitometer: "densitometer"
         case .consistency: "consistency"
         case .lightbox: "lightbox"
@@ -339,7 +342,7 @@ package extension LibraryStore {
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .rollWhites, .level, .fitFrame,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .whatsNew, .revealLog, .revealLibrary,
-            .histogram, .overlay, .clipping, .castView, .densitometer, .consistency, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
+            .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .filmStock, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
@@ -385,6 +388,7 @@ package extension LibraryStore {
             return isImporting ? importRefusal : isBatchRunning ? StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") : nil
         case .reuse: return reuseRefusal
         case .castView: return castViewRefusal
+        case .negativeHealth: return negativeHealthRefusal
         case .printerKeys, .fineTune: return developmentRefusal
         case .testStrip:
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
@@ -552,6 +556,7 @@ package extension LibraryStore {
         case .overlay: "显示画幅边界"
         case .clipping: L10n.catalogueTitle("command.clipping", fallback: "溢出警告")
         case .castView: L10n.catalogueTitle("command.castView", fallback: "放大偏色")
+        case .negativeHealth: L10n.catalogueTitle("command.negativeHealth", fallback: "底片厚薄")
         case .densitometer: L10n.catalogueTitle("command.densitometer", fallback: "密度计")
         case .consistency: L10n.catalogueTitle("command.consistency", fallback: "整卷一致性")
         case .survey: L10n.catalogueTitle("command.survey", fallback: "并排选片")
@@ -745,6 +750,7 @@ package extension LibraryStore {
         case .histogram: true
         case .clipping: true
         case .castView: canShowCastView
+        case .negativeHealth: canShowNegativeHealth
         case .densitometer: showsDensitometer || selectedAsset != nil && !isComparing && lightbox == nil
         case .frameLog:
             if case .roll(let id) = source { canShowFrameLog(ofRoll: id) } else { canShowFrameLog() }
@@ -938,6 +944,7 @@ package extension LibraryStore {
         case .overlay: showFilmAnalysisOverlay.toggle()
         case .clipping: toggleClippingOverlay()
         case .castView: toggleCastView()
+        case .negativeHealth: toggleNegativeHealth()
         case .densitometer: toggleDensitometer()
         case .consistency: if let roll { showConsistency(ofRoll: roll.id) } else { toggleConsistency() }
         case .survey: openLightbox(survey: true)

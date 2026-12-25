@@ -252,6 +252,13 @@ extension StudioBridge {
             case .clear: s.clearDensitometerSpots()
             case .zone: s.highlightDensitometerZone(c.zone)
             }
+        case .negative:
+            switch try read(NegativeCommand.self).action {
+            case .toggle: try run(.negativeHealth)
+            case .measure: s.measureNegative()
+            case .measureRoll: s.measureNegative(roll: true)
+            case .stop: s.stopMeasuringNegatives()
+            }
         case .castView:
             let on = try read(CastViewCommand.self).on ?? !s.isCastViewOn
             if !on { s.endCastView() } else if !s.isCastViewOn { try run(.castView) }

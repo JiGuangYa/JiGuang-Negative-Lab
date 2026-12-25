@@ -543,6 +543,7 @@ struct StudioState: Codable {
     let castView: Bool?
     /// The filter to begin with under an enlarger, for black-and-white film.
     let paperAdvice: [StudioPhrase]?
+    let negative: NegativeState?
     let autoLevel: AutoLevelState?
     let tether: TetherState?
     let frameLog: FrameLogState?
@@ -589,7 +590,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case castView, movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures
+    case castView, negative, movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures
 }
 
 enum TestStripAction: String, Codable {
@@ -657,6 +658,30 @@ struct DensitometerCommand: Codable {
     let x: Double?
     let y: Double?
     let zone: Int?
+}
+
+enum NegativeAction: String, Codable {
+    case toggle, measure, measureRoll, stop
+}
+
+struct NegativeCommand: Codable {
+    let action: NegativeAction
+}
+
+/// How the negative itself was exposed, for the section under the histogram.
+struct NegativeState: Codable {
+    let status: NegativeStatus
+    let verdict: NegativeVerdict?
+    let summary: [StudioPhrase]
+    let thinnest: Double?
+    let densest: Double?
+    let bareShare: Double?
+    let roll: [StudioPhrase]?
+    let unmeasured: Int
+    let pending: Int?
+    /// The lines to copy.
+    let lines: [[StudioPhrase]]
+    let isOpen: Bool
 }
 
 struct CastViewCommand: Codable {

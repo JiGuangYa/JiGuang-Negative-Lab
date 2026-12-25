@@ -620,6 +620,10 @@ export interface TetherSettings {
 export interface CastViewCommand {
   on?: boolean
 }
+export interface NegativeCommand {
+  action: NegativeAction
+}
+export type NegativeAction = "toggle" | "measure" | "measureRoll" | "stop"
 export interface MovePhotosCommand {
   action: MovePhotosAction
   rollID?: string
@@ -800,6 +804,7 @@ export interface StudioState {
   densitometer?: DensitometerState
   castView?: boolean
   paperAdvice?: StudioPhrase[]
+  negative?: NegativeState
   autoLevel?: AutoLevelState
   tether?: TetherState
   frameLog?: FrameLogState
@@ -1052,6 +1057,7 @@ export interface DensityStatistics {
   maximumDensitySource?: DensityMaximumSource
   maximumDensityBaseLinear?: RGBValue
   scanSession?: DensityScanSession
+  greenDensities?: number[]
 }
 export type DensityFilmBaseSource = "filmBorder" | "frameHighlight"
 export type DensityMaximumSource = "densestRegion" | "neutralHighlight" | "chromaLimited"
@@ -1459,6 +1465,21 @@ export interface DensitometerRange {
   zones: number
   density?: number
 }
+export interface NegativeState {
+  status: NegativeStatus
+  verdict?: NegativeVerdict
+  summary: StudioPhrase[]
+  thinnest?: number
+  densest?: number
+  bareShare?: number
+  roll?: StudioPhrase[]
+  unmeasured: number
+  pending?: number
+  lines: StudioPhrase[][]
+  isOpen: boolean
+}
+export type NegativeStatus = "ready" | "needsBase" | "needsMeasuring" | "analyzing" | "failed"
+export type NegativeVerdict = "thin" | "darkScene" | "normal" | "dense" | "veryDense"
 export interface AutoLevelState {
   title: string
   leftOut: number
@@ -1715,6 +1736,7 @@ export type StudioCommand =
   | ({ type: "autoLevel" } & AutoLevelCommand)
   | ({ type: "tether" } & TetherCommand)
   | ({ type: "castView" } & CastViewCommand)
+  | ({ type: "negative" } & NegativeCommand)
   | ({ type: "movePhotos" } & MovePhotosCommand)
   | ({ type: "filmStock" } & FilmStockCommand)
   | ({ type: "newPhotos" } & NewPhotosCommand)

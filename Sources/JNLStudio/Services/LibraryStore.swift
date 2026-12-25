@@ -383,6 +383,16 @@ package final class LibraryStore {
             platform.defaults.set(foldedSections.map(\.rawValue), forKey: "JNLFoldedSections")
         }
     }
+    /// Whether the section “底片” is open. See `LibraryStore+NegativeHealth.swift`.
+    package var showsNegativeHealth = false {
+        didSet {
+            guard showsNegativeHealth != oldValue else { return }
+            platform.defaults.set(showsNegativeHealth, forKey: "JNLShowsNegativeHealth")
+        }
+    }
+    var negativeMeasurements = [UUID: NegativeMeasurement]()
+    var negativeTask: Task<Void, Never>?
+    var negativePending = 0
     package var photoScope = PhotoScope.histogram {
         didSet { platform.defaults.set(photoScope.rawValue, forKey: "JNLPhotoScope") }
     }
@@ -764,6 +774,7 @@ package final class LibraryStore {
            let order = AssetSortOrder(rawValue: raw) {
             sortOrder = order
         }
+        showsNegativeHealth = defaults.bool(forKey: "JNLShowsNegativeHealth")
         foldedSections = Set((defaults.stringArray(forKey: "JNLFoldedSections") ?? []).compactMap(DevelopmentSection.init(rawValue:)))
         photoScope = defaults.string(forKey: "JNLPhotoScope").flatMap(PhotoScope.init) ?? .histogram
         cropGuide = defaults.string(forKey: Self.cropGuideDefaultsKey).flatMap(CropGuide.init) ?? .thirds

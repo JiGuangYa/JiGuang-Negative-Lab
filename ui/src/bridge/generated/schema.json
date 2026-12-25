@@ -2665,6 +2665,25 @@
       },
       "required": []
     },
+    "NegativeCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/NegativeAction"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "NegativeAction": {
+      "enum": [
+        "toggle",
+        "measure",
+        "measureRoll",
+        "stop"
+      ]
+    },
     "MovePhotosCommand": {
       "type": "object",
       "properties": {
@@ -4306,6 +4325,21 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "negative"
+            },
+            "action": {
+              "$ref": "#/$defs/NegativeAction"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "movePhotos"
             },
             "action": {
@@ -5030,6 +5064,9 @@
           "items": {
             "$ref": "#/$defs/StudioPhrase"
           }
+        },
+        "negative": {
+          "$ref": "#/$defs/NegativeState"
         },
         "autoLevel": {
           "$ref": "#/$defs/AutoLevelState"
@@ -6023,6 +6060,12 @@
         },
         "scanSession": {
           "$ref": "#/$defs/DensityScanSession"
+        },
+        "greenDensities": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
         }
       },
       "required": [
@@ -7644,6 +7687,81 @@
       },
       "required": [
         "zones"
+      ]
+    },
+    "NegativeState": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/NegativeStatus"
+        },
+        "verdict": {
+          "$ref": "#/$defs/NegativeVerdict"
+        },
+        "summary": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "thinnest": {
+          "type": "number"
+        },
+        "densest": {
+          "type": "number"
+        },
+        "bareShare": {
+          "type": "number"
+        },
+        "roll": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "unmeasured": {
+          "type": "integer"
+        },
+        "pending": {
+          "type": "integer"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/StudioPhrase"
+            }
+          }
+        },
+        "isOpen": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "status",
+        "summary",
+        "unmeasured",
+        "lines",
+        "isOpen"
+      ]
+    },
+    "NegativeStatus": {
+      "enum": [
+        "ready",
+        "needsBase",
+        "needsMeasuring",
+        "analyzing",
+        "failed"
+      ]
+    },
+    "NegativeVerdict": {
+      "enum": [
+        "thin",
+        "darkScene",
+        "normal",
+        "dense",
+        "veryDense"
       ]
     },
     "AutoLevelState": {

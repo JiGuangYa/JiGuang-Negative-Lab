@@ -63,6 +63,7 @@ const features: Record<string, string> = {
   histogram: 'shell.histogram',
   clipping: 'preview.clipping',
   castView: 'preview.cast',
+  negativeHealth: 'inspector.negative',
   densitometer: 'preview.densitometer',
   consistency: 'consistency.show',
   rollWhites: 'consistency.whites',
@@ -454,6 +455,7 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'preview.clipping': return state.preferences.showClipping
     case 'preview.cast': return !!state.castView
     case 'preview.densitometer': return !!state.densitometer
+    case 'inspector.negative': return !!state.negative?.isOpen
     case 'edit.printer-keys': return showsPrinter(s)
     case 'edit.test-strip': return !!s.state.testStrip
     case 'preview.compare': return s.compare
@@ -548,6 +550,8 @@ export function can(name: string) {
     case 'preview.cast':
       return !!a && developed(a) && !monochrome(a) && !s.compare && !comparing(s) && !state.lightbox &&
         !state.missingOriginals.includes(a.id)
+    case 'inspector.negative':
+      return !!state.negative
     case 'preview.densitometer':
       return !!state.densitometer || (!!a && !comparing(s) && !state.lightbox)
     case 'canvas.cancel':
@@ -865,6 +869,9 @@ export function execute(name: string, keyboard = false) {
       })
     case 'preview.cast':
       return void command({ type: 'castView', on: !state.castView })
+    case 'inspector.negative':
+      ui({ inspector: true })
+      return void command({ type: 'negative', action: 'toggle' })
     case 'preview.densitometer':
       if (!state.densitometer) ui({ compare: false, tool: 'none', inspector: true })
       return void command({ type: 'densitometer', action: 'toggle' })

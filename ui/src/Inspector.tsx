@@ -65,6 +65,7 @@ import { MaskControls, parts, editPart } from './Mask'
 import { ToneCurveGroup } from './ToneCurve'
 import { clippingOf, percentage } from './Clipping'
 import { DensitometerPanel } from './Densitometer'
+import { NegativePanel } from './NegativeHealth'
 import type { ClippingSummary } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
 import { developed, neutralTones } from './film'
@@ -270,6 +271,7 @@ export function Inspector() {
     <div className={'pane ' + s.inspector}>
       {a && show && !missing && <Histogram />}
       {a && !missing && <DensitometerPanel />}
+      {a && !missing && <NegativePanel />}
       <Tabs
         label="shell.inspector"
         icons={[
