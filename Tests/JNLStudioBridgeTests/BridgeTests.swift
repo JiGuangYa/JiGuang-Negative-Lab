@@ -121,6 +121,24 @@ struct BridgeTests {
         #expect(missing?["ok"] as? Bool == false)
     }
 
+    @Test func thePaletteFindsAndOpensPlaces() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        store.rolls.append(FilmRoll(name: "Kyoto spring"))
+        let roll = store.rolls[1].id.uuidString
+        let found = try #require(try await session.send("palette", ["text": "kyoto"])?["result"] as? [String: Any])
+        let place = try #require((found["places"] as? [[String: Any]])?.first)
+        #expect(place["target"] as? String == "roll" && place["id"] as? String == roll)
+        try await session.send("command", ["type": "openPlace", "target": "roll", "id": roll])
+        #expect(store.selectedRollID?.uuidString == roll)
+        try await session.send("command", ["type": "preferences", "values": ["recentCommand": "edit.convert"]])
+        let recent = try #require(try await session.send("palette", ["text": ""])?["result"] as? [String: Any])
+        #expect(recent["recentCommands"] as? [String] == ["edit.convert"])
+        #expect((recent["places"] as? [[String: Any]])?.count == 1)
+    }
+
     @Test func deferredPromptCannotBeReplayed() async throws {
         let session = try Session()
         defer { session.cleanup() }

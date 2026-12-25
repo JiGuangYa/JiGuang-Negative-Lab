@@ -7,6 +7,8 @@ package let bridgeVersion = 1
 enum Method: String, Codable {
     case hello = "studio.hello"
     case photoMenu = "studio.photoMenu"
+    /// The rolls, albums, presets and films the command palette finds.
+    case palette = "studio.palette"
     /// One reading for the pointer. It is not part of the state, which would
     /// have to be compared again for every step the pointer makes.
     case measure = "studio.measure"
@@ -200,6 +202,8 @@ struct PreferencePatch: Codable {
     let convertsImports: Bool?
     let exportAuthor: String?
     let exportCopyright: String?
+    /// A command chosen in the palette.
+    let recentCommand: String?
 }
 
 enum Maximum: String, Codable {
@@ -585,7 +589,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures
+    case movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace
 }
 
 enum TestStripAction: String, Codable {
@@ -625,6 +629,21 @@ enum Selection: String, Codable {
 
 struct PhotoTarget: Codable {
     let id: UUID
+}
+
+struct PaletteQuery: Codable {
+    let text: String
+}
+
+struct PaletteResults: Codable {
+    let places: [PalettePlace]
+    /// Commands chosen before, newest first.
+    let recentCommands: [String]
+}
+
+struct OpenPlaceCommand: Codable {
+    let target: PaletteTarget
+    let id: String
 }
 
 struct PhotoMenu: Codable {

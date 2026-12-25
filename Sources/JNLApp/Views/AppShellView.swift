@@ -16,12 +16,17 @@ struct AppShellView: View {
     @Environment(UpdateController.self) private var updater
     @Environment(\.openSettings) private var openSettings
     @Environment(\.openWindow) private var openWindow
-    @State private var pendingCommand: MenuAction?
+    @State private var pendingCommand: PaletteRow?
     @FocusState private var searching: Bool
 
     private func runPendingCommand() {
-        guard let row = pendingCommand else { return }
+        guard let chosen = pendingCommand else { return }
         pendingCommand = nil
+        guard case .command(let row) = chosen.content else {
+            if case .place(let place) = chosen.content { Task { await store.openPlace(place.target, id: place.id) } }
+            return
+        }
+        store.rememberCommand(row.recentID)
         switch row.command {
         case .sidebar: columnVisibility = columnVisibility == .all ? .doubleColumn : .all
         case .inspector: showsInspector.toggle()
@@ -166,8 +171,8 @@ struct AppShellView: View {
             }
         }
         .sheet(isPresented: $store.showsCommandPalette, onDismiss: runPendingCommand) {
-            CommandPalette(inspector: showsInspector, filmstrip: showsFilmstrip) { action in
-                pendingCommand = action
+            CommandPalette(inspector: showsInspector, filmstrip: showsFilmstrip) { row in
+                pendingCommand = row
                 store.showsCommandPalette = false
             }
         }

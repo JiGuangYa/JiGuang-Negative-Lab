@@ -67,7 +67,7 @@ function schema(name) {
   }
   return {$ref:'#/$defs/'+name}
 }
-const methods = {curveTarget:['CurvePress','CurveTarget'],photoMenu:['PhotoTarget','PhotoMenu'],measure:['CanvasPoint','Measurement'],hello:[null,'Hello'],state:[null,'StudioState'],command:['StudioCommand',null],
+const methods = {curveTarget:['CurvePress','CurveTarget'],photoMenu:['PhotoTarget','PhotoMenu'],palette:['PaletteQuery','PaletteResults'],measure:['CanvasPoint','Measurement'],hello:[null,'Hello'],state:[null,'StudioState'],command:['StudioCommand',null],
   preview:['PixelRequest',null],cancel:['Cancel',null],respond:['Answer',null],close:[null,'Bool']}
 const events = {startup:'StartupProgress',delta:'StateDelta',state:'StudioState',progress:'Progress',update:'UpdateProgress',importing:'Importing',notice:'Notice',prompt:'Prompt',error:'StudioError'}
 const commands = cases('CommandName').map(type => {

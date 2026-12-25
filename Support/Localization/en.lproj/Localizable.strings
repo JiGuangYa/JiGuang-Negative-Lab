@@ -2225,3 +2225,15 @@
 "windows.shell.import-progress" = "Import progress";
 "windows.shell.convert-import" = "Convert what was imported";
 "windows.shell.duplicates-trash" = "Restore from Trash";
+"windows.palette.prompt" = "Commands, rolls, albums, presets";
+"windows.palette.none" = "Nothing found";
+"windows.palette.recentPlaces" = "Recently opened";
+"windows.palette.recentCommands" = "Recently used";
+"windows.palette.commands" = "Commands";
+"windows.palette.rolls" = "Rolls";
+"windows.palette.albums" = "Smart albums";
+"windows.palette.presets" = "Presets";
+"windows.palette.stocks" = "Film stocks";
+"windows.studio.openRollFirst" = "Open a roll first";
+"windows.shell.palette-places" = "Open rolls, albums and presets from the command palette";
+"windows.palette.stockFor" = "For “%@”";

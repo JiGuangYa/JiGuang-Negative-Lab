@@ -19,6 +19,10 @@ import type {
   FrameRecord,
   UpdatePhase,
   FilmStockFamily,
+  PaletteGroup,
+  PalettePlace,
+  PaletteQuery,
+  SmartAlbum,
 } from '../bridge/generated/studio'
 import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, ranges, ratios, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
@@ -53,6 +57,7 @@ import { changeTether } from './tether'
 import { adapt, complete, draftState, newRule, picture } from './albums'
 import * as film from './processing'
 import { yearbook } from './yearbook'
+import { rank } from '../palette'
 import { developed, neutralTones } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
@@ -164,6 +169,43 @@ export function mock(q: URLSearchParams): Transport {
   const kinds: Record<string, FilmStockFamily> = {}
   /** The last photo of every roll, album and section. */
   const places = new Map<string, string>()
+  let recentCommands: string[] = []
+  const rollShown = (s: StudioState) =>
+    s.rolls.find((r) => r.assets.some((a) => a.id === s.selectedAssetID)) ??
+    (s.selectedSection === 'roll' ? s.rolls.find((r) => r.id === s.selectedRollID) : undefined)
+  /** What PaletteSearch finds in the library. */
+  function palette(text: string): PalettePlace[] {
+    const rolls = state.rolls.filter((r) => !r.removedAt)
+    const roll = (r: FilmRoll, group: PaletteGroup, rank: number): PalettePlace => {
+      const photos = r.assets.filter((a) => !a.trashedAt)
+      return { group, target: 'roll', id: r.id, title: r.name, rank,
+        detail: [r.filmStock, dayOf(r), t('frames', photos.length)].filter(Boolean).join(' · ') }
+    }
+    const album = (x: SmartAlbum, group: PaletteGroup, rank: number): PalettePlace =>
+      ({ group, target: 'album', id: x.id, title: x.name, rank, detail: t('frames', state.counts[x.id] ?? 0) })
+    if (!text.trim()) {
+      return [...places.keys()].reverse().filter((k) => k !== collection(state)).flatMap((key) => {
+        const r = rolls.find((r) => key === 'roll' + r.id), x = state.smartAlbums.find((x) => key === 'smartAlbum' + x.id)
+        return r ? [roll(r, 'recentPlaces', 0)] : x ? [album(x, 'recentPlaces', 0)] : []
+      }).slice(0, 5)
+    }
+    const phrase = (key: string) => [{ key: 'studio.' + key, arguments: [] }]
+    const refusal = !state.selectedAssetID ? phrase('selectFirst') : state.selectedSection === 'trash' ? phrase('restoreFirst') : undefined
+    const best = <T,>(list: T[], name: (x: T) => string, details: (x: T) => string[], row: (x: T, rank: number) => PalettePlace) =>
+      list.flatMap((x) => { const value = rank(text, name(x), details(x)); return value === undefined ? [] : [row(x, value)] })
+        .sort((a, b) => a.rank - b.rank).slice(0, 20)
+    return [
+      ...best(rolls, (r) => r.name, (r) => [r.filmStock, r.processing?.sleeve ?? '', dayOf(r)], (r, n) => roll(r, 'rolls', n)),
+      ...best(state.smartAlbums, (x) => x.name, () => [], (x, n) => album(x, 'albums', n)),
+      ...best(state.developmentPresets, (x) => presetText(x), () => [], (x, n) =>
+        ({ group: 'presets', target: 'preset', id: x.id, title: presetText(x), detail: '', rank: n, refusal })),
+      ...best(state.filmStocks, (x) => x.name, () => [], (x, n) => ({ group: 'stocks', target: 'stock', id: x.name, title: x.name,
+        detail: rollShown(state) ? t('palette.stockFor', rollShown(state)!.name) : '', rank: n, refusal: rollShown(state) ? undefined : phrase('openRollFirst') })),
+    ]
+  }
+  const dayOf = (r: FilmRoll) =>
+    r.assets.flatMap((a) => (!a.trashedAt && a.record?.exposedAt) || []).sort()[0]?.slice(0, 10) ??
+    r.processing?.date ?? new Date((r.createdAt + 978307200) * 1000).toISOString().slice(0, 10)
   const collection = (s: StudioState) =>
     s.selectedSection + (s.selectedSection === 'roll' ? s.selectedRollID : s.selectedSection === 'smartAlbum' ? s.selectedAlbumID : '')
   /** The owner's films, most used first, then the built-in ones. */
@@ -223,6 +265,7 @@ export function mock(q: URLSearchParams): Transport {
     }
   }
   state = { ...state, ...shown(state), filmStocks: films(state.rolls) }
+  if (state.selectedAssetID) places.set(collection(state), state.selectedAssetID)
   function publish(next: StudioState, refresh = false) {
     const previous = state
     const renderRevisions = { ...state.renderRevisions }
@@ -236,7 +279,11 @@ export function mock(q: URLSearchParams): Transport {
     }
     state = { ...(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
     const owner = state.rolls.find((r) => r.assets.some((a) => a.id === state.selectedAssetID))
-    if (state.selectedAssetID) places.set(collection(state), state.selectedAssetID)
+    if (state.selectedAssetID) {
+      // The newest goes to the end.
+      places.delete(collection(state))
+      places.set(collection(state), state.selectedAssetID)
+    }
     state.filmStocks = films(state.rolls)
     state.processingSource = film.source(state.rolls, owner?.id)?.name
     state.record = owner && recordState(owner.assets.find((a) => a.id === state.selectedAssetID)!.record, owner.ratedISO)
@@ -592,6 +639,12 @@ export function mock(q: URLSearchParams): Transport {
         }
         return publish(next)
       }
+      case 'openPlace':
+        if (c.target === 'roll') return run({ type: 'browse', values: { selectedSection: 'roll', selectedRollID: c.id } })
+        if (c.target === 'album') return run({ type: 'browse', values: { selectedSection: 'smartAlbum', selectedAlbumID: c.id } })
+        if (c.target === 'preset') return run({ type: 'preset', action: 'apply', id: c.id })
+        run({ type: 'filmStock', action: 'open', rollID: rollShown(s)!.id })
+        return run({ type: 'filmStock', action: 'apply', name: c.id })
       case 'explain':
         return
       case 'select': {
@@ -1313,7 +1366,11 @@ export function mock(q: URLSearchParams): Transport {
         if (c.values.foldedSections) globalThis.sessionStorage?.setItem('jnl.mock.folded', JSON.stringify(c.values.foldedSections))
         if (c.values.photoScope) globalThis.sessionStorage?.setItem('jnl.mock.scope', JSON.stringify(c.values.photoScope))
         if (c.values.layout) globalThis.sessionStorage?.setItem(layoutKey, JSON.stringify(c.values.layout))
-        const { cropGuide = s.cropGuide, ...values } = c.values
+        const { cropGuide = s.cropGuide, recentCommand, ...values } = c.values
+        if (recentCommand) {
+          recentCommands = [recentCommand, ...recentCommands.filter((x) => x !== recentCommand)].slice(0, 20)
+          return
+        }
         return patch({ cropGuide, preferences: { ...s.preferences, ...values } })
       }
       case 'copy':
@@ -2439,6 +2496,7 @@ export function mock(q: URLSearchParams): Transport {
         let result: unknown
         switch (method) {
           case 'studio.photoMenu': result = { commands: [] }; break
+          case 'studio.palette': result = { places: palette((params as PaletteQuery).text), recentCommands }; break
           case 'studio.curveTarget': {
             const { x, y, channel, id } = params as CurvePress
             const a = state.rolls.flatMap((r) => r.assets).find((v) => v.id === id)

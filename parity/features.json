@@ -6573,6 +6573,19 @@
     ]
   },
   {
+    "id": "shell.palette-places",
+    "area": "shell",
+    "titleZh": "从命令面板打开胶卷、相簿和预设",
+    "titleEn": "Open rolls, albums and presets from the command palette",
+    "mac": "Sources/JNLApp/Views/CommandPalette.swift#CommandPalette",
+    "windows": "ui/src/Sheets.tsx#Palette",
+    "tests": [
+      "Tests/JNLStudioTests/PaletteSearchTests.swift",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e/palette.spec.ts"
+    ]
+  },
+  {
     "id": "shell.duplicates",
     "area": "shell",
     "titleZh": "检查重复照片",

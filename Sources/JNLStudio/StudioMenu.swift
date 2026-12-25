@@ -163,7 +163,7 @@ package extension StudioCommand {
 
     var isDestructive: Bool {
         switch self {
-        case .trash, .emptyTrash, .deletePreset, .deleteAlbum, .removeRoll: true
+        case .trash, .emptyTrash, .deletePreset, .deleteAlbum, .removeRoll, .deleteSnapshot, .deleteTemplate: true
         default: false
         }
     }

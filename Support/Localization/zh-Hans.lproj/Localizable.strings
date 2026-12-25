@@ -2225,3 +2225,15 @@
 "windows.shell.import-progress" = "导入进度";
 "windows.shell.convert-import" = "导入后去色罩";
 "windows.shell.duplicates-trash" = "从回收站恢复";
+"windows.palette.prompt" = "命令、胶卷、相簿、预设";
+"windows.palette.none" = "没有找到";
+"windows.palette.recentPlaces" = "最近打开";
+"windows.palette.recentCommands" = "最近使用";
+"windows.palette.commands" = "命令";
+"windows.palette.rolls" = "胶卷";
+"windows.palette.albums" = "智能相簿";
+"windows.palette.presets" = "显影预设";
+"windows.palette.stocks" = "胶片型号";
+"windows.studio.openRollFirst" = "先打开一卷胶卷";
+"windows.shell.palette-places" = "从命令面板打开胶卷、相簿和预设";
+"windows.palette.stockFor" = "用于“%@”";
