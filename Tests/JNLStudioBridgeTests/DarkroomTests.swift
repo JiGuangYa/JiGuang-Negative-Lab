@@ -119,6 +119,29 @@ struct DarkroomTests {
         #expect(store.selectedAsset?.adjustments.temperature == start.temperature + 500)
     }
 
+    @Test func aPresetIsShownWithoutTouchingThePhoto() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        await store.awaitPreview()
+        let photo = store.selectedAsset, steps = store.editPosition
+        for (revision, purpose) in ["preset", "presetThumb"].enumerated() {
+            let rpc = UUID()
+            try await session.send("preview", [
+                "assetID": id.uuidString, "purpose": purpose, "revision": revision, "maxDimension": 160, "original": false,
+                "reference": "preset:" + store.builtInDevelopmentPresets[1].id.uuidString
+            ], id: rpc)
+            func answer() -> [String: Any]? { session.messages.first { $0["id"] as? String == rpc.uuidString } }
+            for _ in 0..<800 where answer() == nil { try await Task.sleep(for: .milliseconds(5)) }
+            #expect(answer()?["ok"] as? Bool == true)
+        }
+        #expect(store.selectedAsset == photo && store.editPosition == steps)
+        #expect(session.bridge.snapshot().preferences.presetPreview == true)
+        try await session.send("command", ["type": "preferences", "values": ["presetPreview": false]])
+        #expect(session.bridge.snapshot().preferences.presetPreview == false)
+    }
+
     @Test func curveTargetReadsBeforeTheChosenCurve() async throws {
         let session = try Session()
         defer { session.cleanup() }

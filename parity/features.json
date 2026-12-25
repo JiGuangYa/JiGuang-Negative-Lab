@@ -1620,10 +1620,23 @@
     "titleZh": "显影预设",
     "titleEn": "Presets",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Presets",
+    "windows": "ui/src/PresetPicker.tsx#PresetPicker",
     "tests": [
       "ui/e2e/parity.spec.ts",
       "ui/e2e/workflows.spec.ts"
+    ]
+  },
+  {
+    "id": "preset.preview",
+    "area": "preset",
+    "titleZh": "预设悬停预览",
+    "titleEn": "Preset hover preview",
+    "mac": "Sources/JNLApp/Views/Components/PresetPicker.swift#PresetPicker",
+    "windows": "ui/src/PresetPicker.tsx#PresetPicker",
+    "tests": [
+      "ui/e2e/preset-preview.spec.ts",
+      "Tests/JNLStudioTests/PresetPreviewTests.swift",
+      "Tests/JNLStudioBridgeTests/DarkroomTests.swift"
     ]
   },
   {
@@ -3475,6 +3488,18 @@
     "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.preset-preview",
+    "area": "settings",
+    "titleZh": "指向预设时预览",
+    "titleEn": "Preview presets on hover",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "ui/e2e/preset-preview.spec.ts",
+      "Tests/JNLStudioTests/PresetPreviewTests.swift"
     ]
   },
   {

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { feature, click, load, tab, preview, drag } from './helpers'
+import { choosePreset, feature, click, load, tab, preview, drag } from './helpers'
 test('import, convert, adjust, crop and retry a failed TIFF export', async ({ page }) => {
   await load(page, 'empty&fail')
   await page.keyboard.press('Control+i')
@@ -83,7 +83,7 @@ test('keyboard selection, text focus, presets and selective paste', async ({ pag
   await input.fill('Portrait')
   await input.press('Enter')
   await expect(feature(page, 'preset.choose')).toContainText('Portrait')
-  await feature(page, 'preset.choose').selectOption({ index: 2 })
+  await choosePreset(page, 2)
   await page.keyboard.press('Control+Shift+c')
   await page.keyboard.press('Control+Alt+Shift+v')
   await expect(feature(page, 'paste.heal').locator('input')).not.toBeChecked()

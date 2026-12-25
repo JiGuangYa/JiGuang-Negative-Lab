@@ -107,6 +107,10 @@ export interface UI {
   maskPart?: number
   maskOverlay?: boolean
   spot?: UUID
+  /** The preset that is looked at; `applied` until the photo is drawn with it. */
+  presetPreview?: { id: UUID; applied?: boolean }
+  /** The one whose picture has arrived. */
+  presetShown?: UUID
   /** What the densitometer reads under the pointer, relative to the picture. */
   pointed?: { x: number; y: number; reading?: DensityReading }
 }

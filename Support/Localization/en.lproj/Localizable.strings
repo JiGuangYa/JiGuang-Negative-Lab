@@ -2016,3 +2016,9 @@
 "windows.testStrip.tonePaused" = "Tone is paused. Turn it back on to compare light.";
 "windows.testStrip.failed" = "This picture could not be rendered";
 "windows.studio.testStripPaused" = "Tone and white balance are both paused for this photo. Turn one back on first.";
+"windows.preset.preview" = "Presets";
+"windows.preset.previewing" = "Preset preview";
+"windows.preset.builtIn" = "Built-in looks";
+"windows.preset.custom" = "Custom";
+"windows.preset.none" = "No custom presets yet";
+"windows.settings.preset-preview" = "Preview presets on the photo when pointing at them";

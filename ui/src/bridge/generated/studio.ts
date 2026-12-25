@@ -356,6 +356,7 @@ export interface PreferencePatch {
   foldedSections?: DevelopmentSection[]
   showClipping?: boolean
   cropGuide?: CropGuide
+  presetPreview?: boolean
 }
 export interface WorkspaceLayout {
   sidebar: boolean
@@ -1083,6 +1084,7 @@ export interface Preferences {
   brush?: number
   sensitivity?: number
   layout?: WorkspaceLayout
+  presetPreview?: boolean
 }
 export interface DevelopmentPreset {
   version: number

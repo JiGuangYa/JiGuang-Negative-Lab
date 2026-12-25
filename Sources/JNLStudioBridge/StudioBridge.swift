@@ -343,6 +343,14 @@ package final class StudioBridge {
                             try sendPixels(p, raster)
                             return try reply(nil as Bool?)
                         }
+                        // The list of presets: many of the photo in front, from one scan.
+                        if p.purpose.hasPrefix("preset"), case .preset(let id)? = reference, asset.id == store.selectedAssetID {
+                            let image = try await store.presetPicture(id, maxDimension: CGFloat(min(3600, p.maxDimension)))
+                            guard frames[p.purpose]?.0 == uuid, let raster = image.storage as? RenderedPixels
+                            else { throw CancellationError() }
+                            try sendPixels(p, raster)
+                            return try reply(nil as Bool?)
+                        }
                         if p.reference != nil {
                             // Edits of the photo itself do not change what it is
                             // compared with, so its render revision is not enough.

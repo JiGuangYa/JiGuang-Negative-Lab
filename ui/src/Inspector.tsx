@@ -44,6 +44,7 @@ import { execute, can, cropTo, keyTitle, mark, pick, rollAction } from './comman
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
 import { compare, comparing, reference, versions, versionTitle } from './comparison'
 import { Thumbnail } from './Library'
+import { PresetPicker } from './PresetPicker'
 import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
 import { photoScopes, defaults, ranges, mixerHues, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
@@ -310,25 +311,6 @@ export function Inspector() {
   )
 }
 type Photo = { a: FilmAsset }
-export function Presets() {
-  const presets = useUI((s) => s.state.developmentPresets),
-    active = useUI((s) => s.state.activeDevelopmentPresetID)
-  return (
-    <Pick
-      compact
-      data-feature="preset.choose"
-      options={['', ...presets.map((p) => p.id)]}
-      value={active ?? ''}
-      format={(id) => {
-        const item = presets.find((p) => p.id === id)
-        return item ? presetText(item) : t('choose')
-      }}
-      change={(id) => {
-        if (id) void command({ type: 'preset', action: 'apply', id })
-      }}
-    />
-  )
-}
 function Develop({ a }: Photo) {
   const amount = useUI((s) => s.state.presetAmount)
   const d = a.adjustments,
@@ -491,7 +473,7 @@ function Develop({ a }: Photo) {
         />
       </Group>
       <Group title="preset.choose">
-        <Presets />
+        <PresetPicker />
         {amount !== undefined && (
           <Slider data-feature="inspector.preset-amount" value={amount} range={ranges.presetAmount} reset={100}
             label={t('inspector.preset-amount') + ' (%)'}

@@ -97,6 +97,9 @@ package final class LibraryStore {
             presetBlend = nil
             if printer?.changed != nil { printer = PrinterKeys() }
             cancelTestStrip()
+            presetPreview = nil
+            presetPreviewTask?.cancel()
+            presetPictures = []
             lightboxWillLeavePhoto(oldValue)
             isAwaitingRelinkPreview = false
             refreshedDetailSource = nil
@@ -178,6 +181,9 @@ package final class LibraryStore {
     var lastDevelopedID: UUID?
     package var printer: PrinterKeys?
     package internal(set) var testStrip: TestStripState?
+    package var presetPreview: PresetPreview?
+    @ObservationIgnored var presetPreviewTask: Task<Void, Never>?
+    @ObservationIgnored var presetPictures: [(key: ThumbnailRenderFingerprint, edge: CGFloat, image: StudioImage)] = []
     // What the last strip looked like, for this session.
     @ObservationIgnored var testStripPage = TestStripPage.color
     @ObservationIgnored var testStripStep = TestStripStep.medium
@@ -198,6 +204,7 @@ package final class LibraryStore {
         // Any new or cleared preview supersedes a sharper zoom render.
         didSet {
             if previewImage !== oldValue {
+                if presetPreview?.isApplied == true { presetPreview = nil }
                 previewFingerprint = nil
                 clearDetailPreview()
                 refreshDensitometer()

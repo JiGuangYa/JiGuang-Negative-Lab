@@ -2016,3 +2016,9 @@
 "windows.testStrip.tonePaused" = "影调已暂停，恢复后才能比较明暗";
 "windows.testStrip.failed" = "这一格没有渲染出来";
 "windows.studio.testStripPaused" = "这张照片的影调和白平衡都已暂停，先恢复其中一组";
+"windows.preset.preview" = "预设列表";
+"windows.preset.previewing" = "预设预览";
+"windows.preset.builtIn" = "内置外观";
+"windows.preset.custom" = "自定义";
+"windows.preset.none" = "尚无自定义预设";
+"windows.settings.preset-preview" = "指向预设时在照片上预览";

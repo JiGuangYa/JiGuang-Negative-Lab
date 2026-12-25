@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { feature, load, tab } from './helpers'
+import { choosePreset, feature, load, tab } from './helpers'
 
 test('section switches are reversible and independent', async ({ page }) => {
   await load(page)
@@ -36,7 +36,7 @@ test('history travels in both directions and truncates a branch', async ({ page 
 
 test('preset amount can overshoot, undo and close on another edit', async ({ page }) => {
   await load(page)
-  await feature(page, 'preset.choose').selectOption({ index: 2 })
+  await choosePreset(page, 2)
   const amount = feature(page, 'inspector.preset-amount').locator('[type=number]')
   await expect(amount).toHaveValue('100')
   await amount.fill('180')

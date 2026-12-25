@@ -67,6 +67,18 @@ struct FilmPreviewView: View {
             }
             .padding(14)
 
+            if let preset = store.shownPresetPreview, let name = store.developmentPreset(withID: preset.presetID)?.name {
+                Text(L10n.catalogueTitle("windows.preset.previewing", fallback: "预设预览") + " · " + name)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(1)
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .glassEffect(.regular, in: .capsule)
+                    .padding(.top, 52)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .allowsHitTesting(false)
+            }
+
             if store.showsPrinterKeys {
                 PrinterKeysLegend()
                     .padding(.top, 52)
@@ -195,6 +207,16 @@ struct FilmPreviewView: View {
                         }
                         // Beside a tilted scan there is no photo.
                         .clipShape(ScanShape(corners: store.scanOutline))
+
+                        if let preset = store.shownPresetPreview {
+                            Image(nsImage: preset.image.nsImage)
+                                .resizable()
+                                .interpolation(.high)
+                                .aspectRatio(contentMode: .fit)
+                                .frame(width: fittedSize.width, height: fittedSize.height)
+                                .background(AppTheme.canvas)
+                                .allowsHitTesting(false)
+                        }
 
                         if let guide = store.analysisGuideRect {
                             // Straightening and keystone push the frame edge

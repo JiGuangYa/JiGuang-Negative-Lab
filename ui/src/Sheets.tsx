@@ -591,6 +591,11 @@ function Settings() {
             value={p.showsFilmstrip}
             change={(showsFilmstrip) => set({ showsFilmstrip })}
           />
+          <Check
+            data-feature="settings.preset-preview"
+            value={p.presetPreview !== false}
+            change={(presetPreview) => set({ presetPreview })}
+          />
           <hr />
           <div className="row">
             <strong>{t('settings.library')}</strong>

@@ -48,6 +48,7 @@ import { Compare } from './Compare'
 import { comparing } from './comparison'
 import { PrinterKeys } from './PrinterKeys'
 import { TestStrip } from './TestStrip'
+import { PresetName, PresetOverlay } from './PresetPicker'
 import s from './Preview.module.css'
 export function Preview({ dropping }: { dropping: boolean }) {
   const a = useUI(current),
@@ -201,6 +202,8 @@ function Photo({ a }: { a: FilmAsset }) {
   // These pick on the film itself and need all of it, as it was scanned.
   const sampling = mode === 'densityFilmBase' || mode === 'densityMaximum' || mode === 'colorChecker',
     original = compare || sampling
+  // A tool needs the photo as it is.
+  const looksAtPresets = mode === 'none' && !original
   const q = useUI((s) => s.state.preferences.previewQuality),
     m = useUI((s) => s.state.metadata[a.id]),
     renderRevision = useUI((s) => s.state.renderRevisions[a.id])
@@ -423,6 +426,7 @@ function Photo({ a }: { a: FilmAsset }) {
         { assetID: a.id, renderRevision, original, purpose: 'preview', editing, maxDimension: quality[q] },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
+          if (get().presetPreview?.applied) ui({ presetPreview: undefined })
           paintNavigator()
           paintWarning(canvas.current!, warning.current!)
           paintTint()
@@ -660,6 +664,7 @@ function Photo({ a }: { a: FilmAsset }) {
           <div className={s.warning} hidden={!tinted}>
             <canvas ref={tint} />
           </div>
+          {looksAtPresets && <PresetOverlay a={a} />}
           </div>
           <Overlay
             a={a}
@@ -736,6 +741,7 @@ function Photo({ a }: { a: FilmAsset }) {
           )}{' '}
           · {a.filename}
         </span>
+        {looksAtPresets && <PresetName />}
         {degraded && (
           <span className="floating warn" data-feature="preview.degraded">
             {t('preview.degraded')} · {degraded}
