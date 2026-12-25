@@ -229,12 +229,17 @@ struct AppShellView: View {
             }
             .help(store.exportQueueHelp)
 
-            Button {
-                store.exportSelection()
+            // jnl-feature: export.previous
+            Menu {
+                Button(store.title(for: .exportPrevious)) { store.perform(.exportPrevious) }
+                    .help(store.previousExportSummary ?? store.title(for: .exportPrevious))
+                Button(store.title(for: .exportSelection)) { store.exportSelection() }
             } label: {
                 Label("导出", systemImage: "square.and.arrow.up")
+            } primaryAction: {
+                store.exportSelection()
             }
-            .help(store.selectedAssetCount > 1 ? "导出所选 \(store.selectedAssetCount) 张（⇧⌘E）" : "导出（⇧⌘E）")
+            .help(store.previousExportSummary ?? store.title(for: .exportSelection))
             .disabled(!store.canPerform(.exportSelection))
         }
 

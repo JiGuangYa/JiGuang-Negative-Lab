@@ -59,6 +59,7 @@ const summarize = (d: ExportRecipe) =>
     d.format.toUpperCase(),
     t('bitDepth', d.bitDepth),
     t(d.colorSpace),
+    ...(d.grayscale ? [t('export.grayAuto')] : []),
     d.maxLongEdge ? t('pixels', d.maxLongEdge) : t('full'),
     ...(d.sharpening ? [t('sharpen.summary', t('sharpen.' + d.sharpening.target))] : []),
     ...(d.frame ? [t('frameShape.' + d.frame.shape) + ' ' + t('matte.' + d.frame.matte)] : []),
@@ -198,10 +199,11 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   function save() {
     if (nothing) return
     void command({ type: 'export', recipe: d, folder, ids: settings ? [] : ids, sameName: settings ? undefined : policy })
-    sheet(settings ? undefined : 'queue')
+    ui({ sheet: undefined })
   }
   const form = (
     <>
+      {!settings && state.exportSetupReason && <p role="status" className="warn">{studioText(state.exportSetupReason)}</p>}
       {!settings && <Skipped />}
       {!settings && <Plans recipe={d} apply={change} />}
       <div className="wrap">
@@ -286,10 +288,19 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         />
       )}
       <Check
+        data-feature="export.grayscale"
+        value={!!d.grayscale}
+        change={(gray) => update({ grayscale: gray || undefined })}
+      />
+      {d.grayscale && <small>{t('export.grayHint')}</small>}
+      <Check
         data-feature="export.xmp"
         value={d.embedsMetadata ?? true}
         change={(embedsMetadata) => update({ embedsMetadata })}
       />
+      {!settings && d.embedsMetadata !== false && state.exportDateNotice && (
+        <span data-feature="export.exposure-date" className="caption dim">{studioText(state.exportDateNotice)}</span>
+      )}
       {!settings && (
         <FrameSettings
           frame={d.frame}
@@ -349,6 +360,14 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       </div>
       {!settings && (
         <>
+          <Check
+            data-feature="export.roll-folders"
+            value={!!state.exportPlans.usesRollFolders}
+            change={(value) => command({ type: 'exportPlan', action: 'rollFolders', value })}
+          />
+          {state.exportPlans.usesRollFolders ? check?.folderExample && (
+            <small className="cut" data-tip={check.folderExample}>{check.folderExample.replaceAll('/', '\\')}</small>
+          ) : new Set(ids.map((id) => get().rollFor.get(id)?.id)).size > 1 && <small>{t('export.roll-hint')}</small>}
           <Pick
             data-feature="export.same-name"
             value={policy}
@@ -367,6 +386,9 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         {!settings && t(ids.length === 1 ? 'frame' : 'frames', ids.length) + (outputs > 1 ? ' × ' : ' · ')}
         {outputs > 1 ? t('export.outputs', outputs, outputs * ids.length) : summary}
       </p>
+      {check?.grayFiles !== undefined && (
+        <small role="status">{t('export.grayCount', check.grayFiles, check.files - check.grayFiles)}</small>
+      )}
       {check?.estimatedBytes !== undefined && check.freeBytes !== undefined && (
         <small data-feature="export.space" className={check.estimatedBytes > check.freeBytes ? 'warn' : undefined} aria-live="polite">
           {t(
@@ -406,6 +428,8 @@ function Recipe({ settings = false }: { settings?: boolean }) {
 function Queue() {
   const jobs = useUI((s) => s.state.exportJobs),
     paused = useUI((s) => s.state.queuePaused),
+    problem = useUI((s) => s.state.queueProblem),
+    failures = jobs.filter((j) => j.status === 'failed' && !j.retryBlocked).length,
     locked = useUI((s) => s.state.protection === 'locked')
   const pending = jobs.filter((j) => ['running', 'queued'].includes(j.status)).length
   return (
@@ -422,7 +446,12 @@ function Queue() {
             onClick={() => command({ type: 'queue', action: 'clear' })}
           />
           <span className="grow" />
-          {paused && (
+          {failures > 1 && !locked && (
+            <B data-feature="queue.retry-failed" onClick={() => command({ type: 'queue', action: 'retryFailed' })}>
+              {t('queue.retry-failed', failures)}
+            </B>
+          )}
+          {paused && !locked && (
             <B data-feature="queue.resume" onClick={() => command({ type: 'queue', action: 'resume' })} />
           )}
           <B
@@ -436,8 +465,11 @@ function Queue() {
     >
       {locked && <p data-feature="queue.snapshot">{t('queue.snapshot')}</p>}
       {paused && (
-        <p className="warn" data-feature="queue.paused">
-          {t('queue.paused')}
+        <p className="wrap warn" data-feature="queue.paused">
+          {problem ? studioText(problem) : t('queue.paused')}
+          {problem && !locked && (
+            <B data-feature="queue.move-waiting" onClick={() => command({ type: 'queue', action: 'moveWaiting' })} />
+          )}
         </p>
       )}
       {!jobs.length ? (
@@ -471,7 +503,7 @@ function Queue() {
                   {displayPath(j.destinationURL)}
                 </small>
                 <small>
-                  {j.recipe.format.toUpperCase()} · {t(j.recipe.colorSpace)} · {t('bitDepth', j.recipe.bitDepth)}
+                  {j.recipe.format.toUpperCase()} · {t(j.recipe.grayscale ? 'export.gray' : j.recipe.colorSpace)} · {t('bitDepth', j.recipe.bitDepth)}
                 </small>
                 {j.status === 'running' && <progress aria-label={t('running') + ' · ' + j.asset.filename} />}
                 {j.failureMessage && (
@@ -498,7 +530,7 @@ function Queue() {
               ) : (
                 <B
                   data-feature="queue.retry"
-                  disabled={locked}
+                  disabled={locked || j.retryBlocked}
                   onClick={() => command({ type: 'queue', action: 'retry', id: j.id })}
                 />
               )}

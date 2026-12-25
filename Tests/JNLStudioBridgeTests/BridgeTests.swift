@@ -44,7 +44,8 @@ private enum PlainJPEG {
         var file: [UInt8] = [0xff, 0xd8, 0xff, 0xc0, 0, 11, 8]
         file += size
         file += [1, 1, 0x11, 0, 0xff, 0xda, 0, 2]
-        for index in 0..<width * height { file.append(min(254, source[index * 4 + 1])) }
+        let gray = rgba.count == width * height
+        for index in 0..<width * height { file.append(min(254, source[gray ? index : index * 4 + 1])) }
         file += [0xff, 0xd9]
         return Data(file)
     }
@@ -386,6 +387,8 @@ struct BridgeTests {
         try await session.send("command", ["type": "frameLog", "action": "set", "id": id.uuidString, "field": "date", "text": "soon"])
         log = try #require(session.bridge.snapshot().frameLog)
         #expect(log.isWarning && log.notice?.first?.arguments.first == "soon" && log.notice?.first?.argumentKeys == ["1": "record.date"])
+        try await session.send("command", ["type": "frameLog", "action": "fillDates", "text": "2008-01-02"])
+        #expect(session.bridge.snapshot().frameLog?.rows.first?.values[1] == "2008-01-02")
         #expect(try await session.send("command", ["type": "frameLog", "action": "set", "text": "x"])?["ok"] as? Bool == false)
         try await session.send("command", ["type": "frameLog", "action": "close"])
         #expect(session.bridge.snapshot().frameLog == nil)
@@ -1208,6 +1211,76 @@ extension BridgeTests {
         #expect(store.exportJobs.map(\.asset.id) == [id])
         try await session.send("command", ["type": "prepareExport", "rollID": roll.uuidString])
         #expect(session.bridge.snapshot().exportDraftIDs == [id])
+    }
+
+    @Test func rollSubfoldersReachThePreflight() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        try await session.send("command", ["type": "prepareExport"])
+        try await session.send("command", ["type": "exportPlan", "action": "rollFolders", "value": true])
+        #expect(session.bridge.snapshot().exportPlans.usesRollFolders == true)
+        store.checkExport(folder: session.root)
+        for _ in 0..<400 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(session.bridge.snapshot().exportPreflight?.folderExample?.contains("/") == true)
+    }
+
+    @Test func previousExportOnlyOpensTheSheetToReview() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        let quick = ["type": "prepareExport", "previous": true] as [String: Any]
+        try await session.send("command", quick)
+        #expect(session.bridge.snapshot().exportSetupReason?.first?.key == "studio.firstExport")
+        try await session.send("command", ["type": "export", "ids": [id.uuidString], "folder": session.root.path,
+                                           "recipe": JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe.standardJPEG))])
+        try await session.send("command", quick)
+        #expect(session.bridge.snapshot().exportDraftIDs == nil && session.bridge.snapshot().exportJobs.count == 2)
+    }
+
+    @Test func grayPreflightMatchesTheQueuedRecipe() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset {
+            $0.isConverted = true
+            $0.adjustments.monochrome = MonochromeSettings()
+            $0.adjustments.preserveSprockets = false
+        }
+        let recipe = ExportRecipe(format: .tiff, bitDepth: .sixteen, colorSpace: .displayP3, grayscale: true)
+        let wire = try JSONSerialization.jsonObject(with: JSONEncoder().encode(recipe))
+        try await session.send("command", ["type": "prepareExport"])
+        try await session.send("command", ["type": "checkExport", "recipe": wire, "folder": session.root.path])
+        for _ in 0..<400 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(session.bridge.snapshot().exportPreflight?.grayFiles == 1)
+        try await session.send("command", ["type": "export", "ids": [id.uuidString], "folder": session.root.path, "recipe": wire])
+        let job = try #require(store.exportJobs.first)
+        #expect(job.recipe.grayscale == true && job.recipe.colorSpace == .sRGB)
+        #expect(store.exportRecipe == recipe)
+        store.recordExport(job)
+        #expect(session.bridge.snapshot().changedExports.isEmpty)
+        store.exportRecipe.grayscale = nil
+        #expect(session.bridge.snapshot().changedExports == [id])
+    }
+
+    @Test func retryFailedPreservesCancelledJobs() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        let asset = try #require(store.selectedAsset)
+        store.isExportQueuePausedForSave = true
+        store.exportJobs = [ExportJobStatus.failed, .cancelled, .failed].enumerated().map { i, status in
+            ExportJob(asset: asset, destinationURL: session.root.appendingPathComponent("file-\(i).jpg"),
+                      recipe: .standardJPEG, status: status)
+        }
+        try await session.send("command", ["type": "queue", "action": "retryFailed"])
+        #expect(session.bridge.snapshot().exportJobs.map(\.status) == [.queued, .cancelled, .queued])
     }
 
     @Test func theExportPanelIsToldWhatHappensToExistingFiles() async throws {

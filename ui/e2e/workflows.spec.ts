@@ -21,6 +21,7 @@ test('import, convert, adjust, crop and retry a failed TIFF export', async ({ pa
   await click(dialog, 'export.archive')
   await expect(feature(dialog, 'export.depth')).toHaveValue('16')
   await click(dialog, 'export.enqueue')
+  await click(page, 'queue.show')
   await expect(feature(page, 'queue.failed')).toBeVisible()
   await click(page, 'queue.retry')
   await expect(feature(page, 'queue.reveal')).toBeVisible()

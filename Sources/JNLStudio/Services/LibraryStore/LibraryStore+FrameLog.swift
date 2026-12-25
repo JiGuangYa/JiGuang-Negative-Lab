@@ -139,6 +139,22 @@ package extension LibraryStore {
         setRecord(field, text, for: field == .number ? [selectedAssetID] : effectiveSelectionIDs)
     }
 
+    /// Keep individual exposure times and any other days already recorded.
+    func fillMissingDates(_ text: String) {
+        guard let frameLog, canEditRecords, activeRoll(frameLog.rollID) != nil else { return }
+        var record = FrameRecord()
+        guard record.set(.date, text), record.exposedAt?.count == 10 else {
+            report(StudioMessage("record.dayOnly", "请输入日期，例如 2026-10-03。"), isWarning: true)
+            return
+        }
+        let blank = exposures(of: frameLog.rollID).filter { $0.record?.exposedAt == nil }
+        guard !blank.isEmpty else {
+            report(StudioMessage("record.datesComplete", "本卷已填好所有拍摄日期"))
+            return
+        }
+        change(Set(blank.map(\.id))) { $0.exposedAt = record.exposedAt }
+    }
+
     /// Repeats a note on all frames behind this one. Frame numbers continue.
     func fillRecords(_ field: FrameRecordField, from id: UUID) {
         guard let frameLog else { return }

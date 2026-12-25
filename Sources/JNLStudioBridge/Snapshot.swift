@@ -178,6 +178,9 @@ extension StudioBridge {
             canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
             lastDevelopedID: s.lastDevelopedPhoto?.id, printer: s.printer, testStrip: s.testStrip,
             exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,
+            exportDateNotice: s.isShowingExportSetup ? s.exportDateNotice.parts : nil,
+            exportSetupReason: s.isShowingExportSetup ? s.exportSetupReason?.parts : nil,
+            previousExportSummary: s.previousExportSummary,
             exportSkipped: s.isShowingExportSetup && !s.exportDraftSkipped.ids.isEmpty ? s.exportDraftSkipped : nil,
             exportSameName: s.exportSameName, exportPreflight: s.exportPreflight,
             exportRecipe: s.exportRecipe, exportPlans: s.exportPlans, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",
@@ -241,7 +244,8 @@ extension StudioBridge {
                                  return .init(width: Int(size.width), height: Int(size.height))
                              } : nil, isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
                              details: s.lightboxDetails(for: asset), mark: session.mark)
-            }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePausedForSave,
+            }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePaused,
+            queueProblem: s.exportPauseNotice?.parts,
             batch: s.isBatchRunning ? s.batchState : nil, sharing: s.sharePreparation, draggingOut: s.isDraggingOut ? true : nil, maskHint: s.showsMaskHint ? true : nil, libraryFolderURL: s.libraryFolderURL,
             recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, backupDate: s.backupStatus.date, protection: protection,
             backupWarning: s.backupStatus.warning != nil,

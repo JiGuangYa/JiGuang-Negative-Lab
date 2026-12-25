@@ -60,6 +60,7 @@ export interface CanvasPoint {
   y: number
 }
 export interface PrepareExportCommand {
+  previous?: boolean
   rollID?: string
   changed?: boolean
   reveal?: string
@@ -79,6 +80,7 @@ export interface ExportRecipe {
   filenameSuffix: string
   maxLongEdge?: number
   embedsMetadata?: boolean
+  grayscale?: boolean
   filenameTemplate?: string
   frame?: ExportFrame
   sharpening?: ExportSharpening
@@ -460,7 +462,7 @@ export interface QueueCommand {
   action: QueueAction
   id?: string
 }
-export type QueueAction = "cancel" | "retry" | "clear" | "resume" | "follow"
+export type QueueAction = "cancel" | "retry" | "retryFailed" | "moveWaiting" | "clear" | "resume" | "follow"
 export interface RecoverCommand {
   mode: Recovery
 }
@@ -558,7 +560,7 @@ export interface FrameLogCommand {
   text?: string
   numbering?: FrameNumbering
 }
-export type FrameLogAction = "open" | "close" | "set" | "fill" | "number" | "import" | "export"
+export type FrameLogAction = "open" | "close" | "set" | "fill" | "fillDates" | "number" | "import" | "export"
 export type FrameRecordField = "number" | "date" | "aperture" | "shutter" | "lens" | "place" | "note"
 export interface FrameNumbering {
   start: number
@@ -616,7 +618,7 @@ export interface ExportPlanCommand {
   recipe?: ExportRecipe
   value?: boolean
 }
-export type ExportPlanAction = "select" | "subfolders" | "save" | "update" | "rename" | "delete"
+export type ExportPlanAction = "select" | "subfolders" | "rollFolders" | "save" | "update" | "rename" | "delete"
 export interface DensitometerCommand {
   action: DensitometerAction
   id?: string
@@ -859,6 +861,9 @@ export interface StudioState {
   printer?: PrinterKeys
   testStrip?: TestStripState
   exportDraftIDs?: string[]
+  exportDateNotice?: StudioPhrase[]
+  exportSetupReason?: StudioPhrase[]
+  previousExportSummary?: string
   exportSkipped?: ExportSkipped
   exportSameName: SameNamePolicy
   exportPreflight?: ExportPreflight
@@ -888,6 +893,7 @@ export interface StudioState {
   lightbox?: LightboxState
   lightboxSettings: LightboxSettings
   queuePaused: boolean
+  queueProblem?: StudioPhrase[]
   batch?: BatchOperationState
   sharing?: SharePreparation
   draggingOut?: boolean
@@ -1191,6 +1197,7 @@ export interface ExportRecord {
   edits: string
   measured?: ExportMeasurement
   source?: string
+  grayscale?: boolean
 }
 export interface ExportMeasurement {
   aperture: NormalizedRect
@@ -1407,11 +1414,14 @@ export interface ExportPreflight {
   protected: number
   estimatedBytes?: number
   freeBytes?: number
+  folderExample?: string
+  grayFiles?: number
 }
 export interface ExportPlans {
   plans: ExportPlan[]
   selected: string[]
   usesSubfolders: boolean
+  usesRollFolders?: boolean
 }
 export interface ExportPlan {
   id: string
@@ -1433,6 +1443,7 @@ export interface JobSummary {
   failureMessage?: string
   cancellationRequested: boolean
   skipped?: boolean
+  retryBlocked?: boolean
 }
 export interface ExportMetadata {
   title: string
@@ -1446,6 +1457,8 @@ export interface ExportMetadata {
   rollNotes?: string
   frameNumber?: number
   record?: FrameRecord
+  exposureIndex?: number
+  digitizedAt?: string
   creator?: string
   rights?: string
   isSignatureOnly?: boolean

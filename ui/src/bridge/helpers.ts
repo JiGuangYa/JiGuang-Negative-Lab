@@ -63,7 +63,8 @@ export function component(text: string) {
     .replace(/[\\/:*?"<>|\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ')
     .replace(/ +/g, ' ')
     .replace(/^[. ]+|[. ]+$/g, '')
-  return prefix(safe, 120)
+  const name = prefix(safe, 120).replace(/[. ]+$/g, '')
+  return /^(con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[1-9¹²³]) *(?:\.|$)/i.test(name) ? '_' + name : name
 }
 /** Where a photo sits on its roll. Its versions share the number. */
 export function frameNumber(a: FilmAsset, r: FilmRoll) {

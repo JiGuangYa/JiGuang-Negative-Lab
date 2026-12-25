@@ -44,6 +44,7 @@ extension StudioBridge {
             if let id = c.reveal { s.revealLastExport(of: id) }
             else if c.skipped == .convert { s.convertSkippedForExport() }
             else if c.skipped == .select { await s.selectSkippedExports() }
+            else if c.previous == true { try run(.exportPrevious) }
             else if c.changed == true { try run(.reexportChanged, c.rollID.map(StudioCommand.Source.roll) ?? .menu) }
             else if let id = c.rollID { await s.exportRoll(id) }
             else { try run(.exportSelection) }
@@ -86,6 +87,9 @@ extension StudioBridge {
             case .set:
                 guard let field = c.field, let text = c.text else { throw StudioError.invalid }
                 if let id = c.id { s.setRecord(field, text, for: [id]) } else { s.setSelectedRecord(field, text) }
+            case .fillDates:
+                guard let text = c.text else { throw StudioError.invalid }
+                s.fillMissingDates(text)
             case .fill:
                 guard let field = c.field, let id = c.id else { throw StudioError.invalid }
                 s.fillRecords(field, from: id)
@@ -120,6 +124,7 @@ extension StudioBridge {
             switch c.action {
             case .select: s.selectExportPlan(try plan(), c.value == true)
             case .subfolders: s.exportPlans.usesSubfolders = c.value == true
+            case .rollFolders: s.usesRollFolders = c.value == true
             case .save: s.saveExportPlanWithPrompt(try recipe())
             case .update: s.updateExportPlan(try plan(), try recipe())
             case .rename: s.renameExportPlanWithPrompt(try plan())
@@ -578,14 +583,11 @@ extension StudioBridge {
             let c = try read(ExportCommand.self)
             let assets = c.ids.compactMap(s.asset(id:))
             guard assets.count == c.ids.count else { throw StudioError.invalid }
-            // The library may have changed while the panel was open.
-            let ready = s.exportScope(of: assets).ready
-            guard assets.isEmpty || !ready.isEmpty else { throw StudioError.invalid }
             if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
             s.exportDestinationFolder = try path(c.folder)
             s.exportRecipe = c.recipe.normalized
             if let policy = c.sameName { s.exportSameName = policy }
-            if !ready.isEmpty { s.exportDraftAssets = ready; s.enqueueExportDraft() }
+            if !assets.isEmpty { s.enqueueExportDraft(photos: assets) }
         case .queue:
             let c = try read(QueueCommand.self)
             switch c.action {
@@ -594,6 +596,8 @@ extension StudioBridge {
                 guard let id = c.id else { throw StudioError.invalid }
                 s.retryExportJob(id)
             case .clear: s.clearFinishedExports()
+            case .retryFailed: s.retryFailedExports()
+            case .moveWaiting: s.moveWaitingExports()
             case .resume: s.resumeExportQueue()
             case .follow: s.followExportNotice()
             }

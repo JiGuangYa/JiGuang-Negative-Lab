@@ -277,6 +277,9 @@
     "PrepareExportCommand": {
       "type": "object",
       "properties": {
+        "previous": {
+          "type": "boolean"
+        },
         "rollID": {
           "type": "string"
         },
@@ -338,6 +341,9 @@
           "type": "integer"
         },
         "embedsMetadata": {
+          "type": "boolean"
+        },
+        "grayscale": {
           "type": "boolean"
         },
         "filenameTemplate": {
@@ -1911,6 +1917,8 @@
       "enum": [
         "cancel",
         "retry",
+        "retryFailed",
+        "moveWaiting",
         "clear",
         "resume",
         "follow"
@@ -2350,6 +2358,7 @@
         "close",
         "set",
         "fill",
+        "fillDates",
         "number",
         "import",
         "export"
@@ -2641,6 +2650,7 @@
       "enum": [
         "select",
         "subfolders",
+        "rollFolders",
         "save",
         "update",
         "rename",
@@ -3262,6 +3272,9 @@
           "properties": {
             "type": {
               "const": "prepareExport"
+            },
+            "previous": {
+              "type": "boolean"
             },
             "rollID": {
               "type": "string"
@@ -5515,6 +5528,21 @@
             "type": "string"
           }
         },
+        "exportDateNotice": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "exportSetupReason": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "previousExportSummary": {
+          "type": "string"
+        },
         "exportSkipped": {
           "$ref": "#/$defs/ExportSkipped"
         },
@@ -5607,6 +5635,12 @@
         },
         "queuePaused": {
           "type": "boolean"
+        },
+        "queueProblem": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
         },
         "batch": {
           "$ref": "#/$defs/BatchOperationState"
@@ -6782,6 +6816,9 @@
         },
         "source": {
           "type": "string"
+        },
+        "grayscale": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -7650,6 +7687,12 @@
         },
         "freeBytes": {
           "type": "integer"
+        },
+        "folderExample": {
+          "type": "string"
+        },
+        "grayFiles": {
+          "type": "integer"
         }
       },
       "required": [
@@ -7676,6 +7719,9 @@
           }
         },
         "usesSubfolders": {
+          "type": "boolean"
+        },
+        "usesRollFolders": {
           "type": "boolean"
         }
       },
@@ -7748,6 +7794,9 @@
         },
         "skipped": {
           "type": "boolean"
+        },
+        "retryBlocked": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -7795,6 +7844,12 @@
         },
         "record": {
           "$ref": "#/$defs/FrameRecord"
+        },
+        "exposureIndex": {
+          "type": "integer"
+        },
+        "digitizedAt": {
+          "type": "string"
         },
         "creator": {
           "type": "string"

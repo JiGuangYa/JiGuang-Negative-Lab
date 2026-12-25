@@ -4,6 +4,38 @@ import Testing
 
 @Suite("JNLCore export recipes")
 struct ExportRecipeTests {
+    @Test func grayOnlyForNeutralPrints() throws {
+        var recipe = ExportRecipe(colorSpace: .displayP3, grayscale: true)
+        var edits = FilmAdjustments(preserveSprockets: false)
+        func output(look: Bool = false) -> ExportRecipe {
+            recipe.forOutput(edits, isConverted: true, hasColorLook: look)
+        }
+        #expect(output().grayscale == nil && output().colorSpace == .displayP3)
+        edits.monochrome = MonochromeSettings(filter: .yellow, paperGrade: 4)
+        #expect(output().grayscale == true && output().colorSpace == .sRGB)
+        #expect(output(look: true).grayscale == nil)
+        edits.monochrome?.toning = .sepia
+        #expect(output().grayscale == nil)
+        edits.monochrome?.toningStrength = 0
+        #expect(output().grayscale == true)
+        edits.monochrome?.paperWarmth = -0.1
+        #expect(output().grayscale == nil)
+        edits.monochrome?.paperWarmth = 0
+        edits.preserveSprockets = true
+        #expect(output().grayscale == nil)
+        edits.preserveSprockets = false
+        edits.pausedSections = [.monochrome]
+        #expect(output().grayscale == nil)
+        edits.pausedSections = nil
+        recipe.frame = ExportFrame(matte: .warmWhite)
+        #expect(output().grayscale == nil)
+        recipe.frame = ExportFrame(matte: .white)
+        #expect(output().grayscale == true)
+        let old = try JSONEncoder().encode(ExportRecipe(grayscale: false))
+        #expect(!String(decoding: old, as: UTF8.self).contains("grayscale"))
+        #expect(try JSONDecoder().decode(ExportRecipe.self, from: old).grayscale == nil)
+    }
+
     @Test("Archival TIFF preserves 16-bit Display P3 output")
     func archivalTIFFIsStable() {
         let recipe = ExportRecipe.archivalTIFF.normalized

@@ -277,6 +277,7 @@ struct JobSummary: Codable {
     let failureMessage: String?
     let cancellationRequested: Bool
     let skipped: Bool?
+    let retryBlocked: Bool?
 
     init(_ job: ExportJob) {
         id = job.id
@@ -293,6 +294,7 @@ struct JobSummary: Codable {
         failureMessage = job.failureMessage
         cancellationRequested = job.cancellationRequested
         skipped = job.skipped
+        retryBlocked = job.hasMissingSnapshot
     }
 }
 
@@ -591,6 +593,9 @@ struct StudioState: Codable {
     let printer: PrinterKeys?
     let testStrip: TestStripState?
     let exportDraftIDs: [UUID]?
+    let exportDateNotice: [StudioPhrase]?
+    let exportSetupReason: [StudioPhrase]?
+    let previousExportSummary: String?
     /// What was asked for as well but cannot be exported yet.
     let exportSkipped: ExportSkipped?
     let exportSameName: SameNamePolicy
@@ -623,6 +628,7 @@ struct StudioState: Codable {
     let lightbox: LightboxState?
     let lightboxSettings: LightboxSettings
     let queuePaused: Bool
+    let queueProblem: [StudioPhrase]?
     let batch: BatchOperationState?
     /// Photos on their way to the clipboard or to another program.
     let sharing: SharePreparation?
@@ -855,6 +861,7 @@ struct CropDragCommand: Codable {
 }
 
 struct PrepareExportCommand: Codable {
+    let previous: Bool?
     let rollID: UUID?
     /// Only what was changed since its last export.
     let changed: Bool?
@@ -879,7 +886,7 @@ struct ContactSheetCommand: Codable {
 }
 
 enum ExportPlanAction: String, Codable {
-    case select, subfolders, save, update, rename, delete
+    case select, subfolders, rollFolders, save, update, rename, delete
 }
 
 struct ExportPlanCommand: Codable {
@@ -1013,7 +1020,7 @@ struct RecipeCommand: Codable {
 }
 
 enum FrameLogAction: String, Codable {
-    case open, close, set, fill, number, `import`, export
+    case open, close, set, fill, fillDates, number, `import`, export
 }
 
 struct FrameLogCommand: Codable {
@@ -1300,7 +1307,7 @@ struct CheckExportCommand: Codable {
 }
 
 enum QueueAction: String, Codable {
-    case cancel, retry, clear, resume, follow
+    case cancel, retry, retryFailed, moveWaiting, clear, resume, follow
 }
 
 struct QueueCommand: Codable {

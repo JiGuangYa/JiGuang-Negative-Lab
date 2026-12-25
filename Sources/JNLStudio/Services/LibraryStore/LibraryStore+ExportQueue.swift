@@ -55,8 +55,19 @@ package extension LibraryStore {
         endExportCheck()
     }
 
-    func enqueueExportDraft() {
+    func enqueueExportDraft(photos: [FilmAsset]? = nil, quick: Bool = false) {
         guard canWriteExportQueue else { return }
+        // All three entry points take the latest library snapshot at confirmation.
+        if let photos = photos ?? (isShowingExportSetup ? exportDraftAssets : nil) {
+            let scope = exportScope(of: photos.compactMap { asset(withID: $0.id) })
+            guard !scope.ready.isEmpty else {
+                cancelExportSetup()
+                alert = StudioMessage("studio.noReadyExport", "没有可导出的照片，请检查原片和去色罩状态。")
+                return
+            }
+            exportDraftAssets = scope.ready
+            exportDraftSkipped = scope.skipped
+        }
         guard let folder = exportDestinationFolder, !exportDraftAssets.isEmpty else {
             alert = StudioMessage("studio.chooseFolder", "请先选择导出文件夹。")
             return
@@ -64,18 +75,39 @@ package extension LibraryStore {
 
         let recipe = exportRecipe.normalized
         let now = Date.now, requests = exportRequests(recipe: recipe, folder: folder, date: now)
+        let policy = exportSameName
+        func review(_ reason: StudioMessage) {
+            exportSetupReason = reason
+            isShowingExportSetup = true
+        }
+        if quick {
+            guard ExportPause.isDirectory(folder), FileManager.default.isWritableFile(atPath: folder.path) else {
+                return review(StudioMessage("studio.reviewFolder", "上次的文件夹不可用，请重新选择保存位置。"))
+            }
+            var probe = exportTargets(policy)
+            let check = probe.preflight(requests.map(\.request), freeBytes: exportFreeSpace(folder))
+            if check.isShortOfSpace || check.freeBytes == 0 {
+                return review(StudioMessage("studio.reviewSpace", "磁盘空间不足，请检查保存位置或调整导出设置。"))
+            }
+            if check.replaced > 0 {
+                return review(StudioMessage("studio.reviewReplace", "将替换已有文件，请先确认同名文件的处理方式。"))
+            }
+        }
         do {
             for folder in Set(requests.map(\.request.folder)) {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             }
         } catch {
+            if quick { return review(StudioMessage("studio.reviewFolder", "上次的文件夹不可用，请重新选择保存位置。")) }
             alert = StudioMessage("studio.createFolder", "无法创建导出文件夹：%@", error.localizedDescription)
             return
         }
 
         exportRecipe = recipe
-        let policy = exportSameName
-        var targets = exportTargets(policy), skipped = 0
+        // A file appearing after the quick check was never approved for replacement.
+        let effectivePolicy: SameNamePolicy = quick && policy == .replace ? .rename : policy
+        var targets = exportTargets(effectivePolicy), skipped = 0
+        let indices = filmOrderForExport()
         // Photo by photo, so that each scan is decoded once.
         let jobs = requests.compactMap { asset, recipe, request -> ExportJob? in
             let (destination, outcome) = targets.place(request)
@@ -86,14 +118,17 @@ package extension LibraryStore {
                 rollDensityReference: renderedRollDensityReference(for: asset),
                 destinationURL: destination,
                 recipe: recipe,
-                metadata: signedMetadata(exportMetadata(for: asset), date: now)
+                metadata: signedMetadata(exportMetadata(for: asset, exposureIndex: indices[asset.familyID]), date: now)
             )
+            job.exportRoot = folder.standardizedFileURL
+            job.requestedName = request.baseName
+            job.requestedPolicy = effectivePolicy == .rename ? nil : effectivePolicy
             switch outcome {
             case .skipped:
                 skipped += 1
                 return nil
             // The file may appear or go before the job gets its turn.
-            case .new, .replaced: job.onSameName = policy == .rename ? nil : policy
+            case .new, .replaced: job.onSameName = effectivePolicy == .rename ? nil : effectivePolicy
             // This name was free, and is not the one that was asked for.
             case .renamed: break
             }
@@ -105,6 +140,9 @@ package extension LibraryStore {
             statusNotice = StudioMessage("studio.allSkipped", "同名文件都已存在，没有需要导出的照片")
             return
         }
+        previousExport = PreviousExport(recipe: recipe, folder: folder, policy: policy)
+        let skippedPhotos = quick ? exportDraftSkipped.ids.count : 0
+        quickExportSkipped += skippedPhotos
         exportJobs.append(contentsOf: jobs)
         exportDraftAssets = []
         exportDraftSkipped = ExportSkipped()
@@ -114,10 +152,9 @@ package extension LibraryStore {
         statusNotice = (exportPlans.active.isEmpty ? StudioMessage("studio.queued", "已加入导出队列 %@ 张", jobs.count)
             : StudioMessage("studio.queuedFiles", "已加入导出队列：%@ 个文件", jobs.count))
             + (skipped > 0 ? StudioMessage("studio.sameNameSkipped", "，跳过 %@ 个已有文件", skipped) : .empty)
+        if skippedPhotos > 0 { statusNotice += StudioMessage("studio.skippedPhotos", "，跳过 %@ 张未去色罩或离线的照片", skippedPhotos) }
+        if let exportPauseNotice { statusNotice = exportPauseNotice }
         startExportQueueIfNeeded()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
-            self?.isShowingExportQueue = true
-        }
     }
 
     func cancelExportJob(_ id: UUID) {
@@ -162,6 +199,26 @@ package extension LibraryStore {
             let index = exportJobs.firstIndex(where: { $0.id == id }),
             exportJobs[index].canRetry
         else { return }
+        prepareRetry(at: index)
+        saveExportQueue()
+        startExportQueueIfNeeded()
+    }
+
+    var retryableFailureCount: Int {
+        exportJobs.filter { $0.status == .failed && $0.canRetry }.count
+    }
+
+    func retryFailedExports() {
+        guard canWriteExportQueue else { return }
+        for index in exportJobs.indices where exportJobs[index].status == .failed && exportJobs[index].canRetry {
+            prepareRetry(at: index)
+        }
+        saveExportQueue()
+        startExportQueueIfNeeded()
+    }
+
+    private func prepareRetry(at index: Int) {
+        let id = exportJobs[index].id
         let original = exportJobs[index].destinationURL
         // Skipping and replacing are about this very name.
         if exportJobs[index].onSameName != nil {
@@ -171,8 +228,6 @@ package extension LibraryStore {
             if !isTaken {
                 exportJobs[index].prepareForRetry()
                 adoptRelinkedSource(forJobAt: index)
-                saveExportQueue()
-                startExportQueueIfNeeded()
                 return
             }
             exportJobs[index].onSameName = nil
@@ -190,8 +245,6 @@ package extension LibraryStore {
         )
         exportJobs[index].prepareForRetry(destinationURL: destination)
         adoptRelinkedSource(forJobAt: index)
-        saveExportQueue()
-        startExportQueueIfNeeded()
     }
 
     /// A job renders the snapshot taken when it was queued, including the
@@ -226,7 +279,7 @@ package extension LibraryStore {
         return switch statusNotice.parts.first?.key {
         case "studio.photoLocked": isSelectionLocked ? .unlock : nil
         case "studio.done": lastExportedFile == nil ? nil : .reveal
-        case "studio.failed": .queue
+        case "studio.failed", "studio.fullDisk", "studio.lostFolder", "studio.deniedFolder": .queue
         case "studio.import":
             isBatchRunning || importedNegatives.isEmpty ? nil : importedOneRoll ? .convertRoll : .convertAll
         case "studio.stockBlackAndWhite":
@@ -270,7 +323,8 @@ package extension LibraryStore {
 
     func resumeExportQueue() {
         guard canWriteExportQueue else { return }
-        guard isExportQueuePausedForSave else { return }
+        guard isExportQueuePaused else { return }
+        exportPause = nil
         isExportQueuePausedForSave = false
         startExportQueueIfNeeded()
     }
@@ -280,7 +334,7 @@ package extension LibraryStore {
     }
 
     func startExportQueueIfNeeded() {
-        guard canWriteExportQueue, !isExportQueuePausedForSave else { return }
+        guard canWriteExportQueue, !isExportQueuePaused else { return }
         guard exportQueueTask == nil, exportJobs.contains(where: { $0.status == .queued }) else { return }
         exportQueueTask = Task { [weak self] in
             await self?.runExportQueue()
@@ -368,11 +422,23 @@ package extension LibraryStore {
             guard persistRunningJob(at: index) else { return }
             statusNotice = StudioMessage("studio.export", "正在导出 %@…", job.asset.filename)
 
+            var encoding = false
+            var freeWhileStaged: Int?
             do {
+                // Never recreate the mount point of an unplugged disk.
+                if job.exportRoot != nil, !ExportPause.isDirectory(job.destinationURL.deletingLastPathComponent()) {
+                    throw CocoaError(.fileNoSuchFile)
+                }
                 if replacement != nil { try ExportFile.checkReplaceable(job.destinationURL) }
                 var output = try ExportFile(for: job)
-                defer { output.discardIfNeeded() }
+                defer {
+                    // A generic encoder error can hide ENOSPC. Measure before
+                    // removing the partial file gives that space back.
+                    if encoding { freeWhileStaged = exportFreeSpace(output.temporaryURL.deletingLastPathComponent()) }
+                    output.discardIfNeeded()
+                }
                 guard libraryWriter.canWrite() else { throw CancellationError() }
+                encoding = true
                 let metadataWritten = try await exportPipeline.export(
                     asset: job.asset,
                     colorLook: job.colorLook,
@@ -382,7 +448,8 @@ package extension LibraryStore {
                     recipe: job.recipe,
                     metadata: job.metadata
                 )
-                #if JNL_STORE_DIAGNOSTICS
+                encoding = false
+                #if DEBUG || JNL_STORE_DIAGNOSTICS
                 try beforeExportCommit?(output.temporaryURL)
                 #endif
                 guard var current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
@@ -445,6 +512,14 @@ package extension LibraryStore {
                 guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
                 if !libraryWriter.canWrite() || exportJobs[current].cancellationRequested || Task.isCancelled {
                     exportJobs[current].status = .cancelled
+                } else if let pause = ExportPause(error: error, job: job, encoding: encoding, freeWhileStaged: freeWhileStaged) {
+                    exportJobs[current].prepareForRetry()
+                    exportPause = pause
+                    exportQueueTask = nil
+                    saveExportQueue()
+                    statusNotice = pause.message(pendingExportCount)
+                    requestAttentionIfInactive()
+                    return
                 } else {
                     exportJobs[current].status = .failed
                     failed += 1
@@ -476,6 +551,10 @@ package extension LibraryStore {
             requestAttentionIfInactive()
         } else if skipped > 0 {
             statusNotice = StudioMessage("studio.allSkipped", "同名文件都已存在，没有需要导出的照片")
+        }
+        if pendingExportCount == 0, quickExportSkipped > 0 {
+            statusNotice += StudioMessage("studio.skippedPhotos", "，跳过 %@ 张未去色罩或离线的照片", quickExportSkipped)
+            quickExportSkipped = 0
         }
     }
 
@@ -597,6 +676,8 @@ package extension LibraryStore {
                 }
             }
             exportJobs = document.jobs
+            exportPause = document.pause
+            previousExport = document.previous
             exportRecipe = document.lastRecipe.normalized
             saveExportQueue()
         } catch {
@@ -615,7 +696,13 @@ package extension LibraryStore {
             isExportQueuePausedForSave = false
         }
         do {
-            let document = ExportQueueDocument(lastRecipe: exportRecipe, jobs: exportJobs)
+            if let pause = exportPause, !exportJobs.contains(where: { $0.status == .queued && $0.rootFolder.path == pause.root.path }) {
+                exportPause = nil
+                startExportQueueIfNeeded()
+            }
+            var document = ExportQueueDocument(lastRecipe: exportRecipe, jobs: exportJobs)
+            document.pause = exportPause
+            document.previous = previousExport
             try libraryWriter.writeSideFile(JSONEncoder().encode(document), to: storage.exportQueue)
             hasUnwrittenExportChanges = false
             exportWriteFailed = false
@@ -742,7 +829,23 @@ package extension LibraryStore {
         }
     }
 
-    func exportMetadata(for asset: FilmAsset) -> ExportMetadata {
+    /// Independent of the selection and its screen sort. Copies share one second.
+    private func filmOrderForExport() -> [UUID: Int] {
+        let wanted = Set(exportDraftAssets.compactMap { asset in
+            asset.record?.exposedAt?.count == 10 ? location(of: asset.id)?.roll : nil
+        })
+        guard !wanted.isEmpty else { return [:] }
+        let frames = wanted.flatMap { rolls[$0].assets.filter { $0.trashedAt == nil } }
+        var result = [UUID: Int](), counts = [Int: Int]()
+        for frame in sortedByFrameNumber(frames) where result[frame.familyID] == nil {
+            guard let roll = location(of: frame.id)?.roll else { continue }
+            result[frame.familyID] = counts[roll, default: 0]
+            counts[roll, default: 0] += 1
+        }
+        return result
+    }
+
+    func exportMetadata(for asset: FilmAsset, exposureIndex: Int? = nil) -> ExportMetadata {
         let roll = location(of: asset.id).map { rolls[$0.roll] }
         return ExportMetadata(
             title: asset.filenameStem,
@@ -755,7 +858,9 @@ package extension LibraryStore {
             ratedISO: roll?.ratedISO,
             rollNotes: roll?.rollNotes,
             frameNumber: frameNumber(of: asset),
-            record: asset.record
+            record: asset.record,
+            exposureIndex: asset.record?.exposedAt?.count == 10 ? exposureIndex : nil,
+            digitizedAt: asset.record?.exposedAt == nil ? nil : ExportMetadata.scanTime(asset.capturedAt)
         )
     }
 }

@@ -60,7 +60,7 @@ import { changeGreyPair, openGreyPair, type GreyPair } from './greyPair'
 import { changeMatch, changes, compareNext, matched, openMatch } from './match'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import { changeTether } from './tether'
-import { adapt, complete, draftState, newRule, picture, searchRules } from './albums'
+import { adapt, complete, draftState, grayOutput, newRule, picture, searchRules } from './albums'
 import * as film from './processing'
 import { yearbook } from './yearbook'
 import { rank } from '../palette'
@@ -418,7 +418,7 @@ export function mock(q: URLSearchParams): Transport {
       ? { ...r, removedAt: undefined, assets: r.assets.map((x) => (ids.has(x.id) ? { ...x, trashedAt: undefined } : x)) } : r)
   }
   const patch = (p: Partial<StudioState>) => publish({ ...state, ...p })
-  let failedOnce = false,
+  let stoppedOnce = false, failures = Number(q.get('failures')), failedOnce = false,
     queueTimer = 0
   const exported = { completed: 0, failed: 0, file: '' }
   // A 45 MB installer over a slow line.
@@ -440,6 +440,13 @@ export function mock(q: URLSearchParams): Transport {
     if (queueTimer || state.queuePaused || state.protection === 'locked') return
     const job = state.exportJobs.find((j) => j.status === 'queued')
     if (!job) return
+    if (q.has('fullDisk') && !stoppedOnce) {
+      stoppedOnce = true
+      const queueProblem = [{ key: 'studio.fullDisk', arguments: [String(state.exportJobs.filter((j) => j.status === 'queued').length)] }]
+      patch({ queuePaused: true, queueProblem })
+      receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message: queueProblem, action: 'queue' } })
+      return
+    }
     const update = (values: Partial<ExportJob>) =>
       patch({ exportJobs: state.exportJobs.map((j) => (j.id === job.id ? { ...j, ...values } : j)) })
     update({ status: 'running', startedAt: now() })
@@ -452,7 +459,7 @@ export function mock(q: URLSearchParams): Transport {
           disk.add(job.destinationURL)
           update({ status: 'completed', skipped: true, finishedAt: now() })
         } else if (state.exportJobs.find((j) => j.id === job.id)?.status === 'running') {
-          const failed = (q.has('fail') && !failedOnce) || state.missingOriginals.includes(job.asset.id)
+          const failed = failures-- > 0 || (q.has('fail') && !failedOnce) || state.missingOriginals.includes(job.asset.id)
           if (failed) failedOnce = true
           if (failed) exported.failed++
           else {
@@ -466,7 +473,7 @@ export function mock(q: URLSearchParams): Transport {
             failureMessage: failed ? t('writeFailed') : undefined,
           })
           if (!failed) {
-            const lastExport = { date: now(), url: job.destinationURL, edits: picture(job.asset) }
+            const lastExport = { date: now(), url: job.destinationURL, edits: picture(job.asset), grayscale: job.recipe.grayscale }
             publish({ ...state, rolls: state.rolls.map((r) => ({
               ...r, assets: r.assets.map((x) => (x.id === job.asset.id ? { ...x, lastExport } : x)),
             })) }, true)
@@ -505,10 +512,23 @@ export function mock(q: URLSearchParams): Transport {
       ],
       used = new Set(state.exportJobs
         .filter((j) => policy === 'rename' || j.status === 'queued' || j.status === 'running').map((j) => j.destinationURL))
-    return ids.flatMap((key, index) => outputs.map(({ recipe, folder }) => {
+    const names = new Map<string, string>(), usedNames = new Set<string>(), counts = new Map<string, number>()
+    if (state.exportPlans.usesRollFolders) {
+      for (const roll of state.rolls.filter((r) => !r.removedAt)) {
+        const stem = component(roll.name) || 'JNL'
+        let name = stem, n = 2
+        while (usedNames.has(name.toLowerCase())) name = stem + ' (' + n++ + ')'
+        usedNames.add(name.toLowerCase())
+        names.set(roll.id, name)
+      }
+    }
+    return ids.flatMap((key, index) => outputs.map(({ recipe, folder: destination }, output) => {
       const r = state.rolls.find((r) => r.assets.some((a) => a.id === key))!,
         asset = r.assets.find((a) => a.id === key)!,
-        base = folder + '/' + filename(asset, r, index + 1, recipe)
+        name = names.get(r.id)
+      if (!output) counts.set(r.id, (counts.get(r.id) ?? 0) + 1)
+      const base = folder + (name ? '/' + name : '') + destination.slice(folder.length) + '/' +
+        filename(asset, r, name ? counts.get(r.id)! : index + 1, recipe)
       let url = base,
         n = 2,
         outcome: 'new' | 'renamed' | 'skipped' | 'replaced' = 'new'
@@ -524,19 +544,43 @@ export function mock(q: URLSearchParams): Transport {
         outcome = 'renamed'
       }
       used.add(url)
-      return { asset, r, recipe, url, outcome }
+      const grayscale = grayOutput(asset, recipe)
+      const outputRecipe: ExportRecipe = { ...recipe, grayscale, colorSpace: grayscale ? 'sRGB' : recipe.colorSpace }
+      return { asset, r, recipe: outputRecipe, url, outcome, wantsGray: recipe.grayscale }
     }))
   }
   /** What an export takes and what it leaves out, as `exportScope(of:)` decides. */
-  function beginExport(ids: string[], offersConversion = true) {
+  let previous: { recipe: ExportRecipe; folder: string; policy: SameNamePolicy } | undefined
+  function beginExport(ids: string[], offersConversion = true, quick = false) {
     const assets = new Map(state.rolls.flatMap((r) => r.assets).map((x) => [x.id, x]))
     const photos = ids.flatMap((x) => assets.get(x) ?? []).filter((x) => !x.trashedAt)
     const online = photos.filter((x) => !state.missingOriginals.includes(x.id)),
       ready = online.filter((x) => developed(x)),
       undeveloped = online.filter((x) => !developed(x)).map((x) => x.id),
       offline = photos.filter((x) => state.missingOriginals.includes(x.id)).map((x) => x.id)
+    let reason = ''
+    if (quick && ready.length) {
+      if (!previous) reason = 'studio.firstExport'
+      else {
+        const { recipe, folder, policy } = previous, ids = ready.map((x) => x.id)
+        if (q.has('lostFolder')) reason = 'studio.reviewFolder'
+        else if (q.has('full')) reason = 'studio.reviewSpace'
+        else if (exportTargets(ids, recipe, folder, policy).some((f) => f.outcome === 'replaced')) reason = 'studio.reviewReplace'
+        else {
+          run({ type: 'export', ids, recipe, folder, sameName: policy })
+          if (undeveloped.length + offline.length) notice(t('studio.queued', ids.length) + t('studio.skippedPhotos', undeveloped.length + offline.length))
+          return
+        }
+      }
+    }
+    const dates = ready.flatMap((a) => a.record?.exposedAt ? [a.record.exposedAt] : [])
     if (ready.length)
       return patch({
+        exportSetupReason: reason ? [{ key: reason, arguments: [] }] : undefined,
+        exportDateNotice: [!dates.length ? { key: 'export.noDate', arguments: [] }
+          : dates.length === ready.length && new Set(dates).size === 1
+            ? { key: 'export.oneDate', arguments: [dates[0]] }
+            : { key: 'export.manyDates', arguments: [String(dates.length), String(ready.length)] }],
         exportDraftIDs: ready.map((x) => x.id),
         exportSkipped: undeveloped.length + offline.length ? { undeveloped, offline } : undefined,
       })
@@ -812,22 +856,25 @@ export function mock(q: URLSearchParams): Transport {
         const ids = c.changed
           ? (photos?.map((x) => x.id) ?? (s.selectedAssetIDs.length > 1 ? s.selectedAssetIDs : s.filteredAssets)).filter((x) => s.changedExports.includes(x))
           : photos?.map((item) => item.id) ?? s.selectedAssetIDs
-        return beginExport(ids)
+        return beginExport(ids, true, c.previous)
       }
       case 'checkExport': {
         const policy = c.sameName ?? s.exportSameName,
           files = exportTargets(s.exportDraftIDs ?? [], c.recipe, c.folder, policy),
           count = (outcome: string) => files.filter((f) => f.outcome === outcome).length,
-          written = files.length - count('skipped')
+          written = files.filter((f) => f.outcome !== 'skipped')
         return patch({
           exportSameName: policy,
           exportPreflight: {
-            files: written,
+            folderExample: s.exportPlans.usesRollFolders ? files[s.exportPlans.selected.length]?.url.slice(c.folder.length + 1) : undefined,
+            files: written.length,
+            grayFiles: written.some((f) => f.wantsGray) ? written.filter((f) => f.recipe.grayscale).length : undefined,
             renamed: count('renamed'),
             skipped: count('skipped'),
             replaced: count('replaced'),
             protected: 0,
-            estimatedBytes: written * (c.recipe.format === 'jpeg' ? 14e6 : 117e6),
+            estimatedBytes: written.reduce((sum, { recipe }) =>
+              sum + (recipe.format === 'jpeg' ? (recipe.grayscale ? 11.2e6 : 14e6) : (recipe.grayscale ? 39e6 : 117e6) * recipe.bitDepth / 16), 0),
             freeBytes: q.has('full') ? 8e6 : 412e9,
           },
         })
@@ -1098,6 +1145,12 @@ export function mock(q: URLSearchParams): Transport {
             const a = s.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!
             changes.set(a.copyOf ?? a.id, values)
           }
+        } else if (c.action === 'fillDates') {
+          const day = c.text?.trim() ?? ''
+          if (!/^\d{4}-\d\d-\d\d$/.test(day) || !Number.isFinite(Date.parse(day)) ||
+            new Date(day).toISOString().slice(0, 10) !== day) return answer(t('record.dayOnly'), true)
+          for (const a of frames) if (!a.record?.exposedAt) changes.set(a.copyOf ?? a.id, { exposedAt: day })
+          if (!changes.size) return answer(t('record.datesComplete'))
         } else if (c.action === 'fill') {
           const index = frames.findIndex((a) => a.id === c.id),
             { record } = frames[index]
@@ -2564,6 +2617,7 @@ export function mock(q: URLSearchParams): Transport {
         const save = (value: Partial<StudioState['exportPlans']>) => patch({ exportPlans: { ...s.exportPlans, ...value } })
         const change = (value: Partial<(typeof plans)[0]>) => save({ plans: plans.map((p) => (p.id === c.id ? { ...p, ...value } : p)) })
         if (c.action === 'select') return save({ selected: plans.map((p) => p.id).filter((x) => (x === c.id ? c.value : selected.includes(x))) })
+        if (c.action === 'rollFolders') return save({ usesRollFolders: c.value || undefined })
         if (c.action === 'subfolders') return save({ usesSubfolders: !!c.value })
         if (c.action === 'update') return change({ recipe: c.recipe! })
         if (c.action === 'rename') return change({ name: plans.find((p) => p.id === c.id)!.name + ' 2' })
@@ -2600,7 +2654,10 @@ export function mock(q: URLSearchParams): Transport {
             cancellationRequested: false,
           })
         }
+        if (jobs.length) previous = { recipe: c.recipe, folder: c.folder, policy }
         patch({
+          previousExportSummary: previous ? [previous.recipe.format.toUpperCase(), previous.recipe.maxLongEdge && previous.recipe.maxLongEdge + ' px']
+            .filter(Boolean).join(' ') + ' → ' + previous.folder.split('/').pop() : undefined,
           exportDraftIDs: undefined,
           exportSkipped: undefined,
           exportPreflight: undefined,
@@ -2634,13 +2691,16 @@ export function mock(q: URLSearchParams): Transport {
         if (c.action === 'follow') return notice(t('mockPath', exported.file))
         const jobs = s.exportJobs.map((j): ExportJob => {
           if (c.id && c.id !== j.id) return j
-          if (c.action === 'retry') return { ...j, status: 'queued', failureMessage: undefined }
+          if (c.action === 'moveWaiting' && j.status === 'queued')
+            return { ...j, destinationURL: j.destinationURL.replace(s.exportDestinationFolder, 'D:/Exports') }
+          if (c.action === 'retry' || (c.action === 'retryFailed' && j.status === 'failed' && !j.retryBlocked)) return { ...j, status: 'queued', failureMessage: undefined }
           if (c.action === 'cancel' && ['running', 'queued'].includes(j.status))
             return { ...j, status: 'cancelled', finishedAt: now() }
           return j
         })
         patch({
-          queuePaused: s.queuePaused && c.action !== 'resume',
+          queuePaused: s.queuePaused && !['moveWaiting', 'resume'].includes(c.action) && jobs.some((j) => j.status === 'queued'),
+          queueProblem: ['moveWaiting', 'resume', 'cancel'].includes(c.action) ? undefined : s.queueProblem,
           exportJobs:
             c.action === 'clear' ? jobs.filter((j) => ['running', 'queued'].includes(j.status)) : jobs,
         })

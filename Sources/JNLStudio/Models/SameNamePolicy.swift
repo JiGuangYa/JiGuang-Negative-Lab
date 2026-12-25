@@ -30,6 +30,8 @@ package struct ExportPreflight: Codable, Equatable, Sendable {
     /// nil when the size of a photo is not known yet.
     package var estimatedBytes: Int?
     package var freeBytes: Int?
+    package var folderExample: String?
+    package var grayFiles: Int?
 
     package var isShortOfSpace: Bool {
         guard let estimatedBytes, let freeBytes else { return false }
@@ -70,13 +72,15 @@ package extension ExportRecipe {
                 let sheet = ExportFrameLayout(picture: Int(w), Int(h), frame: frame, lines: frame.caption.isEmpty ? 0 : 2)
                 (w, h) = (Double(sheet.width), Double(sheet.height))
             }
-            return w * h * 3 * Double(bitDepth.rawValue) / 8
+            return w * h * (grayscale == true ? 1 : 3) * Double(bitDepth.rawValue) / 8
         }
         let table = [(0.1, 0.06), (0.5, 0.18), (0.8, 0.35), (0.9, 0.6), (0.95, 0.9), (1, 2.2)]
         let quality = min(1, max(0.1, jpegQuality))
         let upper = table.firstIndex { $0.0 >= quality } ?? table.count - 1
-        guard upper > 0 else { return w * h * table[0].1 }
+        // JPEG already subsamples chroma. Removing it saves less than TIFF.
+        let pixels = w * h * (grayscale == true ? 0.8 : 1)
+        guard upper > 0 else { return pixels * table[0].1 }
         let (a, b) = (table[upper - 1], table[upper])
-        return w * h * (a.1 + (b.1 - a.1) * (quality - a.0) / (b.0 - a.0))
+        return pixels * (a.1 + (b.1 - a.1) * (quality - a.0) / (b.0 - a.0))
     }
 }

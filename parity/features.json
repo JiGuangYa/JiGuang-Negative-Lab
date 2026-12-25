@@ -1,5 +1,60 @@
 [
   {
+    "id": "export.grayscale",
+    "area": "export",
+    "titleZh": "黑白照片存为灰度",
+    "titleEn": "Save black-and-white photos as grayscale",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#GrayscaleExportToggle",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "ui/e2e/export-gray.spec.ts"
+    ]
+  },
+  {
+    "id": "export.roll-folders",
+    "area": "export",
+    "titleZh": "每卷一个子文件夹",
+    "titleEn": "One subfolder per roll",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "ui/e2e/export-folders.spec.ts"
+    ]
+  },
+  {
+    "id": "export.previous",
+    "area": "export",
+    "titleZh": "按上次设置导出",
+    "titleEn": "Export with Previous Settings",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
+    "windows": "ui/src/Workspace.tsx#Workspace",
+    "tests": [
+      "ui/e2e/export-previous.spec.ts"
+    ]
+  },
+  {
+    "id": "queue.move-waiting",
+    "area": "queue",
+    "titleZh": "换个文件夹",
+    "titleEn": "Change folder",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
+    "windows": "ui/src/Sheets.tsx#Queue",
+    "tests": [
+      "ui/e2e/export-recovery.spec.ts"
+    ]
+  },
+  {
+    "id": "queue.retry-failed",
+    "area": "queue",
+    "titleZh": "全部重试",
+    "titleEn": "Retry all",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
+    "windows": "ui/src/Sheets.tsx#Queue",
+    "tests": [
+      "ui/e2e/export-recovery.spec.ts"
+    ]
+  },
+  {
     "id": "shell.menu",
     "area": "shell",
     "titleZh": "应用菜单",
@@ -3659,6 +3714,18 @@
     ]
   },
   {
+    "id": "export.exposure-date",
+    "area": "export",
+    "titleZh": "导出拍摄日期",
+    "titleEn": "Export exposure dates",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLExportWriterTests/ExportWriterTests.swift",
+      "ui/e2e/export-dates.spec.ts"
+    ]
+  },
+  {
     "id": "export.template",
     "area": "export",
     "titleZh": "命名模板",
@@ -5822,6 +5889,18 @@
     "tests": [
       "Tests/JNLStudioTests/FrameLogTests.swift",
       "ui/e2e/frame-log.spec.ts"
+    ]
+  },
+  {
+    "id": "record.fill-dates",
+    "area": "record",
+    "titleZh": "补齐本卷日期",
+    "titleEn": "Fill missing dates",
+    "mac": "Sources/JNLApp/Views/FrameLogView.swift#FrameLogView",
+    "windows": "ui/src/FrameLog.tsx#FrameLog",
+    "tests": [
+      "Tests/JNLStudioTests/FrameLogTests.swift",
+      "ui/e2e/export-dates.spec.ts"
     ]
   },
   {

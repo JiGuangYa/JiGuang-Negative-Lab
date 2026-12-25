@@ -39,7 +39,8 @@ package struct StudioMenu: Identifiable, Sendable {
         .init(id: .file, sections: [
             [.command(.importPhotos), .command(.cancelImport), .command(.tether)],
             [.submenu(.albums, [[.command(.newAlbum)], [.command(.editAlbum), .command(.deleteAlbum)]])],
-            [.command(.exportSelection), .command(.reexportChanged), .command(.contactSheet), .command(.webAlbum), .command(.exportQueue)],
+            [.command(.exportSelection), .command(.exportPrevious), .command(.reexportChanged), .command(.exportQueue)],
+            [.command(.contactSheet), .command(.webAlbum)],
             [.command(.revealLibrary), .command(.recoverLibrary)],
             [.command(.settings)],
         ]),

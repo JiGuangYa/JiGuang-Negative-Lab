@@ -10,6 +10,7 @@ package enum StudioCommand: Hashable, Sendable {
     /// Starts or ends taking photos in from a folder.
     case tether
     case exportSelection
+    case exportPrevious
     /// Photos that were changed since they were exported.
     case reexportChanged
     case exportQueue
@@ -176,6 +177,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .cancelShare: "cancelShare"
         case .tether: "tether"
         case .exportSelection: "exportSelection"
+        case .exportPrevious: "exportPrevious"
         case .reexportChanged: "reexportChanged"
         case .exportQueue: "exportQueue"
         case .contactSheet: "contactSheet"
@@ -360,7 +362,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .cancelShare, .copy, .paste,
+            .importPhotos, .cancelImport, .tether, .exportSelection, .exportPrevious, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .lock, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
             .emptyTrash, .trash, .convert, .treatAsNegative, .treatAsBlackAndWhite, .treatAsSlide, .reset, .neutralBalance, .autoBalance, .rollHeadroom, .matchReference, .greyPair, .addMask,
@@ -430,9 +432,10 @@ package extension LibraryStore {
         case .testStrip:
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
                 "windows.studio.testStripPaused", fallback: "这张照片的基础调整和白平衡都已暂停，先恢复其中一组"))
-        case .exportSelection, .reexportChanged:
+        case .exportSelection, .exportPrevious, .reexportChanged:
             if exportWaits(for: selectedAssets) { return StudioMessage("studio.exportWaits", "这卷还在去色罩，完成后再导出") }
             if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
+            if let exportQueueProtectionNotice { return exportQueueProtectionNotice }
             if command == .reexportChanged { return StudioMessage("studio.nothingChanged", "没有导出后改过的照片") }
             return selectedAssets.isEmpty ? StudioMessage("studio.selectFirst", "先选择一张照片") : nil
         case .crop, .heal, .fitFrame, .editAperture, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite, .copyPhotos: break
@@ -522,6 +525,7 @@ package extension LibraryStore {
                 L10n.catalogueTitle("command.tetherStop", fallback: "结束联机翻拍")
             } else { L10n.catalogueTitle("command.tether", fallback: "联机翻拍…") }
         case .exportSelection: selectedAssetCount > 1 ? "导出所选 \(selectedAssetCount) 张…" : "导出当前照片…"
+        case .exportPrevious: L10n.catalogueTitle("command.exportPrevious", fallback: "按上次设置导出")
         case .reexportChanged: L10n.catalogueTitle("command.reexportChanged", fallback: "重新导出改过的照片…")
         case .exportQueue: "显示导出队列"
         case .contactSheet: L10n.catalogueTitle("command.contactSheet", fallback: "导出接触印样…")
@@ -728,7 +732,8 @@ package extension LibraryStore {
             case .goToRoll: return canGoToRoll(of: id)
             case .reveal: return !isSourceMissing(asset)
             case .copyPhotos: return !isBatchRunning
-            case .exportSelection: return !exportWaits(for: selectedAssetIDs.contains(id) ? selectedAssets : [asset])
+            case .exportSelection, .exportPrevious:
+                return !exportWaits(for: selectedAssetIDs.contains(id) ? selectedAssets : [asset]) && exportQueueWriteProtection == nil
             case .reexportChanged: return canReexportChanged(source)
             default: return false
             }
@@ -739,7 +744,7 @@ package extension LibraryStore {
         case .cancelShare: shareTask != nil
         case .tether:
             if case .roll = source { roll != nil && tether == nil } else { true }
-        case .exportSelection: canExportSelection && !exportWaits(for: selectedAssets)
+        case .exportSelection, .exportPrevious: canExportSelection && !exportWaits(for: selectedAssets) && exportQueueWriteProtection == nil
         case .reexportChanged: canReexportChanged(source)
         case .exportQueue: true
         case .contactSheet:
@@ -933,6 +938,7 @@ package extension LibraryStore {
         case .cancelShare: cancelShare()
         case .tether: if tether != nil { stopTether() } else { beginTether(into: roll?.id) }
         case .exportSelection: exportSelection()
+        case .exportPrevious: beginExport(selectedAssets, previous: true)
         case .reexportChanged: reexportChanged(source)
         case .exportQueue: isShowingExportQueue = true
         case .contactSheet: if let roll { beginContactSheet(ofRoll: roll.id) } else { beginContactSheet() }

@@ -298,8 +298,8 @@ export function browse(s: StudioState) {
   const visible: FilmAsset[] = []
   const missing = new Set(s.missingOriginals),
     filter = s.libraryFilter,
-    search = searchQuery(s.searchText, missing)
-  const albums = s.smartAlbums.map((album) => [album.id, matcher(album, missing)] as const)
+    search = searchQuery(s.searchText, missing, s.exportRecipe)
+  const albums = s.smartAlbums.map((album) => [album.id, matcher(album, missing, s.exportRecipe)] as const)
   for (const r of s.rolls)
     for (const a of r.assets) {
       const entries = a.trashedAt
@@ -321,7 +321,7 @@ export function browse(s: StudioState) {
         (filter.favoritesOnly && !a.isFavorite) ||
         (filter.lockedOnly && !a.isLocked) ||
         (filter.colorLabel !== undefined && filter.colorLabel !== a.colorLabel) ||
-        (filter.exportState !== undefined && filter.exportState !== exportState(a)) ||
+        (filter.exportState !== undefined && filter.exportState !== exportState(a, s.exportRecipe)) ||
         (filter.developmentState !== 'any' && (filter.developmentState === 'converted') !== developed(a))
       )
         continue
@@ -370,7 +370,7 @@ export function browse(s: StudioState) {
   const log = s.frameLog && s.rolls.find((r) => r.id === s.frameLog!.rollID)
   return {
     ...s,
-    changedExports: s.rolls.flatMap((r) => r.assets.filter((a) => exportState(a) === 'changed').map((a) => a.id)),
+    changedExports: s.rolls.flatMap((r) => r.assets.filter((a) => exportState(a, s.exportRecipe) === 'changed').map((a) => a.id)),
     frameLog: log && s.frameLog && { ...s.frameLog, rows: rows(log) },
     filteredAssets: ids,
     counts,

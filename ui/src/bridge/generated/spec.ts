@@ -359,6 +359,10 @@ export const commands = [
     "title": "command.exportSelection"
   },
   {
+    "id": "exportPrevious",
+    "title": "command.exportPrevious"
+  },
+  {
     "id": "reexportChanged",
     "title": "command.reexportChanged"
   },
@@ -2299,16 +2303,21 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "exportSelection"
         },
         {
+          "command": "exportPrevious"
+        },
+        {
           "command": "reexportChanged"
         },
+        {
+          "command": "exportQueue"
+        }
+      ],
+      [
         {
           "command": "contactSheet"
         },
         {
           "command": "webAlbum"
-        },
-        {
-          "command": "exportQueue"
         }
       ],
       [
@@ -3357,6 +3366,13 @@ export const shortcutSpecs = [
     "modifiers": 3,
     "scope": "menu",
     "slot": "menu.exportSelection.e"
+  },
+  {
+    "id": "exportPrevious",
+    "key": "e",
+    "modifiers": 7,
+    "scope": "menu",
+    "slot": "menu.exportPrevious.e"
   },
   {
     "id": "exportQueue",

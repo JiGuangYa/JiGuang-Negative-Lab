@@ -1,8 +1,8 @@
 import { labels, searchFields } from '../bridge/generated/spec'
 import { albumField, needsValue, pushes } from '../bridge/helpers'
-import { developed } from '../film'
+import { developed, monochrome } from '../film'
 import { read } from './processing'
-import type { FilmAsset, FilmRoll, SmartAlbum, SmartAlbumField, SmartAlbumRule, StudioState } from '../bridge/generated/studio'
+import type { ExportRecipe, FilmAsset, FilmRoll, SmartAlbum, SmartAlbumField, SmartAlbumRule, StudioState } from '../bridge/generated/studio'
 
 const starting: Partial<Record<SmartAlbumField, string>> = {
   rating: '4', colorLabel: '1', state: 'converted', iso: '400', date: '2026', imported: '30', developed: '2026', push: '+1',
@@ -10,8 +10,17 @@ const starting: Partial<Record<SmartAlbumField, string>> = {
 /** Stands in for ExportRecord.edits: everything that shows in the picture. */
 export const picture = (a: FilmAsset) =>
   JSON.stringify([a.isConverted, a.isSlide, a.adjustments, a.sourceCrop, a.filmAnalysis?.manualAperture])
-export const exportState = (a: FilmAsset) =>
-  !a.lastExport ? 'never' : a.lastExport.edits === picture(a) ? 'current' : 'changed'
+export function grayOutput(a: FilmAsset, recipe?: ExportRecipe) {
+  if (!recipe?.grayscale || !monochrome(a)) return undefined
+  const d = a.adjustments, mono = d.monochrome!
+  if (mono.paperWarmth || (mono.toning !== 'none' && mono.toningStrength)) return undefined
+  if (d.colorLookID && !d.pausedSections?.includes('lut')) return undefined
+  if (d.colorGrading && !d.pausedSections?.includes('grading') && Object.values(d.colorGrading).some((v) => v.amount)) return undefined
+  if ((a.isConverted && d.preserveSprockets) || (recipe.frame && recipe.frame.matte !== 'white')) return undefined
+  return true
+}
+export const exportState = (a: FilmAsset, recipe?: ExportRecipe) =>
+  !a.lastExport ? 'never' : a.lastExport.edits === picture(a) && a.lastExport.grayscale === grayOutput(a, recipe) ? 'current' : 'changed'
 export const newRule = (field: SmartAlbumField): SmartAlbumRule => ({
   id: crypto.randomUUID().toUpperCase(),
   field,
@@ -31,7 +40,7 @@ export const complete = (r: SmartAlbumRule) =>
   !needsValue(r) ||
   (r.field === 'date' || r.field === 'developed' ? /^\d{4}(-\d\d(-\d\d)?)?$/.test(r.value) : r.field === 'iso' || r.field === 'imported' ? +r.value > 0 : !!r.value.trim())
 
-export function matcher(album: SmartAlbum, missing: Set<string>) {
+export function matcher(album: SmartAlbum, missing: Set<string>, recipe?: ExportRecipe) {
   const rules = album.rules.filter(complete)
   return (a: FilmAsset, r: FilmRoll) => {
     const test = ({ field, comparison, value }: SmartAlbumRule) => {
@@ -43,7 +52,7 @@ export function matcher(album: SmartAlbum, missing: Set<string>) {
         push: r.processing?.push,
         favorite: value, imported: undefined,
         state: { converted: developed(a), edited: a.isEdited, monochrome: !!a.adjustments.monochrome, offline: missing.has(a.id),
-          unexported: exportState(a) === 'never', exported: exportState(a) === 'current', outdated: exportState(a) === 'changed', locked: !!a.isLocked }[value] ? value : '',
+          unexported: exportState(a, recipe) === 'never', exported: exportState(a, recipe) === 'current', outdated: exportState(a, recipe) === 'changed', locked: !!a.isLocked }[value] ? value : '',
       }[field]
       if (field === 'favorite') return a.isFavorite === (comparison === 'equals')
       if (field === 'imported') return true
@@ -70,7 +79,7 @@ export function matcher(album: SmartAlbum, missing: Set<string>) {
 }
 
 export function draftState(s: StudioState, album: SmartAlbum, isNew: boolean, leftOut: string[] = []) {
-  const matches = matcher(album, new Set(s.missingOriginals))
+  const matches = matcher(album, new Set(s.missingOriginals), s.exportRecipe)
   const rolls = s.rolls.filter((r) => !r.removedAt)
   const known: Partial<Record<SmartAlbumField, (string | undefined)[]>> = {
     stock: rolls.map((r) => r.filmStock), camera: rolls.map((r) => r.filmCamera), roll: rolls.map((r) => r.name),
@@ -93,7 +102,7 @@ export function draftState(s: StudioState, album: SmartAlbum, isNew: boolean, le
 const states: Record<string, string> = {
   未导出: 'unexported', 导出后未改: 'exported', 'up-to-date': 'exported', 导出后改过: 'outdated', changed: 'outdated', 锁定: 'locked', 已锁定: 'locked',
 }
-export function searchQuery(query: string, missing: Set<string>) {
+export function searchQuery(query: string, missing: Set<string>, recipe?: ExportRecipe) {
   const fields: Record<string, string> = searchFields
   const rules: ((a: FilmAsset, r: FilmRoll) => boolean)[] = []
   const terms: { rule: SmartAlbumRule; excluded: boolean; text: string }[] = []
@@ -138,7 +147,7 @@ export function searchQuery(query: string, missing: Set<string>) {
       plain.push(token)
       continue
     }
-    const match = matcher({ id: '', name: '', matchesAll: true, rules: [rule] }, missing)
+    const match = matcher({ id: '', name: '', matchesAll: true, rules: [rule] }, missing, recipe)
     rules.push((a, r) => match(a, r) !== !!m[1])
     terms.push({ rule, excluded: !!m[1], text: token })
   }

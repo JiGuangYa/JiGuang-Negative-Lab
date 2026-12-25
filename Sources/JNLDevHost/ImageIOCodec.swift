@@ -64,10 +64,11 @@ struct ImageIODecoder: ScanDecoder {
 
 func compressJPEG(_ width: Int, _ height: Int, _ rgba: Data, _ quality: Double) throws -> Data {
     let bytes = NSMutableData()
+    let gray = rgba.count == width * height
     guard let provider = CGDataProvider(data: rgba as CFData),
-          let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-              bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
-              bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue), provider: provider,
+          let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: gray ? 8 : 32,
+              bytesPerRow: gray ? width : width * 4, space: gray ? CGColorSpaceCreateDeviceGray() : CGColorSpaceCreateDeviceRGB(),
+              bitmapInfo: CGBitmapInfo(rawValue: (gray ? CGImageAlphaInfo.none : .noneSkipLast).rawValue), provider: provider,
               decode: nil, shouldInterpolate: false, intent: .defaultIntent),
           let destination = CGImageDestinationCreateWithData(bytes, "public.jpeg" as CFString, 1, nil)
     else { throw RenderError.invalidImage }
