@@ -92,7 +92,13 @@ package extension ExportRecord {
         self.init(
             date: date, url: url ?? asset.url, edits: edits.digest,
             measured: ExportMeasurement(asset, rollBase: rollBase),
-            source: info.flatMap { info in info.byteCount.map { "\(info.width)x\(info.height):\($0)" } }
+            source: info.flatMap { info in
+                info.byteCount.map { bytes in
+                    // An editor saves a plain TIFF again with the same size.
+                    let saved = asset.isRetouched ? info.modifiedAt.map { "@\(Int($0.timeIntervalSince1970))" } ?? "" : ""
+                    return "\(info.width)x\(info.height):\(bytes)" + saved
+                }
+            }
         )
     }
 

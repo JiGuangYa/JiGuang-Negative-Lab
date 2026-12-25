@@ -19,6 +19,7 @@ package extension StudioPanel {
         case .importFrameLog: ("log", "")
         case .exportFrameLog(let name): ("saveLog", name)
         case .importLooks: ("cube", "")
+        case .externalEditor: ("editor", "")
         case .exportFolder, .relink: ("folder", "")
         case .watchedFolder: ("watch", "")
         }
@@ -99,6 +100,10 @@ package final class WebPlatform: StudioPlatformServices {
     }
     package func reveal(_ url: URL) { revealFile(url) }
     package func open(_ url: URL) { openURL(url) }
+    package var startProgram: ([URL], URL) throws -> Void = { _, _ in throw StudioError.invalid }
+    package func open(_ files: [URL], with application: URL, failed: @escaping @MainActor @Sendable (String) -> Void) {
+        do { try startProgram(files, application) } catch { failed(error.localizedDescription) }
+    }
     package var activity: (Bool) -> Void = { _ in }
     package func keepAwake(_ active: Bool) { activity(active) }
     package func setExportBadge(_ label: String?) { badge(label) }

@@ -401,6 +401,8 @@ extension StudioBridge {
         case .cancelImport: try run(.cancelImport)
         case .cancelShare: if s.canPerform(.cancelShare) { try run(.cancelShare) }
         case .copyPhotos: try run(.copyPhotos)
+        case .externalEdit: try run(.externalEdit)
+        case .chooseEditor: s.chooseExternalEditor()
         case .dragOut:
             if let id = try read(DragOutCommand.self).id { s.dragOut(id) } else { s.releaseDragOut() }
         case .syncDensity: s.synchronizeDensityCalibrationToCurrentRoll()

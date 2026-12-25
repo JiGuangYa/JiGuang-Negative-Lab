@@ -55,6 +55,7 @@ const features: Record<string, string> = {
   yearbook: 'yearbook.show',
   copy: 'edit.copy',
   copyPhotos: 'edit.copy-photos',
+  externalEdit: 'edit.external',
   cancelShare: 'share.cancel',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
@@ -275,6 +276,7 @@ export const rowTitle = (row: MenuRow) =>
 export const rowLabel = (row: MenuRow) => {
   const { state, assets } = get(),
     from = row.command === 'reuse' && assets.get(state.lastDevelopedID ?? '')
+  if (row.command === 'externalEdit' && state.preferences.editor) return t('command.externalEditIn', state.preferences.editor)
   return from ? t('command.reuseFrom', from.filename) : t(rowTitle(row))
 }
 /** Everything the menus hold, with the way there, for the command palette. */
@@ -565,6 +567,8 @@ export function can(name: string) {
       return !!a && !trash
     case 'edit.copy-photos':
       return !!a && !trash && !busy
+    case 'edit.external':
+      return !!a && !trash && !busy && !state.protection
     case 'share.cancel':
       return !!state.sharing
     case 'edit.paste':
@@ -574,7 +578,7 @@ export function can(name: string) {
       return editable && !a?.isSlide
     case 'edit.slide':
     case 'edit.negative':
-      return !!a && !busy && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id)?.isSlide !== (name === 'edit.slide'))
+      return !!a && !busy && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id)?.isSlide !== (name === 'edit.slide') && !s.assets.get(id)?.retouchedFrom)
     case 'edit.reuse':
       return !!state.lastDevelopedID && !busy && !trash && state.selectedAssetIDs.some((id) => id !== state.lastDevelopedID)
     case 'inspector.develop.auto-balance':
@@ -880,6 +884,7 @@ export function execute(name: string, keyboard = false) {
       | 'cancelImport'
       | 'cancelShare'
       | 'copyPhotos'
+      | 'externalEdit'
       | 'checkUpdates'
       | 'reanalyze',
   ) => void command({ type })
@@ -1059,6 +1064,8 @@ export function execute(name: string, keyboard = false) {
       return simple('copy')
     case 'edit.copy-photos':
       return simple('copyPhotos')
+    case 'edit.external':
+      return simple('externalEdit')
     case 'share.cancel':
       return simple('cancelShare')
     case 'edit.paste':

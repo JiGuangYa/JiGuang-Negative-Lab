@@ -795,6 +795,12 @@ function Settings() {
               change={(dragOut) => set({ dragOut })}
             />
             <small>{t('settings.dragOutHint')}</small>
+            <div className="row">
+              {t('settings.editor')}
+              <span className="end cut">{p.editor ?? t('settings.editorNone')}</span>
+              <B data-feature="settings.editor" label={t('choose')} onClick={() => command({ type: 'chooseEditor' })} />
+            </div>
+            <small>{t('settings.editorHint')}</small>
           </div>
           <Recipe settings />
         </div>

@@ -639,6 +639,12 @@ package final class LibraryStore {
         didSet { if exportCopyright != oldValue { storeSignature(exportCopyright, forKey: Self.copyrightDefaultsKey) } }
     }
     /// See `LibraryStore+DragOut.swift`.
+    /// The program finished photos are retouched in.
+    package var externalEditor: URL? {
+        didSet { platform.defaults.set(externalEditor?.path, forKey: Self.externalEditorDefaultsKey) }
+    }
+    @ObservationIgnored internal var retouchWatch = RetouchWatch()
+    @ObservationIgnored internal var retouchInterval = Duration.seconds(2)
     package var dragOutFormat = DragOutFormat.share {
         didSet { platform.defaults.set(dragOutFormat.rawValue, forKey: Self.dragOutDefaultsKey) }
     }
@@ -825,6 +831,7 @@ package final class LibraryStore {
         exportSameName = platform.defaults.string(forKey: Self.sameNameDefaultsKey).flatMap(SameNamePolicy.init) ?? .rename
         exportAuthor = platform.defaults.string(forKey: Self.authorDefaultsKey) ?? ""
         exportCopyright = platform.defaults.string(forKey: Self.copyrightDefaultsKey) ?? ""
+        externalEditor = platform.defaults.string(forKey: Self.externalEditorDefaultsKey).map { URL(fileURLWithPath: $0) }
         dragOutFormat = platform.defaults.string(forKey: Self.dragOutDefaultsKey).flatMap(DragOutFormat.init) ?? .share
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
         tetherSettings = Self.storedTetherSettings(platform.defaults)
@@ -855,7 +862,10 @@ package final class LibraryStore {
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()
         }
-        platform.observeSourceChanges { [weak self] in self?.checkSources() }
+        platform.observeSourceChanges { [weak self] in
+            self?.checkSources()
+            Task { [weak self] in await self?.refreshRetouched() }
+        }
         platform.observeMemoryPressure { [weak self] in self?.dropPages() }
         startup = Task { [weak self] in await self?.bootstrap() }
     }
@@ -2981,11 +2991,12 @@ package final class LibraryStore {
     }
 
     package func flatFieldProfile(for asset: FilmAsset) -> FlatFieldProfile? {
-        location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
+        // A file that was made for retouching has been evened out already.
+        asset.isRetouched ? nil : location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
     }
 
     func thumbnailFlatFieldRevision(for asset: FilmAsset) -> UUID? {
-        guard let index = location(of: asset.id)?.roll else { return nil }
+        guard !asset.isRetouched, let index = location(of: asset.id)?.roll else { return nil }
         if let cached = flatFieldRevisions[index] { return cached.revision }
         guard let profile = rolls[index].flatFieldProfile else { return nil }
         #if JNL_STORE_DIAGNOSTICS

@@ -27,7 +27,7 @@ package extension LibraryStore {
         }
 
         let targetRollID = rolls[rollIndex].id
-        let sources = Set(rolls[rollIndex].assets.map(FlatFieldSource.init))
+        let sources = Set(rolls[rollIndex].assets.filter { !$0.isRetouched }.map(FlatFieldSource.init))
         isImportingFlatField = true
         statusNotice = StudioMessage("studio.flatAnalysis", "正在分析线性平场…")
         Task { [weak self] in
@@ -47,7 +47,7 @@ package extension LibraryStore {
                     guard let currentIndex = rolls.firstIndex(where: { $0.id == targetRollID }) else {
                         throw ImagePipelineError.flatFieldSourceSetChanged
                     }
-                    let currentSources = Set(rolls[currentIndex].assets.map(FlatFieldSource.init))
+                    let currentSources = Set(rolls[currentIndex].assets.filter { !$0.isRetouched }.map(FlatFieldSource.init))
                     if currentSources != sourcesToValidate {
                         guard attempt == 0 else {
                             throw ImagePipelineError.flatFieldSourceSetChanged

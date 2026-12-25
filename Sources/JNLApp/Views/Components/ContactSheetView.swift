@@ -195,6 +195,9 @@ struct ContactSheetView: View {
             photoCommand(.autoBalance, asset)
             photoCommand(.matchReference, asset)
             Divider()
+            Menu(L10n.catalogueTitle("windows.menu.output", fallback: "修图与打印")) {
+                photoCommand(.externalEdit, asset)
+            }
             if store.canPerform(.relinkPhoto, source: .photo(asset.id)) {
                 photoCommand(.relinkPhoto, asset)
             } else {

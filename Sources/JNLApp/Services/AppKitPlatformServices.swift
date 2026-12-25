@@ -89,6 +89,19 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.allowsMultipleSelection = false
             panel.canCreateDirectories = true
             return panel.runModal() == .OK ? panel.urls : []
+        // jnl-feature: settings.editor
+        case .externalEditor(let editor):
+            let panel = NSOpenPanel()
+            panel.title = L10n.catalogueTitle("retouch.openTitle", fallback: "选择修图软件")
+            panel.prompt = L10n.catalogueTitle("retouch.openAction", fallback: "选择")
+            panel.message = L10n.catalogueTitle("retouch.openMessage", fallback: "照片会以 16 位 TIFF 在这个软件中打开。")
+            panel.directoryURL = editor?.deletingLastPathComponent()
+                ?? FileManager.default.urls(for: .applicationDirectory, in: .localDomainMask).first
+            panel.allowedContentTypes = [.application]
+            panel.canChooseDirectories = false
+            panel.canChooseFiles = true
+            panel.allowsMultipleSelection = false
+            return panel.runModal() == .OK ? panel.urls : []
         case .watchedFolder(let folder):
             let panel = NSOpenPanel()
             panel.title = L10n.catalogueTitle("tether.openTitle", fallback: "选择联机翻拍文件夹")
@@ -216,6 +229,14 @@ final class AppKitPlatformServices: StudioPlatformServices {
 
     func reveal(_ url: URL) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
     func open(_ url: URL) { NSWorkspace.shared.open(url) }
+
+    func open(_ files: [URL], with application: URL, failed: @escaping @MainActor @Sendable (String) -> Void) {
+        NSWorkspace.shared.open(files, withApplicationAt: application, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+            guard let reason = error?.localizedDescription else { return }
+            Task { @MainActor in failed(reason) }
+        }
+    }
+
     private var activity: NSObjectProtocol?
 
     func keepAwake(_ active: Bool) {

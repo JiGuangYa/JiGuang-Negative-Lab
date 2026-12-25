@@ -3695,6 +3695,28 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "externalEdit"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "chooseEditor"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "dragOut"
             },
             "id": {
@@ -6281,6 +6303,9 @@
         },
         "lastExport": {
           "$ref": "#/$defs/ExportRecord"
+        },
+        "retouchedFrom": {
+          "type": "string"
         }
       },
       "required": [
@@ -7276,6 +7301,9 @@
         },
         "dragOut": {
           "$ref": "#/$defs/DragOutFormat"
+        },
+        "editor": {
+          "type": "string"
         }
       },
       "required": [

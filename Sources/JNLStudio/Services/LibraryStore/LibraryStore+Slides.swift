@@ -7,14 +7,14 @@ package extension LibraryStore {
     /// Whether the command would change anything, on the selection or a roll.
     func canTreat(asSlide slide: Bool, roll: FilmRoll? = nil) -> Bool {
         guard !isBatchRunning else { return false }
-        if let roll { return (roll.isSlide == true) != slide || roll.assets.contains { ($0.isSlide == true) != slide } }
+        if let roll { return (roll.isSlide == true) != slide || roll.assets.contains { $0.canBeTreated(asSlide: slide) } }
         guard selectedSection != .trash else { return false }
-        return effectiveSelectionIDs.contains { asset(withID: $0).map { ($0.isSlide == true) != slide } == true }
+        return effectiveSelectionIDs.contains { asset(withID: $0)?.canBeTreated(asSlide: slide) == true }
     }
 
     func treatSelection(asSlide slide: Bool) {
         guard canTreat(asSlide: slide) else { return }
-        let ids = effectiveSelectionIDs.filter { asset(withID: $0).map { ($0.isSlide == true) != slide } == true }
+        let ids = effectiveSelectionIDs.filter { asset(withID: $0)?.canBeTreated(asSlide: slide) == true }
         guard registerUndo(slide ? "按反转片处理" : "按负片处理") else { return }
         treat(ids, asSlide: slide)
         finishTreating(ids.count == 1
@@ -62,4 +62,9 @@ package extension LibraryStore {
         saveLibrary()
         answer(message)
     }
+}
+
+extension FilmAsset {
+    /// A retouched file is a finished positive and stays one.
+    func canBeTreated(asSlide slide: Bool) -> Bool { (isSlide == true) != slide && (slide || !isRetouched) }
 }

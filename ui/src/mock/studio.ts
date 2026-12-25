@@ -132,7 +132,7 @@ function balanced(a: FilmAsset, roll: FilmRoll, { balancesColour, keepsQuietScen
 }
 /** As FilmAsset.treatAsSlide: each kind of film keeps its own settings. */
 function treated(a: FilmAsset, slide: boolean): FilmAsset {
-  if (!!a.isSlide === slide) return a
+  if (!!a.isSlide === slide || a.retouchedFrom) return a
   const { adjustments, isConverted, isEdited, filmAnalysis, otherDevelopment: other } = a
   const next = other ?? { adjustments: { ...defaults, ...(slide ? neutralTones : {}) }, isConverted: false, isEdited: false, filmAnalysis: undefined }
   return {
@@ -274,6 +274,44 @@ export function mock(q: URLSearchParams): Transport {
       patch({ sharing: undefined })
       done()
     }, each)
+  }
+  /** Finished files for another program, right behind their photos. */
+  function retouch(ids: string[], others: string[], left: string) {
+    const editor = state.preferences.editor!
+    share(ids.length, () => {
+      if (ids.length) {
+        undo.push(snapshot(state))
+        redo.length = 0
+        patch({ canUndo: true, canRedo: false })
+      }
+      const created: string[] = []
+      let metadata = state.metadata, density = state.density
+      const rolls = state.rolls.map((r) => {
+        let assets = r.assets
+        for (const source of r.assets.filter((x) => ids.includes(x.id))) {
+          const key = id(), stem = source.filename.replace(/\.[^.]+$/, '')
+          const taken = (name: string) => state.rolls.some((x) => x.assets.some((y) => y.retouchedFrom && y.filename === name))
+          let filename = stem + '.tif'
+          for (let n = 2; taken(filename); n++) filename = `${stem}-${n}.tif`
+          const last = assets.findLastIndex((x) => x.id === source.id || x.retouchedFrom === source.id)
+          assets = assets.toSpliced(last + 1, 0, {
+            ...source, id: key, filename, retouchedFrom: source.id, isSlide: true, isConverted: false, isEdited: false,
+            adjustments: { ...defaults, ...neutralTones }, filmAnalysis: undefined, otherDevelopment: undefined, snapshots: undefined,
+            copyOf: undefined, copyIndex: undefined,
+          })
+          metadata = { ...metadata, [key]: metadata[source.id] }
+          density = { ...density, [key]: density[source.id] }
+          created.push(key)
+        }
+        return assets === r.assets ? r : { ...r, assets }
+      })
+      if (created.length) {
+        const at = state.filteredAssets.flatMap((x) => [x, ...created.filter((key) =>
+          rolls.some((r) => r.assets.some((a) => a.id === key && a.retouchedFrom === x)))])
+        patch({ rolls, metadata, density, filteredAssets: at, selectedAssetID: created[0], selectedAssetIDs: [...created, ...others] })
+      }
+      notice(t('studio.retouchOpened', editor, created.length + others.length) + left)
+    })
   }
   function readNegative() {
     const owner = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID)),
@@ -1540,6 +1578,31 @@ export function mock(q: URLSearchParams): Transport {
         if (!photos.length) return notice(t('studio.shareUndeveloped', raw.join(', ')))
         return share(photos.length, () =>
           notice(t('studio.copiedPhotos', photos.length, 2048) + (raw.length ? t('studio.shareSkippedUndeveloped', raw.join(', ')) : '')))
+      }
+      case 'chooseEditor':
+        // The system dialog chooses the program; `?editor=` stands in for it.
+        return patch({ preferences: { ...s.preferences, editor: q.get('editor') ?? 'Photo Editor' } })
+      case 'externalEdit': {
+        const picked = s.filteredAssets.filter((x) => s.selectedAssetIDs.includes(x)).map((x) => s.rolls.flatMap((r) => r.assets).find((y) => y.id === x)!)
+        const present = picked.filter((x) => !s.missingOriginals.includes(x.id)),
+          photos = present.filter(developed),
+          raw = present.filter((x) => !developed(x)).map((x) => x.filename)
+        if (!photos.length)
+          return notice(raw.length ? t('studio.shareUndeveloped', raw.join(', ')) : t('studio.shareOffline', picked.map((x) => x.filename).join(', ')))
+        if (!s.preferences.editor) patch({ preferences: { ...s.preferences, editor: q.get('editor') ?? 'Photo Editor' } })
+        const fresh = photos.filter((x) => !x.retouchedFrom).map((x) => x.id),
+          known = photos.filter((x) => x.retouchedFrom).map((x) => x.id),
+          left = raw.length ? t('studio.shareSkippedUndeveloped', raw.join(', ')) : ''
+        if (fresh.length <= 10) return retouch(fresh, known, left)
+        promptReply = (accepted) => accepted && retouch(fresh, known, left)
+        return receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+          id: id(),
+          title: [{ key: 'studio.retouchMany', arguments: [String(fresh.length)] }],
+          message: [{ key: 'studio.retouchManyText', arguments: [] }],
+          accept: [{ key: 'studio.retouchManyAccept', arguments: [] }],
+          cancel: [{ key: 'studio.cancel', arguments: [] }],
+          warning: false,
+        } })
       }
       case 'dragOut': {
         dragging = !!c.id

@@ -181,6 +181,8 @@ struct Preferences: Codable {
     var exportCopyright: String?
     /// Absent means the sharing size.
     var dragOut: DragOutFormat?
+    /// Name of the program photos are retouched in.
+    var editor: String?
 }
 
 /// How the window was left: which panes show and how wide they are.
@@ -651,7 +653,7 @@ struct StateDelta: Codable {
 enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo
-    case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, dragOut, syncDensity, syncChart, recommend
+    case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, externalEdit, chooseEditor, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether

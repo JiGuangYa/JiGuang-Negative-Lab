@@ -1062,6 +1062,7 @@ export interface FilmAsset {
   isSlide?: boolean
   otherDevelopment?: ParkedDevelopment
   lastExport?: ExportRecord
+  retouchedFrom?: string
 }
 export interface FilmAdjustments {
   highlightRollOff?: number
@@ -1319,6 +1320,7 @@ export interface Preferences {
   exportAuthor?: string
   exportCopyright?: string
   dragOut?: DragOutFormat
+  editor?: string
 }
 export interface DevelopmentPreset {
   version: number
@@ -1834,6 +1836,8 @@ export type StudioCommand =
   | ({ type: "cancelImport" })
   | ({ type: "cancelShare" })
   | ({ type: "copyPhotos" })
+  | ({ type: "externalEdit" })
+  | ({ type: "chooseEditor" })
   | ({ type: "dragOut" } & DragOutCommand)
   | ({ type: "syncDensity" })
   | ({ type: "syncChart" })

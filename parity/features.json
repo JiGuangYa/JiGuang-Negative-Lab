@@ -1036,6 +1036,42 @@
     ]
   },
   {
+    "id": "edit.external",
+    "area": "edit",
+    "titleZh": "用其他软件修图",
+    "titleEn": "Edit in another app",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/ExternalEditorTests.swift",
+      "ui/e2e/external-editor.spec.ts"
+    ]
+  },
+  {
+    "id": "contact.retouched",
+    "area": "contact",
+    "titleZh": "修图文件的标记",
+    "titleEn": "Badge of a retouched file",
+    "mac": "Sources/JNLApp/Views/Components/ThumbnailImageView.swift#ThumbnailImageView",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "Tests/JNLStudioTests/ExternalEditorTests.swift",
+      "ui/e2e/external-editor.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.editor",
+    "area": "settings",
+    "titleZh": "选择修图软件",
+    "titleEn": "Choose the editing app",
+    "mac": "Sources/JNLApp/Services/AppKitPlatformServices.swift#AppKitPlatformServices",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioTests/ExternalEditorTests.swift",
+      "ui/e2e/external-editor.spec.ts"
+    ]
+  },
+  {
     "id": "share.progress",
     "area": "share",
     "titleZh": "准备成片的进度",

@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo, type Mouse
 import {
   bundleIcon,
   ArrowSync16Regular,
+  PaintBrush16Regular,
   CheckmarkCircle16Filled,
   Star16Filled,
   SquareMultiple16Regular,
@@ -302,6 +303,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
   const studio = useUI((s) => !!s.state.enabledCommands)
   const removed = useUI((s) => (s.state.selectedAssetIDs.includes(a.id) ? s.state.selectedAssetIDs : [a.id]).some((id) => s.rollFor.get(id)?.removedAt))
   const [enabled, setEnabled] = useState<string[]>([])
+  const offline = useUI((s) => missingIn(s.state).has(a.id))
   const changed = useUI((s) =>
     (s.state.selectedAssetIDs.includes(a.id) ? s.state.selectedAssetIDs : [a.id]).some((id) => s.state.changedExports.includes(id)),
   )
@@ -362,7 +364,10 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="edit.reuse" label={rowLabel({ command: 'reuse' })} {...target('reuse')} />
           <Action menu data-feature="inspector.develop.auto-balance" {...target('autoBalance')} />
           <Action menu data-feature="match.show" {...target('matchReference')} />
-          <Action data-feature="library.relink" {...target('relinkPhoto')} />
+          <SubMenu name="output">
+            <Action menu data-feature="edit.external" label={rowLabel({ command: 'externalEdit' })} {...target('externalEdit')} />
+          </SubMenu>
+          {offline && <Action data-feature="library.relink" {...target('relinkPhoto')} />}
           <Action data-feature="inspector.frame.split" {...target('split')} />
           <Action menu data-feature="version.create" {...target('virtualCopy')} />
           <Action menu data-feature="contact.reveal" {...target('reveal')} />
@@ -552,6 +557,11 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                     <span data-feature="contact.degraded" className="warn" title={t('contact.degraded')}>
                       <Warning16Regular />
                     </span>
+                  )}
+                  {a.retouchedFrom && !missing && (
+                    <small className={s.retouched} data-feature="contact.retouched" title={t('contact.retouched')}>
+                      <PaintBrush16Regular />
+                    </small>
                   )}
                   {a.copyIndex && (
                     <small className={s.copy} data-feature="version.badge" title={t('version.copy', a.copyIndex)}>

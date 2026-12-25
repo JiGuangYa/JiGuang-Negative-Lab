@@ -60,7 +60,7 @@ int32_t jnl_dialog(int32_t kind, LPCWSTR name, LPCWSTR filter, WCHAR **paths) {
         filter = images;
     }
     if (SUCCEEDED(hr) && kind != 1) {
-        UINT label = !wcscmp(filter, L"*.cube") ? IDS_CUBE :
+        UINT label = !wcscmp(filter, L"*.cube") ? IDS_CUBE : !wcscmp(filter, L"*.exe") ? IDS_APPS :
             !wcscmp(filter, L"*.json") ? IDS_PRESET : IDS_IMAGES;
         COMDLG_FILTERSPEC types[] = {{localized(label), filter}, {localized(IDS_FILES), L"*.*"}};
         hr = IFileDialog_SetFileTypes(dialog, save ? 1 : 2, types + (save ? 1 : 0));
@@ -114,6 +114,41 @@ int32_t jnl_reveal(LPCWSTR path) {
 int32_t jnl_external(LPCWSTR url) {
     if (_wcsnicmp(url, L"https://", 8) && _wcsnicmp(url, L"http://", 7)) return E_INVALIDARG;
     return (INT_PTR)ShellExecuteW(shell.hwnd, L"open", url, NULL, NULL, SW_SHOWNORMAL) > 32 ? S_OK : E_FAIL;
+}
+
+static HRESULT start_program(LPCWSTR program, LPCWSTR arguments) {
+    SHELLEXECUTEINFOW info = {sizeof(info)};
+    info.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
+    info.hwnd = shell.hwnd;
+    info.lpVerb = L"open";
+    info.lpFile = program;
+    info.lpParameters = arguments;
+    info.nShow = SW_SHOWNORMAL;
+    return ShellExecuteExW(&info) ? S_OK : last_error();
+}
+
+int32_t jnl_open_with(LPCWSTR program, LPCWSTR files) {
+    size_t extension = wcslen(program);
+    if (extension < 5 || _wcsicmp(program + extension - 4, L".exe") || !*files) return E_INVALIDARG;
+    // Windows takes a command line of 32767 characters.
+    const size_t limit = 30000;
+    WCHAR *arguments = malloc((limit + 1) * sizeof(WCHAR));
+    if (!arguments) return E_OUTOFMEMORY;
+    HRESULT hr = S_OK;
+    size_t used = 0;
+    for (LPCWSTR file = files; SUCCEEDED(hr) && *file; file += wcslen(file) + 1) {
+        size_t length = wcslen(file) + 3;
+        // A file name cannot hold a quotation mark.
+        if (length > limit || wcschr(file, L'"')) { hr = E_INVALIDARG; break; }
+        if (used + length > limit) {
+            hr = start_program(program, arguments);
+            used = 0;
+        }
+        used += swprintf(arguments + used, limit + 1 - used, used ? L" \"%ls\"" : L"\"%ls\"", file);
+    }
+    if (SUCCEEDED(hr) && used) hr = start_program(program, arguments);
+    free(arguments);
+    return hr;
 }
 
 // Clipboard history, a remote desktop or another program often holds it open
@@ -245,7 +280,7 @@ int32_t jnl_version(WCHAR **version) {
 
 LPCWSTR localized(UINT id) {
     // LoadString uses the current UI language and the resource fallback chain.
-    static WCHAR strings[IDS_WINDOW - IDS_IMAGES + 1][512];
+    static WCHAR strings[IDS_APPS - IDS_IMAGES + 1][512];
     WCHAR *value = strings[id - IDS_IMAGES];
     if (!*value && !LoadStringW(GetModuleHandleW(NULL), id, value, 512)) return APP;
     return value;

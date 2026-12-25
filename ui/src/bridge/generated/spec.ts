@@ -418,6 +418,10 @@ export const commands = [
     "title": "command.copyPhotos"
   },
   {
+    "id": "externalEdit",
+    "title": "command.externalEdit"
+  },
+  {
     "id": "cancelShare",
     "title": "command.cancelShare"
   },
@@ -2629,6 +2633,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               }
             ]
           ]
+        }
+      ],
+      [
+        {
+          "command": "externalEdit"
         }
       ],
       [

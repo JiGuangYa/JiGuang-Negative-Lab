@@ -58,7 +58,8 @@ package extension LibraryStore {
         }
         if asset.isFavorite { parts.append(phrase("contact.favorite", "收藏")) }
         if isSourceMissing(asset) { parts.append(phrase("contact.offline", "原片已离线")) }
-        if asset.isSlide == true { parts.append(phrase("slide", "反转片")) }
+        if asset.isRetouched { parts.append(phrase("contact.retouched", "已在外部修图")) }
+        else if asset.isSlide == true { parts.append(phrase("slide", "反转片")) }
         else if !asset.isDeveloped { parts.append(phrase("contact.negative", "负片")) }
         if exportState(of: asset) == .changed { parts.append(phrase("contact.changed", "导出后改过")) }
         parts.append(phrase("lightbox.position", "第 %@ 张，共 %@ 张", "\(index + 1)", "\(count ?? filteredAssets.count)"))

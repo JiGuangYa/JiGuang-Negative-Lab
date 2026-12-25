@@ -144,7 +144,7 @@ extension StudioBridge {
             presetPreview: PresetHoverPreview.isOn(in: defaults), convertsImports: s.convertsImports,
             balancesColour: s.balancesColour, keepsQuietScenes: s.keepsQuietScenes,
             exportAuthor: s.exportAuthor.isEmpty ? nil : s.exportAuthor, exportCopyright: s.exportCopyright.isEmpty ? nil : s.exportCopyright,
-            dragOut: s.dragOutFormat == .share ? nil : s.dragOutFormat)
+            dragOut: s.dragOutFormat == .share ? nil : s.dragOutFormat, editor: s.externalEditorName)
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
         let picture = s.pictureMap(whole: false)

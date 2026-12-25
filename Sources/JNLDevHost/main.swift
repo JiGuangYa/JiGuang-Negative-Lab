@@ -20,6 +20,7 @@ final class DevHost {
     /// Prepares photos for the clipboard but leaves this Mac's alone.
     var sharingPlatform: WebPlatform {
         platform.writePhotos = { _ in }
+        platform.startProgram = { _, _ in }
         return platform
     }
     lazy var platform = WebPlatform(environment: environment, root: root, defaults: defaults,

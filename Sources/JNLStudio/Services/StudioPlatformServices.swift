@@ -7,7 +7,7 @@ package struct StudioPrompt {
         case duplicateImport, importFolders, emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
         case saveExportPlan, renameExportPlan, deleteExportPlan, convertForExport
         case saveSnapshot, renameSnapshot, deleteAlbum
-        case removeFlatField, replaceChannelCurves, replaceStrip, saveTemplate, deleteTemplate, quitWithoutSaving, quitReadOnly
+        case removeFlatField, replaceChannelCurves, replaceStrip, saveTemplate, deleteTemplate, retouchMany, quitWithoutSaving, quitReadOnly
     }
     package let kind: Kind
     package let title: StudioMessage
@@ -29,6 +29,8 @@ package enum StudioPanel {
     case contactSheet(String), recipeCard(String), importRecipe
     case importFrameLog, exportFrameLog(String)
     case webAlbum(String), printMap(String)
+    /// The program that is chosen now, if any.
+    case externalEditor(URL?)
 }
 
 @MainActor
@@ -43,6 +45,8 @@ package protocol StudioPlatformServices: AnyObject {
     func preserveCopy(of original: URL, at destination: URL) throws
     func reveal(_ url: URL)
     func open(_ url: URL)
+    /// Opens files in a program the user has chosen. `failed` tells why it did not start.
+    func open(_ files: [URL], with application: URL, failed: @escaping @MainActor @Sendable (String) -> Void)
     func keepAwake(_ active: Bool)
     func setExportBadge(_ label: String?)
     func requestAttentionIfInactive()

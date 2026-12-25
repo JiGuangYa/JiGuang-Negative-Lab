@@ -30,6 +30,7 @@ package enum StudioCommand: Hashable, Sendable {
     case copy
     /// The finished photos, for other programs.
     case copyPhotos
+    case externalEdit
     case paste
     case selectivePaste
     /// The settings of the photo that was developed last.
@@ -189,6 +190,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .recoverLibrary: "recoverLibrary"
         case .copy: "copy"
         case .copyPhotos: "copyPhotos"
+        case .externalEdit: "externalEdit"
         case .paste: "paste"
         case .selectivePaste: "selectivePaste"
         case .reuse: "reuse"
@@ -354,7 +356,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .cancelShare, .copy, .paste,
+            .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .externalEdit, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
             .emptyTrash, .trash, .convert, .treatAsSlide, .treatAsNegative, .reset, .neutralBalance, .autoBalance, .rollHeadroom, .matchReference, .greyPair, .addMask,
@@ -427,7 +429,7 @@ package extension LibraryStore {
             if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
             if command == .reexportChanged { return StudioMessage("studio.nothingChanged", "没有导出后改过的照片") }
             return selectedAssets.isEmpty ? StudioMessage("studio.selectFirst", "先选择一张照片") : nil
-        case .crop, .heal, .fitFrame, .editAperture, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite, .copyPhotos: break
+        case .crop, .heal, .fitFrame, .editAperture, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite, .copyPhotos, .externalEdit: break
         default: return nil
         }
         if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
@@ -515,6 +517,7 @@ package extension LibraryStore {
         case .recoverLibrary: "恢复图库…"
         case .copy: "拷贝显影设置"
         case .copyPhotos: L10n.catalogueTitle("command.copyPhotos", fallback: "拷贝照片")
+        case .externalEdit: externalEditTitle
         case .paste: pasteTitle
         case .selectivePaste: "选择性粘贴显影设置…"
         case .reuse: reuseTitle
@@ -696,12 +699,13 @@ package extension LibraryStore {
             case .treatAsSlide, .treatAsNegative:
                 let slide = command == .treatAsSlide
                 return selectedAssetIDs.contains(id) ? canTreat(asSlide: slide)
-                    : !isBatchRunning && (asset.isSlide == true) != slide
+                    : !isBatchRunning && asset.canBeTreated(asSlide: slide)
             case .moveToRoll: return !isBatchRunning && !isLibraryWriteProtected
             case .splitRoll: return canSplitRoll(at: id)
             case .goToRoll: return canGoToRoll(of: id)
             case .reveal: return !isSourceMissing(asset)
             case .copyPhotos: return !isBatchRunning
+            case .externalEdit: return !isBatchRunning && !isLibraryWriteProtected && !isSourceMissing(asset)
             case .exportSelection: return !isBatchRunning
             case .reexportChanged: return !isBatchRunning && !changedSinceExport(source).isEmpty
             default: return false
@@ -725,6 +729,7 @@ package extension LibraryStore {
         case .recoverLibrary: canRecoverLibrary
         case .copy: canCopyAdjustments
         case .copyPhotos: selectedAsset != nil && selectedSection != .trash && !isBatchRunning
+        case .externalEdit: canEditExternally
         case .paste: canPasteAdjustments
         case .selectivePaste: canPasteAdjustments
         case .reuse: canReuseDevelopment
@@ -919,6 +924,7 @@ package extension LibraryStore {
         case .recoverLibrary: presentLibraryRecovery()
         case .copy: copyAdjustments()
         case .copyPhotos: copyPhotos()
+        case .externalEdit: editExternally()
         case .paste: pasteAdjustments()
         case .selectivePaste: pasteAdjustmentsSelectively()
         case .reuse: reuseLastDevelopment()

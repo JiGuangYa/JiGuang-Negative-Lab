@@ -14,3 +14,4 @@
 #define IDS_STARTUP 213
 #define IDS_COM 214
 #define IDS_WINDOW 215
+#define IDS_APPS 216

@@ -25,6 +25,8 @@ int32_t jnl_window(int32_t action);
 int32_t jnl_taskbar(int32_t state, int32_t percent, int32_t count);
 int32_t jnl_reveal(const uint16_t *path);
 int32_t jnl_external(const uint16_t *url);
+// Opens a double-NUL-terminated list of files in a program (.exe).
+int32_t jnl_open_with(const uint16_t *program, const uint16_t *files);
 int32_t jnl_clipboard_write(const uint16_t *text);
 // The following return owned strings. Free with jnl_free. Dialog results
 // are double-NUL-terminated lists, NULL on cancellation.

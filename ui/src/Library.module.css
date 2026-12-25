@@ -354,6 +354,9 @@ button.more {
   background: var(--select);
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
+.image .retouched {
+  display: flex;
+}
 .image small ~ .copy {
   left: 36px;
 }

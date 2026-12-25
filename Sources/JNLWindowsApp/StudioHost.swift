@@ -76,6 +76,10 @@ final class WindowsStudio {
                 let paths = files.flatMap { $0.path.wide } + [0]
                 try window.onWindow { _ in try check(jnl_share_copy(paths), "Copy photos") }
             }
+            platform.startProgram = { files, program in
+                let paths = files.flatMap { $0.path.wide } + [0]
+                try window.onWindow { _ in try check(jnl_open_with(program.path.wide, paths), "Open in another program") }
+            }
             platform.dragFiles = { files, done in
                 let paths = files.flatMap { $0.path.wide } + [0], drag = PhotoDrag(done: done)
                 window.submit { _ in

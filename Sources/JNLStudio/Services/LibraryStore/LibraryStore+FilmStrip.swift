@@ -323,6 +323,7 @@ package extension LibraryStore {
                     originalFileInfo: source.originalFileInfo
                 )
                 child.isSlide = source.isSlide
+                child.retouchedFrom = source.retouchedFrom
                 return child
             }
             rolls[rollIndex].assets.insert(contentsOf: children, at: sourceIndex + 1)

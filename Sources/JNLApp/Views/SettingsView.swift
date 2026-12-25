@@ -189,6 +189,24 @@ private struct ExportSettingsView: View {
                 .font(.caption)
                 .foregroundStyle(AppTheme.secondaryLabel)
             }
+            Section {
+                LabeledContent(L10n.catalogueTitle("windows.settings.editor", fallback: "修图软件")) {
+                    HStack {
+                        Text(store.externalEditorName ?? L10n.catalogueTitle("windows.settings.editorNone", fallback: "尚未选择"))
+                            .foregroundStyle(store.externalEditor == nil ? AppTheme.secondaryLabel : AppTheme.label)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Button("选择…") { store.chooseExternalEditor() }
+                    }
+                }
+            } footer: {
+                Text(L10n.catalogueTitle(
+                    "windows.settings.editorHint",
+                    fallback: "照片以全尺寸 16 位 TIFF（Adobe RGB）打开，并作为正片加入胶卷；在软件里存储后，这里会自动更新。文件放在导出文件夹旁的“JNL 修图”里。"
+                ))
+                .font(.caption)
+                .foregroundStyle(AppTheme.secondaryLabel)
+            }
             Section("默认导出文件夹") {
                 LabeledContent("文件夹") {
                     HStack {

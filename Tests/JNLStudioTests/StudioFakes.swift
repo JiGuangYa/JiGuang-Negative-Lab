@@ -40,6 +40,12 @@ final class TestPlatform: StudioPlatformServices {
     func choose(_ panel: StudioPanel) -> [URL] { urls }
     func reveal(_ url: URL) { revealed = url }
     func open(_ url: URL) { opened = url }
+    var openedFiles: [(files: [URL], application: URL)] = []
+    var refusesToOpen: String?
+    func open(_ files: [URL], with application: URL, failed: @escaping @MainActor @Sendable (String) -> Void) {
+        if let refusesToOpen { return failed(refusesToOpen) }
+        openedFiles.append((files, application))
+    }
     var activity: [Bool] = []
     func keepAwake(_ active: Bool) { activity.append(active) }
     func setExportBadge(_ label: String?) { badge = label }

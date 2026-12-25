@@ -151,7 +151,7 @@ package extension LibraryStore {
     }
 
     private func filmFrame(of asset: FilmAsset) async throws -> FrameFinder.Result? {
-        let flat = location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
+        let flat = flatFieldProfile(for: asset)
         let scan = try await exportPipeline.scanMap(for: asset, flatFieldProfile: flat, longEdge: ScanMap.longEdge)
         let aspect = Double(scan.width) / Double(scan.height)
         levelAspects[asset.id] = aspect
@@ -335,7 +335,7 @@ package extension LibraryStore {
 
     private func levelReadings(of asset: FilmAsset) async -> LevelReadings {
         let nothing = LevelReadings(picture: nil, frame: nil)
-        let flat = location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
+        let flat = flatFieldProfile(for: asset)
         guard let scan = try? await exportPipeline.scanMap(for: asset, flatFieldProfile: flat, longEdge: ScanMap.longEdge),
               !Task.isCancelled else { return nothing }
         var analysis = asset.filmAnalysis

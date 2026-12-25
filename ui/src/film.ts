@@ -26,7 +26,7 @@ export const spokenName = (a: FilmAsset, at: { index: number; count: number; rol
     a.colorLabel > 0 && t('contact.spoken.label', t('label' + a.colorLabel)),
     a.isFavorite && t('contact.favorite'),
     at.offline && t('contact.offline'),
-    a.isSlide ? t('slide') : !developed(a) && t('contact.negative'),
+    a.retouchedFrom ? t('contact.retouched') : a.isSlide ? t('slide') : !developed(a) && t('contact.negative'),
     at.changed && t('contact.changed'),
     t('lightbox.position', at.index + 1, at.count),
   ].filter(Boolean).join(', ')
