@@ -629,6 +629,7 @@ export function mock(q: URLSearchParams): Transport {
     }
     return [...found].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
   }
+  let surveyedRetakes: StudioState['retakes']
   let intake: ImportProgress | undefined
   /** Reads the files one after another, as a slow disk would. */
   function readSlowly(paths: string[], done: () => void) {
@@ -961,6 +962,46 @@ export function mock(q: URLSearchParams): Transport {
             else clearInterval(printing)
           }, 30)
         return
+      }
+      case 'retakes': {
+        const session = s.retakes
+        if (c.action === 'close') return patch({ retakes: undefined })
+        if (c.action === 'open') {
+          const r = c.rollID ? s.rolls.find((x) => x.id === c.rollID) : roll
+          if (!r || r.removedAt) return
+          const photos = r.assets.filter((x) => !x.trashedAt && !x.copyOf && !x.sourceAssetID && !x.isSlide)
+          if (photos.length < 2) return
+          const work = { rollID: r.id, name: r.name, groups: [], reviewed: 0, skipped: 0, canEdit: !s.protection && !s.batch,
+            progress: { completed: 1, total: photos.length, filename: photos[0].filename, isCancelling: false } }
+          patch({ retakes: work })
+          setTimeout(() => {
+            if (state.retakes !== work) return
+            const shots = photos.slice(0, 2).map((x, i) => ({ id: x.id, focus: 36 - i * 8 }))
+            patch({ retakes: { ...work, progress: undefined, groups: [{ id: shots[0].id, shots }] } })
+          }, 250)
+          return
+        }
+        const group = session?.groups.find((g) => g.id === c.groupID)
+        if (!session || !group) return
+        const ids = group.shots.map((x) => x.id)
+        if (c.action === 'survey') {
+          surveyedRetakes = session
+          chosen = tour = ids
+          return publish({ ...s, retakes: undefined, selectedSection: 'roll', selectedRollID: session.rollID, searchText: '',
+            selectedAssetID: ids[0], selectedAssetIDs: [ids[0]], lightbox: {
+              survey: ids, isPlaying: false, showsOriginal: false, position: 1, count: ids.length, details: [],
+            } }, true)
+        }
+        const next = { ...session, groups: session.groups.filter((g) => g !== group), reviewed: session.reviewed + 1 }
+        if (c.action === 'dismiss') return patch({ retakes: next })
+        if (!session.canEdit || !c.keepID || !ids.includes(c.keepID)) return
+        const from = s.rolls.find((r) => r.id === session.rollID)?.assets.find((x) => x.id === c.sourceID && ids.includes(x.id))
+        if (from) edit((d) => paste(d, from.adjustments), new Set([c.keepID]), from.isConverted)
+        change(() => ({ trashedAt: now() }), new Set(ids.filter((x) => x !== c.keepID)))
+        s.retakes = next
+        choose([c.keepID])
+        refresh = true
+        break
       }
       case 'lightCheck': {
         if (c.action === 'close') return patch({ lightCheck: undefined })
@@ -1411,12 +1452,15 @@ export function mock(q: URLSearchParams): Transport {
             return show(focus === c.id ? tour[index] ?? tour.at(-1) : focus)
           }
           case 'open': return s.lightbox ? undefined : start(false)
-          case 'close':
+          case 'close': {
             clearTimeout(slide)
+            const retakes = surveyedRetakes
+            surveyedRetakes = undefined
             return patch({
-              lightbox: undefined,
+              retakes, lightbox: undefined,
               ...(chosen && focus && chosen.includes(focus) ? { selectedAssetIDs: [...chosen.filter((id) => id !== focus), focus] } : {}),
             })
+          }
           case 'previous': return show(ids[index - 1])
           case 'next': return show(ids[index + 1])
           case 'first': return show(ids[0])

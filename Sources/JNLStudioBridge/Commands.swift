@@ -182,6 +182,18 @@ extension StudioBridge {
             case .save: s.exportLightCheck()
             case .close: s.closeLightCheck()
             }
+        case .retakes:
+            let c = try read(RetakesCommand.self)
+            guard c.action == .open || s.retakes != nil else { throw StudioError.invalid }
+            switch c.action {
+            case .open: try run(.retakes, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .dismiss: if let id = c.groupID { s.dismissRetakeGroup(id) }
+            case .survey: if let id = c.groupID { s.surveyRetakes(id) }
+            case .keep:
+                guard let id = c.groupID, let keep = c.keepID else { throw StudioError.invalid }
+                s.keepRetake(group: id, keep: keep, adjustmentsFrom: c.sourceID)
+            case .close: s.closeRetakes()
+            }
         case .scanRigs:
             let c = try read(ScanRigsCommand.self)
             guard c.action == .open || s.scanRigPanel != nil else { throw StudioError.invalid }

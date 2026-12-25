@@ -36,4 +36,20 @@ struct StandBridgeTests {
         try await session.send("command", ["type": "lightCheck", "action": "close"])
         #expect(session.bridge.snapshot().lightCheck == nil)
     }
+
+    @Test func retakeScanAndClose() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let second = session.root.appendingPathComponent("second.png")
+        try Data([2]).write(to: second)
+        let store = session.bridge.store
+        store.rolls[0].assets.append(FilmAsset(url: second))
+        try await session.send("command", ["type": "retakes", "action": "open"])
+        for _ in 0..<300 where store.retakes?.progress != nil { try await Task.sleep(for: .milliseconds(10)) }
+        let result = try #require(session.bridge.snapshot().retakes)
+        #expect(result.groups.isEmpty && result.skipped == 2)
+        try await session.send("command", ["type": "retakes", "action": "close"])
+        #expect(session.bridge.snapshot().retakes == nil)
+    }
 }

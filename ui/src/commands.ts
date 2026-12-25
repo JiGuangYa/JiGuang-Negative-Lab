@@ -39,6 +39,7 @@ const features: Record<string, string> = {
   importPhotos: 'shell.import',
   cancelImport: 'shell.cancel-import',
   lightCheck: 'rig.light',
+  retakes: 'rig.retakes',
   scanRigs: 'rig.setup',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
@@ -433,6 +434,9 @@ export const activeJobs = () => get().state.exportJobs.some((j) => ['queued', 'r
 export const rollInView = (s: UI) =>
   currentRoll(s) ??
   (s.state.selectedSection === 'roll' ? s.state.rolls.find((r) => r.id === s.state.selectedRollID) : undefined)
+export function canFindRetakes(r?: FilmRoll) {
+  return !!r && !r.removedAt && r.assets.filter((a) => !a.trashedAt && !a.copyOf && !a.sourceAssetID && !a.isSlide).length >= 2
+}
 export function canRoll(name: string, any = rollInView(get())) {
   // A removed roll can only be restored, from its photos.
   const r = any && isActive(any) ? any : undefined
@@ -657,6 +661,8 @@ export function can(name: string) {
       return state.update !== 'checking'
     case 'rig.light':
       return !!currentRoll(s)?.flatFieldProfile
+    case 'rig.retakes':
+      return !trash && canFindRetakes(rollInView(s))
     case 'rig.setup':
     case 'tether.setup':
       return true
@@ -934,6 +940,8 @@ export function execute(name: string, keyboard = false) {
       return pick('import', (_, paths) => command({ type: 'import', paths }))
     case 'rig.light':
       return void command({ type: 'lightCheck', action: 'open' })
+    case 'rig.retakes':
+      return void command({ type: 'retakes', action: 'open' })
     case 'rig.setup':
       return void command({ type: 'scanRigs', action: 'open' })
     case 'tether.setup':

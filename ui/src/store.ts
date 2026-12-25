@@ -57,6 +57,7 @@ export type Sheet =
   | 'web'
   | 'level'
   | 'lightCheck'
+  | 'retakes'
   | 'scanRigs'
   | 'match'
   | 'tether'
@@ -236,6 +237,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
   if (state.lightCheck && !prev.state.lightCheck) patch.sheet = 'lightCheck'
   if (!state.lightCheck && prev.state.lightCheck && prev.sheet === 'lightCheck') patch.sheet = undefined
+  if (state.retakes && !prev.state.retakes) patch.sheet = 'retakes'
+  if (!state.retakes && prev.state.retakes && prev.sheet === 'retakes') patch.sheet = undefined
   if (state.scanRigs && !prev.state.scanRigs) patch.sheet = 'scanRigs'
   if (!state.scanRigs && prev.state.scanRigs && prev.sheet === 'scanRigs') patch.sheet = undefined
   if (state.greyPair && !prev.state.greyPair) Object.assign(patch, { tool: 'greyPair', compare: false, curveTool: undefined })

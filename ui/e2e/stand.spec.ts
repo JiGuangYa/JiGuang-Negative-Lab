@@ -76,3 +76,38 @@ test('blank light checks show the map, compare without replacing and export', as
     await page.keyboard.press('Escape')
   }
 })
+
+test('retakes require an explicit choice, support survey and undo, and can be skipped', async ({ page }) => {
+  for (const theme of ['light', 'dark']) {
+    await load(page, 'lang=en&theme=' + theme)
+    const open = async () => {
+      await page.locator('nav button').nth(3).click()
+      await submenu(page, 'copyStand').click()
+      await page.getByRole('menuitem', { name: /Find retakes/ }).click()
+    }
+    const sheet = feature(page, 'rig.retakes')
+    const trash = sheet.getByRole('button', { name: 'Move others to Trash' })
+    const cards = feature(page, 'contact.select')
+    const before = await cards.count()
+    await open()
+    await expect(trash).toBeDisabled()
+    await sheet.getByRole('button', { name: 'Compare side by side' }).click()
+    await expect(feature(page, 'lightbox.survey')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(trash).toBeDisabled()
+    await sheet.getByRole('button', { name: /Suggested/ }).click()
+    await sheet.getByRole('combobox', { name: 'Use adjustments from' }).selectOption({ index: 1 })
+    await expect(sheet).toContainText('Files on disk stay in place')
+    await expect(sheet.locator('canvas[data-ready=true]')).toHaveCount(2)
+    await capture(page, 'retakes-' + theme)
+    await trash.click()
+    await expect(sheet).toContainText('All groups reviewed')
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Control+z')
+    await expect(cards).toHaveCount(before)
+    await open()
+    await sheet.getByRole('button', { name: 'Keep all' }).click()
+    await expect(sheet).toContainText('All groups reviewed')
+    await page.keyboard.press('Escape')
+  }
+})

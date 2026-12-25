@@ -139,6 +139,38 @@
         "close"
       ]
     },
+    "RetakesCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RetakesAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "groupID": {
+          "type": "string"
+        },
+        "keepID": {
+          "type": "string"
+        },
+        "sourceID": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "RetakesAction": {
+      "enum": [
+        "open",
+        "dismiss",
+        "survey",
+        "keep",
+        "close"
+      ]
+    },
     "ScanRigsCommand": {
       "type": "object",
       "properties": {
@@ -3209,6 +3241,33 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "retakes"
+            },
+            "action": {
+              "$ref": "#/$defs/RetakesAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "groupID": {
+              "type": "string"
+            },
+            "keepID": {
+              "type": "string"
+            },
+            "sourceID": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "scanRigs"
             },
             "action": {
@@ -5647,6 +5706,9 @@
         },
         "lightCheck": {
           "$ref": "#/$defs/LightCheck"
+        },
+        "retakes": {
+          "$ref": "#/$defs/RetakeSession"
         },
         "scanRigs": {
           "$ref": "#/$defs/ScanRigState"
@@ -8575,6 +8637,98 @@
         "advice"
       ]
     },
+    "RetakeSession": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "progress": {
+          "$ref": "#/$defs/ImportProgress"
+        },
+        "skipped": {
+          "type": "integer"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RetakeGroup"
+          }
+        },
+        "reviewed": {
+          "type": "integer"
+        },
+        "canEdit": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rollID",
+        "name",
+        "skipped",
+        "groups",
+        "reviewed",
+        "canEdit"
+      ]
+    },
+    "ImportProgress": {
+      "type": "object",
+      "properties": {
+        "completed": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "isCancelling": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "completed",
+        "filename",
+        "isCancelling"
+      ]
+    },
+    "RetakeGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "shots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RetakeShot"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "shots"
+      ]
+    },
+    "RetakeShot": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "focus": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "focus"
+      ]
+    },
     "ScanRigState": {
       "type": "object",
       "properties": {
@@ -8648,28 +8802,6 @@
         "policy",
         "turns",
         "flipped"
-      ]
-    },
-    "ImportProgress": {
-      "type": "object",
-      "properties": {
-        "completed": {
-          "type": "integer"
-        },
-        "total": {
-          "type": "integer"
-        },
-        "filename": {
-          "type": "string"
-        },
-        "isCancelling": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "completed",
-        "filename",
-        "isCancelling"
       ]
     },
     "MatchState": {

@@ -7,6 +7,7 @@ package enum StudioCommand: Hashable, Sendable {
     case importPhotos
     case cancelImport
     case lightCheck
+    case retakes
     case scanRigs
     case cancelShare
     /// Starts or ends taking photos in from a folder.
@@ -173,6 +174,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .importPhotos: "importPhotos"
         case .cancelImport: "cancelImport"
         case .lightCheck: "lightCheck"
+        case .retakes: "retakes"
         case .scanRigs: "scanRigs"
         case .cancelShare: "cancelShare"
         case .tether: "tether"
@@ -359,6 +361,7 @@ package extension LibraryStore {
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
             .lightCheck,
+            .retakes,
             .scanRigs, .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
@@ -411,6 +414,7 @@ package extension LibraryStore {
         case .calibrate: if selectedAsset?.isSlide != true { return nil }
         case .importPhotos:
             return isImporting ? importRefusal : isBatchRunning ? StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") : nil
+        case .retakes: return StudioMessage("retake.need", "本卷至少需要两张底片原片，不计虚拟副本和已分帧的底片。")
         case .reuse: return reuseRefusal
         case .goToRoll:
             if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
@@ -497,6 +501,7 @@ package extension LibraryStore {
         case .importPhotos: "导入胶片…"
         case .cancelImport: L10n.catalogueTitle("command.cancelImport", fallback: "取消导入")
         case .lightCheck: L10n.catalogueTitle("command.lightCheck", fallback: "翻拍光源体检…")
+        case .retakes: L10n.catalogueTitle("command.retakes", fallback: "查找重复翻拍…")
         case .scanRigs: L10n.catalogueTitle("command.scanRigs", fallback: "翻拍台设置…")
         case .cancelShare: L10n.catalogueTitle("command.cancelShare", fallback: "取消准备照片")
         case .tether:
@@ -717,6 +722,7 @@ package extension LibraryStore {
         return switch command {
         case .importPhotos: !isBatchRunning && !isImporting
         case .lightCheck: activeFlatFieldProfile?.isValid == true && !isImportingFlatField
+        case .retakes: canFindRetakes(roll?.id)
         case .scanRigs: true
         case .cancelImport: isImporting && importProgress?.isCancelling != true
         case .cancelShare: shareTask != nil
@@ -910,6 +916,7 @@ package extension LibraryStore {
         case .importPhotos: importWithPanel()
         case .cancelImport: cancelImport()
         case .lightCheck: if let profile = activeFlatFieldProfile { showLightCheck(profile) }
+        case .retakes: findRetakes(roll?.id)
         case .scanRigs: openScanRigs(roll?.id)
         case .cancelShare: cancelShare()
         case .tether: if tether != nil { stopTether() } else { beginTether(into: roll?.id) }

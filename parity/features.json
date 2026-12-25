@@ -6817,6 +6817,18 @@
     ]
   },
   {
+    "id": "rig.retakes",
+    "area": "rig",
+    "titleZh": "查找重复翻拍",
+    "titleEn": "Find retakes",
+    "mac": "Sources/JNLApp/Views/Components/RetakesView.swift#RetakesView",
+    "windows": "ui/src/Retakes.tsx#Retakes",
+    "tests": [
+      "Tests/JNLCoreTests/RetakeFinderTests.swift",
+      "ui/e2e/stand.spec.ts"
+    ]
+  },
+  {
     "id": "rig.light",
     "area": "rig",
     "titleZh": "翻拍光源体检",

@@ -36,6 +36,7 @@ import { PrintMap } from './PrintMap'
 import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
 import { LightCheckPanel } from './LightCheck'
+import { Retakes } from './Retakes'
 import { ScanRigs } from './ScanRigs'
 import { Match } from './Match'
 import { Tether } from './Tether'
@@ -1080,6 +1081,8 @@ export function Sheets() {
       return <Level />
     case 'lightCheck':
       return <LightCheckPanel />
+    case 'retakes':
+      return <Retakes />
     case 'scanRigs':
       return <ScanRigs />
     case 'match':

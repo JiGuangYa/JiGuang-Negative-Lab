@@ -46,3 +46,38 @@
   object-fit: contain;
   border-radius: 4px;
 }
+.panel .shot {
+  height: auto;
+  display: flex;
+  justify-content: flex-start;
+  gap: 14px;
+  padding: 8px 12px;
+  text-align: start;
+  border-radius: var(--card-radius);
+}
+.shot[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 var(--accent);
+}
+.shot > span:last-child {
+  text-align: end;
+}
+.shot small {
+  display: block;
+  margin-top: 5px;
+}
+.thumb {
+  flex: none;
+  width: 114px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  background: var(--mat);
+  overflow: hidden;
+  border-radius: 4px;
+}
+.thumb canvas {
+  width: 100%;
+  height: 76px;
+  object-fit: contain;
+}

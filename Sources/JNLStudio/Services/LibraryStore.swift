@@ -514,6 +514,10 @@ package final class LibraryStore {
     @ObservationIgnored var frameSearchTask: Task<Void, Never>?
     @ObservationIgnored package var frameSearchDelay: Duration = .milliseconds(400)
     @ObservationIgnored var levelTask: Task<Void, Never>?
+    package var retakes: RetakeSession?
+    @ObservationIgnored var surveyedRetakes: RetakeSession?
+    @ObservationIgnored var retakeTask: Task<Void, Never>?
+    @ObservationIgnored var retakeSources = [UUID: URL]()
     package var lightCheck: LightCheck?
     @ObservationIgnored var lightProfile: FlatFieldProfile?
     @ObservationIgnored var lightTask: Task<Void, Never>?

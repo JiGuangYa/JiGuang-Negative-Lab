@@ -29,6 +29,14 @@ export interface LightCheckCommand {
   action: LightCheckAction
 }
 export type LightCheckAction = "open" | "compare" | "save" | "close"
+export interface RetakesCommand {
+  action: RetakesAction
+  rollID?: string
+  groupID?: string
+  keepID?: string
+  sourceID?: string
+}
+export type RetakesAction = "open" | "dismiss" | "survey" | "keep" | "close"
 export interface ScanRigsCommand {
   action: ScanRigsAction
   id?: string
@@ -890,6 +898,7 @@ export interface StudioState {
   printMapSettings: PrintMapSettings
   autoLevel?: AutoLevelState
   lightCheck?: LightCheck
+  retakes?: RetakeSession
   scanRigs?: ScanRigState
   defaultRigName?: string
   match?: MatchState
@@ -1622,6 +1631,29 @@ export interface LightReading {
   value: string
   advice: string
 }
+export interface RetakeSession {
+  rollID: string
+  name: string
+  progress?: ImportProgress
+  skipped: number
+  groups: RetakeGroup[]
+  reviewed: number
+  canEdit: boolean
+}
+export interface ImportProgress {
+  completed: number
+  total?: number
+  filename: string
+  isCancelling: boolean
+}
+export interface RetakeGroup {
+  id: string
+  shots: RetakeShot[]
+}
+export interface RetakeShot {
+  id: string
+  focus: number
+}
 export interface ScanRigState {
   items: RigSummary[]
   defaultID?: string
@@ -1641,12 +1673,6 @@ export interface RigSummary {
   flat?: string
   created?: number
   preset?: string
-}
-export interface ImportProgress {
-  completed: number
-  total?: number
-  filename: string
-  isCancelling: boolean
 }
 export interface MatchState {
   reference: string
@@ -1841,6 +1867,7 @@ export type ColorLook = LookSummary
 export type ExportJob = JobSummary
 export type StudioCommand =
   | ({ type: "lightCheck" } & LightCheckCommand)
+  | ({ type: "retakes" } & RetakesCommand)
   | ({ type: "scanRigs" } & ScanRigsCommand)
   | ({ type: "photo" } & PhotoCommand)
   | ({ type: "crop" } & CropCommand)

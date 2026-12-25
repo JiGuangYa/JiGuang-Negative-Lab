@@ -346,6 +346,10 @@ export const commands = [
     "title": "command.lightCheck"
   },
   {
+    "id": "retakes",
+    "title": "command.retakes"
+  },
+  {
     "id": "scanRigs",
     "title": "command.scanRigs"
   },
@@ -2575,6 +2579,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "command": "scanRigs"
+              },
+              {
+                "command": "retakes"
               },
               {
                 "command": "lightCheck"
