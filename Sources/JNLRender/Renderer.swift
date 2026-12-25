@@ -62,9 +62,11 @@ struct Pipeline: Sendable {
             repairs.unmodified && framing.canvas == nil && geometry.turns == 0 && !geometry.flip && geometry.correction.isIdentity
             && processing.look == nil && processing.window == nil
         let plan = try OutputPlan(geometry, request.target, captionLines: request.frameLines.count)
+        let limit = plan.recipe?.longEdgeLimit(
+            width: Double(geometry.width), height: Double(geometry.height), captionLines: request.frameLines.count)
         let artwork = plan.recipe?.frame.map {
             FrameArtwork(picture: plan.width, plan.height, frame: $0, lines: request.frameLines,
-                         longEdge: plan.recipe?.maxLongEdge, text: request.text)
+                         longEdge: limit, text: request.text)
         }
         self.plan = plan
         self.artwork = artwork

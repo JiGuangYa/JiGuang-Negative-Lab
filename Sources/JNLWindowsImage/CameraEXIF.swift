@@ -91,7 +91,9 @@ final class CameraEXIF {
         }
     }
 
-    func segment(width: Int, height: Int, colorSpace: ExportColorSpace, catalog: ExportMetadata?, version: String?) -> Data {
+    func segment(width: Int, height: Int, colorSpace: ExportColorSpace, catalog: ExportMetadata?, version: String?,
+                 resolution: Int? = nil) -> Data {
+        if let resolution { image[282] = .fraction(Double(resolution)); image[283] = .fraction(Double(resolution)) }
         // The camera's owner digitised the film, which is another thing.
         if let creator = catalog?.creator { image[315] = .text(creator) }
         if let rights = catalog?.rights { image[33432] = .text(rights) }

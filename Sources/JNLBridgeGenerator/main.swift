@@ -55,6 +55,12 @@ private func generate() throws {
         "quality": Dictionary(uniqueKeysWithValues: PreviewQuality.allCases.map { ($0.rawValue, Int($0.maxDimension)) }),
         "stocks": options.filmStocks.map(\.name), "namedStocks": options.filmStocks.filter(\.isNameOnly).map(\.name), "formats": options.formats.map(\.rawValue),
         "depths": options.bitDepths.map(\.rawValue), "spaces": options.colorSpaces.map(\.rawValue),
+        "printUnits": options.printUnits.map(\.rawValue), "printResolutions": options.printResolutions,
+        "printPapers": Dictionary(uniqueKeysWithValues: options.printUnits.map { ($0.rawValue, ExportPrintSize.papers($0)) }),
+        "printSides": Dictionary(uniqueKeysWithValues: options.printUnits.map {
+            ($0.rawValue, [ExportPrintSize.sideRange.lowerBound * $0.perInch, ExportPrintSize.sideRange.upperBound * $0.perInch])
+        }),
+        "printSize": try JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportPrintSize())),
         "sharpeningTargets": options.sharpeningTargets.map(\.rawValue),
         "sharpeningStrengths": options.sharpeningStrengths.map(\.rawValue),
         "sameNamePolicies": options.sameNamePolicies.map(\.rawValue),

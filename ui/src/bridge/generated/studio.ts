@@ -82,6 +82,7 @@ export interface ExportRecipe {
   filenameTemplate?: string
   frame?: ExportFrame
   sharpening?: ExportSharpening
+  printSize?: ExportPrintSize
 }
 export type ExportFileFormat = "jpeg" | "tiff"
 export type ExportBitDepth = 8 | 16
@@ -101,6 +102,13 @@ export interface ExportSharpening {
 }
 export type SharpeningTarget = "screen" | "glossy" | "matte"
 export type SharpeningStrength = "low" | "standard" | "high"
+export interface ExportPrintSize {
+  longSide: number
+  shortSide: number
+  unit: PrintLengthUnit
+  pixelsPerInch: number
+}
+export type PrintLengthUnit = "centimetres" | "inches"
 export type SameNamePolicy = "rename" | "skip" | "replace"
 export interface SelectCommand {
   id?: string
@@ -1397,6 +1405,13 @@ export interface ExportPreflight {
   protected: number
   estimatedBytes?: number
   freeBytes?: number
+  print?: ExportPrintCheck
+}
+export interface ExportPrintCheck {
+  width: number
+  height: number
+  pixelsPerInch: number
+  tooSmall: number
 }
 export interface ExportPlans {
   plans: ExportPlan[]

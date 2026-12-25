@@ -9,6 +9,8 @@ package enum StudioOptions {
     package static let bitDepths = ExportBitDepth.allCases
     package static let colorSpaces = ExportColorSpace.allCases
     package static let longEdges = ExportRecipe.longEdgePresets
+    package static let printUnits = PrintLengthUnit.allCases
+    package static let printResolutions = ExportPrintSize.resolutions
     package static let namingTokens = ExportFilenameTemplate.tokens
     package static let sharpeningTargets = SharpeningTarget.allCases
     package static let sharpeningStrengths = SharpeningStrength.allCases
@@ -168,10 +170,48 @@ package extension ExportColorSpace {
 package extension ExportRecipe {
     var summary: String {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
-        let size = normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
+        let size = normalized.printSize.map { " · " + $0.title } ?? normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
         let sheet = frame.map { " · \($0.shape.title)\($0.matte.title)" } ?? ""
         let sharp = sharpening.map { " · \($0.target.title)锐化" } ?? ""
         return "\(format.title)\(depth) · \(colorSpace.title)\(size)\(sharp)\(sheet)"
+    }
+}
+
+package extension PrintLengthUnit {
+    var title: String {
+        self == .centimetres ? L10n.catalogueTitle("windows.unit.centimetres", fallback: "厘米")
+            : L10n.catalogueTitle("windows.unit.inches", fallback: "英寸")
+    }
+    /// The same in every language, for names of plans and summaries.
+    var symbol: String { self == .centimetres ? "cm" : "in" }
+}
+
+package extension ExportPrintSize {
+    /// "30 × 20 cm 300 dpi"
+    var title: String { "\(Self.text(longSide)) × \(Self.text(shortSide)) \(unit.symbol) \(pixelsPerInch) dpi" }
+
+    /// Without the zeros nobody writes.
+    static func text(_ side: Double) -> String {
+        let value = (side * 100).rounded() / 100
+        return value == value.rounded() ? "\(Int(value))" : "\(value)"
+    }
+}
+
+package extension ExportPrintCheck {
+    /// What the line below the paper size says.
+    func text(photos: Int) -> String {
+        let size = "\(width) × \(height) px"
+        guard tooSmall > 0 else {
+            return photos == 1 ? size : L10n.catalogueTitle("windows.export.print.fits", fallback: "每张都够用，最小的一张 %@")
+                .replacingOccurrences(of: "%@", with: size)
+        }
+        let format = photos == 1
+            ? L10n.catalogueTitle("windows.export.print.short", fallback: "%@，原片只够 %@ dpi，不会放大")
+            : L10n.catalogueTitle("windows.export.print.shortSome", fallback: "%@ 张像素不够，不会放大；最小的一张 %@，只够 %@ dpi")
+        let values = photos == 1 ? [size, "\(pixelsPerInch)"] : ["\(tooSmall)", size, "\(pixelsPerInch)"]
+        return values.reduce(format) { text, value in
+            text.range(of: "%@").map { text.replacingCharacters(in: $0, with: value) } ?? text
+        }
     }
 }
 

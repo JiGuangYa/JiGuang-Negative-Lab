@@ -112,6 +112,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     public var frame: ExportFrame?
     /// Optional output sharpening; nil writes the pixels as rendered.
     public var sharpening: ExportSharpening?
+    /// Optional paper size and resolution, in place of `maxLongEdge`.
+    public var printSize: ExportPrintSize?
 
     public static let longEdgeRange = 256...30_000
 
@@ -128,7 +130,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         embedsMetadata: Bool? = nil,
         filenameTemplate: String? = nil,
         frame: ExportFrame? = nil,
-        sharpening: ExportSharpening? = nil
+        sharpening: ExportSharpening? = nil,
+        printSize: ExportPrintSize? = nil
     ) {
         self.format = format
         self.bitDepth = bitDepth
@@ -140,6 +143,7 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         self.filenameTemplate = filenameTemplate
         self.frame = frame
         self.sharpening = sharpening
+        self.printSize = printSize
     }
 
     public var resolvedEmbedsMetadata: Bool { embedsMetadata ?? true }
@@ -147,7 +151,7 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     /// Scale to apply to an image of the given size, never enlarging. The
     /// limit applies to the finished file, including a gallery margin.
     public func downscaleFactor(width: Double, height: Double, captionLines: Int = 0) -> Double {
-        guard let limit = normalized.maxLongEdge else { return 1 }
+        guard let limit = longEdgeLimit(width: width, height: height, captionLines: captionLines) else { return 1 }
         if let frame, width > 0, height > 0 {
             return ExportFrameLayout.scale(width, height, frame: frame, lines: captionLines, longEdge: limit)
         }
@@ -187,7 +191,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         }
         value.jpegQuality = min(1, max(0.1, value.jpegQuality.isFinite ? value.jpegQuality : 0.95))
         value.filenameSuffix = Self.sanitizedSuffix(value.filenameSuffix)
-        value.maxLongEdge = value.maxLongEdge.map {
+        value.printSize = value.printSize?.normalized
+        value.maxLongEdge = value.printSize != nil ? nil : value.maxLongEdge.map {
             min(Self.longEdgeRange.upperBound, max(Self.longEdgeRange.lowerBound, $0))
         }
         let template = value.filenameTemplate?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""

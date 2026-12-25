@@ -25,11 +25,12 @@ import { language, t, studioText } from './i18n'
 import { displayPath } from './design/paths'
 import { client, sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { rank } from './palette'
-import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
+import { standard, groups, recipe, printSize, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
 import { execute, showPane, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
+import { PrintSize, printTitle } from './PrintSize'
 import { ContactSheet } from './ContactSheet'
 import { PrintMap } from './PrintMap'
 import { WebAlbum } from './WebAlbum'
@@ -59,7 +60,7 @@ const summarize = (d: ExportRecipe) =>
     d.format.toUpperCase(),
     t('bitDepth', d.bitDepth),
     t(d.colorSpace),
-    d.maxLongEdge ? t('pixels', d.maxLongEdge) : t('full'),
+    d.printSize ? printTitle(d.printSize) : d.maxLongEdge ? t('pixels', d.maxLongEdge) : t('full'),
     ...(d.sharpening ? [t('sharpen.summary', t('sharpen.' + d.sharpening.target))] : []),
     ...(d.frame ? [t('frameShape.' + d.frame.shape) + ' ' + t('matte.' + d.frame.matte)] : []),
   ].join(' · ')
@@ -209,7 +210,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
           data-feature="export.share"
           icon={<ArrowDownload20Regular />}
           children={t('export.share')}
-          onClick={() => update({ ...recipe, maxLongEdge: undefined, embedsMetadata: d.embedsMetadata, frame: d.frame })}
+          onClick={() => update({ ...recipe, maxLongEdge: undefined, printSize: undefined, embedsMetadata: d.embedsMetadata, frame: d.frame })}
         />
         <B
           data-feature="export.archive"
@@ -221,6 +222,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
               bitDepth: 16,
               colorSpace: 'displayP3',
               maxLongEdge: undefined,
+              printSize: undefined,
               filenameSuffix: recipe.filenameSuffix,
               jpegQuality: 1,
             })
@@ -250,10 +252,10 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         />
         <Pick
           data-feature="export.size"
-          value={String(d.maxLongEdge ?? 0)}
-          options={['0', ...sizes.map(String)]}
-          format={(v) => (v === '0' ? t('full') : t('pixels', v))}
-          change={(v) => update({ maxLongEdge: +v || undefined })}
+          value={d.printSize ? 'print' : String(d.maxLongEdge ?? 0)}
+          options={['0', ...sizes.map(String), 'print']}
+          format={(v) => (v === '0' ? t('full') : v === 'print' ? t('export.print.option') : t('pixels', v))}
+          change={(v) => update({ maxLongEdge: +v || undefined, printSize: v === 'print' ? printSize : undefined })}
         />
         <Pick
           data-feature="export.sharpening"
@@ -276,6 +278,9 @@ function Recipe({ settings = false }: { settings?: boolean }) {
           />
         )}
       </div>
+      {d.printSize && (
+        <PrintSize size={d.printSize} change={(printSize) => update({ printSize })} check={check?.print} photos={ids.length} />
+      )}
       {d.format === 'jpeg' && (
         <Slider
           data-feature="export.quality"

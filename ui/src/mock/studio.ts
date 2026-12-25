@@ -55,6 +55,8 @@ import { filename, component, degrees, frameNumber, prefix, spot } from '../brid
 import { consistency, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
 import { negative } from './negative'
+import { printCheck } from './print'
+import { printTitle } from '../PrintSize'
 import { changeGreyPair, openGreyPair, type GreyPair } from './greyPair'
 import { changeMatch, changes, compareNext, matched, openMatch } from './match'
 import { changeLevel, lookAtNext, openLevel } from './level'
@@ -779,6 +781,7 @@ export function mock(q: URLSearchParams): Transport {
             protected: 0,
             estimatedBytes: written * (c.recipe.format === 'jpeg' ? 14e6 : 117e6),
             freeBytes: q.has('full') ? 8e6 : 412e9,
+            print: c.recipe.printSize && printCheck(c.recipe.printSize, s.exportDraftIDs?.length ?? 0),
           },
         })
       }
@@ -2457,8 +2460,8 @@ export function mock(q: URLSearchParams): Transport {
         if (c.action === 'update') return change({ recipe: c.recipe! })
         if (c.action === 'rename') return change({ name: plans.find((p) => p.id === c.id)!.name + ' 2' })
         if (c.action === 'delete') return save({ plans: plans.filter((p) => p.id !== c.id), selected: selected.filter((x) => x !== c.id) })
-        const { format, bitDepth, maxLongEdge } = c.recipe!
-        const name = [format.toUpperCase(), format === 'tiff' && bitDepth + '-bit', maxLongEdge && maxLongEdge + ' px'].filter(Boolean).join(' ')
+        const { format, bitDepth, maxLongEdge, printSize } = c.recipe!
+        const name = [format.toUpperCase(), format === 'tiff' && bitDepth + '-bit', maxLongEdge && maxLongEdge + ' px', printSize && printTitle(printSize)].filter(Boolean).join(' ')
         return save({ plans: [...plans, { id: id(), name, recipe: c.recipe! }] })
       }
       case 'export': {

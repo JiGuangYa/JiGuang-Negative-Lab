@@ -71,13 +71,7 @@ struct ExportSetupView: View {
                         }
                     }
 
-                    Picker("输出尺寸", selection: $store.exportRecipe.maxLongEdge) {
-                        // jnl-feature: export.size
-                        Text("原始尺寸").tag(Int?.none)
-                        ForEach(StudioOptions.longEdges, id: \.self) { edge in
-                            Text("长边 \(edge) px").tag(Int?.some(edge))
-                        }
-                    }
+                    ExportSizePickers(recipe: $store.exportRecipe, check: store.exportPreflight?.print, photos: store.exportDraftAssetCount)
 
                     // jnl-feature: export.sharpening
                     // jnl-feature: export.sharpening.strength
@@ -254,6 +248,104 @@ private struct ExportSkippedRow: View {
             .controlSize(.small)
         }
         .padding(.vertical, 2)
+    }
+}
+
+/// Pixels for a screen, or paper and resolution for a print.
+struct ExportSizePickers: View {
+    @Binding var recipe: ExportRecipe
+    var check: ExportPrintCheck?
+    var photos = 0
+
+    private enum Choice: Hashable { case full, edge(Int), print }
+
+    var body: some View {
+        // jnl-feature: export.size
+        Picker("输出尺寸", selection: Binding(
+            get: { recipe.printSize != nil ? .print : recipe.maxLongEdge.map(Choice.edge) ?? .full },
+            set: { choice in
+                switch choice {
+                case .full: (recipe.maxLongEdge, recipe.printSize) = (nil, nil)
+                case .edge(let edge): (recipe.maxLongEdge, recipe.printSize) = (edge, nil)
+                case .print: (recipe.maxLongEdge, recipe.printSize) = (nil, recipe.printSize ?? ExportPrintSize())
+                }
+            }
+        )) {
+            Text("原始尺寸").tag(Choice.full)
+            ForEach(StudioOptions.longEdges, id: \.self) { edge in
+                Text("长边 \(edge) px").tag(Choice.edge(edge))
+            }
+            Divider()
+            Text(text("option", "冲印尺寸")).tag(Choice.print)
+        }
+        if let print = recipe.printSize {
+            let papers = ExportPrintSize.papers(print.unit)
+            let current = [print.longSide, print.shortSide]
+            // jnl-feature: export.print.paper
+            Picker(selection: Binding(
+                get: { papers.contains(current) ? current : [] },
+                set: { paper in
+                    guard paper.count == 2 else { return }
+                    recipe.printSize?.longSide = paper[0]
+                    recipe.printSize?.shortSide = paper[1]
+                }
+            )) {
+                ForEach(papers, id: \.self) { paper in
+                    Text("\(ExportPrintSize.text(paper[0])) × \(ExportPrintSize.text(paper[1])) \(print.unit.symbol)").tag(paper)
+                }
+                if !papers.contains(current) { Text(text("custom", "自定")).tag([Double]()) }
+            } label: {
+                Text(text("paper", "纸张"))
+                Text(text("hint", "照片完整放进这张纸，不裁切，也不放大"))
+            }
+            LabeledContent(text("sides", "长边 × 短边")) {
+                HStack(spacing: 6) {
+                    // jnl-feature: export.print.sides
+                    side(\.longSide, text("long", "长边"))
+                    Text(verbatim: "×").foregroundStyle(.secondary)
+                    side(\.shortSide, text("short-side", "短边"))
+                    // jnl-feature: export.print.unit
+                    Picker(text("unit", "单位"), selection: Binding(
+                        get: { print.unit }, set: { recipe.printSize = recipe.printSize?.measured(in: $0) }
+                    )) {
+                        ForEach(StudioOptions.printUnits) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+            }
+            // jnl-feature: export.print.resolution
+            Picker(text("resolution", "分辨率"), selection: Binding(
+                get: { print.pixelsPerInch }, set: { recipe.printSize?.pixelsPerInch = $0 }
+            )) {
+                ForEach(Set(StudioOptions.printResolutions + [print.pixelsPerInch]).sorted(), id: \.self) {
+                    Text(verbatim: "\($0) dpi").tag($0)
+                }
+            }
+            if let check, photos > 0 {
+                // jnl-feature: export.print.result
+                Label(check.text(photos: photos), systemImage: check.tooSmall > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle")
+                    .font(.callout)
+                    .monospacedDigit()
+                    .foregroundStyle(check.tooSmall > 0 ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func side(_ path: WritableKeyPath<ExportPrintSize, Double>, _ label: String) -> some View {
+        TextField(label, value: Binding(
+            get: { recipe.printSize?[keyPath: path] ?? 0 },
+            set: { recipe.printSize?[keyPath: path] = $0 }
+        ), format: .number.precision(.fractionLength(0...2)))
+            .labelsHidden()
+            .multilineTextAlignment(.trailing)
+            .monospacedDigit()
+            .frame(width: 64)
+    }
+
+    private func text(_ key: String, _ fallback: String) -> String {
+        L10n.catalogueTitle("windows.export.print." + key, fallback: fallback)
     }
 }
 

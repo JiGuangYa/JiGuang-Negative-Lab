@@ -40,7 +40,7 @@ package enum WindowsImageEncoder {
             defer { jnl_writer_close(writer) }
             try check(file.path.withCString(encodedAs: UTF16.self) { path in
                 profile.withUnsafeBytes { bytes in
-                    jnl_writer_create(path, 0, UInt32(raster.width), UInt32(raster.height), 8, Float(quality),
+                    jnl_writer_create(path, 0, UInt32(raster.width), UInt32(raster.height), 8, Float(quality), 72,
                                       bytes.bindMemory(to: UInt8.self).baseAddress, UInt32(bytes.count), &writer)
                 }
             })
@@ -76,14 +76,15 @@ package enum WindowsImageEncoder {
             guard width <= Int(UInt32.max) / 8 / rows, height <= Int(UInt32.max) else {
                 throw RenderError.invalidImage
             }
+            let resolution = recipe.pixelsPerInch(width: width, height: height)
             if let camera {
                 exif = camera.segment(width: width, height: height, colorSpace: recipe.colorSpace,
-                                      catalog: catalog, version: version)
+                                      catalog: catalog, version: version, resolution: resolution)
             }
             try check(url.path.withCString(encodedAs: UTF16.self) { path in
                 profile.withUnsafeBytes { bytes in
                     jnl_writer_create(path, kind, UInt32(width), UInt32(height), Int32(recipe.bitDepth.rawValue),
-                                      Float(recipe.jpegQuality), bytes.bindMemory(to: UInt8.self).baseAddress,
+                                      Float(recipe.jpegQuality), Double(resolution ?? 72), bytes.bindMemory(to: UInt8.self).baseAddress,
                                       UInt32(bytes.count), &writer)
                 }
             })
@@ -97,7 +98,7 @@ package enum WindowsImageEncoder {
             defer { jnl_writer_close(writer) }
             let a = input.adjustments
             if request.sourceCrop == nil && a.crop == nil && !a.hasGeometryCorrection &&
-                (a.preserveSprockets || !request.isConverted) && recipe.maxLongEdge == nil && recipe.frame == nil {
+                (a.preserveSprockets || !request.isConverted) && recipe.maxLongEdge == nil && recipe.printSize == nil && recipe.frame == nil {
                 let turned = (a.rotationQuarterTurns ?? 0) % 2 != 0
                 let height = turned ? input.source.width : input.source.height
                 var next = 0

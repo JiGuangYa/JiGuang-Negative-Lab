@@ -348,6 +348,9 @@
         },
         "sharpening": {
           "$ref": "#/$defs/ExportSharpening"
+        },
+        "printSize": {
+          "$ref": "#/$defs/ExportPrintSize"
         }
       },
       "required": [
@@ -455,6 +458,35 @@
         "low",
         "standard",
         "high"
+      ]
+    },
+    "ExportPrintSize": {
+      "type": "object",
+      "properties": {
+        "longSide": {
+          "type": "number"
+        },
+        "shortSide": {
+          "type": "number"
+        },
+        "unit": {
+          "$ref": "#/$defs/PrintLengthUnit"
+        },
+        "pixelsPerInch": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "longSide",
+        "shortSide",
+        "unit",
+        "pixelsPerInch"
+      ]
+    },
+    "PrintLengthUnit": {
+      "enum": [
+        "centimetres",
+        "inches"
       ]
     },
     "SameNamePolicy": {
@@ -7588,6 +7620,9 @@
         },
         "freeBytes": {
           "type": "integer"
+        },
+        "print": {
+          "$ref": "#/$defs/ExportPrintCheck"
         }
       },
       "required": [
@@ -7596,6 +7631,29 @@
         "skipped",
         "replaced",
         "protected"
+      ]
+    },
+    "ExportPrintCheck": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "pixelsPerInch": {
+          "type": "integer"
+        },
+        "tooSmall": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "pixelsPerInch",
+        "tooSmall"
       ]
     },
     "ExportPlans": {

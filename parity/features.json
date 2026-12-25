@@ -3542,12 +3542,72 @@
     "id": "export.size",
     "area": "export",
     "titleZh": "输出尺寸",
-    "titleEn": "Long edge",
+    "titleEn": "Output size",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
     "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts",
       "Tests/JNLWindowsImageTests/LinearCodecTests.swift"
+    ]
+  },
+  {
+    "id": "export.print.paper",
+    "area": "export",
+    "titleZh": "纸张",
+    "titleEn": "Paper",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSizePickers",
+    "windows": "ui/src/PrintSize.tsx#PrintSize",
+    "tests": [
+      "Tests/JNLCoreTests/ExportPrintSizeTests.swift",
+      "ui/e2e/print-size.spec.ts"
+    ]
+  },
+  {
+    "id": "export.print.sides",
+    "area": "export",
+    "titleZh": "长边 × 短边",
+    "titleEn": "Long × short side",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSizePickers",
+    "windows": "ui/src/PrintSize.tsx#PrintSize",
+    "tests": [
+      "Tests/JNLCoreTests/ExportPrintSizeTests.swift",
+      "ui/e2e/print-size.spec.ts"
+    ]
+  },
+  {
+    "id": "export.print.unit",
+    "area": "export",
+    "titleZh": "单位",
+    "titleEn": "Unit",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSizePickers",
+    "windows": "ui/src/PrintSize.tsx#PrintSize",
+    "tests": [
+      "Tests/JNLCoreTests/ExportPrintSizeTests.swift",
+      "ui/e2e/print-size.spec.ts"
+    ]
+  },
+  {
+    "id": "export.print.resolution",
+    "area": "export",
+    "titleZh": "冲印分辨率",
+    "titleEn": "Print resolution",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSizePickers",
+    "windows": "ui/src/PrintSize.tsx#PrintSize",
+    "tests": [
+      "Tests/JNLCoreTests/ExportPrintSizeTests.swift",
+      "ui/e2e/print-size.spec.ts"
+    ]
+  },
+  {
+    "id": "export.print.result",
+    "area": "export",
+    "titleZh": "实际像素与分辨率",
+    "titleEn": "Resulting pixels and resolution",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSizePickers",
+    "windows": "ui/src/PrintSize.tsx#PrintSize",
+    "tests": [
+      "Tests/JNLCoreTests/ExportPrintSizeTests.swift",
+      "ui/e2e/print-size.spec.ts"
     ]
   },
   {

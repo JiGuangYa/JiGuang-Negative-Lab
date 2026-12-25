@@ -13,19 +13,25 @@ package extension LibraryStore {
         let outputs = [(recipe: recipe, folder: folder)]
             + exportPlans.active.map { (recipe: $0.recipe.normalized, folder: exportFolder(for: $0, in: folder)) }
         return exportDraftAssets.enumerated().flatMap { offset, asset in
-            let size = asset.originalFileInfo.map {
-                StudioGeometry.detailPixelSize(
-                    metadata: ImageMetadata(pixelWidth: $0.width, pixelHeight: $0.height).oriented(for: asset), asset: asset
-                )
-            }
+            let size = exportedPixelSize(asset)
             return outputs.map { recipe, folder in
                 (asset, recipe, ExportRequest(
                     photo: asset.id, folder: folder,
                     baseName: exportBaseName(for: asset, sequence: offset + 1, date: date, recipe: recipe) + recipe.filenameSuffix,
                     pathExtension: recipe.fileExtension,
-                    estimatedBytes: size.map { recipe.estimatedBytes(width: Double($0.width), height: Double($0.height)) }
+                    estimatedBytes: size.map { recipe.estimatedBytes(width: $0.width, height: $0.height) }
                 ))
             }
+        }
+    }
+
+    /// The whole developed photo. nil as long as the scan was not read.
+    internal func exportedPixelSize(_ asset: FilmAsset) -> (width: Double, height: Double)? {
+        asset.originalFileInfo.map {
+            let size = StudioGeometry.detailPixelSize(
+                metadata: ImageMetadata(pixelWidth: $0.width, pixelHeight: $0.height).oriented(for: asset), asset: asset
+            )
+            return (Double(size.width), Double(size.height))
         }
     }
 
@@ -66,8 +72,9 @@ package extension LibraryStore {
                 var targets = targets
                 return targets.preflight(requests, freeBytes: freeSpace(folder))
             }
-            let result = await withTaskCancellationHandler { await check.value } onCancel: { check.cancel() }
+            var result = await withTaskCancellationHandler { await check.value } onCancel: { check.cancel() }
             guard !Task.isCancelled, isShowingExportSetup else { return }
+            result.print = recipe.printCheck(exportDraftAssets.compactMap(exportedPixelSize))
             exportPreflight = result
         }
     }

@@ -145,12 +145,7 @@ private struct ExportSettingsView: View {
                         Text(space.title).tag(space)
                     }
                 }
-                Picker("输出尺寸", selection: $store.exportRecipe.maxLongEdge) {
-                    Text("原始尺寸").tag(Int?.none)
-                    ForEach(StudioOptions.longEdges, id: \.self) { edge in
-                        Text("长边 \(edge) px").tag(Int?.some(edge))
-                    }
-                }
+                ExportSizePickers(recipe: $store.exportRecipe)
                 ExportSharpeningPickers(sharpening: $store.exportRecipe.sharpening)
                 Toggle("写入评分、色标与胶片信息（XMP）", isOn: Binding(
                     get: { store.exportRecipe.resolvedEmbedsMetadata },
