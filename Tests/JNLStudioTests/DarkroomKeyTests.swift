@@ -78,3 +78,106 @@ struct ReuseTests {
         try await library.settle()
     }
 }
+
+/// The keys of a lab printer.
+@Suite(.serialized)
+@MainActor
+struct PrinterKeyTests {
+    @Test func eachPressIsOneStepAndEachHoldOneUndo() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store
+        let start = store.selectedAsset!.adjustments
+        var now: FilmAdjustments { store.selectedAsset!.adjustments }
+        #expect(!store.showsPrinterKeys && store.routeShortcut("k") && store.showsPrinterKeys)
+        let steps = store.editPosition
+        #expect(store.routeShortcut("q"))
+        #expect(abs(now.exposure - start.exposure - 0.15) < 1e-9 && store.printer?.changed == .exposure)
+        #expect(store.spatialEditingMode == .none, "Q is not the dust brush here")
+        // A held key runs on, but not as fast as the keyboard repeats.
+        #expect(store.routeShortcut("q", repeating: true) && abs(now.exposure - start.exposure - 0.15) < 1e-9)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(store.routeShortcut("q", repeating: true) && abs(now.exposure - start.exposure - 0.3) < 1e-9)
+        store.routeShortcutRelease("q")
+        #expect(store.editPosition == steps + 1)
+        for (key, value) in [("w", \FilmAdjustments.contrast), ("e", \.tint), ("r", \.temperature)] {
+            let before = now[keyPath: value]
+            #expect(store.routeShortcut(key) && now[keyPath: value] > before)
+            store.routeShortcutRelease(key)
+        }
+        #expect(store.editPosition == steps + 4)
+        // Three thirds are one step, and back is back.
+        for _ in 0..<3 { store.routeShortcut("a", modifiers: .shift); store.routeShortcutRelease("a") }
+        #expect(abs(now.exposure - start.exposure - 0.15) < 1e-9)
+        store.routeShortcut("a")
+        store.routeShortcutRelease("a")
+        #expect(now.exposure == start.exposure)
+        library.undo()
+        #expect(abs(now.exposure - start.exposure - 0.15) < 1e-9)
+        // Ratings and browsing go on as ever.
+        #expect(store.routeShortcut("3") && store.selectedAsset?.rating == 3)
+        await store.selectAsset(store.filteredAssets[1].id)
+        #expect(store.showsPrinterKeys && store.printer?.changed == nil)
+        #expect(store.routeShortcut("escape") && store.printer == nil && !store.routeShortcut("e"))
+        try await library.settle()
+    }
+
+    @Test func theEndOfASliderIsSaidAndLeavesNoStep() async throws {
+        let library = try await DarkroomLibrary { $0[0].adjustments.tint = 99 }
+        defer { library.close() }
+        let store = library.store
+        store.perform(.printerKeys)
+        store.routeShortcut("e")
+        #expect(store.selectedAsset?.adjustments.tint == 100 && store.printer?.isAtLimit == false)
+        store.routeShortcutRelease("e")
+        let steps = store.editPosition
+        store.routeShortcut("e")
+        #expect(store.printer?.isAtLimit == true && store.editPosition == steps)
+        store.endPrinterKeys()
+        store.perform(.fineTune(.tint, up: true))
+        #expect(store.statusNotice.parts.first?.key == "studio.atMaximum")
+        store.perform(.fineTune(.tint, up: false))
+        #expect(store.selectedAsset?.adjustments.tint == 97 && store.statusNotice.text == "色调 +97")
+        try await library.settle()
+    }
+
+    @Test func toolsTextAndTheLightboxKeepTheirKeys() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store, start = store.selectedAsset!.adjustments
+        store.perform(.printerKeys)
+        #expect(!store.routeShortcut("a", editingText: true) && !store.routeShortcut("a", sheet: true))
+        store.beginCropEditing()
+        #expect(!store.showsPrinterKeys)
+        #expect(!store.routeShortcut("w"))
+        store.cancelCropEditing()
+        #expect(store.showsPrinterKeys)
+        store.toggleLightbox()
+        #expect(store.routeShortcut("w") && store.selectedAsset?.isFavorite == true)
+        store.closeLightbox()
+        #expect(store.selectedAsset?.adjustments == start)
+        // The selection follows as it does for the sliders.
+        store.linkDevelopment = true
+        store.selectAllVisible()
+        store.routeShortcut("w")
+        #expect(store.filteredAssets.allSatisfy { abs($0.adjustments.contrast - start.contrast - 0.06) < 1e-9 })
+        try await library.settle()
+    }
+
+    @Test func aStepCanHaveAKeyOfItsOwn() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store, start = store.selectedAsset!.adjustments.exposure
+        let slot = try #require(ShortcutSpec.menu.first { $0.command == .fineTune(.exposure, up: true) }?.slot)
+        #expect(store.menuShortcuts.first { $0.command == .fineTune(.exposure, up: true) }?.hasKey == false)
+        store.setShortcut(slot, binding: .init(key: "u", modifiers: 1))
+        #expect(store.shortcutIssue == nil && store.menuShortcuts.first { $0.command == .fineTune(.exposure, up: true) }?.key == "u")
+        // A letter of the mode stays free for browsing.
+        let rating = try #require(ShortcutSpec.workspace.first { $0.command == .rate(5) }?.slot)
+        store.setShortcut(rating, binding: .init(key: "e", modifiers: 0))
+        #expect(store.shortcutIssue == nil && store.routeShortcut("e") && store.selectedAsset?.rating == 5)
+        store.perform(.fineTune(.exposure, up: true))
+        #expect(abs(store.selectedAsset!.adjustments.exposure - start - 0.15) < 1e-9)
+        try await library.settle()
+    }
+}

@@ -95,6 +95,7 @@ package final class LibraryStore {
         didSet {
             guard oldValue != selectedAssetID else { return }
             presetBlend = nil
+            if printer?.changed != nil { printer = PrinterKeys() }
             lightboxWillLeavePhoto(oldValue)
             isAwaitingRelinkPreview = false
             refreshedDetailSource = nil
@@ -174,6 +175,8 @@ package final class LibraryStore {
     package var isShowingSelectivePaste = false
     /// Not saved: the next session starts with nothing to follow.
     var lastDevelopedID: UUID?
+    package var printer: PrinterKeys?
+    @ObservationIgnored package var printerHold: (key: String, id: UUID, last: ContinuousClock.Instant)?
     @ObservationIgnored var isReusingDevelopment = false
     package var libraryLoadFailure: LibraryLoadFailure?
     /// Incremented by the Z shortcut; the preview toggles fit / actual pixels.

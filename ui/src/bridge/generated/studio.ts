@@ -591,6 +591,13 @@ export interface TetherSettings {
 export interface ExplainCommand {
   action: string
 }
+export interface FineTuneCommand {
+  control: FineTuneControl
+  up: boolean
+  fine?: boolean
+  group?: string
+}
+export type FineTuneControl = "exposure" | "contrast" | "tint" | "temperature"
 export interface JumpToStepCommand {
   id: string
 }
@@ -700,6 +707,7 @@ export interface StudioState {
   canRedo: boolean
   adjustmentClipboard?: AdjustmentClipboard
   lastDevelopedID?: string
+  printer?: PrinterKeys
   exportDraftIDs?: string[]
   exportRecipe: ExportRecipe
   exportPlans: ExportPlans
@@ -1112,6 +1120,11 @@ export interface AdjustmentClipboard {
   sourceWasConverted: boolean
   sourceFilename: string
 }
+export interface PrinterKeys {
+  changed?: FineTuneControl
+  isAtLimit: boolean
+  count: number
+}
 export interface ExportPlans {
   plans: ExportPlan[]
   selected: string[]
@@ -1478,6 +1491,8 @@ export type StudioCommand =
   | ({ type: "tether" } & TetherCommand)
   | ({ type: "explain" } & ExplainCommand)
   | ({ type: "reuse" })
+  | ({ type: "printerKeys" })
+  | ({ type: "fineTune" } & FineTuneCommand)
   | ({ type: "jumpToStep" } & JumpToStepCommand)
   | ({ type: "renameFiles" } & RenameFilesCommand)
   | ({ type: "shortcut" } & ShortcutCommand)

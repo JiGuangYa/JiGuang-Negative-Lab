@@ -68,6 +68,23 @@ struct DarkroomTests {
         #expect(store.asset(id: copy)?.adjustments.exposure == 0.9 && session.bridge.snapshot().adjustmentClipboard == nil)
     }
 
+    @Test func aHeldPrinterKeyIsOneStep() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store, start = try #require(store.selectedAsset?.adjustments.temperature)
+        try await session.send("command", ["type": "printerKeys"])
+        #expect(session.bridge.snapshot().printer == PrinterKeys())
+        let steps = store.editPosition, group = UUID().uuidString
+        for fine in [false, true] {
+            try await session.send("command", ["type": "fineTune", "control": "temperature", "up": true, "fine": fine, "group": group])
+        }
+        #expect(store.selectedAsset?.adjustments.temperature == start + 200 && store.editPosition == steps + 1)
+        #expect(session.bridge.snapshot().printer?.changed == .temperature && session.bridge.snapshot().printer?.count == 2)
+        try await session.send("command", ["type": "printerKeys"])
+        #expect(session.bridge.snapshot().printer == nil)
+    }
+
     @Test func curveTargetReadsBeforeTheChosenCurve() async throws {
         let session = try Session()
         defer { session.cleanup() }

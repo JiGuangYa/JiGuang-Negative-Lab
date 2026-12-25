@@ -2544,6 +2544,35 @@
         "action"
       ]
     },
+    "FineTuneCommand": {
+      "type": "object",
+      "properties": {
+        "control": {
+          "$ref": "#/$defs/FineTuneControl"
+        },
+        "up": {
+          "type": "boolean"
+        },
+        "fine": {
+          "type": "boolean"
+        },
+        "group": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "control",
+        "up"
+      ]
+    },
+    "FineTuneControl": {
+      "enum": [
+        "exposure",
+        "contrast",
+        "tint",
+        "temperature"
+      ]
+    },
     "JumpToStepCommand": {
       "type": "object",
       "properties": {
@@ -3901,6 +3930,42 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "printerKeys"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "fineTune"
+            },
+            "control": {
+              "$ref": "#/$defs/FineTuneControl"
+            },
+            "up": {
+              "type": "boolean"
+            },
+            "fine": {
+              "type": "boolean"
+            },
+            "group": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "control",
+            "up"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "jumpToStep"
             },
             "id": {
@@ -4359,6 +4424,9 @@
         },
         "lastDevelopedID": {
           "type": "string"
+        },
+        "printer": {
+          "$ref": "#/$defs/PrinterKeys"
         },
         "exportDraftIDs": {
           "type": "array",
@@ -5989,6 +6057,24 @@
         "adjustments",
         "sourceWasConverted",
         "sourceFilename"
+      ]
+    },
+    "PrinterKeys": {
+      "type": "object",
+      "properties": {
+        "changed": {
+          "$ref": "#/$defs/FineTuneControl"
+        },
+        "isAtLimit": {
+          "type": "boolean"
+        },
+        "count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "isAtLimit",
+        "count"
       ]
     },
     "ExportPlans": {

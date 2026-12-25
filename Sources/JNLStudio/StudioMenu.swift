@@ -14,7 +14,7 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film
+        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, fineTune
     }
 
     /// Rows that come from a list of options or from the library.
@@ -93,9 +93,16 @@ package struct StudioMenu: Identifiable, Sendable {
                 ]),
                 .submenu(.film, [
                     [.command(.fitFrame), .command(.reanalyze)], [.command(.editAperture), .command(.automaticAperture)], [.command(.overlay)],
+                    [.command(.calibrate)],
                 ]),
             ],
-            [.command(.neutralBalance), .command(.calibrate)],
+            [
+                .submenu(.fineTune, [
+                    [.command(.printerKeys)],
+                    StudioCommand.fineTuning.prefix(4).map(Item.command), StudioCommand.fineTuning.suffix(4).map(Item.command),
+                ]),
+                .command(.neutralBalance),
+            ],
             [.command(.addMask), .command(.heal), .command(.detectDust)],
         ]),
         .init(id: .help, sections: [[.command(.shortcuts), .command(.palette)], [.command(.whatsNew), .command(.checkUpdates)], [.command(.revealLog)]]),
@@ -133,6 +140,7 @@ package extension StudioMenu.Family {
         case .guide: L10n.catalogueTitle("windows.menu.guide", fallback: "裁剪参考线")
         case .geometry: L10n.catalogueTitle("windows.menu.geometry", fallback: "拉直与旋转")
         case .film: L10n.catalogueTitle("windows.menu.film", fallback: "画幅与片基")
+        case .fineTune: L10n.catalogueTitle("windows.menu.fineTune", fallback: "微调")
         }
     }
 }
@@ -187,6 +195,7 @@ package extension LibraryStore {
         case .histogram: showHistogram
         case .clipping: showsClippingOverlay
         case .densitometer: showsDensitometer
+        case .printerKeys: showsPrinterKeys
         case .consistency: showsConsistency
         case .overlay: showFilmAnalysisOverlay
         case .compareWipe: isComparing && comparison?.layout == .wipe

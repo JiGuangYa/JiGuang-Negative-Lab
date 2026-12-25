@@ -17,7 +17,7 @@ import { t, studioText } from './i18n'
 import { displayPath } from './design/paths'
 import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths } from './bridge/generated/spec'
-import { execute, allCommands, can, keyOf, rowLabel, keyless, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { execute, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
@@ -491,7 +491,7 @@ function Help({ edit = false }: { edit?: boolean }) {
   const row = ([key, id]: string[], lightbox = false, slot = shortcutSlots[(lightbox ? 'lightbox:' : '') + key]) => {
     return (
       <div className="row" key={slot || key}>
-        <span className="grow">{t(id)}</span>
+        <span className="grow">{t(/^fineTune\./.test(id) ? 'command.' + id : id)}</span>
         {edit && slot ? (
           <>
             <button data-slot={slot} onClick={() => listen(slot)} onBlur={() => listen('')}
@@ -532,6 +532,15 @@ function Help({ edit = false }: { edit?: boolean }) {
           <kbd>{t('key.Space')}</kbd>
           <span>{t('help.loupe')}</span>
         </div>
+      </div>
+      <h2>{t('edit.printer-keys') + ' · ' + t('printer.third')}</h2>
+      <div className={s.help}>
+        {Object.entries(printerKeys).map(([key, id]) => (
+          <div className="row" key={id}>
+            <span className="grow">{t('command.' + id)}</span>
+            <kbd>{keyTitle(key)}</kbd>
+          </div>
+        ))}
       </div>
       <h2>{t('help.canvas')}</h2>
       <div className={s.help}>

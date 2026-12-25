@@ -13,7 +13,7 @@ import type {
   FrameRecord,
   UpdatePhase,
 } from '../bridge/generated/studio'
-import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ranges, ratios, stocks } from '../bridge/generated/spec'
+import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, ranges, ratios, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -377,7 +377,10 @@ export function mock(q: URLSearchParams): Transport {
     function choose(ids: string[], primary = ids.at(-1)) {
       s.selectedAssetIDs = ids
       s.selectedAssetID = primary
-      if (primary !== focus) s.activeDevelopmentPresetID = undefined
+      if (primary !== focus) {
+        s.activeDevelopmentPresetID = undefined
+        if (s.printer) s.printer = { isAtLimit: false, count: s.printer.count }
+      }
     }
     const current = new Set(focus ? [focus] : [])
     switch (c.type) {
@@ -1140,6 +1143,20 @@ export function mock(q: URLSearchParams): Transport {
         refresh = !a?.isEdited
         break
       }
+      case 'printerKeys':
+        return patch({ printer: s.printer ? undefined : { isAtLimit: false, count: 0 } })
+      case 'fineTune': {
+        if (!a) return
+        const [min, max] = ranges[c.control],
+          was = a.adjustments[c.control],
+          value = +clamp(was + (fineTuneSteps[c.control] / (c.fine ? 3 : 1)) * (c.up ? 1 : -1), min, max).toFixed(6)
+        if (s.printer) s.printer = { changed: c.control, isAtLimit: value === was, count: s.printer.count + 1 }
+        else notice(value === was ? t(c.up ? 'studio.atMaximum' : 'studio.atMinimum', t('inspector.' + c.control))
+          : t('studio.fineTuned', t('inspector.' + c.control), String(value)))
+        if (value === was) return s.printer && patch({ printer: s.printer })
+        edit(() => ({ [c.control]: value }), s.linkDevelopment ? selected : current)
+        break
+      }
       case 'aperture': {
         if (!a) return
         const { pixelWidth: width, pixelHeight: height } = s.metadata[a.id],
@@ -1802,7 +1819,7 @@ export function mock(q: URLSearchParams): Transport {
     }
     if (record && !(c.type === 'preset' && c.action === 'apply') &&
         !(c.type === 'adjust' && c.values.presetAmount !== undefined)) s.presetAmount = undefined
-    if (['adjust', 'preset', 'paste', 'look', 'recipe'].includes(c.type)) {
+    if (['adjust', 'fineTune', 'preset', 'paste', 'look', 'recipe'].includes(c.type)) {
       const look = (rolls: FilmRoll[]) => {
         const item = rolls.flatMap((r) => r.assets).find((x) => x.id === focus)
         return item && JSON.stringify(paste(defaults, item.adjustments))

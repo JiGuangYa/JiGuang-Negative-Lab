@@ -90,7 +90,8 @@ package extension LibraryStore {
     }
 
     func setShortcut(_ slot: String, binding: ShortcutBinding?) {
-        let specs = ShortcutSpec.menu + ShortcutSpec.workspace
+        // The printer keys are a mode of their own and take nothing away.
+        let specs = ShortcutSpec.menu + ShortcutSpec.workspace.filter { $0.scope != .printer }
         guard let original = specs.first(where: { $0.slot == slot }) else { return }
         shortcutIssue = nil
         if let binding, binding != original.binding || !original.hasKey {

@@ -188,6 +188,8 @@ struct KeyboardShortcutsView: View {
                 section(L10n.catalogueTitle("help.canvas", fallback: "画面工具"), ShortcutSpec.workspace.filter {
                     $0.scope == .crop || $0.scope == .heal
                 })
+                section(store.title(for: .printerKeys) + " · " + L10n.catalogueTitle("windows.printer.third", fallback: "⇧ 三分之一步"),
+                        ShortcutSpec.workspace.filter { $0.scope == .printer })
                 Text(L10n.catalogueTitle("help.space", fallback: "按住空格") + " · " + L10n.catalogueTitle("help.hand", fallback: "拖动画面"))
                 Text(L10n.catalogueTitle("help.cropDrag", fallback: "裁剪保持形状或从中心缩放"))
             }

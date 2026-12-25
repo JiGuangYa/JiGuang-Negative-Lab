@@ -62,7 +62,16 @@ struct FilmPreviewView: View {
                 }
             }
             .padding(14)
+
+            if store.showsPrinterKeys {
+                PrinterKeysLegend()
+                    .padding(.top, 52)
+                    .padding(.leading, 14)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .transition(.opacity)
+            }
         }
+        .animation(.snappy(duration: 0.2), value: store.showsPrinterKeys)
         .clipped()
         .onChange(of: store.isEditingFilmAperture) { _, isEditing in
             if isEditing { resetViewport() }
@@ -109,6 +118,8 @@ struct FilmPreviewView: View {
                 store.finishSpatialEditing()
             } else if store.isEditingFilmAperture {
                 store.finishManualApertureEditing()
+            } else if store.showsPrinterKeys {
+                store.endPrinterKeys()
             } else if store.isComparing {
                 store.endComparison()
             }

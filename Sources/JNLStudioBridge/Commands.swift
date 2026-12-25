@@ -279,6 +279,11 @@ extension StudioBridge {
         case .redo: try run(.redo)
         case .copy: try run(.copy)
         case .reuse: try run(.reuse)
+        case .printerKeys: try run(.printerKeys)
+        case .fineTune:
+            let c = try read(FineTuneCommand.self)
+            guard s.canFineTune else { throw StudioError.invalid }
+            s.fineTune(c.control, up: c.up, fine: c.fine == true, hold: c.group)
         case .trash: try run(.trash)
         case .restore: try run(.restore)
         case .empty: try run(.emptyTrash)

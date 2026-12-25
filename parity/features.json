@@ -999,6 +999,30 @@
     ]
   },
   {
+    "id": "edit.printer-keys",
+    "area": "edit",
+    "titleZh": "冲印台按键",
+    "titleEn": "Lab printer keys",
+    "mac": "Sources/JNLApp/Views/Components/PrinterKeysLegend.swift#PrinterKeysLegend",
+    "windows": "ui/src/PrinterKeys.tsx#PrinterKeys",
+    "tests": [
+      "ui/e2e/darkroom-keys.spec.ts",
+      "Tests/JNLStudioTests/DarkroomKeyTests.swift"
+    ]
+  },
+  {
+    "id": "edit.fine-tune",
+    "area": "edit",
+    "titleZh": "微调",
+    "titleEn": "Fine tuning",
+    "mac": "Sources/JNLApp/Views/Components/PrinterKeysLegend.swift#PrinterKeysLegend",
+    "windows": "ui/src/PrinterKeys.tsx#PrinterKeys",
+    "tests": [
+      "ui/e2e/darkroom-keys.spec.ts",
+      "Tests/JNLStudioTests/DarkroomKeyTests.swift"
+    ]
+  },
+  {
     "id": "edit.convert",
     "area": "edit",
     "titleZh": "一键去色罩",

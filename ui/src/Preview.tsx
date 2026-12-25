@@ -46,6 +46,7 @@ import { paintClipping } from './Clipping'
 import { DensitometerLayer, measure, useZoneTint } from './Densitometer'
 import { Compare } from './Compare'
 import { comparing } from './comparison'
+import { PrinterKeys } from './PrinterKeys'
 import s from './Preview.module.css'
 export function Preview({ dropping }: { dropping: boolean }) {
   const a = useUI(current),
@@ -102,6 +103,7 @@ export function Preview({ dropping }: { dropping: boolean }) {
         </div>
       )}
       {!a || offline ? <Notice /> : null}
+      {a && !offline && <PrinterKeys />}
       <Batch />
     </main>
   )

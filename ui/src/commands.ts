@@ -21,6 +21,7 @@ import type {
   FilmRoll,
   RadialLocalAdjustment,
   LightboxSettings,
+  FineTuneControl,
   CropAspectPreset,
 } from './bridge/generated/studio'
 import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeScales, type MenuRow } from './bridge/generated/spec'
@@ -46,6 +47,7 @@ const features: Record<string, string> = {
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
   reuse: 'edit.reuse',
+  printerKeys: 'edit.printer-keys',
   sidebar: 'shell.sidebar',
   inspector: 'shell.inspector',
   filmstrip: 'shell.filmstrip',
@@ -149,6 +151,9 @@ export const rollCommand = (name: string, r?: FilmRoll) => {
   const row = rollRows.get(name)
   return { label: t(row ? rowTitle(row) : name), disabled: !canRoll(name, r), onClick: () => rollAction(name, r!) }
 }
+const fineTuning = (id: string) => id.startsWith('fineTune.')
+/** What a menu row or a key stands for here. */
+const featureOf = (id: string) => (fineTuning(id) ? id : features[id])
 const commandIDs = new Map(Object.entries(features).map(([id, feature]) => [feature, id]))
 const keyNames: Record<string, string> = {
   left: 'ArrowLeft',
@@ -169,6 +174,8 @@ export const lightboxKeys: Record<string, string> = {}
 /** The same for an open crop: Escape discards it and the arrows nudge it. */
 export const cropKeys: Record<string, string> = {}
 export const shortcutSlots: Record<string, string> = {}
+/** The keys of a lab printer, while they are on. */
+export const printerKeys: Record<string, string> = {}
 /** Commands without a key, to give them one in the settings. */
 export const keyless: Record<string, string> = {}
 let installed = ''
@@ -177,7 +184,7 @@ function installKeys() {
   const next = JSON.stringify(overrides ?? {})
   if (installed === next) return
   installed = next
-  for (const table of [shortcuts, lightboxKeys, cropKeys, shortcutSlots, keyless])
+  for (const table of [shortcuts, lightboxKeys, cropKeys, printerKeys, shortcutSlots, keyless])
     for (const key of Object.keys(table)) delete table[key]
   for (const spec of shortcutSpecs) {
     const { id, scope, slot } = spec
@@ -195,7 +202,7 @@ function installKeys() {
           ? id
           : modifiers & 2 && ['previous', 'next', 'previousRow', 'nextRow', 'first', 'last'].includes(id)
             ? id + 'Range'
-            : features[id]
+            : featureOf(id)
     if (!name) throw Error('No action for ' + id)
     if (!key) {
       keyless[slot] = name
@@ -204,6 +211,7 @@ function installKeys() {
     if (slot) shortcutSlots[(scope === 'lightbox' ? 'lightbox:' : '') + chord] = slot
     if (scope === 'lightbox') lightboxKeys[chord] = name
     else if (scope === 'crop') cropKeys[chord] = name
+    else if (scope === 'printer') printerKeys[chord] = name
     else shortcuts[chord] = name
   }
   Object.assign(shortcuts, {
@@ -225,7 +233,7 @@ export const pickers: Record<string, string> = {
   orientation: 'library.orientation',
 }
 export const rowFeature = (row: MenuRow) =>
-  row.roll ? rollFeatures[row.roll] : row.command ? features[row.command] : undefined
+  row.roll ? rollFeatures[row.roll] : row.command ? featureOf(row.command) : undefined
 export const rowTitle = (row: MenuRow) =>
   row.menu ? 'menu.' + row.menu
     : row.command === 'checkUpdates' ? 'update.check'
@@ -286,6 +294,22 @@ export function takesHand(e: KeyboardEvent) {
     !(el instanceof HTMLElement &&
       el.closest('textarea,select,input:not([type=range],[type=checkbox]),[contenteditable=true],dialog' + (tabbed ? ',:focus' : '')))
   )
+}
+/** Tools, the lightbox and the original need the keys for themselves. */
+export const showsPrinter = (s: UI): boolean =>
+  !!s.state.printer && !s.state.lightbox && s.tool === 'none' && can('edit.printer-keys')
+export function fineTune(name: string, fine = false, group?: string) {
+  const [, control, direction] = name.split('.')
+  ui({ compare: false })
+  void command({ type: 'fineTune', control: control as FineTuneControl, up: direction === 'up', fine, group })
+}
+/** The step of a printer key, never while something is typed. */
+export function printerStep(e: KeyboardEvent) {
+  if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !showsPrinter(get())) return
+  const el = e.target
+  if (el instanceof HTMLElement &&
+    el.closest('textarea,select,input:not([type=range],[type=checkbox]),[contenteditable=true],dialog,[role=menu]')) return
+  return printerKeys[e.key.toLowerCase()]
 }
 export function shortcut(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing || e.metaKey) return
@@ -362,6 +386,7 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'shell.histogram': return state.preferences.showHistogram
     case 'preview.clipping': return state.preferences.showClipping
     case 'preview.densitometer': return !!state.densitometer
+    case 'edit.printer-keys': return showsPrinter(s)
     case 'preview.compare': return s.compare
     case 'compare.wipe': return comparing(s) && layout(s) === 'wipe'
     case 'compare.side': return comparing(s) && layout(s) === 'sideBySide'
@@ -380,6 +405,7 @@ export function can(name: string) {
     busy = !!state.batch,
     trash = state.selectedSection === 'trash',
     editable = !!a && !busy && !trash && !state.missingOriginals.includes(a.id)
+  if (fineTuning(name) || name === 'edit.printer-keys') return editable
   const id = commandIDs.get(name)
   // Spatial tools and their Enter/Delete routing belong to the active canvas.
   if (
@@ -432,7 +458,7 @@ export function can(name: string) {
     case 'edit.cancel':
       return busy
     case 'edit.finish':
-      return s.tool !== 'none' || comparing(s) || !!state.densitometer
+      return s.tool !== 'none' || comparing(s) || !!state.densitometer || showsPrinter(s)
     case 'preview.densitometer':
       return !!state.densitometer || (!!a && !comparing(s) && !state.lightbox)
     case 'canvas.cancel':
@@ -621,7 +647,7 @@ export function execute(name: string, keyboard = false) {
   }
   if (!can(name)) {
     // A button is greyed out; a key would do nothing without a word.
-    const action = commandIDs.get(name) ?? name.replace(/^rating/, 'rate.').replace(/^label/, 'label.')
+    const action = fineTuning(name) ? name : commandIDs.get(name) ?? name.replace(/^rating/, 'rate.').replace(/^label/, 'label.')
     if (keyboard && get().state.enabledCommands) void command({ type: 'explain', action })
     return
   }
@@ -651,6 +677,7 @@ export function execute(name: string, keyboard = false) {
       | 'checkUpdates'
       | 'reanalyze',
   ) => void command({ type })
+  if (fineTuning(name)) return fineTune(name)
   if (/^rating\d/.test(name)) return mark({ rating: +name.at(-1)! }, keyboard)
   if (/^label\d/.test(name))
     return mark({ colorLabel: +name.at(-1)! }, keyboard)
@@ -762,6 +789,7 @@ export function execute(name: string, keyboard = false) {
             if (get().perspective === s.perspective) ui({ perspective: undefined, tool: 'none' })
           }).catch(fail)
       }
+      if (showsPrinter(s)) return void command({ type: 'printerKeys' })
       if (s.tool === 'none' && !comparing(s) && state.densitometer)
         return void command({ type: 'densitometer', action: 'toggle' })
       return ui(s.tool === 'none' ? { comparison: undefined } : { tool: 'none' })
@@ -792,6 +820,11 @@ export function execute(name: string, keyboard = false) {
     case 'edit.reuse':
       ui({ compare: false, tool: 'none' })
       return simple('reuse')
+    case 'edit.printer-keys':
+      // Behind a tool they are still on.
+      ui({ compare: false, tool: 'none' })
+      if (s.tool === 'none' || !state.printer) void command({ type: 'printerKeys' })
+      return
     case 'edit.selective':
       return sheet('selective')
     case 'export.setup':

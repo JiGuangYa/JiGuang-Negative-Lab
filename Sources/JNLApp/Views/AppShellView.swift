@@ -93,7 +93,10 @@ struct AppShellView: View {
         .onChange(of: store.searchRequest) { _, _ in searching = true }
         // The key is released in another window then.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
-            if note.object as? NSWindow === hostWindow { store.isHandHeld = false }
+            if note.object as? NSWindow === hostWindow {
+                store.isHandHeld = false
+                store.printerHold = nil
+            }
         }
         .background(WindowReader(window: $hostWindow))
         .onChange(of: hostWindow) { _, window in

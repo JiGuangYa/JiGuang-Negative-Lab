@@ -128,6 +128,9 @@ package enum StudioCommand: Hashable, Sendable {
     case relinkRoll
     case revealRoll
     case removeRoll
+    /// The keys of a lab printer, and what each of them does.
+    case printerKeys
+    case fineTune(FineTuneControl, up: Bool)
     case clearFilter
     case undo
     case redo
@@ -255,6 +258,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .relinkRoll: "relinkRoll"
         case .revealRoll: "revealRoll"
         case .removeRoll: "removeRoll"
+        case .printerKeys: "printerKeys"
+        case .fineTune(let control, let up): "fineTune." + control.rawValue + (up ? ".up" : ".down")
         case .clearFilter: "clearFilter"
         case .undo: "undo"
         case .redo: "redo"
@@ -310,8 +315,9 @@ package extension LibraryStore {
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
-            .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates,
+            .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates, .printerKeys,
         ]
+        result += StudioCommand.fineTuning
         result += StudioOptions.ratings.map(StudioCommand.rate)
         result += StudioOptions.colorLabels.map(StudioCommand.label)
         result += StudioOptions.cropRatios.map(StudioCommand.cropRatio)
@@ -346,6 +352,7 @@ package extension LibraryStore {
     func refusal(of command: StudioCommand) -> StudioMessage? {
         switch command {
         case .reuse: return reuseRefusal
+        case .printerKeys, .fineTune: return developmentRefusal
         case .crop, .heal, .fitFrame, .editAperture, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite: break
         default: return nil
         }
@@ -357,6 +364,13 @@ package extension LibraryStore {
         if isShowingOriginal { return StudioMessage("studio.leaveOriginal", "正在查看原片，按 \\ 返回后再试") }
         if selectedAsset?.isConverted == false { return StudioMessage("studio.convertFirst", "先为这张底片去色罩") }
         return nil
+    }
+
+    private var developmentRefusal: StudioMessage? {
+        if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
+        if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
+        if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
+        return selectedAsset.map(isSourceMissing) == true ? StudioMessage("studio.relinkFirst", "原片已离线，先重新定位原片") : nil
     }
 
     private var reuseRefusal: StudioMessage? {
@@ -447,6 +461,7 @@ package extension LibraryStore {
         case .heal: spatialEditingMode == .healSpots ? "完成除尘" : "除尘画笔"
         case .detectDust: metadata.mayHaveInfraredChannel ? "红外除尘" : "自动检测灰尘"
         case .finishEditing: isSpatialEditing ? "完成局部编辑"
+            : showsPrinterKeys ? L10n.catalogueTitle("windows.printer.end", fallback: "收起冲印台按键")
             : showsDensitometer && !isComparing ? L10n.catalogueTitle("densitometer.end", fallback: "收起密度计")
             : isComparing ? L10n.catalogueTitle("compare.end", fallback: "结束对比")
             : L10n.catalogueTitle("windows.command.finishEditing", fallback: "完成编辑")
@@ -528,6 +543,19 @@ package extension LibraryStore {
         case .relinkRoll: "重新定位原片文件夹…"
         case .revealRoll: "在访达中显示文件夹"
         case .removeRoll: "从图库移除…"
+        case .printerKeys: L10n.catalogueTitle("command.printerKeys", fallback: "冲印台按键")
+        case .fineTune(.exposure, let up):
+            up ? L10n.catalogueTitle("command.fineTune.exposure.up", fallback: "提亮")
+                : L10n.catalogueTitle("command.fineTune.exposure.down", fallback: "压暗")
+        case .fineTune(.contrast, let up):
+            up ? L10n.catalogueTitle("command.fineTune.contrast.up", fallback: "加反差")
+                : L10n.catalogueTitle("command.fineTune.contrast.down", fallback: "减反差")
+        case .fineTune(.tint, let up):
+            up ? L10n.catalogueTitle("command.fineTune.tint.up", fallback: "偏洋红")
+                : L10n.catalogueTitle("command.fineTune.tint.down", fallback: "偏绿")
+        case .fineTune(.temperature, let up):
+            up ? L10n.catalogueTitle("command.fineTune.temperature.up", fallback: "偏暖")
+                : L10n.catalogueTitle("command.fineTune.temperature.down", fallback: "偏冷")
         case .clearFilter: "清除筛选"
         case .undo: "撤销"
         case .redo: "重做"
@@ -605,7 +633,7 @@ package extension LibraryStore {
                 && (selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0) < RadialLocalAdjustment.maximumCount
         case .heal: (canEditHealSpots || spatialEditingMode == .healSpots) && !isBatchRunning
         case .detectDust: canEditHealSpots && !isDetectingDust && !isBatchRunning
-        case .finishEditing: isSpatialEditing || isComparing || showsDensitometer
+        case .finishEditing: isSpatialEditing || isComparing || showsDensitometer || showsPrinterKeys
         case .savePreset: canDevelopSelection && !isBatchRunning
         case .importPresets: !isBatchRunning
         case .shareRecipe: canShareRecipe
@@ -686,6 +714,8 @@ package extension LibraryStore {
         case .revealRoll: roll?.sourceFolder != nil
         case .removeRoll: roll != nil && !isBatchRunning
         case .clearFilter: libraryFilter.isActive
+        case .printerKeys: showsPrinterKeys || canFineTune
+        case .fineTune: canFineTune
         case .undo: undoManager?.canUndo == true
         case .redo: undoManager?.canRedo == true
         case .sidebar: hasLayout
@@ -771,7 +801,7 @@ package extension LibraryStore {
         case .detectDust: detectDust()
         case .finishEditing:
             if let perspectiveCorners { applyPerspective(perspectiveCorners) }
-            else if isSpatialEditing { finishSpatialEditing() } else if isComparing { endComparison() } else { endDensitometer() }
+            else if isSpatialEditing { finishSpatialEditing() } else if showsPrinterKeys { endPrinterKeys() } else if isComparing { endComparison() } else { endDensitometer() }
         case .savePreset: saveCurrentDevelopmentPresetWithPrompt()
         case .importPresets: importDevelopmentPresetWithPanel()
         case .shareRecipe: beginSharingRecipe()
@@ -860,6 +890,8 @@ package extension LibraryStore {
         case .revealRoll: if let folder = roll?.sourceFolder { platform.reveal(folder) }
         case .removeRoll: if let roll { removeRollWithConfirmation(roll.id) }
         case .clearFilter: clearLibraryFilter()
+        case .printerKeys: togglePrinterKeys()
+        case .fineTune(let control, let up): fineTune(control, up: up)
         case .undo: undoManager?.undo()
         case .redo: undoManager?.redo()
         case .sidebar: return false // Host UI
