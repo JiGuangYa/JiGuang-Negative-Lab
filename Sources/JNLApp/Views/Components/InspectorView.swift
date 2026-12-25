@@ -1701,12 +1701,12 @@ struct InspectorView: View {
             if !store.foldedSections.contains(.whiteBalance), let adjustments = store.selectedAsset?.adjustments {
                 AdjustmentSlider(
                     // jnl-feature: inspector.develop.temperature
-                    store.control(.temperature), value: adjustments.temperature,
+                    store.control(.temperature), value: store.control(.temperature).shown(adjustments.temperature),
                     tint: LinearGradient(colors: [.blue, .white, .orange], startPoint: .leading, endPoint: .trailing), store: store
                 )
                 AdjustmentSlider(
                     // jnl-feature: inspector.develop.tint
-                    store.control(.tint), value: adjustments.tint,
+                    store.control(.tint), value: store.control(.tint).shown(adjustments.tint),
                     tint: LinearGradient(colors: [.green, .white, .pink], startPoint: .leading, endPoint: .trailing), store: store
                 )
                 automaticBalance(adjustments.neutralWhiteBalance)

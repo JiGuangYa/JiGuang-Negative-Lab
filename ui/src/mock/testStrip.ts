@@ -1,4 +1,5 @@
 import type { FilmAdjustments, TestStripAction, TestStripCell, TestStripPage, TestStripState, TestStripStep, TestStripValues } from '../bridge/generated/studio'
+import { shownValue } from '../film'
 
 // The simulated counterpart of TestStrip.swift.
 const steps: Record<TestStripStep, TestStripValues> = {
@@ -23,7 +24,7 @@ function cells(from: TestStripValues, page: TestStripPage, step: TestStripStep):
     const values = { ...from }
     axes[page].forEach((id, axis) => {
       const by = axis ? Math.floor(index / 3) - 1 : (index % 3) - 1
-      if (by) values[id] = Math.min(limits[id], Math.max(-limits[id], +(values[id] + by * steps[step][id]).toFixed(6)))
+      if (by) values[id] = Math.min(limits[id], Math.max(-limits[id], +(values[id] + shownValue(id, by * steps[step][id])).toFixed(6)))
     })
     result[index] = { values, isAvailable: !seen.some((v) => same(v, values)) }
     seen.push(values)

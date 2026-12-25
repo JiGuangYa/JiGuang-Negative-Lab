@@ -69,7 +69,7 @@ import { DensitometerPanel } from './Densitometer'
 import { NegativePanel } from './NegativeHealth'
 import type { ClippingSummary } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
-import { balanceable, developed, neutralTones } from './film'
+import { balanceable, developed, neutralTones, shownValue } from './film'
 import { Processing } from './Processing'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
@@ -341,10 +341,10 @@ function Develop({ a }: Photo) {
   const missing = useUI((s) => !!d.colorLookID && !s.state.colorLooks.some((l) => l.id === d.colorLookID))
   function tone(k: keyof typeof ranges & keyof typeof d) {
     return {
-      value: d[k] ?? 0,
-      reset: (a.isSlide ? { ...defaults, ...neutralTones } : defaults)[k] ?? 0,
+      value: shownValue(k, d[k] ?? 0),
+      reset: shownValue(k, (a.isSlide ? { ...defaults, ...neutralTones } : defaults)[k] ?? 0),
       range: ranges[k],
-      change: (v: number, g?: string) => adjust({ [k]: v }, g),
+      change: (v: number, g?: string) => adjust({ [k]: shownValue(k, v) }, g),
     }
   }
   const legacy = d.negativeConversionMethod !== 'densityV1'

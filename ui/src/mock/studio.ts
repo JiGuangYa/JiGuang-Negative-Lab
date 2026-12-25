@@ -63,7 +63,7 @@ import { adapt, complete, draftState, newRule, picture, searchRules } from './al
 import * as film from './processing'
 import { yearbook } from './yearbook'
 import { rank } from '../palette'
-import { balanceable, developed, monochrome, neutralTones } from '../film'
+import { balanceable, developed, monochrome, neutralTones, shownValue } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 type Snapshot = Pick<
@@ -1836,13 +1836,13 @@ export function mock(q: URLSearchParams): Transport {
       case 'fineTune': {
         if (!a) return
         const [min, max] = ranges[c.control],
-          was = a.adjustments[c.control],
+          was = shownValue(c.control, a.adjustments[c.control]),
           value = +clamp(was + (fineTuneSteps[c.control] / (c.fine ? 3 : 1)) * (c.up ? 1 : -1), min, max).toFixed(6)
         if (s.printer) s.printer = { changed: c.control, isAtLimit: value === was, count: s.printer.count + 1 }
         else notice(value === was ? t(c.up ? 'studio.atMaximum' : 'studio.atMinimum', t('inspector.' + c.control))
           : t('studio.fineTuned', t('inspector.' + c.control), String(value)))
         if (value === was) return s.printer && patch({ printer: s.printer })
-        edit(() => ({ [c.control]: value }), s.linkDevelopment ? selected : current)
+        edit(() => ({ [c.control]: shownValue(c.control, value) }), s.linkDevelopment ? selected : current)
         break
       }
       case 'aperture': {

@@ -4,7 +4,7 @@ import type {
 import { curveValues } from '../bridge/curve'
 import { around, flipY } from '../bridge/picture'
 import { pictureOf } from './geometry'
-import { developed } from '../film'
+import { developed, shownValue } from '../film'
 import { contactGrid, contactPage, frame, full, paperGrades } from '../bridge/generated/spec'
 import { printMap, type MapPage } from './printMap'
 type Work = {
@@ -324,8 +324,8 @@ function render(job: Work) {
         continue
       }
       const l = (r * 0.25 + g * 0.6 + b * 0.15) / 255
-      let temp = d.temperature * 0.019,
-        tint = d.tint * 0.34,
+      let temp = shownValue('temperature', d.temperature) * 0.019,
+        tint = shownValue('tint', d.tint) * 0.34,
         sat = d.saturation,
         contrast = d.contrast,
         gain = ev

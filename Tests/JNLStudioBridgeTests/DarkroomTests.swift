@@ -79,7 +79,7 @@ struct DarkroomTests {
         for fine in [false, true] {
             try await session.send("command", ["type": "fineTune", "control": "temperature", "up": true, "fine": fine, "group": group])
         }
-        #expect(store.selectedAsset?.adjustments.temperature == start + 200 && store.editPosition == steps + 1)
+        #expect(store.selectedAsset?.adjustments.temperature == start - 200 && store.editPosition == steps + 1)
         #expect(session.bridge.snapshot().printer?.changed == .temperature && session.bridge.snapshot().printer?.count == 2)
         try await session.send("command", ["type": "printerKeys"])
         #expect(session.bridge.snapshot().printer == nil)
@@ -136,7 +136,7 @@ struct DarkroomTests {
         #expect(store.selectedAsset?.adjustments == start)
         try await strip(["action": "finish"])
         #expect(session.bridge.snapshot().testStrip == nil)
-        #expect(store.selectedAsset?.adjustments.temperature == start.temperature + 500)
+        #expect(store.selectedAsset?.adjustments.temperature == start.temperature - 500)
     }
 
     @Test func aPresetIsShownWithoutTouchingThePhoto() async throws {

@@ -21,7 +21,7 @@ test('a picked cell moves to the middle and only the finished strip changes the 
     all.map((c) => (c as HTMLCanvasElement).toDataURL()))
   expect(new Set(pictures).size).toBe(9)
   await cell(page, 5).click()
-  await expect(cell(page, 4)).toHaveAccessibleName(new RegExp('\\+' + (start + 250)))
+  await expect(cell(page, 4)).toHaveAccessibleName(new RegExp(' [+−]?' + Math.abs(start + 250) + ','))
   await expect(value(page, 'temperature')).toBeDisabled()
   expect(await read(page, 'temperature')).toBe(start)
   await cell(page, 7).click()
@@ -33,6 +33,26 @@ test('a picked cell moves to the middle and only the finished strip changes the 
   await page.keyboard.press('Control+z')
   await expect.poll(() => read(page, 'temperature')).toBe(start)
   expect(await read(page, 'tint')).toBe(tint)
+})
+
+test('warmer to the right is warmer in the picture, for the slider and the strip', async ({ page }) => {
+  await load(page)
+  const warmth = (canvas: ReturnType<Page['locator']>) => canvas.evaluate((c: HTMLCanvasElement) => {
+    const copy = document.createElement('canvas')
+    copy.width = c.width
+    copy.height = c.height
+    const context = copy.getContext('2d')!
+    context.drawImage(c, 0, 0)
+    const { data } = context.getImageData(c.width / 4, c.height / 4, c.width / 2, c.height / 2)
+    let red = 0, blue = 0
+    for (let i = 0; i < data.length; i += 4) (red += data[i]), (blue += data[i + 2])
+    return red / blue
+  })
+  await page.keyboard.press('t')
+  await ready(page)
+  const row = await Promise.all([3, 4, 5].map((i) => warmth(cell(page, i).locator('canvas').first())))
+  expect(row[0]).toBeLessThan(row[1])
+  expect(row[1]).toBeLessThan(row[2])
 })
 
 test('the strip works from the keyboard and Escape restores everything', async ({ page }) => {

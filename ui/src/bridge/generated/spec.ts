@@ -1402,7 +1402,7 @@ export const controls = [
     "title": "inspector.shadowRollOff"
   },
   {
-    "defaultValue": 200,
+    "defaultValue": -200,
     "format": "signedInteger",
     "id": "temperature",
     "kind": "slider",
@@ -1415,7 +1415,7 @@ export const controls = [
     "title": "inspector.temperature"
   },
   {
-    "defaultValue": 5,
+    "defaultValue": -5,
     "format": "signedInteger",
     "id": "tint",
     "kind": "slider",
@@ -3224,6 +3224,10 @@ export const recordFields = [
   "place",
   "note"
 ] as const
+export const reversedControls = [
+  "temperature",
+  "tint"
+]
 export const sameNamePolicies = [
   "rename",
   "skip",

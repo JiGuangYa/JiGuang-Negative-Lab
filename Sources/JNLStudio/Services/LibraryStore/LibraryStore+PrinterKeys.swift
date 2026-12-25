@@ -16,6 +16,15 @@ package enum FineTuneControl: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    package func stored(in adjustments: FilmAdjustments) -> Double {
+        switch self {
+        case .exposure: adjustments.exposure
+        case .contrast: adjustments.contrast
+        case .tint: adjustments.tint
+        case .temperature: adjustments.temperature
+        }
+    }
+
     package var id: AdjustmentControlSpec.ID {
         switch self {
         case .exposure: .exposure
@@ -70,12 +79,7 @@ package extension LibraryStore {
     func fineTune(_ control: FineTuneControl, up: Bool, fine: Bool = false, hold: UUID? = nil) {
         guard canFineTune, let adjustments = selectedAsset?.adjustments else { return }
         let spec = self.control(control.id), range = spec.sliderRange
-        let old = switch control {
-        case .exposure: adjustments.exposure
-        case .contrast: adjustments.contrast
-        case .tint: adjustments.tint
-        case .temperature: adjustments.temperature
-        }
+        let old = spec.shown(control.stored(in: adjustments))
         // Thirds must add up to zero again.
         let step = control.step / (fine ? 3 : 1) * (up ? 1 : -1)
         var value = ((old + step) * 1e6).rounded() / 1e6

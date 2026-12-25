@@ -139,6 +139,13 @@ package struct AdjustmentControlSpec: Identifiable {
         self.format = format
     }
 
+    /// Stored the other way round than it is shown, see WhiteBalanceScale.
+    package var isReversed: Bool { id == .temperature || id == .tint }
+
+    /// What the slider shows for a stored value, and what is stored for a shown
+    /// one. Every other value of this type is a shown one.
+    package func shown(_ stored: Double) -> Double { isReversed ? WhiteBalanceScale.flipped(stored) : stored }
+
     package func isModified(_ value: Double) -> Bool {
         guard let defaultValue else { return false }
         return abs(value - defaultValue) > 0.0001
@@ -198,8 +205,8 @@ package struct AdjustmentControlSpec: Identifiable {
         case .blacks: store.setBlacks(value)
         case .highlightRollOff: store.updateAdjustment(\.highlightRollOff, value == 0 ? nil : value, actionName: title)
         case .shadowRollOff: store.updateAdjustment(\.shadowRollOff, value == 0 ? nil : value, actionName: title)
-        case .temperature: store.setTemperature(value)
-        case .tint: store.setTint(value)
+        case .temperature: store.setTemperature(shown(value))
+        case .tint: store.setTint(shown(value))
         case .gradeHue: store.setColorGradeHue(value, range: store.activeColorGradeRange)
         case .gradeAmount: store.setColorGradeAmount(value, range: store.activeColorGradeRange)
         case .neutralStrength: store.setNeutralWhiteBalanceStrength(value)
@@ -293,10 +300,10 @@ package extension LibraryStore {
                          range: 0...1, defaultValue: 0, format: .scaled)
         case .temperature:
             return .init(.temperature, .develop, .whiteBalance, "色温", .slider, \FilmAdjustments.temperature,
-                range: -2_000...2_000, defaultValue: start.temperature, format: .signedInteger)
+                range: -2_000...2_000, defaultValue: WhiteBalanceScale.flipped(start.temperature), format: .signedInteger)
         case .tint:
             return .init(.tint, .develop, .whiteBalance, "色调", .slider, \FilmAdjustments.tint,
-                range: -100...100, defaultValue: start.tint, format: .signedInteger)
+                range: -100...100, defaultValue: WhiteBalanceScale.flipped(start.tint), format: .signedInteger)
         case .gradeHue:
             return .init(.gradeHue, .color, .grading, "色相", .slider, \FilmAdjustments.colorGrading,
                 range: 0...360, defaultValue: nil, format: .degrees)

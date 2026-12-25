@@ -156,6 +156,7 @@ extension StudioBridge {
                   masks.count <= RadialLocalAdjustment.maximumCount, Set(masks.map(\.id)).count == masks.count
             else { throw StudioError.invalid }
         }
+        // The web sends what is stored, a control takes what it shows.
         let scalars: [(AdjustmentControlSpec.ID, Double?)] = [
             (.exposure, v.exposure), (.contrast, v.contrast), (.highlights, v.highlights), (.shadows, v.shadows),
             (.highlightRollOff, v.highlightRollOff), (.shadowRollOff, v.shadowRollOff),
@@ -172,7 +173,7 @@ extension StudioBridge {
                     s.toggleSection(section)
                 }
             }
-            for (key, value) in scalars { if let value { s.control(key).set(value, in: s) } }
+            for (key, value) in scalars { if let value { s.control(key).set(s.control(key).shown(value), in: s) } }
             if let method = v.negativeConversionMethod { s.setNegativeConversionMethod(method) }
             if let value = v.preserveSprockets { s.setPreserveSprockets(value) }
             if let value = v.borderTone { s.setBorderTone(value) }
