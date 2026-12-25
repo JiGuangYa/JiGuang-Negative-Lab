@@ -433,6 +433,8 @@ struct StudioState: Codable {
     let stripAnalyses: [String: FilmStripSegmentation]
     var rolls: [FilmRoll]
     var missingOriginals: [UUID]
+    /// Edited since their last export.
+    let changedExports: [UUID]
     let degraded: [String: String]
     var renderRevisions: [String: Int]
     var metadata: [String: ImageMetadata]
@@ -613,6 +615,10 @@ struct CropDragCommand: Codable {
 
 struct PrepareExportCommand: Codable {
     let rollID: UUID?
+    /// Only what was changed since its last export.
+    let changed: Bool?
+    /// Shows the last exported file of this photo instead.
+    let reveal: UUID?
 }
 
 enum ContactSheetAction: String, Codable {

@@ -5,6 +5,11 @@ import type { FilmAsset, FilmRoll, SmartAlbum, SmartAlbumField, SmartAlbumRule, 
 const starting: Partial<Record<SmartAlbumField, string>> = {
   rating: '4', colorLabel: '1', state: 'converted', iso: '400', date: '2026', imported: '30',
 }
+/** Stands in for ExportRecord.edits: everything that shows in the picture. */
+export const picture = (a: FilmAsset) =>
+  JSON.stringify([a.isConverted, a.adjustments, a.sourceCrop, a.filmAnalysis?.manualAperture])
+export const exportState = (a: FilmAsset) =>
+  !a.lastExport ? 'never' : a.lastExport.edits === picture(a) ? 'current' : 'changed'
 export const newRule = (field: SmartAlbumField): SmartAlbumRule => ({
   id: crypto.randomUUID().toUpperCase(),
   field,
@@ -33,7 +38,8 @@ export function matcher(album: SmartAlbum, missing: Set<string>) {
         lens: a.record?.lens ?? r.filmLens, roll: r.name, place: a.record?.place, filename: a.filename,
         date: a.record?.exposedAt, note: [a.record?.note, r.rollNotes].filter(Boolean).join('\n'),
         favorite: value, imported: undefined,
-        state: { converted: a.isConverted, edited: a.isEdited, monochrome: !!a.adjustments.monochrome, offline: missing.has(a.id) }[value] ? value : '',
+        state: { converted: a.isConverted, edited: a.isEdited, monochrome: !!a.adjustments.monochrome, offline: missing.has(a.id),
+          unexported: exportState(a) === 'never', exported: exportState(a) === 'current', outdated: exportState(a) === 'changed' }[value] ? value : '',
       }[field]
       if (field === 'favorite') return a.isFavorite === (comparison === 'equals')
       if (field === 'imported') return true
@@ -72,6 +78,9 @@ export function draftState(s: StudioState, album: SmartAlbum, isNew: boolean) {
   }
 }
 
+const states: Record<string, string> = {
+  未导出: 'unexported', 导出后未改: 'exported', 'up-to-date': 'exported', 导出后改过: 'outdated', changed: 'outdated',
+}
 export function searchQuery(query: string, missing: Set<string>) {
   const fields: Record<string, string> = searchFields
   const rules: ((a: FilmAsset, r: FilmRoll) => boolean)[] = []
@@ -95,6 +104,11 @@ export function searchQuery(query: string, missing: Set<string>) {
       rule.value = String(+n[2] + (op === '>' ? 1 : op === '<' ? -1 : 0))
     }
     if (field === 'state' && ['favorite', '收藏', '已收藏'].includes(rule.value)) rule.field = 'favorite'
+    if (field === 'state' && ['exported', '已导出'].includes(rule.value)) {
+      rule.comparison = 'differs'
+      rule.value = 'unexported'
+    }
+    if (field === 'state') rule.value = states[rule.value] ?? rule.value
     if (field === 'colorLabel') {
       const i = ['无', '红', '橙', '黄', '绿', '蓝', '紫'].indexOf(rule.value.replace(/色$/, ''))
       if (i >= 0) rule.value = String(i)

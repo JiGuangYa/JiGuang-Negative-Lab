@@ -348,6 +348,8 @@ struct InspectorView: View {
                 .padding(10)
                 .jnlPanel(cornerRadius: 11)
 
+                exportRecord(of: asset)
+
                 VStack(alignment: .leading, spacing: 6) {
                     Text("原片位置")
                         .font(.system(size: 12, weight: .semibold))
@@ -377,6 +379,41 @@ struct InspectorView: View {
                     }
                     .controlSize(.small)
                 }
+            }
+        }
+    }
+
+    // jnl-feature: inspector.info.exported
+    private func exportRecord(of asset: FilmAsset) -> some View {
+        let state = store.exportState(of: asset)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.catalogueTitle("windows.inspector.info.exported", fallback: "上次导出"))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(AppTheme.secondaryLabel)
+            if let record = asset.lastExport {
+                Text(record.date.formatted(date: .abbreviated, time: .shortened))
+                    .font(.system(size: 12))
+                if state == .changed {
+                    Label(state.title, systemImage: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.orange)
+                }
+                HStack {
+                    // jnl-feature: inspector.info.exported-file
+                    Button {
+                        store.revealLastExport(of: asset.id)
+                    } label: {
+                        Label(L10n.catalogueTitle("windows.inspector.info.exported-file", fallback: "显示导出文件"), systemImage: "folder")
+                    }
+                    .buttonStyle(.glass)
+                    .help(record.url.path)
+                    Spacer()
+                }
+                .controlSize(.small)
+            } else {
+                Text(state.title)
+                    .font(.system(size: 12))
+                    .foregroundStyle(AppTheme.secondaryLabel)
             }
         }
     }

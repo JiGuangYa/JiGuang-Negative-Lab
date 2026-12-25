@@ -69,7 +69,12 @@ package struct LibrarySearch {
             }
         case .state:
             if ["favorite", "收藏", "已收藏"].contains(value) { return .init(.favorite, .equals) }
-            let states = ["已去色罩": "converted", "已编辑": "edited", "黑白": "monochrome", "离线": "offline"]
+            // "Exported" in a search means any export; what changed since is
+            // a separate word.
+            if ["exported", "已导出"].contains(value) { return .init(.state, .differs, SmartAlbumState.unexported.rawValue) }
+            let states = ["已去色罩": "converted", "已编辑": "edited", "黑白": "monochrome", "离线": "offline",
+                          "未导出": "unexported", "导出后未改": "exported", "up-to-date": "exported",
+                          "导出后改过": "outdated", "changed": "outdated"]
             return .init(.state, .equals, states[value] ?? value)
         case .colorLabel:
             let label = FilmColorLabel.allCases.first {
@@ -83,9 +88,10 @@ package struct LibrarySearch {
         }
     }
 
-    func matcher(in roll: FilmRoll, isMissing: @escaping (FilmAsset) -> Bool) -> (FilmAsset) -> Bool {
+    func matcher(in roll: FilmRoll, isMissing: @escaping (FilmAsset) -> Bool,
+                 exportState: @escaping (FilmAsset) -> ExportState = { $0.lastExport == nil ? .never : .current }) -> (FilmAsset) -> Bool {
         let tests = rules.map { rule, excluded in
-            let matches = SmartAlbum(rules: [rule]).matcher(in: roll, isMissing: isMissing)
+            let matches = SmartAlbum(rules: [rule]).matcher(in: roll, isMissing: isMissing, exportState: exportState)
             return { (asset: FilmAsset) in matches(asset) != excluded }
         }
         let remaining = phrases.filter { phrase in

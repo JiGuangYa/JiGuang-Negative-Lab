@@ -39,7 +39,7 @@ package struct StudioMenu: Identifiable, Sendable {
         .init(id: .file, sections: [
             [.command(.importPhotos), .command(.tether)],
             [.submenu(.albums, [[.command(.newAlbum)], [.command(.editAlbum), .command(.deleteAlbum)]])],
-            [.command(.exportSelection), .command(.contactSheet), .command(.webAlbum), .command(.exportQueue)],
+            [.command(.exportSelection), .command(.reexportChanged), .command(.contactSheet), .command(.webAlbum), .command(.exportQueue)],
             [.command(.revealLibrary), .command(.recoverLibrary)],
             [.command(.settings)],
         ]),
@@ -58,7 +58,7 @@ package struct StudioMenu: Identifiable, Sendable {
         .init(id: .roll, sections: [
             [.roll(.importRoll), .roll(.tether), .submenu(.orientation, [[.choices(.orientations)]])],
             [.roll(.convertRoll), .command(.levelRoll), .command(.consistency)],
-            [.submenu(.rollOutput, [[.roll(.exportRoll)], [.roll(.contactSheet), .roll(.webAlbum)]])],
+            [.submenu(.rollOutput, [[.roll(.exportRoll), .roll(.reexportChanged)], [.roll(.contactSheet), .roll(.webAlbum)]])],
             [.command(.frameLog), .command(.yearbook)],
             [.roll(.renameRoll), .roll(.relinkRoll), .roll(.revealRoll)],
             [.roll(.removeRoll)],

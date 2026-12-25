@@ -215,6 +215,8 @@ struct SidebarView: View {
             Menu(StudioMenu.Family.rollOutput.title) {
                 // jnl-feature: library.export
                 rollCommand(.exportRoll, roll)
+                // jnl-feature: library.export-changed
+                rollCommand(.reexportChanged, roll)
                 Divider()
                 // jnl-feature: library.contact-sheet
                 rollCommand(.contactSheet, roll)

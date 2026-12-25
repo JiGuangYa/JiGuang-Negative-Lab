@@ -40,7 +40,10 @@ extension StudioBridge {
             try dragCrop(read(CropDragCommand.self))
         case .resetGeometry: try run(.resetGeometry)
         case .prepareExport:
-            if let id = try read(PrepareExportCommand.self).rollID { await s.exportRoll(id) }
+            let c = try read(PrepareExportCommand.self)
+            if let id = c.reveal { s.revealLastExport(of: id) }
+            else if c.changed == true { try run(.reexportChanged, c.rollID.map(StudioCommand.Source.roll) ?? .menu) }
+            else if let id = c.rollID { await s.exportRoll(id) }
             else { try run(.exportSelection) }
         case .cancelExport: s.cancelExportSetup()
         case .contactSheet:

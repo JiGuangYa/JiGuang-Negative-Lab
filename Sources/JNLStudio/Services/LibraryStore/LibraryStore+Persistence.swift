@@ -37,6 +37,7 @@ package extension LibraryStore {
         loadSmartAlbums()
         loadExportQueue()
         loadLibrary()
+        recordExportsFromQueue()
         if !rolls.isEmpty {
             let remembered = platform.defaults.string(forKey: Self.selectedRollDefaultsKey)
                 .flatMap(UUID.init(uuidString:))

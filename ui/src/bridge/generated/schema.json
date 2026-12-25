@@ -268,6 +268,12 @@
       "properties": {
         "rollID": {
           "type": "string"
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "reveal": {
+          "type": "string"
         }
       },
       "required": []
@@ -377,6 +383,9 @@
         },
         "developmentState": {
           "$ref": "#/$defs/DevelopmentStateFilter"
+        },
+        "exportState": {
+          "$ref": "#/$defs/ExportState"
         }
       },
       "required": [
@@ -401,6 +410,13 @@
         "any",
         "converted",
         "unconverted"
+      ]
+    },
+    "ExportState": {
+      "enum": [
+        "never",
+        "current",
+        "changed"
       ]
     },
     "MarkCommand": {
@@ -2728,6 +2744,12 @@
             },
             "rollID": {
               "type": "string"
+            },
+            "changed": {
+              "type": "boolean"
+            },
+            "reveal": {
+              "type": "string"
             }
           },
           "required": [
@@ -4205,6 +4227,12 @@
             "type": "string"
           }
         },
+        "changedExports": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "degraded": {
           "type": "object",
           "additionalProperties": {
@@ -4457,6 +4485,7 @@
         "stripAnalyses",
         "rolls",
         "missingOriginals",
+        "changedExports",
         "degraded",
         "renderRevisions",
         "metadata",
@@ -5035,6 +5064,9 @@
         },
         "record": {
           "$ref": "#/$defs/FrameRecord"
+        },
+        "lastExport": {
+          "$ref": "#/$defs/ExportRecord"
         }
       },
       "required": [
@@ -5451,6 +5483,50 @@
         }
       },
       "required": []
+    },
+    "ExportRecord": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "number"
+        },
+        "url": {
+          "type": "string"
+        },
+        "edits": {
+          "type": "string"
+        },
+        "measured": {
+          "$ref": "#/$defs/ExportMeasurement"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "date",
+        "url",
+        "edits"
+      ]
+    },
+    "ExportMeasurement": {
+      "type": "object",
+      "properties": {
+        "aperture": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "base": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "maximum": {
+          "$ref": "#/$defs/RGBValue"
+        }
+      },
+      "required": [
+        "aperture",
+        "base",
+        "maximum"
+      ]
     },
     "ImageMetadata": {
       "type": "object",

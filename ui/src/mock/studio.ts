@@ -43,7 +43,7 @@ import { consistency } from './consistency'
 import { densitometer, reading } from './densitometer'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import { changeTether } from './tether'
-import { adapt, complete, draftState, newRule } from './albums'
+import { adapt, complete, draftState, newRule, picture } from './albums'
 import { yearbook } from './yearbook'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
@@ -80,6 +80,15 @@ const snapshot = ({
   presetAmount,
   missingOriginals,
 })
+// What was exported stays exported, whatever is undone.
+function restore(s: StudioState, entry: Snapshot) {
+  const exports = new Map(s.rolls.flatMap((r) => r.assets).map((a) => [a.id, a.lastExport]))
+  Object.assign(s, entry)
+  s.rolls = s.rolls.map((r) => ({
+    ...r,
+    assets: r.assets.map((a) => (exports.has(a.id) ? { ...a, lastExport: exports.get(a.id) } : a)),
+  }))
+}
 // Virtual copies share the frame and the dust repairs, as mutateAsset does.
 const family = (assets: FilmAsset[], a: FilmAsset) =>
   assets.filter((x) => (x.copyOf ?? x.id) === (a.copyOf ?? a.id))
@@ -266,6 +275,12 @@ export function mock(q: URLSearchParams): Transport {
             finishedAt: now(),
             failureMessage: failed ? t('writeFailed') : undefined,
           })
+          if (!failed) {
+            const lastExport = { date: now(), url: job.destinationURL, edits: picture(job.asset) }
+            publish({ ...state, rolls: state.rolls.map((r) => ({
+              ...r, assets: r.assets.map((x) => (x.id === job.asset.id ? { ...x, lastExport } : x)),
+            })) }, true)
+          }
         }
         if (!state.exportJobs.some((j) => j.status === 'queued') && exported.completed + exported.failed) {
           const bad = exported.failed > 0
@@ -422,9 +437,14 @@ export function mock(q: URLSearchParams): Transport {
       case 'photo':
         throw Error('Photo menus require Studio')
       case 'prepareExport': {
-        const ids = c.rollID
-          ? s.rolls.find((r) => r.id === c.rollID)?.assets.filter((item) => item.isConverted).map((item) => item.id)
-          : s.selectedAssetIDs
+        if (c.reveal) {
+          const file = s.rolls.flatMap((r) => r.assets).find((x) => x.id === c.reveal)?.lastExport
+          return notice(t('mockPath', file?.url ?? ''))
+        }
+        const photos = s.rolls.find((r) => r.id === c.rollID)?.assets
+        const ids = c.changed
+          ? (photos?.map((x) => x.id) ?? (s.selectedAssetIDs.length > 1 ? s.selectedAssetIDs : s.filteredAssets)).filter((x) => s.changedExports.includes(x))
+          : photos?.filter((item) => item.isConverted).map((item) => item.id) ?? s.selectedAssetIDs
         return patch({ exportDraftIDs: ids })
       }
       case 'cancelExport':
@@ -1020,7 +1040,7 @@ export function mock(q: URLSearchParams): Transport {
           const entry = from.pop()
           if (!entry) break
           to.push(snapshot(s))
-          Object.assign(s, entry)
+          restore(s, entry)
         }
         refresh = true
         record = false
@@ -1032,7 +1052,7 @@ export function mock(q: URLSearchParams): Transport {
         const entry = from.pop()
         if (!entry) return
         to.push(snapshot(state))
-        Object.assign(s, entry)
+        restore(s, entry)
         refresh = true
         record = false
         break

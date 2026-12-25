@@ -21,7 +21,7 @@ package extension LibraryStore {
 
     func photos(in album: SmartAlbum) -> [FilmAsset] {
         rolls.flatMap { roll in
-            let matches = album.matcher(in: roll, isMissing: isSourceMissing)
+            let matches = album.matcher(in: roll, isMissing: isSourceMissing, exportState: exportState)
             return roll.assets.filter { $0.trashedAt == nil && matches($0) }
         }
     }
@@ -53,6 +53,9 @@ package extension LibraryStore {
         if libraryFilter.favoritesOnly { rules.append(.init(.favorite)) }
         if libraryFilter.developmentState != .any {
             rules.append(.init(.state, libraryFilter.developmentState == .converted ? .equals : .differs, SmartAlbumState.converted.rawValue))
+        }
+        if let state = libraryFilter.exportState {
+            rules.append(.init(.state, .equals, (state == .never ? SmartAlbumState.unexported : state == .current ? .exported : .outdated).rawValue))
         }
         if rules.isEmpty { rules = [.init(.rating)] }
         albumDraft = SmartAlbumDraft(album: SmartAlbum(rules: rules), isNew: true)

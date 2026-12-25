@@ -41,15 +41,17 @@ package extension LibraryStore {
         exportSelection()
     }
 
-    func exportSelection() {
+    func exportSelection() { beginExport(selectedAssets) }
+
+    /// Opens the export settings for these photos.
+    func beginExport(_ assets: [FilmAsset]) {
         if let protection = exportQueueProtectionNotice {
             alert = protection
             return
         }
-        let assets = selectedAssets
         guard !assets.isEmpty, assets.allSatisfy({ !isSourceMissing($0) }) else { return }
 
-        let unconverted = assets.filter { !$0.isConverted }
+        let unconverted = assets.filter { !$0.isDeveloped }
         guard unconverted.isEmpty else {
             alert = StudioMessage("studio.unconverted", "所选照片中有 %@ 张尚未去色罩。请先运行一键去色罩或批量处理。", unconverted.count)
             return
@@ -236,7 +238,7 @@ package extension LibraryStore {
         if let job = exportJobs.first(where: { $0.id == id }) { revealExport(job.destinationURL) }
     }
 
-    private func revealExport(_ file: URL) {
+    func revealExport(_ file: URL) {
         if FileManager.default.fileExists(atPath: file.path) {
             platform.reveal(file)
         } else {
@@ -364,6 +366,7 @@ package extension LibraryStore {
                 }
                 exportJobs[current].finishedAt = .now
                 exportJobs[current].cancellationRequested = false
+                recordExport(exportJobs[current])
             } catch {
                 guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
                 if !libraryWriter.canWrite() || exportJobs[current].cancellationRequested || Task.isCancelled {

@@ -59,6 +59,8 @@ export interface CanvasPoint {
 }
 export interface PrepareExportCommand {
   rollID?: string
+  changed?: boolean
+  reveal?: string
 }
 export interface SelectCommand {
   id?: string
@@ -86,9 +88,11 @@ export interface LibraryFilter {
   colorLabel?: FilmColorLabel
   favoritesOnly: boolean
   developmentState: DevelopmentStateFilter
+  exportState?: ExportState
 }
 export type FilmColorLabel = 0 | 1 | 2 | 3 | 4 | 5 | 6
 export type DevelopmentStateFilter = "any" | "converted" | "unconverted"
+export type ExportState = "never" | "current" | "changed"
 export interface MarkCommand {
   value: MarkValues
   advance?: boolean
@@ -666,6 +670,7 @@ export interface StudioState {
   stripAnalyses: Record<string, FilmStripSegmentation>
   rolls: FilmRoll[]
   missingOriginals: string[]
+  changedExports: string[]
   degraded: Record<string, string>
   renderRevisions: Record<string, number>
   metadata: Record<string, ImageMetadata>
@@ -870,6 +875,7 @@ export interface FilmAsset {
   copyOf?: string
   copyIndex?: number
   record?: FrameRecord
+  lastExport?: ExportRecord
 }
 export interface FilmAdjustments {
   highlightRollOff?: number
@@ -980,6 +986,18 @@ export interface FrameRecord {
   lens?: string
   place?: string
   note?: string
+}
+export interface ExportRecord {
+  date: number
+  url: string
+  edits: string
+  measured?: ExportMeasurement
+  source?: string
+}
+export interface ExportMeasurement {
+  aperture: NormalizedRect
+  base: RGBValue
+  maximum: RGBValue
 }
 export interface ImageMetadata {
   pixelWidth: number

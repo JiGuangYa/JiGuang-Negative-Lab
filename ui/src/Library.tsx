@@ -1,8 +1,9 @@
 import { ScrollViewer } from './design/ScrollViewer'
 import { upload } from './bridge/client'
-import { useEffect, useLayoutEffect, useRef, useState, memo, type MouseEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo, type MouseEvent } from 'react'
 import {
   bundleIcon,
+  ArrowSync16Regular,
   CheckmarkCircle16Filled,
   Star16Filled,
   SquareMultiple16Regular,
@@ -200,6 +201,7 @@ export function Library() {
               <hr />
               <SubMenu name="rollOutput">
                 <MenuItem data-feature="library.export" {...of('library.export')} />
+                <MenuItem data-feature="library.export-changed" {...of('library.export-changed')} />
                 <hr />
                 <MenuItem data-feature="library.contact-sheet" {...of('library.contact-sheet')} />
                 <MenuItem data-feature="library.web-album" {...of('library.web-album')} />
@@ -290,6 +292,9 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
   const trash = useUI((s) => s.state.selectedSection === 'trash')
   const studio = useUI((s) => !!s.state.enabledCommands)
   const [enabled, setEnabled] = useState<string[]>([])
+  const changed = useUI((s) =>
+    (s.state.selectedAssetIDs.includes(a.id) ? s.state.selectedAssetIDs : [a.id]).some((id) => s.state.changedExports.includes(id)),
+  )
   useEffect(() => {
     if (!studio) return
     let live = true
@@ -328,6 +333,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="version.create" {...target('virtualCopy')} />
           <Action menu data-feature="contact.reveal" {...target('reveal')} />
           <Action menu data-feature="export.setup" {...target('exportSelection')} />
+          {changed && <Action menu data-feature="export.changed" {...target('reexportChanged')} />}
           <hr />
           <Action menu data-feature="contact.trash" {...target('trash')} className="danger" />
         </>
@@ -390,7 +396,10 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     filter.favoritesOnly ||
     filter.minimumRating > 0 ||
     filter.colorLabel !== undefined ||
-    filter.developmentState !== 'any'
+    filter.developmentState !== 'any' ||
+    filter.exportState !== undefined
+  const changes = useUI((s) => s.state.changedExports),
+    changedExports = useMemo(() => new Set(changes), [changes])
   const album = useUI((s) => s.state.smartAlbums.find((x) => x.id === s.state.selectedAlbumID))
   const title = section === 'roll' ? (r?.name ?? t('library')) : section === 'smartAlbum' && album ? album.name : t(section)
   return (
@@ -449,12 +458,13 @@ export function Contact({ strip = false }: { strip?: boolean }) {
           {ids.slice(from, end).map((id, n) => {
             const a = assets.get(id)!,
               i = from + n,
-              missing = get().state.missingOriginals.includes(id)
+              missing = get().state.missingOriginals.includes(id),
+              changed = changedExports.has(id)
             return (
               <button
                 type="button"
                 data-tip={a.filename}
-                aria-label={a.filename}
+                aria-label={changed ? a.filename + ', ' + t('contact.changed') : a.filename}
                 data-feature="contact.select"
                 key={id}
                 className={s.cell}
@@ -508,6 +518,11 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                     </small>
                   )}
                   {a.isFavorite && <Heart16Filled className={s.heart} />}
+                  {changed && (
+                    <span className={s.outdated} data-feature="contact.changed" title={t('contact.changed')}>
+                      <ArrowSync16Regular />
+                    </span>
+                  )}
                 </span>
                 {!strip && (
                   <span className={s.caption}>
@@ -580,6 +595,13 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                 value={filter.developmentState}
                 options={['any', 'converted', 'unconverted'] as const}
                 change={(developmentState) => update({ developmentState })}
+              />
+              <Pick
+                data-feature="contact.exported"
+                value={filter.exportState ?? 'any'}
+                options={['any', 'never', 'current', 'changed'] as const}
+                format={(v) => t(v === 'any' ? v : 'export.state.' + v)}
+                change={(v) => update({ exportState: v === 'any' ? undefined : v })}
               />
               <Check
                 data-feature="contact.favorites"

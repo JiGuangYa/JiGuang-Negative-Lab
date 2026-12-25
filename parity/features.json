@@ -5391,6 +5391,77 @@
     ]
   },
   {
+    "id": "export.changed",
+    "area": "export",
+    "titleZh": "重新导出改过的照片",
+    "titleEn": "Export changed photos again",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "library.export-changed",
+    "area": "library",
+    "titleZh": "重新导出整卷中改过的照片",
+    "titleEn": "Export the changed photos of a roll again",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "contact.exported",
+    "area": "contact",
+    "titleZh": "按导出状态筛选",
+    "titleEn": "Filter by export state",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "contact.changed",
+    "area": "contact",
+    "titleZh": "导出后改过的标记",
+    "titleEn": "Badge for photos changed since export",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetCell",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.exported",
+    "area": "inspector",
+    "titleZh": "上次导出",
+    "titleEn": "Last export",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Info",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.exported-file",
+    "area": "inspector",
+    "titleZh": "显示导出文件",
+    "titleEn": "Show the exported file",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Info",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
     "id": "export.plan.select",
     "area": "export",
     "titleZh": "选择导出方案",

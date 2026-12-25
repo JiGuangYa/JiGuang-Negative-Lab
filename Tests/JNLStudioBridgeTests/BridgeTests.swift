@@ -1009,6 +1009,38 @@ extension BridgeTests {
         #expect(session.bridge.snapshot().exportDraftIDs == [id])
     }
 
+    @Test func changedExportsAreListedAndExportedAgain() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        #expect(session.bridge.snapshot().changedExports.isEmpty)
+        // Nothing to export again: the command has no effect.
+        _ = try? await session.send("command", ["type": "prepareExport", "changed": true])
+        #expect(session.bridge.snapshot().exportDraftIDs == nil)
+        let photo = try #require(store.selectedAsset)
+        store.recordExport(ExportJob(
+            asset: photo, colorLook: store.colorLook(for: photo),
+            destinationURL: session.root.appendingPathComponent("second.jpg"), recipe: .standardJPEG
+        ))
+        #expect(session.bridge.snapshot().changedExports.isEmpty && store.selectedAsset?.lastExport != nil)
+        store.updateAdjustment(\.exposure, 1, actionName: "曝光")
+        #expect(session.bridge.snapshot().changedExports == [id])
+        try await session.send("command", ["type": "prepareExport", "changed": true])
+        #expect(session.bridge.snapshot().exportDraftIDs == [id])
+        store.cancelExportSetup()
+        let roll = try #require(store.selectedRollID)
+        try await session.send("command", ["type": "prepareExport", "rollID": roll.uuidString, "changed": true])
+        #expect(session.bridge.snapshot().exportDraftIDs == [id])
+        try Data([1]).write(to: session.root.appendingPathComponent("second.jpg"))
+        var revealed: URL?
+        session.platform.revealFile = { revealed = $0 }
+        try await session.send("command", ["type": "prepareExport", "reveal": id.uuidString])
+        #expect(revealed?.lastPathComponent == "second.jpg")
+        await store.awaitPreview()
+    }
+
     @Test func templatePickersAndRecommendation() async throws {
         let session = try Session()
         defer { session.cleanup() }

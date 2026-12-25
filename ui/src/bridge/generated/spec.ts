@@ -56,7 +56,10 @@ export const albumFields: { id: SmartAlbumField; comparisons: SmartAlbumComparis
       "converted",
       "edited",
       "monochrome",
-      "offline"
+      "offline",
+      "unexported",
+      "exported",
+      "outdated"
     ],
     "comparisons": [
       "equals",
@@ -235,6 +238,10 @@ export const commands = [
   {
     "id": "exportSelection",
     "title": "command.exportSelection"
+  },
+  {
+    "id": "reexportChanged",
+    "title": "command.reexportChanged"
   },
   {
     "id": "exportQueue",
@@ -1949,6 +1956,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "exportSelection"
         },
         {
+          "command": "reexportChanged"
+        },
+        {
           "command": "contactSheet"
         },
         {
@@ -2117,6 +2127,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
             [
               {
                 "roll": "exportRoll"
+              },
+              {
+                "roll": "reexportChanged"
               }
             ],
             [

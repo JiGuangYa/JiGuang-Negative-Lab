@@ -169,6 +169,7 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
         self.asset = asset
         // The job already is a frozen copy of the state it renders.
         self.asset.snapshots = nil
+        self.asset.lastExport = nil
         self.colorLook = colorLook
         self.flatFieldProfile = flatFieldProfile
         self.rollDensityReference = rollDensityReference

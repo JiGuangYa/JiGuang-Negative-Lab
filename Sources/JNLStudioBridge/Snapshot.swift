@@ -79,11 +79,13 @@ extension StudioBridge {
         var revisions = [String: Int]()
         var metadata = [String: ImageMetadata]()
         var missing = [UUID]()
+        var changed = [UUID]()
         var degraded = [String: String]()
         for roll in s.rolls {
             counts[roll.id.uuidString] = roll.assets.lazy.filter { $0.trashedAt == nil }.count
             for asset in roll.assets {
                 if s.isSourceMissing(asset) { missing.append(asset.id) }
+                if s.exportState(of: asset) == .changed { changed.append(asset.id) }
                 let id = asset.id.uuidString
                 revisions[id] = renderRevision(for: asset)
                 if s.previewAssetID == asset.id {
@@ -138,7 +140,7 @@ extension StudioBridge {
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
             stripLayout: stripLayout(), stripAnalyses: strips,
-            rolls: s.rolls, missingOriginals: missing, degraded: degraded, renderRevisions: revisions, metadata: metadata,
+            rolls: s.rolls, missingOriginals: missing, changedExports: changed, degraded: degraded, renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,

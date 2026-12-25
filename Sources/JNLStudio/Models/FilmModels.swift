@@ -242,13 +242,14 @@ package struct LibraryFilter: Equatable, Sendable, Codable {
     package var colorLabel: FilmColorLabel?
     package var favoritesOnly = false
     package var developmentState: DevelopmentStateFilter = .any
+    package var exportState: ExportState?
 
     package var isActive: Bool {
-        minimumRating > 0 || colorLabel != nil || favoritesOnly || developmentState != .any
+        minimumRating > 0 || colorLabel != nil || favoritesOnly || developmentState != .any || exportState != nil
     }
 
     package var activeCount: Int {
-        [minimumRating > 0, colorLabel != nil, favoritesOnly, developmentState != .any]
+        [minimumRating > 0, colorLabel != nil, favoritesOnly, developmentState != .any, exportState != nil]
             .filter { $0 }.count
     }
 
@@ -262,11 +263,16 @@ package struct LibraryFilter: Equatable, Sendable, Codable {
             }
             if !frame.isFavorite { result.favoritesOnly = false }
             if !result.matches(frame) { result.developmentState = .any }
+            if !result.matches(frame) { result.exportState = nil }
         }
         return result
     }
 
-    package func matches(_ asset: FilmAsset) -> Bool {
+    /// Only the library knows whether an exported photo was changed since.
+    package func matches(
+        _ asset: FilmAsset, exportState state: (FilmAsset) -> ExportState = { $0.lastExport == nil ? .never : .current }
+    ) -> Bool {
+        if let exportState, state(asset) != exportState { return false }
         if asset.rating < minimumRating { return false }
         if let colorLabel, FilmColorLabel(storedValue: asset.colorLabel) != colorLabel { return false }
         if favoritesOnly, !asset.isFavorite { return false }
@@ -547,6 +553,9 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     package var copyIndex: Int?
     /// How the frame was exposed, for all copies of the photo.
     package var record: FrameRecord?
+    /// The last file made from this photo. Missing before 0.31 and until one
+    /// was exported.
+    package var lastExport: ExportRecord?
     /// Present only when reorienting a fractional crop would lose precision.
     private var cropBeforeRAWPolicyChange: FrameCrop?
 
@@ -669,6 +678,9 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
             cropBeforeRAWPolicyChange = adjustments.crop.map(reverse) == before ? nil : before
         }
     }
+
+    /// Whether the photo can be exported.
+    package var isDeveloped: Bool { isConverted }
 
     package var isVirtualFrame: Bool {
         sourceCrop != nil && sourceAssetID != nil && sourceFrameIndex != nil

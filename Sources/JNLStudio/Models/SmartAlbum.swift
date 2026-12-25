@@ -52,6 +52,7 @@ package enum SmartAlbumField: String, CaseIterable, Codable, Sendable, Identifia
 
 package enum SmartAlbumState: String, CaseIterable, Codable, Sendable {
     case converted, edited, monochrome, offline
+    case unexported, exported, outdated
 
     package var title: String {
         let fallback = switch self {
@@ -59,6 +60,9 @@ package enum SmartAlbumState: String, CaseIterable, Codable, Sendable {
         case .edited: "已编辑"
         case .monochrome: "黑白"
         case .offline: "原片离线"
+        case .unexported: ExportState.never.title
+        case .exported: ExportState.current.title
+        case .outdated: ExportState.changed.title
         }
         return L10n.catalogueTitle("album.state." + rawValue, fallback: fallback)
     }
@@ -216,17 +220,18 @@ package struct SmartAlbum: Codable, Equatable, Identifiable, Sendable {
 
     /// Tests the photos of one roll. What is known about the roll is compared
     /// once, not for every photo.
-    package func matcher(in roll: FilmRoll, isMissing: @escaping (FilmAsset) -> Bool) -> (FilmAsset) -> Bool {
+    package func matcher(in roll: FilmRoll, isMissing: @escaping (FilmAsset) -> Bool,
+                         exportState: @escaping (FilmAsset) -> ExportState = { $0.lastExport == nil ? .never : .current }) -> (FilmAsset) -> Bool {
         let rules = rules.filter(\.isComplete)
         guard !rules.isEmpty else { return { _ in false } }
         let settled = rules.compactMap { $0.answer(for: roll) }
         let open = rules.filter { $0.answer(for: roll) == nil }
         if matchesAll {
             guard settled.allSatisfy({ $0 }) else { return { _ in false } }
-            return { asset in open.allSatisfy { $0.matches(asset, in: roll, isMissing: isMissing) } }
+            return { asset in open.allSatisfy { $0.matches(asset, in: roll, isMissing: isMissing, exportState: exportState) } }
         }
         guard !settled.contains(true) else { return { _ in true } }
-        return { asset in open.contains { $0.matches(asset, in: roll, isMissing: isMissing) } }
+        return { asset in open.contains { $0.matches(asset, in: roll, isMissing: isMissing, exportState: exportState) } }
     }
 }
 
@@ -242,7 +247,8 @@ private extension SmartAlbumRule {
         }
     }
 
-    func matches(_ asset: FilmAsset, in roll: FilmRoll, isMissing: (FilmAsset) -> Bool) -> Bool {
+    func matches(_ asset: FilmAsset, in roll: FilmRoll, isMissing: (FilmAsset) -> Bool,
+                 exportState: (FilmAsset) -> ExportState) -> Bool {
         switch field {
         case .rating: return compares(asset.rating)
         case .colorLabel:
@@ -254,6 +260,9 @@ private extension SmartAlbumRule {
             case .edited: asset.isEdited
             case .monochrome: asset.isConverted && asset.adjustments.monochrome != nil
             case .offline: isMissing(asset)
+            case .unexported: exportState(asset) == .never
+            case .exported: exportState(asset) == .current
+            case .outdated: exportState(asset) == .changed
             case nil: false
             }
             return holds == (comparison == .equals)

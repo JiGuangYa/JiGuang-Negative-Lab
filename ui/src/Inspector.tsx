@@ -1390,7 +1390,8 @@ function RollArchive({ roll }: { roll: FilmRoll }) {
 
 function Info({ a }: Photo) {
   const r = useUI(currentRoll)!,
-    m = useUI((s) => s.state.metadata[a.id])
+    m = useUI((s) => s.state.metadata[a.id]),
+    changed = useUI((s) => s.state.changedExports.includes(a.id))
   return (
     <div data-feature="inspector.info">
       <RollArchive key={r.id} roll={r} />
@@ -1448,6 +1449,20 @@ function Info({ a }: Photo) {
             </div>
           ))}
         </dl>
+        <dl data-feature="inspector.info.exported">
+          <div>
+            <dt>{t('inspector.info.exported')}</dt>
+            <dd>{a.lastExport ? date(a.lastExport.date) : t('export.state.never')}</dd>
+          </div>
+        </dl>
+        {changed && <small className="warn">{t('export.state.changed')}</small>}
+        {a.lastExport && (
+          <B
+            data-feature="inspector.info.exported-file"
+            data-tip={displayPath(a.lastExport.url)}
+            onClick={() => command({ type: 'prepareExport', reveal: a.id })}
+          />
+        )}
         <p data-feature="inspector.info.path" style={{ userSelect: 'text' }}>
           {displayPath(a.url)}
         </p>
