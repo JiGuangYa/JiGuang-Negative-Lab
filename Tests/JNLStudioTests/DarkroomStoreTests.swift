@@ -908,9 +908,10 @@ struct LightboxStoreTests {
         #expect(store.routeShortcut("home") && names(store) == "A.png")
 
         // Keys of the hidden workspace do nothing and are not passed on.
-        for key in ["r", "q", "c", "y"] { #expect(store.routeShortcut(key)) }
+        for key in ["r", "q", "c", "y", "k", "t"] { #expect(store.routeShortcut(key)) }
         #expect(!store.isSpatialEditing && !store.isComparing && store.lightbox != nil)
-        #expect(!store.routeShortcut("k") && !store.routeShortcut("4", editingText: true))
+        #expect(!store.showsPrinterKeys && store.testStrip == nil)
+        #expect(!store.routeShortcut("u") && !store.routeShortcut("4", editingText: true))
 
         try await library.settle()
         #expect(store.routeShortcut("\\") && store.lightbox?.showsOriginal == true && !store.isShowingOriginal)
