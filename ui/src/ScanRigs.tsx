@@ -43,7 +43,7 @@ export function ScanRigs() {
                     change={(id) => { select(id); remove(false) }} />
                   {target && <small>{t('rig.changed', target)}</small>}
                   <div>{[t('rig.raw', t(rig.policy)), t('rig.rotation', rig.turns * 90), t(rig.flipped ? 'rig.flip' : 'rig.normal')].join(' · ')}</div>
-                  {rig.preset && <div>{t('rig.preset')} · {rig.preset}</div>}
+                  {rig.preset && <div>{t('rig.preset')} · {rig.presetKey ? t(rig.presetKey) : rig.preset}</div>}
                   {rig.flat && <>
                     <span className="cut">{t('rig.flat', rig.flat)}</span>
                     <small>{t('rig.saved', new Date((rig.created! + 978307200) * 1000).toLocaleDateString(language))}</small>

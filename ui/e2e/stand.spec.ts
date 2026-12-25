@@ -43,6 +43,7 @@ test('a saved copy stand can be chosen for new rolls, applied, undone and delete
     await expect(next).toHaveValue('')
     await next.selectOption({ label: '35 mm' })
     await expect(next).not.toHaveValue('')
+    await expect(panel).toContainText('Starting preset · JNL Natural Warmth')
     await capture(page, 'rig-' + theme)
     await panel.getByRole('button', { name: 'Apply to roll' }).click()
     await expect(panel).toHaveCount(0)

@@ -125,6 +125,12 @@
       "properties": {
         "action": {
           "$ref": "#/$defs/LightCheckAction"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -3230,6 +3236,12 @@
             },
             "action": {
               "$ref": "#/$defs/LightCheckAction"
+            },
+            "labels": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
             }
           },
           "required": [
@@ -8793,6 +8805,9 @@
           "type": "number"
         },
         "preset": {
+          "type": "string"
+        },
+        "presetKey": {
           "type": "string"
         }
       },

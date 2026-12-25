@@ -224,7 +224,8 @@ extension StudioBridge {
             scanRigs: s.scanRigPanel.map { panel in
                 ScanRigState(items: s.scanRigs.items.map {
                     RigSummary(id: $0.id, name: $0.name, policy: $0.policy, turns: $0.turns, flipped: $0.flipped,
-                               flat: $0.profile?.sourceFilename, created: $0.profile?.createdAt, preset: $0.preset?.name)
+                               flat: $0.profile?.sourceFilename, created: $0.profile?.createdAt, preset: $0.preset?.name,
+                               presetKey: $0.preset.flatMap { $0.isBuiltIn ? StudioOptions.presetKeys[$0.id] : nil })
                 }, defaultID: s.scanRigs.defaultID, target: s.rigTarget?.name, canSave: s.canSaveRig, canApply: s.canApplyRig,
                 canEdit: s.canManageRigs, full: s.scanRigs.items.count >= ScanRigCatalog.limit, progress: panel.progress)
             },

@@ -1026,7 +1026,7 @@ export function mock(q: URLSearchParams): Transport {
           const profile = roll.flatFieldProfile?.isEnabled ? roll.flatFieldProfile : undefined
           rigs.push({ name: c.name!, id: id(), turns: a.adjustments.rotationQuarterTurns ?? 0,
             flipped: !!a.adjustments.isHorizontallyFlipped, policy: roll.rawOrientationPolicy ?? 'camera',
-            profile, flat: profile?.sourceFilename, created: profile?.createdAt, preset: p?.name, look: p?.adjustments })
+            profile, flat: profile?.sourceFilename, created: profile?.createdAt, preset: p && presetText(p), look: p?.adjustments })
         }
         if (c.action === 'choose' && canEdit) defaultRig = item
         if (c.action === 'delete' && canEdit) {

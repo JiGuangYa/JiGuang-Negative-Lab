@@ -105,10 +105,12 @@ package extension LibraryStore {
         return task
     }
 
-    func exportLightCheck() {
+    // On Windows the message catalogue belongs to the web view. It
+    // supplies labels only. The readings and output path stay native.
+    func exportLightCheck(labels: [String: String] = [:]) {
         guard let check = lightCheck, let url = platform.choose(.lightReport("JNL-Light.txt")).first else { return }
         do {
-            let text = check.report { L10n.catalogueTitle($0, fallback: $0) }
+            let text = check.report { labels[$0] ?? L10n.catalogueTitle($0, fallback: $0) }
             try text.write(to: url, atomically: true, encoding: .utf8)
             lightCheck?.saved = url.lastPathComponent
         } catch { alert = .failure(error) }

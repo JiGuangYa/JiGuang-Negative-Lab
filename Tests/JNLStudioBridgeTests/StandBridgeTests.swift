@@ -31,8 +31,10 @@ struct StandBridgeTests {
         try await session.send("command", ["type": "lightCheck", "action": "open"])
         let check = try #require(session.bridge.snapshot().lightCheck)
         #expect(check.rows.count == 4 && check.rows[2].result == "light.good")
-        try await session.send("command", ["type": "lightCheck", "action": "save"])
-        #expect(try String(contentsOf: report, encoding: .utf8).contains("blank.png"))
+        try await session.send("command", ["type": "lightCheck", "action": "save",
+                                           "labels": ["light.title": "Copy stand lighting"]])
+        let exported = try String(contentsOf: report, encoding: .utf8)
+        #expect(exported.hasPrefix("Copy stand lighting\nblank.png"))
         try await session.send("command", ["type": "lightCheck", "action": "close"])
         #expect(session.bridge.snapshot().lightCheck == nil)
     }

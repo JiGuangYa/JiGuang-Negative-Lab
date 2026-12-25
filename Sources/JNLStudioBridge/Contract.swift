@@ -662,6 +662,7 @@ struct RigSummary: Codable {
     let flat: String?
     let created: Date?
     let preset: String?
+    let presetKey: String?
 }
 
 struct ScanRigState: Codable {
@@ -681,6 +682,7 @@ enum LightCheckAction: String, Codable {
 
 struct LightCheckCommand: Codable {
     let action: LightCheckAction
+    let labels: [String: String]?
 }
 
 enum RetakesAction: String, Codable {

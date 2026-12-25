@@ -18,11 +18,16 @@ export function LightCheckPanel() {
   }, [check])
   if (!check) return null
   const { rows, comparing, pixels, columns, name, difference, saved } = check
+  const save = () => {
+    const keys = ['light.title', 'light.difference', ...rows.flatMap((r) => [r.title, r.result, r.advice])]
+    const labels = Object.fromEntries(keys.map((key) => [key, t(key)]))
+    void command({ type: 'lightCheck', action: 'save', labels })
+  }
   return (
     <Sheet title={t('light.title')} data-feature="rig.light" close={close} width={584} footer={
       <>
         <B label={t('light.compare')} disabled={comparing} onClick={() => command({ type: 'lightCheck', action: 'compare' })} />
-        <B label={t('light.save')} disabled={comparing} onClick={() => command({ type: 'lightCheck', action: 'save' })} />
+        <B label={t('light.save')} disabled={comparing} onClick={save} />
         <B className="end" primary label={t(comparing ? 'cancel' : 'done')} onClick={close} />
       </>
     }>

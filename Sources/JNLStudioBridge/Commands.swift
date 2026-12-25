@@ -179,7 +179,7 @@ extension StudioBridge {
             switch c.action {
             case .open: try run(.lightCheck)
             case .compare: s.compareLight()
-            case .save: s.exportLightCheck()
+            case .save: s.exportLightCheck(labels: c.labels ?? [:])
             case .close: s.closeLightCheck()
             }
         case .retakes:

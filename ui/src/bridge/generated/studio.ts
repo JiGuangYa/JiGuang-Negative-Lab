@@ -27,6 +27,7 @@ export interface Events extends HostEvents {
 }
 export interface LightCheckCommand {
   action: LightCheckAction
+  labels?: Record<string, string>
 }
 export type LightCheckAction = "open" | "compare" | "save" | "close"
 export interface RetakesCommand {
@@ -1673,6 +1674,7 @@ export interface RigSummary {
   flat?: string
   created?: number
   preset?: string
+  presetKey?: string
 }
 export interface MatchState {
   reference: string
