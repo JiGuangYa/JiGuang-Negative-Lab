@@ -90,6 +90,7 @@ private func generate() throws {
         "lightboxIntervals": LightboxSettings.intervals.map { Int($0) }, "loupeScales": LightboxSettings.loupeScales,
         "lightboxSettings": try JSONSerialization.jsonObject(with: JSONEncoder().encode(LightboxSettings())),
         "recordFields": FrameRecordField.allCases.map(\.rawValue),
+        "processingFields": ProcessingField.allCases.map(\.rawValue),
         "searchFields": LibrarySearch.fields.mapValues(\.rawValue),
         "albumFields": SmartAlbumField.allCases.map { field in
             ["id": field.rawValue, "comparisons": field.comparisons.map(\.rawValue), "choices": field.choices, "isText": field.isText]

@@ -2682,6 +2682,42 @@
     ]
   },
   {
+    "id": "inspector.info.processing",
+    "area": "inspector.info",
+    "titleZh": "冲洗记录与底片编号",
+    "titleEn": "Film processing and sleeve number",
+    "mac": "Sources/JNLApp/Views/ProcessingSection.swift#ProcessingSection",
+    "windows": "ui/src/Processing.tsx#Processing",
+    "tests": [
+      "Tests/JNLStudioTests/ProcessingTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.processing-entries",
+    "area": "inspector.info",
+    "titleZh": "选用以前填写的冲洗内容",
+    "titleEn": "Earlier processing entries",
+    "mac": "Sources/JNLApp/Views/ProcessingSection.swift#ProcessingSection",
+    "windows": "ui/src/Processing.tsx#Processing",
+    "tests": [
+      "Tests/JNLStudioTests/ProcessingTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.repeat-processing",
+    "area": "inspector.info",
+    "titleZh": "沿用上一卷的冲洗记录",
+    "titleEn": "Repeat processing from the previous roll",
+    "mac": "Sources/JNLApp/Views/ProcessingSection.swift#ProcessingSection",
+    "windows": "ui/src/Processing.tsx#Processing",
+    "tests": [
+      "Tests/JNLStudioTests/ProcessingTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.info.rating",
     "area": "inspector.info",
     "titleZh": "评分",
@@ -6257,6 +6293,54 @@
     "tests": [
       "Tests/JNLStudioTests/ImportDuplicateTests.swift",
       "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
+    "id": "library.stock",
+    "area": "library",
+    "titleZh": "自己的胶片型号",
+    "titleEn": "Films of your own",
+    "mac": "Sources/JNLApp/Views/FilmStockView.swift#FilmStockView",
+    "windows": "ui/src/Library.tsx#library.stock",
+    "tests": [
+      "Tests/JNLStudioTests/FilmStockTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
+    "id": "library.new-photos",
+    "area": "library",
+    "titleZh": "查找胶卷文件夹里的新照片",
+    "titleEn": "Find new photos in the folder of a roll",
+    "mac": "Sources/JNLApp/Views/NewPhotosView.swift#NewPhotosView",
+    "windows": "ui/src/Library.tsx#library.new-photos",
+    "tests": [
+      "Tests/JNLStudioTests/NewPhotosTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
+    "id": "photo.move",
+    "area": "photo",
+    "titleZh": "移到胶卷",
+    "titleEn": "Move to roll",
+    "mac": "Sources/JNLApp/Views/MoveRollView.swift#MoveRollView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/MoveRollTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
+    "id": "photo.split-roll",
+    "area": "photo",
+    "titleZh": "拆成新胶卷",
+    "titleEn": "Split into a new roll",
+    "mac": "Sources/JNLApp/Views/MoveRollView.swift#MoveRollView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/MoveRollTests.swift",
+      "ui/e2e/rolls.spec.ts"
     ]
   },
   {

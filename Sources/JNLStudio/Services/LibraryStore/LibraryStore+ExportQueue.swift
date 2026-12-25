@@ -592,7 +592,10 @@ package extension LibraryStore {
             "camera": roll?.filmCamera ?? "",
             "iso": roll?.ratedISO.map { "ISO\($0)" } ?? "",
             "frame": frameLabel(of: asset) ?? "",
-            "shot": asset.record?.compactDate ?? ""
+            "shot": asset.record?.compactDate ?? "",
+            "sleeve": roll?.processing?.sleeve ?? "",
+            "developer": roll?.processing?.developer ?? "",
+            "push": roll?.processing?.pushForFilename ?? ""
         ]
     }
 

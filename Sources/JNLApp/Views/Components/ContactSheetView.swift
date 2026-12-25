@@ -99,6 +99,10 @@ struct ContactSheetView: View {
                     proxy.scrollTo(id)
                 }
             }
+            // Another collection may go on with the photo that is selected.
+            .onChange(of: store.collectionKey, initial: true) {
+                if let id = store.selectedAssetID { proxy.scrollTo(id) }
+            }
         }
     }
 
@@ -177,6 +181,9 @@ struct ContactSheetView: View {
                 photoCommand(.reveal, asset)
                 photoCommand(.exportSelection, asset)
             }
+            Divider()
+            photoCommand(.moveToRoll, asset)
+            photoCommand(.splitRoll, asset)
             Divider()
             // jnl-feature: contact.trash
             photoCommand(.trash, asset, role: .destructive)

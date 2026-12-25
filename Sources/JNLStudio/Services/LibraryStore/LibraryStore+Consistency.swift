@@ -77,7 +77,7 @@ package extension LibraryStore {
     func showConsistency(ofRoll id: UUID) {
         guard rolls.contains(where: { $0.id == id }) else { return }
         showsConsistency = true
-        if consistencyRoll?.id == id { refreshConsistency() } else { Task { await selectRoll(id) } }
+        if consistencyRoll?.id == id { refreshConsistency() } else { Task { await selectRoll(id, resuming: false) } }
     }
 
     func endConsistency() {

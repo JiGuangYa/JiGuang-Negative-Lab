@@ -147,7 +147,8 @@ extension StudioBridge {
                 .init(album: draft.album, isNew: draft.isNew, count: s.photos(in: draft.album).count, canSave: s.canSaveAlbumDraft,
                       suggestions: albumSuggestions(for: draft.album))
             },
-            yearbook: s.yearbook, renameDraft: s.renameDraft, releaseNotes: s.releaseNotes,
+            yearbook: s.yearbook, renameDraft: s.renameDraft, moveDraft: s.moveDraft, stockDraft: s.stockDraft, newPhotosDraft: s.newPhotosDraft, filmStocks: s.filmStockChoices,
+            processingSource: s.selectedAssetRoll.flatMap { s.processingSource(for: $0.id)?.name }, releaseNotes: s.releaseNotes,
             libraryFilter: s.libraryFilter, sortOrder: s.sortOrder, filteredAssets: s.filteredAssets.map(\.id),
             counts: counts, preferences: prefs, developmentPresets: s.allDevelopmentPresets,
             filmStripTemplates: s.allFilmStripTemplates, colorLooks: s.customColorLooks.map(LookSummary.init),

@@ -122,6 +122,7 @@ package final class LibraryStore {
             filmAnalysis = selectedAsset?.filmAnalysis?.upgradedFromMirroredCoreImageRows()
             setNeedsConsistency()
             lightboxDidShowPhoto()
+            placeDidChange()
         }
     }
     package var selectedAssetIDs: Set<UUID> = [] {
@@ -141,6 +142,19 @@ package final class LibraryStore {
     package var renameDraft: RenameDraft?
     @ObservationIgnored var renameMoves: [FileRename] = []
     @ObservationIgnored var renameDate = Date.now
+    package var stockDraft: FilmStockDraft?
+    /// Colour or black and white, for the films the owner typed in.
+    var filmKinds: [String: FilmStockFamily] = [:]
+    @ObservationIgnored var places: [LibraryPlace] = []
+    @ObservationIgnored var placeTask: Task<Void, Never>?
+    package var moveDraft: MoveDraft?
+    package var newPhotosDraft: NewPhotosDraft?
+    @ObservationIgnored package var newPhotosTask: Task<Void, Never>?
+    @ObservationIgnored var moveIDs: Set<UUID> = []
+    /// See `canSplitRoll`, which every menu asks.
+    @ObservationIgnored var firstPhotos: [UUID: UUID] = [:]
+    /// Several photos often go to the same roll one after the other.
+    @ObservationIgnored var lastMoveTarget: UUID?
     package var yearbook: Yearbook?
     package internal(set) var shortcutOverrides: [String: ShortcutBinding] = [:]
     package internal(set) var shortcutIssue: StudioMessage?
@@ -683,6 +697,8 @@ package final class LibraryStore {
         tetherSettings = Self.storedTetherSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)
         let defaults = platform.defaults
+        filmKinds = Self.filmKinds(in: defaults)
+        places = Self.storedPlaces(defaults)
         if let raw = defaults.string(forKey: Self.sortOrderDefaultsKey),
            let order = AssetSortOrder(rawValue: raw) {
             sortOrder = order
@@ -901,7 +917,11 @@ package final class LibraryStore {
         if libraryFilter.isActive {
             assets = assets.filter(libraryFilter.matches)
         }
+        return sorted(assets)
+    }
 
+    /// The order of the grid.
+    func sorted(_ assets: [FilmAsset]) -> [FilmAsset] {
         switch sortOrder {
         case .filenameAscending:
             return assets.sorted(by: filenameSortsBefore)
@@ -996,19 +1016,22 @@ package final class LibraryStore {
         allAssets.filter { $0.trashedAt == nil }
     }
 
-    package func selectRoll(_ id: UUID, showing photo: UUID? = nil) async {
+    /// Goes on with the last photo, or begins with the first for commands that
+    /// treat the whole roll.
+    package func selectRoll(_ id: UUID, showing photo: UUID? = nil, resuming: Bool = true) async {
         guard rolls.contains(where: { $0.id == id }) else { return }
+        rememberPlace()
         invalidateWhiteBalanceSampling()
         selectedRollID = id
         selectedSection = .roll
         searchText = ""
         // Resetting the search may have scheduled a debounced render.
         invalidatePreviewRendering()
-        // The first photo the grid shows. The roll's own first photo may be
+        // A photo the grid shows. The roll's own first photo may be
         // hidden by the attribute filter or sorted elsewhere; selecting it
         // previewed, and let Delete trash, a photo that is not in the grid.
         let visible = filteredAssets
-        let firstID = (visible.first { $0.id == photo } ?? visible.first)?.id
+        let firstID = visible.first { $0.id == photo }?.id ?? (resuming ? startingPhoto() : visible.first?.id)
         selectedAssetID = firstID
         selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
         selectionAnchorID = firstID
@@ -1027,6 +1050,7 @@ package final class LibraryStore {
     /// stands, and has already rendered its own preview.
     private func showOpenedCollection(firstID: UUID?, emptyMessage: StudioMessage) async {
         collectionNavigation &+= 1
+        placeDidChange()
         let navigation = collectionNavigation
         await loadThumbnails(beforePreview: true)
         guard navigation == collectionNavigation else { return }
@@ -1052,6 +1076,11 @@ package final class LibraryStore {
     }
 
     package func selectSection(_ section: LibrarySection) async {
+        rememberPlace()
+        await openSection(section)
+    }
+
+    func openSection(_ section: LibrarySection) async {
         invalidateWhiteBalanceSampling()
         selectedSection = section
         searchText = ""
@@ -1059,7 +1088,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
 
-        let firstID = filteredAssets.first?.id
+        let firstID = startingPhoto()
         selectedAssetID = firstID
         selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
         selectionAnchorID = firstID
@@ -1817,7 +1846,10 @@ package final class LibraryStore {
             updated.assets[i].relink(to: match.url, info: match.info, changed: match.changed)
             thumbnails.removeValue(forKey: updated.assets[i].id)
         }
-        updated.sourceFolder = folder
+        // Photos moved here from another roll have a folder of their own.
+        let isElsewhere = result.matches.count * 2 < updated.assets.count
+            && updated.sourceFolder.map { FileManager.default.fileExists(atPath: $0.path) } == true
+        if !isElsewhere { updated.sourceFolder = folder }
         if filmStripSplitDraft?.targetSourceAssetIDs.contains(where: { result.matches[$0] != nil }) == true {
             filmStripSplitDraft = nil
         }
@@ -2678,6 +2710,7 @@ package final class LibraryStore {
     private func invalidateVisibleAssets() {
         cachedVisibleAssets = nil
         cachedCounts = nil
+        firstPhotos = [:]
         visibleAssetsRevision &+= 1
     }
 
@@ -2741,9 +2774,13 @@ package final class LibraryStore {
     /// change leaves their thumbnails and exports untouched; a frame that is
     /// about to be (re)analysed receives it in case it turns out borderless.
     package func renderedRollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
+        Self.renderedReference(rollDensityReference(for: asset), for: asset)
+    }
+
+    static func renderedReference(_ reference: RollDensityReference?, for asset: FilmAsset) -> RollDensityReference? {
         guard asset.isConverted,
               asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
-              let reference = rollDensityReference(for: asset) else { return nil }
+              let reference else { return nil }
         let revision = reference.sourceFlatFieldRevision
         if asset.adjustments.densityCalibration?.filmBaseReference(for: revision) != nil { return nil }
         guard let analysis = asset.filmAnalysis,
@@ -2755,6 +2792,14 @@ package final class LibraryStore {
     private func rollDensityReference(in roll: FilmRoll, session: DensityScanSession?) -> RollDensityReference? {
         let key = RollDensityKey(rollID: roll.id, session: session)
         if let cached = rollDensityReferenceCache[key] { return cached }
+        let reference = Self.makeRollDensityReference(
+            in: roll, revision: roll.flatFieldProfile?.effectiveRenderRevision, session: session
+        )
+        rollDensityReferenceCache[key] = reference
+        return reference
+    }
+
+    static func makeRollDensityReference(in roll: FilmRoll, revision: UUID?, session: DensityScanSession?) -> RollDensityReference? {
         // Virtual copies measure the same border and count once.
         var measured = Set<UUID>()
         let analyses = roll.assets.compactMap { sibling -> FilmAnalysis? in
@@ -2763,13 +2808,7 @@ package final class LibraryStore {
                !measured.insert(sibling.familyID).inserted { return nil }
             return analysis
         }
-        let reference = RollDensityReference.make(
-            from: analyses,
-            flatFieldRevision: roll.flatFieldProfile?.effectiveRenderRevision,
-            scanSession: session
-        )
-        rollDensityReferenceCache[key] = reference
-        return reference
+        return RollDensityReference.make(from: analyses, flatFieldRevision: revision, scanSession: session)
     }
 
     /// What a frame contributes to its roll base.

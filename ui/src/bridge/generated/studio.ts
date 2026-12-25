@@ -440,6 +440,14 @@ export interface RollArchiveCommand {
   rollNotes?: string
 }
 export type RollArchiveField = "filmCamera" | "filmLens" | "ratedISO" | "rollNotes"
+export interface ProcessingCommand {
+  action: ProcessingAction
+  rollID: string
+  field?: ProcessingField
+  text?: string
+}
+export type ProcessingAction = "set" | "repeat"
+export type ProcessingField = "sleeve" | "date" | "developer" | "time" | "temperature" | "push" | "lab"
 export interface ContactSheetCommand {
   action: ContactSheetAction
   rollID?: string
@@ -523,7 +531,7 @@ export interface SmartAlbumRule {
   comparison: SmartAlbumComparison
   value: string
 }
-export type SmartAlbumField = "rating" | "colorLabel" | "favorite" | "state" | "stock" | "camera" | "lens" | "iso" | "roll" | "date" | "place" | "note" | "filename" | "imported"
+export type SmartAlbumField = "rating" | "colorLabel" | "favorite" | "state" | "stock" | "camera" | "lens" | "iso" | "roll" | "date" | "place" | "note" | "filename" | "imported" | "sleeve" | "developed" | "developer" | "push" | "lab"
 export type SmartAlbumComparison = "equals" | "differs" | "atLeast" | "atMost" | "contains" | "excludes" | "isEmpty" | "isFilled" | "since" | "until" | "within"
 export interface YearbookCommand {
   action: YearbookAction
@@ -589,6 +597,26 @@ export interface TetherSettings {
   followsNewest: boolean
   playsSound: boolean
 }
+export interface MovePhotosCommand {
+  action: MovePhotosAction
+  rollID?: string
+  name?: string
+}
+export type MovePhotosAction = "open" | "split" | "change" | "apply" | "close"
+export interface FilmStockCommand {
+  action: FilmStockAction
+  rollID?: string
+  name?: string
+  family?: FilmStockFamily
+}
+export type FilmStockAction = "open" | "apply" | "close"
+export type FilmStockFamily = "colorNegative" | "blackAndWhiteNegative"
+export interface NewPhotosCommand {
+  action: NewPhotosAction
+  rollID?: string
+  file?: string
+}
+export type NewPhotosAction = "open" | "toggle" | "add" | "close"
 export interface ExplainCommand {
   action: string
 }
@@ -686,6 +714,11 @@ export interface StudioState {
   albumDraft?: AlbumDraftState
   yearbook?: Yearbook
   renameDraft?: RenameDraft
+  moveDraft?: MoveDraft
+  stockDraft?: FilmStockDraft
+  newPhotosDraft?: NewPhotosDraft
+  filmStocks: FilmStockChoice[]
+  processingSource?: string
   releaseNotes?: ReleaseNotes
   libraryFilter: LibraryFilter
   sortOrder: AssetSortOrder
@@ -810,10 +843,20 @@ export interface FilmRoll {
   filmLens?: string
   ratedISO?: number
   rollNotes?: string
+  processing?: ProcessingRecord
   rawOrientationPolicy?: RAWOrientationPolicy
   flatFieldProfile?: FlatFieldProfile
   isSlide?: boolean
   assets: FilmAsset[]
+}
+export interface ProcessingRecord {
+  sleeve?: string
+  date?: string
+  developer?: string
+  time?: string
+  temperature?: string
+  push?: string
+  lab?: string
 }
 export type RAWOrientationPolicy = "camera" | "ignore"
 export interface FlatFieldProfile {
@@ -1061,6 +1104,46 @@ export interface RenameRow {
   id: string
   before: string
   after: string
+}
+export interface MoveDraft {
+  isSplit: boolean
+  count: number
+  first: string
+  last: string
+  companions: number
+  targets: string[]
+  rollID?: string
+  name: string
+  warnings: MoveWarning[]
+  isMoving: boolean
+}
+export interface MoveWarning {
+  kind: MoveWarningKind
+  count: number
+}
+export type MoveWarningKind = "flatField" | "filmBase" | "orientation"
+export interface FilmStockDraft {
+  rollID: string
+  rollName: string
+  name: string
+  family: FilmStockFamily
+}
+export interface NewPhotosDraft {
+  rollID: string
+  rollName: string
+  isSearching: boolean
+  files: NewPhoto[]
+  leftOut: string[]
+}
+export interface NewPhoto {
+  id: string
+  name: string
+  modified: number
+}
+export interface FilmStockChoice {
+  name: string
+  family?: FilmStockFamily
+  isBuiltIn: boolean
 }
 export interface ReleaseNotes {
   version: string
@@ -1490,6 +1573,7 @@ export type StudioCommand =
   | ({ type: "analyzeStrip" })
   | ({ type: "editStrip" } & EditStripCommand)
   | ({ type: "rollArchive" } & RollArchiveCommand)
+  | ({ type: "processing" } & ProcessingCommand)
   | ({ type: "snapshot" } & CatalogCommand)
   | ({ type: "virtualCopy" })
   | ({ type: "contactSheet" } & ContactSheetCommand)
@@ -1504,6 +1588,9 @@ export type StudioCommand =
   | ({ type: "densitometer" } & DensitometerCommand)
   | ({ type: "autoLevel" } & AutoLevelCommand)
   | ({ type: "tether" } & TetherCommand)
+  | ({ type: "movePhotos" } & MovePhotosCommand)
+  | ({ type: "filmStock" } & FilmStockCommand)
+  | ({ type: "newPhotos" } & NewPhotosCommand)
   | ({ type: "explain" } & ExplainCommand)
   | ({ type: "jumpToStep" } & JumpToStepCommand)
   | ({ type: "renameFiles" } & RenameFilesCommand)

@@ -166,6 +166,42 @@ extension StudioBridge {
             if c.resetAll == true { s.resetShortcuts() }
             else if let slot = c.slot { s.setShortcut(slot, binding: c.binding) }
             else { throw StudioError.invalid }
+        case .filmStock:
+            let c = try read(FilmStockCommand.self)
+            switch c.action {
+            case .open:
+                guard let id = c.rollID else { throw StudioError.invalid }
+                try run(.filmStock, .roll(id))
+            case .apply:
+                guard s.stockDraft != nil, let name = c.name else { throw StudioError.invalid }
+                s.updateFilmStock(name)
+                if let family = c.family { s.stockDraft?.family = family }
+                s.applyFilmStock()
+            case .close: s.stockDraft = nil
+            }
+        case .newPhotos:
+            let c = try read(NewPhotosCommand.self)
+            switch c.action {
+            case .open:
+                guard let id = c.rollID else { throw StudioError.invalid }
+                try run(.findNewPhotos, .roll(id))
+            case .toggle:
+                guard let file = c.file else { throw StudioError.invalid }
+                s.toggleNewPhoto(file)
+            case .add: await s.addNewPhotos()
+            case .close: s.closeNewPhotos()
+            }
+        case .movePhotos:
+            let c = try read(MovePhotosCommand.self)
+            switch c.action {
+            case .open: try run(.moveToRoll)
+            case .split: try run(.splitRoll)
+            case .change, .apply:
+                guard let draft = s.moveDraft, c.rollID.map(draft.targets.contains) ?? true else { throw StudioError.invalid }
+                s.updateMove(to: c.rollID, name: c.name)
+                if c.action == .apply { await s.applyMove() }
+            case .close: s.closeMove()
+            }
         case .renameFiles:
             let c = try read(RenameFilesCommand.self)
             switch c.action {
@@ -384,6 +420,15 @@ extension StudioBridge {
             guard s.rolls.contains(where: { $0.id == c.rollID }) else { throw StudioError.invalid }
             s.updateRollArchive(for: c.rollID, filmCamera: c.filmCamera, filmLens: c.filmLens,
                                 ratedISO: c.ratedISO, rollNotes: c.rollNotes, field: c.field)
+        case .processing:
+            let c = try read(ProcessingCommand.self)
+            guard s.rolls.contains(where: { $0.id == c.rollID }) else { throw StudioError.invalid }
+            switch c.action {
+            case .set:
+                guard let field = c.field else { throw StudioError.invalid }
+                s.setProcessing(field, c.text ?? "", for: c.rollID)
+            case .repeat: s.repeatProcessing(for: c.rollID)
+            }
         case .preset, .look, .template: try catalog(name, read(CatalogCommand.self))
         case .snapshot:
             let c = try read(CatalogCommand.self)
@@ -483,6 +528,9 @@ extension StudioBridge {
                 if c.value == "" { try run(.chooseStock(nil)) }
                 else if let profile = StudioOptions.filmStocks.first(where: { $0.name == c.value }) {
                     try run(.chooseStock(profile.id))
+                } else if let own = s.ownFilmStocks.first(where: { $0.name == c.value }) {
+                    guard s.canPerform(.chooseStock(nil)) else { throw StudioError.invalid }
+                    s.setFilmStock(own.name, for: c.id)
                 } else { throw StudioError.invalid }
             case .flat: try s.importFlatFieldWithPanel(reference: path(c.value))
             case .disable, .enable: s.setFlatFieldEnabled(c.action == .enable)

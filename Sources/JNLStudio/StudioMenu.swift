@@ -14,7 +14,7 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind
+        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move
     }
 
     /// Rows that come from a list of options or from the library.
@@ -57,11 +57,11 @@ package struct StudioMenu: Identifiable, Sendable {
         ]),
         .init(id: .roll, sections: [
             [.roll(.importRoll), .roll(.tether), .submenu(.orientation, [[.choices(.orientations)]]),
-             .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsSlide)]])],
+             .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsSlide)], [.roll(.filmStock)]])],
             [.roll(.convertRoll), .command(.levelRoll), .command(.rollWhites), .command(.consistency)],
             [.submenu(.rollOutput, [[.roll(.exportRoll)], [.roll(.contactSheet), .roll(.webAlbum)]])],
             [.command(.frameLog), .command(.yearbook)],
-            [.roll(.renameRoll), .roll(.relinkRoll), .roll(.revealRoll)],
+            [.roll(.renameRoll), .roll(.findNewPhotos), .roll(.relinkRoll), .roll(.revealRoll)],
             [.roll(.removeRoll)],
         ]),
         .init(id: .photo, sections: [
@@ -71,7 +71,8 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.selectAll), .command(.deselect)],
             [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite),
              .submenu(.filmKind, [[.command(.treatAsNegative), .command(.treatAsSlide)]])],
-            [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal)],
+            [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal),
+             .submenu(.move, [[.command(.moveToRoll), .command(.splitRoll)]])],
             [.command(.trash), .command(.restore), .command(.emptyTrash)],
         ]),
         .init(id: .develop, sections: [
@@ -136,7 +137,8 @@ package extension StudioMenu.Family {
         case .geometry: L10n.catalogueTitle("windows.menu.geometry", fallback: "拉直与旋转")
         case .film: L10n.catalogueTitle("windows.menu.film", fallback: "画幅与片基")
         case .filmKind: L10n.catalogueTitle("windows.menu.filmKind", fallback: "底片类型")
-        case .rollFilmKind: L10n.catalogueTitle("windows.menu.rollFilmKind", fallback: "整卷底片类型")
+        case .rollFilmKind: L10n.catalogueTitle("windows.menu.rollFilmKind", fallback: "整卷胶片类型与型号")
+        case .move: L10n.catalogueTitle("windows.menu.move", fallback: "移动与拆分")
         }
     }
 }

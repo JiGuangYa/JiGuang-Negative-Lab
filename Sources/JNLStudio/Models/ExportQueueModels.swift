@@ -16,6 +16,9 @@ package enum ExportJobStatus: String, Codable, Hashable, Sendable {
 /// Catalog facts written into an exported file as XMP so other apps (Photos,
 /// Lightroom, Bridge, Finder) see the rating, label, title and film.
 package struct ExportMetadata: Codable, Hashable, Sendable {
+    /// Tells exported pictures from originals, see `findNewPhotos`.
+    package static let creator = "JiGuang Negative Lab"
+
     package var title: String
     package var rating: Int
     package var colorLabel: Int
@@ -82,7 +85,7 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
             if value.isEmpty { return "" }
             return "<dc:\(key)><rdf:Alt><rdf:li xml:lang=\"x-default\">\(escaped(value))</rdf:li></rdf:Alt></dc:\(key)>"
         }
-        let name = "JiGuang Negative Lab" + (version.map { " \($0)" } ?? "")
+        let name = Self.creator + (version.map { " \($0)" } ?? "")
         var spaces = "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\""
         var attributes = "xmp:Rating=\"\(min(5, max(0, rating)))\" xmp:CreatorTool=\"\(escaped(name))\""
         if let colorLabelName { attributes += " xmp:Label=\"\(colorLabelName)\"" }

@@ -46,7 +46,7 @@ import { compare, comparing, reference, versions, versionTitle } from './compari
 import { Thumbnail } from './Library'
 import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
-import { photoScopes, defaults, ranges, mixerHues, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
+import { photoScopes, defaults, ranges, mixerHues, frame, ratios, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
   DevelopmentSection,
   FilmAsset,
@@ -65,6 +65,7 @@ import { DensitometerPanel } from './Densitometer'
 import type { ClippingSummary } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
 import { developed, neutralTones } from './film'
+import { Processing } from './Processing'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
 export const histogram = new EventTarget()
@@ -206,7 +207,7 @@ function SectionEye({ section }: { section: DevelopmentSection }) {
   )
 }
 export function Group({ title, extra, children, section }: {
-  title: string; extra?: ReactNode; children: ReactNode; section?: DevelopmentSection
+  title: ReactNode; extra?: ReactNode; children: ReactNode; section?: DevelopmentSection
 }) {
   const folded = useUI((s) => !!section && !!s.state.preferences.foldedSections?.includes(section))
   return (
@@ -217,10 +218,10 @@ export function Group({ title, extra, children, section }: {
           {section ? (
             <button type="button" className={s.fold} data-feature="inspector.fold" data-section={section}
               aria-expanded={!folded} data-tip={t('inspector.fold')} onClick={() => foldSection(section, !folded)}>
-              {t(title)}
+              {t(title as string)}
               <ChevronRight12Regular aria-hidden />
             </button>
-          ) : t(title)}
+          ) : typeof title === 'string' ? t(title) : title}
         </h2>
         {extra}
       </div>
@@ -328,12 +329,16 @@ export function Presets() {
     />
   )
 }
+/** Opens the sheet for a film that is not in the list. */
+const otherFilm = '\n'
 function Develop({ a }: Photo) {
   const amount = useUI((s) => s.state.presetAmount)
   const d = a.adjustments,
     cal = d.densityCalibration,
     roll = useUI(currentRoll)!,
-    tool = useUI((s) => s.tool)
+    tool = useUI((s) => s.tool),
+    films = useUI((s) => s.state.filmStocks),
+    film = films.find((film) => film.name.toLowerCase() === roll.filmStock.toLowerCase())
   const preset = useUI((s) =>
     s.state.developmentPresets.find((p) => p.id === s.state.activeDevelopmentPresetID),
   )
@@ -486,14 +491,21 @@ function Develop({ a }: Photo) {
         <Pick
           compact
           data-feature="inspector.develop.stock"
-          options={['', ...stocks]}
-          format={(v) => (!v ? t('unknown') : v.startsWith('generic') ? t(v) : v)}
+          options={['', ...films.map((film) => film.name), otherFilm]}
+          format={(v) => (!v ? t('unknown') : v === otherFilm ? t('film.other') : v)}
           value={roll.filmStock}
-          change={(value) => command({ type: 'roll', id: roll.id, action: 'stock', value })}
+          change={(value) =>
+            value === otherFilm
+              ? command({ type: 'filmStock', action: 'open', rollID: roll.id })
+              : command({ type: 'roll', id: roll.id, action: 'stock', value })
+          }
         />
+        {film && !film.isBuiltIn && film.family && (
+          <small>{t(film.family === 'colorNegative' ? 'film.genericColor' : 'film.genericBW')}</small>
+        )}
         <B
           data-feature="inspector.develop.recommend"
-          disabled={!roll.filmStock}
+          disabled={!film?.family}
           onClick={() => command({ type: 'recommend' })}
         />
       </Group>
@@ -1411,6 +1423,7 @@ function Info({ a }: Photo) {
   return (
     <div data-feature="inspector.info">
       <RollArchive key={r.id} roll={r} />
+      <Processing key={r.id + '.processing'} roll={r} group={Group} />
       <FrameRecord group={Group} />
       <Group
         title="inspector.info.metadata"

@@ -288,6 +288,40 @@ struct BridgeTests {
         #expect(session.bridge.snapshot().frameLog == nil)
     }
 
+    @Test func photosMoveToAnotherRollThroughTheStore() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        try await session.send("command", ["type": "movePhotos", "action": "open"])
+        let draft = try #require(session.bridge.snapshot().moveDraft)
+        #expect(draft.count == 1 && draft.rollID == nil && !draft.isSplit)
+        #expect(try await session.send("command", ["type": "movePhotos", "action": "apply", "rollID": UUID().uuidString])?["ok"] as? Bool == false)
+        #expect(store.rolls.count == 1)
+        try await session.send("command", ["type": "movePhotos", "action": "apply", "name": "Night"])
+        #expect(session.bridge.snapshot().moveDraft == nil)
+        #expect(store.rolls.last?.name == "Night" && store.rolls.last?.assets.map(\.id) == [id])
+        // The only photo of a roll cannot be split from itself.
+        #expect(try await session.send("command", ["type": "movePhotos", "action": "split"])?["ok"] as? Bool == false)
+    }
+
+    @Test func aFilmOfOnesOwnIsSetFromTheRollMenu() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        let roll = store.rolls[0].id.uuidString
+        try await session.send("command", ["type": "filmStock", "action": "open", "rollID": roll])
+        #expect(session.bridge.snapshot().stockDraft?.rollName == store.rolls[0].name)
+        try await session.send("command", ["type": "filmStock", "action": "apply", "name": "Lucky SHD 400", "family": "blackAndWhiteNegative"])
+        #expect(store.rolls[0].filmStock == "Lucky SHD 400" && session.bridge.snapshot().stockDraft == nil)
+        let first = session.bridge.snapshot().filmStocks.first
+        #expect(first?.name == "Lucky SHD 400" && first?.family == .blackAndWhiteNegative && first?.isBuiltIn == false)
+        try await session.send("command", ["type": "roll", "id": roll, "action": "stock", "value": "Kodak Gold 200"])
+        #expect(store.rolls[0].filmStock == "Kodak Gold 200")
+        #expect(try await session.send("command", ["type": "roll", "id": roll, "action": "stock", "value": "Nobody Knows"])?["ok"] as? Bool == false)
+    }
+
     @Test func smartAlbumsAreEditedThroughTheStore() async throws {
         let session = try Session()
         defer { session.cleanup() }
@@ -1330,5 +1364,40 @@ extension BridgeTests {
         #expect(session.close())
         let rolls = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: library))
         #expect(rolls.count == 1 && rolls[0].assets[0].rating == 4)
+    }
+}
+
+extension BridgeTests {
+    @Test func processingIsWrittenThroughTheBridge() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        try await session.load()
+        let id = try #require(session.bridge.snapshot().rolls.first).id.uuidString
+        try await session.send("command", ["type": "processing", "action": "set", "rollID": id, "field": "temperature", "text": "68F"])
+        try await session.send("command", ["type": "processing", "action": "set", "rollID": id, "field": "push", "text": "half"])
+        let state = session.bridge.snapshot()
+        #expect(state.rolls[0].processing?.temperature == "20 °C" && state.rolls[0].processing?.push == nil)
+        #expect(state.processingSource == nil && state.canUndo)
+        let refused = try await session.send("command", ["type": "processing", "action": "repeat", "rollID": UUID().uuidString])
+        #expect(refused?["ok"] as? Bool == false)
+    }
+}
+
+extension BridgeTests {
+    @Test func newPhotosAreOfferedThroughTheBridge() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        try await session.load()
+        let store = session.bridge.store, roll = try #require(store.rolls.first)
+        let folder = try #require(store.newPhotosFolder(of: roll))
+        try Data("a new file".utf8).write(to: folder.appendingPathComponent("zz-new.png"))
+        try await session.send("command", ["type": "newPhotos", "action": "open", "rollID": roll.id.uuidString])
+        await store.newPhotosTask?.value
+        let draft = try #require(session.bridge.snapshot().newPhotosDraft)
+        #expect(draft.files.map(\.name).contains("zz-new.png"))
+        try await session.send("command", ["type": "newPhotos", "action": "toggle", "file": draft.files[0].id])
+        #expect(session.bridge.snapshot().newPhotosDraft?.leftOut == [draft.files[0].id])
+        try await session.send("command", ["type": "newPhotos", "action": "close"])
+        #expect(session.bridge.snapshot().newPhotosDraft == nil)
     }
 }

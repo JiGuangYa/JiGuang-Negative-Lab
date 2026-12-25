@@ -43,14 +43,13 @@ package extension LibraryStore {
             selectedRollID = selectedRollID
                 ?? remembered.flatMap { id in rolls.contains(where: { $0.id == id }) ? id : nil }
                 ?? rolls.first?.id
-            selectedSection = .roll
-            // The first photo in the remembered sort order, as the grid shows it.
-            selectedAssetID = selectedAssetID ?? filteredAssets.first?.id
+            openLastCollection()
+            selectedAssetID = selectedAssetID ?? startingPhoto()
         } else {
             selectedRollID = nil
             selectedAssetID = nil
+            selectedSection = .roll
         }
-        selectedSection = .roll
 
         if let selectedAssetID {
             selectedAssetIDs = [selectedAssetID]
@@ -295,7 +294,7 @@ package extension LibraryStore {
             }
             // Keep offline originals in the catalog so users can relink a moved drive/folder
             // without losing ratings, conversion state or non-destructive adjustments.
-            rolls = loaded.filter { !$0.assets.isEmpty }
+            rolls = loaded
             libraryWriter.backUpOriginal(data)
             if upgradedAnything || (edits.count > 0 && !isLibraryWriteProtected) { saveLibrary() }
         } catch {
@@ -408,6 +407,7 @@ package extension LibraryStore {
     /// Try every file, even when one of them still cannot be written.
     @discardableResult
     func flushPendingSave() -> Bool {
+        if placeTask != nil { rememberPlace() }
         retrySideFiles()
         if hasUnwrittenExportChanges { saveExportQueue() }
         if pendingSaveTask != nil || hasUnwrittenLibraryChanges {
@@ -489,7 +489,7 @@ package extension LibraryStore {
         libraryLoadFailure = nil
         libraryRecoveryInfo = nil
         hasUnsavedReadOnlyChanges = false
-        rolls = backup.rolls.filter { !$0.assets.isEmpty }
+        rolls = backup.rolls
         writeLibrary()
         undoManager?.removeAllActions()
         clearEditHistory()

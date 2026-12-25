@@ -49,7 +49,7 @@ package extension LibraryStore {
         guard !assets.isEmpty, contactSheet?.isPrinting != true else { return }
         finishSpatialEditing(silent: true)
         contactPictures.removeAll()
-        let label = contactSheetLabel(for: assets)
+        let label = contactSheetLabel(for: assets, withSleeves: true)
         contactSheet = ContactSheetSession(assetIDs: assets.map(\.id), title: label.title, details: label.details)
     }
 
@@ -70,15 +70,19 @@ package extension LibraryStore {
     }
 
     /// The film, the camera and the days it was exposed, as far as the whole
-    /// sheet has them in common.
-    internal func contactSheetLabel(for assets: [FilmAsset]) -> (title: String, details: String) {
+    /// sheet has them in common. The sleeve number helps to find the negatives
+    /// and stays out of everything that is shared.
+    internal func contactSheetLabel(for assets: [FilmAsset], withSleeves: Bool = false) -> (title: String, details: String) {
         var seen = Set<UUID>()
         let owners = assets.compactMap { location(of: $0.id).map { rolls[$0.roll] } }.filter { seen.insert($0.id).inserted }
         func shared(_ value: (FilmRoll) -> String) -> String? {
             let values = Set(owners.map { value($0).trimmingCharacters(in: .whitespacesAndNewlines) })
             return values.count == 1 ? values.first.flatMap { $0.isEmpty ? nil : $0 } : nil
         }
-        let names = owners.map(\.name)
+        let names = owners.map { roll in
+            guard withSleeves, let sleeve = roll.processing?.sleeve, !roll.name.contains(sleeve) else { return roll.name }
+            return sleeve + " · " + roll.name
+        }
         let title = names.count > 3 ? names.prefix(3).joined(separator: " · ") + " …" : names.joined(separator: " · ")
         // The notes of the photographer, if there are any, else the scans.
         var dates = assets.compactMap(Self.recordedDate).sorted()

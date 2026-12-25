@@ -42,7 +42,7 @@ struct BottomFilmstripView: View {
                     proxy.scrollTo(id, anchor: .center)
                 }
             }
-            .onAppear {
+            .onChange(of: store.collectionKey, initial: true) {
                 if let id = store.selectedAssetID { proxy.scrollTo(id, anchor: .center) }
             }
         }

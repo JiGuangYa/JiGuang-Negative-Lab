@@ -1,0 +1,44 @@
+h2 .fold.fold.fold[type='button'] {
+  min-height: 0;
+  padding: 0;
+  gap: 4px;
+  background: transparent;
+  border: none;
+  font: inherit;
+}
+.fold:hover {
+  color: var(--accent);
+}
+.fold svg {
+  font-size: 12px;
+  transition: transform var(--fast) var(--travel);
+}
+.fold[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.entries {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.entries label {
+  display: grid;
+  grid-column: span 6;
+  gap: 3px;
+}
+.entries input {
+  width: 100%;
+}
+.entries .sleeve,
+.entries .date {
+  grid-column: span 3;
+}
+.entries .time,
+.entries .temperature,
+.entries .push {
+  grid-column: span 2;
+}
+.entries > button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}

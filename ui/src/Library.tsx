@@ -213,6 +213,8 @@ export function Library() {
               <B data-feature="library.records" {...of('library.records')} />
               <hr />
               <B data-feature="library.rename" {...of('library.rename')} />
+              <B data-feature="library.stock" {...of('library.stock')} />
+              <B data-feature="library.new-photos" {...of('library.new-photos')} />
               <B data-feature="library.relink" {...of('library.relink')} />
               <B data-feature="library.folder" {...of('library.folder')} />
               <hr />
@@ -349,6 +351,9 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="version.create" {...target('virtualCopy')} />
           <Action menu data-feature="contact.reveal" {...target('reveal')} />
           <Action menu data-feature="export.setup" {...target('exportSelection')} />
+          <hr />
+          <Action menu data-feature="photo.move" label={t('command.moveToRoll')} {...target('moveToRoll')} />
+          <Action menu data-feature="photo.split-roll" label={t('command.splitRoll')} {...target('splitRoll')} />
           <hr />
           <Action menu data-feature="contact.trash" {...target('trash')} className="danger" />
         </>

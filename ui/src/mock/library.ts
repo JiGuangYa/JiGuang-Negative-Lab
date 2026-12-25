@@ -198,6 +198,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     selectedRollID: rolls[0]?.id,
     selectedSection: 'roll',
     smartAlbums: [],
+    filmStocks: [],
     searchText: '',
     shortcutOverrides: {},
     sortOrder: 'filenameAscending',
@@ -320,7 +321,8 @@ export function browse(s: StudioState) {
       if (search.phrases.length) {
         const iso = r.ratedISO ? 'ISO ' + r.ratedISO : undefined
         const { record } = a
-        const fields = [record?.lens, record?.place, record?.note, record?.exposedAt, a.filename, r.name, r.filmStock, r.filmCamera, r.filmLens, r.rollNotes, iso]
+        const fields = [record?.lens, record?.place, record?.note, record?.exposedAt, a.filename, r.name, r.filmStock, r.filmCamera, r.filmLens, r.rollNotes, iso,
+          r.processing?.sleeve, r.processing?.developer, r.processing?.lab]
         if (!search.phrases.every((text) => fields.some((n) => n?.toLowerCase().includes(text)))) continue
       }
       visible.push(a)

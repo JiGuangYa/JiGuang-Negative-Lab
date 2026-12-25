@@ -470,6 +470,12 @@ struct StudioState: Codable {
     let albumDraft: AlbumDraftState?
     let yearbook: Yearbook?
     let renameDraft: RenameDraft?
+    let moveDraft: MoveDraft?
+    let stockDraft: FilmStockDraft?
+    let newPhotosDraft: NewPhotosDraft?
+    let filmStocks: [FilmStockChoice]
+    /// The roll whose development record could be taken over.
+    let processingSource: String?
     let releaseNotes: ReleaseNotes?
     let libraryFilter: LibraryFilter
     let sortOrder: AssetSortOrder
@@ -544,8 +550,8 @@ enum CommandName: String, Codable {
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
+    case movePhotos, filmStock, newPhotos, explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures
 }
 
 struct JumpToStepCommand: Codable {
@@ -700,6 +706,39 @@ struct ShortcutCommand: Codable {
     let slot: String?
     let binding: ShortcutBinding?
     let resetAll: Bool?
+}
+
+enum FilmStockAction: String, Codable {
+    case open, apply, close
+}
+
+enum NewPhotosAction: String, Codable {
+    case open, toggle, add, close
+}
+
+struct NewPhotosCommand: Codable {
+    let action: NewPhotosAction
+    let rollID: UUID?
+    /// One of the files on offer.
+    let file: String?
+}
+
+struct FilmStockCommand: Codable {
+    let action: FilmStockAction
+    let rollID: UUID?
+    let name: String?
+    let family: FilmStockFamily?
+}
+
+enum MovePhotosAction: String, Codable {
+    case open, split, change, apply, close
+}
+
+struct MovePhotosCommand: Codable {
+    let action: MovePhotosAction
+    /// Nil is a new roll.
+    let rollID: UUID?
+    let name: String?
 }
 
 enum RenameFilesAction: String, Codable {
@@ -910,6 +949,17 @@ struct RollArchiveCommand: Codable {
     let filmLens: String?
     let ratedISO: Int?
     let rollNotes: String?
+}
+
+enum ProcessingAction: String, Codable {
+    case set, `repeat`
+}
+
+struct ProcessingCommand: Codable {
+    let action: ProcessingAction
+    let rollID: UUID
+    let field: ProcessingField?
+    let text: String?
 }
 
 struct RollCommand: Codable {
