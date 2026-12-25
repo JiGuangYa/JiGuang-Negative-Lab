@@ -391,6 +391,8 @@ struct AlbumDraftState: Codable {
     let canSave: Bool
     /// What the library already knows, per text field.
     let suggestions: [String: [String]]
+    /// Parts of the search that no rule finds in just the same way.
+    let leftOut: [String]
 }
 
 struct ConsistencyState: Codable {

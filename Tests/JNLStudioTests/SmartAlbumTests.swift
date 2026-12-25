@@ -149,6 +149,92 @@ struct SmartAlbumTests {
         #expect(reopened.store.smartAlbums == store.smartAlbums)
     }
 
+    /// Two rolls whose notes and names overlap.
+    private func archive() async throws -> DarkroomLibrary {
+        let library = try await DarkroomLibrary(["Kyoto_1.png", "Kyoto_2.png", "Walk_3.png", "Walk_4.png"])
+        let store = library.store
+        var rolls = [store.rolls[0], FilmRoll(name: "Osaka", filmStock: "Ilford HP5 Plus", filmCamera: "Nikon FM2")]
+        rolls[1].assets = Array(rolls[0].assets.suffix(2))
+        rolls[0].assets = Array(rolls[0].assets.prefix(2))
+        rolls[0].name = "Kyoto spring"
+        rolls[0].filmStock = "Kodak Portra 400"
+        rolls[0].filmCamera = "Leica M6"
+        rolls[0].ratedISO = 400
+        rolls[0].assets[0].rating = 5
+        rolls[0].assets[1].rating = 2
+        rolls[1].assets[0].rating = 4
+        rolls[1].assets[0].colorLabel = FilmColorLabel.red.rawValue
+        rolls[1].assets[0].isFavorite = true
+        rolls[1].assets[1].record = FrameRecord()
+        rolls[1].assets[1].record?.set(.place, "Dotonbori")
+        rolls[1].assets[1].record?.set(.date, "2026-10-03")
+        store.rolls = rolls
+        return library
+    }
+
+    @Test(arguments: [
+        "stock:portra rating:>3 -is:exported", "rating:>=2 -rating:>=5", "-rating:<3", "-rating:5", "-rating:0", "-stock:portra",
+        "-label:red", "-is:favorite", "is:favorite rating:4", "iso:>=200", "camera:leica -filename:1", "date:2026-10",
+        "Dotonbori", "Osaka", "Kodak Portra 400", "leica", "ISO 400", "kyoto_1", "\"walk\" rating:4", "nothing like this",
+    ])
+    func aSearchBecomesTheAlbumThatFindsTheSame(query: String) async throws {
+        let library = try await archive()
+        defer { library.close() }
+        let store = library.store
+        await store.selectSection(.allPhotos)
+        store.searchText = query
+        store.newAlbum()
+        let draft = try #require(store.albumDraft)
+        #expect(draft.leftOut.isEmpty && draft.album.matchesAll)
+        #expect(Set(store.photos(in: draft.album).map(\.id)) == Set(store.filteredAssets.map(\.id)), "\(draft.album.rules)")
+    }
+
+    @Test func whatAnAlbumCannotHoldIsNamed() async throws {
+        let library = try await archive()
+        defer { library.close() }
+        let store = library.store
+        await store.selectSection(.allPhotos)
+        // Neither "not four stars" nor a word found in two fields is a rule,
+        // and a roll without a speed answers to neither side of a number.
+        for (query, left, count) in [("-rating:4 stock:portra", "-rating:4", 1), ("-iso:>=400", "-iso:>=400", 1)] {
+            store.searchText = query
+            store.newAlbum()
+            #expect(store.albumDraft?.leftOut == [left] && store.albumDraft?.album.rules.count == count)
+        }
+        store.rolls[1].rollNotes = "after Kyoto"
+        store.searchText = "kyoto"
+        store.newAlbum()
+        #expect(store.albumDraft?.leftOut == ["kyoto"])
+        #expect(store.albumDraft?.album.rules.map(\.field) == [.filename])
+        // It stays named while the rules are changed.
+        var album = try #require(store.albumDraft?.album)
+        album.name = "Kyoto"
+        store.updateAlbumDraft(album)
+        #expect(store.albumDraft?.leftOut == ["kyoto"])
+    }
+
+    @Test func theFilterAndTheRollComeAlong() async throws {
+        let library = try await archive()
+        defer { library.close() }
+        let store = library.store
+        await store.selectRoll(store.rolls[0].id)
+        store.searchText = "rating:>=2 camera:leica"
+        store.libraryFilter.minimumRating = 2
+        store.newAlbum()
+        let album = try #require(store.albumDraft?.album)
+        #expect(album.rules.map(\.field) == [.roll, .rating, .camera])
+        #expect(Set(store.photos(in: album).map(\.id)) == Set(store.filteredAssets.map(\.id)))
+        store.searchText = (1...14).map { "filename:a\($0)" }.joined(separator: " ")
+        store.newAlbum()
+        #expect(store.albumDraft?.album.rules.count == SmartAlbum.ruleLimit)
+        #expect(store.albumDraft?.leftOut.count == 4)
+        // Without a search nothing changes.
+        store.searchText = ""
+        store.libraryFilter = LibraryFilter()
+        store.newAlbum()
+        #expect(store.albumDraft?.album.rules.map(\.field) == [.rating] && store.albumDraft?.leftOut == [])
+    }
+
     @Test func deletingAnAlbumKeepsItsPhotos() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png"])
         defer { library.close() }

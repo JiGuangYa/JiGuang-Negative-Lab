@@ -1150,6 +1150,7 @@ export interface AlbumDraftState {
   count: number
   canSave: boolean
   suggestions: Record<string, string[]>
+  leftOut: string[]
 }
 export interface Yearbook {
   year?: number

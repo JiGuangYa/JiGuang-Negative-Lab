@@ -54,7 +54,7 @@ import { consistency, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import { changeTether } from './tether'
-import { adapt, complete, draftState, newRule, picture } from './albums'
+import { adapt, complete, draftState, newRule, picture, searchRules } from './albums'
 import * as film from './processing'
 import { yearbook } from './yearbook'
 import { rank } from '../palette'
@@ -1115,17 +1115,19 @@ export function mock(q: URLSearchParams): Transport {
         if (c.action === 'cancel') return open(undefined)
         if (c.action === 'new') {
           const f = s.libraryFilter, rules = []
-          if (f.minimumRating) rules.push({ ...newRule('rating'), value: String(f.minimumRating) })
+          const search = searchRules(s)
+          rules.push(...search.rules)
+          if (f.minimumRating && !rules.some((r) => r.field === 'rating' && r.comparison === 'atLeast' && r.value === String(f.minimumRating))) rules.push({ ...newRule('rating'), value: String(f.minimumRating) })
           if (f.colorLabel !== undefined) rules.push({ ...newRule('colorLabel'), value: String(f.colorLabel) })
           if (f.favoritesOnly) rules.push(newRule('favorite'))
           if (f.developmentState !== 'any')
             rules.push({ ...newRule('state'), comparison: f.developmentState === 'converted' ? 'equals' as const : 'differs' as const })
-          return open(draftState(s, { id: crypto.randomUUID().toUpperCase(), name: '', matchesAll: true, rules: rules.length ? rules : [newRule('rating')] }, true))
+          return open(draftState(s, { id: crypto.randomUUID().toUpperCase(), name: '', matchesAll: true, rules: rules.length ? rules : [newRule('rating')] }, true, search.leftOut))
         }
         if (c.action === 'edit') return open(draftState(s, s.smartAlbums.find((x) => x.id === c.id)!, false))
         if (c.action === 'change') {
-          const { album, isNew } = s.albumDraft!
-          return open(draftState(s, { ...c.album!, rules: c.album!.rules.map((r) => adapt(r, album.rules.find((x) => x.id === r.id))) }, isNew))
+          const { album, isNew, leftOut } = s.albumDraft!
+          return open(draftState(s, { ...c.album!, rules: c.album!.rules.map((r) => adapt(r, album.rules.find((x) => x.id === r.id))) }, isNew, leftOut))
         }
         const rest = s.smartAlbums.filter((x) => x.id !== (c.action === 'save' ? s.albumDraft!.album.id : c.id))
         if (c.action === 'delete')

@@ -69,7 +69,7 @@ export function matcher(album: SmartAlbum, missing: Set<string>) {
   }
 }
 
-export function draftState(s: StudioState, album: SmartAlbum, isNew: boolean) {
+export function draftState(s: StudioState, album: SmartAlbum, isNew: boolean, leftOut: string[] = []) {
   const matches = matcher(album, new Set(s.missingOriginals))
   const rolls = s.rolls.filter((r) => !r.removedAt)
   const known: Partial<Record<SmartAlbumField, (string | undefined)[]>> = {
@@ -82,6 +82,7 @@ export function draftState(s: StudioState, album: SmartAlbum, isNew: boolean) {
   return {
     album,
     isNew,
+    leftOut,
     count: s.rolls.flatMap((r) => r.assets.filter((a) => !a.trashedAt && matches(a, r))).length,
     canSave: album.rules.some(complete),
     suggestions: Object.fromEntries(album.rules.map(({ field }) =>
@@ -95,6 +96,7 @@ const states: Record<string, string> = {
 export function searchQuery(query: string, missing: Set<string>) {
   const fields: Record<string, string> = searchFields
   const rules: ((a: FilmAsset, r: FilmRoll) => boolean)[] = []
+  const terms: { rule: SmartAlbumRule; excluded: boolean; text: string }[] = []
   const plain: string[] = [], phrases: string[] = []
   for (const token of query.toLowerCase().match(/(?:[^\s"]+|"[^"]*")+/g) ?? []) {
     const m = token.match(/^(-?)([^:：]+)[:：](.+)$/)
@@ -138,7 +140,30 @@ export function searchQuery(query: string, missing: Set<string>) {
     }
     const match = matcher({ id: '', name: '', matchesAll: true, rules: [rule] }, missing)
     rules.push((a, r) => match(a, r) !== !!m[1])
+    terms.push({ rule, excluded: !!m[1], text: token })
   }
   if (plain.length) phrases.push(plain.join(' '))
-  return { phrases, rules }
+  return { phrases, rules, terms }
+}
+/** The search as rules; what has no rule of its own is named. */
+export function searchRules(s: StudioState) {
+  const rules: SmartAlbumRule[] = [], leftOut: string[] = []
+  if (!s.searchText.trim()) return { rules, leftOut }
+  const { phrases, terms } = searchQuery(s.searchText, new Set(s.missingOriginals))
+  const roll = s.selectedSection === 'roll' && s.rolls.find((r) => r.id === s.selectedRollID)
+  if (roll) rules.push({ ...newRule('roll'), comparison: 'equals', value: roll.name })
+  if (s.selectedSection === 'favorites') rules.push(newRule('favorite'))
+  const opposite: Partial<Record<string, SmartAlbumRule['comparison']>> = { contains: 'excludes', differs: 'equals', atLeast: 'atMost', atMost: 'atLeast' }
+  for (const { rule, excluded, text } of terms) {
+    if (!excluded) { rules.push(rule); continue }
+    const comparison = rule.comparison === 'equals' && albumField(rule.field).comparisons.includes('differs') ? 'differs' : opposite[rule.comparison]
+    if (!comparison) { leftOut.push(text); continue }
+    const step = rule.comparison === 'atLeast' ? -1 : rule.comparison === 'atMost' ? 1 : 0
+    rules.push({ ...rule, comparison, value: step ? String(+rule.value + step) : rule.value })
+  }
+  for (const value of phrases) {
+    const named = (key: 'name' | 'filmStock') => s.rolls.some((r) => !r.removedAt && r[key].toLowerCase() === value)
+    rules.push({ ...newRule(named('name') ? 'roll' : named('filmStock') ? 'stock' : 'filename'), comparison: 'contains', value })
+  }
+  return { rules, leftOut }
 }

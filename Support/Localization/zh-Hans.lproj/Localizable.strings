@@ -2241,3 +2241,6 @@
 "windows.photo.show-roll" = "转到所在胶卷";
 "windows.studio.alreadyInRoll" = "这张照片就在当前胶卷里";
 "windows.studio.filterCleared" = "已清除筛选，以显示这张照片";
+"windows.album.save-search" = "存为相簿";
+"windows.album.left-out" = "未能完整带入：%@";
+"album.searchResults" = "搜索结果";

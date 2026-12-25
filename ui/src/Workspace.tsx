@@ -18,6 +18,7 @@ import {
   ArrowExport20Regular,
   DarkTheme20Regular,
   Search16Regular,
+  BookmarkAdd20Regular,
   ChevronDown20Regular,
   Layer20Regular,
   Dismiss20Regular,
@@ -130,6 +131,15 @@ function Toolbar() {
             }}
           />
           <span aria-hidden="true">{t('search')}</span>
+          {!!search.trim() && (
+            <Action
+              data-feature="album.save-search"
+              label={t('album.save-search')}
+              disabled={!can('album.new')}
+              icon={<BookmarkAdd20Regular />}
+              onClick={() => execute('album.new')}
+            />
+          )}
           {!!options.length && (
             <div className={'acrylic ' + s.fields} role="listbox" data-feature="workspace.search-fields" aria-label={t('workspace.search-fields')}>
               {options.map((field, i) => (

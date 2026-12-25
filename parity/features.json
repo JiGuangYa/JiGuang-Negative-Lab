@@ -5226,6 +5226,30 @@
     ]
   },
   {
+    "id": "album.save-search",
+    "area": "album",
+    "titleZh": "把搜索存成相簿",
+    "titleEn": "Save a search as an album",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.left-out",
+    "area": "album",
+    "titleZh": "指出未能带入相簿的搜索词",
+    "titleEn": "Name the search terms an album cannot hold",
+    "mac": "Sources/JNLApp/Views/SmartAlbumView.swift#SmartAlbumView",
+    "windows": "ui/src/Albums.tsx#Editor",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
+  },
+  {
     "id": "album.new",
     "area": "album",
     "titleZh": "新建智能相簿",

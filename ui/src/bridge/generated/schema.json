@@ -6429,6 +6429,12 @@
               "type": "string"
             }
           }
+        },
+        "leftOut": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -6436,7 +6442,8 @@
         "isNew",
         "count",
         "canSave",
-        "suggestions"
+        "suggestions",
+        "leftOut"
       ]
     },
     "Yearbook": {

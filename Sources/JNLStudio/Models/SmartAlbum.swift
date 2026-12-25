@@ -158,6 +158,32 @@ package struct SmartAlbumRule: Codable, Equatable, Hashable, Identifiable, Senda
         }
     }
 
+    /// The rule that finds every other photo, as far as there is one.
+    var opposite: SmartAlbumRule? {
+        func rule(_ comparison: SmartAlbumComparison, _ value: String) -> SmartAlbumRule? {
+            let rule = SmartAlbumRule(field, comparison, value)
+            return rule.isComplete ? rule : nil
+        }
+        func next(_ step: Int) -> String {
+            if field == .push { return ProcessingRecord.pushThirds(value).map { ProcessingRecord.push(thirds: $0 + step) } ?? "" }
+            return Int(value).map { String($0 + step) } ?? ""
+        }
+        return switch comparison {
+        case .contains: rule(.excludes, value)
+        case .excludes: rule(.contains, value)
+        case .equals where field.comparisons.contains(.differs): rule(.differs, value)
+        case .differs: rule(.equals, value)
+        case .atLeast: rule(.atMost, next(-1))
+        case .atMost: rule(.atLeast, next(1))
+        case .isEmpty: rule(.isFilled, value)
+        case .isFilled: rule(.isEmpty, value)
+        // No stars at all, or all five.
+        case .equals where field == .rating && value == "0": rule(.atLeast, "1")
+        case .equals where field == .rating && value == "5": rule(.atMost, "4")
+        default: nil
+        }
+    }
+
     // MARK: Values
 
     fileprivate var text: String { value.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -400,4 +426,6 @@ private struct StoredAlbum: Codable {
 package struct SmartAlbumDraft: Equatable, Sendable {
     package var album: SmartAlbum
     package var isNew: Bool
+    /// Parts of the search that no rule finds in just the same way.
+    package var leftOut: [String] = []
 }

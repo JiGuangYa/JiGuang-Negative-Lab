@@ -2241,3 +2241,6 @@
 "windows.photo.show-roll" = "Go to roll";
 "windows.studio.alreadyInRoll" = "This photo is in the open roll.";
 "windows.studio.filterCleared" = "The filter was cleared to show this photo.";
+"windows.album.save-search" = "Save as album";
+"windows.album.left-out" = "Not fully carried over: %@";
+"album.searchResults" = "Search results";

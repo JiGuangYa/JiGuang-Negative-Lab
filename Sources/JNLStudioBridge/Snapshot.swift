@@ -149,7 +149,7 @@ extension StudioBridge {
             selectedAlbumID: s.selectedAlbumID, smartAlbums: s.smartAlbums,
             albumDraft: s.albumDraft.map { draft in
                 .init(album: draft.album, isNew: draft.isNew, count: s.photos(in: draft.album).count, canSave: s.canSaveAlbumDraft,
-                      suggestions: albumSuggestions(for: draft.album))
+                      suggestions: albumSuggestions(for: draft.album), leftOut: draft.leftOut)
             },
             yearbook: s.yearbook, renameDraft: s.renameDraft, moveDraft: s.moveDraft, stockDraft: s.stockDraft, newPhotosDraft: s.newPhotosDraft, filmStocks: s.filmStockChoices,
             processingSource: s.selectedAssetRoll.flatMap { s.processingSource(for: $0.id)?.name }, releaseNotes: s.releaseNotes,

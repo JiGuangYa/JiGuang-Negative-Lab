@@ -21,6 +21,19 @@ struct ContactSheetView: View {
         .background(AppTheme.panel)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 0) {
+                if !store.searchText.trimmingCharacters(in: .whitespaces).isEmpty, store.canPerform(.newAlbum) {
+                    // jnl-feature: album.save-search
+                    HStack {
+                        Text(L10n.catalogueTitle("album.searchResults", fallback: "搜索结果"))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        Button(L10n.catalogueTitle("windows.album.save-search", fallback: "存为相簿")) { store.perform(.newAlbum) }
+                            .controlSize(.small)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                }
                 if store.isLibraryWriteProtected {
                     readOnlyBanner
                 }
