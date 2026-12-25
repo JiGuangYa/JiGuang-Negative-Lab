@@ -157,7 +157,7 @@ package extension LibraryStore {
         alert = StudioMessage("studio.flatError", "“%@”平场校正失败：", roll.name) + .failure(error)
     }
 
-    private func refreshFlatFieldRendering(for rollID: UUID) async {
+    internal func refreshFlatFieldRendering(for rollID: UUID) async {
         invalidateDensityReferenceSampling()
         invalidateWhiteBalanceSampling()
         guard let roll = rolls.first(where: { $0.id == rollID }) else { return }

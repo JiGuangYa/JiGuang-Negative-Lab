@@ -36,6 +36,7 @@ import { developed } from './film'
 const features: Record<string, string> = {
   importPhotos: 'shell.import',
   cancelImport: 'shell.cancel-import',
+  scanRigs: 'rig.setup',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
   reexportChanged: 'export.changed',
@@ -591,6 +592,7 @@ export function can(name: string) {
       return ['readonly', 'damaged'].includes(state.protection ?? '')
     case 'update.check':
       return state.update !== 'checking'
+    case 'rig.setup':
     case 'tether.setup':
       return true
     case 'shell.import':
@@ -837,6 +839,8 @@ export function execute(name: string, keyboard = false) {
   switch (name) {
     case 'shell.import':
       return pick('import', (_, paths) => command({ type: 'import', paths }))
+    case 'rig.setup':
+      return void command({ type: 'scanRigs', action: 'open' })
     case 'tether.setup':
       return void command({ type: 'tether', action: state.tether?.session ? 'stop' : 'open' })
     case 'shell.sidebar':

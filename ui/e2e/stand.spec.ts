@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { load, tab, feature } from './helpers'
+import { load, tab, feature, submenu } from './helpers'
 
 async function capture(page: Page, name: string) {
   if (process.env.STAND_SHOTS)
@@ -23,5 +23,35 @@ test('film gate crops keep the old print ratio separate and reach both pickers a
     await page.getByRole('dialog').getByRole('searchbox').fill('XPan')
     await page.getByRole('button', { name: /XPan/ }).click()
     await expect(ratio).toHaveValue('xpan')
+  }
+})
+
+test('a saved copy stand can be chosen for new rolls, applied, undone and deleted', async ({ page }) => {
+  for (const theme of ['light', 'dark']) {
+    await load(page, 'lang=en&theme=' + theme)
+    const open = async () => {
+      await page.locator('nav button').nth(3).click()
+      await submenu(page, 'copyStand').click()
+      await page.getByRole('menuitem', { name: /Copy stand settings/ }).click()
+    }
+    await open()
+    const panel = feature(page, 'rig.setup')
+    await panel.getByRole('textbox').fill('35 mm')
+    await panel.getByRole('combobox', { name: 'Starting preset' }).selectOption({ index: 1 })
+    await panel.getByRole('button', { name: 'Save current settings' }).click()
+    const next = panel.getByRole('combobox', { name: 'Use for new rolls' })
+    await expect(next).toHaveValue('')
+    await next.selectOption({ label: '35 mm' })
+    await expect(next).not.toHaveValue('')
+    await capture(page, 'rig-' + theme)
+    await panel.getByRole('button', { name: 'Apply to roll' }).click()
+    await expect(panel).toHaveCount(0)
+    await page.keyboard.press('Control+z')
+    await open()
+    await expect(next).not.toHaveValue('')
+    await panel.getByRole('button', { name: 'Delete setup' }).click()
+    await panel.getByRole('button', { name: 'Delete setup' }).click()
+    await expect(next).toHaveCount(0)
+    await page.keyboard.press('Escape')
   }
 })

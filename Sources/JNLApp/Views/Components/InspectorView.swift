@@ -471,6 +471,8 @@ struct InspectorView: View {
     private var flatFieldSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
+                Button(store.title(for: .scanRigs)) { store.perform(.scanRigs) }
+                    .buttonStyle(.glass).controlSize(.small)
                 Text("翻拍平场")
                     .font(.system(size: 13, weight: .semibold))
                 Spacer()

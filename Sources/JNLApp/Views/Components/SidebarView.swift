@@ -218,6 +218,7 @@ struct SidebarView: View {
             rollCommand(.levelRoll, roll)
             // jnl-feature: library.whites
             rollCommand(.rollWhites, roll)
+            rollCommand(.scanRigs, roll)
             // jnl-feature: library.consistency
             rollCommand(.consistency, roll)
             Divider()

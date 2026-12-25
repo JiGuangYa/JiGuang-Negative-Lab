@@ -189,6 +189,14 @@ extension StudioBridge {
                 range: s.densitometerRange, base: s.densitometerBase?.origin
             ),
             autoLevel: autoLevelState(),
+            scanRigs: s.scanRigPanel.map { panel in
+                ScanRigState(items: s.scanRigs.items.map {
+                    RigSummary(id: $0.id, name: $0.name, policy: $0.policy, turns: $0.turns, flipped: $0.flipped,
+                               flat: $0.profile?.sourceFilename, created: $0.profile?.createdAt, preset: $0.preset?.name)
+                }, defaultID: s.scanRigs.defaultID, target: s.rigTarget?.name, canSave: s.canSaveRig, canApply: s.canApplyRig,
+                canEdit: s.canManageRigs, full: s.scanRigs.items.count >= ScanRigCatalog.limit, progress: panel.progress)
+            },
+            defaultRigName: s.scanRigs.current?.name,
             tether: tetherState(),
             frameLog: s.frameLog.map {
                 .init(rollID: $0.rollID, rows: s.frameLogRows, numbering: $0.numbering, notice: $0.notice?.parts, isWarning: $0.isWarning)

@@ -6,6 +6,7 @@ import JNLCore
 package enum StudioCommand: Hashable, Sendable {
     case importPhotos
     case cancelImport
+    case scanRigs
     /// Starts or ends taking photos in from a folder.
     case tether
     case exportSelection
@@ -156,6 +157,7 @@ package enum StudioCommand: Hashable, Sendable {
         switch self {
         case .importPhotos: "importPhotos"
         case .cancelImport: "cancelImport"
+        case .scanRigs: "scanRigs"
         case .tether: "tether"
         case .exportSelection: "exportSelection"
         case .reexportChanged: "reexportChanged"
@@ -328,7 +330,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .recoverLibrary, .copy, .paste,
+            .scanRigs, .importPhotos, .cancelImport, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .recoverLibrary, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
             .emptyTrash, .trash, .convert, .treatAsSlide, .treatAsNegative, .reset, .neutralBalance, .addMask,
@@ -454,6 +456,7 @@ package extension LibraryStore {
         return switch command {
         case .importPhotos: "导入胶片…"
         case .cancelImport: L10n.catalogueTitle("command.cancelImport", fallback: "取消导入")
+        case .scanRigs: L10n.catalogueTitle("command.scanRigs", fallback: "翻拍台设置…")
         case .tether:
             if case .roll = source {
                 L10n.catalogueTitle("command.tetherRoll", fallback: "联机翻拍到本卷…")
@@ -655,6 +658,7 @@ package extension LibraryStore {
         }
         return switch command {
         case .importPhotos: !isBatchRunning && !isImporting
+        case .scanRigs: true
         case .cancelImport: isImporting && importProgress?.isCancelling != true
         case .tether:
             if case .roll = source { roll != nil && tether == nil } else { true }
@@ -833,6 +837,7 @@ package extension LibraryStore {
         switch command {
         case .importPhotos: importWithPanel()
         case .cancelImport: cancelImport()
+        case .scanRigs: openScanRigs(roll?.id)
         case .tether: if tether != nil { stopTether() } else { beginTether(into: roll?.id) }
         case .exportSelection: exportSelection()
         case .reexportChanged: reexportChanged(source)

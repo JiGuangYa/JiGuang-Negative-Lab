@@ -152,6 +152,17 @@ extension StudioBridge {
             case .apply: s.applyLevel()
             case .close: s.endLevel()
             }
+        case .scanRigs:
+            let c = try read(ScanRigsCommand.self)
+            guard c.action == .open || s.scanRigPanel != nil else { throw StudioError.invalid }
+            switch c.action {
+            case .open: try run(.scanRigs, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .save: s.saveScanRig(name: c.name ?? "", presetID: c.presetID)
+            case .choose: s.chooseScanRig(c.id)
+            case .apply: if let id = c.id { s.applyScanRig(id) }
+            case .delete: if let id = c.id { s.deleteScanRig(id) }
+            case .close: s.closeScanRigs()
+            }
         case .tether:
             let c = try read(TetherCommand.self)
             switch c.action {

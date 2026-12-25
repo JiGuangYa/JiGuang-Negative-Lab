@@ -24,6 +24,14 @@ export interface Events extends HostEvents {
   "studio.prompt": Prompt
   "studio.error": StudioError
 }
+export interface ScanRigsCommand {
+  action: ScanRigsAction
+  id?: string
+  rollID?: string
+  name?: string
+  presetID?: string
+}
+export type ScanRigsAction = "open" | "save" | "choose" | "apply" | "delete" | "close"
 export interface PhotoCommand {
   id: string
   action: string
@@ -796,6 +804,8 @@ export interface StudioState {
   failures?: FailuresState
   densitometer?: DensitometerState
   autoLevel?: AutoLevelState
+  scanRigs?: ScanRigState
+  defaultRigName?: string
   tether?: TetherState
   frameLog?: FrameLogState
   record?: RecordState
@@ -1476,6 +1486,32 @@ export interface LevelLineState {
   x2: number
   y2: number
 }
+export interface ScanRigState {
+  items: RigSummary[]
+  defaultID?: string
+  target?: string
+  canSave: boolean
+  canApply: boolean
+  canEdit: boolean
+  full: boolean
+  progress?: ImportProgress
+}
+export interface RigSummary {
+  id: string
+  name: string
+  policy: RAWOrientationPolicy
+  turns: number
+  flipped: boolean
+  flat?: string
+  created?: number
+  preset?: string
+}
+export interface ImportProgress {
+  completed: number
+  total?: number
+  filename: string
+  isCancelling: boolean
+}
 export interface TetherState {
   settings: TetherSettings
   draft?: TetherDraftState
@@ -1604,12 +1640,6 @@ export type UpdatePhase = "checking" | "downloading" | "interrupted" | "verifyin
 export interface Importing {
   progress?: ImportProgress
 }
-export interface ImportProgress {
-  completed: number
-  total?: number
-  filename: string
-  isCancelling: boolean
-}
 export interface StartupProgress {
   phase: StartupPhase
   current?: number
@@ -1639,6 +1669,7 @@ export interface StudioError {
 export type ColorLook = LookSummary
 export type ExportJob = JobSummary
 export type StudioCommand =
+  | ({ type: "scanRigs" } & ScanRigsCommand)
   | ({ type: "photo" } & PhotoCommand)
   | ({ type: "crop" } & CropCommand)
   | ({ type: "cropDrag" } & CropDragCommand)

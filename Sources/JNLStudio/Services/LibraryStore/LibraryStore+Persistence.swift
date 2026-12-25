@@ -18,6 +18,7 @@ package extension LibraryStore {
         case presets = "显影预设"
         case looks = "LUT 目录"
         case templates = "分帧模板"
+        case rigs = "翻拍台"
         case albums = "智能相簿"
     }
 
@@ -34,6 +35,7 @@ package extension LibraryStore {
         loadDevelopmentPresets()
         loadFilmStripTemplates()
         loadColorLooks()
+        loadScanRigs()
         loadSmartAlbums()
         loadExportQueue()
         loadLibrary()
@@ -137,6 +139,7 @@ package extension LibraryStore {
         case .presets: storage.developmentPresets
         case .looks: storage.colorLooks
         case .templates: storage.filmStripTemplates
+        case .rigs: storage.scanRigs
         case .albums: storage.smartAlbums
         }
     }
@@ -165,6 +168,7 @@ package extension LibraryStore {
             case .presets: StudioMessage("studio.presetSave", "显影预设保存失败：%@", error.localizedDescription)
             case .looks: StudioMessage("studio.lutSave", "LUT 目录保存失败：%@", error.localizedDescription)
             case .templates: StudioMessage("studio.templateSave", "分帧模板保存失败：%@", error.localizedDescription)
+            case .rigs: StudioMessage("rig.write", "翻拍台设置保存失败：%@", error.localizedDescription)
             case .albums: StudioMessage("studio.albumSave", "智能相簿保存失败：%@", error.localizedDescription)
             }
             reportSideFileFailure(libraryWriter.lockNotice ?? failure)
@@ -194,6 +198,7 @@ package extension LibraryStore {
             case .looks: saveSideFile(ColorLookDocument(looks: customColorLooks), as: file)
             case .templates:
                 if let pendingTemplates { _ = saveFilmStripTemplates(pendingTemplates) }
+            case .rigs: saveSideFile(scanRigs, as: file)
             case .albums: saveSideFile(SmartAlbumDocument(albums: smartAlbums), as: file)
             }
         }
@@ -541,6 +546,7 @@ package struct LibraryStorageLocations {
     package let developmentPresets: URL
     package let filmStripTemplates: URL
     package let colorLooks: URL
+    package let scanRigs: URL
     package let smartAlbums: URL
     package let exportQueue: URL
     package let exportDestination: URL?
@@ -560,6 +566,7 @@ package struct LibraryStorageLocations {
         filmStripTemplates = override("JNL_FILM_STRIP_TEMPLATES_PATH")
             ?? folder.appendingPathComponent("film-strip-templates.json")
         colorLooks = override("JNL_COLOR_LOOKS_PATH") ?? folder.appendingPathComponent("color-looks.json")
+        scanRigs = override("JNL_SCAN_RIGS_PATH") ?? folder.appendingPathComponent("scan-rigs.json")
         smartAlbums = override("JNL_SMART_ALBUMS_PATH") ?? folder.appendingPathComponent("smart-albums.json")
         exportDestination = override("JNL_EXPORT_DESTINATION_PATH")
         exportQueue = override("JNL_EXPORT_QUEUE_PATH") ?? folder.appendingPathComponent("export-queue.json")

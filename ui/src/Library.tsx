@@ -203,6 +203,7 @@ export function Library() {
               <B data-feature="library.batch" {...of('library.batch')} />
               <B data-feature="library.level" {...of('library.level')} />
               <B data-feature="library.whites" {...of('library.whites')} />
+              <B label={t('command.scanRigs')} onClick={() => command({ type: 'scanRigs', action: 'open', rollID: r.id })} />
               <B data-feature="library.consistency" {...of('library.consistency')} />
               <hr />
               <SubMenu name="rollOutput">

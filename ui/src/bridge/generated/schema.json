@@ -112,6 +112,39 @@
     }
   },
   "$defs": {
+    "ScanRigsCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ScanRigsAction"
+        },
+        "id": {
+          "type": "string"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "presetID": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "ScanRigsAction": {
+      "enum": [
+        "open",
+        "save",
+        "choose",
+        "apply",
+        "delete",
+        "close"
+      ]
+    },
     "PhotoCommand": {
       "type": "object",
       "properties": {
@@ -2923,6 +2956,33 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "scanRigs"
+            },
+            "action": {
+              "$ref": "#/$defs/ScanRigsAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "presetID": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "photo"
             },
             "id": {
@@ -5009,6 +5069,12 @@
         },
         "autoLevel": {
           "$ref": "#/$defs/AutoLevelState"
+        },
+        "scanRigs": {
+          "$ref": "#/$defs/ScanRigState"
+        },
+        "defaultRigName": {
+          "type": "string"
         },
         "tether": {
           "$ref": "#/$defs/TetherState"
@@ -7715,6 +7781,103 @@
         "y2"
       ]
     },
+    "ScanRigState": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RigSummary"
+          }
+        },
+        "defaultID": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "canSave": {
+          "type": "boolean"
+        },
+        "canApply": {
+          "type": "boolean"
+        },
+        "canEdit": {
+          "type": "boolean"
+        },
+        "full": {
+          "type": "boolean"
+        },
+        "progress": {
+          "$ref": "#/$defs/ImportProgress"
+        }
+      },
+      "required": [
+        "items",
+        "canSave",
+        "canApply",
+        "canEdit",
+        "full"
+      ]
+    },
+    "RigSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "policy": {
+          "$ref": "#/$defs/RAWOrientationPolicy"
+        },
+        "turns": {
+          "type": "integer"
+        },
+        "flipped": {
+          "type": "boolean"
+        },
+        "flat": {
+          "type": "string"
+        },
+        "created": {
+          "type": "number"
+        },
+        "preset": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "policy",
+        "turns",
+        "flipped"
+      ]
+    },
+    "ImportProgress": {
+      "type": "object",
+      "properties": {
+        "completed": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "isCancelling": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "completed",
+        "filename",
+        "isCancelling"
+      ]
+    },
     "TetherState": {
       "type": "object",
       "properties": {
@@ -8230,28 +8393,6 @@
         }
       },
       "required": []
-    },
-    "ImportProgress": {
-      "type": "object",
-      "properties": {
-        "completed": {
-          "type": "integer"
-        },
-        "total": {
-          "type": "integer"
-        },
-        "filename": {
-          "type": "string"
-        },
-        "isCancelling": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "completed",
-        "filename",
-        "isCancelling"
-      ]
     },
     "StartupProgress": {
       "type": "object",

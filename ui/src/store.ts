@@ -55,6 +55,7 @@ export type Sheet =
   | 'yearbook'
   | 'web'
   | 'level'
+  | 'scanRigs'
   | 'tether'
   | 'queue'
   | 'failures'
@@ -210,6 +211,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (state.webAlbum && !prev.state.webAlbum) patch.sheet = 'web'
   if (state.autoLevel && !prev.state.autoLevel) patch.sheet = 'level'
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
+  if (state.scanRigs && !prev.state.scanRigs) patch.sheet = 'scanRigs'
+  if (!state.scanRigs && prev.state.scanRigs && prev.sheet === 'scanRigs') patch.sheet = undefined
   if (state.tether?.draft && !prev.state.tether?.draft) patch.sheet = 'tether'
   if (!state.tether?.draft && prev.state.tether?.draft && prev.sheet === 'tether') patch.sheet = undefined
   if (state.releaseNotes && !prev.state.releaseNotes) patch.sheet = 'whatsNew'

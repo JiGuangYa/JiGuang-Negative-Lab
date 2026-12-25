@@ -541,6 +541,8 @@ struct StudioState: Codable {
     let failures: FailuresState?
     let densitometer: DensitometerState?
     let autoLevel: AutoLevelState?
+    let scanRigs: ScanRigState?
+    let defaultRigName: String?
     let tether: TetherState?
     let frameLog: FrameLogState?
     let record: RecordState?
@@ -579,7 +581,42 @@ struct StateDelta: Codable {
     let reuseMissing: Bool
 }
 
+struct RigSummary: Codable {
+    let id: UUID
+    let name: String
+    let policy: RAWOrientationPolicy
+    let turns: Int
+    let flipped: Bool
+    let flat: String?
+    let created: Date?
+    let preset: String?
+}
+
+struct ScanRigState: Codable {
+    let items: [RigSummary]
+    let defaultID: UUID?
+    let target: String?
+    let canSave: Bool
+    let canApply: Bool
+    let canEdit: Bool
+    let full: Bool
+    let progress: ImportProgress?
+}
+
+enum ScanRigsAction: String, Codable {
+    case open, save, choose, apply, delete, close
+}
+
+struct ScanRigsCommand: Codable {
+    let action: ScanRigsAction
+    let id: UUID?
+    let rollID: UUID?
+    let name: String?
+    let presetID: UUID?
+}
+
 enum CommandName: String, Codable {
+    case scanRigs
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, reset, undo, redo
     case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, syncDensity, syncChart, recommend

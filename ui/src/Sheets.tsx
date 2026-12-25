@@ -27,6 +27,7 @@ import { FrameSettings } from './ExportFrame'
 import { ContactSheet } from './ContactSheet'
 import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
+import { ScanRigs } from './ScanRigs'
 import { Tether } from './Tether'
 import { FrameLog } from './FrameLog'
 import { Album } from './Albums'
@@ -969,6 +970,8 @@ export function Sheets() {
       return <WebAlbum />
     case 'level':
       return <Level />
+    case 'scanRigs':
+      return <ScanRigs />
     case 'tether':
       return <Tether />
     case 'whatsNew':

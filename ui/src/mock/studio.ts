@@ -1,6 +1,7 @@
 import { changeStrip, openStrip, valuesOf } from './testStrip'
 import { line, takePoint } from '../bridge/curve'
 import type {
+  RigSummary,
   CurvePress,
   StudioCommand,
   StudioState,
@@ -185,6 +186,19 @@ export function mock(q: URLSearchParams): Transport {
   let printing = 0,
     shooting = 0,
     tethered: { roll?: string; photo?: string } = {}
+  type Rig = RigSummary & { profile?: FilmRoll['flatFieldProfile']; look?: FilmAdjustments }
+  let rigs: Rig[] = [], defaultRig: Rig | undefined, targetRig: string | undefined
+  function useRig(r: FilmRoll, rig: Rig, usePreset = true): FilmRoll {
+    const look = usePreset && rig.look
+    return {
+      ...r, flatFieldProfile: rig.profile ?? r.flatFieldProfile, rawOrientationPolicy: rig.policy,
+      assets: r.assets.map((photo) => photo.trashedAt || photo.isSlide || photo.sourceAssetID ? photo : ({
+        ...photo, isConverted: !!look || photo.isConverted,
+        adjustments: { ...photo.adjustments, ...(look || {}), crop: photo.adjustments.crop,
+          rotationQuarterTurns: rig.turns, isHorizontallyFlipped: rig.flipped },
+      })),
+    }
+  }
   let opened: Recipe | undefined
   let cropBaseline: Pick<FilmAdjustments, 'crop' | 'straightenDegrees'> | undefined,
     cropDrag: { group: string; crop?: FrameCrop; degrees: number } | undefined
@@ -761,10 +775,41 @@ export function mock(q: URLSearchParams): Transport {
           }, 30)
         return
       }
+      case 'scanRigs': {
+        if (c.action === 'close') return patch({ scanRigs: undefined })
+        if (c.action === 'open') targetRig = c.rollID ?? roll?.id
+        const target = s.rolls.find((r) => r.id === targetRig && !r.removedAt && !r.isSlide && !r.assets.some((x) => x.isSlide || x.sourceAssetID))
+        const full = rigs.length >= 12, canEdit = !s.protection
+        const item = rigs.find((r) => r.id === c.id)
+        if (c.action === 'save' && !full && a && roll && target && canEdit) {
+          const p = s.developmentPresets.find((x) => x.id === c.presetID)
+          const profile = roll.flatFieldProfile?.isEnabled ? roll.flatFieldProfile : undefined
+          rigs.push({ name: c.name!, id: id(), turns: a.adjustments.rotationQuarterTurns ?? 0,
+            flipped: !!a.adjustments.isHorizontallyFlipped, policy: roll.rawOrientationPolicy ?? 'camera',
+            profile, flat: profile?.sourceFilename, created: profile?.createdAt, preset: p?.name, look: p?.adjustments })
+        }
+        if (c.action === 'choose' && canEdit) defaultRig = item
+        if (c.action === 'delete' && canEdit) {
+          rigs = rigs.filter((x) => x !== item)
+          if (defaultRig === item) defaultRig = undefined
+        }
+        if (c.action === 'apply' && item && target && canEdit) {
+          s.rolls = s.rolls.map((r) => r === target ? useRig(r, item) : r)
+          s.scanRigs = undefined
+          refresh = true
+          break
+        }
+        return patch({ defaultRigName: defaultRig?.name, scanRigs: {
+          items: [...rigs], defaultID: defaultRig?.id, target: target?.name, canEdit, full: rigs.length >= 12,
+          canSave: canEdit && rigs.length < 12 && !!target && target === roll && !!a && !a.trashedAt,
+          canApply: canEdit && !!target && !s.batch && !s.tether?.session,
+        } })
+      }
       case 'tether': {
         const open = s.rolls.find((r) => r.id === (c.rollID ?? s.selectedRollID))
         if (c.action === 'start') {
           tethered = { roll: s.tether?.draft?.usesRoll ? open?.id : undefined }
+          const setup = tethered.roll ? undefined : defaultRig
           // One of the files that were already there is broken.
           const failures = s.tether?.draft?.includesExisting ? [{ filename: 'DSCF0099.RAF', reason: 'unreadable' as const }] : []
           clearInterval(shooting)
@@ -772,7 +817,8 @@ export function mock(q: URLSearchParams): Transport {
           shooting = window.setInterval(() => {
             const session = state.tether?.session
             if (!session || ++shots > 3) return clearInterval(shooting)
-            const shot = makeRoll(session.roll, 0, 1, [session.folder + '\\DSCF012' + shots + '.RAF']),
+            const base = makeRoll(session.roll, 0, 1, [session.folder + '\\DSCF012' + shots + '.RAF']),
+              shot = setup ? useRig(base, setup, state.tether!.settings.converts) : base,
               slide = state.rolls.find((r) => r.id === tethered.roll)?.isSlide,
               photo = slide ? treated(shot.assets[0], true) : { ...shot.assets[0], isConverted: state.tether!.settings.converts },
               follows = state.tether!.settings.followsNewest
@@ -1437,6 +1483,10 @@ export function mock(q: URLSearchParams): Transport {
         if (!ready) return readSlowly(c.paths, () => run(c, true, split ?? false, detail, true))
         const added = (split ? parts : [['', c.paths] as const]).map(([folder, paths]) =>
           makeRoll(folder.split('/').pop() || t('imported', s.rolls.length + 1), 0, paths.length, paths as string[]))
+        if (!c.rollID && defaultRig) {
+          for (const [i, roll] of added.entries()) added[i] = useRig(roll, defaultRig)
+          detail += t('rig.used', defaultRig.name)
+        }
         const r = { ...added[0], assets: added.flatMap((x) => x.assets) }
         s.rolls = c.rollID
           ? s.rolls.map((item) =>
@@ -1451,7 +1501,7 @@ export function mock(q: URLSearchParams): Transport {
         s.searchText = ''
         s.libraryFilter = { minimumRating: 0, developmentState: 'any', favoritesOnly: false }
         choose([added[0].assets[0].id])
-        const negatives = s.rolls.find((x) => x.id === c.rollID)?.isSlide ? [] : r.assets.map((x) => x.id)
+        const negatives = s.rolls.find((x) => x.id === c.rollID)?.isSlide ? [] : r.assets.filter((x) => !x.isConverted).map((x) => x.id)
         imported = negatives
         notice(t('studio.import', c.paths.length) + detail,
           !negatives.length ? undefined : added.length > 1 || c.rollID ? 'convertAll' : 'convertRoll')

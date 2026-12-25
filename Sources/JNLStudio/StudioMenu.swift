@@ -14,7 +14,7 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, trash
+        case albums, compare, copyStand, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, trash
     }
 
     /// Rows that come from a list of options or from the library.
@@ -56,7 +56,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.histogram), .command(.clipping), .command(.densitometer), .submenu(.guide, [[.choices(.guides)]])],
         ]),
         .init(id: .roll, sections: [
-            [.roll(.importRoll), .roll(.tether), .submenu(.orientation, [[.choices(.orientations)]]),
+            [.roll(.importRoll), .submenu(.copyStand, [[.roll(.tether), .command(.scanRigs)]]), .submenu(.orientation, [[.choices(.orientations)]]),
              .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsSlide)], [.roll(.filmStock)]])],
             [.roll(.convertRoll), .command(.levelRoll), .command(.rollWhites), .command(.consistency)],
             [.submenu(.rollOutput, [[.roll(.exportRoll), .roll(.reexportChanged)], [.roll(.contactSheet), .roll(.webAlbum)]])],
@@ -133,6 +133,7 @@ package extension StudioMenu.Family {
         switch self {
         case .albums: L10n.catalogueTitle("windows.menu.albums", fallback: "智能相簿")
         case .compare: L10n.catalogueTitle("windows.menu.compare", fallback: "对比")
+        case .copyStand: L10n.catalogueTitle("windows.menu.copyStand", fallback: "翻拍台")
         case .orientation: L10n.catalogueTitle("windows.menu.orientation", fallback: "RAW 方向")
         case .rollOutput: L10n.catalogueTitle("windows.menu.rollOutput", fallback: "整卷输出")
         case .rating: L10n.catalogueTitle("windows.menu.rating", fallback: "评分")

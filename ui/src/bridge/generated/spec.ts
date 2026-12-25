@@ -315,6 +315,10 @@ export const clipping = {
 }
 export const commands = [
   {
+    "id": "scanRigs",
+    "title": "command.scanRigs"
+  },
+  {
     "id": "importPhotos",
     "title": "command.importPhotos"
   },
@@ -2389,7 +2393,17 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "roll": "importRoll"
         },
         {
-          "roll": "tether"
+          "menu": "copyStand",
+          "sections": [
+            [
+              {
+                "roll": "tether"
+              },
+              {
+                "command": "scanRigs"
+              }
+            ]
+          ]
         },
         {
           "menu": "orientation",

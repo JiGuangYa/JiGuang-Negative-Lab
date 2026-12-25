@@ -6187,6 +6187,18 @@
     ]
   },
   {
+    "id": "rig.setup",
+    "area": "rig",
+    "titleZh": "翻拍台设置",
+    "titleEn": "Copy stand settings",
+    "mac": "Sources/JNLApp/Views/Components/ScanRigView.swift#ScanRigView",
+    "windows": "ui/src/ScanRigs.tsx#ScanRigs",
+    "tests": [
+      "Tests/JNLStudioTests/ScanRigTests.swift",
+      "ui/e2e/stand.spec.ts"
+    ]
+  },
+  {
     "id": "tether.setup",
     "area": "tether",
     "titleZh": "联机翻拍设置",
