@@ -2296,13 +2296,15 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "reexportChanged"
         },
         {
+          "command": "exportQueue"
+        }
+      ],
+      [
+        {
           "command": "contactSheet"
         },
         {
           "command": "webAlbum"
-        },
-        {
-          "command": "exportQueue"
         }
       ],
       [
