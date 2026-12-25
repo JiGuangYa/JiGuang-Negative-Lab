@@ -321,23 +321,33 @@ struct InspectorView: View {
                         Label(L10n.catalogueTitle("windows.inspector.info.roll-archive", fallback: "胶片拍摄档案"),
                               systemImage: "camera")
                             .font(.system(size: 13, weight: .semibold))
-                        Text(roll.name)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        ArchiveInput(rollID: roll.id, field: .filmCamera, value: roll.filmCamera,
-                                     title: "胶片机身", example: "Leica M6 / Nikon FM2")
-                        ArchiveInput(rollID: roll.id, field: .filmLens, value: roll.filmLens,
-                                     title: "胶片镜头", example: "Summicron 35mm f/2")
-                        ArchiveInput(rollID: roll.id, field: .ratedISO, value: roll.ratedISO.map(String.init),
-                                     title: "设定感光度", example: "400")
-                        ArchiveInput(rollID: roll.id, field: .rollNotes, value: roll.rollNotes,
-                                     title: "卷备注", example: "拍摄地点、日期或其他备忘")
+                        HStack {
+                            Text(roll.name)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Button(store.title(for: .goToRoll), systemImage: "arrow.right.circle") { store.perform(.goToRoll) }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.plain)
+                                .disabled(!store.canPerform(.goToRoll))
+                                .help(store.canPerform(.goToRoll) ? store.title(for: .goToRoll) : store.refusal(of: .goToRoll)?.text ?? "")
+                        }
+                        Group {
+                            ArchiveInput(rollID: roll.id, field: .filmCamera, value: roll.filmCamera,
+                                         title: "胶片机身", example: "Leica M6 / Nikon FM2")
+                            ArchiveInput(rollID: roll.id, field: .filmLens, value: roll.filmLens,
+                                         title: "胶片镜头", example: "Summicron 35mm f/2")
+                            ArchiveInput(rollID: roll.id, field: .ratedISO, value: roll.ratedISO.map(String.init),
+                                         title: "设定感光度", example: "400")
+                            ArchiveInput(rollID: roll.id, field: .rollNotes, value: roll.rollNotes,
+                                         title: "卷备注", example: "拍摄地点、日期或其他备忘")
+                        }
+                        .disabled(store.isLibraryWriteProtected || store.isBatchRunning || store.selectedSection == .trash)
                     }
                     .id(roll.id)
                     .padding(11)
                     .jnlGlass(cornerRadius: 11)
-                    .disabled(store.isLibraryWriteProtected || store.isBatchRunning || store.selectedSection == .trash)
                     ProcessingSection(roll: roll).id(roll.id)
                 }
 

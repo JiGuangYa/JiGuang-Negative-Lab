@@ -4,6 +4,7 @@ export type UUID = string
 export interface Methods extends HostMethods {
   "studio.hello": [{}, Hello]
   "studio.photoMenu": [PhotoTarget, PhotoMenu]
+  "studio.palette": [PaletteQuery, PaletteResults]
   "studio.measure": [CanvasPoint, Measurement]
   "studio.curveTarget": [CurvePress, CurveTarget]
   "studio.state": [{}, StudioState]
@@ -404,6 +405,7 @@ export interface PreferencePatch {
   convertsImports?: boolean
   exportAuthor?: string
   exportCopyright?: string
+  recentCommand?: string
 }
 export interface WorkspaceLayout {
   sidebar: boolean
@@ -677,6 +679,11 @@ export interface FailuresCommand {
   action: FailuresAction
 }
 export type FailuresAction = "open" | "close" | "retry"
+export interface OpenPlaceCommand {
+  target: PaletteTarget
+  id: string
+}
+export type PaletteTarget = "roll" | "album" | "preset" | "stock"
 export interface Hello {
   version: string
   build: number
@@ -694,6 +701,28 @@ export interface PhotoTarget {
 }
 export interface PhotoMenu {
   commands: string[]
+}
+export interface PaletteQuery {
+  text: string
+}
+export interface PaletteResults {
+  places: PalettePlace[]
+  recentCommands: string[]
+}
+export interface PalettePlace {
+  group: PaletteGroup
+  target: PaletteTarget
+  id: string
+  title: string
+  detail: string
+  rank: number
+  refusal?: StudioPhrase[]
+}
+export type PaletteGroup = "recentPlaces" | "recentCommands" | "commands" | "rolls" | "albums" | "presets" | "stocks"
+export interface StudioPhrase {
+  key: string
+  arguments: string[]
+  argumentKeys?: Record<string, string>
 }
 export interface Measurement {
   reading?: DensityReading
@@ -1115,17 +1144,13 @@ export interface ImageMetadata {
   orientedPixelWidth: number
   orientedPixelHeight: number
 }
-export interface StudioPhrase {
-  key: string
-  arguments: string[]
-  argumentKeys?: Record<string, string>
-}
 export interface AlbumDraftState {
   album: SmartAlbum
   isNew: boolean
   count: number
   canSave: boolean
   suggestions: Record<string, string[]>
+  leftOut: string[]
 }
 export interface Yearbook {
   year?: number
@@ -1722,3 +1747,5 @@ export type StudioCommand =
   | ({ type: "closeNotes" })
   | ({ type: "revealLog" })
   | ({ type: "failures" } & FailuresCommand)
+  | ({ type: "openPlace" } & OpenPlaceCommand)
+  | ({ type: "goToRoll" })

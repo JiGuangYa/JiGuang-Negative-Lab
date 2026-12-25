@@ -379,6 +379,10 @@ export const commands = [
     "title": "command.splitRoll"
   },
   {
+    "id": "goToRoll",
+    "title": "command.goToRoll"
+  },
+  {
     "id": "recoverLibrary",
     "title": "command.recoverLibrary"
   },
@@ -769,6 +773,10 @@ export const commands = [
   {
     "id": "sidebar",
     "title": "command.sidebar"
+  },
+  {
+    "id": "photoOnly",
+    "title": "command.photoOnly"
   },
   {
     "id": "settings",
@@ -2196,6 +2204,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
     "sections": [
       [
         {
+          "command": "photoOnly"
+        },
+        {
           "command": "sidebar"
         },
         {
@@ -2445,6 +2456,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         {
           "menu": "move",
           "sections": [
+            [
+              {
+                "command": "goToRoll"
+              }
+            ],
             [
               {
                 "command": "moveToRoll"
@@ -3595,6 +3611,13 @@ export const shortcutSpecs = [
     "modifiers": 0,
     "scope": "workspace",
     "slot": "workspace.testStrip.t"
+  },
+  {
+    "id": "photoOnly",
+    "key": "h",
+    "modifiers": 0,
+    "scope": "workspace",
+    "slot": "workspace.photoOnly.h"
   },
   {
     "id": "cropOrientation",

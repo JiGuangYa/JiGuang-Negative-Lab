@@ -49,7 +49,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.search)],
         ]),
         .init(id: .view, sections: [
-            [.command(.sidebar), .command(.inspector), .command(.filmstrip)],
+            [.command(.photoOnly), .command(.sidebar), .command(.inspector), .command(.filmstrip)],
             [.command(.zoom), .command(.actualPixels)],
             [.submenu(.compare, [[.command(.compare)], [.command(.compareWipe), .command(.compareSideBySide)]])],
             [.command(.lightbox), .command(.survey), .command(.slideshow)],
@@ -72,7 +72,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite),
              .submenu(.filmKind, [[.command(.treatAsNegative), .command(.treatAsSlide)]])],
             [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal),
-             .submenu(.move, [[.command(.moveToRoll), .command(.splitRoll)]])],
+             .submenu(.move, [[.command(.goToRoll)], [.command(.moveToRoll), .command(.splitRoll)]])],
             [.command(.trash), .submenu(.trash, [[.command(.restore), .command(.restoreRoll)], [.command(.emptyTrash)]])],
         ]),
         .init(id: .develop, sections: [
@@ -163,7 +163,7 @@ package extension StudioCommand {
 
     var isDestructive: Bool {
         switch self {
-        case .trash, .emptyTrash, .deletePreset, .deleteAlbum, .removeRoll: true
+        case .trash, .emptyTrash, .deletePreset, .deleteAlbum, .removeRoll, .deleteSnapshot, .deleteTemplate: true
         default: false
         }
     }
@@ -199,6 +199,7 @@ package extension LibraryStore {
     /// already says so.
     func isOn(_ command: StudioCommand, source: StudioCommand.Source = .menu) -> Bool? {
         switch command {
+        case .photoOnly: isPhotoOnly
         case .histogram: showHistogram
         case .clipping: showsClippingOverlay
         case .densitometer: showsDensitometer

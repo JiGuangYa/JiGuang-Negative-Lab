@@ -15,6 +15,8 @@ import {
   type UI,
   isActive,
   isEmpty,
+  opened,
+  notice,
 } from './store'
 import { t } from './i18n'
 import type {
@@ -49,6 +51,7 @@ const features: Record<string, string> = {
   renameFiles: 'photo.rename',
   moveToRoll: 'photo.move',
   splitRoll: 'photo.split-roll',
+  goToRoll: 'photo.show-roll',
   yearbook: 'yearbook.show',
   copy: 'edit.copy',
   paste: 'edit.paste',
@@ -57,6 +60,7 @@ const features: Record<string, string> = {
   printerKeys: 'edit.printer-keys',
   testStrip: 'edit.test-strip',
   sidebar: 'shell.sidebar',
+  photoOnly: 'shell.photo-only',
   inspector: 'shell.inspector',
   filmstrip: 'shell.filmstrip',
   actualPixels: 'preview.detail',
@@ -330,7 +334,7 @@ export function printerStep(e: KeyboardEvent) {
 }
 /** Everything else puts the test strip away without a change. */
 const staysInStrip = (name: string) =>
-  ['edit.test-strip', 'edit.finish', 'shell.palette', 'shell.help', 'shell.settings', 'shell.sidebar', 'shell.inspector',
+  ['edit.test-strip', 'edit.finish', 'shell.palette', 'shell.help', 'shell.settings', 'shell.photo-only', 'shell.sidebar', 'shell.inspector',
     'shell.filmstrip', 'shell.histogram', 'workspace.search'].includes(name)
 /** The strip takes every key; nothing happens behind it. */
 export function stripKey(e: KeyboardEvent): boolean {
@@ -441,9 +445,10 @@ export const changedPhotos = ({ selectedAssetIDs, filteredAssets, changedExports
 export function checked(name: string, s: UI): boolean | undefined {
   const { state } = s
   switch (name) {
-    case 'shell.sidebar': return s.sidebar
-    case 'shell.inspector': return s.inspector
-    case 'shell.filmstrip': return state.preferences.showsFilmstrip
+    case 'shell.photo-only': return s.photoOnly
+    case 'shell.sidebar': return s.sidebar && !s.photoOnly
+    case 'shell.inspector': return s.inspector && !s.photoOnly
+    case 'shell.filmstrip': return state.preferences.showsFilmstrip && !s.photoOnly
     case 'shell.histogram': return state.preferences.showHistogram
     case 'preview.clipping': return state.preferences.showClipping
     case 'preview.densitometer': return !!state.densitometer
@@ -495,12 +500,15 @@ export function can(name: string) {
   )
     return !!a && !trash
   switch (name) {
+    case 'shell.photo-only':
     case 'shell.inspector':
     case 'shell.filmstrip':
       return !isEmpty(s)
     case 'album.new':
     case 'photo.rename':
       return !!a && !trash && !busy && !state.protection && !state.tether?.session && !activeJobs()
+    case 'photo.show-roll':
+      return !!a && !trash && (state.selectedSection !== 'roll' || state.selectedRollID !== s.rollFor.get(a.id)?.id)
     case 'photo.move':
       return !!a && !trash && !busy && !state.protection
     case 'photo.split-roll':
@@ -748,12 +756,28 @@ export const lightbox = (action: Extract<StudioCommand, { type: 'lightbox' }>['a
 export const lightboxSettings = (values: Partial<LightboxSettings>) =>
   void command({ type: 'lightbox', action: 'settings', settings: { ...get().state.lightboxSettings, ...values } })
 const after = <T,>(list: readonly T[], value: T) => list[(list.indexOf(value) + 1) % list.length]
+let explained = false
+function togglePhotoOnly() {
+  const photoOnly = !get().photoOnly, key = keyOf('shell.photo-only')
+  ui({ photoOnly })
+  if (!photoOnly || explained || !key) return
+  explained = true
+  notice(t('studio.photoOnly', key))
+}
+/** Ends the photo on its own with one pane; the others stay hidden. */
+export function showPane(pane: 'sidebar' | 'inspector' | 'filmstrip') {
+  ui({ photoOnly: false, sidebar: pane === 'sidebar', inspector: pane === 'inspector' })
+  const showsFilmstrip = pane === 'filmstrip'
+  if (get().state.preferences.showsFilmstrip !== showsFilmstrip) void command({ type: 'preferences', values: { showsFilmstrip } })
+}
 export function execute(name: string, keyboard = false) {
   if (get().state.lightbox) {
     if (!staysInLightbox(name)) lightbox('close')
     else if (/^(preview\.hud\.)?(previous|next|first|last)/.test(name))
       return lightbox(name.match(/previous|next|first|last/)![0] as 'next')
   }
+  // Escape first ends whatever is open over the photo.
+  if (name === 'edit.finish' && keyboard && get().photoOnly && !can(name)) return togglePhotoOnly()
   if (!can(name)) {
     // A button is greyed out; a key would do nothing without a word.
     const action = fineTuning(name) ? name : commandIDs.get(name) ?? name.replace(/^rating/, 'rate.').replace(/^label/, 'label.')
@@ -839,9 +863,13 @@ export function execute(name: string, keyboard = false) {
       return pick('import', (_, paths) => command({ type: 'import', paths }))
     case 'tether.setup':
       return void command({ type: 'tether', action: state.tether?.session ? 'stop' : 'open' })
+    case 'shell.photo-only':
+      return togglePhotoOnly()
     case 'shell.sidebar':
+      if (s.photoOnly) return showPane('sidebar')
       return ui({ sidebar: !s.sidebar })
     case 'shell.inspector':
+      if (s.photoOnly) return showPane('inspector')
       return ui({ inspector: !s.inspector })
     case 'shell.histogram':
       return void command({
@@ -854,9 +882,10 @@ export function execute(name: string, keyboard = false) {
         values: { showClipping: !state.preferences.showClipping },
       })
     case 'preview.densitometer':
-      if (!state.densitometer) ui({ compare: false, tool: 'none', inspector: true })
+      if (!state.densitometer) ui({ compare: false, tool: 'none', ...opened() })
       return void command({ type: 'densitometer', action: 'toggle' })
     case 'shell.filmstrip':
+      if (s.photoOnly) return showPane('filmstrip')
       return void command({
         type: 'preferences',
         values: { showsFilmstrip: !state.preferences.showsFilmstrip },
@@ -976,6 +1005,8 @@ export function execute(name: string, keyboard = false) {
       })
     case 'photo.rename':
       return void command({ type: 'renameFiles', action: 'open' })
+    case 'photo.show-roll':
+      return void command({ type: 'goToRoll' })
     case 'photo.move':
       return void command({ type: 'movePhotos', action: 'open' })
     case 'photo.split-roll':
@@ -1111,7 +1142,7 @@ export function execute(name: string, keyboard = false) {
         mask: mask.id,
         maskPart: 0,
         tab: 'local',
-        inspector: true,
+        ...opened(),
         compare: false,
       })
     }
@@ -1150,7 +1181,7 @@ export function execute(name: string, keyboard = false) {
       ui({
         tool: 'healSpots',
         tab: 'local',
-        inspector: true,
+        ...opened(),
         compare: false,
         spot: undefined,
       })

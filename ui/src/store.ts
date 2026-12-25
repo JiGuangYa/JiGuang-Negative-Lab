@@ -76,6 +76,8 @@ export interface UI {
   sheet?: Sheet
   sidebar: boolean
   inspector: boolean
+  /** Only the photo and its tools. Never stored; the panes keep their own state. */
+  photoOnly: boolean
   compare: boolean
   comparison?: Comparison
   overlay: boolean
@@ -131,6 +133,7 @@ const store = createStore<UI>({
   tool: 'none',
   sidebar: true,
   inspector: true,
+  photoOnly: false,
   compare: false,
   overlay: false,
   hand: false,
@@ -140,6 +143,12 @@ const store = createStore<UI>({
   mode: 'heal',
 })
 export const { use: useUI, set: ui, get, subscribe } = store
+let offlineList: UUID[] | undefined, offlineSet = new Set<UUID>()
+/** The photos whose original is offline, for one lookup per cell. */
+export function missingIn({ missingOriginals }: UI['state']) {
+  if (missingOriginals !== offlineList) offlineSet = new Set((offlineList = missingOriginals))
+  return offlineSet
+}
 /** Removed rolls wait in the trash, with their photos. */
 export const isActive = (r: FilmRoll) => !r.removedAt
 /** There is no roll to work with. The trash may still hold some. */
@@ -393,6 +402,8 @@ export function confirmAction(
 ) {
   ui({ prompt: { title, accept, message, name } })
 }
+/** Opens the inspector for a tool, unless only the photo is wanted. */
+export const opened = () => (get().photoOnly ? {} : { inspector: true })
 export function tool(mode: SpatialEditingMode, tab?: Tab) {
   const active = get().tool === mode ? 'none' : mode
   const id = get().state.selectedAssetID
@@ -401,7 +412,7 @@ export function tool(mode: SpatialEditingMode, tab?: Tab) {
   ui({
     tool: active,
     compare: false,
-    ...(tab && active !== 'none' ? { tab, inspector: true } : {}),
+    ...(tab && active !== 'none' ? { tab, ...opened() } : {}),
   })
 }
 type Adjustments = FilmAsset['adjustments']

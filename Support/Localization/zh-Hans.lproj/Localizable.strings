@@ -177,6 +177,8 @@
 "command.undo" = "撤销";
 "command.redo" = "重做";
 "command.sidebar" = "边栏";
+"command.photoOnly" = "只留照片";
+"shell.photo-only" = "只留照片";
 "command.settings" = "设置";
 /* Windows Studio */
 "windows.shell.menu" = "应用菜单";
@@ -226,6 +228,9 @@
 "windows.contact.label" = "色标";
 "windows.contact.favorite" = "收藏";
 "windows.contact.negative" = "负片";
+"windows.contact.spoken.copy" = "虚拟副本 %@";
+"windows.contact.spoken.rating" = "%@ 星";
+"windows.contact.spoken.label" = "%@色标";
 "windows.contact.offline" = "原片已离线";
 "windows.contact.degraded" = "预览不完整";
 "windows.contact.restore" = "恢复到图库";
@@ -758,7 +763,6 @@
 "windows.source.tooLarge" = "%@ 超过单张扫描的内存上限。请降低扫描分辨率或将长条分成多个文件。";
 "windows.search" = "搜索";
 "windows.frame" = "%@ 张";
-"windows.noCommands" = "未找到匹配的命令";
 "windows.customSettings" = "自定义显影设置";
 "windows.studio.customSummary" = "用户自定义显影参数";
 "windows.studio.importSummary" = "导入的显影预设";
@@ -1463,7 +1467,7 @@
 "windows.record.export" = "导出 CSV…";
 "windows.record.notice" = "处理结果";
 "windows.library.records" = "拍摄记录表…";
-"windows.frameNumber" = "按帧号";
+"windows.frameNumber" = "按胶卷与帧号";
 "windows.frameCaption.exposure" = "光圈快门";
 "windows.frameCaption.date" = "拍摄日期";
 "windows.token.frame" = "帧号";
@@ -2225,3 +2229,23 @@
 "windows.shell.import-progress" = "导入进度";
 "windows.shell.convert-import" = "导入后去色罩";
 "windows.shell.duplicates-trash" = "从回收站恢复";
+"windows.palette.prompt" = "命令、胶卷、相簿、预设";
+"windows.palette.none" = "没有找到";
+"windows.palette.recentPlaces" = "最近打开";
+"windows.palette.recentCommands" = "最近使用";
+"windows.palette.commands" = "命令";
+"windows.palette.rolls" = "胶卷";
+"windows.palette.albums" = "智能相簿";
+"windows.palette.presets" = "显影预设";
+"windows.palette.stocks" = "胶片型号";
+"windows.studio.openRollFirst" = "先打开一卷胶卷";
+"windows.shell.palette-places" = "从命令面板打开胶卷、相簿和预设";
+"windows.palette.stockFor" = "用于“%@”";
+"command.goToRoll" = "转到所在胶卷";
+"windows.photo.show-roll" = "转到所在胶卷";
+"windows.studio.alreadyInRoll" = "这张照片就在当前胶卷里";
+"windows.studio.photoOnly" = "按 %@ 恢复面板";
+"windows.studio.filterCleared" = "已清除筛选，以显示这张照片";
+"windows.album.save-search" = "存为相簿";
+"windows.album.left-out" = "未能完整带入：%@";
+"album.searchResults" = "搜索结果";

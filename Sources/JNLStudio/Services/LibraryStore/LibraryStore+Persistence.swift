@@ -38,6 +38,7 @@ package extension LibraryStore {
         loadExportQueue()
         loadLibrary()
         recordExportsFromQueue()
+        await checkSourcesAtLaunch()
         if !rolls.isEmpty {
             let remembered = platform.defaults.string(forKey: Self.selectedRollDefaultsKey)
                 .flatMap(UUID.init(uuidString:))
@@ -491,6 +492,7 @@ package extension LibraryStore {
         libraryRecoveryInfo = nil
         hasUnsavedReadOnlyChanges = false
         rolls = backup.rolls
+        checkSources()
         writeLibrary()
         undoManager?.removeAllActions()
         clearEditHistory()

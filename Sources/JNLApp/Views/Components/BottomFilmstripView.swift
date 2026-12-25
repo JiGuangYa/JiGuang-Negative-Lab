@@ -28,7 +28,7 @@ struct BottomFilmstripView: View {
                         .buttonStyle(.plain)
                         .focusEffectDisabled()
                         .id(asset.id)
-                        .accessibilityLabel("胶片条第 \(index + 1) 张，\(asset.filename)")
+                        .accessibilityLabel(store.assetDescription(asset, index: index))
                         .accessibilityAddTraits(store.selectedAssetIDs.contains(asset.id) ? .isSelected : [])
                     }
                 }

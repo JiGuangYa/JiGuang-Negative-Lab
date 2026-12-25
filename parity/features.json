@@ -144,6 +144,18 @@
     ]
   },
   {
+    "id": "shell.photo-only",
+    "area": "shell",
+    "titleZh": "只留照片",
+    "titleEn": "Photo only",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoOnlyTests.swift",
+      "ui/e2e/photo-only.spec.ts"
+    ]
+  },
+  {
     "id": "shell.histogram",
     "area": "shell",
     "titleZh": "直方图",
@@ -5226,6 +5238,30 @@
     ]
   },
   {
+    "id": "album.save-search",
+    "area": "album",
+    "titleZh": "把搜索存成相簿",
+    "titleEn": "Save a search as an album",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.left-out",
+    "area": "album",
+    "titleZh": "指出未能带入相簿的搜索词",
+    "titleEn": "Name the search terms an album cannot hold",
+    "mac": "Sources/JNLApp/Views/SmartAlbumView.swift#SmartAlbumView",
+    "windows": "ui/src/Albums.tsx#Editor",
+    "tests": [
+      "Tests/JNLStudioTests/SmartAlbumTests.swift",
+      "ui/e2e/albums.spec.ts"
+    ]
+  },
+  {
     "id": "album.new",
     "area": "album",
     "titleZh": "新建智能相簿",
@@ -6573,6 +6609,19 @@
     ]
   },
   {
+    "id": "shell.palette-places",
+    "area": "shell",
+    "titleZh": "从命令面板打开胶卷、相簿和预设",
+    "titleEn": "Open rolls, albums and presets from the command palette",
+    "mac": "Sources/JNLApp/Views/CommandPalette.swift#CommandPalette",
+    "windows": "ui/src/Sheets.tsx#Palette",
+    "tests": [
+      "Tests/JNLStudioTests/PaletteSearchTests.swift",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e/palette.spec.ts"
+    ]
+  },
+  {
     "id": "shell.duplicates",
     "area": "shell",
     "titleZh": "检查重复照片",
@@ -6665,6 +6714,18 @@
     "windows": "ui/src/Library.tsx#library.new-photos",
     "tests": [
       "Tests/JNLStudioTests/NewPhotosTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
+    "id": "photo.show-roll",
+    "area": "photo",
+    "titleZh": "转到照片所在的胶卷",
+    "titleEn": "Go to the roll of a photo",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/PlacesTests.swift",
       "ui/e2e/rolls.spec.ts"
     ]
   },

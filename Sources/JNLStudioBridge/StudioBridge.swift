@@ -253,6 +253,10 @@ package final class StudioBridge {
                 return try reply(PhotoMenu(commands: store.commands.filter {
                     store.canPerform($0, source: source)
                 }.map(\.id)))
+            case .palette:
+                let query = try params(PaletteQuery.self)
+                guard subscribed, query.text.count <= 200 else { throw StudioError.invalid }
+                return try reply(PaletteResults(places: store.palettePlaces(matching: query.text), recentCommands: store.recentCommands))
             case .curveTarget:
                 let p = try params(CurvePress.self)
                 guard subscribed, p.id == store.selectedAssetID,

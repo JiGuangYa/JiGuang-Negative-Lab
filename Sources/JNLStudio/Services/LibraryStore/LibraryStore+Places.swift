@@ -61,6 +61,34 @@ package extension LibraryStore {
         }
     }
 
+    // MARK: The roll of a photo
+
+    func canGoToRoll(of photo: UUID?) -> Bool {
+        guard selectedSection != .trash, let photo, let place = location(of: photo) else { return false }
+        let roll = rolls[place.roll]
+        return roll.removedAt == nil && roll.assets[place.asset].trashedAt == nil
+            && (selectedSection != .roll || selectedRollID != roll.id)
+    }
+
+    /// Opens the roll on this photo. A filter that would hide it is cleared.
+    func goToRoll(of photo: UUID?) {
+        guard canGoToRoll(of: photo), let photo, let place = location(of: photo) else { return }
+        let hides = libraryFilter.isActive
+            && !libraryFilter.matches(rolls[place.roll].assets[place.asset], exportState: exportState)
+        if hides { clearLibraryFilter() }
+        let roll = rolls[place.roll].id
+        Task { [weak self] in
+            await self?.selectRoll(roll, showing: photo)
+            if hides { self?.statusNotice = StudioMessage("studio.filterCleared", "已清除筛选，以显示这张照片") }
+        }
+    }
+
+    /// Outside a roll the name of a file says little: cameras count from one
+    /// again and again.
+    func rollName(besides asset: FilmAsset) -> String? {
+        selectedSection == .roll ? nil : location(of: asset.id).map { rolls[$0.roll].name }
+    }
+
     /// Opens the section or album of the last session. A roll is remembered by
     /// `selectedRollDefaultsKey`, which older versions read as well.
     internal func openLastCollection() {

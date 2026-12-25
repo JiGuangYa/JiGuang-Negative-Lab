@@ -18,6 +18,7 @@ import {
   ArrowExport20Regular,
   DarkTheme20Regular,
   Search16Regular,
+  BookmarkAdd20Regular,
   ChevronDown20Regular,
   Layer20Regular,
   Dismiss20Regular,
@@ -45,9 +46,9 @@ function Toolbar() {
     paused = useUI((s) => s.state.queuePaused),
     protection = useUI((s) => s.state.protection),
     search = useUI((s) => s.state.searchText),
-    strip = useUI((s) => s.state.preferences.showsFilmstrip),
-    sidebar = useUI((s) => s.sidebar),
-    inspector = useUI((s) => s.inspector && !isEmpty(s)),
+    strip = useUI((s) => s.state.preferences.showsFilmstrip && !s.photoOnly),
+    sidebar = useUI((s) => s.sidebar && !s.photoOnly),
+    inspector = useUI((s) => s.inspector && !s.photoOnly && !isEmpty(s)),
     compare = useUI((s) => s.compare)
   const [suggest, show] = useState(false)
   const [choice, choose] = useState(-1)
@@ -130,6 +131,15 @@ function Toolbar() {
             }}
           />
           <span aria-hidden="true">{t('search')}</span>
+          {!!search.trim() && (
+            <Action
+              data-feature="album.save-search"
+              label={t('album.save-search')}
+              disabled={!can('album.new')}
+              icon={<BookmarkAdd20Regular />}
+              onClick={() => execute('album.new')}
+            />
+          )}
           {!!options.length && (
             <div className={'acrylic ' + s.fields} role="listbox" data-feature="workspace.search-fields" aria-label={t('workspace.search-fields')}>
               {options.map((field, i) => (
@@ -342,6 +352,8 @@ export function Workspace() {
     else rememberLayout({ sidebar: side, inspector, sidebarWidth: left, contactWidth: middle, inspectorWidth: right })
   }, [side, inspector, left, middle, right])
   const empty = useUI(isEmpty),
+    // The panes keep their own state and widths meanwhile.
+    alone = useUI((s) => s.photoOnly && !isEmpty(s)),
     lightbox = useUI((s) => !!s.state.lightbox),
     error = useUI((s) => s.error),
     prompt = useUI((s) => s.prompt)
@@ -430,12 +442,12 @@ export function Workspace() {
       <Toolbar />
       <Notices />
       <div className={s.content} data-feature="shell.drop">
-        {side && (
+        {side && !alone && (
           <Pane label="shell.sidebar" width={left} min={162} max={324} change={L}>
             <Library />
           </Pane>
         )}
-        {!empty && <Pane label="contact.grid" width={middle} min={154} max={640} change={M}>
+        {!empty && !alone && <Pane label="contact.grid" width={middle} min={154} max={640} change={M}>
           <Contact />
         </Pane>}
         <div className={s.center}>
@@ -445,13 +457,13 @@ export function Workspace() {
           {!lightbox && <MaskHint />}
           <Consistency />
         </div>
-        {!empty && inspector && (
+        {!empty && !alone && inspector && (
           <Pane label="shell.inspector" width={right} min={312} max={458} right change={R}>
             <Inspector />
           </Pane>
         )}
       </div>
-      {strip && !empty && <Contact strip />}
+      {strip && !empty && !alone && <Contact strip />}
       {dropping && (
         <div className={s.drop} data-drop-overlay="">
           {!empty && (

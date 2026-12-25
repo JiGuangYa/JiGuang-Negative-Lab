@@ -290,6 +290,10 @@ extension StudioBridge {
             if let album = v.selectedAlbumID { await s.selectAlbum(album) }
             else if let roll = v.selectedRollID { await s.selectRoll(roll) }
             else if let section = v.selectedSection { await s.selectSection(section) }
+        case .goToRoll: try run(.goToRoll)
+        case .openPlace:
+            let c = try read(OpenPlaceCommand.self)
+            await s.openPlace(c.target, id: c.id)
         case .mark:
             let c = try read(MarkCommand.self)
             if let value = c.value.colorLabel, FilmColorLabel(rawValue: value) == nil { throw StudioError.invalid }
@@ -490,6 +494,7 @@ extension StudioBridge {
         case .preferences:
             let v = try read(PreferencesCommand.self).values
             let d = platform.defaults
+            if let id = v.recentCommand { return s.rememberCommand(id) }
             if let layout = v.layout { d.set(try JSONEncoder().encode(layout), forKey: Self.layoutKey) }
             if let brush = v.brush { s.healBrushRadius = brush }
             if let sensitivity = v.sensitivity { s.dustDetectionSensitivity = min(1, max(0, sensitivity)) }

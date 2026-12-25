@@ -17,6 +17,14 @@
         "$ref": "#/$defs/PhotoMenu"
       }
     },
+    "studio.palette": {
+      "params": {
+        "$ref": "#/$defs/PaletteQuery"
+      },
+      "result": {
+        "$ref": "#/$defs/PaletteResults"
+      }
+    },
     "studio.measure": {
       "params": {
         "$ref": "#/$defs/CanvasPoint"
@@ -1672,6 +1680,9 @@
         },
         "exportCopyright": {
           "type": "string"
+        },
+        "recentCommand": {
+          "type": "string"
         }
       },
       "required": []
@@ -2904,6 +2915,29 @@
         "open",
         "close",
         "retry"
+      ]
+    },
+    "OpenPlaceCommand": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/PaletteTarget"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "target",
+        "id"
+      ]
+    },
+    "PaletteTarget": {
+      "enum": [
+        "roll",
+        "album",
+        "preset",
+        "stock"
       ]
     },
     "StudioCommand": {
@@ -4531,6 +4565,36 @@
             "type",
             "action"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "openPlace"
+            },
+            "target": {
+              "$ref": "#/$defs/PaletteTarget"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "target",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "goToRoll"
+            }
+          },
+          "required": [
+            "type"
+          ]
         }
       ]
     },
@@ -4603,6 +4667,110 @@
       },
       "required": [
         "commands"
+      ]
+    },
+    "PaletteQuery": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "PaletteResults": {
+      "type": "object",
+      "properties": {
+        "places": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PalettePlace"
+          }
+        },
+        "recentCommands": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "places",
+        "recentCommands"
+      ]
+    },
+    "PalettePlace": {
+      "type": "object",
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/PaletteGroup"
+        },
+        "target": {
+          "$ref": "#/$defs/PaletteTarget"
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "detail": {
+          "type": "string"
+        },
+        "rank": {
+          "type": "integer"
+        },
+        "refusal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        }
+      },
+      "required": [
+        "group",
+        "target",
+        "id",
+        "title",
+        "detail",
+        "rank"
+      ]
+    },
+    "PaletteGroup": {
+      "enum": [
+        "recentPlaces",
+        "recentCommands",
+        "commands",
+        "rolls",
+        "albums",
+        "presets",
+        "stocks"
+      ]
+    },
+    "StudioPhrase": {
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "arguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "argumentKeys": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "key",
+        "arguments"
       ]
     },
     "Measurement": {
@@ -6238,30 +6406,6 @@
         "orientedPixelHeight"
       ]
     },
-    "StudioPhrase": {
-      "type": "object",
-      "properties": {
-        "key": {
-          "type": "string"
-        },
-        "arguments": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "argumentKeys": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "key",
-        "arguments"
-      ]
-    },
     "AlbumDraftState": {
       "type": "object",
       "properties": {
@@ -6285,6 +6429,12 @@
               "type": "string"
             }
           }
+        },
+        "leftOut": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -6292,7 +6442,8 @@
         "isNew",
         "count",
         "canSave",
-        "suggestions"
+        "suggestions",
+        "leftOut"
       ]
     },
     "Yearbook": {

@@ -1,4 +1,5 @@
 import type { FilmAdjustments, FilmAsset } from './bridge/generated/studio'
+import { t } from './i18n'
 
 /** Ready to be shown and exported as a positive. A slide always is. */
 export const developed = (a: Pick<FilmAsset, 'isConverted' | 'isSlide'>) => a.isConverted || !!a.isSlide
@@ -6,3 +7,18 @@ export const developed = (a: Pick<FilmAsset, 'isConverted' | 'isSlide'>) => a.is
 export const neutralTones = {
   exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, temperature: 0, tint: 0, saturation: 0, gamma: 1,
 } satisfies Partial<FilmAdjustments>
+
+/** What a screen reader says for a photo, the name first, as assetDescription does in Swift. */
+export const spokenName = (a: FilmAsset, at: { index: number; count: number; roll?: string; offline?: boolean; changed?: boolean }) =>
+  [
+    a.filename,
+    at.roll,
+    a.copyIndex && t('contact.spoken.copy', a.copyIndex),
+    a.rating > 0 && t('contact.spoken.rating', a.rating),
+    a.colorLabel > 0 && t('contact.spoken.label', t('label' + a.colorLabel)),
+    a.isFavorite && t('contact.favorite'),
+    at.offline && t('contact.offline'),
+    a.isSlide ? t('slide') : !developed(a) && t('contact.negative'),
+    at.changed && t('contact.changed'),
+    t('lightbox.position', at.index + 1, at.count),
+  ].filter(Boolean).join(', ')
