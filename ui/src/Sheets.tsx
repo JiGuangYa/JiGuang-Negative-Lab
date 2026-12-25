@@ -734,8 +734,8 @@ function Settings() {
         </div>
       ) : tab === 'settings.export' ? (
         <div className="stack" data-feature="settings.export">
-          <Recipe settings />
           <Signature />
+          <Recipe settings />
         </div>
       ) : (
         <div data-feature="settings.help">
