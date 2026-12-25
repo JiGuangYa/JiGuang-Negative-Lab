@@ -32,6 +32,13 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
     package var frameNumber: Int? = nil
     /// Notes about this very frame. They win over those of the roll.
     package var record: FrameRecord? = nil
+    /// Who made the picture and who holds the rights, as set in Settings.
+    package var creator: String? = nil
+    package var rights: String? = nil
+    /// Set when the file carries these two and nothing about the catalogue.
+    package var isSignatureOnly: Bool? = nil
+
+    package var isSigned: Bool { creator?.isEmpty == false || rights?.isEmpty == false }
 
     private var archive: FilmRollArchive {
         FilmRollArchive(filmCamera: filmCamera, filmLens: filmLens, ratedISO: ratedISO, rollNotes: rollNotes)
@@ -85,6 +92,15 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
             if value.isEmpty { return "" }
             return "<dc:\(key)><rdf:Alt><rdf:li xml:lang=\"x-default\">\(escaped(value))</rdf:li></rdf:Alt></dc:\(key)>"
         }
+        // Authors are an ordered list, the notice has a language.
+        let signature = (creator.map { $0.isEmpty ? "" : "<dc:creator><rdf:Seq><rdf:li>\(escaped($0))</rdf:li></rdf:Seq></dc:creator>" } ?? "")
+            + text("rights", rights ?? "")
+        if isSignatureOnly == true {
+            return """
+            <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\
+            <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/">\(signature)</rdf:Description></rdf:RDF></x:xmpmeta>
+            """
+        }
         let name = Self.creator + (version.map { " \($0)" } ?? "")
         var spaces = "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\""
         var attributes = "xmp:Rating=\"\(min(5, max(0, rating)))\" xmp:CreatorTool=\"\(escaped(name))\""
@@ -103,13 +119,22 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
         return """
         <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\
         <rdf:Description rdf:about="" \(spaces) \(attributes)>\
-        \(text("title", title))\(text("description", summary))\
+        \(text("title", title))\(text("description", summary))\(signature)\
         <dc:subject><rdf:Bag>\(subject)</rdf:Bag></dc:subject></rdf:Description></rdf:RDF></x:xmpmeta>
         """
     }
 }
 
 package extension ExportRecipe {
+    /// What a file with these settings carries. The switch is about ratings,
+    /// labels and film. A signature was asked for in Settings and stays.
+    func embedded(_ metadata: ExportMetadata?) -> ExportMetadata? {
+        guard !resolvedEmbedsMetadata else { return metadata }
+        guard var metadata, metadata.isSigned else { return nil }
+        metadata.isSignatureOnly = true
+        return metadata
+    }
+
     /// Caption of the gallery margin, whether or not the file carries XMP.
     func captionLines(_ metadata: ExportMetadata?) -> [FrameCaptionLine] {
         guard let frame, let metadata else { return [] }
@@ -147,6 +172,11 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     /// Persist the block across saves. Retrying without this snapshot would
     /// silently change the render.
     package var hasMissingSnapshot: Bool?
+    /// What to do when the file is already there. nil gives a new name, as
+    /// queues from before this choice do.
+    package var onSameName: SameNamePolicy? = nil
+    /// Finished without writing, because the file was already there.
+    package var skipped: Bool? = nil
 
     package var canRetry: Bool {
         (status == .failed || status == .cancelled) && hasMissingSnapshot != true
@@ -172,6 +202,7 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
         self.asset = asset
         // The job already is a frozen copy of the state it renders.
         self.asset.snapshots = nil
+        self.asset.lastExport = nil
         self.colorLook = colorLook
         self.flatFieldProfile = flatFieldProfile
         self.rollDensityReference = rollDensityReference
@@ -191,6 +222,7 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     package mutating func prepareForRetry(destinationURL: URL? = nil) {
         if let destinationURL { self.destinationURL = destinationURL }
         status = .queued
+        skipped = nil
         startedAt = nil
         finishedAt = nil
         failureMessage = missingColorLookWarning

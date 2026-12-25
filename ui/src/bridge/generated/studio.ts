@@ -59,7 +59,47 @@ export interface CanvasPoint {
 }
 export interface PrepareExportCommand {
   rollID?: string
+  changed?: boolean
+  reveal?: string
+  skipped?: SkippedExportAction
 }
+export type SkippedExportAction = "convert" | "select"
+export interface CheckExportCommand {
+  recipe: ExportRecipe
+  folder: string
+  sameName?: SameNamePolicy
+}
+export interface ExportRecipe {
+  format: ExportFileFormat
+  bitDepth: ExportBitDepth
+  colorSpace: ExportColorSpace
+  jpegQuality: number
+  filenameSuffix: string
+  maxLongEdge?: number
+  embedsMetadata?: boolean
+  filenameTemplate?: string
+  frame?: ExportFrame
+  sharpening?: ExportSharpening
+}
+export type ExportFileFormat = "jpeg" | "tiff"
+export type ExportBitDepth = 8 | 16
+export type ExportColorSpace = "sRGB" | "displayP3" | "adobeRGB1998"
+export interface ExportFrame {
+  matte: FrameMatte
+  shape: FrameShape
+  margin: number
+  caption: FrameCaptionField[]
+}
+export type FrameMatte = "white" | "warmWhite" | "charcoal"
+export type FrameShape = "border" | "portrait" | "square" | "instant"
+export type FrameCaptionField = "stock" | "camera" | "lens" | "exposure" | "date" | "number"
+export interface ExportSharpening {
+  target: SharpeningTarget
+  strength: SharpeningStrength
+}
+export type SharpeningTarget = "screen" | "glossy" | "matte"
+export type SharpeningStrength = "low" | "standard" | "high"
+export type SameNamePolicy = "rename" | "skip" | "replace"
 export interface SelectCommand {
   id?: string
   mode?: Selection
@@ -86,9 +126,11 @@ export interface LibraryFilter {
   colorLabel?: FilmColorLabel
   favoritesOnly: boolean
   developmentState: DevelopmentStateFilter
+  exportState?: ExportState
 }
 export type FilmColorLabel = 0 | 1 | 2 | 3 | 4 | 5 | 6
 export type DevelopmentStateFilter = "any" | "converted" | "unconverted"
+export type ExportState = "never" | "current" | "changed"
 export interface MarkCommand {
   value: MarkValues
   advance?: boolean
@@ -358,6 +400,8 @@ export interface PreferencePatch {
   showClipping?: boolean
   cropGuide?: CropGuide
   presetPreview?: boolean
+  exportAuthor?: string
+  exportCopyright?: string
 }
 export interface WorkspaceLayout {
   sidebar: boolean
@@ -375,37 +419,8 @@ export interface ExportCommand {
   recipe: ExportRecipe
   folder: string
   ids: string[]
+  sameName?: SameNamePolicy
 }
-export interface ExportRecipe {
-  format: ExportFileFormat
-  bitDepth: ExportBitDepth
-  colorSpace: ExportColorSpace
-  jpegQuality: number
-  filenameSuffix: string
-  maxLongEdge?: number
-  embedsMetadata?: boolean
-  filenameTemplate?: string
-  frame?: ExportFrame
-  sharpening?: ExportSharpening
-}
-export type ExportFileFormat = "jpeg" | "tiff"
-export type ExportBitDepth = 8 | 16
-export type ExportColorSpace = "sRGB" | "displayP3" | "adobeRGB1998"
-export interface ExportFrame {
-  matte: FrameMatte
-  shape: FrameShape
-  margin: number
-  caption: FrameCaptionField[]
-}
-export type FrameMatte = "white" | "warmWhite" | "charcoal"
-export type FrameShape = "border" | "portrait" | "square" | "instant"
-export type FrameCaptionField = "stock" | "camera" | "lens" | "exposure" | "date" | "number"
-export interface ExportSharpening {
-  target: SharpeningTarget
-  strength: SharpeningStrength
-}
-export type SharpeningTarget = "screen" | "glossy" | "matte"
-export type SharpeningStrength = "low" | "standard" | "high"
 export interface QueueCommand {
   action: QueueAction
   id?: string
@@ -718,6 +733,7 @@ export interface StudioState {
   stripAnalyses: Record<string, FilmStripSegmentation>
   rolls: FilmRoll[]
   missingOriginals: string[]
+  changedExports: string[]
   degraded: Record<string, string>
   renderRevisions: Record<string, number>
   metadata: Record<string, ImageMetadata>
@@ -760,6 +776,9 @@ export interface StudioState {
   printer?: PrinterKeys
   testStrip?: TestStripState
   exportDraftIDs?: string[]
+  exportSkipped?: ExportSkipped
+  exportSameName: SameNamePolicy
+  exportPreflight?: ExportPreflight
   exportRecipe: ExportRecipe
   exportPlans: ExportPlans
   exportDestinationFolder: string
@@ -944,6 +963,7 @@ export interface FilmAsset {
   record?: FrameRecord
   isSlide?: boolean
   otherDevelopment?: ParkedDevelopment
+  lastExport?: ExportRecord
 }
 export interface FilmAdjustments {
   highlightRollOff?: number
@@ -1061,6 +1081,18 @@ export interface ParkedDevelopment {
   isConverted: boolean
   isEdited: boolean
   filmAnalysis?: FilmAnalysis
+}
+export interface ExportRecord {
+  date: number
+  url: string
+  edits: string
+  measured?: ExportMeasurement
+  source?: string
+}
+export interface ExportMeasurement {
+  aperture: NormalizedRect
+  base: RGBValue
+  maximum: RGBValue
 }
 export interface ImageMetadata {
   pixelWidth: number
@@ -1184,6 +1216,8 @@ export interface Preferences {
   sensitivity?: number
   layout?: WorkspaceLayout
   presetPreview?: boolean
+  exportAuthor?: string
+  exportCopyright?: string
 }
 export interface DevelopmentPreset {
   version: number
@@ -1258,6 +1292,19 @@ export interface TestStripCell {
   values: TestStripValues
   isAvailable: boolean
 }
+export interface ExportSkipped {
+  undeveloped: string[]
+  offline: string[]
+}
+export interface ExportPreflight {
+  files: number
+  renamed: number
+  skipped: number
+  replaced: number
+  protected: number
+  estimatedBytes?: number
+  freeBytes?: number
+}
 export interface ExportPlans {
   plans: ExportPlan[]
   selected: string[]
@@ -1282,6 +1329,7 @@ export interface JobSummary {
   finishedAt?: number
   failureMessage?: string
   cancellationRequested: boolean
+  skipped?: boolean
 }
 export interface ExportMetadata {
   title: string
@@ -1295,6 +1343,9 @@ export interface ExportMetadata {
   rollNotes?: string
   frameNumber?: number
   record?: FrameRecord
+  creator?: string
+  rights?: string
+  isSignatureOnly?: boolean
 }
 export type ExportJobStatus = "queued" | "running" | "completed" | "failed" | "cancelled"
 export interface ContactSheetState {
@@ -1575,6 +1626,7 @@ export type StudioCommand =
   | ({ type: "cropDrag" } & CropDragCommand)
   | ({ type: "resetGeometry" })
   | ({ type: "prepareExport" } & PrepareExportCommand)
+  | ({ type: "checkExport" } & CheckExportCommand)
   | ({ type: "cancelExport" })
   | ({ type: "select" } & SelectCommand)
   | ({ type: "browse" } & BrowseCommand)

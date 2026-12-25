@@ -138,6 +138,19 @@ struct ExportSetupView: View {
                         .buttonStyle(.glass)
                         .accessibilityLabel("选择导出文件夹")
                     }
+                    // jnl-feature: export.same-name
+                    Picker(L10n.catalogueTitle("windows.export.same-name", fallback: "同名文件"), selection: $store.exportSameName) {
+                        ForEach(StudioOptions.sameNamePolicies) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    if let check = store.exportPreflight {
+                        // jnl-feature: export.same-name.effect
+                        Text(check.effect)
+                            .font(.callout)
+                            .monospacedDigit()
+                            .foregroundStyle(check.replaced > 0 || check.writesNothing ? .primary : .secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
                 Section {
@@ -147,6 +160,14 @@ struct ExportSetupView: View {
                             : "\(store.exportDraftAssetCount) 张 × \(outputs) 种规格 = \(store.exportDraftFileCount) 个文件")
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
+                    }
+                    if !store.exportDraftSkipped.ids.isEmpty { ExportSkippedRow() }
+                    if let check = store.exportPreflight, let space = check.space {
+                        // jnl-feature: export.space
+                        Label(space, systemImage: check.isShortOfSpace ? "exclamationmark.triangle.fill" : "internaldrive")
+                            .font(.callout)
+                            .monospacedDigit()
+                            .foregroundStyle(check.isShortOfSpace ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
                     }
                 }
             }
@@ -166,11 +187,25 @@ struct ExportSetupView: View {
                 .buttonStyle(.glassProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(!store.canEnqueueExportDraft)
+                .help(store.exportPreflight?.writesNothing == true ? store.exportPreflight?.effect ?? "" : "")
             }
             .padding(16)
         }
         .frame(width: 600, height: store.exportRecipe.usesJPEGQuality ? 780 : 740)
         .background(.ultraThinMaterial)
+        .onChange(of: CheckInput(
+            recipe: store.exportRecipe, plans: store.exportPlans, folder: store.exportDestinationFolder,
+            sameName: store.exportSameName, photos: store.exportDraftAssets.map(\.id)
+        ), initial: true) { store.checkExport() }
+    }
+
+    /// What the counts in the panel depend on.
+    private struct CheckInput: Equatable {
+        let recipe: ExportRecipe
+        let plans: ExportPlans
+        let folder: URL?
+        let sameName: SameNamePolicy
+        let photos: [UUID]
     }
 
     // jnl-feature: export.summary
@@ -191,6 +226,34 @@ struct ExportSetupView: View {
             Spacer()
         }
         .padding(18)
+    }
+}
+
+/// The photos that were asked for as well, and what to do about them.
+private struct ExportSkippedRow: View {
+    @Environment(LibraryStore.self) private var store
+
+    var body: some View {
+        // jnl-feature: export.skipped
+        VStack(alignment: .leading, spacing: 8) {
+            Label(store.exportDraftSkipped.summary, systemImage: "exclamationmark.circle")
+                .monospacedDigit()
+            HStack(spacing: 8) {
+                if !store.exportDraftSkipped.undeveloped.isEmpty {
+                    // jnl-feature: export.skipped.convert
+                    Button(L10n.catalogueTitle("windows.export.skipped.convert", fallback: "先去色罩")) {
+                        store.convertSkippedForExport()
+                    }
+                }
+                // jnl-feature: export.skipped.select
+                Button(L10n.catalogueTitle("windows.export.skipped.select", fallback: "选中跳过的照片")) {
+                    Task { await store.selectSkippedExports() }
+                }
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+        }
+        .padding(.vertical, 2)
     }
 }
 
@@ -615,7 +678,8 @@ private struct ExportJobRow: View {
         return switch job.status {
         case .queued: "clock"
         case .running: "arrow.trianglehead.2.clockwise.rotate.90"
-        case .completed: "checkmark.circle.fill"
+        // jnl-feature: queue.skipped
+        case .completed: job.skipped == true ? "minus.circle" : "checkmark.circle.fill"
         case .failed: "exclamationmark.triangle.fill"
         case .cancelled: "xmark.circle.fill"
         }
@@ -627,7 +691,7 @@ private struct ExportJobRow: View {
         return switch job.status {
         case .queued: .secondary
         case .running: .blue
-        case .completed: .green
+        case .completed: job.skipped == true ? .secondary : .green
         case .failed: .red
         case .cancelled: .orange
         }

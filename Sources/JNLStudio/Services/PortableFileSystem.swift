@@ -393,7 +393,11 @@ struct ExportFile {
     }
 
     /// False means the caller must reserve and persist another destination.
-    mutating func commit(to destination: URL, canPublish: () -> Bool = { true }) throws -> Bool {
+    /// With `replacing`, exactly that file gives way, in one step and only
+    /// after the new one is complete on disk.
+    mutating func commit(
+        to destination: URL, replacing: OriginalIdentity? = nil, canPublish: () -> Bool = { true }
+    ) throws -> Bool {
         try Self.checkPublication(canPublish)
         // Embedding XMP may replace the staging inode, so mark it afterwards.
         // A missing marker only costs crash recovery. Storage errors still
@@ -410,6 +414,7 @@ struct ExportFile {
             }
         }
         try Self.checkPublication(canPublish)
+        if let replacing { return try replace(replacing, at: destination, canPublish: canPublish) }
         // Same-directory staging. Never allow a cross-volume copy or replacement.
         let result = WindowsFile.withPath(temporaryURL.path) { from in
             WindowsFile.withPath(destination.path) { to in
@@ -423,12 +428,14 @@ struct ExportFile {
             throw Self.error(code)
         }
         try Self.checkPublication(canPublish)
+        if let replacing { return try replace(replacing, at: destination, canPublish: canPublish) }
         if let code = renameExclusively(to: destination) {
             if code == EEXIST { return false }
             guard Self.unsupported(code) else { throw Self.error(code) }
             guard try publishWithoutExclusiveRename(to: destination, canPublish: canPublish) else { return false }
         }
         #else
+        if let replacing { return try replace(replacing, at: destination, canPublish: canPublish) }
         // A hard link publishes the complete inode in a single exclusive step.
         guard link(temporaryURL.path, destination.path) == 0 else {
             if errno == EEXIST { return false }
@@ -439,6 +446,120 @@ struct ExportFile {
         claim = nil
         return true
     }
+
+    /// Fails before rendering when the file could not be replaced afterwards.
+    static func checkReplaceable(_ url: URL) throws {
+        guard FileManager.default.isWritableFile(atPath: url.path) else { throw ExportReplaceError.readOnly }
+        #if os(Windows)
+        do {
+            CloseHandle(try WindowsFile.open(url.path, access: UInt32(DELETE), noFollow: true))
+        } catch let error as NSError {
+            throw replaceError(DWORD(truncatingIfNeeded: error.code))
+        }
+        #endif
+    }
+
+    #if os(Windows)
+    private static func replaceError(_ code: DWORD) -> Error {
+        // Windows also answers "access denied" for a file that is mapped or
+        // opened by a program that does not share it.
+        let inUse = [ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION, ERROR_USER_MAPPED_FILE]
+        return inUse.contains { DWORD($0) == code } ? ExportReplaceError.inUse : WindowsFile.error(code)
+    }
+
+    private mutating func replace(_ old: OriginalIdentity, at destination: URL, canPublish: () -> Bool) throws -> Bool {
+        let file = try WindowsFile.open(temporaryURL.path, access: UInt32(GENERIC_WRITE))
+        var size = LARGE_INTEGER()
+        let measured = GetFileSizeEx(file, &size), flushed = FlushFileBuffers(file)
+        let code = GetLastError()
+        CloseHandle(file)
+        guard measured, size.QuadPart > 0 else { throw ExportReplaceError.empty }
+        guard flushed else { throw WindowsFile.error(code) }
+        try Self.checkPublication(canPublish)
+        guard (try? OriginalIdentity(destination)) == old else { return false }
+        let result = WindowsFile.withPath(temporaryURL.path) { from in
+            WindowsFile.withPath(destination.path) { to in
+                MoveFileExW(from, to, DWORD(MOVEFILE_REPLACE_EXISTING) | DWORD(MOVEFILE_WRITE_THROUGH)) ? DWORD(0) : GetLastError()
+            }
+        }
+        guard result == 0 else { throw Self.replaceError(result) }
+        claim = nil
+        return true
+    }
+    #else
+    #if DEBUG
+    /// Tests change the file between the last look and the swap.
+    @TaskLocal static var beforeSwap: (@Sendable (URL) throws -> Void)?
+    @TaskLocal static var swapError: Int32?
+    #endif
+
+    private static func replaceError(_ code: Int32) -> Error {
+        switch code {
+        case EPERM, EACCES: ExportReplaceError.readOnly
+        case EBUSY, ETXTBSY: ExportReplaceError.inUse
+        default: error(code)
+        }
+    }
+
+    private mutating func replace(_ old: OriginalIdentity, at destination: URL, canPublish: () -> Bool) throws -> Bool {
+        let descriptor = open(temporaryURL.path, O_RDONLY | O_NOFOLLOW)
+        guard descriptor >= 0 else { throw Self.error(errno) }
+        var info = stat()
+        let measured = fstat(descriptor, &info), synced = fsync(descriptor), code = errno
+        close(descriptor)
+        guard measured == 0, info.st_size > 0 else { throw ExportReplaceError.empty }
+        guard synced == 0 || [EINVAL, ENOTSUP].contains(code) else { throw Self.error(code) }
+        let new = try OriginalIdentity(temporaryURL)
+        try Self.checkPublication(canPublish)
+        guard (try? OriginalIdentity(destination)) == old else { return false }
+        #if DEBUG
+        try Self.beforeSwap?(destination)
+        #endif
+        #if canImport(Darwin)
+        // Exchanging the two shows afterwards which file was taken out, so
+        // one that slipped in at the last moment goes back instead of away.
+        switch swap(with: destination) {
+        case nil:
+            if (try? OriginalIdentity(temporaryURL)) == old {
+                // The new file is in place even if the old one has to wait.
+                unlink(temporaryURL.path)
+                claim = nil
+                return true
+            }
+            if swap(with: destination) == nil, (try? OriginalIdentity(temporaryURL)) == new { return false }
+            keepStranger(of: destination)
+            claim = nil
+            return true
+        case ENOENT?: return false
+        case let code? where Self.unsupported(code): break
+        case let code?: throw Self.replaceError(code)
+        }
+        guard (try? OriginalIdentity(destination)) == old else { return false }
+        #endif
+        guard rename(temporaryURL.path, destination.path) == 0 else { throw Self.replaceError(errno) }
+        claim = nil
+        return true
+    }
+
+    #if canImport(Darwin)
+    private func swap(with destination: URL) -> Int32? {
+        #if DEBUG
+        if let code = Self.swapError { return code }
+        #endif
+        return renamex_np(temporaryURL.path, destination.path, UInt32(RENAME_SWAP)) == 0 ? nil : errno
+    }
+
+    /// The staging name now holds a file that is not ours. It gets a name
+    /// that can be seen, next to where it was.
+    private func keepStranger(of destination: URL) {
+        let stem = destination.deletingPathExtension().lastPathComponent, folder = destination.deletingLastPathComponent()
+        for number in 2...10_000 {
+            let url = folder.appendingPathComponent("\(stem)-\(number)").appendingPathExtension(destination.pathExtension)
+            if renamex_np(temporaryURL.path, url.path, UInt32(RENAME_EXCL)) == 0 || errno != EEXIST { return }
+        }
+    }
+    #endif
+    #endif
 
     // File-system notifications can be queued behind this synchronous commit.
     private static func checkPublication(_ canPublish: () -> Bool) throws {
@@ -584,20 +705,28 @@ struct ExportFile {
     #endif
 
     static func wasCommitted(_ job: ExportJob) -> Bool {
-        let owner = job.id.uuidString
-        var bytes = [UInt8](repeating: 0, count: owner.utf8.count)
+        owner(of: job.destinationURL) == job.id.uuidString
+    }
+
+    /// Whether JNL wrote this file, in any session.
+    static func isExport(_ url: URL) -> Bool {
+        owner(of: url).flatMap(UUID.init(uuidString:)) != nil
+    }
+
+    private static func owner(of url: URL) -> String? {
+        var bytes = [UInt8](repeating: 0, count: 36)
         #if os(Windows)
-        guard let stream = try? WindowsFile.open(job.destinationURL.path + ":" + ownerAttribute) else { return false }
+        guard let stream = try? WindowsFile.open(url.path + ":" + ownerAttribute) else { return nil }
         defer { CloseHandle(stream) }
         var count: DWORD = 0
         let capacity = DWORD(bytes.count)
-        return GetFileSize(stream, nil) == capacity && ReadFile(stream, &bytes, capacity, &count, nil)
-            && count == capacity && bytes.elementsEqual(owner.utf8)
+        guard GetFileSize(stream, nil) == capacity, ReadFile(stream, &bytes, capacity, &count, nil), count == capacity else { return nil }
+        return String(decoding: bytes, as: UTF8.self)
         #elseif canImport(Darwin)
-        let count = getxattr(job.destinationURL.path, ownerAttribute, &bytes, owner.utf8.count, 0, XATTR_NOFOLLOW)
-        return count == bytes.count && bytes.elementsEqual(owner.utf8)
+        guard getxattr(url.path, ownerAttribute, &bytes, bytes.count, 0, XATTR_NOFOLLOW) == bytes.count else { return nil }
+        return String(decoding: bytes, as: UTF8.self)
         #else
-        return false
+        return nil
         #endif
     }
 

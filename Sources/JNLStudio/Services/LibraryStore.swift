@@ -569,6 +569,24 @@ package final class LibraryStore {
     @ObservationIgnored var batchTask: Task<Void, Never>? { didSet { updateActivity() } }
     @ObservationIgnored var exportQueueTask: Task<Void, Never>? { didSet { updateActivity() } }
     package var exportDraftAssets: [FilmAsset] = []
+    /// What was asked for as well but cannot be exported yet.
+    package var exportDraftSkipped = ExportSkipped()
+    /// See `LibraryStore+SameName.swift`.
+    package var exportSameName = SameNamePolicy.rename {
+        didSet { platform.defaults.set(exportSameName.rawValue, forKey: Self.sameNameDefaultsKey) }
+    }
+    package var exportPreflight: ExportPreflight?
+    /// See `LibraryStore+Signature.swift`.
+    package var exportAuthor = "" {
+        didSet { if exportAuthor != oldValue { storeSignature(exportAuthor, forKey: Self.authorDefaultsKey) } }
+    }
+    package var exportCopyright = "" {
+        didSet { if exportCopyright != oldValue { storeSignature(exportCopyright, forKey: Self.copyrightDefaultsKey) } }
+    }
+    @ObservationIgnored var exportCheckTask: Task<Void, Never>?
+    @ObservationIgnored var exportFreeSpace: @Sendable (URL) -> Int? = { ExportTargets.freeBytes(at: $0) }
+    /// See `LibraryStore+ExportState.swift`.
+    @ObservationIgnored var exportStates: [UUID: (input: ExportStateInput, state: ExportState)] = [:]
     @ObservationIgnored var selectionAnchorID: UUID?
     @ObservationIgnored private var previewGeneration = 0
     /// Bumped whenever a roll or album is opened; see `showOpenedCollection`.
@@ -712,6 +730,9 @@ package final class LibraryStore {
         contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
         webAlbumRecipe = Self.storedWebAlbumRecipe(platform.defaults)
         exportPlans = Self.storedExportPlans(platform.defaults)
+        exportSameName = platform.defaults.string(forKey: Self.sameNameDefaultsKey).flatMap(SameNamePolicy.init) ?? .rename
+        exportAuthor = platform.defaults.string(forKey: Self.authorDefaultsKey) ?? ""
+        exportCopyright = platform.defaults.string(forKey: Self.copyrightDefaultsKey) ?? ""
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
         tetherSettings = Self.storedTetherSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)
@@ -928,13 +949,13 @@ package final class LibraryStore {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty {
             let search = LibrarySearch(query)
-            let tests = rolls.map { search.matcher(in: $0, isMissing: isSourceMissing) }
+            let tests = rolls.map { search.matcher(in: $0, isMissing: isSourceMissing, exportState: exportState) }
             assets = assets.filter { asset in
                 location(of: asset.id).map { tests[$0.roll](asset) } == true
             }
         }
         if libraryFilter.isActive {
-            assets = assets.filter(libraryFilter.matches)
+            assets = assets.filter { libraryFilter.matches($0, exportState: exportState) }
         }
         return sorted(assets)
     }
@@ -1009,7 +1030,7 @@ package final class LibraryStore {
         }
         for album in smartAlbums {
             counts.albums[album.id] = rolls.reduce(0) { total, roll in
-                let matches = album.matcher(in: roll, isMissing: isSourceMissing)
+                let matches = album.matcher(in: roll, isMissing: isSourceMissing, exportState: exportState)
                 return total + roll.assets.count { $0.trashedAt == nil && matches($0) }
             }
         }
@@ -2767,7 +2788,7 @@ package final class LibraryStore {
         location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
     }
 
-    private func thumbnailFlatFieldRevision(for asset: FilmAsset) -> UUID? {
+    func thumbnailFlatFieldRevision(for asset: FilmAsset) -> UUID? {
         guard let index = location(of: asset.id)?.roll else { return nil }
         if let cached = flatFieldRevisions[index] { return cached.revision }
         guard let profile = rolls[index].flatFieldProfile else { return nil }

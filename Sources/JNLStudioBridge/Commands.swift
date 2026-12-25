@@ -40,8 +40,17 @@ extension StudioBridge {
             try dragCrop(read(CropDragCommand.self))
         case .resetGeometry: try run(.resetGeometry)
         case .prepareExport:
-            if let id = try read(PrepareExportCommand.self).rollID { await s.exportRoll(id) }
+            let c = try read(PrepareExportCommand.self)
+            if let id = c.reveal { s.revealLastExport(of: id) }
+            else if c.skipped == .convert { s.convertSkippedForExport() }
+            else if c.skipped == .select { await s.selectSkippedExports() }
+            else if c.changed == true { try run(.reexportChanged, c.rollID.map(StudioCommand.Source.roll) ?? .menu) }
+            else if let id = c.rollID { await s.exportRoll(id) }
             else { try run(.exportSelection) }
+        case .checkExport:
+            let c = try read(CheckExportCommand.self)
+            if let policy = c.sameName { s.exportSameName = policy }
+            s.checkExport(recipe: c.recipe, folder: try path(c.folder))
         case .cancelExport: s.cancelExportSetup()
         case .contactSheet:
             let c = try read(ContactSheetCommand.self)
@@ -490,6 +499,8 @@ extension StudioBridge {
             if let sections = v.foldedSections { s.foldedSections = Set(sections) }
             if let value = v.showClipping, value != s.showsClippingOverlay { try run(.clipping) }
             if let value = v.cropGuide { s.setCropGuide(value) }
+            if let value = v.exportAuthor { s.exportAuthor = String(value.prefix(LibraryStore.signatureLimit)) }
+            if let value = v.exportCopyright { s.exportCopyright = String(value.prefix(LibraryStore.signatureLimit)) }
             if let value = v.previewQuality {
                 d.set(value.rawValue, forKey: PreviewQuality.defaultsKey)
                 s.previewQualityDidChange()
@@ -498,12 +509,15 @@ extension StudioBridge {
         case .export:
             let c = try read(ExportCommand.self)
             let assets = c.ids.compactMap(s.asset(id:))
-            guard assets.count == c.ids.count, assets.allSatisfy({ $0.isDeveloped && $0.trashedAt == nil && !s.isSourceMissing($0) })
-            else { throw StudioError.invalid }
+            guard assets.count == c.ids.count else { throw StudioError.invalid }
+            // The library may have changed while the panel was open.
+            let ready = s.exportScope(of: assets).ready
+            guard assets.isEmpty || !ready.isEmpty else { throw StudioError.invalid }
             if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
             s.exportDestinationFolder = try path(c.folder)
             s.exportRecipe = c.recipe.normalized
-            if !assets.isEmpty { s.exportDraftAssets = assets; s.enqueueExportDraft() }
+            if let policy = c.sameName { s.exportSameName = policy }
+            if !ready.isEmpty { s.exportDraftAssets = ready; s.enqueueExportDraft() }
         case .queue:
             let c = try read(QueueCommand.self)
             switch c.action {

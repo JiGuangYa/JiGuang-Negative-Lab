@@ -147,6 +147,24 @@ private struct ExportSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
+            Section {
+                // jnl-feature: settings.author
+                TextField(L10n.catalogueTitle("windows.settings.author", fallback: "作者"), text: $store.exportAuthor)
+                // jnl-feature: settings.copyright
+                TextField(
+                    L10n.catalogueTitle("windows.settings.copyright", fallback: "版权声明"), text: $store.exportCopyright,
+                    prompt: Text(verbatim: L10n.catalogueTitle("windows.settings.copyrightExample", fallback: "© {year} 你的名字"))
+                )
+            } header: {
+                Text(L10n.catalogueTitle("windows.settings.signature", fallback: "署名"))
+            } footer: {
+                Text(verbatim: L10n.catalogueTitle(
+                    "windows.settings.signatureHint",
+                    fallback: "写入每个导出文件的 XMP 和 EXIF，与是否写入评分无关；留空则不写。{year} 会换成拍摄年份，没有记录时用导出当年。"
+                ))
+                .font(.caption)
+                .foregroundStyle(AppTheme.secondaryLabel)
+            }
             Section("默认导出文件夹") {
                 LabeledContent("文件夹") {
                     HStack {

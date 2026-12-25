@@ -157,6 +157,8 @@ struct Preferences: Codable {
     var sensitivity: Double?
     var layout: WorkspaceLayout?
     var presetPreview: Bool?
+    var exportAuthor: String?
+    var exportCopyright: String?
 }
 
 /// How the window was left: which panes show and how wide they are.
@@ -183,6 +185,8 @@ struct PreferencePatch: Codable {
     let showClipping: Bool?
     let cropGuide: CropGuide?
     let presetPreview: Bool?
+    let exportAuthor: String?
+    let exportCopyright: String?
 }
 
 enum Maximum: String, Codable {
@@ -244,6 +248,7 @@ struct JobSummary: Codable {
     let finishedAt: Date?
     let failureMessage: String?
     let cancellationRequested: Bool
+    let skipped: Bool?
 
     init(_ job: ExportJob) {
         id = job.id
@@ -259,6 +264,7 @@ struct JobSummary: Codable {
         finishedAt = job.finishedAt
         failureMessage = job.failureMessage
         cancellationRequested = job.cancellationRequested
+        skipped = job.skipped
     }
 }
 
@@ -459,6 +465,8 @@ struct StudioState: Codable {
     let stripAnalyses: [String: FilmStripSegmentation]
     var rolls: [FilmRoll]
     var missingOriginals: [UUID]
+    /// Edited since their last export.
+    let changedExports: [UUID]
     let degraded: [String: String]
     var renderRevisions: [String: Int]
     var metadata: [String: ImageMetadata]
@@ -502,6 +510,10 @@ struct StudioState: Codable {
     let printer: PrinterKeys?
     let testStrip: TestStripState?
     let exportDraftIDs: [UUID]?
+    /// What was asked for as well but cannot be exported yet.
+    let exportSkipped: ExportSkipped?
+    let exportSameName: SameNamePolicy
+    let exportPreflight: ExportPreflight?
     let exportRecipe: ExportRecipe
     let exportPlans: ExportPlans
     let exportDestinationFolder: String
@@ -552,7 +564,7 @@ struct StateDelta: Codable {
 }
 
 enum CommandName: String, Codable {
-    case photo, crop, cropDrag, resetGeometry, prepareExport, cancelExport
+    case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, reset, undo, redo
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
@@ -672,6 +684,16 @@ struct CropDragCommand: Codable {
 
 struct PrepareExportCommand: Codable {
     let rollID: UUID?
+    /// Only what was changed since its last export.
+    let changed: Bool?
+    /// Shows the last exported file of this photo instead.
+    let reveal: UUID?
+    /// What to do with the photos the open panel leaves out.
+    let skipped: SkippedExportAction?
+}
+
+enum SkippedExportAction: String, Codable {
+    case convert, select
 }
 
 enum ContactSheetAction: String, Codable {
@@ -1057,6 +1079,14 @@ struct ExportCommand: Codable {
     let recipe: ExportRecipe
     let folder: String
     let ids: [UUID]
+    let sameName: SameNamePolicy?
+}
+
+/// Counts what the open export panel would do with these settings.
+struct CheckExportCommand: Codable {
+    let recipe: ExportRecipe
+    let folder: String
+    let sameName: SameNamePolicy?
 }
 
 enum QueueAction: String, Codable {

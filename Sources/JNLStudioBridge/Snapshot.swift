@@ -79,11 +79,13 @@ extension StudioBridge {
         var revisions = [String: Int]()
         var metadata = [String: ImageMetadata]()
         var missing = [UUID]()
+        var changed = [UUID]()
         var degraded = [String: String]()
         for roll in s.rolls {
             counts[roll.id.uuidString] = roll.assets.lazy.filter { $0.trashedAt == nil }.count
             for asset in roll.assets {
                 if s.isSourceMissing(asset) { missing.append(asset.id) }
+                if s.exportState(of: asset) == .changed { changed.append(asset.id) }
                 let id = asset.id.uuidString
                 revisions[id] = renderRevision(for: asset)
                 if s.previewAssetID == asset.id {
@@ -125,7 +127,8 @@ extension StudioBridge {
             showClipping: s.showsClippingOverlay,
             brush: s.healBrushRadius, sensitivity: s.dustDetectionSensitivity,
             layout: defaults.data(forKey: Self.layoutKey).flatMap { try? JSONDecoder().decode(WorkspaceLayout.self, from: $0) },
-            presetPreview: PresetHoverPreview.isOn(in: defaults))
+            presetPreview: PresetHoverPreview.isOn(in: defaults),
+            exportAuthor: s.exportAuthor.isEmpty ? nil : s.exportAuthor, exportCopyright: s.exportCopyright.isEmpty ? nil : s.exportCopyright)
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
         let picture = s.pictureMap(whole: false)
@@ -139,7 +142,7 @@ extension StudioBridge {
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
             stripLayout: stripLayout(), stripAnalyses: strips,
-            rolls: s.rolls, missingOriginals: missing, degraded: degraded, renderRevisions: revisions, metadata: metadata,
+            rolls: s.rolls, missingOriginals: missing, changedExports: changed, degraded: degraded, renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,
@@ -159,6 +162,8 @@ extension StudioBridge {
             canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
             lastDevelopedID: s.lastDevelopedPhoto?.id, printer: s.printer, testStrip: s.testStrip,
             exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,
+            exportSkipped: s.isShowingExportSetup && !s.exportDraftSkipped.ids.isEmpty ? s.exportDraftSkipped : nil,
+            exportSameName: s.exportSameName, exportPreflight: s.exportPreflight,
             exportRecipe: s.exportRecipe, exportPlans: s.exportPlans, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",
             exportJobs: s.exportJobs.map(JobSummary.init),
             contactSheet: s.contactSheet.map {

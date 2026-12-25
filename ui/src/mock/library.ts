@@ -1,6 +1,6 @@
 import { equalFrames } from '../bridge/helpers'
 import { exposures, order, rows } from './frameLog'
-import { matcher, searchQuery } from './albums'
+import { exportState, matcher, searchQuery } from './albums'
 import { t } from '../i18n'
 import { developed } from '../film'
 import { contactSheet, webAlbum, defaults, lightboxSettings, recipe, frame, stocks, standard } from '../bridge/generated/spec'
@@ -191,6 +191,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     density: density(assets),
     stripAnalyses: strips(assets),
     metadata: metadata(assets),
+    changedExports: [],
     missingOriginals: assets.length ? [assets[8].id, assets.at(-1)!.id] : [],
     degraded: assets.length ? { [assets[9].id]: t('heal.brush') } : {},
     selectedAssetID: first?.id,
@@ -236,6 +237,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     webAlbumRecipe: webAlbum,
     lightboxSettings,
     exportDestinationFolder: 'D:/JNL Exports',
+    exportSameName: 'rename',
     exportJobs: [],
     queuePaused: q.has('paused'),
     libraryFolderURL: 'D:/JNL/Library',
@@ -315,6 +317,7 @@ export function browse(s: StudioState) {
         a.rating < filter.minimumRating ||
         (filter.favoritesOnly && !a.isFavorite) ||
         (filter.colorLabel !== undefined && filter.colorLabel !== a.colorLabel) ||
+        (filter.exportState !== undefined && filter.exportState !== exportState(a)) ||
         (filter.developmentState !== 'any' && (filter.developmentState === 'converted') !== developed(a))
       )
         continue
@@ -363,6 +366,7 @@ export function browse(s: StudioState) {
   const log = s.frameLog && s.rolls.find((r) => r.id === s.frameLog!.rollID)
   return {
     ...s,
+    changedExports: s.rolls.flatMap((r) => r.assets.filter((a) => exportState(a) === 'changed').map((a) => a.id)),
     frameLog: log && s.frameLog && { ...s.frameLog, rows: rows(log) },
     filteredAssets: ids,
     counts,

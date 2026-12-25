@@ -119,7 +119,8 @@ struct ContactSheetView: View {
                 selected: selected,
                 isPrimary: store.selectedAssetID == asset.id,
                 // jnl-feature: contact.offline
-                sourceMissing: store.isSourceMissing(asset)
+                sourceMissing: store.isSourceMissing(asset),
+                changedSinceExport: store.exportState(of: asset) == .changed
             )
         }
         .buttonStyle(.plain)
@@ -181,6 +182,10 @@ struct ContactSheetView: View {
                 // jnl-feature: contact.reveal
                 photoCommand(.reveal, asset)
                 photoCommand(.exportSelection, asset)
+                // jnl-feature: export.changed
+                if store.canPerform(.reexportChanged, source: .photo(asset.id)) {
+                    photoCommand(.reexportChanged, asset)
+                }
             }
             Divider()
             photoCommand(.moveToRoll, asset)
@@ -240,6 +245,13 @@ struct ContactSheetView: View {
                     Text(state.title).tag(state)
                 }
             }
+            // jnl-feature: contact.exported
+            Picker(L10n.catalogueTitle("windows.contact.exported", fallback: "导出状态"), selection: $store.libraryFilter.exportState) {
+                Text("全部状态").tag(ExportState?.none)
+                ForEach(ExportState.allCases) { state in
+                    Text(state.title).tag(ExportState?.some(state))
+                }
+            }
             // jnl-feature: contact.favorites
             Toggle("仅显示收藏", isOn: $store.libraryFilter.favoritesOnly)
             Divider()
@@ -255,7 +267,7 @@ struct ContactSheetView: View {
             )
         }
         .badge(store.libraryFilter.activeCount)
-        .help(store.libraryFilter.isActive ? "已启用 \(store.libraryFilter.activeCount) 个筛选条件" : "按评分、色标、收藏或显影状态筛选")
+        .help(store.libraryFilter.isActive ? "已启用 \(store.libraryFilter.activeCount) 个筛选条件" : "按评分、色标、收藏、显影或导出状态筛选")
     }
 
     // jnl-feature: contact.sort
@@ -373,6 +385,7 @@ private struct ContactSheetCell: View {
     let selected: Bool
     let isPrimary: Bool
     let sourceMissing: Bool
+    let changedSinceExport: Bool
 
     var body: some View {
         VStack(spacing: 5) {
@@ -397,6 +410,18 @@ private struct ContactSheetCell: View {
                         .background(.black.opacity(0.62), in: Capsule())
                         .padding(5)
                         .help("虚拟副本 \(copy)")
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if changedSinceExport {
+                    // jnl-feature: contact.changed
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 18, height: 15)
+                        .background(.black.opacity(0.62), in: Capsule())
+                        .padding(5)
+                        .help(ExportState.changed.title)
                 }
             }
 

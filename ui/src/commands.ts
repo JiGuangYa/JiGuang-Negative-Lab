@@ -35,6 +35,7 @@ const features: Record<string, string> = {
   importPhotos: 'shell.import',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
+  reexportChanged: 'export.changed',
   exportQueue: 'queue.show',
   contactSheet: 'print.sheet',
   webAlbum: 'webalbum.show',
@@ -147,6 +148,7 @@ const rollFeatures: Record<string, string> = {
   treatAsNegative: 'library.negatives',
   convertRoll: 'library.batch',
   exportRoll: 'library.export',
+  reexportChanged: 'library.export-changed',
   contactSheet: 'library.contact-sheet',
   webAlbum: 'library.web-album',
   renameRoll: 'library.rename',
@@ -416,13 +418,19 @@ export function canRoll(name: string, r = rollInView(get())) {
       return !batch && photos.length > 0
     case 'library.batch':
       return !batch && photos.some((a) => !developed(a))
+    case 'library.export-changed':
+      return !batch && photos.some((a) => get().state.changedExports.includes(a.id))
     case 'library.export':
+      return !batch && photos.length > 0
     case 'library.web-album':
       return !batch && photos.some(developed)
     default:
       return !!r && !batch
   }
 }
+/** What "export again" takes: of the selection, or else of everything on screen. */
+export const changedPhotos = ({ selectedAssetIDs, filteredAssets, changedExports }: UI['state']) =>
+  (selectedAssetIDs.length > 1 ? selectedAssetIDs : filteredAssets).filter((id) => changedExports.includes(id))
 /** The check mark of a menu row, or undefined for a plain command. */
 export function checked(name: string, s: UI): boolean | undefined {
   const { state } = s
@@ -598,6 +606,8 @@ export function can(name: string) {
         state.protection !== 'locked' &&
         state.selectedAssetIDs.length > 0
       )
+    case 'export.changed':
+      return !busy && !trash && changedPhotos(state).length > 0
     case 'preset.rename':
     case 'preset.delete':
     case 'preset.update':
@@ -664,6 +674,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.export':
       void command({ type: 'prepareExport', rollID: r.id })
+      break
+    case 'library.export-changed':
+      void command({ type: 'prepareExport', rollID: r.id, changed: true })
       break
     case 'library.contact-sheet':
       void command({ type: 'contactSheet', action: 'open', rollID: r.id })
@@ -925,6 +938,8 @@ export function execute(name: string, keyboard = false) {
       return sheet('selective')
     case 'export.setup':
       return void command({ type: 'prepareExport' })
+    case 'export.changed':
+      return void command({ type: 'prepareExport', changed: true })
     case 'print.sheet':
       return void command({ type: 'contactSheet', action: 'open' })
     case 'webalbum.show':

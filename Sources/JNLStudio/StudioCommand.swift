@@ -8,6 +8,8 @@ package enum StudioCommand: Hashable, Sendable {
     /// Starts or ends taking photos in from a folder.
     case tether
     case exportSelection
+    /// Photos that were changed since they were exported.
+    case reexportChanged
     case exportQueue
     case contactSheet
     /// Pages and pictures for any browser.
@@ -152,6 +154,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .importPhotos: "importPhotos"
         case .tether: "tether"
         case .exportSelection: "exportSelection"
+        case .reexportChanged: "reexportChanged"
         case .exportQueue: "exportQueue"
         case .contactSheet: "contactSheet"
         case .webAlbum: "webAlbum"
@@ -320,7 +323,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .tether, .exportSelection, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .recoverLibrary, .copy, .paste,
+            .importPhotos, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .recoverLibrary, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore,
             .emptyTrash, .trash, .convert, .treatAsSlide, .treatAsNegative, .reset, .neutralBalance, .addMask,
@@ -375,6 +378,11 @@ package extension LibraryStore {
         case .testStrip:
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
                 "windows.studio.testStripPaused", fallback: "这张照片的基础调整和白平衡都已暂停，先恢复其中一组"))
+        case .exportSelection, .reexportChanged:
+            if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
+            if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
+            if command == .reexportChanged { return StudioMessage("studio.nothingChanged", "没有导出后改过的照片") }
+            return selectedAssets.isEmpty ? StudioMessage("studio.selectFirst", "先选择一张照片") : nil
         case .crop, .heal, .fitFrame, .editAperture, .compare, .compareWipe, .compareSideBySide, .zoom, .rate, .label, .favorite: break
         default: return nil
         }
@@ -445,6 +453,7 @@ package extension LibraryStore {
                 L10n.catalogueTitle("command.tetherStop", fallback: "结束联机翻拍")
             } else { L10n.catalogueTitle("command.tether", fallback: "联机翻拍…") }
         case .exportSelection: selectedAssetCount > 1 ? "导出所选 \(selectedAssetCount) 张…" : "导出当前照片…"
+        case .reexportChanged: L10n.catalogueTitle("command.reexportChanged", fallback: "重新导出改过的照片…")
         case .exportQueue: "显示导出队列"
         case .contactSheet: L10n.catalogueTitle("command.contactSheet", fallback: "导出接触印样…")
         case .webAlbum: L10n.catalogueTitle("command.webAlbum", fallback: "导出网页相册…")
@@ -624,7 +633,9 @@ package extension LibraryStore {
                     : !isBatchRunning && (asset.isSlide == true) != slide
             case .moveToRoll: return !isBatchRunning && !isLibraryWriteProtected
             case .splitRoll: return canSplitRoll(at: id)
-            case .reveal, .exportSelection: return !isSourceMissing(asset)
+            case .reveal: return !isSourceMissing(asset)
+            case .exportSelection: return !isBatchRunning
+            case .reexportChanged: return !isBatchRunning && !changedSinceExport(source).isEmpty
             default: return false
             }
         }
@@ -633,6 +644,7 @@ package extension LibraryStore {
         case .tether:
             if case .roll = source { roll != nil && tether == nil } else { true }
         case .exportSelection: canExportSelection && !isBatchRunning
+        case .reexportChanged: !isBatchRunning && !changedSinceExport(source).isEmpty
         case .exportQueue: true
         case .contactSheet:
             if case .roll = source {
@@ -754,7 +766,7 @@ package extension LibraryStore {
         case .importRoll: roll != nil && !isBatchRunning
         case .rawPolicy: roll != nil && !isBatchRunning
         case .convertRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && !$0.isDeveloped } == true
-        case .exportRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && $0.isDeveloped } == true
+        case .exportRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil } == true
         case .renameRoll: roll != nil && !isBatchRunning
         case .relinkRoll, .filmStock: roll != nil && !isBatchRunning
         case .findNewPhotos: roll.flatMap(newPhotosFolder(of:)) != nil && !isBatchRunning && !isLibraryWriteProtected
@@ -806,6 +818,7 @@ package extension LibraryStore {
         case .importPhotos: importWithPanel()
         case .tether: if tether != nil { stopTether() } else { beginTether(into: roll?.id) }
         case .exportSelection: exportSelection()
+        case .reexportChanged: reexportChanged(source)
         case .exportQueue: isShowingExportQueue = true
         case .contactSheet: if let roll { beginContactSheet(ofRoll: roll.id) } else { beginContactSheet() }
         case .webAlbum: if let roll { beginWebAlbum(ofRoll: roll.id) } else { beginWebAlbum() }

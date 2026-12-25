@@ -180,7 +180,7 @@ package extension LibraryStore {
             retrySideFiles()
         }
         let displayedURL = previewAssetID.flatMap { asset(withID: $0)?.url }
-        rolls = keepingArrivals(snapshot.rolls, since: snapshot.takenAt)
+        rolls = keepingExports(keepingArrivals(snapshot.rolls, since: snapshot.takenAt))
         if let previewAssetID, asset(withID: previewAssetID)?.url != displayedURL {
             clearPreview(message: .init(native: actionName, key: isUndoing ? "studio.undone" : "studio.redone"))
             isAwaitingRelinkPreview = previewAssetID == selectedAssetID

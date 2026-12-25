@@ -15,7 +15,7 @@ package struct CompositeEncoder: ScanEncoder {
 
     package func encode(to file: URL, recipe: ExportRecipe, metadata: ExportMetadata?,
                         rows: (_ consume: (Int, RenderedPixels) throws -> Void) throws -> Void) throws -> Bool {
-        let tags = recipe.resolvedEmbedsMetadata ? metadata : nil
+        let tags = recipe.embedded(metadata)
         if recipe.format == .tiff {
             return try PortableTIFF().encode(to: file, recipe: recipe, metadata: tags, rows: rows)
         }

@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 import JNLCore
-import JNLRender
+@testable import JNLRender
 import JNLStudio
 @testable import JNLStudioBridge
 
@@ -1071,12 +1071,114 @@ extension BridgeTests {
         await store.importURLs([second], into: roll)
         store.selectAllVisible()
         try await session.send("command", ["type": "prepareExport"])
-        #expect(store.showingError?.contains("1 张尚未去色罩") == true)
-        #expect(store.alert?.parts.first?.key == "studio.unconverted")
-        #expect(store.alert?.parts.first?.arguments == ["1"])
-        #expect(session.bridge.snapshot().exportDraftIDs == nil)
+        let other = try #require(store.filteredAssets.first { $0.id != id }?.id)
+        #expect(store.alert == nil && session.bridge.snapshot().exportDraftIDs == [id])
+        #expect(session.bridge.snapshot().exportSkipped?.undeveloped == [other])
+        try await session.send("command", ["type": "prepareExport", "skipped": "select"])
+        #expect(session.bridge.snapshot().exportDraftIDs == nil && session.bridge.snapshot().exportSkipped == nil)
+        #expect(session.bridge.snapshot().selectedAssetIDs == [other])
+        // A photo that is not ready any more is left out, not refused.
+        try await session.send("command", ["type": "export", "ids": [id.uuidString, other.uuidString], "folder": session.root.path,
+                                           "recipe": JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe.standardJPEG))])
+        #expect(store.exportJobs.map(\.asset.id) == [id])
         try await session.send("command", ["type": "prepareExport", "rollID": roll.uuidString])
         #expect(session.bridge.snapshot().exportDraftIDs == [id])
+    }
+
+    @Test func theExportPanelIsToldWhatHappensToExistingFiles() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        let folder = session.root.appendingPathComponent("out")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let recipe = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe.standardJPEG))
+        let name = try #require(store.selectedAsset?.filenameStem) + "-JNL.jpg"
+        try Data("old".utf8).write(to: folder.appendingPathComponent(name))
+        try await session.send("command", ["type": "prepareExport"])
+        #expect(session.bridge.snapshot().exportSameName == .rename)
+        func check(_ policy: String) async throws -> ExportPreflight? {
+            store.exportPreflight = nil
+            try await session.send("command", ["type": "checkExport", "recipe": recipe, "folder": folder.path, "sameName": policy])
+            for _ in 0..<400 where store.exportPreflight == nil { try await Task.sleep(for: .milliseconds(5)) }
+            return session.bridge.snapshot().exportPreflight
+        }
+        #expect(try await check("rename")?.renamed == 1)
+        #expect(try await check("skip")?.skipped == 1)
+        #expect(try await check("replace")?.replaced == 1)
+        try await session.send("command", ["type": "export", "recipe": recipe, "folder": folder.path, "ids": [id.uuidString],
+                                           "sameName": "replace"])
+        #expect(store.exportJobs.map(\.filename) == [name] && store.exportJobs.first?.onSameName == .replace)
+        #expect(session.bridge.snapshot().exportPreflight == nil)
+    }
+
+    @Test func aSignatureGoesIntoPortableFiles() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        #expect(session.bridge.snapshot().preferences.exportAuthor == nil)
+        try await session.send("command", ["type": "preferences", "values": ["exportAuthor": "Li", "exportCopyright": "© 2026 Li & Co"]])
+        #expect(session.bridge.snapshot().preferences.exportAuthor == "Li" && store.exportCopyright == "© 2026 Li & Co")
+
+        func file(_ metadata: ExportMetadata?) throws -> Data {
+            let url = session.root.appendingPathComponent(UUID().uuidString)
+            try Data().write(to: url)
+            let recipe = ExportRecipe(format: .tiff, bitDepth: .eight, embedsMetadata: false)
+            _ = try PortableTIFF().encode(to: url, recipe: recipe, metadata: recipe.embedded(metadata)) { consume in
+                try consume(0, RenderedPixels(width: 1, height: 1, colorSpace: recipe.colorSpace, bitDepth: .eight, data: Data([1, 2, 3, 255])))
+            }
+            return try Data(contentsOf: url)
+        }
+        var metadata = store.exportMetadata(for: try #require(store.selectedAsset))
+        metadata.rating = 5
+        #expect(try file(metadata) == file(nil))
+        (metadata.creator, metadata.rights) = ("Li", "© 2026 Li & Co")
+        let data = try file(metadata)
+        func number(_ at: Int, _ size: Int) -> Int { (0..<size).reduce(0) { $0 | Int(data[at + $1]) << (8 * $1) } }
+        let directory = number(4, 4)
+        let entries = (0..<number(directory, 2)).map { directory + 2 + 12 * $0 }
+        #expect(entries.map { number($0, 2) } == [256, 257, 258, 259, 262, 273, 277, 278, 279, 284, 315, 700, 33432, 34675])
+        func text(_ tag: Int) -> String? {
+            guard let entry = entries.first(where: { number($0, 2) == tag }) else { return nil }
+            let count = number(entry + 4, 4), start = count <= 4 ? entry + 8 : number(entry + 8, 4)
+            return String(decoding: data[start..<start + count], as: UTF8.self)
+        }
+        #expect(text(315) == "Li\0" && text(33432) == "© 2026 Li & Co\0")
+        #expect(text(700)?.contains("Li &amp; Co") == true && text(700)?.contains("Rating") == false)
+    }
+
+    @Test func changedExportsAreListedAndExportedAgain() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        #expect(session.bridge.snapshot().changedExports.isEmpty)
+        // Nothing to export again: the command has no effect.
+        _ = try? await session.send("command", ["type": "prepareExport", "changed": true])
+        #expect(session.bridge.snapshot().exportDraftIDs == nil)
+        let photo = try #require(store.selectedAsset)
+        store.recordExport(ExportJob(
+            asset: photo, colorLook: store.colorLook(for: photo),
+            destinationURL: session.root.appendingPathComponent("second.jpg"), recipe: .standardJPEG
+        ))
+        #expect(session.bridge.snapshot().changedExports.isEmpty && store.selectedAsset?.lastExport != nil)
+        store.updateAdjustment(\.exposure, 1, actionName: "曝光")
+        #expect(session.bridge.snapshot().changedExports == [id])
+        try await session.send("command", ["type": "prepareExport", "changed": true])
+        #expect(session.bridge.snapshot().exportDraftIDs == [id])
+        store.cancelExportSetup()
+        let roll = try #require(store.selectedRollID)
+        try await session.send("command", ["type": "prepareExport", "rollID": roll.uuidString, "changed": true])
+        #expect(session.bridge.snapshot().exportDraftIDs == [id])
+        try Data([1]).write(to: session.root.appendingPathComponent("second.jpg"))
+        var revealed: URL?
+        session.platform.revealFile = { revealed = $0 }
+        try await session.send("command", ["type": "prepareExport", "reveal": id.uuidString])
+        #expect(revealed?.lastPathComponent == "second.jpg")
+        await store.awaitPreview()
     }
 
     @Test func templatePickersAndRecommendation() async throws {

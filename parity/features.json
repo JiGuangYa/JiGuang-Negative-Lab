@@ -3618,6 +3618,30 @@
     ]
   },
   {
+    "id": "settings.author",
+    "area": "settings",
+    "titleZh": "导出文件的作者",
+    "titleEn": "Author of exported files",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#ExportSettingsView",
+    "windows": "ui/src/Sheets.tsx#Signature",
+    "tests": [
+      "Tests/JNLStudioTests/SignatureTests.swift",
+      "ui/e2e/signature.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.copyright",
+    "area": "settings",
+    "titleZh": "导出文件的版权声明",
+    "titleEn": "Copyright notice of exported files",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#ExportSettingsView",
+    "windows": "ui/src/Sheets.tsx#Signature",
+    "tests": [
+      "Tests/JNLStudioTests/SignatureTests.swift",
+      "ui/e2e/signature.spec.ts"
+    ]
+  },
+  {
     "id": "settings.help",
     "area": "settings",
     "titleZh": "快捷键",
@@ -5566,6 +5590,160 @@
       "Tests/JNLStudioTests/ExportPlanTests.swift",
       "ui/e2e/plans.spec.ts",
       "ui/e2e-real/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "export.changed",
+    "area": "export",
+    "titleZh": "重新导出改过的照片",
+    "titleEn": "Export changed photos again",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "export.skipped",
+    "area": "export",
+    "titleZh": "说明导出时跳过的照片",
+    "titleEn": "Say which photos an export leaves out",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSkippedRow",
+    "windows": "ui/src/Sheets.tsx#Skipped",
+    "tests": [
+      "Tests/JNLStudioTests/ExportScopeTests.swift",
+      "ui/e2e/mixed-export.spec.ts"
+    ]
+  },
+  {
+    "id": "export.skipped.convert",
+    "area": "export",
+    "titleZh": "先为跳过的照片去色罩",
+    "titleEn": "Convert the skipped photos first",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSkippedRow",
+    "windows": "ui/src/Sheets.tsx#Skipped",
+    "tests": [
+      "Tests/JNLStudioTests/ExportScopeTests.swift",
+      "ui/e2e/mixed-export.spec.ts"
+    ]
+  },
+  {
+    "id": "export.skipped.select",
+    "area": "export",
+    "titleZh": "选中跳过的照片",
+    "titleEn": "Select the skipped photos",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSkippedRow",
+    "windows": "ui/src/Sheets.tsx#Skipped",
+    "tests": [
+      "Tests/JNLStudioTests/ExportScopeTests.swift",
+      "ui/e2e/mixed-export.spec.ts"
+    ]
+  },
+  {
+    "id": "export.same-name",
+    "area": "export",
+    "titleZh": "同名文件的处理",
+    "titleEn": "What to do with existing files",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLStudioTests/SameNameTests.swift",
+      "ui/e2e/same-name.spec.ts"
+    ]
+  },
+  {
+    "id": "export.same-name.effect",
+    "area": "export",
+    "titleZh": "同名文件的结果",
+    "titleEn": "Count the affected files",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLStudioTests/SameNameTests.swift",
+      "ui/e2e/same-name.spec.ts"
+    ]
+  },
+  {
+    "id": "export.space",
+    "area": "export",
+    "titleZh": "预计大小与剩余空间",
+    "titleEn": "Estimated size and free space",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLStudioTests/SameNameTests.swift",
+      "ui/e2e/same-name.spec.ts"
+    ]
+  },
+  {
+    "id": "queue.skipped",
+    "area": "queue",
+    "titleZh": "队列中跳过的文件",
+    "titleEn": "Skipped files in the queue",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportJobRow",
+    "windows": "ui/src/Sheets.tsx#Queue",
+    "tests": [
+      "Tests/JNLStudioTests/SameNameTests.swift"
+    ]
+  },
+  {
+    "id": "library.export-changed",
+    "area": "library",
+    "titleZh": "重新导出整卷中改过的照片",
+    "titleEn": "Export the changed photos of a roll again",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "contact.exported",
+    "area": "contact",
+    "titleZh": "按导出状态筛选",
+    "titleEn": "Filter by export state",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "contact.changed",
+    "area": "contact",
+    "titleZh": "导出后改过的标记",
+    "titleEn": "Badge for photos changed since export",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetCell",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.exported",
+    "area": "inspector",
+    "titleZh": "上次导出",
+    "titleEn": "Last export",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Info",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.exported-file",
+    "area": "inspector",
+    "titleZh": "显示导出文件",
+    "titleEn": "Show the exported file",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Info",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
     ]
   },
   {

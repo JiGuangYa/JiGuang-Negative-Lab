@@ -78,15 +78,33 @@ struct SlideTests {
         #expect(store.rolls[0].assets.allSatisfy { $0.isSlide == nil })
     }
 
+    @Test func theKindOfFilmCountsForExportsAndNewRolls() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png"])
+        defer { library.close() }
+        let store = library.store, roll = store.rolls[0].id
+        store.perform(.treatAsSlide, source: .roll(roll))
+        try await library.export(store.allAssets)
+        #expect(library.state(0) == .current && library.state(1) == .current)
+
+        // The new roll goes on with the film of the old one.
+        #expect(store.perform(.splitRoll, source: .photo(store.filteredAssets[1].id)))
+        await store.applyMove()
+        #expect(store.rolls.count == 2 && store.rolls.allSatisfy { $0.isSlide == true && $0.assets.allSatisfy { $0.isSlide == true } })
+        #expect(store.allAssets.allSatisfy { store.exportState(of: $0) == .current })
+
+        store.perform(.treatAsNegative, source: .roll(roll))
+        #expect(library.state(0) == .changed && library.state(1) == .current)
+    }
+
     @Test func aRollOfSlidesLeavesTheBatchAndTheCounts() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png", "C.png"]) { assets in
             for index in assets.indices { assets[index].isConverted = false }
         }
         defer { library.close() }
         let store = library.store, roll = store.rolls[0].id
-        #expect(store.canPerform(.convertRoll, source: .roll(roll)) && !store.canPerform(.exportRoll, source: .roll(roll)))
+        #expect(store.canPerform(.convertRoll, source: .roll(roll)) && store.exportScope(of: store.allAssets).ready.isEmpty)
         store.perform(.treatAsSlide)
-        #expect(store.canPerform(.exportRoll, source: .roll(roll)), "one slide can be exported")
+        #expect(store.exportScope(of: store.allAssets).ready.map(\.id) == [store.selectedAssetID], "one slide can be exported")
         var pending = LibraryFilter()
         pending.developmentState = .unconverted
         #expect(store.filteredAssets.filter { pending.matches($0) }.count == 2)

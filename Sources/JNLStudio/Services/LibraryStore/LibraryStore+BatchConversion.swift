@@ -13,28 +13,33 @@ package extension LibraryStore {
 
     var isBatchRunning: Bool { batchState.isRunning }
 
-    func startBatchConversion() {
+    /// Converts these photos, or what the selection offers. `completion`
+    /// is not called when the batch was cancelled.
+    func startBatchConversion(of photos: [FilmAsset]? = nil, completion: (@MainActor () -> Void)? = nil) {
         guard !batchState.isRunning else { return }
-        let assets = batchConversionCandidates, slides = batchScope.count { $0.isSlide == true }
+        let assets = photos ?? batchConversionCandidates
+        let slides = photos == nil ? batchScope.count { $0.isSlide == true } : 0
         let skipped = slides == 0 ? StudioMessage.empty : StudioMessage("studio.skippedSlides", "，跳过 %@ 张反转片", slides)
         guard !assets.isEmpty else {
             statusNotice = StudioMessage("studio.nonePending", "当前范围没有待处理负片") + skipped
             return
         }
 
-        let offline = batchScope.filter { !$0.isDeveloped && isSourceMissing($0) }
-        convert(assets.map(\.id), offline: offline, skipped: skipped)
+        let offline = photos == nil ? batchScope.filter { !$0.isDeveloped && isSourceMissing($0) } : []
+        convert(assets.map(\.id), offline: offline, skipped: skipped, completion: completion)
     }
 
     /// One step, for the batch and for another try at what it left behind.
-    internal func convert(_ ids: [UUID], offline: [FilmAsset] = [], skipped: StudioMessage = .empty) {
+    internal func convert(
+        _ ids: [UUID], offline: [FilmAsset] = [], skipped: StudioMessage = .empty, completion: (@MainActor () -> Void)? = nil
+    ) {
         guard !batchState.isRunning, !ids.isEmpty, registerUndo("批量去色罩") else { return }
         batchFailures = nil
         isShowingBatchFailures = false
         batchState = BatchOperationState(kind: .conversion, total: ids.count)
         statusNotice = StudioMessage("studio.batch", "正在批量分析 %@ 张负片…", ids.count)
         batchTask = Task { [weak self] in
-            await self?.runBatchConversion(ids: ids, offline: offline, skipped: skipped)
+            if await self?.runBatchConversion(ids: ids, offline: offline, skipped: skipped) == true { completion?() }
         }
     }
 
@@ -44,7 +49,7 @@ package extension LibraryStore {
         batchTask?.cancel()
     }
 
-    private func runBatchConversion(ids: [UUID], offline: [FilmAsset], skipped: StudioMessage) async {
+    private func runBatchConversion(ids: [UUID], offline: [FilmAsset], skipped: StudioMessage) async -> Bool {
         var failures = [BatchFailures.Photo]()
         var missingStep: String?
         var converted = Set<UUID>()
@@ -133,6 +138,7 @@ package extension LibraryStore {
         statusNotice = completionMessage + (whites == 0 ? .empty : StudioMessage("studio.batchWhites", "，%@ 张没有白色，已按整卷校正", whites)) + skipped
         // The hand that stopped it is still here.
         if !wasCancelled { platform.requestAttentionIfInactive() }
+        return !wasCancelled
     }
 }
 

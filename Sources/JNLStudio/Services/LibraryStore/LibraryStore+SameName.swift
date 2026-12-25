@@ -1,0 +1,118 @@
+import Foundation
+import JNLCore
+
+// MARK: - Files that are already there
+
+package extension LibraryStore {
+    static let sameNameDefaultsKey = "JNLExportSameName"
+
+    /// Every file the export panel would write, photo by photo.
+    internal func exportRequests(recipe: ExportRecipe, folder: URL, date: Date) -> [(asset: FilmAsset, recipe: ExportRecipe, request: ExportRequest)] {
+        let recipe = recipe.normalized
+        // The settings of the panel first, then every plan that goes along.
+        let outputs = [(recipe: recipe, folder: folder)]
+            + exportPlans.active.map { (recipe: $0.recipe.normalized, folder: exportFolder(for: $0, in: folder)) }
+        return exportDraftAssets.enumerated().flatMap { offset, asset in
+            let size = asset.originalFileInfo.map {
+                StudioGeometry.detailPixelSize(
+                    metadata: ImageMetadata(pixelWidth: $0.width, pixelHeight: $0.height).oriented(for: asset), asset: asset
+                )
+            }
+            return outputs.map { recipe, folder in
+                (asset, recipe, ExportRequest(
+                    photo: asset.id, folder: folder,
+                    baseName: exportBaseName(for: asset, sequence: offset + 1, date: date, recipe: recipe) + recipe.filenameSuffix,
+                    pathExtension: recipe.fileExtension,
+                    estimatedBytes: size.map { recipe.estimatedBytes(width: Double($0.width), height: Double($0.height)) }
+                ))
+            }
+        }
+    }
+
+    internal func exportTargets(_ policy: SameNamePolicy) -> ExportTargets {
+        guard policy != .rename else {
+            return ExportTargets(claimed: exportJobs.map(\.destinationURL))
+        }
+        return ExportTargets(
+            policy: policy, originals: originalFiles, exports: knownExports,
+            claimed: exportJobs.filter { !$0.status.isFinished }.map(\.destinationURL)
+        )
+    }
+
+    private var originalFiles: [URL] {
+        // Also those in the trash, and those a waiting job still reads.
+        Array(Set(rolls.flatMap(\.assets).map(\.url) + exportJobs.map(\.asset.url)))
+    }
+
+    private var knownExports: [(url: URL, photo: UUID)] {
+        rolls.flatMap(\.assets).compactMap { asset in asset.lastExport.map { ($0.url, asset.id) } }
+            + exportJobs.filter { $0.status == .completed && $0.skipped != true }.map { ($0.destinationURL, $0.asset.id) }
+    }
+
+    /// Counts what the panel would do, shortly after its last change.
+    func checkExport(recipe: ExportRecipe? = nil, folder: URL? = nil) {
+        exportCheckTask?.cancel()
+        guard isShowingExportSetup, let folder = folder ?? exportDestinationFolder else {
+            exportPreflight = nil
+            return
+        }
+        let recipe = recipe ?? exportRecipe
+        exportCheckTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(150))
+            guard let self, !Task.isCancelled, isShowingExportSetup else { return }
+            let requests = exportRequests(recipe: recipe, folder: folder, date: .now).map(\.request)
+            let targets = exportTargets(exportSameName), freeSpace = exportFreeSpace
+            let check = Task.detached(priority: .userInitiated) {
+                var targets = targets
+                return targets.preflight(requests, freeBytes: freeSpace(folder))
+            }
+            let result = await withTaskCancellationHandler { await check.value } onCancel: { check.cancel() }
+            guard !Task.isCancelled, isShowingExportSetup else { return }
+            exportPreflight = result
+        }
+    }
+
+    internal func endExportCheck() {
+        exportCheckTask?.cancel()
+        exportCheckTask = nil
+        exportPreflight = nil
+    }
+
+    // MARK: While the queue runs
+
+    internal enum ReplacementAnswer {
+        case nothingThere, allowed(OriginalIdentity), denied
+    }
+
+    /// Other jobs may have written the file since this one was queued.
+    private func replacementTargets(for job: ExportJob) -> ExportTargets {
+        ExportTargets(
+            policy: .replace, originals: originalFiles, exports: knownExports,
+            claimed: exportJobs.filter { other in
+                other.id != job.id && (!other.status.isFinished
+                    || other.status == .completed && other.skipped != true && (other.finishedAt ?? .distantPast) > job.createdAt)
+            }.map(\.destinationURL)
+        )
+    }
+
+    /// Looks at every original of the library, away from the main actor.
+    internal func replacementAnswer(
+        for job: ExportJob, identities: [URL: OriginalIdentity?]
+    ) async -> (answer: ReplacementAnswer, identities: [URL: OriginalIdentity?]) {
+        let targets = replacementTargets(for: job), url = job.destinationURL
+        return await Task.detached(priority: .userInitiated) {
+            var targets = targets, identities = identities
+            guard ExportTargets.existing(at: url) != .nothing else { return (.nothingThere, identities) }
+            guard let identity = try? OriginalIdentity(url), targets.mayReplace(url, identities: &identities),
+                  (try? OriginalIdentity(url)) == identity else { return (.denied, identities) }
+            return (.allowed(identity), identities)
+        }.value
+    }
+
+    /// The last look, in the same turn as the replacement: a file that was
+    /// imported while its photo rendered is an original now.
+    internal func mayStillReplace(_ job: ExportJob) -> Bool {
+        var targets = replacementTargets(for: job)
+        return targets.mayReplace(job.destinationURL)
+    }
+}

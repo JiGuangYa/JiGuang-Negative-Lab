@@ -268,9 +268,190 @@
       "properties": {
         "rollID": {
           "type": "string"
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "reveal": {
+          "type": "string"
+        },
+        "skipped": {
+          "$ref": "#/$defs/SkippedExportAction"
         }
       },
       "required": []
+    },
+    "SkippedExportAction": {
+      "enum": [
+        "convert",
+        "select"
+      ]
+    },
+    "CheckExportCommand": {
+      "type": "object",
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/ExportRecipe"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "sameName": {
+          "$ref": "#/$defs/SameNamePolicy"
+        }
+      },
+      "required": [
+        "recipe",
+        "folder"
+      ]
+    },
+    "ExportRecipe": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "$ref": "#/$defs/ExportFileFormat"
+        },
+        "bitDepth": {
+          "$ref": "#/$defs/ExportBitDepth"
+        },
+        "colorSpace": {
+          "$ref": "#/$defs/ExportColorSpace"
+        },
+        "jpegQuality": {
+          "type": "number"
+        },
+        "filenameSuffix": {
+          "type": "string"
+        },
+        "maxLongEdge": {
+          "type": "integer"
+        },
+        "embedsMetadata": {
+          "type": "boolean"
+        },
+        "filenameTemplate": {
+          "type": "string"
+        },
+        "frame": {
+          "$ref": "#/$defs/ExportFrame"
+        },
+        "sharpening": {
+          "$ref": "#/$defs/ExportSharpening"
+        }
+      },
+      "required": [
+        "format",
+        "bitDepth",
+        "colorSpace",
+        "jpegQuality",
+        "filenameSuffix"
+      ]
+    },
+    "ExportFileFormat": {
+      "enum": [
+        "jpeg",
+        "tiff"
+      ]
+    },
+    "ExportBitDepth": {
+      "enum": [
+        8,
+        16
+      ]
+    },
+    "ExportColorSpace": {
+      "enum": [
+        "sRGB",
+        "displayP3",
+        "adobeRGB1998"
+      ]
+    },
+    "ExportFrame": {
+      "type": "object",
+      "properties": {
+        "matte": {
+          "$ref": "#/$defs/FrameMatte"
+        },
+        "shape": {
+          "$ref": "#/$defs/FrameShape"
+        },
+        "margin": {
+          "type": "number"
+        },
+        "caption": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FrameCaptionField"
+          }
+        }
+      },
+      "required": [
+        "matte",
+        "shape",
+        "margin",
+        "caption"
+      ]
+    },
+    "FrameMatte": {
+      "enum": [
+        "white",
+        "warmWhite",
+        "charcoal"
+      ]
+    },
+    "FrameShape": {
+      "enum": [
+        "border",
+        "portrait",
+        "square",
+        "instant"
+      ]
+    },
+    "FrameCaptionField": {
+      "enum": [
+        "stock",
+        "camera",
+        "lens",
+        "exposure",
+        "date",
+        "number"
+      ]
+    },
+    "ExportSharpening": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/SharpeningTarget"
+        },
+        "strength": {
+          "$ref": "#/$defs/SharpeningStrength"
+        }
+      },
+      "required": [
+        "target",
+        "strength"
+      ]
+    },
+    "SharpeningTarget": {
+      "enum": [
+        "screen",
+        "glossy",
+        "matte"
+      ]
+    },
+    "SharpeningStrength": {
+      "enum": [
+        "low",
+        "standard",
+        "high"
+      ]
+    },
+    "SameNamePolicy": {
+      "enum": [
+        "rename",
+        "skip",
+        "replace"
+      ]
     },
     "SelectCommand": {
       "type": "object",
@@ -377,6 +558,9 @@
         },
         "developmentState": {
           "$ref": "#/$defs/DevelopmentStateFilter"
+        },
+        "exportState": {
+          "$ref": "#/$defs/ExportState"
         }
       },
       "required": [
@@ -401,6 +585,13 @@
         "any",
         "converted",
         "unconverted"
+      ]
+    },
+    "ExportState": {
+      "enum": [
+        "never",
+        "current",
+        "changed"
       ]
     },
     "MarkCommand": {
@@ -1469,6 +1660,12 @@
         },
         "presetPreview": {
           "type": "boolean"
+        },
+        "exportAuthor": {
+          "type": "string"
+        },
+        "exportCopyright": {
+          "type": "string"
         }
       },
       "required": []
@@ -1552,153 +1749,15 @@
           "items": {
             "type": "string"
           }
+        },
+        "sameName": {
+          "$ref": "#/$defs/SameNamePolicy"
         }
       },
       "required": [
         "recipe",
         "folder",
         "ids"
-      ]
-    },
-    "ExportRecipe": {
-      "type": "object",
-      "properties": {
-        "format": {
-          "$ref": "#/$defs/ExportFileFormat"
-        },
-        "bitDepth": {
-          "$ref": "#/$defs/ExportBitDepth"
-        },
-        "colorSpace": {
-          "$ref": "#/$defs/ExportColorSpace"
-        },
-        "jpegQuality": {
-          "type": "number"
-        },
-        "filenameSuffix": {
-          "type": "string"
-        },
-        "maxLongEdge": {
-          "type": "integer"
-        },
-        "embedsMetadata": {
-          "type": "boolean"
-        },
-        "filenameTemplate": {
-          "type": "string"
-        },
-        "frame": {
-          "$ref": "#/$defs/ExportFrame"
-        },
-        "sharpening": {
-          "$ref": "#/$defs/ExportSharpening"
-        }
-      },
-      "required": [
-        "format",
-        "bitDepth",
-        "colorSpace",
-        "jpegQuality",
-        "filenameSuffix"
-      ]
-    },
-    "ExportFileFormat": {
-      "enum": [
-        "jpeg",
-        "tiff"
-      ]
-    },
-    "ExportBitDepth": {
-      "enum": [
-        8,
-        16
-      ]
-    },
-    "ExportColorSpace": {
-      "enum": [
-        "sRGB",
-        "displayP3",
-        "adobeRGB1998"
-      ]
-    },
-    "ExportFrame": {
-      "type": "object",
-      "properties": {
-        "matte": {
-          "$ref": "#/$defs/FrameMatte"
-        },
-        "shape": {
-          "$ref": "#/$defs/FrameShape"
-        },
-        "margin": {
-          "type": "number"
-        },
-        "caption": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/FrameCaptionField"
-          }
-        }
-      },
-      "required": [
-        "matte",
-        "shape",
-        "margin",
-        "caption"
-      ]
-    },
-    "FrameMatte": {
-      "enum": [
-        "white",
-        "warmWhite",
-        "charcoal"
-      ]
-    },
-    "FrameShape": {
-      "enum": [
-        "border",
-        "portrait",
-        "square",
-        "instant"
-      ]
-    },
-    "FrameCaptionField": {
-      "enum": [
-        "stock",
-        "camera",
-        "lens",
-        "exposure",
-        "date",
-        "number"
-      ]
-    },
-    "ExportSharpening": {
-      "type": "object",
-      "properties": {
-        "target": {
-          "$ref": "#/$defs/SharpeningTarget"
-        },
-        "strength": {
-          "$ref": "#/$defs/SharpeningStrength"
-        }
-      },
-      "required": [
-        "target",
-        "strength"
-      ]
-    },
-    "SharpeningTarget": {
-      "enum": [
-        "screen",
-        "glossy",
-        "matte"
-      ]
-    },
-    "SharpeningStrength": {
-      "enum": [
-        "low",
-        "standard",
-        "high"
       ]
     },
     "QueueCommand": {
@@ -2962,10 +3021,41 @@
             },
             "rollID": {
               "type": "string"
+            },
+            "changed": {
+              "type": "boolean"
+            },
+            "reveal": {
+              "type": "string"
+            },
+            "skipped": {
+              "$ref": "#/$defs/SkippedExportAction"
             }
           },
           "required": [
             "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "checkExport"
+            },
+            "recipe": {
+              "$ref": "#/$defs/ExportRecipe"
+            },
+            "folder": {
+              "type": "string"
+            },
+            "sameName": {
+              "$ref": "#/$defs/SameNamePolicy"
+            }
+          },
+          "required": [
+            "type",
+            "recipe",
+            "folder"
           ]
         },
         {
@@ -3646,6 +3736,9 @@
               "items": {
                 "type": "string"
               }
+            },
+            "sameName": {
+              "$ref": "#/$defs/SameNamePolicy"
             }
           },
           "required": [
@@ -4644,6 +4737,12 @@
             "type": "string"
           }
         },
+        "changedExports": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "degraded": {
           "type": "object",
           "additionalProperties": {
@@ -4818,6 +4917,15 @@
             "type": "string"
           }
         },
+        "exportSkipped": {
+          "$ref": "#/$defs/ExportSkipped"
+        },
+        "exportSameName": {
+          "$ref": "#/$defs/SameNamePolicy"
+        },
+        "exportPreflight": {
+          "$ref": "#/$defs/ExportPreflight"
+        },
         "exportRecipe": {
           "$ref": "#/$defs/ExportRecipe"
         },
@@ -4926,6 +5034,7 @@
         "stripAnalyses",
         "rolls",
         "missingOriginals",
+        "changedExports",
         "degraded",
         "renderRevisions",
         "metadata",
@@ -4946,6 +5055,7 @@
         "pasteGroups",
         "canUndo",
         "canRedo",
+        "exportSameName",
         "exportRecipe",
         "exportPlans",
         "exportDestinationFolder",
@@ -5545,6 +5655,9 @@
         },
         "otherDevelopment": {
           "$ref": "#/$defs/ParkedDevelopment"
+        },
+        "lastExport": {
+          "$ref": "#/$defs/ExportRecord"
         }
       },
       "required": [
@@ -5985,6 +6098,50 @@
         "adjustments",
         "isConverted",
         "isEdited"
+      ]
+    },
+    "ExportRecord": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "number"
+        },
+        "url": {
+          "type": "string"
+        },
+        "edits": {
+          "type": "string"
+        },
+        "measured": {
+          "$ref": "#/$defs/ExportMeasurement"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "date",
+        "url",
+        "edits"
+      ]
+    },
+    "ExportMeasurement": {
+      "type": "object",
+      "properties": {
+        "aperture": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "base": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "maximum": {
+          "$ref": "#/$defs/RGBValue"
+        }
+      },
+      "required": [
+        "aperture",
+        "base",
+        "maximum"
       ]
     },
     "ImageMetadata": {
@@ -6483,6 +6640,12 @@
         },
         "presetPreview": {
           "type": "boolean"
+        },
+        "exportAuthor": {
+          "type": "string"
+        },
+        "exportCopyright": {
+          "type": "string"
         }
       },
       "required": [
@@ -6783,6 +6946,60 @@
         "isAvailable"
       ]
     },
+    "ExportSkipped": {
+      "type": "object",
+      "properties": {
+        "undeveloped": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "offline": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "undeveloped",
+        "offline"
+      ]
+    },
+    "ExportPreflight": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "integer"
+        },
+        "renamed": {
+          "type": "integer"
+        },
+        "skipped": {
+          "type": "integer"
+        },
+        "replaced": {
+          "type": "integer"
+        },
+        "protected": {
+          "type": "integer"
+        },
+        "estimatedBytes": {
+          "type": "integer"
+        },
+        "freeBytes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "files",
+        "renamed",
+        "skipped",
+        "replaced",
+        "protected"
+      ]
+    },
     "ExportPlans": {
       "type": "object",
       "properties": {
@@ -6868,6 +7085,9 @@
         },
         "cancellationRequested": {
           "type": "boolean"
+        },
+        "skipped": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -6915,6 +7135,15 @@
         },
         "record": {
           "$ref": "#/$defs/FrameRecord"
+        },
+        "creator": {
+          "type": "string"
+        },
+        "rights": {
+          "type": "string"
+        },
+        "isSignatureOnly": {
+          "type": "boolean"
         }
       },
       "required": [

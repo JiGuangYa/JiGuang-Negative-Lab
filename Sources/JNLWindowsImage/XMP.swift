@@ -13,7 +13,7 @@ enum XMP {
 
     // WIC's query writer does not preserve language alternatives and bags
     // uniformly across codecs. Add a standards-based packet without recoding.
-    static func embed(_ packet: Data, at url: URL, kind: Int32, exif: Data) throws -> Bool {
+    static func embed(_ packet: Data, at url: URL, kind: Int32, exif: Data, fields: [(tag: UInt16, text: String?)] = []) throws -> Bool {
         let file = try FileHandle(forUpdating: url)
         defer { try? file.close() }
         let end = try file.seekToEnd()
@@ -36,22 +36,36 @@ enum XMP {
             guard header.prefix(4) == Data([73,73,42,0]), end + UInt64(packet.count) + 2 < UInt32.max else { return false }
             let offset = UInt64(header.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self) })
             let n = try read(offset, 2).withUnsafeBytes { $0.loadUnaligned(as: UInt16.self) }
-            guard n < UInt16.max else { return false }
-            var entries = try read(offset + 2, 12 * Int(n) + 4)
-            var position = 0
-            while position < Int(n)*12 {
-                let tag = entries.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: position, as: UInt16.self) }
-                if tag >= 700 { break }
-                position += 12
+            // Artist and Copyright are text with a closing zero.
+            var added: [(tag: UInt16, type: UInt16, data: Data)] = [(700, 1, packet)]
+            for field in fields {
+                if let text = field.text, !text.isEmpty { added.append((field.tag, 2, Data(text.utf8) + Data([0]))) }
             }
-            let start = (end+1) & ~1
-            let directory = (start + UInt64(packet.count) + 1) & ~1
-            var entry = bytes(UInt16(700)) + bytes(UInt16(1))
-            entry.append(bytes(UInt32(packet.count)))
-            entry.append(bytes(UInt32(start)))
-            entries.insert(contentsOf: entry, at: position)
-            try write(start, packet)
-            try write(directory, bytes(n+1) + entries)
+            guard Int(n) + added.count <= Int(UInt16.max) else { return false }
+            let entries = try read(offset + 2, 12 * Int(n) + 4)
+            // Sorted by tag, and never two of a kind.
+            var table = [(tag: UInt16, entry: Data)]()
+            for position in stride(from: 0, to: Int(n) * 12, by: 12) {
+                let entry = Data(entries[position..<position + 12])
+                let tag = entry.withUnsafeBytes { $0.loadUnaligned(as: UInt16.self) }
+                if !added.contains(where: { $0.tag == tag }) { table.append((tag, entry)) }
+            }
+            var place = (end+1) & ~1
+            for field in added {
+                var entry = bytes(field.tag) + bytes(field.type) + bytes(UInt32(field.data.count))
+                if field.data.count <= 4 {
+                    entry.append(field.data + Data(count: 4 - field.data.count))
+                } else {
+                    guard place + UInt64(field.data.count) + 65_536 * 12 < UInt32.max else { return false }
+                    entry.append(bytes(UInt32(place)))
+                    try write(place, field.data)
+                    place = (place + UInt64(field.data.count) + 1) & ~1
+                }
+                table.append((field.tag, entry))
+            }
+            table.sort { $0.tag < $1.tag }
+            let directory = place
+            try write(directory, table.reduce(into: bytes(UInt16(table.count))) { $0.append($1.entry) } + entries.suffix(4))
             try write(4, bytes(UInt32(directory)))
             return true
         }

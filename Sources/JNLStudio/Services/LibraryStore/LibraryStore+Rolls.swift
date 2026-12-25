@@ -266,24 +266,18 @@ package extension LibraryStore {
     }
 
     /// Opens the roll, selects its developed, online photos and shows export
-    /// settings. Undeveloped or offline frames are skipped and reported.
+    /// settings, which name the undeveloped and offline frames.
     func exportRoll(_ id: UUID) async {
         clearLibraryFilter()
         await selectRoll(id, resuming: false)
         guard isShowingRoll(id) else { return }
         let visible = filteredAssets
-        let exportable = visible.filter { $0.isDeveloped && !isSourceMissing($0) }
-        guard let first = exportable.first else {
-            alert = StudioMessage("studio.noExports", "这卷胶片还没有可导出的照片。请先批量去色罩，并确认原片在线。")
-            return
+        let ready = exportScope(of: visible).ready
+        if let first = ready.first {
+            await selectAsset(first.id)
+            guard isShowingRoll(id) else { return }
+            selectedAssetIDs = Set(ready.map(\.id))
         }
-        await selectAsset(first.id)
-        guard isShowingRoll(id) else { return }
-        selectedAssetIDs = Set(exportable.map(\.id))
-        let skipped = visible.count - exportable.count
-        exportSelection()
-        if skipped > 0 {
-            statusNotice = StudioMessage("studio.skipped", "将导出 %@ 张，已跳过 %@ 张未去色罩或离线的照片", exportable.count, skipped)
-        }
+        beginExport(visible)
     }
 }
