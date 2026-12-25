@@ -345,6 +345,7 @@ extension StudioBridge {
             s.fineTune(c.control, up: c.up, fine: c.fine == true, hold: c.group)
         case .trash: try run(.trash)
         case .restore: try run(.restore)
+        case .restoreRoll: try run(.restoreRoll)
         case .empty: try run(.emptyTrash)
         case .cancelBatch: try run(.cancelBatch)
         case .syncDensity: s.synchronizeDensityCalibrationToCurrentRoll()
@@ -439,16 +440,17 @@ extension StudioBridge {
         case .import:
             let c = try read(ImportCommand.self)
             guard !c.paths.isEmpty, !s.isBatchRunning else { throw StudioError.invalid }
+            guard c.rollID == nil || s.activeRoll(c.rollID) != nil else { throw StudioError.invalid }
             try await s.importURLs(c.paths.map(path), into: c.rollID)
         case .roll: try await roll(read(RollCommand.self))
         case .rollArchive:
             let c = try read(RollArchiveCommand.self)
-            guard s.rolls.contains(where: { $0.id == c.rollID }) else { throw StudioError.invalid }
+            guard s.activeRoll(c.rollID) != nil else { throw StudioError.invalid }
             s.updateRollArchive(for: c.rollID, filmCamera: c.filmCamera, filmLens: c.filmLens,
                                 ratedISO: c.ratedISO, rollNotes: c.rollNotes, field: c.field)
         case .processing:
             let c = try read(ProcessingCommand.self)
-            guard s.rolls.contains(where: { $0.id == c.rollID }) else { throw StudioError.invalid }
+            guard s.activeRoll(c.rollID) != nil else { throw StudioError.invalid }
             switch c.action {
             case .set:
                 guard let field = c.field else { throw StudioError.invalid }
@@ -546,7 +548,7 @@ extension StudioBridge {
 
     private func roll(_ c: RollCommand) async throws {
         let s = store
-        guard s.rolls.contains(where: { $0.id == c.id }) else { throw StudioError.invalid }
+        guard s.activeRoll(c.id) != nil else { throw StudioError.invalid }
         switch c.action {
         case .rename: try run(.renameRoll, .roll(c.id))
         case .remove: try run(.removeRoll, .roll(c.id))

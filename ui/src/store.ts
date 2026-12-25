@@ -100,6 +100,9 @@ export interface UI {
     cancelLabel?: string
     message?: string
     name?: string
+    /** A second way to go on, which leads. */
+    alternativeLabel?: string
+    alternative?: () => void
     cancel?: () => void
     accept: (text: string) => void
   }
@@ -136,6 +139,11 @@ const store = createStore<UI>({
   mode: 'heal',
 })
 export const { use: useUI, set: ui, get, subscribe } = store
+/** Removed rolls wait in the trash, with their photos. */
+export const isActive = (r: FilmRoll) => !r.removedAt
+/** There is no roll to work with. The trash may still hold some. */
+export const isEmpty = ({ state }: UI) =>
+  !state.rolls.some(isActive) && (state.selectedSection !== 'trash' || !state.rolls.length)
 export const current = (s: UI) => s.assets.get(s.state.selectedAssetID ?? '')
 export const currentRoll = (s: UI) => s.rollFor.get(s.state.selectedAssetID ?? '')
 function reuseInputs(old: FilmAsset | undefined, asset: FilmAsset) {
@@ -273,6 +281,8 @@ export function connect(c: Client) {
         cancelLabel: studioText(p.cancel),
         name: p.initialText && studioText(p.initialText),
         accept: respond,
+        alternativeLabel: p.alternative && studioText(p.alternative),
+        alternative: () => void c.invoke('studio.respond', { id: p.id, alternative: true }).catch(fail),
         cancel: () => respond(),
       },
     })

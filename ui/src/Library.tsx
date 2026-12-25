@@ -37,7 +37,7 @@ import {
   Add20Regular,
 } from '@fluentui/react-icons'
 import { t } from './i18n'
-import { get, ui, useUI, command, client, fail, rememberLayout } from './store'
+import { get, ui, useUI, command, client, fail, isActive, rememberLayout } from './store'
 import { Action } from './Action'
 import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
@@ -154,7 +154,7 @@ export function Library() {
           {t('library.roll')}
           <Action data-feature="shell.import" icon={<Add20Regular />} />
         </h2>
-        {rolls.map((r) => (
+        {rolls.filter(isActive).map((r) => (
           <Row open={toggle} id="roll" icon={VideoClip20} data-feature="library.roll" r={r} key={r.id} />
         ))}
         <h2>
@@ -299,6 +299,7 @@ export const Thumbnail = memo(function Thumbnail({
 export function FrameMenu({ a }: { a: FilmAsset }) {
   const trash = useUI((s) => s.state.selectedSection === 'trash')
   const studio = useUI((s) => !!s.state.enabledCommands)
+  const removed = useUI((s) => (s.state.selectedAssetIDs.includes(a.id) ? s.state.selectedAssetIDs : [a.id]).some((id) => s.rollFor.get(id)?.removedAt))
   const [enabled, setEnabled] = useState<string[]>([])
   const changed = useUI((s) =>
     (s.state.selectedAssetIDs.includes(a.id) ? s.state.selectedAssetIDs : [a.id]).some((id) => s.state.changedExports.includes(id)),
@@ -317,7 +318,12 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
   return (
     <>
       {trash ? (
-        <Action data-feature="contact.restore" {...target('restore')} />
+        <>
+          <Action data-feature="contact.restore" {...target('restore')} />
+          {removed && <Action data-feature="contact.restore-roll" {...target('restoreRoll')} />}
+          <hr />
+          <Action data-feature="library.empty" label={t('command.emptyTrash')} className="danger" />
+        </>
       ) : (
         <>
           <Action menu data-feature="contact.favorite" {...target('favorite')} />

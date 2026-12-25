@@ -26,7 +26,7 @@ import {
   LayoutColumnTwo20Regular,
   FullScreenMaximize20Regular,
 } from '@fluentui/react-icons'
-import { get, ui, useUI, client, current, command, fail, notice, subscribeDraft } from './store'
+import { get, ui, useUI, isEmpty, client, current, command, fail, notice, subscribeDraft } from './store'
 import { mark, execute, can } from './commands'
 import { Action } from './Action'
 import { t } from './i18n'
@@ -55,7 +55,7 @@ export function Preview({ dropping }: { dropping: boolean }) {
     offline = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
     protection = useUI((s) => s.state.protection),
     importing = useUI((s) => !!s.imports),
-    empty = useUI((s) => !s.state.rolls.length),
+    empty = useUI(isEmpty),
     sides = useUI(comparing),
     strip = useUI((s) => s.state.testStrip)
   return (
@@ -127,7 +127,7 @@ function Notice() {
   if (!message) return null
   const follow = () => {
     ui({ toast: undefined, toastAction: undefined, ...(action === 'queue' ? { sheet: 'queue' as const } : {}) })
-    if (action === 'reveal') void command({ type: 'queue', action: 'follow' })
+    if (action === 'reveal' || action === 'undo') void command({ type: 'queue', action: 'follow' })
     if (action === 'failures') void command({ type: 'failures', action: 'open' })
   }
   return (

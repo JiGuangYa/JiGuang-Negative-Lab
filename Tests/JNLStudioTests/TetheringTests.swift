@@ -318,10 +318,10 @@ struct TetheringTests {
         let roll = try #require(store.tether?.rollID)
         library.platform.answers = [""]
         store.perform(.removeRoll, source: .roll(roll))
-        #expect(store.rolls.count == 1)
+        #expect(store.activeRolls.count == 1)
         try shoot("last.nef", into: folder)
         try await waitUntil { store.tether == nil }
-        #expect(store.alert?.parts.first?.key == "studio.tetherRollGone" && store.rolls.count == 1)
+        #expect(store.alert?.parts.first?.key == "studio.tetherRollGone" && store.activeRolls.count == 1)
     }
 
     @Test func theExportFolderIsNotWatched() async throws {

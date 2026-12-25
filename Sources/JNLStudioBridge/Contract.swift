@@ -51,6 +51,8 @@ struct Prompt: Codable {
     let title: [StudioPhrase]
     let message: [StudioPhrase]
     let accept: [StudioPhrase]
+    /// A second way to go on; answered with `alternative`.
+    let alternative: [StudioPhrase]?
     let cancel: [StudioPhrase]
     let initialText: [StudioPhrase]?
     let warning: Bool
@@ -62,7 +64,7 @@ struct Progress: Codable {
 }
 
 enum NoticeAction: String, Codable {
-    case reveal, queue, failures
+    case reveal, queue, failures, undo
 }
 
 enum FailuresAction: String, Codable {
@@ -94,6 +96,8 @@ struct Notice: Codable {
 struct Answer: Codable {
     let id: UUID
     let text: String?
+    /// The second way of `Prompt.alternative`.
+    let alternative: Bool?
 }
 
 struct Cancel: Codable {
@@ -566,7 +570,7 @@ struct StateDelta: Codable {
 enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
     case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, reset, undo, redo
-    case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
+    case copy, trash, restore, restoreRoll, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether

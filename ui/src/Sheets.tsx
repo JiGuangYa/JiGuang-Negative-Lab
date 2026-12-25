@@ -1011,6 +1011,12 @@ export function Prompt() {
   const prompt = useUI((s) => s.prompt),
     error = useUI((s) => s.error),
     [text, set] = useState(prompt?.name ?? '')
+  const leads = !!prompt?.alternativeLabel
+  useEffect(() => {
+    // The dialog begins at its close button. Of three ways, Enter takes the
+    // one that is marked.
+    if (leads) document.querySelector<HTMLElement>('dialog[open] footer button')?.focus()
+  }, [leads])
   if (!prompt) return null
   // A failed save during quit can send both a prompt and a write error.
   // Keep the cause visible with the decision and dismiss them together.
@@ -1023,15 +1029,20 @@ export function Prompt() {
     ui({ prompt: undefined, error: undefined })
     prompt.accept(text.trim())
   }
+  const alternative = prompt.alternativeLabel ? () => {
+    ui({ prompt: undefined, error: undefined })
+    prompt.alternative?.()
+  } : undefined
   return (
     <Sheet
       title={prompt.title}
       close={dismiss}
       width={440}
-      onEnter={prompt.duplicates ? dismiss : submit}
+      onEnter={prompt.duplicates ? alternative ?? dismiss : submit}
       footer={prompt.duplicates ? (
         <>
-          <B primary data-feature="shell.duplicates" label={prompt.cancelLabel} onClick={dismiss} />
+          {alternative && <B primary data-feature="shell.duplicates-trash" label={prompt.alternativeLabel} onClick={alternative} />}
+          <B primary={!alternative} data-feature="shell.duplicates" label={prompt.cancelLabel} onClick={dismiss} />
           <B label={prompt.confirmLabel} onClick={submit} />
         </>
       ) : (

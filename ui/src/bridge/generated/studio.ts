@@ -888,6 +888,7 @@ export interface FilmRoll {
   rawOrientationPolicy?: RAWOrientationPolicy
   flatFieldProfile?: FlatFieldProfile
   isSlide?: boolean
+  removedAt?: number
   assets: FilmAsset[]
 }
 export interface ProcessingRecord {
@@ -1568,6 +1569,7 @@ export interface Cancel {
 export interface Answer {
   id: string
   text?: string
+  alternative?: boolean
 }
 export interface StateDelta {
   baseRevision: number
@@ -1603,12 +1605,13 @@ export interface Notice {
   message: StudioPhrase[]
   action?: NoticeAction
 }
-export type NoticeAction = "reveal" | "queue" | "failures"
+export type NoticeAction = "reveal" | "queue" | "failures" | "undo"
 export interface Prompt {
   id: string
   title: StudioPhrase[]
   message: StudioPhrase[]
   accept: StudioPhrase[]
+  alternative?: StudioPhrase[]
   cancel: StudioPhrase[]
   initialText?: StudioPhrase[]
   warning: boolean
@@ -1643,6 +1646,7 @@ export type StudioCommand =
   | ({ type: "copy" })
   | ({ type: "trash" })
   | ({ type: "restore" })
+  | ({ type: "restoreRoll" })
   | ({ type: "empty" })
   | ({ type: "cancelBatch" })
   | ({ type: "syncDensity" })

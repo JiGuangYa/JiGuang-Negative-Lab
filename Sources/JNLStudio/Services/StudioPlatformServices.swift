@@ -13,9 +13,14 @@ package struct StudioPrompt {
     package let title: StudioMessage
     package var message = StudioMessage.empty
     package let accept: StudioMessage
+    /// A second way to go on, besides `accept`.
+    package var alternative: StudioMessage? = nil
     package var cancel = StudioMessage("studio.cancel", "取消")
     package var initialText: StudioMessage? = nil
     package var warning = false
+
+    /// The reply for `alternative`. No name anyone types contains it.
+    package static let alternativeAnswer = "\u{0}alternative"
 }
 
 package enum StudioPanel {

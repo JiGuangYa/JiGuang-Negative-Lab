@@ -949,6 +949,9 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     /// Photos added to a roll of reversal film are slides from the start.
     /// Stored only when true.
     package var isSlide: Bool?
+    /// When the roll went to the trash, together with all of its photos. The
+    /// ones that lay there before keep a date of their own. Stored only then.
+    package var removedAt: Date?
     package var assets: [FilmAsset]
 
     package init(

@@ -146,6 +146,41 @@ struct BridgeTests {
         #expect(session.bridge.store.selectedRoll?.name == name)
     }
 
+    @Test func aRemovedRollIsRestoredFromTheTrashOrByImportingItAgain() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let bridge = session.bridge, store = bridge.store
+        let roll = try #require(store.selectedRoll), file = try #require(store.selectedAsset?.url)
+        func answer(_ values: [String: Any]) async throws -> Prompt {
+            let payload = try #require(session.messages.last { $0["event"] as? String == "studio.prompt" }?["payload"] as? [String: Any])
+            let prompt = try JSONDecoder().decode(Prompt.self, from: JSONSerialization.data(withJSONObject: payload))
+            try await session.send("respond", values.merging(["id": prompt.id.uuidString]) { $1 })
+            return prompt
+        }
+        try await session.send("command", ["type": "roll", "id": roll.id.uuidString, "action": "remove"])
+        #expect(try await answer(["text": ""]).alternative == nil)
+        bridge.publish()
+        let notice = try #require(session.messages.last { $0["event"] as? String == "studio.notice" }?["payload"] as? [String: Any])
+        #expect(notice["action"] as? String == "undo" && bridge.snapshot().rolls.first?.removedAt != nil)
+        #expect(try await session.send("command", ["type": "roll", "id": roll.id.uuidString, "action": "rename"])?["ok"] as? Bool == false)
+        await store.selectSection(.trash)
+        #expect(bridge.snapshot().enabledCommands?.contains("restoreRoll") == true)
+        try await session.send("command", ["type": "restoreRoll"])
+        #expect(store.activeRolls.map(\.id) == [roll.id] && store.trashCount == 0)
+
+        try await session.send("command", ["type": "roll", "id": roll.id.uuidString, "action": "remove"])
+        _ = try await answer(["text": ""])
+        let importing = Task { @MainActor () -> Void in _ = try await session.send("command", ["type": "import", "paths": [file.path]]) }
+        let asked = session.messages.count { $0["event"] as? String == "studio.prompt" }
+        for _ in 0..<400 where session.messages.count(where: { $0["event"] as? String == "studio.prompt" }) == asked {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(try await answer(["alternative": true]).alternative?.first?.key == "studio.restoreDuplicates")
+        try await importing.value
+        #expect(store.activeRolls.map(\.id) == [roll.id] && store.rolls.count == 1 && store.trashCount == 0)
+    }
+
     @Test func failedPreviewAndThumbnailShareOneAlertUntilSelectionChanges() async throws {
         let session = try Session()
         defer { session.cleanup() }

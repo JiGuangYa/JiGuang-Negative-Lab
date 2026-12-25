@@ -81,15 +81,16 @@ package extension LibraryStore {
     /// Texts the library already knows, so that a film or lens is not
     /// misspelled into an empty album.
     func albumSuggestions(for field: SmartAlbumField) -> [String] {
+        let rolls = activeRolls, photos = rolls.lazy.flatMap(\.assets)
         let found: [String?] = switch field {
         case .stock: rolls.map(\.filmStock)
         case .camera: rolls.map(\.filmCamera)
         case .roll: rolls.map(\.name)
-        case .lens: rolls.map(\.filmLens) + allAssets.map { $0.record?.lens }
+        case .lens: rolls.map(\.filmLens) + photos.map { $0.record?.lens }
         case .sleeve: rolls.map { $0.processing?.sleeve }
         case .developer: rolls.map { $0.processing?.developer }
         case .lab: rolls.map { $0.processing?.lab }
-        case .place: allAssets.map { $0.record?.place }
+        case .place: photos.map { $0.record?.place }
         default: []
         }
         return Set(found.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })

@@ -48,6 +48,8 @@ package enum StudioCommand: Hashable, Sendable {
     case virtualCopy
     case reveal
     case restore
+    /// A removed roll, with the photos that went to the trash along with it.
+    case restoreRoll
     case emptyTrash
     case trash
     case convert
@@ -189,6 +191,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .virtualCopy: "virtualCopy"
         case .reveal: "reveal"
         case .restore: "restore"
+        case .restoreRoll: "restoreRoll"
         case .emptyTrash: "emptyTrash"
         case .trash: "trash"
         case .convert: "convert"
@@ -325,7 +328,7 @@ package extension LibraryStore {
         var result: [StudioCommand] = [
             .importPhotos, .tether, .exportSelection, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .recoverLibrary, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
-            .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore,
+            .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
             .emptyTrash, .trash, .convert, .treatAsSlide, .treatAsNegative, .reset, .neutralBalance, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
@@ -488,6 +491,7 @@ package extension LibraryStore {
         case .split: filmStripSplitCandidates.count > 1 ? "批量分割所选长条…" : "分割长条底片…"
         case .reveal: "在访达中显示原片"
         case .restore: "恢复所选照片"
+        case .restoreRoll: L10n.catalogueTitle("command.restoreRoll", fallback: "恢复胶卷")
         case .emptyTrash: "清空回收站…"
         case .trash: "移到回收站"
         case .convert: "一键去色罩"
@@ -612,11 +616,16 @@ package extension LibraryStore {
                     hasLayout: Bool = true, updatesEnabled: Bool = false) -> Bool {
         var roll: FilmRoll? {
             guard case .roll(let id) = source else { return nil }
-            return rolls.first { $0.id == id }
+            return activeRoll(id)
         }
+        // A removed roll can only be restored, from its photos.
+        if case .roll = source, roll == nil { return false }
         if case .photo(let id) = source {
             guard let asset = asset(withID: id) else { return false }
-            if selectedSection == .trash { return command == .restore }
+            if selectedSection == .trash {
+                return command == .restore
+                    || command == .restoreRoll && !removedRolls(of: selectedAssetIDs.contains(id) ? effectiveSelectionIDs : [id]).isEmpty && !isBatchRunning
+            }
             switch command {
             case .paste: return adjustmentClipboard != nil
             case .reuse:
@@ -674,6 +683,7 @@ package extension LibraryStore {
         case .virtualCopy: canCreateVirtualCopies
         case .reveal: selectedAsset != nil
         case .restore: selectedSection == .trash && selectedAssetCount > 0
+        case .restoreRoll: selectedSection == .trash && !isBatchRunning && !removedRolls(of: effectiveSelectionIDs).isEmpty
         case .emptyTrash: trashCount > 0 && (source != .sidebar || !isBatchRunning)
         case .trash: selectedSection != .trash && selectedAssetCount > 0 && !isBatchRunning
         case .convert: canDevelopSelection && !isBatchRunning && selectedAsset?.isSlide != true
@@ -726,7 +736,7 @@ package extension LibraryStore {
         case .densitometer: showsDensitometer || selectedAsset != nil && !isComparing && lightbox == nil
         case .frameLog:
             if case .roll(let id) = source { canShowFrameLog(ofRoll: id) } else { canShowFrameLog() }
-        case .newAlbum: canEditAlbums && !rolls.isEmpty
+        case .newAlbum: canEditAlbums && !activeRolls.isEmpty
         case .editAlbum, .deleteAlbum: canEditAlbums && album(for: source) != nil
         case .renameFiles: canRenameFiles
         case .moveToRoll: canMovePhotos
@@ -811,7 +821,7 @@ package extension LibraryStore {
                command == .copy || command == .reveal || !selectedAssetIDs.contains(id) {
                 selectAssetWithoutWaiting(id)
             }
-        case .roll(let id): roll = rolls.first { $0.id == id }
+        case .roll(let id): roll = activeRoll(id)
         default: break
         }
         switch command {
@@ -859,6 +869,7 @@ package extension LibraryStore {
         case .virtualCopy: createVirtualCopies()
         case .reveal: revealSelectedOriginal()
         case .restore: restoreSelectionFromTrash()
+        case .restoreRoll: restoreRollsOfSelection()
         case .emptyTrash: emptyTrashWithConfirmation()
         case .trash: moveSelectionToTrash()
         case .convert: convertSelected()

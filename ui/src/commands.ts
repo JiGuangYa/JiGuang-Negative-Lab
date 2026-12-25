@@ -13,6 +13,8 @@ import {
   tool,
   fail,
   type UI,
+  isActive,
+  isEmpty,
 } from './store'
 import { t } from './i18n'
 import type {
@@ -119,6 +121,7 @@ const features: Record<string, string> = {
   split: 'inspector.frame.split',
   reset: 'edit.reset',
   restore: 'contact.restore',
+  restoreRoll: 'contact.restore-roll',
   exportPreset: 'preset.export',
   importPresets: 'preset.import',
   shareRecipe: 'recipe.share',
@@ -394,7 +397,9 @@ export const activeJobs = () => get().state.exportJobs.some((j) => ['queued', 'r
 export const rollInView = (s: UI) =>
   currentRoll(s) ??
   (s.state.selectedSection === 'roll' ? s.state.rolls.find((r) => r.id === s.state.selectedRollID) : undefined)
-export function canRoll(name: string, r = rollInView(get())) {
+export function canRoll(name: string, any = rollInView(get())) {
+  // A removed roll can only be restored, from its photos.
+  const r = any && isActive(any) ? any : undefined
   const { batch, tether } = get().state,
     photos = r?.assets.filter((a) => !a.trashedAt) ?? []
   switch (name) {
@@ -491,7 +496,7 @@ export function can(name: string) {
   switch (name) {
     case 'shell.inspector':
     case 'shell.filmstrip':
-      return state.rolls.length > 0
+      return !isEmpty(s)
     case 'album.new':
     case 'photo.rename':
       return !!a && !trash && !busy && !state.protection && !state.tether?.session && !activeJobs()
@@ -575,6 +580,8 @@ export function can(name: string) {
       return !busy && !trash && state.rolls.some((r) => r.assets.some((x) => developed(x) && state.filteredAssets.includes(x.id)))
     case 'contact.restore':
       return !!a && trash
+    case 'contact.restore-roll':
+      return trash && !busy && state.selectedAssetIDs.some((id) => s.rollFor.get(id)?.removedAt)
     case 'library.empty':
       return !!state.counts.trash
     case 'contact.trash':
@@ -714,7 +721,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     }
     case 'library.remove':
-      studioPrompt(t(name), () => update('remove'), t('removeRoll', r.name))
+      // Nothing is lost with an empty roll, so there is nothing to ask.
+      if (r.assets.some((a) => !a.trashedAt)) studioPrompt(t(name), () => update('remove'), t('removeRoll', r.name))
+      else void update('remove')
       break
     case 'inspector.frame.flat':
     case 'inspector.frame.replace':
@@ -768,6 +777,7 @@ export function execute(name: string, keyboard = false) {
       | 'reuse'
       | 'empty'
       | 'restore'
+      | 'restoreRoll'
       | 'reset'
       | 'trash'
       | 'rotateLeft'
@@ -881,6 +891,8 @@ export function execute(name: string, keyboard = false) {
       return simple('trash')
     case 'contact.restore':
       return simple('restore')
+    case 'contact.restore-roll':
+      return simple('restoreRoll')
     case 'edit.slide':
       return void command({ type: 'treatAsSlide' })
     case 'edit.negative':

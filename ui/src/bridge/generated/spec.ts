@@ -459,6 +459,10 @@ export const commands = [
     "title": "command.restore"
   },
   {
+    "id": "restoreRoll",
+    "title": "command.restoreRoll"
+  },
+  {
     "id": "emptyTrash",
     "title": "command.emptyTrash"
   },
@@ -2450,10 +2454,22 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "trash"
         },
         {
-          "command": "restore"
-        },
-        {
-          "command": "emptyTrash"
+          "menu": "trash",
+          "sections": [
+            [
+              {
+                "command": "restore"
+              },
+              {
+                "command": "restoreRoll"
+              }
+            ],
+            [
+              {
+                "command": "emptyTrash"
+              }
+            ]
+          ]
         }
       ]
     ]

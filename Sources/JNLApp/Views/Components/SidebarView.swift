@@ -51,7 +51,7 @@ struct SidebarView: View {
             }
 
             Section("胶卷") {
-                if store.rolls.isEmpty {
+                if store.activeRolls.isEmpty {
                     Button {
                         store.importWithPanel()
                     } label: {
@@ -60,7 +60,7 @@ struct SidebarView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                ForEach(store.rolls) { roll in
+                ForEach(store.activeRolls) { roll in
                     rollRow(roll)
                 }
             }

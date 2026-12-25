@@ -373,7 +373,7 @@ struct FilmPreviewView: View {
             }
         } else if store.selectedAsset == nil {
             // jnl-feature: preview.welcome
-            if store.rolls.isEmpty {
+            if store.activeRolls.isEmpty, store.selectedSection != .trash {
                 ContentUnavailableView {
                     Label("导入一卷翻拍底片", systemImage: "film.stack")
                 } description: {

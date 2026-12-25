@@ -36,7 +36,7 @@ package extension LibraryStore {
     /// Only the owner adds them.
     @discardableResult
     func findNewPhotos(ofRoll id: UUID) -> Task<Void, Never>? {
-        guard !refuseDuringBatch("查找新照片"), let roll = rolls.first(where: { $0.id == id }),
+        guard !refuseDuringBatch("查找新照片"), let roll = activeRoll(id),
               let folder = newPhotosFolder(of: roll) else { return nil }
         newPhotosTask?.cancel()
         let known = Set(allAssets.map(\.url.standardizedFileURL.path) + exportJobs.map(\.destinationURL.standardizedFileURL.path))
@@ -65,7 +65,7 @@ package extension LibraryStore {
             guard let self, !Task.isCancelled else { return }
             newPhotosTask = nil
             newPhotosDraft = nil
-            guard rolls.contains(where: { $0.id == id }) else { return }
+            guard activeRoll(id) != nil else { return }
             guard let found else {
                 alert = StudioMessage("studio.newPhotosOffline", "找不到“%@”的文件夹。它可能在未连接的磁盘上，或已被移动。连接磁盘或重新定位后再试。", name)
                 return

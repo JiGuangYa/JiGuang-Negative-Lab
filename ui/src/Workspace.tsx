@@ -22,7 +22,7 @@ import {
   Layer20Regular,
   Dismiss20Regular,
 } from '@fluentui/react-icons'
-import { get, useUI, ui, command, client, fail, defaultLayout, rememberLayout, sheet } from './store'
+import { get, useUI, ui, isEmpty, command, client, fail, defaultLayout, rememberLayout, sheet } from './store'
 import { useTooltips } from './design/Tooltips'
 import { t } from './i18n'
 import { Library, Contact } from './Library'
@@ -47,7 +47,7 @@ function Toolbar() {
     search = useUI((s) => s.state.searchText),
     strip = useUI((s) => s.state.preferences.showsFilmstrip),
     sidebar = useUI((s) => s.sidebar),
-    inspector = useUI((s) => s.inspector && s.state.rolls.length > 0),
+    inspector = useUI((s) => s.inspector && !isEmpty(s)),
     compare = useUI((s) => s.compare)
   const [suggest, show] = useState(false)
   const [choice, choose] = useState(-1)
@@ -341,7 +341,7 @@ export function Workspace() {
     if (first.current) first.current = false
     else rememberLayout({ sidebar: side, inspector, sidebarWidth: left, contactWidth: middle, inspectorWidth: right })
   }, [side, inspector, left, middle, right])
-  const empty = useUI((s) => !s.state.rolls.length),
+  const empty = useUI(isEmpty),
     lightbox = useUI((s) => !!s.state.lightbox),
     error = useUI((s) => s.error),
     prompt = useUI((s) => s.prompt)

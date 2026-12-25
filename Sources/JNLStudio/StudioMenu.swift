@@ -14,7 +14,7 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune
+        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, trash
     }
 
     /// Rows that come from a list of options or from the library.
@@ -73,7 +73,7 @@ package struct StudioMenu: Identifiable, Sendable {
              .submenu(.filmKind, [[.command(.treatAsNegative), .command(.treatAsSlide)]])],
             [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal),
              .submenu(.move, [[.command(.moveToRoll), .command(.splitRoll)]])],
-            [.command(.trash), .command(.restore), .command(.emptyTrash)],
+            [.command(.trash), .submenu(.trash, [[.command(.restore), .command(.restoreRoll)], [.command(.emptyTrash)]])],
         ]),
         .init(id: .develop, sections: [
             [.command(.convert), .command(.batch), .command(.cancelBatch), .command(.reset), .command(.finishEditing)],
@@ -147,6 +147,7 @@ package extension StudioMenu.Family {
         case .rollFilmKind: L10n.catalogueTitle("windows.menu.rollFilmKind", fallback: "整卷胶片类型与型号")
         case .move: L10n.catalogueTitle("windows.menu.move", fallback: "移动与拆分")
         case .fineTune: L10n.catalogueTitle("windows.menu.fineTune", fallback: "微调")
+        case .trash: L10n.catalogueTitle("windows.menu.trash", fallback: "回收站")
         }
     }
 }
@@ -172,7 +173,7 @@ package extension LibraryStore {
     /// The roll of the previewed photo, otherwise the opened one.
     var rollInView: FilmRoll? {
         if let selectedAssetID, let place = location(of: selectedAssetID) { return rolls[place.roll] }
-        return selectedSection == .roll ? rolls.first { $0.id == selectedRollID } : nil
+        return selectedSection == .roll ? activeRoll(selectedRollID) : nil
     }
 
     /// Lists are written out; a section without rows goes, separator and all.
