@@ -763,7 +763,6 @@
 "windows.source.tooLarge" = "%@ 超过单张扫描的内存上限。请降低扫描分辨率或将长条分成多个文件。";
 "windows.search" = "搜索";
 "windows.frame" = "%@ 张";
-"windows.noCommands" = "未找到匹配的命令";
 "windows.customSettings" = "自定义显影设置";
 "windows.studio.customSummary" = "用户自定义显影参数";
 "windows.studio.importSummary" = "导入的显影预设";

@@ -108,12 +108,16 @@ struct SourceAvailabilityTests {
         let library = try await DarkroomLibrary(["A.png", "B.png"], probe: disk.probe)
         defer { library.close() }
         let store = library.store, photo = store.rolls[0].assets[1]
+        // Its analysis of the first photo changes the library as well.
+        await store.startup?.value
         store.thumbnailsOnDemand = true
         await check(store)
         let first = store.thumbnailFingerprint(for: photo), kept = store.thumbnailFingerprint(for: library.asset)
         #expect(first.sourceIdentity != nil)
         let reads = { _ = store.isSourceMissing(photo); _ = store.filteredAssets; _ = store.missingOriginalCount }
+        let revision = store.sourceAvailabilityRevision
         #expect(await !changes(reads) { await check(store) })
+        #expect(store.sourceAvailabilityRevision == revision)
         // Unplugged and back.
         disk.set { $0.gone = [library.root.lastPathComponent] }
         #expect(await changes(reads) { await check(store) })

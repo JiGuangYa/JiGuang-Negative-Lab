@@ -763,7 +763,6 @@
 "windows.source.tooLarge" = "%@ exceeds the memory limit for a single scan. Use a smaller scan or split the strip into separate files.";
 "windows.search" = "Search";
 "windows.frame" = "%@ frame";
-"windows.noCommands" = "No matching commands";
 "windows.customSettings" = "Custom adjustments";
 "windows.studio.customSummary" = "Custom adjustments";
 "windows.studio.importSummary" = "Imported preset";
