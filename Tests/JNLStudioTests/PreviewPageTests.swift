@@ -20,6 +20,11 @@ struct PreviewPageTests {
         store.renderPagesAhead()
         return library
     }
+    /// Which came first. A page that was interrupted is asked for again.
+    private func order(_ pages: some Sequence<String>) -> [String] {
+        pages.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
     private func ready(_ store: LibraryStore) -> String {
         store.filteredAssets.filter { store.previewPage(for: $0) != nil }.map { String($0.filename.prefix(1)) }.joined()
     }
@@ -29,7 +34,7 @@ struct PreviewPageTests {
         defer { library.close() }
         let store = library.store
         try await waitUntil { ready(store) == "BC" }
-        #expect(await library.engine.pages.suffix(2) == ["B.png", "C.png"])
+        #expect(order(await library.engine.pages) == ["B.png", "C.png"])
 
         // The step is a hit. What was measured on the photo before is not shown.
         store.noteStep()
@@ -45,10 +50,11 @@ struct PreviewPageTests {
 
         await store.selectAsset(store.filteredAssets[4].id)
         try await waitUntil { ready(store) == "DF" }
+        let before = await library.engine.pages.count
         await store.selectAsset(store.filteredAssets[3].id)
         #expect(store.pageDirection == -1)
         try await waitUntil { ready(store) == "BCE" }
-        #expect(await library.engine.pages.suffix(2) == ["C.png", "B.png"])
+        #expect(order(await library.engine.pages.dropFirst(before)) == ["C.png", "B.png"])
         #expect(store.previewPages.count == 3)
     }
 

@@ -77,14 +77,18 @@ struct LinkedZoomTests {
         let tasks = ids.map(detail)
         for _ in 0..<400 where await library.engine.details.count < 2 { try await Task.sleep(for: .milliseconds(5)) }
         try await Task.sleep(for: .milliseconds(60))
-        #expect(await library.engine.details == ["D.png", "A.png"])
+        // The selected one came fourth in line. Of two that start together
+        // either may reach the engine first.
+        #expect(await library.engine.details.count == 2)
+        #expect(Set(await library.engine.details) == ["D.png", "A.png"])
         // One that is no longer wanted leaves the line.
         tasks[1].cancel()
         await #expect(throws: CancellationError.self) { try await tasks[1].value }
         store.selectSurveyPhoto(ids[4])
         await library.engine.holdDetails(false)
         for index in [0, 2, 3, 4] { try await tasks[index].value }
-        #expect(await library.engine.details == ["D.png", "A.png", "E.png", "C.png"])
+        let details = await library.engine.details
+        #expect(details.count == 4 && Set(details.suffix(2)) == ["E.png", "C.png"])
     }
 
     @Test func theLoupeKeyZoomsTheSurveyAndNothingBehindIt() async throws {

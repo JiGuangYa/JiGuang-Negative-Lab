@@ -27,7 +27,7 @@ test('the finished photo is copied by key, on the photo and from its thumbnail',
   await expect(toast).toContainText(/已拷贝 [12] 张|Copied [12] photos?/)
 })
 
-test('a text field keeps its own copy and a plain Ctrl+C still copies adjustments', async ({ page }) => {
+test('a text field keeps its own copy and Ctrl+Shift+C still copies adjustments', async ({ page }) => {
   await load(page)
   const search = feature(page, 'workspace.search')
   await search.click()
@@ -39,7 +39,7 @@ test('a text field keeps its own copy and a plain Ctrl+C still copies adjustment
   await page.keyboard.press('Backspace')
   await page.keyboard.press('Escape')
   await page.locator('[data-feature="contact.select"]').first().click()
-  await page.keyboard.press('Control+c')
+  await page.keyboard.press('Control+Shift+c')
   await expect(page.locator('main [role=status].acrylic')).toHaveCount(0)
   // Paste is there now, so the adjustments are what was copied.
   await feature(page, 'preview.pan').click({ button: 'right' })
