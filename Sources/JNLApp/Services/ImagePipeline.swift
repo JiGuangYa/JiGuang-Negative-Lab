@@ -988,7 +988,7 @@ actor ImagePipeline: StudioSourceReader {
         defer { context.clearCaches() }
         let recipe = recipe.normalized
         let caption = recipe.captionLines(metadata)
-        let metadata = recipe.resolvedEmbedsMetadata ? metadata : nil
+        let metadata = recipe.embedded(metadata)
         let written = try autoreleasepool {
             try writeExport(
                 asset: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,

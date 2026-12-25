@@ -631,6 +631,48 @@ function Help({ edit = false }: { edit?: boolean }) {
     </>
   )
 }
+/** Author and copyright of every exported file. */
+function Signature() {
+  const p = useUI((s) => s.state.preferences)
+  const [author, setAuthor] = useState(p.exportAuthor ?? ''),
+    [copyright, setCopyright] = useState(p.exportCopyright ?? '')
+  const set = (values: Partial<Preferences>) => void command({ type: 'preferences', values })
+  return (
+    <section className={s.signature} aria-label={t('settings.signature')}>
+      <strong>{t('settings.signature')}</strong>
+      <label className="row">
+        {t('settings.author')}
+        <input
+          data-feature="settings.author"
+          type="text"
+          className="grow"
+          maxLength={200}
+          value={author}
+          onChange={(e) => {
+            setAuthor(e.target.value)
+            set({ exportAuthor: e.target.value })
+          }}
+        />
+      </label>
+      <label className="row">
+        {t('settings.copyright')}
+        <input
+          data-feature="settings.copyright"
+          type="text"
+          className="grow"
+          maxLength={200}
+          placeholder={t('settings.copyrightExample')}
+          value={copyright}
+          onChange={(e) => {
+            setCopyright(e.target.value)
+            set({ exportCopyright: e.target.value })
+          }}
+        />
+      </label>
+      <small>{t('settings.signatureHint')}</small>
+    </section>
+  )
+}
 function Settings() {
   const [tab, select] = useState('settings.general'),
     state = useUI((s) => s.state),
@@ -693,6 +735,7 @@ function Settings() {
       ) : tab === 'settings.export' ? (
         <div className="stack" data-feature="settings.export">
           <Recipe settings />
+          <Signature />
         </div>
       ) : (
         <div data-feature="settings.help">

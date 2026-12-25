@@ -427,6 +427,8 @@ extension StudioBridge {
             if let sections = v.foldedSections { s.foldedSections = Set(sections) }
             if let value = v.showClipping, value != s.showsClippingOverlay { try run(.clipping) }
             if let value = v.cropGuide { s.setCropGuide(value) }
+            if let value = v.exportAuthor { s.exportAuthor = String(value.prefix(LibraryStore.signatureLimit)) }
+            if let value = v.exportCopyright { s.exportCopyright = String(value.prefix(LibraryStore.signatureLimit)) }
             if let value = v.previewQuality {
                 d.set(value.rawValue, forKey: PreviewQuality.defaultsKey)
                 s.previewQualityDidChange()

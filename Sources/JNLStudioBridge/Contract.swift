@@ -134,6 +134,8 @@ struct Preferences: Codable {
     var brush: Double?
     var sensitivity: Double?
     var layout: WorkspaceLayout?
+    var exportAuthor: String?
+    var exportCopyright: String?
 }
 
 /// How the window was left: which panes show and how wide they are.
@@ -159,6 +161,8 @@ struct PreferencePatch: Codable {
     let foldedSections: [DevelopmentSection]?
     let showClipping: Bool?
     let cropGuide: CropGuide?
+    let exportAuthor: String?
+    let exportCopyright: String?
 }
 
 enum Maximum: String, Codable {

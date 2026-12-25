@@ -63,7 +63,7 @@ package extension LibraryStore {
         }
 
         let recipe = exportRecipe.normalized
-        let requests = exportRequests(recipe: recipe, folder: folder, date: .now)
+        let now = Date.now, requests = exportRequests(recipe: recipe, folder: folder, date: now)
         do {
             for folder in Set(requests.map(\.request.folder)) {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -86,7 +86,7 @@ package extension LibraryStore {
                 rollDensityReference: renderedRollDensityReference(for: asset),
                 destinationURL: destination,
                 recipe: recipe,
-                metadata: exportMetadata(for: asset)
+                metadata: signedMetadata(exportMetadata(for: asset), date: now)
             )
             switch outcome {
             case .skipped:

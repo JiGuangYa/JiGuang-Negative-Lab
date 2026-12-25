@@ -535,6 +535,13 @@ package final class LibraryStore {
         didSet { platform.defaults.set(exportSameName.rawValue, forKey: Self.sameNameDefaultsKey) }
     }
     package var exportPreflight: ExportPreflight?
+    /// See `LibraryStore+Signature.swift`.
+    package var exportAuthor = "" {
+        didSet { if exportAuthor != oldValue { storeSignature(exportAuthor, forKey: Self.authorDefaultsKey) } }
+    }
+    package var exportCopyright = "" {
+        didSet { if exportCopyright != oldValue { storeSignature(exportCopyright, forKey: Self.copyrightDefaultsKey) } }
+    }
     @ObservationIgnored var exportCheckTask: Task<Void, Never>?
     @ObservationIgnored var exportFreeSpace: @Sendable (URL) -> Int? = { ExportTargets.freeBytes(at: $0) }
     /// See `LibraryStore+ExportState.swift`.
@@ -683,6 +690,8 @@ package final class LibraryStore {
         webAlbumRecipe = Self.storedWebAlbumRecipe(platform.defaults)
         exportPlans = Self.storedExportPlans(platform.defaults)
         exportSameName = platform.defaults.string(forKey: Self.sameNameDefaultsKey).flatMap(SameNamePolicy.init) ?? .rename
+        exportAuthor = platform.defaults.string(forKey: Self.authorDefaultsKey) ?? ""
+        exportCopyright = platform.defaults.string(forKey: Self.copyrightDefaultsKey) ?? ""
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
         tetherSettings = Self.storedTetherSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)

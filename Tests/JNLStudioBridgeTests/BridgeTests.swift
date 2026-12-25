@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 import JNLCore
-import JNLRender
+@testable import JNLRender
 import JNLStudio
 @testable import JNLStudioBridge
 
@@ -1041,6 +1041,42 @@ extension BridgeTests {
                                            "sameName": "replace"])
         #expect(store.exportJobs.map(\.filename) == [name] && store.exportJobs.first?.onSameName == .replace)
         #expect(session.bridge.snapshot().exportPreflight == nil)
+    }
+
+    @Test func aSignatureGoesIntoPortableFiles() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        #expect(session.bridge.snapshot().preferences.exportAuthor == nil)
+        try await session.send("command", ["type": "preferences", "values": ["exportAuthor": "Li", "exportCopyright": "© 2026 Li & Co"]])
+        #expect(session.bridge.snapshot().preferences.exportAuthor == "Li" && store.exportCopyright == "© 2026 Li & Co")
+
+        func file(_ metadata: ExportMetadata?) throws -> Data {
+            let url = session.root.appendingPathComponent(UUID().uuidString)
+            try Data().write(to: url)
+            let recipe = ExportRecipe(format: .tiff, bitDepth: .eight, embedsMetadata: false)
+            _ = try PortableTIFF().encode(to: url, recipe: recipe, metadata: recipe.embedded(metadata)) { consume in
+                try consume(0, RenderedPixels(width: 1, height: 1, colorSpace: recipe.colorSpace, bitDepth: .eight, data: Data([1, 2, 3, 255])))
+            }
+            return try Data(contentsOf: url)
+        }
+        var metadata = store.exportMetadata(for: try #require(store.selectedAsset))
+        metadata.rating = 5
+        #expect(try file(metadata) == file(nil))
+        (metadata.creator, metadata.rights) = ("Li", "© 2026 Li & Co")
+        let data = try file(metadata)
+        func number(_ at: Int, _ size: Int) -> Int { (0..<size).reduce(0) { $0 | Int(data[at + $1]) << (8 * $1) } }
+        let directory = number(4, 4)
+        let entries = (0..<number(directory, 2)).map { directory + 2 + 12 * $0 }
+        #expect(entries.map { number($0, 2) } == [256, 257, 258, 259, 262, 273, 277, 278, 279, 284, 315, 700, 33432, 34675])
+        func text(_ tag: Int) -> String? {
+            guard let entry = entries.first(where: { number($0, 2) == tag }) else { return nil }
+            let count = number(entry + 4, 4), start = count <= 4 ? entry + 8 : number(entry + 8, 4)
+            return String(decoding: data[start..<start + count], as: UTF8.self)
+        }
+        #expect(text(315) == "Li\0" && text(33432) == "© 2026 Li & Co\0")
+        #expect(text(700)?.contains("Li &amp; Co") == true && text(700)?.contains("Rating") == false)
     }
 
     @Test func changedExportsAreListedAndExportedAgain() async throws {

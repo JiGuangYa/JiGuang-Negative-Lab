@@ -126,7 +126,8 @@ extension StudioBridge {
             photoScope: s.photoScope, foldedSections: DevelopmentSection.allCases.filter(s.foldedSections.contains),
             showClipping: s.showsClippingOverlay,
             brush: s.healBrushRadius, sensitivity: s.dustDetectionSensitivity,
-            layout: defaults.data(forKey: Self.layoutKey).flatMap { try? JSONDecoder().decode(WorkspaceLayout.self, from: $0) })
+            layout: defaults.data(forKey: Self.layoutKey).flatMap { try? JSONDecoder().decode(WorkspaceLayout.self, from: $0) },
+            exportAuthor: s.exportAuthor.isEmpty ? nil : s.exportAuthor, exportCopyright: s.exportCopyright.isEmpty ? nil : s.exportCopyright)
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
         let picture = s.pictureMap(whole: false)

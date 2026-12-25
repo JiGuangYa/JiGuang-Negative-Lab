@@ -1652,6 +1652,12 @@
         },
         "cropGuide": {
           "$ref": "#/$defs/CropGuide"
+        },
+        "exportAuthor": {
+          "type": "string"
+        },
+        "exportCopyright": {
+          "type": "string"
         }
       },
       "required": []
@@ -5929,6 +5935,12 @@
         },
         "layout": {
           "$ref": "#/$defs/WorkspaceLayout"
+        },
+        "exportAuthor": {
+          "type": "string"
+        },
+        "exportCopyright": {
+          "type": "string"
         }
       },
       "required": [
@@ -6317,6 +6329,15 @@
         },
         "record": {
           "$ref": "#/$defs/FrameRecord"
+        },
+        "creator": {
+          "type": "string"
+        },
+        "rights": {
+          "type": "string"
+        },
+        "isSignatureOnly": {
+          "type": "boolean"
         }
       },
       "required": [

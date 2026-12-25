@@ -398,6 +398,8 @@ export interface PreferencePatch {
   foldedSections?: DevelopmentSection[]
   showClipping?: boolean
   cropGuide?: CropGuide
+  exportAuthor?: string
+  exportCopyright?: string
 }
 export interface WorkspaceLayout {
   sidebar: boolean
@@ -1092,6 +1094,8 @@ export interface Preferences {
   brush?: number
   sensitivity?: number
   layout?: WorkspaceLayout
+  exportAuthor?: string
+  exportCopyright?: string
 }
 export interface DevelopmentPreset {
   version: number
@@ -1192,6 +1196,9 @@ export interface ExportMetadata {
   rollNotes?: string
   frameNumber?: number
   record?: FrameRecord
+  creator?: string
+  rights?: string
+  isSignatureOnly?: boolean
 }
 export type ExportJobStatus = "queued" | "running" | "completed" | "failed" | "cancelled"
 export interface ContactSheetState {

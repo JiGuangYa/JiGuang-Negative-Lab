@@ -1685,6 +1685,11 @@
 "windows.export.inUse" = "Another app is using the existing file, so it was not replaced. Close it there, then retry";
 "windows.export.empty" = "The new file is incomplete, so the existing one was kept";
 "windows.queue.skipped" = "Skipped, file exists";
+"windows.settings.signature" = "Author and copyright";
+"windows.settings.author" = "Author";
+"windows.settings.copyright" = "Copyright notice";
+"windows.settings.copyrightExample" = "© {year} Your name";
+"windows.settings.signatureHint" = "Written to the XMP and EXIF of every exported file, even when ratings are not. Leave empty to write nothing. {year} becomes the year of exposure, or the current year if none is recorded.";
 "windows.studio.sameNameSkipped" = ", existing files skipped: %@";
 "windows.studio.allSkipped" = "Every file exists already, so there was nothing to export";
 "windows.studio.exportOffline" = "Cannot export %@ photos because their originals are offline. Relink the originals first.";

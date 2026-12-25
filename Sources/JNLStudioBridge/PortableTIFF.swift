@@ -46,6 +46,16 @@ package struct PortableTIFF: ScanEncoder {
         let xmp = metadata.map { Data(Self.xmpPacket(for: $0).utf8) } ?? Data()
         try handle.write(contentsOf: xmp)
         if xmp.count % 2 != 0 { try handle.write(contentsOf: Data([0])) }
+        // Artist and Copyright: text with a closing zero, inside the entry when short.
+        func field(_ text: String?) throws -> (count: Int, value: Int)? {
+            guard let text, !text.isEmpty else { return nil }
+            let bytes = Data(text.utf8) + Data([0])
+            if bytes.count <= 4 { return (bytes.count, bytes.enumerated().reduce(0) { $0 | Int($1.element) << (8 * $1.offset) }) }
+            let place = Int(try handle.offset())
+            try handle.write(contentsOf: bytes.count % 2 == 0 ? bytes : bytes + Data([0]))
+            return (bytes.count, place)
+        }
+        let artist = try field(metadata?.creator), copyright = try field(metadata?.rights)
         let offset = try handle.offset()
         guard offset < UInt32.max else { throw RenderError.invalidImage }
         var directory = Data()
@@ -58,7 +68,7 @@ package struct PortableTIFF: ScanEncoder {
             number(length)
             number(value)
         }
-        number(xmp.isEmpty ? 11 : 12, 2)
+        number(11 + (xmp.isEmpty ? 0 : 1) + (artist == nil ? 0 : 1) + (copyright == nil ? 0 : 1), 2)
         tag(256, 4, 1, width)
         tag(257, 4, 1, height)
         tag(258, 3, 3, depths)
@@ -69,7 +79,9 @@ package struct PortableTIFF: ScanEncoder {
         tag(278, 4, 1, height)
         tag(279, 4, 1, count)
         tag(284, 3, 1, 1)
+        if let artist { tag(315, 2, artist.count, artist.value) }
         if !xmp.isEmpty { tag(700, 1, xmp.count, depths + 6 + icc.count) }
+        if let copyright { tag(33432, 2, copyright.count, copyright.value) }
         tag(34675, 7, icc.count, depths + 6)
         number(0)
         try handle.write(contentsOf: directory)

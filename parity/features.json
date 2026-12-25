@@ -3464,6 +3464,30 @@
     ]
   },
   {
+    "id": "settings.author",
+    "area": "settings",
+    "titleZh": "导出文件的作者",
+    "titleEn": "Author of exported files",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#ExportSettingsView",
+    "windows": "ui/src/Sheets.tsx#Signature",
+    "tests": [
+      "Tests/JNLStudioTests/SignatureTests.swift",
+      "ui/e2e/signature.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.copyright",
+    "area": "settings",
+    "titleZh": "导出文件的版权声明",
+    "titleEn": "Copyright notice of exported files",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#ExportSettingsView",
+    "windows": "ui/src/Sheets.tsx#Signature",
+    "tests": [
+      "Tests/JNLStudioTests/SignatureTests.swift",
+      "ui/e2e/signature.spec.ts"
+    ]
+  },
+  {
     "id": "settings.help",
     "area": "settings",
     "titleZh": "快捷键",

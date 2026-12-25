@@ -67,7 +67,7 @@ package enum WindowsImageEncoder {
         let rows = 64
         var writer: OpaquePointer?
         let camera = try (kind == 0 ? sourceURL : nil).map { try CameraEXIF(source: $0) }
-        let catalog = recipe.resolvedEmbedsMetadata ? metadata : nil
+        let catalog = recipe.embedded(metadata)
         var exif = Data()
         func check(_ status: Int32) throws {
             if status < 0 { throw WindowsImageDecoderError.windowsImagingFailure(status) }
@@ -138,6 +138,7 @@ package enum WindowsImageEncoder {
         try Task.checkCancellation()
         let packet = catalog.map { XMP.packet($0, version: version) }
         guard packet != nil || !exif.isEmpty || kind == 2 else { return true }
-        return try XMP.embed(packet ?? Data(), at: url, kind: kind, exif: exif)
+        return try XMP.embed(packet ?? Data(), at: url, kind: kind, exif: exif,
+                             fields: [(315, catalog?.creator), (33432, catalog?.rights)])
     }
 }

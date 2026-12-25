@@ -1685,6 +1685,11 @@
 "windows.export.inUse" = "同名文件正被其他程序使用，没有替换。关闭后可重试";
 "windows.export.empty" = "导出的文件不完整，没有替换原有文件";
 "windows.queue.skipped" = "已跳过，文件已存在";
+"windows.settings.signature" = "署名";
+"windows.settings.author" = "作者";
+"windows.settings.copyright" = "版权声明";
+"windows.settings.copyrightExample" = "© {year} 你的名字";
+"windows.settings.signatureHint" = "写入每个导出文件的 XMP 和 EXIF，与是否写入评分无关；留空则不写。{year} 会换成拍摄年份，没有记录时用导出当年。";
 "windows.studio.sameNameSkipped" = "，跳过 %@ 个已有文件";
 "windows.studio.allSkipped" = "同名文件都已存在，没有需要导出的照片";
 "windows.studio.exportOffline" = "%@ 张照片的原片都已离线，无法导出。请先重新定位原片。";
