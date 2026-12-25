@@ -7240,6 +7240,18 @@
     ]
   },
   {
+    "id": "shell.card-import",
+    "area": "shell",
+    "titleZh": "从存储卡拷入",
+    "titleEn": "Copy and verify originals from a card",
+    "mac": "Sources/JNLApp/Services/AppKitPlatformServices.swift#AppKitPlatformServices",
+    "windows": "ui/src/Sheets.tsx#Prompt",
+    "tests": [
+      "Tests/JNLStudioTests/CardCopyTests.swift",
+      "ui/e2e/safety.spec.ts"
+    ]
+  },
+  {
     "id": "shell.import-folders",
     "area": "shell",
     "titleZh": "按文件夹分卷导入",

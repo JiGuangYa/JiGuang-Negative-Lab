@@ -62,6 +62,7 @@ final class AppKitPlatformServices: StudioPlatformServices {
             }
         }
         alert.addButton(withTitle: request.accept.text)
+        // jnl-feature: shell.card-import
         // jnl-feature: shell.import-folders
         if let alternative = request.alternative {
             alert.addButton(withTitle: alternative.text)

@@ -77,7 +77,8 @@ package extension LibraryStore {
         coalescing key: String? = nil,
         snapshotRolls: [FilmRoll]? = nil,
         remembersRAWPolicy: Bool = false,
-        keepsPreset: Bool = false
+        keepsPreset: Bool = false,
+        undoNotice: StudioMessage? = nil
     ) -> Bool {
         if isBatchRunning {
             let message = StudioMessage("studio.converting", "批量去色罩进行中，请在完成或取消后再修改。评分、色标和收藏不受影响。")
@@ -103,7 +104,7 @@ package extension LibraryStore {
         if remembersRAWPolicy { snapshot.lastRAWPolicy = lastRAWPolicy }
         let step = recordStep(actionName)
         undoManager.record(self) { store in
-            store.applyUndoSnapshot(snapshot, actionName: actionName, step: step)
+            store.applyUndoSnapshot(snapshot, actionName: actionName, step: step, undoNotice: undoNotice)
         }
         undoManager.setActionName(actionName)
         return true
@@ -124,7 +125,7 @@ package extension LibraryStore {
         )
     }
 
-    private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String, step: Int) {
+    private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String, step: Int, undoNotice: StudioMessage?) {
         cancelTestStrip()
         var current = makeUndoSnapshot()
         if let policy = snapshot.lastRAWPolicy {
@@ -134,7 +135,7 @@ package extension LibraryStore {
         let isUndoing = undoManager?.isUndoing == true
         editPosition = isUndoing ? step - 1 : step
         undoManager?.record(self) { store in
-            store.applyUndoSnapshot(current, actionName: actionName, step: step)
+            store.applyUndoSnapshot(current, actionName: actionName, step: step, undoNotice: undoNotice)
         }
         undoManager?.setActionName(actionName)
 
@@ -223,7 +224,7 @@ package extension LibraryStore {
         syncActiveDevelopmentPreset()
         saveLibrary()
 
-        let message = StudioMessage.history(isUndoing, actionName)
+        let message = (isUndoing ? undoNotice : nil) ?? StudioMessage.history(isUndoing, actionName)
         statusNotice = message
         guard !isJumpingHistory else { return }
         Task { [weak self] in

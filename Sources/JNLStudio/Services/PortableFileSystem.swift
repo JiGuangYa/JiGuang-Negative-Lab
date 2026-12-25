@@ -828,6 +828,26 @@ struct OriginalIdentity: Codable, Equatable {
 
 /// Both paths must be siblings. Never fall back to a copy over the live file.
 enum VerifiedStorage {
+    static func cardVolume(_ folder: URL) -> URL? {
+        #if os(Windows)
+        var buffer = [WCHAR](repeating: 0, count: 32_768)
+        guard WindowsFile.withPath(folder.path, { GetVolumePathNameW($0, &buffer, 32_768) }) else { return nil }
+        let removable = GetDriveTypeW(buffer) == DWORD(DRIVE_REMOVABLE)
+        let root = URL(fileURLWithPath: String(decoding: buffer.prefix { $0 != 0 }, as: UTF16.self), isDirectory: true)
+        #elseif canImport(Darwin)
+        guard let info = try? folder.resourceValues(forKeys: [.volumeURLKey, .volumeIsRemovableKey]),
+              let root = info.volume else { return nil }
+        let removable = info.volumeIsRemovable == true
+        #else
+        return nil
+        #endif
+        #if os(Windows) || canImport(Darwin)
+        let dcim = root.appendingPathComponent("DCIM", isDirectory: true)
+        let kind = try? FileManager.default.attributesOfItem(atPath: dcim.path)[.type] as? FileAttributeType
+        return removable || kind == .typeDirectory ? root : nil
+        #endif
+    }
+
     static func volume(_ folder: URL) throws -> UInt64 {
         #if os(Windows)
         return UInt64(try FileIdentity(path: folder.path, directory: true).volume)

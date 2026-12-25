@@ -64,3 +64,39 @@ for (const theme of ['light', 'dark']) {
     await expect(archive.getByRole('button', { name: 'Back up now' })).toHaveCount(0)
   })
 }
+
+for (const theme of ['light', 'dark']) {
+  test('copy paired photos from a card and keep originals after undo in ' + theme, async ({ page }) => {
+    await load(page, 'lang=en&card&theme=' + theme)
+    const rolls = page.locator('[data-feature="library.roll"]')
+    const before = await rolls.count()
+    await click(page, 'shell.import')
+    await expect(feature(page, 'shell.card-import')).toContainText('RAW and JPEG')
+    await capture(page, 'card-' + theme)
+    await page.keyboard.press('Escape')
+    await expect(rolls).toHaveCount(before)
+    await click(page, 'shell.import')
+    await page.getByRole('button', { name: 'Copy and import' }).click()
+    await expect(feature(page, 'shell.card-import')).toContainText('D:/Studio/100CAM')
+    await capture(page, 'destination-' + theme)
+    await page.getByRole('button', { name: 'Save a second copy…' }).click()
+    await expect(rolls).toHaveCount(before + 1)
+    await expect(page.getByRole('status').filter({ hasText: 'Verified 2 files' })).toBeVisible()
+    await page.keyboard.press('Control+z')
+    await expect(rolls).toHaveCount(before)
+    await expect(page.getByRole('status').filter({ hasText: 'Copies remain' })).toBeVisible()
+    await click(page, 'shell.import')
+    await page.getByRole('button', { name: 'Link directly' }).click()
+    await expect(rolls).toHaveCount(before + 1)
+  })
+}
+
+test('a failed copy never reports safe removal', async ({ page }) => {
+  await load(page, 'lang=en&card&cardFail')
+  await click(page, 'shell.import')
+  await page.getByRole('button', { name: 'Copy and import' }).click()
+  await page.getByRole('button', { name: 'Start copying' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Nothing was imported' })).toBeVisible()
+  await expect(page.getByText(/You can remove the card/)).toHaveCount(0)
+  await expect(feature(page, 'edit.undo')).toBeDisabled()
+})

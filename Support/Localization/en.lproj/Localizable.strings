@@ -2535,3 +2535,22 @@
 "command.cancelArchive" = "Cancel backup operation";
 "windows.menu.backups" = "Library backups";
 "windows.menu.sources" = "Originals folder";
+
+"windows.card.undo" = "Import undone. Copies remain in %@.";
+"windows.card.title" = "Import %@ files from the card?";
+"windows.card.detail" = "%@ including paired RAW and JPEG files. JNL checks every copy and leaves the card untouched. Files linked directly go offline when you remove the card.";
+"windows.card.copy" = "Copy and import";
+"windows.card.reference" = "Link directly";
+"windows.card.choose" = "Choose where to save originals";
+"windows.card.reuse" = "Use the last destination?";
+"windows.card.continue" = "Continue";
+"windows.card.change" = "Choose another folder…";
+"windows.card.unknown" = "Unknown";
+"windows.card.confirm" = "Copy %@ · %@ available";
+"windows.card.where" = "Save to %@. Existing files stay as they are. If you cancel, verified copies stay on disk. Import again to resume.";
+"windows.card.start" = "Start copying";
+"windows.card.second" = "Save a second copy…";
+"windows.card.other" = "Choose where to save the second copy";
+"windows.card.verified" = " · Verified %@ files. You can remove the card. Copies saved in %@";
+"windows.card.failed" = "Could not copy or verify all files. Nothing was imported. Check the card, disk space and permissions, then retry with a folder outside the card. Verified copies remain on disk.";
+"windows.card.verifying" = "Copying and verifying";

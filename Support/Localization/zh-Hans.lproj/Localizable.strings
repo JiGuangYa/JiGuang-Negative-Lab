@@ -2535,3 +2535,22 @@
 "command.cancelArchive" = "取消备份操作";
 "windows.menu.backups" = "图库备份";
 "windows.menu.sources" = "原片文件夹";
+
+"windows.card.undo" = "已撤销导入。原片副本仍在 %@。";
+"windows.card.title" = "从存储卡导入 %@ 个文件？";
+"windows.card.detail" = "共 %@，包括配对的 RAW 和 JPEG。拷入时会逐一核对，不改动存储卡。直接引用的照片在拔卡后会离线。";
+"windows.card.copy" = "拷到硬盘再导入";
+"windows.card.reference" = "直接引用";
+"windows.card.choose" = "选择原片存放位置";
+"windows.card.reuse" = "继续拷到上次的位置？";
+"windows.card.continue" = "继续";
+"windows.card.change" = "换个文件夹…";
+"windows.card.unknown" = "未知";
+"windows.card.confirm" = "拷入 %@，可用空间 %@";
+"windows.card.where" = "存入 %@。重名文件不会被覆盖。取消后保留已核对的副本，下次导入可继续。";
+"windows.card.start" = "开始拷入";
+"windows.card.second" = "再存一份…";
+"windows.card.other" = "选择第二份副本的位置";
+"windows.card.verified" = "，已核对 %@ 个文件，可以取出存储卡。副本保存在 %@";
+"windows.card.failed" = "拷入或核对失败，未导入照片。请检查存储卡、磁盘空间和权限，选择卡外的文件夹重试。已核对的副本会保留。";
+"windows.card.verifying" = "正在拷入并核对";

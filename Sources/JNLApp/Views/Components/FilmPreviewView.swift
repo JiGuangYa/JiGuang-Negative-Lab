@@ -744,6 +744,9 @@ struct FilmPreviewView: View {
                         .progressViewStyle(.linear)
                         .frame(width: 90)
                     VStack(alignment: .leading, spacing: 0) {
+                        if progress.total != nil, let activity = progress.activity {
+                            Text(safetyText(activity, "正在拷入并核对")).font(.caption2)
+                        }
                         Text(progress.total.map { "\(progress.completed) / \($0)" }
                             ?? safetyText(progress.activity ?? "import.searching", "正在查找照片…"))
                             .font(.system(size: 10.5, weight: .semibold))

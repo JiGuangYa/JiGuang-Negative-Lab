@@ -612,9 +612,20 @@ export function mock(q: URLSearchParams): Transport {
     }
     return [...found].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
   }
+  let cardDestination = ''
+  const cardFolder = 'D:/Studio/100CAM'
+  function cardPrompt(title: string, args: string[], message: string, values: string[], accept: string, alternative: string,
+                      reply: (accepted: boolean, alternative?: boolean) => void) {
+    promptReply = reply
+    receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+      id: id(), title: [{ key: 'card.' + title, arguments: args }], message: [{ key: message, arguments: values }],
+      accept: [{ key: 'card.' + accept, arguments: [] }], alternative: [{ key: 'card.' + alternative, arguments: [] }],
+      cancel: [{ key: 'studio.cancel', arguments: [] }], warning: false,
+    } })
+  }
   let intake: ImportProgress | undefined
   /** Reads the files one after another, as a slow disk would. */
-  function readSlowly(paths: string[], done: () => void) {
+  function readSlowly(paths: string[], done: () => void, activity?: string) {
     const show = (progress?: ImportProgress) => {
       intake = progress
       receive({ v: 1, kind: 'event', event: 'studio.importing', payload: { progress } })
@@ -629,7 +640,8 @@ export function mock(q: URLSearchParams): Transport {
         show()
         return done()
       }
-      show(completed < 0 ? { completed: 0, filename: '', isCancelling: false } : {
+      show(completed < 0 ? { completed: 0, filename: '', isCancelling: false, activity } : {
+        activity,
         completed, total: paths.length, filename: paths[Math.min(completed, paths.length - 1)].split(/[\\/]/).pop()!, isCancelling: false,
       })
       completed++
@@ -1633,7 +1645,11 @@ export function mock(q: URLSearchParams): Transport {
         const entry = from.pop()
         if (!entry) return
         to.push(snapshot(state))
+        const copied = s.rolls.some((r) => r.assets.some((a) => a.url.startsWith(cardFolder + '/')))
         restore(s, entry)
+        if (copied && c.type === 'undo' && !s.rolls.some((r) => r.assets.some((a) => a.url.startsWith(cardFolder + '/')))) {
+          notice(t('card.undo', cardFolder))
+        }
         s.greyPair = undefined
         refresh = true
         record = false
@@ -1642,6 +1658,32 @@ export function mock(q: URLSearchParams): Transport {
       case 'import': {
         if (!c.paths.length) return
         if (intake && !ready) throw Error(t('studio.importBusy'))
+        if (!checked && c.paths.some((path) => path.toLowerCase().includes('/dcim/'))) {
+          const confirm = () => cardPrompt('confirm', ['48 MB', '240 GB'], 'card.where', [cardFolder], 'start', 'second',
+            (start, second) => {
+              if (!start && !second) return
+              const paths = c.paths.map((path) => cardFolder + '/' + path.split('/').pop())
+              const finish = () => {
+                if (q.has('cardFail')) return notice(t('card.failed'))
+                cardDestination = cardFolder
+                const known = new Set(state.rolls.flatMap((r) => r.assets.map((a) => a.url)))
+                const fresh = paths.filter((path) => !known.has(path))
+                const detail = t('card.verified', paths.length, cardFolder)
+                if (!fresh.length) return notice(t('studio.import', 0) + detail)
+                run({ ...c, paths: fresh }, true, false, detail, true)
+              }
+              if (ready) finish()
+              else readSlowly(paths, finish, 'card.verifying')
+            })
+          return cardPrompt('title', [String(c.paths.length)], 'card.detail', ['48 MB'], 'copy', 'reference',
+            (copy, direct) => {
+              if (direct) return run(c, true)
+              if (!copy) return
+              if (!cardDestination) return confirm()
+              cardPrompt('reuse', [], 'studio.literal', ['D:/Studio'], 'continue', 'change',
+                (reuse, change) => { if (reuse || change) confirm() })
+            })
+        }
         if (!checked) {
           const known = new Set(s.rolls.flatMap((r) => r.assets.map((a) => a.url)))
           const fresh = c.paths.filter((path) => !known.has(path))
@@ -2801,10 +2843,12 @@ export function mock(q: URLSearchParams): Transport {
             break
           case 'host.setTheme':
             break
-          case 'studio.respond':
-            promptReply?.((params as { text?: string }).text !== undefined, !!(params as { alternative?: boolean }).alternative)
+          case 'studio.respond': {
+            const reply = promptReply
             promptReply = undefined
+            reply?.((params as { text?: string }).text !== undefined, !!(params as { alternative?: boolean }).alternative)
             break
+          }
           case 'studio.close': result = true; break
           case 'studio.state':
             result = state
@@ -2834,7 +2878,8 @@ export function mock(q: URLSearchParams): Transport {
             if (q.has('pickerError')) throw Error(t('pickError'))
             result = (
               {
-                import: q.has('folders')
+                import: q.has('card') ? ['E:/DCIM/100CAM/001.NEF', 'E:/DCIM/100CAM/001.JPG']
+                  : q.has('folders')
                   ? ['D:/Scans/Roll 10/01.tif', 'D:/Scans/Roll 2/01.tif', 'D:/Scans/Roll 2/02.tif', 'D:/Scans/京都/01.tif']
                   : ['Scan_001.tif', 'Scan_002.tif', 'Scan_007.tif'],
                 folder: ['D:/Studio'],

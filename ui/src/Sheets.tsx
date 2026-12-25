@@ -1227,7 +1227,7 @@ export function Prompt() {
     <Sheet
       title={prompt.title}
       close={dismiss}
-      width={440}
+      width={prompt.card ? 540 : 440}
       onEnter={prompt.duplicates ? alternative ?? dismiss : submit}
       footer={prompt.duplicates ? (
         <>
@@ -1254,7 +1254,9 @@ export function Prompt() {
           <span>{error}</span>
         </div>
       )}
-      {prompt.message && <p>{prompt.message}</p>}
+      {prompt.card
+        ? <p data-feature="shell.card-import" style={{ overflowWrap: 'anywhere' }}>{prompt.message}</p>
+        : prompt.message && <p>{prompt.message}</p>}
       {prompt.name !== undefined && (
         <input
           autoFocus

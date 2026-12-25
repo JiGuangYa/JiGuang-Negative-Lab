@@ -4,7 +4,7 @@ import Foundation
 /// The host provides only the modal presentation and the user's answer.
 package struct StudioPrompt {
     package enum Kind {
-        case restoreArchive, relinkOthers, duplicateImport, importFolders, emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
+        case cardImport, restoreArchive, relinkOthers, duplicateImport, importFolders, emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
         case saveExportPlan, renameExportPlan, deleteExportPlan, convertForExport
         case saveSnapshot, renameSnapshot, deleteAlbum
         case removeFlatField, replaceChannelCurves, replaceStrip, saveTemplate, deleteTemplate, quitWithoutSaving, quitReadOnly
