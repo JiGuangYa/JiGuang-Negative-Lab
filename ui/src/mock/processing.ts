@@ -1,4 +1,4 @@
-import { processingFields } from '../bridge/generated/spec'
+import { colourProcesses, processingFields } from '../bridge/generated/spec'
 import { pushes } from '../bridge/helpers'
 import type { FilmRoll, ProcessingField, ProcessingRecord } from '../bridge/generated/studio'
 
@@ -6,6 +6,10 @@ import type { FilmRoll, ProcessingField, ProcessingRecord } from '../bridge/gene
 export function read(field: ProcessingField, text: string): string | undefined {
   const value = text.trim()
   if (!value || field === 'sleeve' || field === 'developer' || field === 'lab') return value
+  if (field === 'process') {
+    const bare = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '').replace('ii', '2')
+    return colourProcesses.find((p) => bare(p) === bare(value)) ?? value
+  }
   if (field === 'date') return /^\d{4}-\d\d-\d\d$/.test(value) ? value : undefined
   if (field === 'time') {
     const [, minutes, rest] = /^(\d+):([0-5]\d)$/.exec(value) ?? []

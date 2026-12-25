@@ -44,6 +44,8 @@ import { FilmMark } from './design/FilmMark'
 import { MaskTint, editPart, parts, sampleMask } from './Mask'
 import { paintDust } from './DustView'
 import { paintClipping } from './Clipping'
+import { paintCast, type CastReading } from './CastView'
+import { CastBadge } from './CastBadge'
 import { DensitometerLayer, measure, useZoneTint } from './Densitometer'
 import { Compare } from './Compare'
 import { comparing } from './comparison'
@@ -105,6 +107,7 @@ export function Preview({ dropping }: { dropping: boolean }) {
       {a && !offline && <PrinterKeys />}
       <Batch />
       <Importing />
+      <Sharing />
     </main>
   )
 }
@@ -179,6 +182,21 @@ function Importing() {
     </div>
   )
 }
+/** Photos for the clipboard or another program, once that takes a moment. */
+function Sharing() {
+  const progress = useUI((s) => (s.state.batch || s.importing ? undefined : s.state.sharing))
+  if (!progress) return null
+  return (
+    <div className={'floating stack ' + s.batch} role="group" aria-label={t('share.progress')} data-feature="share.progress">
+      <div className="row">
+        <span className="cut grow">{t('share.preparing')}</span>
+        {progress.completed} / {progress.total}
+        <Action data-feature="share.cancel">{t('cancel')}</Action>
+      </div>
+      <progress aria-label={t('share.progress')} value={progress.completed} max={progress.total || 1} />
+    </div>
+  )
+}
 /** Its own row, so the photo is never covered. */
 export function MaskHint() {
   const shown = useUI((u) => !!u.state.maskHint && !u.state.testStrip && !comparing(u) && u.tool === 'none')
@@ -199,7 +217,7 @@ let kept = fit
 // reaches them; other tools let the bars float over the photo.
 const hasEdges = (mode: string) => ['aperture', 'crop', 'colorChecker'].includes(mode)
 // Dust is hunted and grey is picked zoomed in.
-const keepsZoom = (mode: string) => ['none', 'healSpots', 'neutralWhiteBalance'].includes(mode)
+const keepsZoom = (mode: string) => ['none', 'healSpots', 'neutralWhiteBalance', 'greyPair'].includes(mode)
 const initialCorners = [
   { x: 0.19, y: 0.29 },
   { x: 0.79, y: 0.29 },
@@ -245,19 +263,25 @@ function Photo({ a }: { a: FilmAsset }) {
   useEffect(() => {
     if (mode !== 'healSpots' && get().dustView) ui({ dustView: false })
   }, [mode])
-  const warn = useRef({ clipping, dust })
+  const cast = useUI((s) => !!s.state.castView) && !original,
+    [castReading, readCast] = useState<CastReading>()
+  const warn = useRef({ clipping, dust, cast })
   // Painted together with the pixels it describes, so a draft frame during a
   // drag never shows the warning of the previous one.
   function paintWarning(source: HTMLCanvasElement, target: HTMLCanvasElement) {
     if (!source.width || !source.height) return
     if (warn.current.dust !== undefined) paintDust(source, target, warn.current.dust)
-    else if (warn.current.clipping) paintClipping(source, target)
+    else if (warn.current.cast) {
+      const reading = paintCast(source, target, warn.current.clipping)
+      if (source === canvas.current) readCast(reading)
+    } else if (warn.current.clipping) paintClipping(source, target)
   }
   const [loading, load] = useState(true),
     [failed, setFailed] = useState(false),
     [attempt, retry] = useState(0),
     [raw, setView] = useState(kept),
     [popup, open] = useState<Position>(),
+    [photoMenu, openMenu] = useState<Position>(),
     [corners, setCorners] = useState(initialCorners)
   const zoom = useUI((s) => s.zoomRequest),
     real = useUI((s) => !!s.state.enabledCommands),
@@ -453,6 +477,7 @@ function Photo({ a }: { a: FilmAsset }) {
         { assetID: a.id, renderRevision, original, purpose: 'preview', editing, maxDimension: quality[q] },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
+          canvas.current!.dataset.sharp = 'true'
           if (get().presetPreview?.applied) ui({ presetPreview: undefined })
           paintNavigator()
           paintWarning(canvas.current!, warning.current!)
@@ -476,6 +501,28 @@ function Photo({ a }: { a: FilmAsset }) {
       cancel?.()
     }
   }, [a.id, renderRevision, original, q, editing, settled, attempt])
+  // A photo that was not rendered ahead starts with its own thumbnail. Studio
+  // tells the shape of the picture before the picture itself is there.
+  const shaped = !!picture || !real
+  useEffect(() => {
+    if (!loading || original || editing || !shaped) return
+    let cancel: (() => void) | undefined
+    const timer = setTimeout(() => {
+      cancel = client.preview(
+        { assetID: a.id, renderRevision: get().state.renderRevisions[a.id], original: false, reference: 'current', purpose: 'previewAhead', draft: true, maxDimension: 320 },
+        (header, buffer) => {
+          if (canvas.current!.dataset.sharp) return
+          upload(canvas.current!, header, buffer)
+          paintWarning(canvas.current!, warning.current!)
+        },
+        () => {},
+      )
+    }, 60)
+    return () => {
+      clearTimeout(timer)
+      cancel?.()
+    }
+  }, [a.id, loading, original, editing, shaped])
   useLayoutEffect(() => {
     const el = detail.current!,
       warned = detailWarning.current!
@@ -526,11 +573,11 @@ function Photo({ a }: { a: FilmAsset }) {
     }
   }, [loading, failed, view, a.id, renderRevision, original, px, py, q, editing, settled])
   useLayoutEffect(() => {
-    warn.current = { clipping, dust }
+    warn.current = { clipping, dust, cast }
     if (loading) return
     paintWarning(canvas.current!, warning.current!)
     if (!detail.current!.hidden) paintWarning(detail.current!, detailWarning.current!)
-  }, [clipping, dust])
+  }, [clipping, dust, cast])
   // The densitometer reads the finished picture, not what a tool shows.
   const bend = useCurveTool(a.id, size.height)
   const bending = !!bend.channel && mode === 'none' && !overlay && !original && !compare
@@ -594,7 +641,8 @@ function Photo({ a }: { a: FilmAsset }) {
     py,
   ])
   const active = mode !== 'none',
-    guide = useUI((s) => s.state.cropGuide)
+    guide = useUI((s) => s.state.cropGuide),
+    grey = useUI((s) => s.state.greyPair)
   const cropRect = d.crop?.rect ?? full,
     dimensions = Math.round(w * cropRect.width) + ' × ' + Math.round(h * cropRect.height)
   // Beside a tilted scan there is no photo.
@@ -612,6 +660,11 @@ function Photo({ a }: { a: FilmAsset }) {
         data-tool={mode}
         data-metering={metering || undefined}
         style={{ cursor: bending ? 'crosshair' : active || metering ? undefined : view.z === 1 ? 'zoom-in' : 'grab' }}
+        onContextMenu={(e) => {
+          e.preventDefault()
+          // The tools have the photo to themselves.
+          if (!active && !metering && !bending) openMenu({ x: e.clientX, y: e.clientY })
+        }}
         onDoubleClick={(e) => (mode === 'crop' ? execute('edit.finish') : !bending && !active && !metering && toggleZoom(...fromMiddle(e)))}
         onClick={(e) => {
           const from = pressed.current
@@ -679,12 +732,12 @@ function Photo({ a }: { a: FilmAsset }) {
         >
           {/* The handles of a tool reach over the edge of the picture. */}
           <div className={s.picture} style={{ clipPath: outline && `polygon(${outline.map((p) => p.x * 100 + '% ' + p.y * 100 + '%').join(',')})` }}>
-          <canvas ref={canvas} />
-          <div className={s.warning} data-feature="preview.clipping" hidden={!clipping && dust === undefined}>
+          <canvas ref={canvas} data-feature="preview.ahead" />
+          <div className={s.warning} data-feature="preview.clipping" data-cast={(cast && dust === undefined) || undefined} hidden={!clipping && !cast && dust === undefined}>
             <canvas ref={warning} />
           </div>
           <canvas ref={detail} hidden />
-          <div className={s.warning} hidden={!clipping && dust === undefined}>
+          <div className={s.warning} data-cast={(cast && dust === undefined) || undefined} hidden={!clipping && !cast && dust === undefined}>
             <canvas ref={detailWarning} hidden />
           </div>
           {maskOverlay && mode === 'radialMask' && !original && <MaskTint a={a} />}
@@ -768,6 +821,7 @@ function Photo({ a }: { a: FilmAsset }) {
           )}{' '}
           · {a.filename}
         </span>
+        {cast && !loading && !failed && <CastBadge reading={castReading} />}
         {looksAtPresets && <PresetName />}
         {degraded && (
           <span className="floating warn" data-feature="preview.degraded">
@@ -806,7 +860,9 @@ function Photo({ a }: { a: FilmAsset }) {
                 )}
               </>
             ) : (
-              <span>{t('tool.' + mode)}</span>
+              mode === 'greyPair'
+                ? <span data-feature="canvas.grey-summary" role="status">{grey?.summary}</span>
+                : <span>{t('tool.' + mode)}</span>
             )}
             {mode === 'colorChecker' && (
               <>
@@ -825,9 +881,15 @@ function Photo({ a }: { a: FilmAsset }) {
                 />
               </>
             )}
+            {mode === 'greyPair' && (
+              <>
+                {!!grey?.targets && <Action data-feature="canvas.grey-apply" />}
+                <Action data-feature="canvas.grey-discard">{t('cancel')}</Action>
+              </>
+            )}
             {mode === 'crop' && <Action data-feature="canvas.cancel">{t('cancel')}</Action>}
             <B
-              primary={mode === 'crop'}
+              primary={mode === 'crop' || mode === 'greyPair'}
               onClick={() => mode === 'crop' ? execute('edit.finish') : ui({ tool: 'none' })}
               label={t(
                 [
@@ -925,6 +987,18 @@ function Photo({ a }: { a: FilmAsset }) {
           <Colors value={a.colorLabel} change={(colorLabel) => mark({ colorLabel })} />
         </Menu>
       )}
+      {photoMenu && (
+        <Menu point={photoMenu} close={() => openMenu(undefined)}>
+          <div className="stack" data-feature="preview.menu">
+            <Action menu data-feature="edit.copy-photos" />
+            <Action menu data-feature="edit.copy" />
+            <Action menu data-feature="edit.paste" />
+            <hr />
+            <Action menu data-feature="export.setup" />
+            <Action menu data-feature="contact.reveal" />
+          </div>
+        </Menu>
+      )}
     </>
   )
 }
@@ -957,6 +1031,7 @@ function Overlay({
   const ref = useRef<SVGSVGElement>(null),
     drag = useRef<((p: Point, done: boolean) => void) | undefined>(undefined)
   const mode = useUI((s) => s.tool),
+    grey = useUI((s) => s.state.greyPair),
     overlay = useUI((s) => s.overlay),
     compare = useUI((s) => s.compare),
     mask = useUI((s) => s.mask),
@@ -1016,6 +1091,7 @@ function Overlay({
       ui({ tool: 'none' })
       return
     }
+    if (mode === 'greyPair') return void command({ type: 'greyPair', action: 'place', point: onScan(p) })
     if (mode === 'straightenLine') {
       capture(e, (v, done) => {
         draw(done ? [] : [p, v])
@@ -1057,7 +1133,7 @@ function Overlay({
   const samples = {
     densityFilmBase: d.densityCalibration?.filmBase?.point,
     densityMaximum: d.densityCalibration?.maximumDensity?.point,
-    neutralWhiteBalance: d.neutralWhiteBalance?.point,
+    neutralWhiteBalance: d.neutralWhiteBalance?.isAutomatic ? undefined : d.neutralWhiteBalance?.point,
   }[mode as string]
   return (
     <svg
@@ -1147,6 +1223,27 @@ function Overlay({
               pointerEvents="none"
             />
           )}
+          {mode === 'greyPair' && grey?.points.map((p, i) => {
+            const at = onScreen(p), dark = grey.dark === undefined ? undefined : grey.dark === i
+            return (
+              <g
+                key={i}
+                data-feature="canvas.grey-pair"
+                role="img"
+                aria-label={t(dark === undefined ? 'grey.mark' : dark ? 'grey.markDark' : 'grey.markLight')}
+                transform={`translate(${at.x} ${at.y})`}
+                style={{ cursor: 'move' }}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return
+                  capture(e, (v) => void command({ type: 'greyPair', action: 'move', index: i, point: onScan({ x: clamp(v.x), y: clamp(v.y) }) }))
+                }}
+              >
+                <circle r="18" fill="transparent" />
+                <circle r="9" fill={dark ? '#000a' : dark === false ? '#fffa' : '#fff3'} stroke={grey.isRefused ? '#ffa94d' : 'white'} strokeWidth="2" />
+                <circle r="1.5" fill={dark === false ? 'black' : 'white'} />
+              </g>
+            )
+          })}
           {mode === 'colorChecker' && (
             <g data-feature="canvas.chart">
               <polygon

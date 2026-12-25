@@ -35,6 +35,8 @@ package extension LibraryStore {
     }
 
     func importURLs(_ urls: [URL], into targetRollID: UUID? = nil) async {
+        let urls = urls.filter { !isOwnDrag($0) }
+        guard !urls.isEmpty else { return }
         guard !refuseDuringBatch("导入"), !refuseDuringImport() else { return }
         await withImportProgress { [self] id in await runImport(urls, into: targetRollID, id: id) }
     }

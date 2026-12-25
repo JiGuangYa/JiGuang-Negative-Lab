@@ -398,6 +398,11 @@ public enum ColorScience {
         public var b: Double
     }
 
+    public static func encodeSRGB(_ linear: Double) -> Double {
+        let value = max(0, linear.isFinite ? linear : 0)
+        return value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1 / 2.4) - 0.055
+    }
+
     public static func decodeSRGB(_ encoded: Double) -> Double {
         let value = max(0, encoded.isFinite ? encoded : 0)
         return value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)

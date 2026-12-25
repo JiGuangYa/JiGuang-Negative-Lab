@@ -33,6 +33,12 @@ h2 .fold.fold.fold[type='button'] {
 .entries .date {
   grid-column: span 3;
 }
+.entries .process {
+  grid-column: span 2;
+}
+.entries .developer {
+  grid-column: span 4;
+}
 .entries .time,
 .entries .temperature,
 .entries .push {

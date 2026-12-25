@@ -130,6 +130,15 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
     public var channelSlope: RGBValue?
     /// How well the chart calibration fits; informational.
     public var colorChart: ColorChartFit?
+    /// How much denser than the densest part of the picture white is, as a
+    /// factor on the density range. Keeps a quiet or dark scene from being
+    /// stretched to white. Missing means 1; a chart calibration, which is
+    /// anchored at white, ignores it.
+    public var whiteHeadroom: Double?
+    /// Chosen while developing instead of by hand. Absent otherwise.
+    public var isHeadroomAutomatic: Bool?
+
+    public static let headroomRange = 1.0...3.0
 
     public init(
         filmBase: DensityReference? = nil,
@@ -137,8 +146,10 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
         crosstalkMatrix: DensityCrosstalkMatrix? = nil,
         crosstalkStrength: Double? = nil,
         channelSlope: RGBValue? = nil,
-        colorChart: ColorChartFit? = nil
+        colorChart: ColorChartFit? = nil,
+        whiteHeadroom: Double? = nil
     ) {
+        self.whiteHeadroom = whiteHeadroom.flatMap(Self.headroom)
         self.filmBase = filmBase
         self.maximumDensity = maximumDensity
         self.crosstalkMatrix = crosstalkMatrix
@@ -149,6 +160,16 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
 
     public var hasColorChartCalibration: Bool {
         crosstalkMatrix != nil && channelSlope != nil
+    }
+
+    /// The value to store, nil for no headroom.
+    public static func headroom(_ value: Double) -> Double? {
+        guard value.isFinite, value > headroomRange.lowerBound + 0.001 else { return nil }
+        return min(headroomRange.upperBound, value)
+    }
+
+    public var resolvedHeadroom: Double {
+        hasColorChartCalibration ? 1 : whiteHeadroom.flatMap(Self.headroom) ?? 1
     }
 
     /// Replaces only the chart calibration, keeping Dmin/Dmax references.
@@ -168,7 +189,19 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
 
     /// True when nothing is left to store.
     public var isEmpty: Bool {
-        filmBase == nil && maximumDensity == nil && crosstalkMatrix == nil && channelSlope == nil
+        filmBase == nil && maximumDensity == nil && crosstalkMatrix == nil && channelSlope == nil && whiteHeadroom == nil
+    }
+
+    /// Without what was chosen for this one frame while developing it.
+    public var withoutAutomaticValues: DensityCalibration {
+        var copy = withoutRollWhite
+        if copy.isHeadroomAutomatic == true { copy.setHeadroom(nil) }
+        return copy
+    }
+
+    public mutating func setHeadroom(_ value: Double?, isAutomatic: Bool = false) {
+        whiteHeadroom = value.flatMap(Self.headroom)
+        isHeadroomAutomatic = whiteHeadroom != nil && isAutomatic ? true : nil
     }
 
     /// A white taken over from the roll belongs to one frame only.
@@ -209,14 +242,10 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
     /// Keeps physical RGB references while removing coordinates belonging to a
     /// different source frame (preset export and virtual-frame creation).
     public var withoutSpatialMarkers: DensityCalibration {
-        DensityCalibration(
-            filmBase: filmBase?.withoutSpatialMarker(),
-            maximumDensity: maximumDensity?.withoutSpatialMarker(),
-            crosstalkMatrix: crosstalkMatrix,
-            crosstalkStrength: crosstalkStrength,
-            channelSlope: channelSlope,
-            colorChart: colorChart
-        )
+        var copy = self
+        copy.filmBase = filmBase?.withoutSpatialMarker()
+        copy.maximumDensity = maximumDensity?.withoutSpatialMarker()
+        return copy
     }
 }
 
@@ -301,8 +330,17 @@ public struct DensityStatistics: Codable, Hashable, Sendable {
     /// own border, or a roll base supplied at analysis time. nil when no
     /// trustworthy base was available and the plain densest region was kept.
     public var maximumDensityBaseLinear: RGBValue?
+    /// The signal of the darkest tones of the scene, away from the edge of
+    /// the picture. Absent in analyses before 0.32.
+    public var shadowLinear: RGBValue?
+    /// The per-channel median of its middle tones. Absent when there are none.
+    public var middleLinear: RGBValue?
     /// Capture settings of the scan, set by the platform pipeline.
     public var scanSession: DensityScanSession?
+    /// Densities of the picture in green light, in thousandths and before the
+    /// base is taken off, at `NegativeHealth.shares`. Only for looking at the
+    /// negative; nothing is rendered from it. Missing before 0.32.
+    public var greenDensities: [Int]?
 
     public init(
         filmBaseLinear: RGBValue,
@@ -313,8 +351,13 @@ public struct DensityStatistics: Codable, Hashable, Sendable {
         apertureHighlightLinear: RGBValue? = nil,
         maximumDensitySource: DensityMaximumSource? = nil,
         maximumDensityBaseLinear: RGBValue? = nil,
-        scanSession: DensityScanSession? = nil
+        shadowLinear: RGBValue? = nil,
+        middleLinear: RGBValue? = nil,
+        scanSession: DensityScanSession? = nil,
+        greenDensities: [Int]? = nil
     ) {
+        self.shadowLinear = shadowLinear?.sanitizedLinearReference
+        self.middleLinear = middleLinear?.sanitizedLinearReference
         self.filmBaseLinear = filmBaseLinear.sanitizedLinearReference
         self.maximumDensityLinear = maximumDensityLinear.sanitizedLinearReference
         self.apertureSampleCount = max(0, apertureSampleCount)
@@ -324,6 +367,7 @@ public struct DensityStatistics: Codable, Hashable, Sendable {
         self.maximumDensitySource = maximumDensitySource
         self.maximumDensityBaseLinear = maximumDensityBaseLinear?.sanitizedLinearReference
         self.scanSession = scanSession?.identifying
+        self.greenDensities = greenDensities
     }
 
     /// The frame measured its own clear base. Legacy statistics without a
@@ -504,6 +548,9 @@ public enum LinearDensityAnalyzer {
         // Base candidates per image side (memory order: first rows, last rows,
         // left columns, right columns). Corners belong to the row bands.
         var sideSamples = Array(repeating: [RGBValue](), count: 4)
+        // The detected frame often holds a strip of clear film or a holder.
+        var innerSamples: [RGBValue] = []
+        let innerX = (maxX - minX) / 14, innerY = (maxY - minY) / 14
 
         for y in 0..<height {
             for x in 0..<width {
@@ -515,6 +562,9 @@ public enum LinearDensityAnalyzer {
                 let sample = RGBValue(red: red, green: green, blue: blue)
                 if x >= minX && x < maxX && y >= minY && y < maxY {
                     apertureSamples.append(sample)
+                    if x >= minX + innerX, x < maxX - innerX, y >= minY + innerY, y < maxY - innerY, !looksLikeIlluminatedHole(sample) {
+                        innerSamples.append(sample)
+                    }
                 } else if searchesFilmBorder, looksLikeFilmBase(sample) {
                     let side: Int
                     if y < outerMinY {
@@ -596,6 +646,7 @@ public enum LinearDensityAnalyzer {
             chromaBase = nil
         }
         let maximum = maximumDensity(samples: apertureSamples, base: chromaBase ?? base, checksChroma: chromaBase != nil)
+        let tones = tones(innerSamples, base: chromaBase ?? base, dense: maximum.linear)
         return DensityStatistics(
             filmBaseLinear: base,
             maximumDensityLinear: maximum.linear,
@@ -604,8 +655,25 @@ public enum LinearDensityAnalyzer {
             filmBaseSource: hasBorderBase ? .filmBorder : .frameHighlight,
             apertureHighlightLinear: highlight,
             maximumDensitySource: maximum.source,
-            maximumDensityBaseLinear: chromaBase
+            maximumDensityBaseLinear: chromaBase,
+            shadowLinear: tones?.shadow,
+            middleLinear: tones?.middle,
+            greenDensities: NegativeHealth.summary(green: picture.map(\.green))
         )
+    }
+
+    /// What `RollCast` and `SceneHeadroom` need to know about a frame.
+    private static func tones(_ samples: [RGBValue], base: RGBValue, dense: RGBValue) -> (shadow: RGBValue, middle: RGBValue?)? {
+        let range = density(of: dense, base: base)
+        guard samples.count >= 128, min(range.red, range.green, range.blue) >= DensityDevelopmentProfile.minimumDensityRange else { return nil }
+        let ranked = samples.map { sample in
+            let value = density(of: sample, base: base)
+            return (sample: sample, level: (value.red / range.red + value.green / range.green + value.blue / range.blue) / 3)
+        }.sorted { $0.level < $1.level }
+        // About the second percentile: past dust, scratches and light leaks.
+        let shadow = ranked[(samples.count / 100)..<max(samples.count / 100 + 1, samples.count * 3 / 100)].map(\.sample)
+        let middle = ranked.filter { $0.level > 0.15 && $0.level < 0.8 }.map(\.sample)
+        return (channelMedian(shadow), middle.count >= max(32, samples.count / 50) ? channelMedian(middle) : nil)
     }
 
     // MARK: Film base
@@ -1054,7 +1122,12 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
         let strength = min(1, max(0, calibration?.crosstalkStrength ?? (calibration?.channelSlope != nil ? 1 : 0)))
 
         baseLinear = selectedBase.sanitizedLinearReference
-        denseLinear = selectedDense.sanitizedLinearReference
+        let headroom = calibration?.resolvedHeadroom ?? 1
+        denseLinear = headroom == 1 ? selectedDense.sanitizedLinearReference : RGBValue(
+            red: selectedBase.red * pow(selectedDense.red / selectedBase.red, headroom),
+            green: selectedBase.green * pow(selectedDense.green / selectedBase.green, headroom),
+            blue: selectedBase.blue * pow(selectedDense.blue / selectedBase.blue, headroom)
+        ).sanitizedLinearReference
         crosstalkMatrix = matrix
         crosstalkStrength = strength
         usesManualBase = manualBase != nil

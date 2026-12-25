@@ -15,6 +15,7 @@ import {
   Crop20Regular,
   Crop20Filled,
   Info20Regular,
+  ArrowCircleRight20Regular,
   Info20Filled,
   ArrowCounterclockwise20Regular,
   ArrowDownload20Regular,
@@ -35,9 +36,11 @@ import {
   CopyAdd20Regular,
   QrCode20Regular,
   ClipboardPaste20Regular,
+  Drop16Filled,
+  Drop16Regular,
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
-import { language, presetText, t } from './i18n'
+import { language, presetText, studioText, t } from './i18n'
 import { ui, useUI, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
 import { execute, can, cropTo, keyTitle, mark, pick, rollAction } from './commands'
@@ -47,7 +50,7 @@ import { Thumbnail } from './Library'
 import { PresetPicker } from './PresetPicker'
 import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
-import { photoScopes, defaults, ranges, mixerHues, frame, ratios, brushDefault, filters, tonings } from './bridge/generated/spec'
+import { photoScopes, namedStocks, defaults, ranges, mixerHues, frame, ratios, brushDefault, filters, tonings, paperGrades } from './bridge/generated/spec'
 import type {
   DevelopmentSection,
   FilmAsset,
@@ -63,9 +66,10 @@ import { MaskControls, parts, editPart } from './Mask'
 import { ToneCurveGroup } from './ToneCurve'
 import { clippingOf, percentage } from './Clipping'
 import { DensitometerPanel } from './Densitometer'
+import { NegativePanel } from './NegativeHealth'
 import type { ClippingSummary } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
-import { developed, neutralTones } from './film'
+import { balanceable, developed, neutralTones } from './film'
 import { Processing } from './Processing'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
@@ -165,6 +169,7 @@ function Histogram() {
       />
       <div className={s.clipping} data-feature="inspector.clipping">
         <ClippingButton zone="shadows" any={clipping?.shadows} full={clipping?.blockedShadows} />
+        <CastButton />
         <ClippingButton zone="highlights" any={clipping?.highlights} full={clipping?.blownHighlights} />
       </div>
     </div>
@@ -185,6 +190,12 @@ function ClippingButton({ zone, any = 0, full = 0 }: { zone: 'shadows' | 'highli
       <i aria-hidden="true" />
       {any > 0 && <span>{percentage(any)}</span>}
     </B>
+  )
+}
+function CastButton() {
+  const on = useUI((s) => !!s.state.castView)
+  return (
+    <Action data-feature="preview.cast" className={s.cast} active={on} icon={on ? <Drop16Filled /> : <Drop16Regular />} />
   )
 }
 function foldSection(section: DevelopmentSection, fold: boolean) {
@@ -261,6 +272,7 @@ export function Inspector() {
     <div className={'pane ' + s.inspector}>
       {a && show && !missing && <Histogram />}
       {a && !missing && <DensitometerPanel />}
+      {a && !missing && <NegativePanel />}
       <Tabs
         label="shell.inspector"
         icons={[
@@ -442,6 +454,20 @@ function Develop({ a }: Photo) {
                 />
               </div>
             )}
+            {balanceable(a) && (
+              <div className={s.beside} title={t('inspector.develop.headroom.hint')}>
+                <Slider
+                  data-feature="inspector.develop.headroom"
+                  value={cal?.whiteHeadroom ?? 1}
+                  range={ranges.headroom}
+                  reset={1}
+                  change={(v, g) =>
+                    revise('densityCalibration', (c) => ({ ...c, whiteHeadroom: v > 1 ? v : undefined, isHeadroomAutomatic: undefined }), g)
+                  }
+                />
+                <Action data-feature="inspector.develop.roll-headroom" />
+              </div>
+            )}
             <Action data-feature="inspector.develop.chart" active={tool === 'colorChecker'} />
             {cal?.colorChart && (
               <>
@@ -484,7 +510,7 @@ function Develop({ a }: Photo) {
               : command({ type: 'roll', id: roll.id, action: 'stock', value })
           }
         />
-        {film && !film.isBuiltIn && film.family && (
+        {film?.family && (!film.isBuiltIn || namedStocks.includes(film.name)) && (
           <small>{t(film.family === 'colorNegative' ? 'film.genericColor' : 'film.genericBW')}</small>
         )}
         <B
@@ -556,6 +582,26 @@ function Develop({ a }: Photo) {
           track="linear-gradient(90deg,#6bd5a9,#e97bcc)"
           {...tone('tint')}
         />
+        {d.neutralWhiteBalance?.isAutomatic ? (
+          <>
+            <div className="row">
+              <small className="good">{t('inspector.develop.balanced')}</small>
+              <B
+                className="ghost end"
+                data-feature="inspector.develop.remove-balance"
+                onClick={() => adjust({ neutralWhiteBalance: undefined })}
+              />
+            </div>
+            <Slider
+              data-feature="inspector.develop.balance-strength"
+              value={d.neutralWhiteBalance.strength}
+              reset={1}
+              change={(strength, g) => revise('neutralWhiteBalance', (v) => v && { ...v, strength }, g)}
+            />
+          </>
+        ) : (
+          !d.neutralWhiteBalance && !a.isSlide && <Action data-feature="inspector.develop.auto-balance" />
+        )}
       </Group>
       {/* Last, because it grows with every edit and would push the controls away. */}
       <EditHistory />
@@ -833,6 +879,35 @@ const colour: MonochromeSettings = {
   toningStrength: 0.5,
   paperWarmth: 0,
 }
+const gradeLabels = paperGrades.map((g) => g.label),
+  normalGrade = paperGrades.findIndex((g) => g.grade === 2)
+function PaperGrade({ mono, set }: { mono: MonochromeSettings; set: (values: Partial<MonochromeSettings>, g?: string) => void }) {
+  const advice = useUI((s) => s.state.paperAdvice),
+    split = mono.highlightGrade !== undefined,
+    index = (grade = 2) => paperGrades.findIndex((g) => g.grade === grade)
+  // Grade 2 is stored as nothing.
+  const paper = (i: number) => ({ paperGrade: i === normalGrade ? undefined : paperGrades[i].grade }),
+    slider = { range: [0, paperGrades.length - 1, 1] as const, reset: normalGrade, labels: gradeLabels }
+  return (
+    <>
+      {split ? (
+        <>
+          <Slider {...slider} data-feature="inspector.color.highlight-grade" value={index(mono.highlightGrade)}
+            change={(i, g) => set({ highlightGrade: paperGrades[Math.round(i)].grade }, g)} />
+          <Slider {...slider} data-feature="inspector.color.shadow-grade" value={index(mono.paperGrade)}
+            change={(i, g) => set(paper(Math.round(i)), g)} />
+        </>
+      ) : (
+        <Slider {...slider} data-feature="inspector.color.grade" value={index(mono.paperGrade)}
+          change={(i, g) => set(paper(Math.round(i)), g)} />
+      )}
+      <Check data-feature="inspector.color.split-grade" value={split}
+        change={(on) => set({ highlightGrade: on ? (mono.paperGrade ?? 2) : undefined })} />
+      {advice && <p data-feature="inspector.color.grade-advice">{studioText(advice)}</p>}
+      <p>{t('mono.gradeHint')}</p>
+    </>
+  )
+}
 function Monochrome({ a }: Photo) {
   const mono = a.adjustments.monochrome ?? colour
   const set = (values: Partial<MonochromeSettings>, g?: string) =>
@@ -862,6 +937,7 @@ function Monochrome({ a }: Photo) {
               change={(filterStrength, g) => set({ filterStrength }, g)}
             />
           )}
+          <PaperGrade mono={mono} set={set} />
           <Pick
             data-feature="inspector.color.toning"
             value={mono.toning}
@@ -893,7 +969,7 @@ function Monochrome({ a }: Photo) {
 }
 function Local({ a }: Photo) {
   const d = a.adjustments,
-    w = d.neutralWhiteBalance,
+    w = d.neutralWhiteBalance?.isAutomatic ? undefined : d.neutralWhiteBalance,
     masks = d.localAdjustments ?? [],
     maskID = useUI((s) => s.mask),
     m = masks.find((m) => m.id === maskID) ?? masks[0],
@@ -926,7 +1002,12 @@ function Local({ a }: Photo) {
       <Group section="local" title="local" extra={mode !== 'none' && <Action data-feature="edit.finish" />}>
         <div className={s.two}>
           <Action data-feature="inspector.local.sample" active={mode === 'neutralWhiteBalance'} />
-          <Action data-feature="inspector.local.add" />
+          <Action data-feature="inspector.local.grey-pair" active={mode === 'greyPair'} />
+        </div>
+        <Action data-feature="inspector.local.add" />
+        <div className={s.two}>
+          <Action data-feature="inspector.local.edges" />
+          <Action data-feature="inspector.local.print-map" />
         </div>
         {!developed(a) && <small>{t('convertFirst')}</small>}
         {mode === 'neutralWhiteBalance' && (
@@ -1383,9 +1464,20 @@ function RollArchive({ roll }: { roll: FilmRoll }) {
     ({ state }) => !!state.batch || state.selectedSection === 'trash' ||
       ['locked', 'damaged', 'readonly'].includes(state.protection ?? ''),
   )
+  const shows = useUI(() => can('photo.show-roll')),
+    trash = useUI((s) => s.state.selectedSection === 'trash')
   return (
     <Group title="inspector.info.roll-archive">
-      <small className="cut" data-tip={roll.name}>{roll.name}</small>
+      <div className="row">
+        <small className="cut grow" data-tip={roll.name}>{roll.name}</small>
+        <B
+          data-feature="photo.show-roll"
+          icon={<ArrowCircleRight20Regular />}
+          label={t(shows ? 'command.goToRoll' : trash ? 'studio.restoreFirst' : 'studio.alreadyInRoll')}
+          disabled={!shows}
+          onClick={() => execute('photo.show-roll')}
+        />
+      </div>
       <fieldset
         disabled={disabled}
         className={s.archive}

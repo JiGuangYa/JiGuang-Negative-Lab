@@ -41,6 +41,12 @@ public struct MonochromeSettings: Codable, Hashable, Sendable {
     public var toningStrength: Double
     /// -1 is a cool, 1 a warm paper base.
     public var paperWarmth: Double
+    /// Contrast grade of the paper, -1 for grade 00. Missing means grade 2,
+    /// which changes nothing.
+    public var paperGrade: Double?
+    /// Grade of the light tones alone; `paperGrade` is that of the dark ones
+    /// then. Missing means one grade for the whole print.
+    public var highlightGrade: Double?
 
     public init(
         isEnabled: Bool = true,
@@ -48,7 +54,9 @@ public struct MonochromeSettings: Codable, Hashable, Sendable {
         filterStrength: Double = 1,
         toning: MonochromeToning = .none,
         toningStrength: Double = 0.5,
-        paperWarmth: Double = 0
+        paperWarmth: Double = 0,
+        paperGrade: Double? = nil,
+        highlightGrade: Double? = nil
     ) {
         self.isEnabled = isEnabled
         self.filter = filter
@@ -56,6 +64,8 @@ public struct MonochromeSettings: Codable, Hashable, Sendable {
         self.toning = toning
         self.toningStrength = toningStrength
         self.paperWarmth = paperWarmth
+        self.paperGrade = paperGrade
+        self.highlightGrade = highlightGrade
     }
 
     /// Weights of the three channels in linear light.

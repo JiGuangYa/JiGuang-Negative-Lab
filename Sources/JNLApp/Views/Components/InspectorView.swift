@@ -67,7 +67,7 @@ struct InspectorView: View {
         VStack(spacing: 0) {
             // jnl-feature: inspector.histogram
             if store.showHistogram {
-                HistogramView(data: store.histogram)
+                HistogramView(data: store.shownHistogram)
                     .padding(.horizontal, 14)
                     .padding(.top, 10)
                     .transition(.opacity.combined(with: .move(edge: .top)))
@@ -78,6 +78,12 @@ struct InspectorView: View {
                     .padding(.horizontal, 14)
                     .padding(.top, 10)
                     .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            if let report = store.negativeReport {
+                NegativeHealthPanel(report: report)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 10)
             }
 
             // jnl-feature: inspector.link-development
@@ -137,11 +143,12 @@ struct InspectorView: View {
         }
         .animation(.snappy(duration: 0.2), value: store.showHistogram)
         .animation(.snappy(duration: 0.2), value: store.showsDensitometer)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: store.showsNegativeHealth)
         .inspectorColumnWidth(min: 280, ideal: AppTheme.inspectorIdealWidth, max: 400)
         // A tool brings the panel with its own controls, as on Windows.
         .onChange(of: store.spatialEditingMode) { _, tool in
             switch tool {
-            case .none: break
+            case .none, .greyPair: break
             case .crop, .straightenLine: tab = .frame
             case .radialMask, .healSpots, .neutralWhiteBalance: tab = .local
             case .densityFilmBase, .densityMaximum, .colorChecker: tab = .develop
@@ -321,23 +328,33 @@ struct InspectorView: View {
                         Label(L10n.catalogueTitle("windows.inspector.info.roll-archive", fallback: "胶片拍摄档案"),
                               systemImage: "camera")
                             .font(.system(size: 13, weight: .semibold))
-                        Text(roll.name)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        ArchiveInput(rollID: roll.id, field: .filmCamera, value: roll.filmCamera,
-                                     title: "胶片机身", example: "Leica M6 / Nikon FM2")
-                        ArchiveInput(rollID: roll.id, field: .filmLens, value: roll.filmLens,
-                                     title: "胶片镜头", example: "Summicron 35mm f/2")
-                        ArchiveInput(rollID: roll.id, field: .ratedISO, value: roll.ratedISO.map(String.init),
-                                     title: "设定感光度", example: "400")
-                        ArchiveInput(rollID: roll.id, field: .rollNotes, value: roll.rollNotes,
-                                     title: "卷备注", example: "拍摄地点、日期或其他备忘")
+                        HStack {
+                            Text(roll.name)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Spacer(minLength: 4)
+                            Button(store.title(for: .goToRoll), systemImage: "arrow.right.circle") { store.perform(.goToRoll) }
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.plain)
+                                .disabled(!store.canPerform(.goToRoll))
+                                .help(store.canPerform(.goToRoll) ? store.title(for: .goToRoll) : store.refusal(of: .goToRoll)?.text ?? "")
+                        }
+                        Group {
+                            ArchiveInput(rollID: roll.id, field: .filmCamera, value: roll.filmCamera,
+                                         title: "胶片机身", example: "Leica M6 / Nikon FM2")
+                            ArchiveInput(rollID: roll.id, field: .filmLens, value: roll.filmLens,
+                                         title: "胶片镜头", example: "Summicron 35mm f/2")
+                            ArchiveInput(rollID: roll.id, field: .ratedISO, value: roll.ratedISO.map(String.init),
+                                         title: "设定感光度", example: "400")
+                            ArchiveInput(rollID: roll.id, field: .rollNotes, value: roll.rollNotes,
+                                         title: "卷备注", example: "拍摄地点、日期或其他备忘")
+                        }
+                        .disabled(store.isLibraryWriteProtected || store.isBatchRunning || store.selectedSection == .trash)
                     }
                     .id(roll.id)
                     .padding(11)
                     .jnlGlass(cornerRadius: 11)
-                    .disabled(store.isLibraryWriteProtected || store.isBatchRunning || store.selectedSection == .trash)
                     ProcessingSection(roll: roll).id(roll.id)
                 }
 
@@ -795,6 +812,24 @@ struct InspectorView: View {
                     }
                     .buttonStyle(.glass)
                     .controlSize(.mini)
+                }
+            }
+
+            if calibration?.hasColorChartCalibration != true {
+                HStack(spacing: 6) {
+                    // jnl-feature: inspector.develop.headroom
+                    AdjustmentSlider(store.control(.whiteHeadroom), value: calibration?.resolvedHeadroom ?? 1, store: store)
+                        .help(L10n.catalogueTitle("windows.inspector.develop.headroom.hint",
+                                                  fallback: "大于 1 时，画面最亮处不提到全白，保留底片上的暗调"))
+                    // jnl-feature: inspector.develop.roll-headroom
+                    Button(L10n.catalogueTitle("windows.inspector.develop.roll-headroom", fallback: "按本卷")) {
+                        store.perform(.rollHeadroom)
+                    }
+                    .buttonStyle(.glass)
+                    .controlSize(.mini)
+                    .disabled(!store.canPerform(.rollHeadroom))
+                    .help(store.canPerform(.rollHeadroom) ? store.title(for: .rollHeadroom) : store.refusal(of: .rollHeadroom)?.text ?? "")
+                    .accessibilityLabel(store.title(for: .rollHeadroom))
                 }
             }
 
@@ -1674,7 +1709,46 @@ struct InspectorView: View {
                     store.control(.tint), value: adjustments.tint,
                     tint: LinearGradient(colors: [.green, .white, .pink], startPoint: .leading, endPoint: .trailing), store: store
                 )
+                automaticBalance(adjustments.neutralWhiteBalance)
             }
+        }
+    }
+
+    // jnl-feature: inspector.develop.auto-balance
+    @ViewBuilder
+    private func automaticBalance(_ balance: NeutralWhiteBalance?) -> some View {
+        if let balance, balance.isAutomatic == true {
+            HStack {
+                Label(L10n.catalogueTitle("windows.inspector.develop.balanced", fallback: "已自动校正整卷偏色"), systemImage: "wand.and.stars")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AppTheme.secondaryLabel)
+                Spacer()
+                // jnl-feature: inspector.develop.remove-balance
+                Button {
+                    store.clearNeutralWhiteBalance()
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .help(L10n.catalogueTitle("windows.inspector.develop.remove-balance", fallback: "移除自动白平衡"))
+                .accessibilityLabel(L10n.catalogueTitle("windows.inspector.develop.remove-balance", fallback: "移除自动白平衡"))
+            }
+            // jnl-feature: inspector.develop.balance-strength
+            AdjustmentSlider(store.control(.neutralStrength), value: balance.strength, store: store)
+        } else if balance == nil {
+            Button {
+                store.perform(.autoBalance)
+            } label: {
+                Label(store.title(for: .autoBalance), systemImage: "wand.and.stars")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .disabled(!store.canPerform(.autoBalance))
+            .help(store.canPerform(.autoBalance)
+                ? L10n.catalogueTitle("windows.inspector.develop.auto-balance.hint", fallback: "比较同卷的画面，去掉它们共有的偏色")
+                : store.refusal(of: .autoBalance)?.text ?? "")
         }
     }
 
@@ -1879,6 +1953,17 @@ struct InspectorView: View {
         }
     }
 
+    private func maskAction(_ command: StudioCommand, _ symbol: String) -> some View {
+        Button { store.perform(command) } label: {
+            Label(store.title(for: command), systemImage: symbol)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .disabled(!store.canPerform(command))
+        .help(store.canPerform(command) ? store.title(for: command) : store.refusal(of: command)?.text ?? "")
+    }
+
     private var localControls: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 7) {
@@ -1893,19 +1978,37 @@ struct InspectorView: View {
                 .disabled(!store.canSampleConvertedFrame)
                 .help("在大图主体画幅中点选有细节的中性灰或白色区域")
 
-                Button {
-                    store.addRadialLocalAdjustment()
-                } label: {
-                    Label("径向", systemImage: "circle.dotted")
+                // jnl-feature: inspector.local.grey-pair
+                Button { store.perform(.greyPair) } label: {
+                    Label(store.title(for: .greyPair), systemImage: "circle.lefthalf.filled")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.glass)
+                .tint(store.greyPair == nil ? nil : Color.accentColor)
                 .controlSize(.small)
-                .disabled(!store.canPerform(.addMask))
-                .help("添加一个可羽化的椭圆局部蒙版")
+                .disabled(!store.canPerform(.greyPair))
+                .help(store.refusal(of: .greyPair)?.text ?? L10n.catalogueTitle("grey.help", fallback: "各点一处暗的和亮的灰色，分别去掉暗部和亮部的偏色"))
+            }
+            Button {
+                store.addRadialLocalAdjustment()
+            } label: {
+                Label("径向", systemImage: "circle.dotted")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.glassProminent)
+            .controlSize(.small)
+            .disabled(!store.canPerform(.addMask))
+            .help("添加一个可羽化的椭圆局部蒙版")
+
+            HStack(spacing: 7) {
+                // jnl-feature: inspector.local.edges
+                maskAction(.burnEdges, "square.dashed.inset.filled")
+                // jnl-feature: inspector.local.print-map
+                maskAction(.printMap, "map")
             }
 
-            if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance {
+            let sampled = store.selectedAsset?.adjustments.neutralWhiteBalance.flatMap { $0.isAutomatic == true ? nil : $0 }
+            if let correction = sampled {
                 VStack(alignment: .leading, spacing: 6) {
                     if store.neutralWhiteBalanceNeedsFlatFieldResampling {
                         Label(
@@ -1976,7 +2079,7 @@ struct InspectorView: View {
             let entries = store.selectedAsset?.adjustments.resolvedLocalAdjustments ?? []
             if entries.isEmpty,
                // jnl-feature: inspector.local.add
-               store.selectedAsset?.adjustments.neutralWhiteBalance == nil,
+               sampled == nil,
                store.spatialEditingMode == .none {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("区域白平衡", systemImage: "eyedropper")
@@ -2462,6 +2565,7 @@ struct InspectorView: View {
                     // jnl-feature: inspector.color.filter-strength
                     AdjustmentSlider(store.control(.filterStrength), value: settings.filterStrength, store: store)
                 }
+                paperGrade(settings)
                 // jnl-feature: inspector.color.toning
                 choice(.toning, StudioOptions.monochromeTonings, settings.toning, detail: settings.toning.detail,
                        title: \.title, set: store.setMonochromeToning)
@@ -2483,6 +2587,38 @@ struct InspectorView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    @ViewBuilder
+    private func paperGrade(_ settings: MonochromeSettings) -> some View {
+        let shadows = Double(PaperGrade.index(of: settings.shadowPaperGrade))
+        if settings.isSplitGrade {
+            // jnl-feature: inspector.color.highlight-grade
+            AdjustmentSlider(store.control(.highlightGrade), value: Double(PaperGrade.index(of: settings.highlightPaperGrade)),
+                             store: store)
+            // jnl-feature: inspector.color.shadow-grade
+            AdjustmentSlider(store.control(.shadowGrade), value: shadows, store: store)
+        } else {
+            // jnl-feature: inspector.color.grade
+            AdjustmentSlider(store.control(.paperGrade), value: shadows, store: store)
+        }
+        // jnl-feature: inspector.color.split-grade
+        Toggle(store.control(.splitGrade).title, isOn: Binding(get: { settings.isSplitGrade }, set: store.setSplitGrade))
+            .toggleStyle(.checkbox)
+            .font(.system(size: 12))
+            .foregroundStyle(AppTheme.secondaryLabel)
+        if let advice = store.paperAdvice {
+            // jnl-feature: inspector.color.grade-advice
+            Text(advice.text)
+                .font(.system(size: 10.5))
+                .foregroundStyle(AppTheme.secondaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        Text(L10n.catalogueTitle("windows.mono.gradeHint",
+            fallback: "2 号与原来的反差相同，号数越大反差越强。按 ILFORD MULTIGRADE IV RC 的 ISO R 值换算。"))
+            .font(.system(size: 10.5))
+            .foregroundStyle(AppTheme.tertiaryLabel)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func choice<Value: Hashable & Identifiable>(
@@ -2933,7 +3069,7 @@ private struct HistogramView: View {
     var body: some View {
         @Bindable var store = store
         let scope = store.photoScope
-        let image = store.previewImage
+        let image = store.stagePicture
         VStack(spacing: 4) {
             Picker(L10n.catalogueTitle("windows.inspector.scopes", fallback: "示波器"), selection: $store.photoScope) {
                 ForEach(PhotoScope.allCases, id: \.self) { option in
@@ -2988,10 +3124,30 @@ private struct HistogramView: View {
             warning(clipping.shadows, blocked: clipping.blockedShadows, color: .blue,
                     title: L10n.catalogueTitle("windows.clipping.shadows", fallback: "暗部溢出"))
             Spacer()
+            castButton
+            Spacer()
             warning(clipping.highlights, blocked: clipping.blownHighlights, color: .red,
                     title: L10n.catalogueTitle("windows.clipping.highlights", fallback: "高光溢出"))
         }
         .padding(5)
+    }
+
+    // jnl-feature: preview.cast
+    private var castButton: some View {
+        let title = store.title(for: .castView)
+        return Button { store.perform(.castView) } label: {
+            Image(systemName: store.isCastViewOn ? "drop.fill" : "drop")
+                .font(.system(size: 9, weight: .semibold))
+                .padding(.horizontal, 6)
+                .frame(height: 16)
+                .background(store.isCastViewOn ? .white.opacity(0.28) : .black.opacity(0.22), in: .capsule)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .disabled(!store.canPerform(.castView))
+        .help("\(title)（G）")
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(store.isCastViewOn ? .isSelected : [])
     }
 
     private func warning(_ any: Double, blocked: Double, color: Color, title: String) -> some View {

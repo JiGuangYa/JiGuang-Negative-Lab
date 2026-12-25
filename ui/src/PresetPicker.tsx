@@ -4,6 +4,7 @@ import { client, command, current, get, ui, useUI } from './store'
 import { presetText, t } from './i18n'
 import { B, below, Menu, type Position } from './design/Controls'
 import { upload } from './bridge/client'
+import { CastLayer } from './CastBadge'
 import { quality } from './bridge/generated/spec'
 import type { DevelopmentPreset, FilmAsset } from './bridge/generated/studio'
 import s from './PresetPicker.module.css'
@@ -142,6 +143,7 @@ export function PresetOverlay({ a }: { a: FilmAsset }) {
     renderRevision = useUI((s) => s.state.renderRevisions[a.id]),
     id = preview?.id,
     applied = !!preview?.applied
+  const [version, uploaded] = useState(0)
   useEffect(() => () => ui({ presetShown: undefined }), [])
   useEffect(() => {
     if (!id) return ui({ presetShown: undefined })
@@ -154,6 +156,7 @@ export function PresetOverlay({ a }: { a: FilmAsset }) {
         (header, buffer) => {
           if (!canvas.current) return
           upload(canvas.current, header, buffer)
+          uploaded((n) => n + 1)
           ui({ presetShown: id })
         },
         () => ui({ presetShown: undefined }),
@@ -164,7 +167,12 @@ export function PresetOverlay({ a }: { a: FilmAsset }) {
       cancel?.()
     }
   }, [id, applied, a.id, q, applied ? 0 : renderRevision])
-  return <canvas ref={canvas} className={s.overlay} hidden={!id || !shown} data-preset-shown={id && shown} />
+  return (
+    <>
+      <canvas ref={canvas} className={s.overlay} hidden={!id || !shown} data-preset-shown={id && shown} />
+      <CastLayer source={canvas} version={id && shown && version} className={s.overlay} />
+    </>
+  )
 }
 export function PresetName() {
   const preset = useUI((s) => s.presetPreview && s.state.developmentPresets.find((p) => p.id === s.presetShown))

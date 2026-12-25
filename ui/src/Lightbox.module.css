@@ -231,9 +231,51 @@
   overflow: hidden;
 }
 .picture button {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   height: 100%;
+  padding: 0;
+  touch-action: none;
 }
-.picture canvas {
-  object-fit: contain;
+.picture button[data-zoomed='true'] {
+  cursor: grab;
+}
+.picture button[data-zoomed='true']:active {
+  cursor: grabbing;
+}
+.detail {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  margin: auto;
+  pointer-events: none;
+}
+.detail canvas {
+  position: absolute;
+}
+.status {
+  position: absolute;
+  z-index: 2;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  min-height: 0;
+  padding: 4px 12px;
+  font: var(--caption);
+  pointer-events: none;
+}
+.zoom {
+  display: flex;
+  align-items: center;
+  padding: 2px 6px;
+}
+.zoom button {
+  display: inline-grid;
+  place-content: center;
+  height: 32px;
+  min-height: 0;
+}
+.zoom button:not([class~='icon']) {
+  min-width: 64px;
 }

@@ -174,11 +174,14 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.canCreateDirectories = true
             panel.nameFieldStringValue = filename
             return panel.runModal() == .OK ? panel.url.map { [$0] } ?? [] : []
-        case .contactSheet(let filename), .recipeCard(let filename), .webAlbum(let filename):
+        case .contactSheet(let filename), .recipeCard(let filename), .webAlbum(let filename), .printMap(let filename):
             let panel = NSSavePanel()
             if case .webAlbum = request {
                 panel.title = L10n.catalogueTitle("windows.webalbum.show", fallback: "导出网页相册")
                 panel.prompt = L10n.catalogueTitle("contact.save", fallback: "导出")
+            } else if case .printMap = request {
+                panel.title = L10n.catalogueTitle("windows.printmap.show", fallback: "加减光示意图")
+                panel.prompt = L10n.catalogueTitle("recipe.saveAction", fallback: "存储")
             } else if case .recipeCard = request {
                 panel.title = L10n.catalogueTitle("recipe.saveTitle", fallback: "存储配方卡")
                 panel.prompt = L10n.catalogueTitle("recipe.saveAction", fallback: "存储")
@@ -258,7 +261,43 @@ final class AppKitPlatformServices: StudioPlatformServices {
         }
     }
 
+    var clipboardRevision: Int { NSPasteboard.general.changeCount }
+
+    func copyPhotos(_ files: [URL]) throws {
+        let items = files.map { file in
+            let item = NSPasteboardItem()
+            item.setString(file.absoluteString, forType: .fileURL)
+            return item
+        }
+        // Chat windows and image editors take the picture itself. Several
+        // pictures at once are understood as files only.
+        if files.count == 1 {
+            let data = try Data(contentsOf: files[0])
+            items[0].setData(data, forType: .init(UTType.jpeg.identifier))
+            if let tiff = NSImage(data: data)?.tiffRepresentation { items[0].setData(tiff, forType: .tiff) }
+        }
+        NSPasteboard.general.clearContents()
+        guard NSPasteboard.general.writeObjects(items) else { throw CocoaError(.fileWriteUnknown) }
+    }
+
+    private var memoryPressure: (any DispatchSourceMemoryPressure)?
+    private(set) var isShortOfMemory = false
+
+    func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) {
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.normal, .warning, .critical], queue: .main)
+        source.setEventHandler { [weak self, weak source] in
+            MainActor.assumeIsolated {
+                guard let self, let source else { return }
+                self.isShortOfMemory = !source.data.contains(.normal)
+                if self.isShortOfMemory { release() }
+            }
+        }
+        source.resume()
+        memoryPressure = source
+    }
+
     isolated deinit {
+        memoryPressure?.cancel()
         for (center, observer) in observers { center.removeObserver(observer) }
     }
 }

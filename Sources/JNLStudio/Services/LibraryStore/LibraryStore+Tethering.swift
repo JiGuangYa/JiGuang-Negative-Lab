@@ -205,7 +205,7 @@ package extension LibraryStore {
     /// Panels that work on the selection.
     internal var hasOpenPanel: Bool {
         isShowingExportSetup || isShowingSelectivePaste || filmStripSplitDraft != nil || contactSheet != nil || webAlbum != nil
-            || level != nil || recipe != nil || frameLog != nil || albumDraft != nil || yearbook != nil || moveDraft != nil || stockDraft != nil || newPhotosDraft != nil
+            || level != nil || match != nil || recipe != nil || printMap != nil || frameLog != nil || albumDraft != nil || yearbook != nil || moveDraft != nil || stockDraft != nil || newPhotosDraft != nil
     }
 
     private var importedPaths: Set<String> { Set(allAssets.map(\.url.standardizedFileURL.path)) }
@@ -234,7 +234,7 @@ package extension LibraryStore {
             }
             if session.isOffline {
                 tether?.isOffline = false
-                refreshSourceAvailability()
+                checkSources()
             }
             let ready = tetherWatch.ready(files, at: .now)
             countPending()
@@ -289,6 +289,7 @@ package extension LibraryStore {
             roll = FilmRoll(name: session.rollName, sourceFolder: session.folder, rawOrientationPolicy: lastRAWPolicy)
         }
         let count = roll.assets.count, before = roll.assets
+        renderPagesAhead()
         roll.appendImportedSources(arrivals)
         if tetherSettings.converts {
             for index in count..<roll.assets.count {

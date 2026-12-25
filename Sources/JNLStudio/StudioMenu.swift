@@ -14,7 +14,7 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, trash
+        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, masks, correction, trash
     }
 
     /// Rows that come from a list of options or from the library.
@@ -45,15 +45,17 @@ package struct StudioMenu: Identifiable, Sendable {
         ]),
         .init(id: .edit, sections: [
             [.command(.undo), .command(.redo)],
+            [.command(.copyPhotos)],
             [.command(.copy), .command(.paste), .command(.selectivePaste), .command(.reuse)],
             [.command(.search)],
         ]),
         .init(id: .view, sections: [
-            [.command(.sidebar), .command(.inspector), .command(.filmstrip)],
+            [.command(.photoOnly), .command(.sidebar), .command(.inspector), .command(.filmstrip)],
             [.command(.zoom), .command(.actualPixels)],
             [.submenu(.compare, [[.command(.compare)], [.command(.compareWipe), .command(.compareSideBySide)]])],
             [.command(.lightbox), .command(.survey), .command(.slideshow)],
-            [.command(.histogram), .command(.clipping), .command(.densitometer), .submenu(.guide, [[.choices(.guides)]])],
+            [.command(.histogram), .command(.clipping), .command(.castView)],
+            [.command(.densitometer), .command(.negativeHealth), .submenu(.guide, [[.choices(.guides)]])],
         ]),
         .init(id: .roll, sections: [
             [.roll(.importRoll), .roll(.tether), .submenu(.orientation, [[.choices(.orientations)]]),
@@ -72,7 +74,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite),
              .submenu(.filmKind, [[.command(.treatAsNegative), .command(.treatAsSlide)]])],
             [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal),
-             .submenu(.move, [[.command(.moveToRoll), .command(.splitRoll)]])],
+             .submenu(.move, [[.command(.goToRoll)], [.command(.moveToRoll), .command(.splitRoll)]])],
             [.command(.trash), .submenu(.trash, [[.command(.restore), .command(.restoreRoll)], [.command(.emptyTrash)]])],
         ]),
         .init(id: .develop, sections: [
@@ -104,9 +106,9 @@ package struct StudioMenu: Identifiable, Sendable {
                     [.command(.testStrip), .command(.printerKeys)],
                     StudioCommand.fineTuning.prefix(4).map(Item.command), StudioCommand.fineTuning.suffix(4).map(Item.command),
                 ]),
-                .command(.neutralBalance),
+                .submenu(.correction, [[.command(.autoBalance), .command(.neutralBalance), .command(.greyPair)], [.command(.rollHeadroom), .command(.matchReference)]]),
             ],
-            [.command(.addMask), .command(.heal), .command(.detectDust)],
+            [.submenu(.masks, [[.command(.addMask), .command(.burnEdges)], [.command(.printMap)]]), .command(.heal), .command(.detectDust)],
         ]),
         .init(id: .help, sections: [[.command(.shortcuts), .command(.palette)], [.command(.whatsNew), .command(.checkUpdates)], [.command(.revealLog)]]),
     ]
@@ -147,6 +149,8 @@ package extension StudioMenu.Family {
         case .rollFilmKind: L10n.catalogueTitle("windows.menu.rollFilmKind", fallback: "整卷胶片类型与型号")
         case .move: L10n.catalogueTitle("windows.menu.move", fallback: "移动与拆分")
         case .fineTune: L10n.catalogueTitle("windows.menu.fineTune", fallback: "微调")
+        case .masks: L10n.catalogueTitle("windows.menu.masks", fallback: "局部蒙版")
+        case .correction: L10n.catalogueTitle("windows.menu.correction", fallback: "校正颜色与白点")
         case .trash: L10n.catalogueTitle("windows.menu.trash", fallback: "回收站")
         }
     }
@@ -163,7 +167,7 @@ package extension StudioCommand {
 
     var isDestructive: Bool {
         switch self {
-        case .trash, .emptyTrash, .deletePreset, .deleteAlbum, .removeRoll: true
+        case .trash, .emptyTrash, .deletePreset, .deleteAlbum, .removeRoll, .deleteSnapshot, .deleteTemplate: true
         default: false
         }
     }
@@ -199,8 +203,11 @@ package extension LibraryStore {
     /// already says so.
     func isOn(_ command: StudioCommand, source: StudioCommand.Source = .menu) -> Bool? {
         switch command {
+        case .photoOnly: isPhotoOnly
         case .histogram: showHistogram
         case .clipping: showsClippingOverlay
+        case .castView: isCastViewOn
+        case .negativeHealth: showsNegativeHealth && canShowNegativeHealth
         case .densitometer: showsDensitometer
         case .printerKeys: showsPrinterKeys
         case .testStrip: testStrip != nil

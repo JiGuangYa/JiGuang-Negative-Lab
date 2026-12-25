@@ -240,12 +240,21 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     }
 
     /// The table to apply to finished display values, or nil for a straight
-    /// line. Channel curves never tint a black-and-white picture.
+    /// line. Channel curves never tint a black-and-white picture, whose paper
+    /// grade comes before the curve.
     public var toneCurveTable: [RGBValue]? {
+        if let mono = activeMonochrome, mono.changesContrast { return gradedCurveTable(mono) }
         guard let toneCurve else { return nil }
         let isMono = activeMonochrome != nil
         guard isMono ? !ToneCurve.isLine(toneCurve.master) : !toneCurve.isNeutral else { return nil }
         return toneCurve.table(masterOnly: isMono)
+    }
+
+    private func gradedCurveTable(_ mono: MonochromeSettings) -> [RGBValue] {
+        let inputs = (0...ToneCurve.tableSteps).map { Double($0) / Double(ToneCurve.tableSteps) }
+        var values = PaperGrade.values(shadows: mono.shadowPaperGrade, highlights: mono.highlightPaperGrade, at: inputs)
+        if let master = toneCurve?.master, !ToneCurve.isLine(master) { values = ToneCurve.values(master, at: values) }
+        return values.map { RGBValue(red: $0, green: $0, blue: $0) }
     }
 
     public var resolvedLocalAdjustments: [RadialLocalAdjustment] {
@@ -294,6 +303,13 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         return reusable
     }
 
+    /// Back to what the person chose, before a photo is measured again.
+    public mutating func removeAutomaticBalance() {
+        if neutralWhiteBalance?.isAutomatic == true { neutralWhiteBalance = nil }
+        let calibration = densityCalibration?.withoutAutomaticValues
+        densityCalibration = calibration?.isEmpty == false ? calibration : nil
+    }
+
     /// A newly created virtual frame has a different coordinate system from
     /// its source strip, so spatial corrections must start empty.
     public var adjustmentsForVirtualFrame: FilmAdjustments {
@@ -303,7 +319,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         child.healSpots = nil
         child.crop = nil
         child.skinProtection = nil
-        child.densityCalibration = densityCalibration?.withoutRollWhite.withoutSpatialMarkers
+        child.densityCalibration = densityCalibration?.withoutAutomaticValues.withoutSpatialMarkers
         return child
     }
 }

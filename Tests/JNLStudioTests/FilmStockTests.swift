@@ -30,6 +30,17 @@ struct FilmStockTests {
         #expect(LibraryStore.filmKinds(in: library.platform.defaults) == ["kentmere pan 400": .blackAndWhiteNegative])
     }
 
+    @Test func aFilmNobodyMeasuredSaysSo() async throws {
+        let library = try await DarkroomLibrary(["A.png"])
+        defer { library.close() }
+        let store = library.store
+        store.setSelectedFilmStock("kodak-vision3-500t")
+        #expect(store.rolls[0].filmStock == "Kodak Vision3 500T 5219" && store.selectedFilmStockProfile?.isNameOnly == true)
+        #expect(store.filmStockSummary?.contains("通用彩色负片") == true)
+        store.setSelectedFilmStock("kodak-gold-200")
+        #expect(store.filmStockSummary == store.selectedFilmStockProfile?.summary)
+    }
+
     @Test func aBuiltInNameBecomesTheBuiltInFilm() async throws {
         let library = try await DarkroomLibrary(["A.png"])
         defer { library.close() }

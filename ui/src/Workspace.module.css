@@ -61,6 +61,17 @@
   padding-left: 34px;
   width: 100%;
 }
+.search button[data-feature='album.save-search'] {
+  position: absolute;
+  right: 3px;
+  min-height: 26px;
+  height: 26px;
+  width: 28px;
+  padding: 3px;
+}
+.search input:has(~ button) {
+  padding-right: 34px;
+}
 .convert {
   display: flex;
 }

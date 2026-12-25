@@ -5,7 +5,8 @@ import { curveValues } from '../bridge/curve'
 import { around, flipY } from '../bridge/picture'
 import { pictureOf } from './geometry'
 import { developed } from '../film'
-import { contactGrid, contactPage, frame, full } from '../bridge/generated/spec'
+import { contactGrid, contactPage, frame, full, paperGrades } from '../bridge/generated/spec'
+import { printMap, type MapPage } from './printMap'
 type Work = {
   request: PixelRequest
   key: string
@@ -18,6 +19,7 @@ type Work = {
   revision?: string
   caption?: (string | false | undefined)[]
   card?: { name: string; film: string; note: string; hint: string; link: string; rows: [string, string][] }
+  map?: MapPage
   contact?: {
     recipe: ContactSheetRecipe
     cells: (Omit<Work, 'request' | 'key'> & { texts: Record<ContactSheetAnnotation, string>; missing: boolean })[]
@@ -52,6 +54,8 @@ async function drain() {
       ? contactSheet(job, job.contact)
       : job.request.frame
         ? framed(render(job), job.request.frame, job.caption!)
+        : job.map
+          ? mapPage(job, job.map)
         : job.card
           ? recipeCard(render({ ...job, request: { ...job.request, purpose: 'thumb' } }), job.card)
           : render(job)
@@ -194,6 +198,18 @@ function maskWeight(entry: RadialLocalAdjustment, x: number, y: number, aspect: 
   }
   return (entry.inverted ? 1 - result : result) * (entry.amount ?? 1)
 }
+function mapPage(job: Work, page: MapPage) {
+  const a = { ...job.asset, adjustments: { ...job.asset.adjustments, preserveSprockets: false } },
+    image = render({ ...job, asset: a, request: { ...job.request, purpose: 'thumb', maxDimension: 1200 } }),
+    img = source(job),
+    clip = a.sourceCrop ?? full,
+    scan = { width: img.width * clip.width, height: img.height * clip.height },
+    to = pictureOf(a, scan, 'finished', true).inverse
+  return printMap(image, page, (m) => (u, v) => {
+    const w = to[6] * u + to[7] * v + to[8]
+    return maskWeight({ ...m, amount: 1 }, (to[0] * u + to[1] * v + to[2]) / w, (to[3] * u + to[4] * v + to[5]) / w, scan.width / scan.height, 0, 0, 0)
+  })
+}
 function render(job: Work) {
   const { asset: a, request, mono, flat } = job,
     d = { ...a.adjustments },
@@ -235,7 +251,7 @@ function render(job: Work) {
     cal = d.densityCalibration
   const base = cal?.filmBase?.sourceFlatFieldRevision === revision ? cal?.filmBase : undefined
   const maximum = cal?.maximumDensity?.sourceFlatFieldRevision === revision ? cal?.maximumDensity : undefined
-  const ev = Math.pow(2, d.exposure * 0.55) * (legacy ? 0.91 : 1)
+  const ev = Math.pow(2, d.exposure * 0.55) * (legacy ? 0.91 : 1) / Math.sqrt(cal?.channelSlope ? 1 : (cal?.whiteHeadroom ?? 1))
   const grade = d.colorGrading
   const tones = [grade?.shadows, grade?.midtones, grade?.highlights].map((g) =>
     [0, 120, 240].map((h) => (g ? Math.cos(((g.hueDegrees - h) * Math.PI) / 180) * g.amount * 80 : 0)),
@@ -248,9 +264,10 @@ function render(job: Work) {
   const print = darkroomPrint(d.monochrome)
   const inputs = Array.from({ length: 256 }, (_, i) => i / 255),
     curve = d.toneCurve
-  const curves = curve
+  const graded = print ? paperCurve(d.monochrome!, inputs) : inputs
+  const curves = curve || graded !== inputs
     ? (['red', 'green', 'blue'] as const).map((k) =>
-        Float64Array.from(curveValues(curve.master, print ? inputs : curveValues(curve[k], inputs)), (v) => v * 255),
+        Float64Array.from(curve ? curveValues(curve.master, print ? graded : curveValues(curve[k], inputs)) : graded, (v) => v * 255),
       )
     : undefined
   const bend = (table: Float64Array, v: number) => table[Math.round(Math.min(255, Math.max(0, v)))]
@@ -420,6 +437,16 @@ const toningTints: Record<MonochromeSettings['toning'], number[]> = {
   selenium: [0.055, -0.021, 0.05],
   sepia: [0.13, -0.022, -0.17],
   cold: [-0.055, 0.006, 0.1],
+}
+/** Black, white and middle grey stay, as in JNLCore's PaperGrade. */
+function paperCurve(m: MonochromeSettings, inputs: number[]) {
+  const slope = (grade = 2) => paperGrades.find((g) => g.grade === grade)!.slope,
+    dark = slope(m.paperGrade), light = slope(m.highlightGrade ?? m.paperGrade)
+  if (dark === 1 && light === 1) return inputs
+  return inputs.map((x) => {
+    const t = Math.min(1, Math.max(0, 2 * x - 0.5)), s = dark + (light - dark) * t * t * (3 - 2 * t)
+    return x ** s / (x ** s + (1 - x) ** s)
+  })
 }
 function darkroomPrint(m?: MonochromeSettings) {
   if (!m?.isEnabled) return

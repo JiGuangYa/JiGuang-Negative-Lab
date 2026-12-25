@@ -205,9 +205,12 @@ package extension LibraryStore {
         detailRegionGeneration &+= 1
         let generation = detailRegionGeneration
         pendingRegion = plan
+        pagePauses += 1
+        pageTask?.cancel()
         detailRegionTask = Task { [weak self] in
             guard let self else { return }
             defer {
+                resumePages()
                 if generation == detailRegionGeneration {
                     pendingRegion = nil
                     detailRegionTask = nil

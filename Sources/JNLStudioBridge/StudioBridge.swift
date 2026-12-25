@@ -159,8 +159,8 @@ package final class StudioBridge {
 
     private var openPanels: [Bool] {
         let s = store
-        return [s.isShowingExportSetup, s.contactSheet != nil, s.recipe != nil, s.frameLog != nil, s.webAlbum != nil,
-                s.level != nil, s.tetherDraft != nil, s.releaseNotes != nil, s.renameDraft != nil, s.moveDraft != nil,
+        return [s.isShowingExportSetup, s.contactSheet != nil, s.recipe != nil, s.printMap != nil, s.frameLog != nil, s.webAlbum != nil,
+                s.level != nil, s.match != nil, s.tetherDraft != nil, s.releaseNotes != nil, s.renameDraft != nil, s.moveDraft != nil,
                 s.stockDraft != nil, s.rollHistory != nil, s.newPhotosDraft != nil, s.yearbook != nil,
                 s.albumDraft != nil, s.consistency != nil, s.lightbox != nil, s.isShowingBatchFailures]
     }
@@ -253,6 +253,10 @@ package final class StudioBridge {
                 return try reply(PhotoMenu(commands: store.commands.filter {
                     store.canPerform($0, source: source)
                 }.map(\.id)))
+            case .palette:
+                let query = try params(PaletteQuery.self)
+                guard subscribed, query.text.count <= 200 else { throw StudioError.invalid }
+                return try reply(PaletteResults(places: store.palettePlaces(matching: query.text), recentCommands: store.recentCommands))
             case .curveTarget:
                 let p = try params(CurvePress.self)
                 guard subscribed, p.id == store.selectedAssetID,
@@ -328,8 +332,10 @@ package final class StudioBridge {
                         // Draft input follows its edit on the same transport, ahead
                         // of the coalesced state. Bind it to that live revision.
                         guard let asset = store.asset(id: p.assetID) else { throw CancellationError() }
-                        if p.contactSheet != nil || p.recipe != nil {
-                            let page = if let picture = p.recipe {
+                        if p.contactSheet != nil || p.recipe != nil || p.printMap == true {
+                            let page = if p.printMap == true {
+                                try await store.printMapImage(maxDimension: p.maxDimension)
+                            } else if let picture = p.recipe {
                                 try await store.recipeImage(picture, maxDimension: p.maxDimension)
                             } else {
                                 try await store.contactSheetPreview(p.contactSheet!, page: p.page ?? 0, maxDimension: p.maxDimension)
@@ -343,6 +349,13 @@ package final class StudioBridge {
                         if let values = p.strip {
                             guard asset.id == store.selectedAssetID else { throw CancellationError() }
                             let image = try await store.testStripImage(values)
+                            guard frames[p.purpose]?.0 == uuid, let raster = image.storage as? RenderedPixels
+                            else { throw CancellationError() }
+                            try sendPixels(p, raster)
+                            return try reply(nil as Bool?)
+                        }
+                        if let picture = p.match {
+                            let image = try await store.matchPicture(picture, of: asset.id)
                             guard frames[p.purpose]?.0 == uuid, let raster = image.storage as? RenderedPixels
                             else { throw CancellationError() }
                             try sendPixels(p, raster)
@@ -428,16 +441,14 @@ package final class StudioBridge {
 
     private func comparison(_ render: ComparisonRender, _ p: PixelRequest) async throws -> StudioImage {
         guard let region = p.region else {
-            if p.reference == "current", store.lightbox != nil {
-                // The thumbnail bridges the time until a photo that was not
-                // rendered ahead is there.
-                if p.draft == true {
-                    guard let image = store.thumbnails[render.asset.id], store.thumbnailIsCurrent(for: render.asset)
-                    else { throw CancellationError() }
-                    return image
-                }
-                if let page = store.lightboxPage(for: render.asset) { return page }
+            // The thumbnail bridges the time until a photo that was not
+            // rendered ahead is there.
+            if p.reference == "current", p.draft == true {
+                guard let image = store.thumbnails[render.asset.id], store.thumbnailIsCurrent(for: render.asset)
+                else { throw CancellationError() }
+                return image
             }
+            if p.reference == "current", store.lightbox != nil, let page = store.previewPage(for: render.asset) { return page }
             if p.reference == "current", render.asset.id == store.selectedAssetID {
                 // The store renders this picture anyway; share it.
                 try await waitForPreview(render.asset.id, settlingEdit: true)
@@ -449,7 +460,12 @@ package final class StudioBridge {
         }
         let rect = CGRect(origin: .init(x: CGFloat(region.x), y: CGFloat(1 - region.y - region.height)),
                           size: .init(width: CGFloat(region.width), height: CGFloat(region.height)))
-        return try await store.comparisonDetail(render, targetLongEdge: CGFloat(p.maxDimension), rect: rect).image
+        if store.lightbox?.isSurvey == true {
+            return try await store.surveyDetail(render, targetLongEdge: CGFloat(p.maxDimension), rect: rect).image
+        }
+        return try await store.withPagesPaused {
+            try await store.comparisonDetail(render, targetLongEdge: CGFloat(p.maxDimension), rect: rect).image
+        }
     }
 
     private func pixels(_ p: PixelRequest) async throws -> StudioImage {
@@ -497,8 +513,11 @@ package final class StudioBridge {
         if let region = p.region {
             let rect = CGRect(origin: .init(x: CGFloat(region.x), y: CGFloat(1 - region.y - region.height)),
                               size: .init(width: CGFloat(region.width), height: CGFloat(region.height)))
-            let tile = try await store.detailPipeline.detailRegion(for: asset, colorLook: look, flatFieldProfile: flat,
-                rollDensityReference: reference, maxDimension: CGFloat(p.maxDimension), rect: rect, allowFallback: false)
+            let source = asset
+            let tile = try await store.withPagesPaused {
+                try await store.detailPipeline.detailRegion(for: source, colorLook: look, flatFieldProfile: flat,
+                    rollDensityReference: reference, maxDimension: CGFloat(p.maxDimension), rect: rect, allowFallback: false)
+            }
             guard tile.sourceIdentity == PreviewSourceIdentity(asset),
                   store.previewAnalysisSource.map({ $0 == tile.sourceIdentity }) ?? true else { throw CancellationError() }
             return tile.image
@@ -510,6 +529,8 @@ package final class StudioBridge {
             if p.editing == nil, [.radialMask, .healSpots, .crop].contains(store.spatialEditingMode) {
                 store.finishSpatialEditing(silent: true)
             }
+            // The same pixels the preview is about to have.
+            if store.previewAssetID != asset.id, let page = store.previewPage(for: asset) { return page }
             try await waitForPreview(asset.id, settlingEdit: true)
             if let latest = store.selectedAsset, latest.id == asset.id, store.previewIsCurrent(for: latest),
                !store.renderedPreviewGeometry.isOriginal,
