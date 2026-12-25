@@ -161,7 +161,10 @@ private struct UpdateCommands: Commands {
 // jnl-feature: edit.copy
 // jnl-feature: edit.paste
 // jnl-feature: edit.selective
+// jnl-feature: edit.reuse
 // jnl-feature: edit.convert
+// jnl-feature: edit.slide
+// jnl-feature: edit.negative
 // jnl-feature: edit.reset
 // jnl-feature: edit.batch
 // jnl-feature: edit.cancel
@@ -295,6 +298,7 @@ private extension LibraryStore {
 
 private extension ShortcutSpec {
     var menuShortcut: KeyboardShortcut? {
+        guard hasKey else { return nil }
         let spec = self
         let key: KeyEquivalent
         switch spec.key {

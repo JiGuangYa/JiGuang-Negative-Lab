@@ -1,7 +1,8 @@
 import { equalFrames } from '../bridge/helpers'
 import { exposures, order, rows } from './frameLog'
-import { matcher, searchQuery } from './albums'
+import { exportState, matcher, searchQuery } from './albums'
 import { t } from '../i18n'
+import { developed } from '../film'
 import { contactSheet, webAlbum, defaults, lightboxSettings, recipe, frame, stocks, standard } from '../bridge/generated/spec'
 import type {
   StudioState,
@@ -190,6 +191,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     density: density(assets),
     stripAnalyses: strips(assets),
     metadata: metadata(assets),
+    changedExports: [],
     missingOriginals: assets.length ? [assets[8].id, assets.at(-1)!.id] : [],
     degraded: assets.length ? { [assets[9].id]: t('heal.brush') } : {},
     selectedAssetID: first?.id,
@@ -197,6 +199,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     selectedRollID: rolls[0]?.id,
     selectedSection: 'roll',
     smartAlbums: [],
+    filmStocks: [],
     searchText: '',
     shortcutOverrides: {},
     sortOrder: 'filenameAscending',
@@ -209,6 +212,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
       previewQuality: 'standard',
       showsFilmstrip: q.has('strip'),
       showHistogram: true,
+      presetPreview: true,
       foldedSections: JSON.parse(globalThis.sessionStorage?.getItem('jnl.mock.folded') ?? '[]'),
       photoScope: JSON.parse(globalThis.sessionStorage?.getItem('jnl.mock.scope') ?? '"histogram"'),
       layout: JSON.parse(globalThis.sessionStorage?.getItem(layoutKey) ?? 'null') ?? undefined,
@@ -233,6 +237,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     webAlbumRecipe: webAlbum,
     lightboxSettings,
     exportDestinationFolder: 'D:/JNL Exports',
+    exportSameName: 'rename',
     exportJobs: [],
     queuePaused: q.has('paused'),
     libraryFolderURL: 'D:/JNL/Library',
@@ -302,7 +307,7 @@ export function browse(s: StudioState) {
             ...(a.importedAt >= now() - 7 * 86400 ? ['recentImports'] : []),
             ...(a.isEdited ? ['recentlyEdited'] : []),
             ...(a.isFavorite ? ['favorites'] : []),
-            ...(!a.isConverted ? ['unconverted'] : []),
+            ...(!developed(a) ? ['unconverted'] : []),
             ...(missing.has(a.id) ? ['missingOriginals'] : []),
             ...albums.flatMap(([id, matches]) => (matches(a, r) ? [id] : [])),
           ]
@@ -312,14 +317,16 @@ export function browse(s: StudioState) {
         a.rating < filter.minimumRating ||
         (filter.favoritesOnly && !a.isFavorite) ||
         (filter.colorLabel !== undefined && filter.colorLabel !== a.colorLabel) ||
-        (filter.developmentState !== 'any' && (filter.developmentState === 'converted') !== a.isConverted)
+        (filter.exportState !== undefined && filter.exportState !== exportState(a)) ||
+        (filter.developmentState !== 'any' && (filter.developmentState === 'converted') !== developed(a))
       )
         continue
       if (!search.rules.every((match) => match(a, r))) continue
       if (search.phrases.length) {
         const iso = r.ratedISO ? 'ISO ' + r.ratedISO : undefined
         const { record } = a
-        const fields = [record?.lens, record?.place, record?.note, record?.exposedAt, a.filename, r.name, r.filmStock, r.filmCamera, r.filmLens, r.rollNotes, iso]
+        const fields = [record?.lens, record?.place, record?.note, record?.exposedAt, a.filename, r.name, r.filmStock, r.filmCamera, r.filmLens, r.rollNotes, iso,
+          r.processing?.sleeve, r.processing?.developer, r.processing?.lab]
         if (!search.phrases.every((text) => fields.some((n) => n?.toLowerCase().includes(text)))) continue
       }
       visible.push(a)
@@ -359,6 +366,7 @@ export function browse(s: StudioState) {
   const log = s.frameLog && s.rolls.find((r) => r.id === s.frameLog!.rollID)
   return {
     ...s,
+    changedExports: s.rolls.flatMap((r) => r.assets.filter((a) => exportState(a) === 'changed').map((a) => a.id)),
     frameLog: log && s.frameLog && { ...s.frameLog, rows: rows(log) },
     filteredAssets: ids,
     counts,

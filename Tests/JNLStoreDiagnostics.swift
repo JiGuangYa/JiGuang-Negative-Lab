@@ -41,11 +41,12 @@ struct JNLStoreDiagnostics {
         let assets = images.map { FilmAsset(url: $0) }
         let roll = FilmRoll(name: "诊断胶卷", sourceFolder: root, assets: assets)
         try JSONEncoder().encode([roll]).write(to: library)
-        configureEnvironment(root: root, library: library)
         // An absolute suite lives in the disposable directory. Removing a
         // named domain can leave an empty plist when cfprefsd writes it back.
+        // It has to be there before anything asks for a setting.
         let suite = root.appendingPathComponent("com.jiguang.negative-lab.diagnostics.\(UUID().uuidString)")
         setenv("JNL_DEFAULTS_SUITE", suite.path, 1)
+        configureEnvironment(root: root, library: library)
         let defaults = AppDefaults.store
         try require(defaults !== UserDefaults.standard, "诊断必须使用隔离的偏好设置域")
         defaults.set(root.path, forKey: "JNLDiagnosticsRoot")
@@ -3647,16 +3648,20 @@ struct JNLStoreDiagnostics {
 
         // A filter that hides the roll's first photo, and a sort order
         // that puts its last photo first.
+        await store.selectRoll(first.id)
+        await store.selectAsset(first.assets[0].id)
         store.sortOrder = .filenameDescending
         await store.selectRoll(first.id)
-        try require(store.selectedAssetID == first.assets[2].id, "切换胶卷应选中当前排序下的第一张")
-        store.libraryFilter.minimumRating = 4
+        try require(store.selectedAssetID == first.assets[0].id, "切换胶卷应回到上次那一张")
+        await store.selectRoll(second.id)
+        try require(store.selectedAssetID == second.assets[2].id, "第一次打开胶卷应选中当前排序下的第一张")
+        store.libraryFilter.minimumRating = 5
         await store.selectRoll(second.id)
         try require(
-            store.selectedAssetID == second.assets[2].id,
+            store.selectedAssetID == second.assets[1].id,
             "切换胶卷应选中网格里的第一张，而不是被筛选隐藏的照片"
         )
-        try require(store.selectedAssets.map(\.id) == [second.assets[2].id], "操作对象应是可见的那一张")
+        try require(store.selectedAssets.map(\.id) == [second.assets[1].id], "操作对象应是可见的那一张")
         store.sortOrder = .filenameAscending
         await store.selectRoll(first.id)
         try require(
@@ -4755,6 +4760,8 @@ struct JNLStoreDiagnostics {
         setenv("JNL_COLOR_LOOKS_PATH", root.appendingPathComponent("looks.json").path, 1)
         setenv("JNL_EXPORT_QUEUE_PATH", root.appendingPathComponent("queue.json").path, 1)
         setenv("JNL_EXPORT_DESTINATION_PATH", root.appendingPathComponent("exports").path, 1)
+        // All libraries share one suite; each begins with a roll.
+        AppDefaults.store.removeObject(forKey: "JNLLastCollection")
     }
 
     @MainActor

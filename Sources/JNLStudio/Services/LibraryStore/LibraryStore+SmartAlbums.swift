@@ -21,15 +21,16 @@ package extension LibraryStore {
 
     func photos(in album: SmartAlbum) -> [FilmAsset] {
         rolls.flatMap { roll in
-            let matches = album.matcher(in: roll, isMissing: isSourceMissing)
+            let matches = album.matcher(in: roll, isMissing: isSourceMissing, exportState: exportState)
             return roll.assets.filter { $0.trashedAt == nil && matches($0) }
         }
     }
 
     func selectAlbum(_ id: UUID) async {
         guard smartAlbums.contains(where: { $0.id == id }) else { return }
+        rememberPlace()
         selectedAlbumID = id
-        await selectSection(.smartAlbum)
+        await openSection(.smartAlbum)
     }
 
     // MARK: Editing
@@ -53,6 +54,9 @@ package extension LibraryStore {
         if libraryFilter.favoritesOnly { rules.append(.init(.favorite)) }
         if libraryFilter.developmentState != .any {
             rules.append(.init(.state, libraryFilter.developmentState == .converted ? .equals : .differs, SmartAlbumState.converted.rawValue))
+        }
+        if let state = libraryFilter.exportState {
+            rules.append(.init(.state, .equals, (state == .never ? SmartAlbumState.unexported : state == .current ? .exported : .outdated).rawValue))
         }
         if rules.isEmpty { rules = [.init(.rating)] }
         albumDraft = SmartAlbumDraft(album: SmartAlbum(rules: rules), isNew: true)
@@ -82,6 +86,9 @@ package extension LibraryStore {
         case .camera: rolls.map(\.filmCamera)
         case .roll: rolls.map(\.name)
         case .lens: rolls.map(\.filmLens) + allAssets.map { $0.record?.lens }
+        case .sleeve: rolls.map { $0.processing?.sleeve }
+        case .developer: rolls.map { $0.processing?.developer }
+        case .lab: rolls.map { $0.processing?.lab }
         case .place: allAssets.map { $0.record?.place }
         default: []
         }

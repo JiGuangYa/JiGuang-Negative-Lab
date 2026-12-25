@@ -44,9 +44,10 @@ import { execute, can, cropTo, keyTitle, mark, pick, rollAction } from './comman
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
 import { compare, comparing, reference, versions, versionTitle } from './comparison'
 import { Thumbnail } from './Library'
+import { PresetPicker } from './PresetPicker'
 import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
-import { photoScopes, defaults, ranges, mixerHues, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
+import { photoScopes, defaults, ranges, mixerHues, frame, ratios, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
   DevelopmentSection,
   FilmAsset,
@@ -64,6 +65,8 @@ import { clippingOf, percentage } from './Clipping'
 import { DensitometerPanel } from './Densitometer'
 import type { ClippingSummary } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
+import { developed, neutralTones } from './film'
+import { Processing } from './Processing'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
 export const histogram = new EventTarget()
@@ -205,7 +208,7 @@ function SectionEye({ section }: { section: DevelopmentSection }) {
   )
 }
 export function Group({ title, extra, children, section }: {
-  title: string; extra?: ReactNode; children: ReactNode; section?: DevelopmentSection
+  title: ReactNode; extra?: ReactNode; children: ReactNode; section?: DevelopmentSection
 }) {
   const folded = useUI((s) => !!section && !!s.state.preferences.foldedSections?.includes(section))
   return (
@@ -216,10 +219,10 @@ export function Group({ title, extra, children, section }: {
           {section ? (
             <button type="button" className={s.fold} data-feature="inspector.fold" data-section={section}
               aria-expanded={!folded} data-tip={t('inspector.fold')} onClick={() => foldSection(section, !folded)}>
-              {t(title)}
+              {t(title as string)}
               <ChevronRight12Regular aria-hidden />
             </button>
-          ) : t(title)}
+          ) : typeof title === 'string' ? t(title) : title}
         </h2>
         {extra}
       </div>
@@ -253,6 +256,7 @@ export function Inspector() {
         ?.querySelector<HTMLElement>('[data-section="' + tool + '"]')
         ?.scrollIntoView({ block: 'nearest' })
   }, [tool])
+  const strip = useUI((s) => !!s.state.testStrip)
   return (
     <div className={'pane ' + s.inspector}>
       {a && show && !missing && <Histogram />}
@@ -276,7 +280,8 @@ export function Inspector() {
             change={(linkDevelopment) => command({ type: 'adjust', id: a.id, values: { linkDevelopment } })} />
         </div>
       )}
-      <ScrollViewer className={s.scroll} viewport={ref} onScroll={({ currentTarget: view }) => {
+      {/* With every control off, the keyboard still has to reach the rest. */}
+      <ScrollViewer className={s.scroll} viewport={ref} tabIndex={strip ? 0 : undefined} onScroll={({ currentTarget: view }) => {
         // Keep the current viewport when folding near the end of the panel.
         const content = view.firstElementChild as HTMLElement
         content.style.minHeight = view.scrollTop && tab !== 'info' && tab !== 'frame' ? view.scrollTop + view.clientHeight + 'px' : ''
@@ -288,7 +293,7 @@ export function Inspector() {
             {multi && !linked && <p data-feature="inspector.multi">{t('inspector.multi')}</p>}
             {trash && <p data-feature="inspector.trash">{t('inspector.trash')}</p>}
             {missing && <Action data-feature="library.relink" />}
-            <fieldset key={tab} disabled={(busy || missing || trash) && tab !== 'info'}>
+            <fieldset key={tab} disabled={(busy || missing || trash || strip) && tab !== 'info'}>
               {tab === 'develop' ? (
                 <Develop a={a} />
               ) : tab === 'color' ? (
@@ -308,31 +313,16 @@ export function Inspector() {
   )
 }
 type Photo = { a: FilmAsset }
-export function Presets() {
-  const presets = useUI((s) => s.state.developmentPresets),
-    active = useUI((s) => s.state.activeDevelopmentPresetID)
-  return (
-    <Pick
-      compact
-      data-feature="preset.choose"
-      options={['', ...presets.map((p) => p.id)]}
-      value={active ?? ''}
-      format={(id) => {
-        const item = presets.find((p) => p.id === id)
-        return item ? presetText(item) : t('choose')
-      }}
-      change={(id) => {
-        if (id) void command({ type: 'preset', action: 'apply', id })
-      }}
-    />
-  )
-}
+/** Opens the sheet for a film that is not in the list. */
+const otherFilm = '\n'
 function Develop({ a }: Photo) {
   const amount = useUI((s) => s.state.presetAmount)
   const d = a.adjustments,
     cal = d.densityCalibration,
     roll = useUI(currentRoll)!,
-    tool = useUI((s) => s.tool)
+    tool = useUI((s) => s.tool),
+    films = useUI((s) => s.state.filmStocks),
+    film = films.find((film) => film.name.toLowerCase() === roll.filmStock.toLowerCase())
   const preset = useUI((s) =>
     s.state.developmentPresets.find((p) => p.id === s.state.activeDevelopmentPresetID),
   )
@@ -340,7 +330,7 @@ function Develop({ a }: Photo) {
   function tone(k: keyof typeof ranges & keyof typeof d) {
     return {
       value: d[k] ?? 0,
-      reset: defaults[k] ?? 0,
+      reset: (a.isSlide ? { ...defaults, ...neutralTones } : defaults)[k] ?? 0,
       range: ranges[k],
       change: (v: number, g?: string) => adjust({ [k]: v }, g),
     }
@@ -354,9 +344,15 @@ function Develop({ a }: Photo) {
       (ref) => ref && ref.sourceFlatFieldRevision !== revision,
     )
   const base = cal?.filmBase && !stale ? 'manual' : status?.filmBaseOrigin
-  const max = cal?.maximumDensity && !stale ? 'manual' : status?.maximumSource
+  const max = cal?.maximumDensity && !stale ? (cal.maximumDensity.isRollWhite ? 'roll' : 'manual') : status?.maximumSource
   return (
     <div data-feature="inspector.develop">
+      {a.isSlide ? (
+        <Group title="conversion" extra={<Badge>{t('slide')}</Badge>}>
+          <p>{t('slide.hint')}</p>
+          <Action data-feature="edit.negative" />
+        </Group>
+      ) : (
       <Group title="conversion" extra={<Badge>{t(a.isConverted ? 'positive' : 'contact.negative')}</Badge>}>
         <div className={s.two}>
           <Action
@@ -372,6 +368,7 @@ function Develop({ a }: Photo) {
             change={(negativeConversionMethod) => adjust({ negativeConversionMethod })}
           />
         </div>
+        {!a.isConverted && <Action data-feature="edit.slide" />}
         {a.isConverted && !legacy && (
           <>
             <div className={s.two}>
@@ -473,23 +470,31 @@ function Develop({ a }: Photo) {
           </>
         )}
       </Group>
+      )}
       <Group title="inspector.develop.stock">
         <Pick
           compact
           data-feature="inspector.develop.stock"
-          options={['', ...stocks]}
-          format={(v) => (!v ? t('unknown') : v.startsWith('generic') ? t(v) : v)}
+          options={['', ...films.map((film) => film.name), otherFilm]}
+          format={(v) => (!v ? t('unknown') : v === otherFilm ? t('film.other') : v)}
           value={roll.filmStock}
-          change={(value) => command({ type: 'roll', id: roll.id, action: 'stock', value })}
+          change={(value) =>
+            value === otherFilm
+              ? command({ type: 'filmStock', action: 'open', rollID: roll.id })
+              : command({ type: 'roll', id: roll.id, action: 'stock', value })
+          }
         />
+        {film && !film.isBuiltIn && film.family && (
+          <small>{t(film.family === 'colorNegative' ? 'film.genericColor' : 'film.genericBW')}</small>
+        )}
         <B
           data-feature="inspector.develop.recommend"
-          disabled={!roll.filmStock}
+          disabled={!film?.family}
           onClick={() => command({ type: 'recommend' })}
         />
       </Group>
       <Group title="preset.choose">
-        <Presets />
+        <PresetPicker />
         {amount !== undefined && (
           <Slider data-feature="inspector.preset-amount" value={amount} range={ranges.presetAmount} reset={100}
             label={t('inspector.preset-amount') + ' (%)'}
@@ -540,7 +545,7 @@ function Develop({ a }: Photo) {
         <Slider data-feature="inspector.shadow-roll-off" {...tone('shadowRollOff')} />
       </Group>
       <ToneCurveGroup a={a} />
-      <Group section="whiteBalance" title="white">
+      <Group section="whiteBalance" title="white" extra={<Action className="ghost" data-feature="edit.test-strip" />}>
         <Slider
           data-feature="inspector.develop.temperature"
           track="linear-gradient(90deg,#60aaff,#ffc171)"
@@ -599,7 +604,7 @@ function Versions({ a }: Photo) {
               <span className={s.version}><Thumbnail a={item} slot="thumbVersion" width={96} /></span>
               <span className="cut">
                 {versionTitle(item)}
-                <small className="dim">{t(item.isConverted ? 'converted' : 'contact.negative')}</small>
+                <small className="dim">{t(item.isSlide ? 'slide' : item.isConverted ? 'converted' : 'contact.negative')}</small>
               </span>
             </B>
             {item.id !== a.id && (
@@ -623,7 +628,7 @@ const stable = (value: unknown) =>
   JSON.stringify(value, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x))
 const same = (a: unknown, b: unknown) => stable(a) === stable(b)
 const matches = (x: Snapshot, a: FilmAsset) =>
-  x.isConverted === a.isConverted && same(x.manualAperture, a.filmAnalysis?.manualAperture) &&
+  x.isConverted === a.isConverted && !!x.isSlide === !!a.isSlide && same(x.manualAperture, a.filmAnalysis?.manualAperture) &&
   same(x.adjustments, { ...a.adjustments, healSpots: settled(a) })
 const settled = (a: FilmAsset) => {
   const kept = a.adjustments.healSpots?.filter((h) => !h.isPendingReview)
@@ -923,7 +928,7 @@ function Local({ a }: Photo) {
           <Action data-feature="inspector.local.sample" active={mode === 'neutralWhiteBalance'} />
           <Action data-feature="inspector.local.add" />
         </div>
-        {!a.isConverted && <small>{t('convertFirst')}</small>}
+        {!developed(a) && <small>{t('convertFirst')}</small>}
         {mode === 'neutralWhiteBalance' && (
           <B
             data-feature="inspector.local.center"
@@ -1180,6 +1185,9 @@ function Frame({ a }: Photo) {
   }
   return (
     <div data-feature="inspector.frame">
+      {a.isSlide ? (
+        <Group title="inspector.frame.analysis"><p>{t('slide.frame')}</p></Group>
+      ) : (
       <div data-feature="inspector.frame.analysis">
         <Group
           title="inspector.frame.analysis"
@@ -1223,6 +1231,7 @@ function Frame({ a }: Photo) {
           )}
         </Group>
       </div>
+      )}
       <Group
         title="geometry"
         extra={
@@ -1272,18 +1281,22 @@ function Frame({ a }: Photo) {
             <Action data-feature="inspector.frame.orientation" />
             <Action data-feature="inspector.frame.clear" />
           </div>
-          <Check
-            data-feature="inspector.frame.sprockets"
-            value={d.preserveSprockets}
-            change={(preserveSprockets) => adjust({ preserveSprockets })}
-          />
-          <Pick
-            data-feature="inspector.frame.border"
-            value={d.borderTone}
-            options={['warmWhite', 'charcoal', 'transparent'] as const}
-            change={(borderTone) => adjust({ borderTone })}
-          />
-          <p>{t('cropHint')}</p>
+          {!a.isSlide && (
+            <>
+              <Check
+                data-feature="inspector.frame.sprockets"
+                value={d.preserveSprockets}
+                change={(preserveSprockets) => adjust({ preserveSprockets })}
+              />
+              <Pick
+                data-feature="inspector.frame.border"
+                value={d.borderTone}
+                options={['warmWhite', 'charcoal', 'transparent'] as const}
+                change={(borderTone) => adjust({ borderTone })}
+              />
+            </>
+          )}
+          {!a.isSlide && <p>{t('cropHint')}</p>}
         </Group>
       </div>
       <Group title="flat">
@@ -1390,10 +1403,12 @@ function RollArchive({ roll }: { roll: FilmRoll }) {
 
 function Info({ a }: Photo) {
   const r = useUI(currentRoll)!,
-    m = useUI((s) => s.state.metadata[a.id])
+    m = useUI((s) => s.state.metadata[a.id]),
+    changed = useUI((s) => s.state.changedExports.includes(a.id))
   return (
     <div data-feature="inspector.info">
       <RollArchive key={r.id} roll={r} />
+      <Processing key={r.id + '.processing'} roll={r} group={Group} />
       <FrameRecord group={Group} />
       <Group
         title="inspector.info.metadata"
@@ -1448,6 +1463,20 @@ function Info({ a }: Photo) {
             </div>
           ))}
         </dl>
+        <dl data-feature="inspector.info.exported">
+          <div>
+            <dt>{t('inspector.info.exported')}</dt>
+            <dd>{a.lastExport ? date(a.lastExport.date) : t('export.state.never')}</dd>
+          </div>
+        </dl>
+        {changed && <small className="warn">{t('export.state.changed')}</small>}
+        {a.lastExport && (
+          <B
+            data-feature="inspector.info.exported-file"
+            data-tip={displayPath(a.lastExport.url)}
+            onClick={() => command({ type: 'prepareExport', reveal: a.id })}
+          />
+        )}
         <p data-feature="inspector.info.path" style={{ userSelect: 'text' }}>
           {displayPath(a.url)}
         </p>

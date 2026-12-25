@@ -195,8 +195,10 @@ struct InspectorView: View {
             Divider()
             cropSection.disabled(store.inspectorEditingDisabled)
             Divider()
-            sprocketSection.disabled(store.inspectorEditingDisabled)
-            Divider()
+            if store.selectedAsset?.isSlide != true {
+                sprocketSection.disabled(store.inspectorEditingDisabled)
+                Divider()
+            }
             flatFieldSection.disabled(store.inspectorEditingDisabled)
         // jnl-feature: inspector.info
         case .info:
@@ -254,9 +256,9 @@ struct InspectorView: View {
                         .font(.system(size: 14, weight: .semibold))
                         .lineLimit(2)
                         .textSelection(.enabled)
-                    Text(asset.isConverted ? "已去色罩" : "原始负片")
+                    Text(developmentTitle(asset))
                         .font(.system(size: 12))
-                        .foregroundStyle(asset.isConverted ? AppTheme.success : AppTheme.secondaryLabel)
+                        .foregroundStyle(asset.isDeveloped ? AppTheme.success : AppTheme.secondaryLabel)
                     // jnl-feature: inspector.info.virtual
                     if asset.isVirtualFrame {
                         Label("无损虚拟画格 \(asset.sourceFrameIndex ?? 0) · 来自 \(asset.sourceFilename)", systemImage: "rectangle.inset.filled")
@@ -330,12 +332,13 @@ struct InspectorView: View {
                         ArchiveInput(rollID: roll.id, field: .ratedISO, value: roll.ratedISO.map(String.init),
                                      title: "设定感光度", example: "400")
                         ArchiveInput(rollID: roll.id, field: .rollNotes, value: roll.rollNotes,
-                                     title: "卷备注", example: "拍摄地点、日期或冲洗记录")
+                                     title: "卷备注", example: "拍摄地点、日期或其他备忘")
                     }
                     .id(roll.id)
                     .padding(11)
                     .jnlGlass(cornerRadius: 11)
                     .disabled(store.isLibraryWriteProtected || store.isBatchRunning || store.selectedSection == .trash)
+                    ProcessingSection(roll: roll).id(roll.id)
                 }
 
                 FrameRecordSection(asset: asset)
@@ -347,6 +350,8 @@ struct InspectorView: View {
                 }
                 .padding(10)
                 .jnlPanel(cornerRadius: 11)
+
+                exportRecord(of: asset)
 
                 VStack(alignment: .leading, spacing: 6) {
                     Text("原片位置")
@@ -377,6 +382,41 @@ struct InspectorView: View {
                     }
                     .controlSize(.small)
                 }
+            }
+        }
+    }
+
+    // jnl-feature: inspector.info.exported
+    private func exportRecord(of asset: FilmAsset) -> some View {
+        let state = store.exportState(of: asset)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(L10n.catalogueTitle("windows.inspector.info.exported", fallback: "上次导出"))
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(AppTheme.secondaryLabel)
+            if let record = asset.lastExport {
+                Text(record.date.formatted(date: .abbreviated, time: .shortened))
+                    .font(.system(size: 12))
+                if state == .changed {
+                    Label(state.title, systemImage: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.orange)
+                }
+                HStack {
+                    // jnl-feature: inspector.info.exported-file
+                    Button {
+                        store.revealLastExport(of: asset.id)
+                    } label: {
+                        Label(L10n.catalogueTitle("windows.inspector.info.exported-file", fallback: "显示导出文件"), systemImage: "folder")
+                    }
+                    .buttonStyle(.glass)
+                    .help(record.url.path)
+                    Spacer()
+                }
+                .controlSize(.small)
+            } else {
+                Text(state.title)
+                    .font(.system(size: 12))
+                    .foregroundStyle(AppTheme.secondaryLabel)
             }
         }
     }
@@ -540,7 +580,46 @@ struct InspectorView: View {
 
 
 
+    private func developmentTitle(_ asset: FilmAsset) -> String {
+        asset.isSlide == true ? L10n.catalogueTitle("windows.slide", fallback: "反转片")
+            : asset.isConverted ? "已去色罩" : "原始负片"
+    }
+
+    private func treatButton(_ command: StudioCommand) -> some View {
+        Button {
+            store.perform(command)
+        } label: {
+            Text(store.title(for: command)).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .disabled(!store.canPerform(command))
+    }
+
+    @ViewBuilder
     private var conversionSection: some View {
+        if store.selectedAsset?.isSlide == true {
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Text("转换")
+                        .font(.system(size: 13, weight: .semibold))
+                    Spacer()
+                    Text(L10n.catalogueTitle("windows.slide", fallback: "反转片"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(AppTheme.tertiaryLabel)
+                }
+                Text(L10n.catalogueTitle("windows.slide.hint", fallback: "反转片本身就是正片，不去色罩，也没有片基与密度设置。"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(AppTheme.secondaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+                treatButton(.treatAsNegative)
+            }
+        } else {
+            negativeConversionSection
+        }
+    }
+
+    private var negativeConversionSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text("转换")
@@ -562,6 +641,8 @@ struct InspectorView: View {
             .buttonStyle(.glassProminent)
             .controlSize(.small)
             .disabled(!store.control(.negativeMethod).isEnabled(in: store))
+
+            if store.selectedAsset?.isConverted == false { treatButton(.treatAsSlide) }
 
             HStack {
                 Text("状态")
@@ -822,17 +903,13 @@ struct InspectorView: View {
             }
 
             Menu {
-                Section("彩色负片") {
-                    ForEach(store.stocks(in: .colorNegative)) { profile in
-                        filmStockButton(profile)
-                    }
-                }
-                Section("黑白负片") {
-                    ForEach(store.stocks(in: .blackAndWhiteNegative)) { profile in
-                        filmStockButton(profile)
-                    }
+                FilmStockMenu(selected: store.selectedAssetRoll?.filmStock) { name in
+                    if let roll = store.selectedAssetRoll { store.setFilmStock(name, for: roll.id) }
                 }
                 Divider()
+                Button(L10n.catalogueTitle("windows.film.other", fallback: "其他型号…")) {
+                    if let roll = store.selectedAssetRoll { store.perform(.filmStock, source: .roll(roll.id)) }
+                }
                 Button {
                     store.perform(.chooseStock(nil))
                 } label: {
@@ -862,10 +939,10 @@ struct InspectorView: View {
             .menuStyle(.borderlessButton)
             // jnl-feature: inspector.develop.recommend
             .disabled(!store.control(.stock).isEnabled(in: store))
-            .accessibilityLabel("当前胶片型号：\(store.selectedFilmStockProfile?.name ?? "未指定")")
+            .accessibilityLabel("当前胶片型号：\(store.filmStockTitle)")
 
-            if let profile = store.selectedFilmStockProfile {
-                Text(profile.summary)
+            if let summary = store.filmStockSummary {
+                Text(summary)
                     .font(.system(size: 11))
                     .foregroundStyle(AppTheme.tertiaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
@@ -885,20 +962,6 @@ struct InspectorView: View {
                 .help("应用为该胶片准备的明暗、白平衡与三向调色起点")
             }
         }
-    }
-
-    private func filmStockButton(_ profile: FilmStockProfile) -> some View {
-        Button {
-            store.perform(.chooseStock(profile.id))
-        } label: {
-            Label(
-                profile.name,
-                systemImage: store.selectedFilmStockProfile?.id == profile.id
-                    ? "checkmark.circle.fill"
-                    : "circle"
-            )
-        }
-        .help(profile.summary)
     }
 
     // jnl-feature: inspector.frame.line
@@ -1046,58 +1109,7 @@ struct InspectorView: View {
                 }
             }
 
-            Menu {
-                Section("内置外观") {
-                    ForEach(store.builtInDevelopmentPresets) { preset in
-                        developmentPresetButton(preset)
-                    }
-                }
-
-                Section("自定义") {
-                    if store.customDevelopmentPresets.isEmpty {
-                        Text("尚无自定义预设")
-                    } else {
-                        ForEach(store.customDevelopmentPresets) { preset in
-                            developmentPresetButton(preset)
-                        }
-                    }
-                }
-                if store.canDeleteActiveDevelopmentPreset {
-                    Divider()
-                    // jnl-feature: preset.rename
-                    Button("重命名当前自定义预设…", systemImage: "pencil") {
-                        store.perform(.renamePreset)
-                    }
-                }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "camera.filters")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(AppTheme.accent)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(store.activeDevelopmentPreset?.name ?? "选择显影外观")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(AppTheme.label)
-                            .lineLimit(1)
-                        Text(store.partiallyAppliedPresetID != nil
-                             ? "LUT 不可用，已按无 LUT 套用"
-                             : store.activeDevelopmentPreset?.summary ?? "调整后可存为个人预设")
-                            .font(.system(size: 10))
-                            .foregroundStyle(AppTheme.tertiaryLabel)
-                            .lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(AppTheme.tertiaryLabel)
-                }
-                .padding(.horizontal, 9)
-                .frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
-                .jnlGlass(cornerRadius: 9, interactive: true)
-            }
-            .menuStyle(.borderlessButton)
-            .disabled(!store.control(.preset).isEnabled(in: store))
-            .accessibilityLabel("显影预设：\(store.activeDevelopmentPreset?.name ?? "未选择")")
+            PresetPicker()
 
             // jnl-feature: inspector.preset-amount
             if let amount = store.presetAmount {
@@ -1144,6 +1156,17 @@ struct InspectorView: View {
                 .disabled(!store.canExportActiveDevelopmentPreset)
                 .help("导出当前显影预设")
                 .accessibilityLabel("导出当前显影预设")
+
+                Button {
+                    // jnl-feature: preset.rename
+                    store.perform(.renamePreset)
+                } label: {
+                    Image(systemName: "pencil")
+                        .frame(width: 22)
+                }
+                .disabled(!store.canDeleteActiveDevelopmentPreset)
+                .help("重命名当前自定义预设…")
+                .accessibilityLabel("重命名当前自定义预设…")
 
                 Button(role: .destructive) {
                     // jnl-feature: preset.delete
@@ -1232,7 +1255,7 @@ struct InspectorView: View {
                         Text(title)
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(AppTheme.label)
-                        Text(version.isConverted ? "已去色罩" : "原始负片")
+                        Text(developmentTitle(version))
                             .font(.system(size: 10))
                             .foregroundStyle(AppTheme.tertiaryLabel)
                     }
@@ -1367,23 +1390,25 @@ struct InspectorView: View {
         }
     }
 
-    private func developmentPresetButton(_ preset: DevelopmentPreset) -> some View {
-        Button {
-            store.perform(.applyPreset(preset.id))
-        } label: {
-            Label(
-                preset.name,
-                systemImage: store.activeDevelopmentPresetID == preset.id
-                    ? "checkmark.circle.fill"
-                    : store.partiallyAppliedPresetID == preset.id ? "exclamationmark.triangle" : "circle"
-            )
-        }
-        .help(preset.summary)
-    }
-
     // jnl-feature: inspector.frame.analysis
     // jnl-feature: inspector.frame.confidence
+    @ViewBuilder
     private var filmAnalysisSection: some View {
+        if store.selectedAsset?.isSlide == true {
+            VStack(alignment: .leading, spacing: 9) {
+                Text("片基与画幅")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(L10n.catalogueTitle("windows.slide.frame", fallback: "反转片显示整张扫描，不识别片基与画幅；边缘请用裁剪去掉。"))
+                    .font(.system(size: 11))
+                    .foregroundStyle(AppTheme.tertiaryLabel)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        } else {
+            negativeAnalysisSection
+        }
+    }
+
+    private var negativeAnalysisSection: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text("片基与画幅")
@@ -1583,6 +1608,7 @@ struct InspectorView: View {
                 Button("自动") { store.convertSelected() }
                     .buttonStyle(.glass)
                     .controlSize(.small)
+                    .disabled(store.selectedAsset?.isSlide == true)
                 Button {
                     store.resetSelected()
                 } label: {
@@ -1626,6 +1652,14 @@ struct InspectorView: View {
             }
             HStack {
                 SectionEye(section: .whiteBalance, heading: Text("白平衡"), size: 12.5)
+                Spacer()
+                Button(store.title(for: .testStrip)) { store.perform(.testStrip) }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .disabled(!store.canPerform(.testStrip))
+                    .help(store.refusal(of: .testStrip).flatMap { store.canPerform(.testStrip) ? nil : $0.text }
+                        ?? L10n.catalogueTitle("windows.testStrip.hint",
+                                               fallback: "点选更好的一格，它会移到中间。方向键移动，⏎ 选用，Esc 放弃。"))
             }
             .padding(.top, 10)
 
@@ -1952,7 +1986,7 @@ struct InspectorView: View {
                         .font(.system(size: 12, weight: .semibold))
                         .padding(.top, 4)
                     Text(L10n.catalogueTitle("windows.mask.hint", fallback: "叠加或减去不同区域，单独调整曝光和颜色。"))
-                    if store.selectedAsset?.isConverted != true {
+                    if store.selectedAsset?.isDeveloped != true {
                         Label("请先一键去色罩，再进行局部校正。", systemImage: "info.circle")
                             .foregroundStyle(.orange)
                             .padding(.top, 4)

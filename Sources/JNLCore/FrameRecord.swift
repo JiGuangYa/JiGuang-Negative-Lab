@@ -148,7 +148,7 @@ public struct FrameRecord: Codable, Hashable, Sendable {
     }
 
     /// Full-width digits and signs of a Chinese keyboard read as plain ones.
-    private static func plain(_ value: String) -> String {
+    static func plain(_ value: String) -> String {
         let scalars = value.unicodeScalars.map { scalar -> Unicode.Scalar in
             if (0xff01...0xff5e).contains(scalar.value) { return Unicode.Scalar(scalar.value - 0xfee0) ?? scalar }
             if scalar.value == 0x3000 { return " " }
@@ -232,7 +232,7 @@ public struct FrameRecord: Codable, Hashable, Sendable {
         return Double(shutter.dropLast(2))
     }
 
-    private static func decimal(_ text: String) -> Double? {
+    static func decimal(_ text: String) -> Double? {
         let value = text.replacingOccurrences(of: ",", with: ".")
         guard !value.isEmpty, value.allSatisfy({ ($0.isASCII && $0.isNumber) || $0 == "." }) else { return nil }
         return Double(value)

@@ -9,11 +9,20 @@ package struct ShortcutBinding: Codable, Equatable, Sendable {
         self.modifiers = modifiers
     }
 
+    func isSameKey(as other: Self) -> Bool { key == other.key && windowsModifiers == other.windowsModifiers }
+
     // Option and Control share Alt on Windows.
     var windowsModifiers: Int { (modifiers & 3) | (modifiers & 12 != 0 ? 4 : 0) }
 }
 
+package extension ShortcutBinding {
+    /// A command without a key of its own.
+    static let none = Self(key: "", modifiers: 0)
+}
+
 package extension ShortcutSpec {
+    var hasKey: Bool { !key.isEmpty }
+
     /// Leave native editing, navigation and tool gestures with the system.
     var slot: String? {
         switch scope {
@@ -54,8 +63,24 @@ package extension LibraryStore {
     internal func restoreShortcuts() {
         guard let data = platform.defaults.data(forKey: Self.shortcutKey),
               let saved = try? JSONDecoder().decode([String: ShortcutBinding].self, from: data) else { return }
-        for (slot, value) in saved { setShortcut(slot, binding: value, saving: false) }
-        shortcutIssue = nil
+        let specs = ShortcutSpec.menu + ShortcutSpec.workspace
+        for (slot, value) in saved.sorted(by: { $0.key < $1.key }) {
+            guard specs.contains(where: { $0.slot == slot && $0.accepts(value) }),
+                  !shortcutOverrides.values.contains(where: { $0.isSameKey(as: value) }) else { continue }
+            shortcutOverrides[slot] = value
+        }
+        releaseTakenKeys()
+    }
+
+    /// A key someone chose stays theirs when a new version gives it to a new
+    /// command, which then starts without one.
+    private func releaseTakenKeys() {
+        shortcutOverrides = shortcutOverrides.filter { !$0.value.key.isEmpty }
+        for spec in ShortcutSpec.menu + ShortcutSpec.workspace where spec.hasKey {
+            guard let slot = spec.slot, shortcutOverrides[slot] == nil,
+                  shortcutOverrides.values.contains(where: { $0.isSameKey(as: spec.binding) }) else { continue }
+            shortcutOverrides[slot] = ShortcutBinding.none
+        }
     }
 
     func resetShortcuts() {
@@ -64,16 +89,17 @@ package extension LibraryStore {
         platform.defaults.removeObject(forKey: Self.shortcutKey)
     }
 
-    func setShortcut(_ slot: String, binding: ShortcutBinding?, saving: Bool = true) {
-        let specs = ShortcutSpec.menu + ShortcutSpec.workspace
+    func setShortcut(_ slot: String, binding: ShortcutBinding?) {
+        // The printer keys are a mode of their own and take nothing away.
+        let specs = ShortcutSpec.menu + ShortcutSpec.workspace.filter { $0.scope != .printer }
         guard let original = specs.first(where: { $0.slot == slot }) else { return }
         shortcutIssue = nil
-        if let binding, binding != original.binding {
+        if let binding, binding != original.binding || !original.hasKey {
             // Keep defaults available for individual resets.
             let taken = specs.first { other in
                 guard other.slot != slot else { return false }
                 return [other.binding, other.resolved(shortcutOverrides).binding].contains {
-                    $0.key == binding.key && $0.windowsModifiers == binding.windowsModifiers
+                    $0.isSameKey(as: binding)
                 }
             }
             let redoAlias: StudioCommand? = binding == ShortcutBinding(key: "y", modifiers: 1) ? .redo : nil
@@ -88,8 +114,16 @@ package extension LibraryStore {
             }
             shortcutOverrides[slot] = binding
         } else {
+            let taken = specs.first {
+                $0.slot != slot && original.hasKey && $0.slot.flatMap { shortcutOverrides[$0] }?.isSameKey(as: original.binding) == true
+            }
+            if let command = taken?.command {
+                shortcutIssue = StudioMessage("shortcut.taken", "此快捷键已用于“%@”。", title(for: command), keys: ["0": command.titleKey])
+                return
+            }
             shortcutOverrides[slot] = nil
         }
-        if saving { platform.defaults.set(try? JSONEncoder().encode(shortcutOverrides), forKey: Self.shortcutKey) }
+        releaseTakenKeys()
+        platform.defaults.set(try? JSONEncoder().encode(shortcutOverrides), forKey: Self.shortcutKey)
     }
 }

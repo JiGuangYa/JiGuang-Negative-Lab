@@ -79,11 +79,13 @@ extension StudioBridge {
         var revisions = [String: Int]()
         var metadata = [String: ImageMetadata]()
         var missing = [UUID]()
+        var changed = [UUID]()
         var degraded = [String: String]()
         for roll in s.rolls {
             counts[roll.id.uuidString] = roll.assets.lazy.filter { $0.trashedAt == nil }.count
             for asset in roll.assets {
                 if s.isSourceMissing(asset) { missing.append(asset.id) }
+                if s.exportState(of: asset) == .changed { changed.append(asset.id) }
                 let id = asset.id.uuidString
                 revisions[id] = renderRevision(for: asset)
                 if s.previewAssetID == asset.id {
@@ -108,7 +110,7 @@ extension StudioBridge {
         if let id = s.selectedAssetID, let p = s.activeDensityProfile {
             let source = s.filmAnalysis?.densityStatistics?.maximumDensitySource
             density[id.uuidString] = .init(filmBaseOrigin: p.filmBaseOrigin,
-                maximumSource: p.usesManualMaximumDensity ? .manual : source == .neutralHighlight ? .neutralHighlight
+                maximumSource: s.densityInspector.rollWhite ? .roll : p.usesManualMaximumDensity ? .manual : source == .neutralHighlight ? .neutralHighlight
                     : source == .chromaLimited ? .limited : .automatic,
                 densityRange: p.densityRange, legacyFallback: !p.isValid,
                 staleReferences: s.densityReferencesNeedFlatFieldResampling || s.neutralWhiteBalanceNeedsFlatFieldResampling)
@@ -124,7 +126,9 @@ extension StudioBridge {
             photoScope: s.photoScope, foldedSections: DevelopmentSection.allCases.filter(s.foldedSections.contains),
             showClipping: s.showsClippingOverlay,
             brush: s.healBrushRadius, sensitivity: s.dustDetectionSensitivity,
-            layout: defaults.data(forKey: Self.layoutKey).flatMap { try? JSONDecoder().decode(WorkspaceLayout.self, from: $0) })
+            layout: defaults.data(forKey: Self.layoutKey).flatMap { try? JSONDecoder().decode(WorkspaceLayout.self, from: $0) },
+            presetPreview: PresetHoverPreview.isOn(in: defaults),
+            exportAuthor: s.exportAuthor.isEmpty ? nil : s.exportAuthor, exportCopyright: s.exportCopyright.isEmpty ? nil : s.exportCopyright)
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
         let picture = s.pictureMap(whole: false)
@@ -138,7 +142,7 @@ extension StudioBridge {
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
             stripLayout: stripLayout(), stripAnalyses: strips,
-            rolls: s.rolls, missingOriginals: missing, degraded: degraded, renderRevisions: revisions, metadata: metadata,
+            rolls: s.rolls, missingOriginals: missing, changedExports: changed, degraded: degraded, renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,
@@ -147,7 +151,8 @@ extension StudioBridge {
                 .init(album: draft.album, isNew: draft.isNew, count: s.photos(in: draft.album).count, canSave: s.canSaveAlbumDraft,
                       suggestions: albumSuggestions(for: draft.album))
             },
-            yearbook: s.yearbook, renameDraft: s.renameDraft, releaseNotes: s.releaseNotes,
+            yearbook: s.yearbook, renameDraft: s.renameDraft, moveDraft: s.moveDraft, stockDraft: s.stockDraft, newPhotosDraft: s.newPhotosDraft, filmStocks: s.filmStockChoices,
+            processingSource: s.selectedAssetRoll.flatMap { s.processingSource(for: $0.id)?.name }, releaseNotes: s.releaseNotes,
             libraryFilter: s.libraryFilter, sortOrder: s.sortOrder, filteredAssets: s.filteredAssets.map(\.id),
             counts: counts, preferences: prefs, developmentPresets: s.allDevelopmentPresets,
             filmStripTemplates: s.allFilmStripTemplates, colorLooks: s.customColorLooks.map(LookSummary.init),
@@ -155,7 +160,10 @@ extension StudioBridge {
             pasteGroups: pasteOptions.compactMap { s.pasteGroups.contains($0.1) ? $0.0 : nil },
             linkDevelopment: s.linkDevelopment, presetAmount: s.presetAmount, editHistory: s.editHistory, editPosition: s.editPosition,
             canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
+            lastDevelopedID: s.lastDevelopedPhoto?.id, printer: s.printer, testStrip: s.testStrip,
             exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,
+            exportSkipped: s.isShowingExportSetup && !s.exportDraftSkipped.ids.isEmpty ? s.exportDraftSkipped : nil,
+            exportSameName: s.exportSameName, exportPreflight: s.exportPreflight,
             exportRecipe: s.exportRecipe, exportPlans: s.exportPlans, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",
             exportJobs: s.exportJobs.map(JobSummary.init),
             contactSheet: s.contactSheet.map {
@@ -169,7 +177,10 @@ extension StudioBridge {
             },
             webAlbumRecipe: s.webAlbumRecipe, recipe: recipeState(),
             consistency: s.consistency.map {
-                .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, current: s.consistencyFrame)
+                .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, withoutWhite: $0.withoutWhite, current: s.consistencyFrame)
+            },
+            failures: !s.isShowingBatchFailures ? nil : s.batchFailures.map { failures in
+                .init(work: failures.work, photos: s.openBatchFailures.map { .init(id: $0.id, filename: $0.filename, reason: $0.reason.parts) })
             },
             densitometer: !s.showsDensitometer ? nil : .init(
                 isReady: s.isDensitometerReady, zones: s.densitometer.zones, zone: s.densitometer.zone,

@@ -12,6 +12,7 @@ package enum StudioOptions {
     package static let namingTokens = ExportFilenameTemplate.tokens
     package static let sharpeningTargets = SharpeningTarget.allCases
     package static let sharpeningStrengths = SharpeningStrength.allCases
+    package static let sameNamePolicies = SameNamePolicy.allCases
     package static let frameShapes = FrameShape.allCases
     package static let frameMattes = FrameMatte.allCases
     package static let frameCaptions = FrameCaptionField.allCases
@@ -82,7 +83,7 @@ package extension ExportRecipe {
 }
 
 package extension LibraryStore {
-    var canEnqueueExportDraft: Bool { exportDestinationFolder != nil && exportDraftAssetCount > 0 }
+    var canEnqueueExportDraft: Bool { exportDestinationFolder != nil && exportDraftAssetCount > 0 && exportPreflight?.writesNothing != true }
 
     func terminationPrompt() -> StudioPrompt? {
         guard flushPendingSave() else {

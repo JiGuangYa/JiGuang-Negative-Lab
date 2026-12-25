@@ -336,6 +336,28 @@
     ]
   },
   {
+    "id": "library.slides",
+    "area": "library",
+    "titleZh": "整卷按反转片处理",
+    "titleEn": "Treat roll as slide film",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "ui/e2e/slides.spec.ts"
+    ]
+  },
+  {
+    "id": "library.negatives",
+    "area": "library",
+    "titleZh": "整卷按负片处理",
+    "titleEn": "Treat roll as negatives",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "ui/e2e/slides.spec.ts"
+    ]
+  },
+  {
     "id": "library.export",
     "area": "library",
     "titleZh": "导出整卷",
@@ -987,6 +1009,55 @@
     ]
   },
   {
+    "id": "edit.reuse",
+    "area": "edit",
+    "titleZh": "沿用上次调整",
+    "titleEn": "Use last adjustments",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "ui/e2e/darkroom-keys.spec.ts",
+      "Tests/JNLStudioTests/DarkroomKeyTests.swift"
+    ]
+  },
+  {
+    "id": "edit.printer-keys",
+    "area": "edit",
+    "titleZh": "冲印台按键",
+    "titleEn": "Lab printer keys",
+    "mac": "Sources/JNLApp/Views/Components/PrinterKeysLegend.swift#PrinterKeysLegend",
+    "windows": "ui/src/PrinterKeys.tsx#PrinterKeys",
+    "tests": [
+      "ui/e2e/darkroom-keys.spec.ts",
+      "Tests/JNLStudioTests/DarkroomKeyTests.swift"
+    ]
+  },
+  {
+    "id": "edit.fine-tune",
+    "area": "edit",
+    "titleZh": "微调",
+    "titleEn": "Fine tuning",
+    "mac": "Sources/JNLApp/Views/Components/PrinterKeysLegend.swift#PrinterKeysLegend",
+    "windows": "ui/src/PrinterKeys.tsx#PrinterKeys",
+    "tests": [
+      "ui/e2e/darkroom-keys.spec.ts",
+      "Tests/JNLStudioTests/DarkroomKeyTests.swift"
+    ]
+  },
+  {
+    "id": "edit.test-strip",
+    "area": "edit",
+    "titleZh": "试条",
+    "titleEn": "Test strip",
+    "mac": "Sources/JNLApp/Views/Components/TestStripStage.swift#TestStripStage",
+    "windows": "ui/src/TestStrip.tsx#TestStrip",
+    "tests": [
+      "ui/e2e/test-strip.spec.ts",
+      "Tests/JNLStudioTests/TestStripTests.swift",
+      "Tests/JNLStudioBridgeTests/DarkroomTests.swift"
+    ]
+  },
+  {
     "id": "edit.convert",
     "area": "edit",
     "titleZh": "一键去色罩",
@@ -995,6 +1066,28 @@
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "edit.slide",
+    "area": "edit",
+    "titleZh": "按反转片处理",
+    "titleEn": "Treat as slide film",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
+    "tests": [
+      "ui/e2e/slides.spec.ts"
+    ]
+  },
+  {
+    "id": "edit.negative",
+    "area": "edit",
+    "titleZh": "按负片处理",
+    "titleEn": "Treat as negative",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Menus.tsx#CommandMenu",
+    "tests": [
+      "ui/e2e/slides.spec.ts"
     ]
   },
   {
@@ -1571,10 +1664,23 @@
     "titleZh": "显影预设",
     "titleEn": "Presets",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
-    "windows": "ui/src/Inspector.tsx#Presets",
+    "windows": "ui/src/PresetPicker.tsx#PresetPicker",
     "tests": [
       "ui/e2e/parity.spec.ts",
       "ui/e2e/workflows.spec.ts"
+    ]
+  },
+  {
+    "id": "preset.preview",
+    "area": "preset",
+    "titleZh": "预设悬停预览",
+    "titleEn": "Preset hover preview",
+    "mac": "Sources/JNLApp/Views/Components/PresetPicker.swift#PresetPicker",
+    "windows": "ui/src/PresetPicker.tsx#PresetPicker",
+    "tests": [
+      "ui/e2e/preset-preview.spec.ts",
+      "Tests/JNLStudioTests/PresetPreviewTests.swift",
+      "Tests/JNLStudioBridgeTests/DarkroomTests.swift"
     ]
   },
   {
@@ -2638,6 +2744,42 @@
     ]
   },
   {
+    "id": "inspector.info.processing",
+    "area": "inspector.info",
+    "titleZh": "冲洗记录与底片编号",
+    "titleEn": "Film processing and sleeve number",
+    "mac": "Sources/JNLApp/Views/ProcessingSection.swift#ProcessingSection",
+    "windows": "ui/src/Processing.tsx#Processing",
+    "tests": [
+      "Tests/JNLStudioTests/ProcessingTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.processing-entries",
+    "area": "inspector.info",
+    "titleZh": "选用以前填写的冲洗内容",
+    "titleEn": "Earlier processing entries",
+    "mac": "Sources/JNLApp/Views/ProcessingSection.swift#ProcessingSection",
+    "windows": "ui/src/Processing.tsx#Processing",
+    "tests": [
+      "Tests/JNLStudioTests/ProcessingTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.repeat-processing",
+    "area": "inspector.info",
+    "titleZh": "沿用上一卷的冲洗记录",
+    "titleEn": "Repeat processing from the previous roll",
+    "mac": "Sources/JNLApp/Views/ProcessingSection.swift#ProcessingSection",
+    "windows": "ui/src/Processing.tsx#Processing",
+    "tests": [
+      "Tests/JNLStudioTests/ProcessingTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.info.rating",
     "area": "inspector.info",
     "titleZh": "评分",
@@ -3429,6 +3571,18 @@
     ]
   },
   {
+    "id": "settings.preset-preview",
+    "area": "settings",
+    "titleZh": "指向预设时预览",
+    "titleEn": "Preview presets on hover",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "ui/e2e/preset-preview.spec.ts",
+      "Tests/JNLStudioTests/PresetPreviewTests.swift"
+    ]
+  },
+  {
     "id": "settings.library",
     "area": "settings",
     "titleZh": "图库位置",
@@ -3461,6 +3615,30 @@
     "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.author",
+    "area": "settings",
+    "titleZh": "导出文件的作者",
+    "titleEn": "Author of exported files",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#ExportSettingsView",
+    "windows": "ui/src/Sheets.tsx#Signature",
+    "tests": [
+      "Tests/JNLStudioTests/SignatureTests.swift",
+      "ui/e2e/signature.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.copyright",
+    "area": "settings",
+    "titleZh": "导出文件的版权声明",
+    "titleEn": "Copyright notice of exported files",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#ExportSettingsView",
+    "windows": "ui/src/Sheets.tsx#Signature",
+    "tests": [
+      "Tests/JNLStudioTests/SignatureTests.swift",
+      "ui/e2e/signature.spec.ts"
     ]
   },
   {
@@ -4567,6 +4745,18 @@
     ]
   },
   {
+    "id": "consistency.whites",
+    "area": "consistency",
+    "titleZh": "按整卷校正没有白色的画格",
+    "titleEn": "Match frames without white to the roll",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#whites",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
     "id": "consistency.table",
     "area": "consistency",
     "titleZh": "以表格显示数值",
@@ -4607,6 +4797,18 @@
     "area": "library",
     "titleZh": "从胶卷菜单打开一致性",
     "titleEn": "Open consistency from a roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#rollCommand",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "library.whites",
+    "area": "library",
+    "titleZh": "从胶卷菜单按整卷校正白点",
+    "titleEn": "Match whites from the roll menu",
     "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#rollCommand",
     "windows": "ui/src/Library.tsx#Library",
     "tests": [
@@ -5388,6 +5590,160 @@
       "Tests/JNLStudioTests/ExportPlanTests.swift",
       "ui/e2e/plans.spec.ts",
       "ui/e2e-real/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "export.changed",
+    "area": "export",
+    "titleZh": "重新导出改过的照片",
+    "titleEn": "Export changed photos again",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "export.skipped",
+    "area": "export",
+    "titleZh": "说明导出时跳过的照片",
+    "titleEn": "Say which photos an export leaves out",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSkippedRow",
+    "windows": "ui/src/Sheets.tsx#Skipped",
+    "tests": [
+      "Tests/JNLStudioTests/ExportScopeTests.swift",
+      "ui/e2e/mixed-export.spec.ts"
+    ]
+  },
+  {
+    "id": "export.skipped.convert",
+    "area": "export",
+    "titleZh": "先为跳过的照片去色罩",
+    "titleEn": "Convert the skipped photos first",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSkippedRow",
+    "windows": "ui/src/Sheets.tsx#Skipped",
+    "tests": [
+      "Tests/JNLStudioTests/ExportScopeTests.swift",
+      "ui/e2e/mixed-export.spec.ts"
+    ]
+  },
+  {
+    "id": "export.skipped.select",
+    "area": "export",
+    "titleZh": "选中跳过的照片",
+    "titleEn": "Select the skipped photos",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSkippedRow",
+    "windows": "ui/src/Sheets.tsx#Skipped",
+    "tests": [
+      "Tests/JNLStudioTests/ExportScopeTests.swift",
+      "ui/e2e/mixed-export.spec.ts"
+    ]
+  },
+  {
+    "id": "export.same-name",
+    "area": "export",
+    "titleZh": "同名文件的处理",
+    "titleEn": "What to do with existing files",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLStudioTests/SameNameTests.swift",
+      "ui/e2e/same-name.spec.ts"
+    ]
+  },
+  {
+    "id": "export.same-name.effect",
+    "area": "export",
+    "titleZh": "同名文件的结果",
+    "titleEn": "Count the affected files",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLStudioTests/SameNameTests.swift",
+      "ui/e2e/same-name.spec.ts"
+    ]
+  },
+  {
+    "id": "export.space",
+    "area": "export",
+    "titleZh": "预计大小与剩余空间",
+    "titleEn": "Estimated size and free space",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLStudioTests/SameNameTests.swift",
+      "ui/e2e/same-name.spec.ts"
+    ]
+  },
+  {
+    "id": "queue.skipped",
+    "area": "queue",
+    "titleZh": "队列中跳过的文件",
+    "titleEn": "Skipped files in the queue",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportJobRow",
+    "windows": "ui/src/Sheets.tsx#Queue",
+    "tests": [
+      "Tests/JNLStudioTests/SameNameTests.swift"
+    ]
+  },
+  {
+    "id": "library.export-changed",
+    "area": "library",
+    "titleZh": "重新导出整卷中改过的照片",
+    "titleEn": "Export the changed photos of a roll again",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "contact.exported",
+    "area": "contact",
+    "titleZh": "按导出状态筛选",
+    "titleEn": "Filter by export state",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "contact.changed",
+    "area": "contact",
+    "titleZh": "导出后改过的标记",
+    "titleEn": "Badge for photos changed since export",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetCell",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.exported",
+    "area": "inspector",
+    "titleZh": "上次导出",
+    "titleEn": "Last export",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Info",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.exported-file",
+    "area": "inspector",
+    "titleZh": "显示导出文件",
+    "titleEn": "Show the exported file",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Info",
+    "tests": [
+      "Tests/JNLStudioTests/ExportStateTests.swift",
+      "ui/e2e/reexport.spec.ts"
     ]
   },
   {
@@ -6192,6 +6548,54 @@
     ]
   },
   {
+    "id": "library.stock",
+    "area": "library",
+    "titleZh": "自己的胶片型号",
+    "titleEn": "Films of your own",
+    "mac": "Sources/JNLApp/Views/FilmStockView.swift#FilmStockView",
+    "windows": "ui/src/Library.tsx#library.stock",
+    "tests": [
+      "Tests/JNLStudioTests/FilmStockTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
+    "id": "library.new-photos",
+    "area": "library",
+    "titleZh": "查找胶卷文件夹里的新照片",
+    "titleEn": "Find new photos in the folder of a roll",
+    "mac": "Sources/JNLApp/Views/NewPhotosView.swift#NewPhotosView",
+    "windows": "ui/src/Library.tsx#library.new-photos",
+    "tests": [
+      "Tests/JNLStudioTests/NewPhotosTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
+    "id": "photo.move",
+    "area": "photo",
+    "titleZh": "移到胶卷",
+    "titleEn": "Move to roll",
+    "mac": "Sources/JNLApp/Views/MoveRollView.swift#MoveRollView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/MoveRollTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
+    "id": "photo.split-roll",
+    "area": "photo",
+    "titleZh": "拆成新胶卷",
+    "titleEn": "Split into a new roll",
+    "mac": "Sources/JNLApp/Views/MoveRollView.swift#MoveRollView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/MoveRollTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
     "id": "photo.rename",
     "area": "photo",
     "titleZh": "重命名文件",
@@ -6261,6 +6665,54 @@
     "tests": [
       "Tests/JNLStudioBridgeTests/DarkroomTests.swift",
       "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "failures.open",
+    "area": "failures",
+    "titleZh": "查看未完成的照片",
+    "titleEn": "Show unfinished photos",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Notice",
+    "tests": [
+      "ui/e2e/failures.spec.ts",
+      "Tests/JNLStudioTests/BatchFailureTests.swift"
+    ]
+  },
+  {
+    "id": "failures.show",
+    "area": "failures",
+    "titleZh": "未完成的照片",
+    "titleEn": "Unfinished photos",
+    "mac": "Sources/JNLApp/Views/BatchFailuresView.swift#BatchFailuresView",
+    "windows": "ui/src/Failures.tsx#Failures",
+    "tests": [
+      "ui/e2e/failures.spec.ts",
+      "Tests/JNLStudioTests/BatchFailureTests.swift"
+    ]
+  },
+  {
+    "id": "failures.photo",
+    "area": "failures",
+    "titleZh": "未完成的照片和原因",
+    "titleEn": "Unfinished photo and reason",
+    "mac": "Sources/JNLApp/Views/BatchFailuresView.swift#BatchFailuresView",
+    "windows": "ui/src/Failures.tsx#Failures",
+    "tests": [
+      "ui/e2e/failures.spec.ts",
+      "Tests/JNLStudioTests/BatchFailureTests.swift"
+    ]
+  },
+  {
+    "id": "failures.retry",
+    "area": "failures",
+    "titleZh": "重试",
+    "titleEn": "Try again",
+    "mac": "Sources/JNLApp/Views/BatchFailuresView.swift#BatchFailuresView",
+    "windows": "ui/src/Failures.tsx#Failures",
+    "tests": [
+      "ui/e2e/failures.spec.ts",
+      "Tests/JNLStudioTests/BatchFailureTests.swift"
     ]
   }
 ]

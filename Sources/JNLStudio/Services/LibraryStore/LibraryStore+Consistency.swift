@@ -7,6 +7,8 @@ package struct ConsistencySession: Equatable, Sendable {
     package fileprivate(set) var report: RollConsistencyReport
     /// Frames that are still to be measured.
     package fileprivate(set) var pending: Int
+    /// Developed frames without a white of their own that could take the roll's.
+    package fileprivate(set) var withoutWhite = 0
 }
 
 /// A measurement made for the panel only. Looking at a roll never changes how
@@ -32,7 +34,7 @@ package extension LibraryStore {
     }
 
     var canShowConsistency: Bool {
-        showsConsistency || consistencyRoll?.assets.contains { $0.trashedAt == nil } == true
+        showsConsistency || consistencyRoll?.assets.contains { $0.trashedAt == nil && $0.isSlide != true } == true
     }
 
     /// The frame of the previewed photo, also for its virtual copies.
@@ -75,7 +77,7 @@ package extension LibraryStore {
     func showConsistency(ofRoll id: UUID) {
         guard rolls.contains(where: { $0.id == id }) else { return }
         showsConsistency = true
-        if consistencyRoll?.id == id { refreshConsistency() } else { Task { await selectRoll(id) } }
+        if consistencyRoll?.id == id { refreshConsistency() } else { Task { await selectRoll(id, resuming: false) } }
     }
 
     func endConsistency() {
@@ -115,10 +117,10 @@ package extension LibraryStore {
         measureConsistency(of: roll)
     }
 
-    /// Every frame once, versions of a photo being one.
+    /// Every negative once, versions of a photo being one.
     private func consistencyAssets(of roll: FilmRoll) -> [FilmAsset] {
         var seen = Set<UUID>()
-        return roll.assets.filter { $0.trashedAt == nil && seen.insert($0.familyID).inserted }
+        return roll.assets.filter { $0.trashedAt == nil && $0.isSlide != true && seen.insert($0.familyID).inserted }
     }
 
     private func consistencySource(_ asset: FilmAsset, _ roll: FilmRoll) -> ConsistencyMeasurement.Source {
@@ -148,7 +150,8 @@ package extension LibraryStore {
                      statistics: storedConsistency(asset, roll) ?? consistencyMeasurements[asset.id]?.statistics)
         }
         let session = ConsistencySession(rollID: roll.id, report: RollConsistencyReport(scans),
-                                         pending: pending ?? missingConsistency(of: roll).count)
+                                         pending: pending ?? missingConsistency(of: roll).count,
+                                         withoutWhite: rollWhites(of: roll).values.reduce(0) { $0 + ($1 == nil ? 0 : 1) })
         if session != consistency { consistency = session }
     }
 

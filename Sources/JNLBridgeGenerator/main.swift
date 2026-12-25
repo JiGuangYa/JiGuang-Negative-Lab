@@ -57,6 +57,7 @@ private func generate() throws {
         "depths": options.bitDepths.map(\.rawValue), "spaces": options.colorSpaces.map(\.rawValue),
         "sharpeningTargets": options.sharpeningTargets.map(\.rawValue),
         "sharpeningStrengths": options.sharpeningStrengths.map(\.rawValue),
+        "sameNamePolicies": options.sameNamePolicies.map(\.rawValue),
         "shapes": options.frameShapes.map(\.rawValue), "mattes": options.frameMattes.map(\.rawValue),
         "captions": options.frameCaptions.map(\.rawValue),
         "contactLayouts": options.contactSheetLayouts.map(\.rawValue), "contactSizes": options.contactSheetSizes.map(\.rawValue),
@@ -80,6 +81,7 @@ private func generate() throws {
         "tokens": options.namingTokens.map(\.key), "groups": pasteOptions.map { $0.0 },
         "archiveLimits": ["equipment": FilmRollArchive.equipmentLimit, "notes": FilmRollArchive.notesLimit,
                           "minISO": FilmRollArchive.isoRange.lowerBound, "maxISO": FilmRollArchive.isoRange.upperBound],
+        "fineTuneSteps": Dictionary(uniqueKeysWithValues: FineTuneControl.allCases.map { ($0.rawValue, $0.step) }),
         "standard": pasteOptions.compactMap { AdjustmentSyncGroups.standard.contains($0.1) ? $0.0 : nil },
         "clipping": ["highlightThreshold": Int(ClippingAnalysis.highlightThreshold), "shadowThreshold": Int(ClippingAnalysis.shadowThreshold),
                      "highlightColor": ClippingAnalysis.highlightColor.map(Int.init), "shadowColor": ClippingAnalysis.shadowColor.map(Int.init),
@@ -90,6 +92,7 @@ private func generate() throws {
         "lightboxIntervals": LightboxSettings.intervals.map { Int($0) }, "loupeScales": LightboxSettings.loupeScales,
         "lightboxSettings": try JSONSerialization.jsonObject(with: JSONEncoder().encode(LightboxSettings())),
         "recordFields": FrameRecordField.allCases.map(\.rawValue),
+        "processingFields": ProcessingField.allCases.map(\.rawValue),
         "searchFields": LibrarySearch.fields.mapValues(\.rawValue),
         "albumFields": SmartAlbumField.allCases.map { field in
             ["id": field.rawValue, "comparisons": field.comparisons.map(\.rawValue), "choices": field.choices, "isText": field.isText]

@@ -119,6 +119,7 @@ package extension LibraryStore {
         if isShowingOriginal {
             var original = asset
             original.isConverted = false
+            original.isSlide = nil
             original.adjustments = .neutral
             if spatialEditingMode == .densityFilmBase || spatialEditingMode == .densityMaximum {
                 return (self.variant(.wholeNegative, of: asset), false)
@@ -147,6 +148,7 @@ package extension LibraryStore {
             shown.adjustments.crop = nil
         case .wholeNegative:
             shown.isConverted = false
+            shown.isSlide = nil
             shown.adjustments = FilmAdjustments.neutral.withFraming(of: asset.adjustments)
             shown.adjustments.healSpots = nil
             shown.adjustments.crop = nil
@@ -298,7 +300,7 @@ package extension LibraryStore {
         guard asset.adjustments.crop != nil, asset.adjustments.geometryOrder == .scanFirst,
               let old = asset.filmAnalysis, old != analysis, let current = self.asset(withID: asset.id),
               current.filmAnalysis == old, current.url == asset.url, current.sourceCrop == asset.sourceCrop,
-              current.isConverted == asset.isConverted, current.adjustments == asset.adjustments else { return nil }
+              current.isConverted == asset.isConverted, current.isSlide == asset.isSlide, current.adjustments == asset.adjustments else { return nil }
         var framed = asset
         framed.reframe(analysis, aspect: aspect)
         guard framed.adjustments.crop != asset.adjustments.crop else { return nil }

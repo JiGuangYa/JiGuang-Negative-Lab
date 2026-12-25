@@ -85,7 +85,7 @@ extension StudioCommand {
         switch self {
         case .lightbox, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
              .previous, .next, .first, .last, .rate, .label, .favorite, .trash,
-             .compare, .clipping, .convert, .copy, .paste, .rotateLeft, .rotateRight, .flip,
+             .compare, .clipping, .convert, .copy, .paste, .reuse, .rotateLeft, .rotateRight, .flip,
              .cancelBatch, .undo, .redo: true
         default: false
         }
@@ -108,7 +108,7 @@ package extension LibraryStore {
 
     var canOpenLightbox: Bool {
         !filteredAssets.isEmpty && filmStripSplitDraft == nil && contactSheet == nil && recipe == nil
-            && !isShowingExportSetup && !isShowingExportQueue && !isShowingSelectivePaste
+            && !isShowingExportSetup && !isShowingExportQueue && !isShowingBatchFailures && !isShowingSelectivePaste
     }
 
     func toggleLightbox() {

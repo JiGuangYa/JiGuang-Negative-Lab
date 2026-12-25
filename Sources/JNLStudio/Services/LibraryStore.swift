@@ -17,6 +17,7 @@ package struct ThumbnailRenderFingerprint: Equatable {
     package var sourceIdentity: PreviewSourceIdentity? = nil
     package var url: URL
     package var isConverted: Bool
+    package var isSlide: Bool?
     package var adjustments: FilmAdjustments
     package var analysis: FilmAnalysis?
     package var sourceCrop: NormalizedRect?
@@ -95,6 +96,11 @@ package final class LibraryStore {
         didSet {
             guard oldValue != selectedAssetID else { return }
             presetBlend = nil
+            if printer?.changed != nil { printer = PrinterKeys() }
+            cancelTestStrip()
+            presetPreview = nil
+            presetPreviewTask?.cancel()
+            presetPictures = []
             lightboxWillLeavePhoto(oldValue)
             isAwaitingRelinkPreview = false
             refreshedDetailSource = nil
@@ -121,6 +127,7 @@ package final class LibraryStore {
             filmAnalysis = selectedAsset?.filmAnalysis?.upgradedFromMirroredCoreImageRows()
             setNeedsConsistency()
             lightboxDidShowPhoto()
+            placeDidChange()
         }
     }
     package var selectedAssetIDs: Set<UUID> = [] {
@@ -140,6 +147,19 @@ package final class LibraryStore {
     package var renameDraft: RenameDraft?
     @ObservationIgnored var renameMoves: [FileRename] = []
     @ObservationIgnored var renameDate = Date.now
+    package var stockDraft: FilmStockDraft?
+    /// Colour or black and white, for the films the owner typed in.
+    var filmKinds: [String: FilmStockFamily] = [:]
+    @ObservationIgnored var places: [LibraryPlace] = []
+    @ObservationIgnored var placeTask: Task<Void, Never>?
+    package var moveDraft: MoveDraft?
+    package var newPhotosDraft: NewPhotosDraft?
+    @ObservationIgnored package var newPhotosTask: Task<Void, Never>?
+    @ObservationIgnored var moveIDs: Set<UUID> = []
+    /// See `canSplitRoll`, which every menu asks.
+    @ObservationIgnored var firstPhotos: [UUID: UUID] = [:]
+    /// Several photos often go to the same roll one after the other.
+    @ObservationIgnored var lastMoveTarget: UUID?
     package var yearbook: Yearbook?
     package internal(set) var shortcutOverrides: [String: ShortcutBinding] = [:]
     package internal(set) var shortcutIssue: StudioMessage?
@@ -172,6 +192,19 @@ package final class LibraryStore {
         didSet { platform.defaults.set(pasteGroups.rawValue, forKey: Self.pasteGroupsDefaultsKey) }
     }
     package var isShowingSelectivePaste = false
+    /// Not saved: the next session starts with nothing to follow.
+    var lastDevelopedID: UUID?
+    package var printer: PrinterKeys?
+    package internal(set) var testStrip: TestStripState?
+    package var presetPreview: PresetPreview?
+    @ObservationIgnored var presetPreviewTask: Task<Void, Never>?
+    @ObservationIgnored var presetPictures: [(key: ThumbnailRenderFingerprint, edge: CGFloat, image: StudioImage)] = []
+    // What the last strip looked like, for this session.
+    @ObservationIgnored var testStripPage = TestStripPage.color
+    @ObservationIgnored var testStripStep = TestStripStep.medium
+    @ObservationIgnored var testStripImages: [(key: ThumbnailRenderFingerprint, image: StudioImage)] = []
+    @ObservationIgnored package var printerHold: (key: String, id: UUID, last: ContinuousClock.Instant)?
+    @ObservationIgnored var isReusingDevelopment = false
     package var libraryLoadFailure: LibraryLoadFailure?
     /// Incremented by the Z shortcut; the preview toggles fit / actual pixels.
     package var zoomToggleRequest = 0
@@ -186,6 +219,7 @@ package final class LibraryStore {
         // Any new or cleared preview supersedes a sharper zoom render.
         didSet {
             if previewImage !== oldValue {
+                if presetPreview?.isApplied == true { presetPreview = nil }
                 previewFingerprint = nil
                 clearDetailPreview()
                 refreshDensitometer()
@@ -312,6 +346,7 @@ package final class LibraryStore {
             noticeAssetID = selectedAssetID
             if statusNotice != renderNotice, !statusNotice.isTransient {
                 answerCount += 1
+                if !isRepeatingAnswer { platform.announce(statusNotice.text) }
                 lastAnswer = statusNotice
             }
         }
@@ -324,6 +359,10 @@ package final class LibraryStore {
     /// What the last finished render said by itself.
     @ObservationIgnored private var renderNotice: StudioMessage?
     @ObservationIgnored private var lastAnswer: StudioMessage?
+    @ObservationIgnored private var isRepeatingAnswer = false
+    /// What the last batch could not do; LibraryStore+BatchFailures.
+    package var batchFailures: BatchFailures?
+    package var isShowingBatchFailures = false
     /// How long an answer stays before the state of the photo may replace it.
     @ObservationIgnored var answerHold: Duration = .seconds(3)
     package var alert: StudioMessage? {
@@ -462,6 +501,8 @@ package final class LibraryStore {
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
     @ObservationIgnored var consistencyIsStale = false
+    /// Developed one at a time and not measured yet; see `takeAwaitedRollWhites`.
+    @ObservationIgnored var photosAwaitingRollWhite = Set<UUID>()
     package var customDevelopmentPresets: [DevelopmentPreset] = []
     package var customFilmStripTemplates: [FilmStripTemplate] = []
     package var customColorLooks: [ColorLook] = []
@@ -528,6 +569,24 @@ package final class LibraryStore {
     @ObservationIgnored var batchTask: Task<Void, Never>? { didSet { updateActivity() } }
     @ObservationIgnored var exportQueueTask: Task<Void, Never>? { didSet { updateActivity() } }
     package var exportDraftAssets: [FilmAsset] = []
+    /// What was asked for as well but cannot be exported yet.
+    package var exportDraftSkipped = ExportSkipped()
+    /// See `LibraryStore+SameName.swift`.
+    package var exportSameName = SameNamePolicy.rename {
+        didSet { platform.defaults.set(exportSameName.rawValue, forKey: Self.sameNameDefaultsKey) }
+    }
+    package var exportPreflight: ExportPreflight?
+    /// See `LibraryStore+Signature.swift`.
+    package var exportAuthor = "" {
+        didSet { if exportAuthor != oldValue { storeSignature(exportAuthor, forKey: Self.authorDefaultsKey) } }
+    }
+    package var exportCopyright = "" {
+        didSet { if exportCopyright != oldValue { storeSignature(exportCopyright, forKey: Self.copyrightDefaultsKey) } }
+    }
+    @ObservationIgnored var exportCheckTask: Task<Void, Never>?
+    @ObservationIgnored var exportFreeSpace: @Sendable (URL) -> Int? = { ExportTargets.freeBytes(at: $0) }
+    /// See `LibraryStore+ExportState.swift`.
+    @ObservationIgnored var exportStates: [UUID: (input: ExportStateInput, state: ExportState)] = [:]
     @ObservationIgnored var selectionAnchorID: UUID?
     @ObservationIgnored private var previewGeneration = 0
     /// Bumped whenever a roll or album is opened; see `showOpenedCollection`.
@@ -671,10 +730,15 @@ package final class LibraryStore {
         contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
         webAlbumRecipe = Self.storedWebAlbumRecipe(platform.defaults)
         exportPlans = Self.storedExportPlans(platform.defaults)
+        exportSameName = platform.defaults.string(forKey: Self.sameNameDefaultsKey).flatMap(SameNamePolicy.init) ?? .rename
+        exportAuthor = platform.defaults.string(forKey: Self.authorDefaultsKey) ?? ""
+        exportCopyright = platform.defaults.string(forKey: Self.copyrightDefaultsKey) ?? ""
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
         tetherSettings = Self.storedTetherSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)
         let defaults = platform.defaults
+        filmKinds = Self.filmKinds(in: defaults)
+        places = Self.storedPlaces(defaults)
         if let raw = defaults.string(forKey: Self.sortOrderDefaultsKey),
            let order = AssetSortOrder(rawValue: raw) {
             sortOrder = order
@@ -867,7 +931,7 @@ package final class LibraryStore {
         case .favorites:
             activeAssets.filter(\.isFavorite)
         case .unconverted:
-            activeAssets.filter { !$0.isConverted }
+            activeAssets.filter { !$0.isDeveloped }
         case .missingOriginals:
             activeAssets.filter(isSourceMissing)
         case .recentlyEdited:
@@ -885,15 +949,19 @@ package final class LibraryStore {
         let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         if !query.isEmpty {
             let search = LibrarySearch(query)
-            let tests = rolls.map { search.matcher(in: $0, isMissing: isSourceMissing) }
+            let tests = rolls.map { search.matcher(in: $0, isMissing: isSourceMissing, exportState: exportState) }
             assets = assets.filter { asset in
                 location(of: asset.id).map { tests[$0.roll](asset) } == true
             }
         }
         if libraryFilter.isActive {
-            assets = assets.filter(libraryFilter.matches)
+            assets = assets.filter { libraryFilter.matches($0, exportState: exportState) }
         }
+        return sorted(assets)
+    }
 
+    /// The order of the grid.
+    func sorted(_ assets: [FilmAsset]) -> [FilmAsset] {
         switch sortOrder {
         case .filenameAscending:
             return assets.sorted(by: filenameSortsBefore)
@@ -955,14 +1023,14 @@ package final class LibraryStore {
                 counts.all += 1
                 if asset.isFavorite { counts.favorites += 1 }
                 if asset.isEdited { counts.edited += 1 }
-                if !asset.isConverted { counts.unconverted += 1 }
+                if !asset.isDeveloped { counts.unconverted += 1 }
                 if asset.importedAt >= recentCutoff { counts.recentImports += 1 }
                 if isSourceMissing(asset) { counts.missing += 1 }
             }
         }
         for album in smartAlbums {
             counts.albums[album.id] = rolls.reduce(0) { total, roll in
-                let matches = album.matcher(in: roll, isMissing: isSourceMissing)
+                let matches = album.matcher(in: roll, isMissing: isSourceMissing, exportState: exportState)
                 return total + roll.assets.count { $0.trashedAt == nil && matches($0) }
             }
         }
@@ -988,19 +1056,22 @@ package final class LibraryStore {
         allAssets.filter { $0.trashedAt == nil }
     }
 
-    package func selectRoll(_ id: UUID, showing photo: UUID? = nil) async {
+    /// Goes on with the last photo, or begins with the first for commands that
+    /// treat the whole roll.
+    package func selectRoll(_ id: UUID, showing photo: UUID? = nil, resuming: Bool = true) async {
         guard rolls.contains(where: { $0.id == id }) else { return }
+        rememberPlace()
         invalidateWhiteBalanceSampling()
         selectedRollID = id
         selectedSection = .roll
         searchText = ""
         // Resetting the search may have scheduled a debounced render.
         invalidatePreviewRendering()
-        // The first photo the grid shows. The roll's own first photo may be
+        // A photo the grid shows. The roll's own first photo may be
         // hidden by the attribute filter or sorted elsewhere; selecting it
         // previewed, and let Delete trash, a photo that is not in the grid.
         let visible = filteredAssets
-        let firstID = (visible.first { $0.id == photo } ?? visible.first)?.id
+        let firstID = visible.first { $0.id == photo }?.id ?? (resuming ? startingPhoto() : visible.first?.id)
         selectedAssetID = firstID
         selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
         selectionAnchorID = firstID
@@ -1019,6 +1090,7 @@ package final class LibraryStore {
     /// stands, and has already rendered its own preview.
     private func showOpenedCollection(firstID: UUID?, emptyMessage: StudioMessage) async {
         collectionNavigation &+= 1
+        placeDidChange()
         let navigation = collectionNavigation
         await loadThumbnails(beforePreview: true)
         guard navigation == collectionNavigation else { return }
@@ -1044,6 +1116,11 @@ package final class LibraryStore {
     }
 
     package func selectSection(_ section: LibrarySection) async {
+        rememberPlace()
+        await openSection(section)
+    }
+
+    func openSection(_ section: LibrarySection) async {
         invalidateWhiteBalanceSampling()
         selectedSection = section
         searchText = ""
@@ -1051,7 +1128,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
 
-        let firstID = filteredAssets.first?.id
+        let firstID = startingPhoto()
         selectedAssetID = firstID
         selectedAssetIDs = Set(firstID.map { [$0] } ?? [])
         selectionAnchorID = firstID
@@ -1228,7 +1305,7 @@ package final class LibraryStore {
     }
 
     package func convertSelected() {
-        guard selectedSection != .trash, selectedAsset != nil else { return }
+        guard selectedSection != .trash, let selectedAsset, selectedAsset.isSlide != true else { return }
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
@@ -1237,9 +1314,11 @@ package final class LibraryStore {
         mutateSelectedAsset { asset in
             asset.filmAnalysis?.densityStatistics = nil
             asset.adjustments.negativeConversionMethod = .densityV1
+            asset.adjustments.densityCalibration = asset.adjustments.densityCalibration?.withoutRollWhite
             asset.isConverted = true
             asset.isEdited = true
         }
+        photosAwaitingRollWhite.insert(selectedAsset.id)
         filmAnalysis?.densityStatistics = nil
         syncActiveDevelopmentPreset()
         statusNotice = StudioMessage("studio.analysis", "正在分析片基色罩…")
@@ -1251,6 +1330,8 @@ package final class LibraryStore {
         invalidateWhiteBalanceSampling()
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
+        let photos = selectedAssets.filter { $0.isConverted && $0.isSlide != true && !isSourceMissing($0) }
+        if hasMultipleSelection, photos.count > 1 { return measureAgain(photos.map(\.id)) }
         guard registerUndo("重新分析画幅与片基") else { return }
         mutateAsset(asset.id) { $0.filmAnalysis?.densityStatistics = nil }
         filmAnalysis?.densityStatistics = nil
@@ -1278,7 +1359,7 @@ package final class LibraryStore {
             // repairs its virtual copies use as well.
             let shared = asset(withID: id).flatMap { copyFamily(of: $0).count > 1 ? $0 : nil }
             mutateAsset(id) { asset in
-                asset.adjustments = FilmAdjustments()
+                asset.adjustments = asset.isSlide == true ? .neutral : FilmAdjustments()
                 asset.resetOrientation(for: policy)
                 asset.filmAnalysis = nil
                 asset.isConverted = false
@@ -1522,7 +1603,7 @@ package final class LibraryStore {
     package func synchronizeDensityCalibrationToCurrentRoll() {
         guard
             let source = selectedAsset,
-            let calibration = source.adjustments.densityCalibration,
+            let calibration = source.adjustments.densityCalibration?.withoutRollWhite,
             calibration.hasAnyManualReference(for: activeFlatFieldRevision),
             let rollIndex = rolls.firstIndex(where: { $0.assets.contains(where: { $0.id == source.id }) })
         else { return }
@@ -1537,11 +1618,11 @@ package final class LibraryStore {
                 // are removed only from the other frames in the roll. Only
                 // Dmin/Dmax travel: each frame keeps its own chart calibration.
                 if id == source.id {
-                    asset.adjustments.densityCalibration = calibration
+                    // Unchanged.
                 } else {
                     var target = asset.adjustments.densityCalibration ?? DensityCalibration()
                     target.filmBase = sharedBase
-                    target.maximumDensity = sharedMaximum
+                    if sharedMaximum != nil || target.maximumDensity?.isRollWhite != true { target.maximumDensity = sharedMaximum }
                     asset.adjustments.densityCalibration = target.isEmpty ? nil : target
                 }
                 asset.isEdited = true
@@ -1554,7 +1635,7 @@ package final class LibraryStore {
     package func beginNeutralWhiteBalanceSampling() {
         guard
             selectedSection != .trash,
-            selectedAsset?.isConverted == true,
+            selectedAsset?.isDeveloped == true,
             selectedAsset.map({ !isSourceMissing($0) }) == true
         else {
             alert = StudioMessage("studio.convertFirst", "请先选择并转换一张可用底片")
@@ -1572,7 +1653,7 @@ package final class LibraryStore {
     package func requestNeutralWhiteBalanceSample(at point: NormalizedPoint) {
         guard
             let asset = selectedAsset,
-            asset.isConverted,
+            asset.isDeveloped,
             selectedSection != .trash,
             spatialEditingMode == .neutralWhiteBalance,
             previewShowsSelectedPhoto
@@ -1807,7 +1888,10 @@ package final class LibraryStore {
             updated.assets[i].relink(to: match.url, info: match.info, changed: match.changed)
             thumbnails.removeValue(forKey: updated.assets[i].id)
         }
-        updated.sourceFolder = folder
+        // Photos moved here from another roll have a folder of their own.
+        let isElsewhere = result.matches.count * 2 < updated.assets.count
+            && updated.sourceFolder.map { FileManager.default.fileExists(atPath: $0.path) } == true
+        if !isElsewhere { updated.sourceFolder = folder }
         if filmStripSplitDraft?.targetSourceAssetIDs.contains(where: { result.matches[$0] != nil }) == true {
             filmStripSplitDraft = nil
         }
@@ -2064,10 +2148,11 @@ package final class LibraryStore {
                    current.filmAnalysis == asset.filmAnalysis,
                    current.url == asset.url,
                    current.sourceCrop == asset.sourceCrop,
-                   current.isConverted == asset.isConverted,
+                   current.isConverted == asset.isConverted, current.isSlide == asset.isSlide,
                    current.adjustments.resolvedNegativeConversionMethod
                     == asset.adjustments.resolvedNegativeConversionMethod {
                     mutateAsset(asset.id) { $0.filmAnalysis = analysis }
+                    takeAwaitedRollWhites()
                     saveLibrary()
                 }
                 // A temporary editing variant or a changed input must never
@@ -2088,12 +2173,15 @@ package final class LibraryStore {
             }
             reportRender(isShowingOriginal
                 ? StudioMessage("studio.comparing", "正在对比未调整原片")
-                : (asset.isConverted ? analysisStatusMessage : StudioMessage("studio.original", "显示原始负片")))
+                : (asset.isSlide == true ? StudioMessage("studio.slide", "显示反转片")
+                    : asset.isConverted ? analysisStatusMessage : StudioMessage("studio.original", "显示原始负片")))
         } catch {
             if refreshingDetail || error is CancellationError { return }
             guard generation == previewGeneration, asset.id == selectedAssetID else { return }
-            alert = .failure(error)
-            if thumbnailsOnDemand { reportedPreviewFailure = alert }
+            let failure = StudioMessage.failure(error)
+            // The list of failed photos already says why.
+            if !isShowingBatchFailures || !openBatchFailures.contains(where: { $0.id == asset.id }) { alert = failure }
+            if thumbnailsOnDemand { reportedPreviewFailure = failure }
             previewImage = nil
             previewAssetID = nil
         }
@@ -2123,7 +2211,10 @@ package final class LibraryStore {
     /// newer answer stays, and an older one does not come back after it.
     func repeatAnswer(_ message: StudioMessage) {
         guard lastAnswer == message else { return }
-        if statusNotice != message, statusNotice == renderNotice || statusNotice.isTransient { statusNotice = message }
+        guard statusNotice != message, statusNotice == renderNotice || statusNotice.isTransient else { return }
+        isRepeatingAnswer = true
+        defer { isRepeatingAnswer = false }
+        statusNotice = message
     }
 
     package func previewIsCurrent(for asset: FilmAsset) -> Bool {
@@ -2244,7 +2335,7 @@ package final class LibraryStore {
                    latestAsset.filmAnalysis == currentAsset.filmAnalysis,
                    latestAsset.url == currentAsset.url,
                    latestAsset.sourceCrop == currentAsset.sourceCrop,
-                   latestAsset.isConverted == currentAsset.isConverted,
+                   latestAsset.isConverted == currentAsset.isConverted, latestAsset.isSlide == currentAsset.isSlide,
                    latestAsset.adjustments.resolvedNegativeConversionMethod
                     == currentAsset.adjustments.resolvedNegativeConversionMethod {
                     if let aspect = levelAspects[assetID] ?? analysis.apertureLevel?.aspect,
@@ -2253,6 +2344,7 @@ package final class LibraryStore {
                         continue
                     }
                     mutateAsset(assetID) { $0.filmAnalysis = analysis }
+                    takeAwaitedRollWhites()
                     saveLibrary()
                     var rendered = fingerprint
                     rendered.analysis = analysis
@@ -2321,6 +2413,7 @@ package final class LibraryStore {
             sourceIdentity: renderSource(for: asset),
             url: asset.url,
             isConverted: asset.isConverted,
+            isSlide: asset.isSlide,
             adjustments: asset.adjustments.thumbnailAdjustments,
             analysis: asset.filmAnalysis,
             sourceCrop: asset.sourceCrop,
@@ -2496,7 +2589,7 @@ package final class LibraryStore {
             spatialEditingMode == .neutralWhiteBalance,
             selectedAssetID == snapshot.id,
             let current = asset(withID: snapshot.id),
-            current.isConverted,
+            current.isDeveloped, current.isSlide == snapshot.isSlide,
             current.url == snapshot.url,
             current.sourceCrop == snapshot.sourceCrop,
             current.adjustments.gamma == snapshot.adjustments.gamma,
@@ -2562,11 +2655,13 @@ package final class LibraryStore {
         let before = family == nil ? nil : rolls[location.roll].assets[location.asset]
         let contribution = Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset])
         let compared = showsConsistency ? rolls[location.roll].assets[location.asset] : nil
+        let development = id == selectedAssetID ? rolls[location.roll].assets[location.asset].adjustments : nil
         // Editing one asset in place never moves another, so the location
         // index stays valid; only derived collections are invalidated.
         isMutatingAssetInPlace = true
         mutation(&rolls[location.roll].assets[location.asset])
         isMutatingAssetInPlace = false
+        if let development { noteDevelopment(of: id, from: development, to: rolls[location.roll].assets[location.asset].adjustments) }
         if let family, let before {
             let asset = rolls[location.roll].assets[location.asset]
             // Virtual copies differ in development only.
@@ -2581,7 +2676,8 @@ package final class LibraryStore {
         }
         if let compared {
             let asset = rolls[location.roll].assets[location.asset]
-            if asset.filmAnalysis != compared.filmAnalysis || asset.trashedAt != compared.trashedAt || asset.url != compared.url {
+            if asset.filmAnalysis != compared.filmAnalysis || asset.trashedAt != compared.trashedAt || asset.url != compared.url
+                || asset.isSlide != compared.isSlide {
                 setNeedsConsistency()
             }
         }
@@ -2658,6 +2754,7 @@ package final class LibraryStore {
     private func invalidateVisibleAssets() {
         cachedVisibleAssets = nil
         cachedCounts = nil
+        firstPhotos = [:]
         visibleAssetsRevision &+= 1
     }
 
@@ -2693,7 +2790,7 @@ package final class LibraryStore {
         location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
     }
 
-    private func thumbnailFlatFieldRevision(for asset: FilmAsset) -> UUID? {
+    func thumbnailFlatFieldRevision(for asset: FilmAsset) -> UUID? {
         guard let index = location(of: asset.id)?.roll else { return nil }
         if let cached = flatFieldRevisions[index] { return cached.revision }
         guard let profile = rolls[index].flatFieldProfile else { return nil }
@@ -2721,9 +2818,13 @@ package final class LibraryStore {
     /// change leaves their thumbnails and exports untouched; a frame that is
     /// about to be (re)analysed receives it in case it turns out borderless.
     package func renderedRollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
+        Self.renderedReference(rollDensityReference(for: asset), for: asset)
+    }
+
+    static func renderedReference(_ reference: RollDensityReference?, for asset: FilmAsset) -> RollDensityReference? {
         guard asset.isConverted,
               asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
-              let reference = rollDensityReference(for: asset) else { return nil }
+              let reference else { return nil }
         let revision = reference.sourceFlatFieldRevision
         if asset.adjustments.densityCalibration?.filmBaseReference(for: revision) != nil { return nil }
         guard let analysis = asset.filmAnalysis,
@@ -2735,6 +2836,14 @@ package final class LibraryStore {
     private func rollDensityReference(in roll: FilmRoll, session: DensityScanSession?) -> RollDensityReference? {
         let key = RollDensityKey(rollID: roll.id, session: session)
         if let cached = rollDensityReferenceCache[key] { return cached }
+        let reference = Self.makeRollDensityReference(
+            in: roll, revision: roll.flatFieldProfile?.effectiveRenderRevision, session: session
+        )
+        rollDensityReferenceCache[key] = reference
+        return reference
+    }
+
+    static func makeRollDensityReference(in roll: FilmRoll, revision: UUID?, session: DensityScanSession?) -> RollDensityReference? {
         // Virtual copies measure the same border and count once.
         var measured = Set<UUID>()
         let analyses = roll.assets.compactMap { sibling -> FilmAnalysis? in
@@ -2743,13 +2852,7 @@ package final class LibraryStore {
                !measured.insert(sibling.familyID).inserted { return nil }
             return analysis
         }
-        let reference = RollDensityReference.make(
-            from: analyses,
-            flatFieldRevision: roll.flatFieldProfile?.effectiveRenderRevision,
-            scanSession: session
-        )
-        rollDensityReferenceCache[key] = reference
-        return reference
+        return RollDensityReference.make(from: analyses, flatFieldRevision: revision, scanSession: session)
     }
 
     /// What a frame contributes to its roll base.

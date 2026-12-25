@@ -222,6 +222,7 @@ test('a small thumbnail shows its rating beside the star, not under it', async (
   const caption = page.locator('[data-feature="contact.select"]').first().locator('span[title]').last()
   const count = caption.locator('span'), star = caption.locator('svg').first()
   await expect(count).toHaveText('4')
+  await expect(count).toBeVisible()
   const [number, mark] = [(await count.boundingBox())!, (await star.boundingBox())!]
   expect(number.width).toBeGreaterThan(4)
   expect(number.x + number.width).toBeLessThanOrEqual(mark.x)

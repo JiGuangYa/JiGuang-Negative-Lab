@@ -157,7 +157,9 @@ export async function run(
   child.stderr.on('data', (data) => (log += data))
   const ended = once(child, 'exit')
   try {
-    for (let i = 0; i < 250; ++i) {
+    // The first WebView2 of a fresh build machine can take half a minute to start.
+    const started = Date.now()
+    for (;;) {
       if (child.exitCode !== null) throw Error('Studio exited with ' + child.exitCode)
       if (
         windows
@@ -168,8 +170,11 @@ export async function run(
           : log.includes('/bridge')
       )
         break
+      if (Date.now() - started > (windows ? 90000 : 25000)) throw Error('Studio did not open its page in time')
       await delay(100)
     }
+    const waited = Date.now() - started
+    if (waited > 10000) console.log('Studio took ' + Math.round(waited / 1000) + ' s to open its page')
     if (windows) {
       browser = await chromium.connectOverCDP('http://127.0.0.1:' + port)
       const context = browser.contexts()[0]

@@ -6,7 +6,7 @@ import JNLCore
 package extension LibraryStore {
     var canEditCrop: Bool {
         guard let asset = selectedAsset else { return false }
-        return asset.isConverted
+        return asset.isDeveloped
             && selectedSection != .trash
             && !isSourceMissing(asset)
             && previewImage != nil

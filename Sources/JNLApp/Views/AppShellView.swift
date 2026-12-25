@@ -93,7 +93,10 @@ struct AppShellView: View {
         .onChange(of: store.searchRequest) { _, _ in searching = true }
         // The key is released in another window then.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
-            if note.object as? NSWindow === hostWindow { store.isHandHeld = false }
+            if note.object as? NSWindow === hostWindow {
+                store.isHandHeld = false
+                store.printerHold = nil
+            }
         }
         .background(WindowReader(window: $hostWindow))
         .onChange(of: hostWindow) { _, window in
@@ -125,6 +128,7 @@ struct AppShellView: View {
             RenameFilesView()
                 .workspaceAlert(store, in: .sheet)
         }
+        .modifier(RollSheets())
         // jnl-feature: shell.whats-new
         .sheet(isPresented: Binding(
             get: { store.releaseNotes != nil },
@@ -179,6 +183,12 @@ struct AppShellView: View {
         .sheet(isPresented: $store.isShowingExportQueue) {
             ExportQueueView()
                 .environment(store)
+        }
+        .sheet(isPresented: $store.isShowingBatchFailures) {
+            BatchFailuresView()
+                .environment(store)
+                .environment(store.thumbnailCache)
+                .workspaceAlert(store, in: .sheet)
         }
         .sheet(isPresented: Binding(
             get: { store.contactSheet != nil },
@@ -489,6 +499,8 @@ struct LibraryKeyboardShortcuts: ViewModifier {
         case 116: key = "pageup"
         case 121: key = "pagedown"
         case 49: key = "space"
+        // Only the test strip waits for it.
+        case 36, 76: key = "return"
         default:
             guard let character = event.charactersIgnoringModifiers?.lowercased().first else { return false }
             key = String(character)
@@ -498,6 +510,7 @@ struct LibraryKeyboardShortcuts: ViewModifier {
         if key == "up" || key == "down", window.firstResponder is NSTableView { return false }
         // Delete removes the chosen point of the curve, not the photo.
         if store.isEditingCurve, ["up", "down", "left", "right", "delete", "escape"].contains(key) { return false }
+        if key == "return", store.testStrip == nil { return false }
         // With full keyboard access Space presses the focused control.
         if key == "space", NSApp.isFullKeyboardAccessEnabled { return false }
         return store.routeShortcut(key, modifiers: flags == .shift ? .shift : [], repeating: event.isARepeat,
@@ -523,6 +536,24 @@ struct LibraryKeyboardShortcuts: ViewModifier {
     }
 }
 
+/// Sheets that work on a whole roll.
+private struct RollSheets: ViewModifier {
+    @Environment(LibraryStore.self) private var store
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: Binding(get: { store.stockDraft != nil }, set: { if !$0 { store.stockDraft = nil } })) {
+                FilmStockView().workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(get: { store.moveDraft != nil }, set: { if !$0 { store.closeMove() } })) {
+                MoveRollView().workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(get: { store.newPhotosDraft != nil }, set: { if !$0 { store.closeNewPhotos() } })) {
+                NewPhotosView().workspaceAlert(store, in: .sheet)
+            }
+    }
+}
+
 /// Who presents an error. A window with an attached sheet cannot present
 /// another one, and the lightbox covers the window.
 enum AlertHost {
@@ -533,6 +564,7 @@ extension View {
     /// Route file errors to the active presenter so they are immediately actionable.
     func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
         var active: AlertHost {
+            if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil { return .sheet }
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil
                 || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }

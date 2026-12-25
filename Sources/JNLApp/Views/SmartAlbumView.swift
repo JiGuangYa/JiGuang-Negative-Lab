@@ -135,7 +135,7 @@ struct SmartAlbumView: View {
                 if rule.field == .imported { Text(L10n.catalogueTitle("album.days", fallback: "天内")) }
             }
         } else {
-            let isDate = rule.field == .date || rule.field == .imported
+            let isDate = rule.field.isDay
             let known = store.albumSuggestions(for: rule.field)
             HStack(spacing: 4) {
                 TextField("", text: binding(rule, \.value), prompt: Text(isDate
@@ -163,6 +163,7 @@ struct SmartAlbumView: View {
     private func title(of choice: String, in field: SmartAlbumField) -> String {
         switch field {
         case .rating: choice == "0" ? "0" : String(repeating: "★", count: Int(choice) ?? 0)
+        case .push: choice
         case .state: SmartAlbumState(rawValue: choice)?.title ?? choice
         default: Int(choice).flatMap(FilmColorLabel.init(rawValue:))?.title ?? choice
         }

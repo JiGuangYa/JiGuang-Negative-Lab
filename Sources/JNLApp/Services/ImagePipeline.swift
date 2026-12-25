@@ -126,6 +126,18 @@ actor ImagePipeline: StudioSourceReader {
     private typealias PreviewRepairs = (key: HealPreviewKey, patches: [HealPatch])
     private var previewRepairs: PreviewRepairs?
 
+    /// The scan of the photo that several developments are being looked at,
+    /// already decoded and as large as the preview needs it.
+    private struct VariantKey: Equatable {
+        let source: PreviewSourceIdentity
+        let crop: NormalizedRect?
+        let flatFieldRevision: UUID?
+        let hasFlatField: Bool
+        let scale: CGFloat
+        let dimension: CGFloat
+    }
+    private var variantSource: (key: VariantKey, prepared: PreparedSource)?
+
     private struct ProcessedFrame {
         let image: CIImage
         let analysis: FilmAnalysis?
@@ -219,6 +231,64 @@ actor ImagePipeline: StudioSourceReader {
             analysis: rendered.analysis,
             missingStep: rendered.missingStep
         )
+    }
+
+    /// Another development of a photo that is already open. Only the first one
+    /// decodes the file.
+    func variant(
+        for asset: FilmAsset,
+        colorLook: ColorLook? = nil,
+        flatFieldProfile: FlatFieldProfile? = nil,
+        rollDensityReference: RollDensityReference? = nil,
+        sourceDimension: CGFloat,
+        maxDimension: CGFloat
+    ) throws -> CGImage {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
+        let source = try variantSource(for: asset, flatFieldProfile: flatFieldProfile, dimension: sourceDimension)
+        try Task.checkCancellation()
+        let rendered = try process(
+            source, asset: asset, maxDimension: maxDimension, colorLook: colorLook,
+            rollDensityReference: rollDensityReference
+        )
+        return try makeCGImage(rendered.image, maxDimension: maxDimension)
+    }
+
+    func releaseVariants() { variantSource = nil }
+
+    private func variantSource(
+        for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, dimension: CGFloat
+    ) throws -> PreparedSource {
+        guard let identity = PreviewSourceIdentity(asset) else { throw ImagePipelineError.unsupportedImage(asset.url) }
+        // A tight crop needs more of the scan, like the preview does.
+        let tags = metadata(for: asset.url).oriented(for: asset)
+        let shown = StudioGeometry.detailPixelSize(metadata: tags, asset: asset)
+        // The decoder has already made a RAW as small as it is needed.
+        let needed = StudioGeometry.isRAW(asset.url) ? 1 : min(1, dimension / max(1, shown.width, shown.height))
+        let key = VariantKey(
+            source: identity, crop: asset.sourceCrop, flatFieldRevision: flatFieldProfile?.effectiveRenderRevision,
+            hasFlatField: flatFieldProfile?.isEnabled == true, scale: needed, dimension: dimension
+        )
+        if let variantSource, variantSource.key == key { return variantSource.prepared }
+        variantSource = nil
+        var prepared = try preparedSource(
+            for: asset, flatFieldProfile: flatFieldProfile, maxDimension: dimension, forPreview: true, previewSource: identity
+        )
+        let extent = prepared.image.extent
+        let scale = min(needed, 4_096 / max(1, extent.width, extent.height))
+        let width = max(1, Int((extent.width * scale).rounded())), height = max(1, Int((extent.height * scale).rounded()))
+        guard let raster = context.createCGImage(
+            Self.resampled(prepared.image, width: width, height: height),
+            from: CGRect(x: 0, y: 0, width: width, height: height), format: .RGBAh,
+            colorSpace: CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!, deferred: false
+        ) else { throw ImagePipelineError.renderFailed }
+        prepared.image = CIImage(cgImage: raster)
+        // Everything is measured and repaired on these pixels.
+        prepared.request = nil
+        prepared.healKey = nil
+        try Task.checkCancellation()
+        variantSource = (key, prepared)
+        return prepared
     }
 
     func preview(
@@ -476,7 +546,7 @@ actor ImagePipeline: StudioSourceReader {
     ) throws -> NeutralWhiteBalance {
         defer { context.clearCaches() }
         try Task.checkCancellation()
-        guard asset.isConverted else { throw ImagePipelineError.whiteBalanceRequiresConversion }
+        guard asset.isDeveloped else { throw ImagePipelineError.whiteBalanceRequiresConversion }
         var asset = asset
         asset.adjustments = asset.adjustments.rendered
         let source = try preparedSource(
@@ -486,12 +556,13 @@ actor ImagePipeline: StudioSourceReader {
         )
         try Task.checkCancellation()
         // The same analysis and the same dust repairs as the render.
-        let analysis = try resolvedAnalysis(
+        // A slide is sampled as it was scanned.
+        let analysis = asset.isConverted ? try resolvedAnalysis(
             for: asset,
             source: { try measurementSource(for: source) },
             sourceFlatFieldRevision: source.flatFieldRevision,
             rollDensityReference: rollDensityReference
-        )
+        ) : nil
 
         let framing = source.image.framing(of: asset, analysis)
         let scanPoint = point.clamped()
@@ -502,15 +573,18 @@ actor ImagePipeline: StudioSourceReader {
             throw ImagePipelineError.whiteBalanceSampleOutsideAperture
         }
 
-        let developed = developNegative(
-            levelled(try healed(source.image, spots: asset.adjustments.resolvedHealSpots, input: source.healInput),
-                     framing.canvas),
-            analysis: analysis.onCanvas(aperture),
-            aperture: aperture,
-            adjustments: asset.adjustments,
-            sourceFlatFieldRevision: source.flatFieldRevision,
-            rollDensityReference: rollDensityReference
-        )
+        var developed = levelled(
+            try healed(source.image, spots: asset.adjustments.resolvedHealSpots, input: source.healInput), framing.canvas)
+        if let analysis {
+            developed = developNegative(
+                developed,
+                analysis: analysis.onCanvas(aperture),
+                aperture: aperture,
+                adjustments: asset.adjustments,
+                sourceFlatFieldRevision: source.flatFieldRevision,
+                rollDensityReference: rollDensityReference
+            )
+        }
         let extent = developed.extent
         let radius = min(0.08, max(0.002, sampleRadius.isFinite ? sampleRadius : 0.012))
         let apertureRect = CGRect(
@@ -988,7 +1062,7 @@ actor ImagePipeline: StudioSourceReader {
         defer { context.clearCaches() }
         let recipe = recipe.normalized
         let caption = recipe.captionLines(metadata)
-        let metadata = recipe.resolvedEmbedsMetadata ? metadata : nil
+        let metadata = recipe.embedded(metadata)
         let written = try autoreleasepool {
             try writeExport(
                 asset: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
@@ -1565,7 +1639,7 @@ actor ImagePipeline: StudioSourceReader {
 
         let adjustments = framing.canvas == nil ? asset.adjustments : asset.adjustments.afterLevelling
         let aperture = framing.edited
-        if asset.isConverted,
+        if asset.isDeveloped,
            let correction = adjustments.neutralWhiteBalance,
            correction.sourceFlatFieldRevision == sourceFlatFieldRevision {
             image = applyNeutralWhiteBalance(
@@ -1618,8 +1692,8 @@ actor ImagePipeline: StudioSourceReader {
 
         image = applyLocalAdjustments(
             to: image,
-            adjustments: asset.isConverted ? adjustments.localAdjustments(on: framing.canvas) : [],
-            skinProtection: asset.isConverted ? adjustments.resolvedSkinProtection : 0,
+            adjustments: asset.isDeveloped ? adjustments.localAdjustments(on: framing.canvas) : [],
+            skinProtection: asset.isDeveloped ? adjustments.resolvedSkinProtection : 0,
             aperture: aperture,
             limitToAperture: analysis != nil,
             status: status
@@ -1656,7 +1730,7 @@ actor ImagePipeline: StudioSourceReader {
                 preserveSprockets: adjustments.preserveSprockets && analysis != nil
             )
         }
-        if asset.isConverted, hasCreativeEffect, adjustments.resolvedSkinProtection > 0 {
+        if asset.isDeveloped, hasCreativeEffect, adjustments.resolvedSkinProtection > 0 {
             image = applySkinProtection(
                 original: creativeOriginal,
                 transformed: image,
@@ -2552,14 +2626,9 @@ actor ImagePipeline: StudioSourceReader {
                 ? reference.filmBaseLinear
                 : nil
         }
-        analysis.densityStatistics = LinearDensityAnalyzer.analyze(
-            rgba: linearPixels,
-            width: densityWidth,
-            height: densityHeight,
-            aperture: densityApertureOverride ?? analysis.frame(on: canvas?.level),
-            rowOrder: .topToBottom,
-            searchesFilmBorder: densityApertureOverride != nil || analysis.hasDetectedAperture,
-            externalFilmBase: externalBase
+        analysis.measureDensities(
+            rgba: linearPixels, width: densityWidth, height: densityHeight, on: canvas,
+            manual: densityApertureOverride, externalFilmBase: externalBase
         )
         analysis.densityStatistics?.scanSession = session
         analysis.sourceFlatFieldRevision = sourceFlatFieldRevision

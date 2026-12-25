@@ -46,7 +46,8 @@ package extension LibraryStore {
         if asset.isFavorite { parts.append("已收藏") }
         let label = FilmColorLabel(storedValue: asset.colorLabel)
         if label != .none { parts.append("\(label.title)色标") }
-        parts.append(asset.isConverted ? "已去色罩" : "原始负片")
+        parts.append(asset.isSlide == true ? "反转片" : asset.isConverted ? "已去色罩" : "原始负片")
+        if exportState(of: asset) == .changed { parts.append(ExportState.changed.title) }
         return parts.joined(separator: "，")
     }
 
@@ -113,6 +114,16 @@ package extension LibraryStore {
         filmStockProfiles.filter { $0.family == family }
     }
 
+    /// Says so when a film of one's own gets the general starting point.
+    var filmStockSummary: String? {
+        guard let profile = recommendedFilmStockProfile else { return nil }
+        if selectedFilmStockProfile != nil { return profile.summary }
+        return L10n.catalogueTitle(
+            profile.family == .colorNegative ? "windows.film.genericColor" : "windows.film.genericBW",
+            fallback: profile.family == .colorNegative ? "没有专门的建议，按通用彩色负片起步" : "没有专门的建议，按通用黑白负片起步"
+        )
+    }
+
     var filmStockTitle: String {
         selectedFilmStockProfile?.name
             ?? selectedAssetRoll.flatMap { $0.filmStock.isEmpty ? nil : $0.filmStock }
@@ -121,5 +132,14 @@ package extension LibraryStore {
 
     var canToggleCropOrientation: Bool {
         canEditCrop && cropSupportsOrientation
+    }
+}
+
+package extension FilmStockFamily {
+    var title: String {
+        switch self {
+        case .colorNegative: L10n.catalogueTitle("windows.film.colorNegative", fallback: "彩色负片")
+        case .blackAndWhiteNegative: L10n.catalogueTitle("windows.film.blackAndWhiteNegative", fallback: "黑白负片")
+        }
     }
 }

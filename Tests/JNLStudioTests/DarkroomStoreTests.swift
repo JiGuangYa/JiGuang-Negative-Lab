@@ -780,6 +780,116 @@ struct RecipeStoreTests {
     }
 }
 
+/// Frames without anything white take their white point from the roll.
+@MainActor
+@Suite("White of the roll", .serialized)
+struct RollWhiteStoreTests {
+    /// `blue` is the density of the densest part in blue; 1.6 is white.
+    private static func scan(blue: Double = 1.6) -> DensityStatistics {
+        func light(_ red: Double, _ green: Double, _ blue: Double) -> RGBValue {
+            RGBValue(red: 0.5 * pow(10, -red), green: 0.3 * pow(10, -green), blue: 0.2 * pow(10, -blue))
+        }
+        return DensityStatistics(
+            filmBaseLinear: light(0, 0, 0), maximumDensityLinear: light(1.2, 1.4, blue), apertureSampleCount: 1_000,
+            filmBaseSampleCount: 200, filmBaseSource: .filmBorder, apertureHighlightLinear: light(0.2, 0.2, 0.2))
+    }
+
+    private func library(converted: Bool, yellow: Set<Int> = [3], _ edit: @escaping (inout [FilmAsset]) -> Void = { _ in }) async throws -> DarkroomLibrary {
+        let library = try await DarkroomLibrary((1...6).map { "F\($0).png" }) { assets in
+            for index in assets.indices {
+                assets[index].isConverted = converted
+                guard converted else { continue }
+                var analysis = FilmAnalysis.fallback
+                analysis.densityStatistics = Self.scan(blue: yellow.contains(index) ? 0.7 : 1.6)
+                assets[index].filmAnalysis = analysis
+                assets[index].adjustments.negativeConversionMethod = .densityV1
+            }
+            edit(&assets)
+        }
+        for index in 0..<6 {
+            await library.engine.record(developed: Self.scan(blue: yellow.contains(index) ? 0.7 : 1.6), forFile: "F\(index + 1).png")
+        }
+        return library
+    }
+
+    private func white(_ store: LibraryStore, _ index: Int) -> DensityReference? {
+        store.rolls[0].assets[index].adjustments.densityCalibration?.maximumDensity
+    }
+
+    @Test func aBatchLendsTheWhiteOfTheRoll() async throws {
+        let library = try await library(converted: false)
+        defer { library.close() }
+        let store = library.store
+        store.startBatchConversion()
+        for _ in 0..<2000 where store.isBatchRunning || store.rolls[0].assets.contains { !$0.isConverted } { try await Task.sleep(for: .milliseconds(5)) }
+        let lent = try #require(white(store, 3))
+        #expect(lent.isRollWhite == true && (0..<6).filter { white(store, $0) != nil } == [3])
+        // The ratio of the others, at a density that clips nothing.
+        #expect(abs(log10(0.2 / lent.linearRGB.blue) / log10(0.5 / lent.linearRGB.red) - 1.6 / 1.2) < 0.001)
+        for _ in 0..<2000 where !store.statusNotice.text.contains("没有白色") { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.statusNotice.text.contains("1 张没有白色"))
+        library.history.undo()
+        #expect(store.rolls[0].assets.allSatisfy { !$0.isConverted } && white(store, 3) == nil)
+    }
+
+    @Test func earlierPhotosKeepTheirLookUntilAsked() async throws {
+        let library = try await library(converted: true) { assets in
+            assets[4].filmAnalysis?.densityStatistics = Self.scan(blue: 0.7)
+            assets[4].adjustments.densityCalibration = DensityCalibration(maximumDensity: DensityReference(linearRGB: RGBValue(red: 0.03, green: 0.012, blue: 0.005)))
+        }
+        defer { library.close() }
+        let store = library.store
+        #expect(white(store, 3) == nil)
+        store.showConsistency()
+        #expect(store.consistency?.withoutWhite == 1)
+        #expect(store.perform(.rollWhites))
+        #expect(white(store, 3)?.isRollWhite == true)
+        // Sampled by hand is sampled by hand.
+        #expect(white(store, 4)?.isRollWhite == nil && white(store, 4) != nil)
+        for _ in 0..<400 where store.consistency?.withoutWhite != 0 { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(store.consistency?.withoutWhite == 0)
+        let taken = white(store, 3)
+        #expect(store.perform(.rollWhites) && white(store, 3) == taken)
+        library.history.undo()
+        #expect(white(store, 3) == nil)
+    }
+
+    @Test func aLentWhiteStaysWithItsFrame() async throws {
+        let library = try await library(converted: true)
+        defer { library.close() }
+        let store = library.store
+        store.takeRollWhites()
+        await store.selectAsset(store.rolls[0].assets[3].id)
+        try await library.settle()
+        #expect(store.densityInspector.rollWhite && store.densityInspector.maximumTitle == "Dmax 同卷")
+        #expect(!store.densityInspector.canSynchronize)
+        store.synchronizeDensityCalibrationToCurrentRoll()
+        #expect(white(store, 0) == nil)
+        store.copyAdjustments()
+        await store.selectAsset(store.rolls[0].assets[0].id)
+        store.pasteAdjustments()
+        #expect(white(store, 0) == nil)
+        // Pasting the other way does not take it away either.
+        store.copyAdjustments()
+        await store.selectAsset(store.rolls[0].assets[3].id)
+        store.pasteAdjustments()
+        #expect(white(store, 3)?.isRollWhite == true)
+        store.clearDensityCalibration()
+        #expect(white(store, 3) == nil)
+    }
+
+    @Test func aPhotoDevelopedAloneComparesItselfWithItsRoll() async throws {
+        let library = try await library(converted: true) { $0[3].isConverted = false; $0[3].filmAnalysis = nil }
+        defer { library.close() }
+        let store = library.store
+        await store.selectAsset(store.rolls[0].assets[3].id)
+        try await library.settle()
+        store.convertSelected()
+        for _ in 0..<1000 where white(store, 3) == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(white(store, 3)?.isRollWhite == true)
+    }
+}
+
 @MainActor
 @Suite("Roll consistency panel", .serialized)
 struct ConsistencyStoreTests {
@@ -908,9 +1018,10 @@ struct LightboxStoreTests {
         #expect(store.routeShortcut("home") && names(store) == "A.png")
 
         // Keys of the hidden workspace do nothing and are not passed on.
-        for key in ["r", "q", "c", "y"] { #expect(store.routeShortcut(key)) }
+        for key in ["r", "q", "c", "y", "k", "t"] { #expect(store.routeShortcut(key)) }
         #expect(!store.isSpatialEditing && !store.isComparing && store.lightbox != nil)
-        #expect(!store.routeShortcut("k") && !store.routeShortcut("4", editingText: true))
+        #expect(!store.showsPrinterKeys && store.testStrip == nil)
+        #expect(!store.routeShortcut("u") && !store.routeShortcut("4", editingText: true))
 
         try await library.settle()
         #expect(store.routeShortcut("\\") && store.lightbox?.showsOriginal == true && !store.isShowingOriginal)

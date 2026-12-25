@@ -46,7 +46,7 @@ struct Pipeline: Sendable {
         }
         let scan = try Scan(request)
         repairs = try Repairs(scan, request, spots: a.resolvedHealSpots)
-        let analysis = request.isConverted ? try Renderer.analyze(request, scan: scan, refresh: false) : nil
+        let analysis = request.isConverted && !request.isSlide ? try Renderer.analyze(request, scan: scan, refresh: false) : nil
         // Everything after the repairs works on the upright scan, so the
         // frame, the masks and the crop are upright as well.
         let framing = scan.framing(a, analysis)

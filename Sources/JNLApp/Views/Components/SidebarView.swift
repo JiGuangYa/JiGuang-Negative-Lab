@@ -204,17 +204,27 @@ struct SidebarView: View {
                 }
             }
             .disabled(!store.canPerform(.rawPolicy(.camera), source: .roll(roll.id)))
+            Menu(StudioMenu.Family.rollFilmKind.title) {
+                // jnl-feature: library.negatives
+                rollKind(.treatAsNegative, roll)
+                // jnl-feature: library.slides
+                rollKind(.treatAsSlide, roll)
+            }
             Divider()
             // jnl-feature: library.batch
             rollCommand(.convertRoll, roll)
             // jnl-feature: library.level
             rollCommand(.levelRoll, roll)
+            // jnl-feature: library.whites
+            rollCommand(.rollWhites, roll)
             // jnl-feature: library.consistency
             rollCommand(.consistency, roll)
             Divider()
             Menu(StudioMenu.Family.rollOutput.title) {
                 // jnl-feature: library.export
                 rollCommand(.exportRoll, roll)
+                // jnl-feature: library.export-changed
+                rollCommand(.reexportChanged, roll)
                 Divider()
                 // jnl-feature: library.contact-sheet
                 rollCommand(.contactSheet, roll)
@@ -226,6 +236,8 @@ struct SidebarView: View {
             Divider()
             // jnl-feature: library.rename
             rollCommand(.renameRoll, roll)
+            rollCommand(.filmStock, roll)
+            rollCommand(.findNewPhotos, roll)
             // jnl-feature: library.relink
             rollCommand(.relinkRoll, roll)
             // jnl-feature: library.folder
@@ -234,6 +246,14 @@ struct SidebarView: View {
             // jnl-feature: library.remove
             rollCommand(.removeRoll, roll, role: .destructive)
         }
+    }
+
+    private func rollKind(_ command: StudioCommand, _ roll: FilmRoll) -> some View {
+        let source = StudioCommand.Source.roll(roll.id)
+        return Toggle(store.title(for: command, source: source), isOn: Binding(
+            get: { store.isOn(command, source: source) == true }, set: { _ in store.perform(command, source: source) }
+        ))
+        .disabled(!store.canPerform(command, source: source))
     }
 
     private func rollCommand(_ command: StudioCommand, _ roll: FilmRoll, role: ButtonRole? = nil) -> some View {

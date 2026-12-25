@@ -121,6 +121,18 @@ export function Consistency() {
           {studioText(note)}
         </p>
       ))}
+      {session.withoutWhite > 0 && (
+        <p className={s.note + ' row'}>
+          <span>{t('consistency.withoutWhite', session.withoutWhite)}</span>
+          <B
+            data-feature="consistency.whites"
+            data-tip={t('consistency.whites.hint')}
+            onClick={() => command({ type: 'consistency', action: 'whites', rollID: session.rollID })}
+          >
+            {t('consistency.whites')}
+          </B>
+        </p>
+      )}
       {table ? (
         <Table frames={report.frames} current={current} />
       ) : (

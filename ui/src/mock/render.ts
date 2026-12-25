@@ -4,6 +4,7 @@ import type {
 import { curveValues } from '../bridge/curve'
 import { around, flipY } from '../bridge/picture'
 import { pictureOf } from './geometry'
+import { developed } from '../film'
 import { contactGrid, contactPage, frame, full } from '../bridge/generated/spec'
 type Work = {
   request: PixelRequest
@@ -242,7 +243,7 @@ function render(job: Work) {
   const all = d.localAdjustments ?? []
   const selected = all.find((m) => m.id === request.maskID)
   const masks = (selected ? all.slice(0, all.indexOf(selected)) : all).filter((m) => m.isEnabled)
-  const negative = request.original || !a.isConverted
+  const negative = !a.isSlide && (request.original || !a.isConverted)
   const p = negative ? img.data : healed(img, d.healSpots ?? [], clip)
   const print = darkroomPrint(d.monochrome)
   const inputs = Array.from({ length: 256 }, (_, i) => i / 255),
@@ -279,6 +280,12 @@ function render(job: Work) {
       let r = (249 - p[offset]) / 0.85,
         g = (180 - p[offset + 1]) / 0.62,
         b = (123 - p[offset + 2]) / 0.42
+      if (a.isSlide && request.original) {
+        dst[k] = r
+        dst[k + 1] = g
+        dst[k + 2] = b
+        continue
+      }
       const outside = u < edge.x || u > edge.x + edge.width || v < edge.y || v > edge.y + edge.height
       if (selected && request.purpose === 'maskCoverage') {
         dst[k] = dst[k + 1] = dst[k + 2] = outside ? 0 : 255 * maskWeight(selected, x, y, scan.width / scan.height, r, g, b)
@@ -557,7 +564,7 @@ function contactSheet(job: Work, { recipe, cells, title, details, page }: NonNul
       ctx.fillStyle = '#262320'
       ctx.fillRect(x - 0.05, y, pitch * scale + 0.1, rowHeight)
       ctx.fillStyle = paper
-      if (!medium && cell.asset.isConverted)
+      if (!medium && developed(cell.asset))
         for (let k = 0; k < 8; k++)
           for (const top of [2.01, 30.2]) {
             ctx.beginPath()
@@ -566,7 +573,7 @@ function contactSheet(job: Work, { recipe, cells, title, details, page }: NonNul
           }
     }
     const edge = (medium ? 2.75 : 2.01) * scale,
-      whole = film && !cell.asset.isConverted,
+      whole = film && !developed(cell.asset),
       bw = (whole ? pitch : fw) * scale,
       bh = whole ? rowHeight - 2 * edge : fh * scale,
       bx = x + (pitch * scale - bw) / 2,

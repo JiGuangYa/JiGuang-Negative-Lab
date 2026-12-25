@@ -5,6 +5,10 @@ const wave = (i: number, step: number) => Math.sin(i * step) * 0.6 + Math.sin(i 
 const encode = (ev: number) => Math.min(1, 1.055 * (0.34 * 2 ** ev) ** (1 / 2.4) - 0.055)
 
 /** A believable roll: a flicker, a thin and a dense frame, and one under a lamp. */
+/** Every fifth developed photo of the mock shows nothing white. */
+export const withoutWhite = (roll: FilmRoll) =>
+  roll.assets.filter((a, i) => i % 5 === 1 && !a.trashedAt && a.isConverted && !a.isSlide && !a.adjustments.densityCalibration?.maximumDensity)
+
 export function consistency(roll: FilmRoll, selected: string | undefined, pending: number): ConsistencyState {
   const seen = new Set<string>(),
     photos = roll.assets.filter((a) => {
@@ -42,6 +46,7 @@ export function consistency(roll: FilmRoll, selected: string | undefined, pendin
     report: { frames, limits },
     notes,
     pending,
+    withoutWhite: withoutWhite(roll).length,
     current: photos.find((a) => a.id === (family?.copyOf ?? family?.id))?.id,
   }
 }

@@ -188,6 +188,13 @@ button.more {
   padding: 1px;
   background: #10111591;
 }
+.image > .outdated {
+  inset: auto 3px 3px auto;
+  color: #fff;
+}
+.heart:has(~ .outdated) {
+  right: 26px;
+}
 .caption {
   width: 100%;
   font-size: 12px;

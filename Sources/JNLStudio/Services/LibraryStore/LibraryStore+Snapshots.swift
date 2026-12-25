@@ -60,6 +60,8 @@ package extension LibraryStore {
         finishSpatialEditing(silent: true)
         isEditingFilmAperture = false
         guard registerUndo("恢复快照") else { return }
+        // The copies of a photo are the same piece of film.
+        if snapshot.isSlide != asset.isSlide { treat([asset.id], asSlide: snapshot.isSlide == true) }
         mutateAsset(asset.id) { stored in
             stored.adjustments = snapshot.adjustments
             stored.adjustments.removeUnavailableColorLook(in: customColorLooks)

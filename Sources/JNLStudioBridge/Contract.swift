@@ -62,12 +62,32 @@ struct Progress: Codable {
 }
 
 enum NoticeAction: String, Codable {
-    case reveal, queue
+    case reveal, queue, failures
+}
+
+enum FailuresAction: String, Codable {
+    case open, close, retry
+}
+
+struct FailuresCommand: Codable {
+    let action: FailuresAction
+}
+
+struct FailedPhoto: Codable {
+    let id: UUID
+    let filename: String
+    let reason: [StudioPhrase]
+}
+
+/// Present while the list is open.
+struct FailuresState: Codable {
+    let work: BatchFailureWork
+    let photos: [FailedPhoto]
 }
 
 struct Notice: Codable {
     let message: [StudioPhrase]
-    /// Offered inside the notice of a finished export.
+    /// Offered inside the notice of a finished export or batch.
     let action: NoticeAction?
 }
 
@@ -116,6 +136,8 @@ package struct PixelRequest: Codable, Sendable {
     package let page: Int?
     /// A picture of the recipe panel, instead of the photo itself.
     package let recipe: RecipePicture?
+    /// A cell of the open test strip.
+    package let strip: TestStripValues?
 }
 
 enum Appearance: String, Codable {
@@ -134,6 +156,9 @@ struct Preferences: Codable {
     var brush: Double?
     var sensitivity: Double?
     var layout: WorkspaceLayout?
+    var presetPreview: Bool?
+    var exportAuthor: String?
+    var exportCopyright: String?
 }
 
 /// How the window was left: which panes show and how wide they are.
@@ -159,10 +184,13 @@ struct PreferencePatch: Codable {
     let foldedSections: [DevelopmentSection]?
     let showClipping: Bool?
     let cropGuide: CropGuide?
+    let presetPreview: Bool?
+    let exportAuthor: String?
+    let exportCopyright: String?
 }
 
 enum Maximum: String, Codable {
-    case manual, automatic, neutralHighlight, limited
+    case manual, automatic, neutralHighlight, limited, roll
 }
 
 struct DensityStatus: Codable {
@@ -220,6 +248,7 @@ struct JobSummary: Codable {
     let finishedAt: Date?
     let failureMessage: String?
     let cancellationRequested: Bool
+    let skipped: Bool?
 
     init(_ job: ExportJob) {
         id = job.id
@@ -235,6 +264,7 @@ struct JobSummary: Codable {
         finishedAt = job.finishedAt
         failureMessage = job.failureMessage
         cancellationRequested = job.cancellationRequested
+        skipped = job.skipped
     }
 }
 
@@ -353,6 +383,8 @@ struct ConsistencyState: Codable {
     let notes: [[StudioPhrase]]
     /// Frames still to be measured.
     let pending: Int
+    /// Developed frames without a white of their own that could take the roll's.
+    let withoutWhite: Int
     /// The frame of the previewed photo.
     let current: UUID?
 }
@@ -433,6 +465,8 @@ struct StudioState: Codable {
     let stripAnalyses: [String: FilmStripSegmentation]
     var rolls: [FilmRoll]
     var missingOriginals: [UUID]
+    /// Edited since their last export.
+    let changedExports: [UUID]
     let degraded: [String: String]
     var renderRevisions: [String: Int]
     var metadata: [String: ImageMetadata]
@@ -448,6 +482,12 @@ struct StudioState: Codable {
     let albumDraft: AlbumDraftState?
     let yearbook: Yearbook?
     let renameDraft: RenameDraft?
+    let moveDraft: MoveDraft?
+    let stockDraft: FilmStockDraft?
+    let newPhotosDraft: NewPhotosDraft?
+    let filmStocks: [FilmStockChoice]
+    /// The roll whose development record could be taken over.
+    let processingSource: String?
     let releaseNotes: ReleaseNotes?
     let libraryFilter: LibraryFilter
     let sortOrder: AssetSortOrder
@@ -466,7 +506,14 @@ struct StudioState: Codable {
     let canUndo: Bool
     let canRedo: Bool
     let adjustmentClipboard: AdjustmentClipboard?
+    let lastDevelopedID: UUID?
+    let printer: PrinterKeys?
+    let testStrip: TestStripState?
     let exportDraftIDs: [UUID]?
+    /// What was asked for as well but cannot be exported yet.
+    let exportSkipped: ExportSkipped?
+    let exportSameName: SameNamePolicy
+    let exportPreflight: ExportPreflight?
     let exportRecipe: ExportRecipe
     let exportPlans: ExportPlans
     let exportDestinationFolder: String
@@ -477,6 +524,7 @@ struct StudioState: Codable {
     let webAlbumRecipe: WebAlbumRecipe
     let recipe: RecipeState?
     let consistency: ConsistencyState?
+    let failures: FailuresState?
     let densitometer: DensitometerState?
     let autoLevel: AutoLevelState?
     let tether: TetherState?
@@ -516,13 +564,36 @@ struct StateDelta: Codable {
 }
 
 enum CommandName: String, Codable {
-    case photo, crop, cropDrag, resetGeometry, prepareExport, cancelExport
-    case select, browse, mark, adjust, aperture, convert, reanalyze, reset, undo, redo
+    case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
+    case select, browse, mark, adjust, aperture, convert, treatAsSlide, treatAsNegative, reanalyze, reset, undo, redo
     case copy, trash, restore, empty, cancelBatch, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
+    case movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures
+}
+
+enum TestStripAction: String, Codable {
+    case open, close, finish, take, focus, move, page, step
+}
+
+struct TestStripCommand: Codable {
+    let action: TestStripAction
+    /// The cell, row by row, for `take` and `focus`.
+    let index: Int?
+    let dx: Int?
+    let dy: Int?
+    let page: TestStripPage?
+    let step: TestStripStep?
+}
+
+struct FineTuneCommand: Codable {
+    let control: FineTuneControl
+    let up: Bool
+    /// A third of the step.
+    let fine: Bool?
+    /// One press of the key.
+    let group: UUID?
 }
 
 struct JumpToStepCommand: Codable {
@@ -613,6 +684,16 @@ struct CropDragCommand: Codable {
 
 struct PrepareExportCommand: Codable {
     let rollID: UUID?
+    /// Only what was changed since its last export.
+    let changed: Bool?
+    /// Shows the last exported file of this photo instead.
+    let reveal: UUID?
+    /// What to do with the photos the open panel leaves out.
+    let skipped: SkippedExportAction?
+}
+
+enum SkippedExportAction: String, Codable {
+    case convert, select
 }
 
 enum ContactSheetAction: String, Codable {
@@ -679,6 +760,39 @@ struct ShortcutCommand: Codable {
     let resetAll: Bool?
 }
 
+enum FilmStockAction: String, Codable {
+    case open, apply, close
+}
+
+enum NewPhotosAction: String, Codable {
+    case open, toggle, add, close
+}
+
+struct NewPhotosCommand: Codable {
+    let action: NewPhotosAction
+    let rollID: UUID?
+    /// One of the files on offer.
+    let file: String?
+}
+
+struct FilmStockCommand: Codable {
+    let action: FilmStockAction
+    let rollID: UUID?
+    let name: String?
+    let family: FilmStockFamily?
+}
+
+enum MovePhotosAction: String, Codable {
+    case open, split, change, apply, close
+}
+
+struct MovePhotosCommand: Codable {
+    let action: MovePhotosAction
+    /// Nil is a new roll.
+    let rollID: UUID?
+    let name: String?
+}
+
 enum RenameFilesAction: String, Codable {
     case open, preview, apply, close
 }
@@ -741,6 +855,8 @@ struct YearbookCommand: Codable {
 
 enum ConsistencyAction: String, Codable {
     case open, close, select, outliers
+    /// Lends the white of the roll to frames without one.
+    case whites
 }
 
 struct ConsistencyCommand: Codable {
@@ -875,7 +991,7 @@ struct ImportCommand: Codable {
 }
 
 enum RollAction: String, Codable {
-    case rename, remove, relink, camera, ignore, stock, flat, disable, enable, clear
+    case rename, remove, relink, camera, ignore, stock, flat, disable, enable, clear, slide, negative
 }
 
 struct RollArchiveCommand: Codable {
@@ -885,6 +1001,17 @@ struct RollArchiveCommand: Codable {
     let filmLens: String?
     let ratedISO: Int?
     let rollNotes: String?
+}
+
+enum ProcessingAction: String, Codable {
+    case set, `repeat`
+}
+
+struct ProcessingCommand: Codable {
+    let action: ProcessingAction
+    let rollID: UUID
+    let field: ProcessingField?
+    let text: String?
 }
 
 struct RollCommand: Codable {
@@ -952,6 +1079,14 @@ struct ExportCommand: Codable {
     let recipe: ExportRecipe
     let folder: String
     let ids: [UUID]
+    let sameName: SameNamePolicy?
+}
+
+/// Counts what the open export panel would do with these settings.
+struct CheckExportCommand: Codable {
+    let recipe: ExportRecipe
+    let folder: String
+    let sameName: SameNamePolicy?
 }
 
 enum QueueAction: String, Codable {

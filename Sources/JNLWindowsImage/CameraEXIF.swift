@@ -92,7 +92,10 @@ final class CameraEXIF {
     }
 
     func segment(width: Int, height: Int, colorSpace: ExportColorSpace, catalog: ExportMetadata?, version: String?) -> Data {
-        if let catalog {
+        // The camera's owner digitised the film, which is another thing.
+        if let creator = catalog?.creator { image[315] = .text(creator) }
+        if let rights = catalog?.rights { image[33432] = .text(rights) }
+        if let catalog, catalog.isSignatureOnly != true {
             image[305] = .text("JiGuang Negative Lab" + (version.map { " \($0)" } ?? ""))
             if !catalog.summary.isEmpty { image[270] = .text(catalog.summary) }
         }

@@ -154,6 +154,7 @@ package struct DetailRegionPlan: Equatable {
 package struct PreviewRenderFingerprint: Equatable {
     package let source: PreviewSourceIdentity
     package let isConverted: Bool
+    package let isSlide: Bool?
     package let adjustments: FilmAdjustments
     package let analysis: FilmAnalysis?
     package let colorLookImportedAt: Date?
@@ -163,6 +164,7 @@ package struct PreviewRenderFingerprint: Equatable {
     package init(source: PreviewSourceIdentity, render: ThumbnailRenderFingerprint) {
         self.source = source
         isConverted = render.isConverted
+        isSlide = render.isSlide
         adjustments = render.adjustments
         analysis = isConverted ? render.analysis : nil
         colorLookImportedAt = render.colorLookImportedAt

@@ -65,32 +65,18 @@ package extension LibraryStore {
     }
 
     func setSelectedFilmStock(_ profileID: String) {
-        guard
-            let profile = FilmStockProfileCatalog.profile(id: profileID),
-            let rollID = selectedAssetRoll?.id,
-            let index = rolls.firstIndex(where: { $0.id == rollID })
-        else { return }
-        guard registerUndo("设置胶片型号") else { return }
-        rolls[index].filmStock = profile.name
-        saveLibrary()
-        statusNotice = StudioMessage("studio.stock", "“%@”已标记为 %@", rolls[index].name, profile.name)
+        guard let profile = FilmStockProfileCatalog.profile(id: profileID), let rollID = selectedAssetRoll?.id else { return }
+        setFilmStock(profile.name, for: rollID)
     }
 
     /// Marks the roll's film as not specified, so exports stop naming one.
     func clearSelectedFilmStock() {
-        guard
-            let rollID = selectedAssetRoll?.id,
-            let index = rolls.firstIndex(where: { $0.id == rollID }),
-            !rolls[index].filmStock.isEmpty
-        else { return }
-        guard registerUndo("清除胶片型号") else { return }
-        rolls[index].filmStock = ""
-        saveLibrary()
-        statusNotice = StudioMessage("studio.unspecified", "胶片型号已设为未指定")
+        guard let rollID = selectedAssetRoll?.id else { return }
+        setFilmStock("", for: rollID)
     }
 
     func applySelectedFilmStockRecommendation() {
-        guard selectedSection != .trash, let profile = selectedFilmStockProfile else { return }
+        guard selectedSection != .trash, let profile = recommendedFilmStockProfile else { return }
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
         isShowingOriginal = false
@@ -100,7 +86,7 @@ package extension LibraryStore {
                 let currentLookID = asset.adjustments.colorLookID
                 asset.adjustments = asset.adjustments.applyingPreset(profile.recommendedAdjustments)
                 asset.adjustments.colorLookID = currentLookID
-                asset.isConverted = true
+                asset.markDeveloped()
                 asset.isEdited = true
             }
         }
@@ -238,7 +224,7 @@ package extension LibraryStore {
         return visible[last...].first { !ids.contains($0) } ?? visible[..<last].last { !ids.contains($0) }
     }
 
-    private func refreshCollectionSelection(completionMessage: StudioMessage, selecting id: UUID? = nil) {
+    func refreshCollectionSelection(completionMessage: StudioMessage, selecting id: UUID? = nil) {
         let visible = filteredAssets.map(\.id)
         let firstID = id.flatMap { visible.contains($0) ? $0 : nil } ?? visible.first
         selectedAssetID = firstID
@@ -267,7 +253,7 @@ package extension LibraryStore {
     func convertRoll(_ id: UUID) async {
         guard !isBatchRunning else { return }
         clearLibraryFilter()
-        await selectRoll(id)
+        await selectRoll(id, resuming: false)
         // The user may have opened another roll while this one loaded; the
         // action then no longer applies to what is on screen.
         guard isShowingRoll(id) else { return }
@@ -280,24 +266,18 @@ package extension LibraryStore {
     }
 
     /// Opens the roll, selects its developed, online photos and shows export
-    /// settings. Undeveloped or offline frames are skipped and reported.
+    /// settings, which name the undeveloped and offline frames.
     func exportRoll(_ id: UUID) async {
         clearLibraryFilter()
-        await selectRoll(id)
+        await selectRoll(id, resuming: false)
         guard isShowingRoll(id) else { return }
         let visible = filteredAssets
-        let exportable = visible.filter { $0.isConverted && !isSourceMissing($0) }
-        guard let first = exportable.first else {
-            alert = StudioMessage("studio.noExports", "这卷胶片还没有可导出的照片。请先批量去色罩，并确认原片在线。")
-            return
+        let ready = exportScope(of: visible).ready
+        if let first = ready.first {
+            await selectAsset(first.id)
+            guard isShowingRoll(id) else { return }
+            selectedAssetIDs = Set(ready.map(\.id))
         }
-        await selectAsset(first.id)
-        guard isShowingRoll(id) else { return }
-        selectedAssetIDs = Set(exportable.map(\.id))
-        let skipped = visible.count - exportable.count
-        exportSelection()
-        if skipped > 0 {
-            statusNotice = StudioMessage("studio.skipped", "将导出 %@ 张，已跳过 %@ 张未去色罩或离线的照片", exportable.count, skipped)
-        }
+        beginExport(visible)
     }
 }

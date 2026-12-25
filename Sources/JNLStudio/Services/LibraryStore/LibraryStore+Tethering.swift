@@ -203,9 +203,9 @@ package extension LibraryStore {
     }
 
     /// Panels that work on the selection.
-    private var hasOpenPanel: Bool {
+    internal var hasOpenPanel: Bool {
         isShowingExportSetup || isShowingSelectivePaste || filmStripSplitDraft != nil || contactSheet != nil || webAlbum != nil
-            || level != nil || recipe != nil || frameLog != nil || albumDraft != nil || yearbook != nil
+            || level != nil || recipe != nil || frameLog != nil || albumDraft != nil || yearbook != nil || moveDraft != nil || stockDraft != nil || newPhotosDraft != nil
     }
 
     private var importedPaths: Set<String> { Set(allAssets.map(\.url.standardizedFileURL.path)) }
@@ -293,6 +293,7 @@ package extension LibraryStore {
         if tetherSettings.converts {
             for index in count..<roll.assets.count {
                 roll.assets[index].develop(like: tetherSettings.carriesSettings ? before : [], policy: roll.resolvedRAWOrientationPolicy)
+                if roll.assets[index].isConverted { photosAwaitingRollWhite.insert(roll.assets[index].id) }
             }
         }
         // Not an undo step of its own: ⌘Z belongs to what the user did last,
@@ -346,7 +347,7 @@ package extension LibraryStore {
 private extension FilmAsset {
     /// Develops a photo like the last one of `roll`.
     mutating func develop(like roll: [FilmAsset], policy: RAWOrientationPolicy) {
-        let models = roll.reversed().filter { $0.isConverted && $0.trashedAt == nil }
+        let models = roll.reversed().filter { $0.isDeveloped && $0.isSlide == isSlide && $0.trashedAt == nil }
         if let model = models.first {
             adjustments = adjustments.pasting(model.adjustments, groups: .standard)
             // A strip that lies upside down or back to front does so for the
@@ -360,7 +361,7 @@ private extension FilmAsset {
         } else {
             adjustments.negativeConversionMethod = .densityV1
         }
-        isConverted = true
-        isEdited = true
+        markDeveloped()
+        isEdited = isConverted || !models.isEmpty
     }
 }

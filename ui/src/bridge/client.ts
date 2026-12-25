@@ -223,7 +223,7 @@ export class Client {
       }
     })
     if (this.urlFallback) {
-      if (purpose.startsWith('thumb')) this.waiting.set(id, start)
+      if (/^(thumb|presetThumb)/.test(purpose)) this.waiting.set(id, start)
       else this.waiting = new Map([[id, start], ...this.waiting])
       this.pump()
     } else void start()

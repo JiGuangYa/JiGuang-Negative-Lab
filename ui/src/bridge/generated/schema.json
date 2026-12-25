@@ -268,9 +268,190 @@
       "properties": {
         "rollID": {
           "type": "string"
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "reveal": {
+          "type": "string"
+        },
+        "skipped": {
+          "$ref": "#/$defs/SkippedExportAction"
         }
       },
       "required": []
+    },
+    "SkippedExportAction": {
+      "enum": [
+        "convert",
+        "select"
+      ]
+    },
+    "CheckExportCommand": {
+      "type": "object",
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/ExportRecipe"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "sameName": {
+          "$ref": "#/$defs/SameNamePolicy"
+        }
+      },
+      "required": [
+        "recipe",
+        "folder"
+      ]
+    },
+    "ExportRecipe": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "$ref": "#/$defs/ExportFileFormat"
+        },
+        "bitDepth": {
+          "$ref": "#/$defs/ExportBitDepth"
+        },
+        "colorSpace": {
+          "$ref": "#/$defs/ExportColorSpace"
+        },
+        "jpegQuality": {
+          "type": "number"
+        },
+        "filenameSuffix": {
+          "type": "string"
+        },
+        "maxLongEdge": {
+          "type": "integer"
+        },
+        "embedsMetadata": {
+          "type": "boolean"
+        },
+        "filenameTemplate": {
+          "type": "string"
+        },
+        "frame": {
+          "$ref": "#/$defs/ExportFrame"
+        },
+        "sharpening": {
+          "$ref": "#/$defs/ExportSharpening"
+        }
+      },
+      "required": [
+        "format",
+        "bitDepth",
+        "colorSpace",
+        "jpegQuality",
+        "filenameSuffix"
+      ]
+    },
+    "ExportFileFormat": {
+      "enum": [
+        "jpeg",
+        "tiff"
+      ]
+    },
+    "ExportBitDepth": {
+      "enum": [
+        8,
+        16
+      ]
+    },
+    "ExportColorSpace": {
+      "enum": [
+        "sRGB",
+        "displayP3",
+        "adobeRGB1998"
+      ]
+    },
+    "ExportFrame": {
+      "type": "object",
+      "properties": {
+        "matte": {
+          "$ref": "#/$defs/FrameMatte"
+        },
+        "shape": {
+          "$ref": "#/$defs/FrameShape"
+        },
+        "margin": {
+          "type": "number"
+        },
+        "caption": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FrameCaptionField"
+          }
+        }
+      },
+      "required": [
+        "matte",
+        "shape",
+        "margin",
+        "caption"
+      ]
+    },
+    "FrameMatte": {
+      "enum": [
+        "white",
+        "warmWhite",
+        "charcoal"
+      ]
+    },
+    "FrameShape": {
+      "enum": [
+        "border",
+        "portrait",
+        "square",
+        "instant"
+      ]
+    },
+    "FrameCaptionField": {
+      "enum": [
+        "stock",
+        "camera",
+        "lens",
+        "exposure",
+        "date",
+        "number"
+      ]
+    },
+    "ExportSharpening": {
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/SharpeningTarget"
+        },
+        "strength": {
+          "$ref": "#/$defs/SharpeningStrength"
+        }
+      },
+      "required": [
+        "target",
+        "strength"
+      ]
+    },
+    "SharpeningTarget": {
+      "enum": [
+        "screen",
+        "glossy",
+        "matte"
+      ]
+    },
+    "SharpeningStrength": {
+      "enum": [
+        "low",
+        "standard",
+        "high"
+      ]
+    },
+    "SameNamePolicy": {
+      "enum": [
+        "rename",
+        "skip",
+        "replace"
+      ]
     },
     "SelectCommand": {
       "type": "object",
@@ -377,6 +558,9 @@
         },
         "developmentState": {
           "$ref": "#/$defs/DevelopmentStateFilter"
+        },
+        "exportState": {
+          "$ref": "#/$defs/ExportState"
         }
       },
       "required": [
@@ -401,6 +585,13 @@
         "any",
         "converted",
         "unconverted"
+      ]
+    },
+    "ExportState": {
+      "enum": [
+        "never",
+        "current",
+        "changed"
       ]
     },
     "MarkCommand": {
@@ -959,6 +1150,9 @@
         },
         "sampledAt": {
           "type": "number"
+        },
+        "isRollWhite": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -1355,7 +1549,9 @@
         "flat",
         "disable",
         "enable",
-        "clear"
+        "clear",
+        "slide",
+        "negative"
       ]
     },
     "CatalogCommand": {
@@ -1461,6 +1657,15 @@
         },
         "cropGuide": {
           "$ref": "#/$defs/CropGuide"
+        },
+        "presetPreview": {
+          "type": "boolean"
+        },
+        "exportAuthor": {
+          "type": "string"
+        },
+        "exportCopyright": {
+          "type": "string"
         }
       },
       "required": []
@@ -1544,153 +1749,15 @@
           "items": {
             "type": "string"
           }
+        },
+        "sameName": {
+          "$ref": "#/$defs/SameNamePolicy"
         }
       },
       "required": [
         "recipe",
         "folder",
         "ids"
-      ]
-    },
-    "ExportRecipe": {
-      "type": "object",
-      "properties": {
-        "format": {
-          "$ref": "#/$defs/ExportFileFormat"
-        },
-        "bitDepth": {
-          "$ref": "#/$defs/ExportBitDepth"
-        },
-        "colorSpace": {
-          "$ref": "#/$defs/ExportColorSpace"
-        },
-        "jpegQuality": {
-          "type": "number"
-        },
-        "filenameSuffix": {
-          "type": "string"
-        },
-        "maxLongEdge": {
-          "type": "integer"
-        },
-        "embedsMetadata": {
-          "type": "boolean"
-        },
-        "filenameTemplate": {
-          "type": "string"
-        },
-        "frame": {
-          "$ref": "#/$defs/ExportFrame"
-        },
-        "sharpening": {
-          "$ref": "#/$defs/ExportSharpening"
-        }
-      },
-      "required": [
-        "format",
-        "bitDepth",
-        "colorSpace",
-        "jpegQuality",
-        "filenameSuffix"
-      ]
-    },
-    "ExportFileFormat": {
-      "enum": [
-        "jpeg",
-        "tiff"
-      ]
-    },
-    "ExportBitDepth": {
-      "enum": [
-        8,
-        16
-      ]
-    },
-    "ExportColorSpace": {
-      "enum": [
-        "sRGB",
-        "displayP3",
-        "adobeRGB1998"
-      ]
-    },
-    "ExportFrame": {
-      "type": "object",
-      "properties": {
-        "matte": {
-          "$ref": "#/$defs/FrameMatte"
-        },
-        "shape": {
-          "$ref": "#/$defs/FrameShape"
-        },
-        "margin": {
-          "type": "number"
-        },
-        "caption": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/FrameCaptionField"
-          }
-        }
-      },
-      "required": [
-        "matte",
-        "shape",
-        "margin",
-        "caption"
-      ]
-    },
-    "FrameMatte": {
-      "enum": [
-        "white",
-        "warmWhite",
-        "charcoal"
-      ]
-    },
-    "FrameShape": {
-      "enum": [
-        "border",
-        "portrait",
-        "square",
-        "instant"
-      ]
-    },
-    "FrameCaptionField": {
-      "enum": [
-        "stock",
-        "camera",
-        "lens",
-        "exposure",
-        "date",
-        "number"
-      ]
-    },
-    "ExportSharpening": {
-      "type": "object",
-      "properties": {
-        "target": {
-          "$ref": "#/$defs/SharpeningTarget"
-        },
-        "strength": {
-          "$ref": "#/$defs/SharpeningStrength"
-        }
-      },
-      "required": [
-        "target",
-        "strength"
-      ]
-    },
-    "SharpeningTarget": {
-      "enum": [
-        "screen",
-        "glossy",
-        "matte"
-      ]
-    },
-    "SharpeningStrength": {
-      "enum": [
-        "low",
-        "standard",
-        "high"
       ]
     },
     "QueueCommand": {
@@ -1827,6 +1894,44 @@
         "filmLens",
         "ratedISO",
         "rollNotes"
+      ]
+    },
+    "ProcessingCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ProcessingAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "field": {
+          "$ref": "#/$defs/ProcessingField"
+        },
+        "text": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action",
+        "rollID"
+      ]
+    },
+    "ProcessingAction": {
+      "enum": [
+        "set",
+        "repeat"
+      ]
+    },
+    "ProcessingField": {
+      "enum": [
+        "sleeve",
+        "date",
+        "developer",
+        "time",
+        "temperature",
+        "push",
+        "lab"
       ]
     },
     "ContactSheetCommand": {
@@ -1990,7 +2095,8 @@
         "open",
         "close",
         "select",
-        "outliers"
+        "outliers",
+        "whites"
       ]
     },
     "RollConsistencyIssue": {
@@ -2229,7 +2335,12 @@
         "place",
         "note",
         "filename",
-        "imported"
+        "imported",
+        "sleeve",
+        "developed",
+        "developer",
+        "push",
+        "lab"
       ]
     },
     "SmartAlbumComparison": {
@@ -2533,6 +2644,90 @@
         "playsSound"
       ]
     },
+    "MovePhotosCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/MovePhotosAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "MovePhotosAction": {
+      "enum": [
+        "open",
+        "split",
+        "change",
+        "apply",
+        "close"
+      ]
+    },
+    "FilmStockCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/FilmStockAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "family": {
+          "$ref": "#/$defs/FilmStockFamily"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "FilmStockAction": {
+      "enum": [
+        "open",
+        "apply",
+        "close"
+      ]
+    },
+    "FilmStockFamily": {
+      "enum": [
+        "colorNegative",
+        "blackAndWhiteNegative"
+      ]
+    },
+    "NewPhotosCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/NewPhotosAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "NewPhotosAction": {
+      "enum": [
+        "open",
+        "toggle",
+        "add",
+        "close"
+      ]
+    },
     "ExplainCommand": {
       "type": "object",
       "properties": {
@@ -2542,6 +2737,86 @@
       },
       "required": [
         "action"
+      ]
+    },
+    "FineTuneCommand": {
+      "type": "object",
+      "properties": {
+        "control": {
+          "$ref": "#/$defs/FineTuneControl"
+        },
+        "up": {
+          "type": "boolean"
+        },
+        "fine": {
+          "type": "boolean"
+        },
+        "group": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "control",
+        "up"
+      ]
+    },
+    "FineTuneControl": {
+      "enum": [
+        "exposure",
+        "contrast",
+        "tint",
+        "temperature"
+      ]
+    },
+    "TestStripCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/TestStripAction"
+        },
+        "index": {
+          "type": "integer"
+        },
+        "dx": {
+          "type": "integer"
+        },
+        "dy": {
+          "type": "integer"
+        },
+        "page": {
+          "$ref": "#/$defs/TestStripPage"
+        },
+        "step": {
+          "$ref": "#/$defs/TestStripStep"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "TestStripAction": {
+      "enum": [
+        "open",
+        "close",
+        "finish",
+        "take",
+        "focus",
+        "move",
+        "page",
+        "step"
+      ]
+    },
+    "TestStripPage": {
+      "enum": [
+        "color",
+        "tone"
+      ]
+    },
+    "TestStripStep": {
+      "enum": [
+        "small",
+        "medium",
+        "large"
       ]
     },
     "JumpToStepCommand": {
@@ -2605,6 +2880,24 @@
       "required": [
         "key",
         "modifiers"
+      ]
+    },
+    "FailuresCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/FailuresAction"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "FailuresAction": {
+      "enum": [
+        "open",
+        "close",
+        "retry"
       ]
     },
     "StudioCommand": {
@@ -2728,10 +3021,41 @@
             },
             "rollID": {
               "type": "string"
+            },
+            "changed": {
+              "type": "boolean"
+            },
+            "reveal": {
+              "type": "string"
+            },
+            "skipped": {
+              "$ref": "#/$defs/SkippedExportAction"
             }
           },
           "required": [
             "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "checkExport"
+            },
+            "recipe": {
+              "$ref": "#/$defs/ExportRecipe"
+            },
+            "folder": {
+              "type": "string"
+            },
+            "sameName": {
+              "$ref": "#/$defs/SameNamePolicy"
+            }
+          },
+          "required": [
+            "type",
+            "recipe",
+            "folder"
           ]
         },
         {
@@ -2866,6 +3190,28 @@
           "properties": {
             "type": {
               "const": "convert"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "treatAsSlide"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "treatAsNegative"
             }
           },
           "required": [
@@ -3390,6 +3736,9 @@
               "items": {
                 "type": "string"
               }
+            },
+            "sameName": {
+              "$ref": "#/$defs/SameNamePolicy"
             }
           },
           "required": [
@@ -3521,6 +3870,31 @@
           },
           "required": [
             "type",
+            "rollID"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "processing"
+            },
+            "action": {
+              "$ref": "#/$defs/ProcessingAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "field": {
+              "$ref": "#/$defs/ProcessingField"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action",
             "rollID"
           ]
         },
@@ -3875,10 +4249,153 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "movePhotos"
+            },
+            "action": {
+              "$ref": "#/$defs/MovePhotosAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "filmStock"
+            },
+            "action": {
+              "$ref": "#/$defs/FilmStockAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "family": {
+              "$ref": "#/$defs/FilmStockFamily"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "newPhotos"
+            },
+            "action": {
+              "$ref": "#/$defs/NewPhotosAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "file": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "explain"
             },
             "action": {
               "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "reuse"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "printerKeys"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "fineTune"
+            },
+            "control": {
+              "$ref": "#/$defs/FineTuneControl"
+            },
+            "up": {
+              "type": "boolean"
+            },
+            "fine": {
+              "type": "boolean"
+            },
+            "group": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "control",
+            "up"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "testStrip"
+            },
+            "action": {
+              "$ref": "#/$defs/TestStripAction"
+            },
+            "index": {
+              "type": "integer"
+            },
+            "dx": {
+              "type": "integer"
+            },
+            "dy": {
+              "type": "integer"
+            },
+            "page": {
+              "$ref": "#/$defs/TestStripPage"
+            },
+            "step": {
+              "$ref": "#/$defs/TestStripStep"
             }
           },
           "required": [
@@ -3970,6 +4487,21 @@
           },
           "required": [
             "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "failures"
+            },
+            "action": {
+              "$ref": "#/$defs/FailuresAction"
+            }
+          },
+          "required": [
+            "type",
+            "action"
           ]
         }
       ]
@@ -4205,6 +4737,12 @@
             "type": "string"
           }
         },
+        "changedExports": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "degraded": {
           "type": "object",
           "additionalProperties": {
@@ -4270,6 +4808,24 @@
         },
         "renameDraft": {
           "$ref": "#/$defs/RenameDraft"
+        },
+        "moveDraft": {
+          "$ref": "#/$defs/MoveDraft"
+        },
+        "stockDraft": {
+          "$ref": "#/$defs/FilmStockDraft"
+        },
+        "newPhotosDraft": {
+          "$ref": "#/$defs/NewPhotosDraft"
+        },
+        "filmStocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FilmStockChoice"
+          }
+        },
+        "processingSource": {
+          "type": "string"
         },
         "releaseNotes": {
           "$ref": "#/$defs/ReleaseNotes"
@@ -4346,11 +4902,29 @@
         "adjustmentClipboard": {
           "$ref": "#/$defs/AdjustmentClipboard"
         },
+        "lastDevelopedID": {
+          "type": "string"
+        },
+        "printer": {
+          "$ref": "#/$defs/PrinterKeys"
+        },
+        "testStrip": {
+          "$ref": "#/$defs/TestStripState"
+        },
         "exportDraftIDs": {
           "type": "array",
           "items": {
             "type": "string"
           }
+        },
+        "exportSkipped": {
+          "$ref": "#/$defs/ExportSkipped"
+        },
+        "exportSameName": {
+          "$ref": "#/$defs/SameNamePolicy"
+        },
+        "exportPreflight": {
+          "$ref": "#/$defs/ExportPreflight"
         },
         "exportRecipe": {
           "$ref": "#/$defs/ExportRecipe"
@@ -4384,6 +4958,9 @@
         },
         "consistency": {
           "$ref": "#/$defs/ConsistencyState"
+        },
+        "failures": {
+          "$ref": "#/$defs/FailuresState"
         },
         "densitometer": {
           "$ref": "#/$defs/DensitometerState"
@@ -4457,6 +5034,7 @@
         "stripAnalyses",
         "rolls",
         "missingOriginals",
+        "changedExports",
         "degraded",
         "renderRevisions",
         "metadata",
@@ -4465,6 +5043,7 @@
         "searchText",
         "shortcutOverrides",
         "smartAlbums",
+        "filmStocks",
         "libraryFilter",
         "sortOrder",
         "filteredAssets",
@@ -4476,6 +5055,7 @@
         "pasteGroups",
         "canUndo",
         "canRedo",
+        "exportSameName",
         "exportRecipe",
         "exportPlans",
         "exportDestinationFolder",
@@ -4648,7 +5228,8 @@
         "manual",
         "automatic",
         "neutralHighlight",
-        "limited"
+        "limited",
+        "roll"
       ]
     },
     "StripLayout": {
@@ -4794,11 +5375,17 @@
         "rollNotes": {
           "type": "string"
         },
+        "processing": {
+          "$ref": "#/$defs/ProcessingRecord"
+        },
         "rawOrientationPolicy": {
           "$ref": "#/$defs/RAWOrientationPolicy"
         },
         "flatFieldProfile": {
           "$ref": "#/$defs/FlatFieldProfile"
+        },
+        "isSlide": {
+          "type": "boolean"
         },
         "assets": {
           "type": "array",
@@ -4814,6 +5401,33 @@
         "filmStock",
         "assets"
       ]
+    },
+    "ProcessingRecord": {
+      "type": "object",
+      "properties": {
+        "sleeve": {
+          "type": "string"
+        },
+        "date": {
+          "type": "string"
+        },
+        "developer": {
+          "type": "string"
+        },
+        "time": {
+          "type": "string"
+        },
+        "temperature": {
+          "type": "string"
+        },
+        "push": {
+          "type": "string"
+        },
+        "lab": {
+          "type": "string"
+        }
+      },
+      "required": []
     },
     "RAWOrientationPolicy": {
       "enum": [
@@ -5035,6 +5649,15 @@
         },
         "record": {
           "$ref": "#/$defs/FrameRecord"
+        },
+        "isSlide": {
+          "type": "boolean"
+        },
+        "otherDevelopment": {
+          "$ref": "#/$defs/ParkedDevelopment"
+        },
+        "lastExport": {
+          "$ref": "#/$defs/ExportRecord"
         }
       },
       "required": [
@@ -5410,6 +6033,9 @@
         "isConverted": {
           "type": "boolean"
         },
+        "isSlide": {
+          "type": "boolean"
+        },
         "manualAperture": {
           "$ref": "#/$defs/NormalizedRect"
         },
@@ -5451,6 +6077,72 @@
         }
       },
       "required": []
+    },
+    "ParkedDevelopment": {
+      "type": "object",
+      "properties": {
+        "adjustments": {
+          "$ref": "#/$defs/FilmAdjustments"
+        },
+        "isConverted": {
+          "type": "boolean"
+        },
+        "isEdited": {
+          "type": "boolean"
+        },
+        "filmAnalysis": {
+          "$ref": "#/$defs/FilmAnalysis"
+        }
+      },
+      "required": [
+        "adjustments",
+        "isConverted",
+        "isEdited"
+      ]
+    },
+    "ExportRecord": {
+      "type": "object",
+      "properties": {
+        "date": {
+          "type": "number"
+        },
+        "url": {
+          "type": "string"
+        },
+        "edits": {
+          "type": "string"
+        },
+        "measured": {
+          "$ref": "#/$defs/ExportMeasurement"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "date",
+        "url",
+        "edits"
+      ]
+    },
+    "ExportMeasurement": {
+      "type": "object",
+      "properties": {
+        "aperture": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "base": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "maximum": {
+          "$ref": "#/$defs/RGBValue"
+        }
+      },
+      "required": [
+        "aperture",
+        "base",
+        "maximum"
+      ]
     },
     "ImageMetadata": {
       "type": "object",
@@ -5722,6 +6414,173 @@
         "after"
       ]
     },
+    "MoveDraft": {
+      "type": "object",
+      "properties": {
+        "isSplit": {
+          "type": "boolean"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "first": {
+          "type": "string"
+        },
+        "last": {
+          "type": "string"
+        },
+        "companions": {
+          "type": "integer"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MoveWarning"
+          }
+        },
+        "isMoving": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "isSplit",
+        "count",
+        "first",
+        "last",
+        "companions",
+        "targets",
+        "name",
+        "warnings",
+        "isMoving"
+      ]
+    },
+    "MoveWarning": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/MoveWarningKind"
+        },
+        "count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "count"
+      ]
+    },
+    "MoveWarningKind": {
+      "enum": [
+        "flatField",
+        "filmBase",
+        "orientation"
+      ]
+    },
+    "FilmStockDraft": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "rollName": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "family": {
+          "$ref": "#/$defs/FilmStockFamily"
+        }
+      },
+      "required": [
+        "rollID",
+        "rollName",
+        "name",
+        "family"
+      ]
+    },
+    "NewPhotosDraft": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "rollName": {
+          "type": "string"
+        },
+        "isSearching": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NewPhoto"
+          }
+        },
+        "leftOut": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "rollID",
+        "rollName",
+        "isSearching",
+        "files",
+        "leftOut"
+      ]
+    },
+    "NewPhoto": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "modified": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "modified"
+      ]
+    },
+    "FilmStockChoice": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "family": {
+          "$ref": "#/$defs/FilmStockFamily"
+        },
+        "isBuiltIn": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "isBuiltIn"
+      ]
+    },
     "ReleaseNotes": {
       "type": "object",
       "properties": {
@@ -5778,6 +6637,15 @@
         },
         "layout": {
           "$ref": "#/$defs/WorkspaceLayout"
+        },
+        "presetPreview": {
+          "type": "boolean"
+        },
+        "exportAuthor": {
+          "type": "string"
+        },
+        "exportCopyright": {
+          "type": "string"
         }
       },
       "required": [
@@ -5977,6 +6845,161 @@
         "sourceFilename"
       ]
     },
+    "PrinterKeys": {
+      "type": "object",
+      "properties": {
+        "changed": {
+          "$ref": "#/$defs/FineTuneControl"
+        },
+        "isAtLimit": {
+          "type": "boolean"
+        },
+        "count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "isAtLimit",
+        "count"
+      ]
+    },
+    "TestStripState": {
+      "type": "object",
+      "properties": {
+        "assetID": {
+          "type": "string"
+        },
+        "page": {
+          "$ref": "#/$defs/TestStripPage"
+        },
+        "step": {
+          "$ref": "#/$defs/TestStripStep"
+        },
+        "pages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TestStripPage"
+          }
+        },
+        "values": {
+          "$ref": "#/$defs/TestStripValues"
+        },
+        "focus": {
+          "type": "integer"
+        },
+        "isChanged": {
+          "type": "boolean"
+        },
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TestStripCell"
+          }
+        }
+      },
+      "required": [
+        "assetID",
+        "page",
+        "step",
+        "pages",
+        "values",
+        "focus",
+        "isChanged",
+        "cells"
+      ]
+    },
+    "TestStripValues": {
+      "type": "object",
+      "properties": {
+        "exposure": {
+          "type": "number"
+        },
+        "contrast": {
+          "type": "number"
+        },
+        "temperature": {
+          "type": "number"
+        },
+        "tint": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "exposure",
+        "contrast",
+        "temperature",
+        "tint"
+      ]
+    },
+    "TestStripCell": {
+      "type": "object",
+      "properties": {
+        "values": {
+          "$ref": "#/$defs/TestStripValues"
+        },
+        "isAvailable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "values",
+        "isAvailable"
+      ]
+    },
+    "ExportSkipped": {
+      "type": "object",
+      "properties": {
+        "undeveloped": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "offline": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "undeveloped",
+        "offline"
+      ]
+    },
+    "ExportPreflight": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "integer"
+        },
+        "renamed": {
+          "type": "integer"
+        },
+        "skipped": {
+          "type": "integer"
+        },
+        "replaced": {
+          "type": "integer"
+        },
+        "protected": {
+          "type": "integer"
+        },
+        "estimatedBytes": {
+          "type": "integer"
+        },
+        "freeBytes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "files",
+        "renamed",
+        "skipped",
+        "replaced",
+        "protected"
+      ]
+    },
     "ExportPlans": {
       "type": "object",
       "properties": {
@@ -6062,6 +7085,9 @@
         },
         "cancellationRequested": {
           "type": "boolean"
+        },
+        "skipped": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -6109,6 +7135,15 @@
         },
         "record": {
           "$ref": "#/$defs/FrameRecord"
+        },
+        "creator": {
+          "type": "string"
+        },
+        "rights": {
+          "type": "string"
+        },
+        "isSignatureOnly": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -6323,6 +7358,9 @@
         "pending": {
           "type": "integer"
         },
+        "withoutWhite": {
+          "type": "integer"
+        },
         "current": {
           "type": "string"
         }
@@ -6331,7 +7369,8 @@
         "rollID",
         "report",
         "notes",
-        "pending"
+        "pending",
+        "withoutWhite"
       ]
     },
     "RollConsistencyReport": {
@@ -6413,6 +7452,53 @@
         "exposure",
         "warmth",
         "tint"
+      ]
+    },
+    "FailuresState": {
+      "type": "object",
+      "properties": {
+        "work": {
+          "$ref": "#/$defs/BatchFailureWork"
+        },
+        "photos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FailedPhoto"
+          }
+        }
+      },
+      "required": [
+        "work",
+        "photos"
+      ]
+    },
+    "BatchFailureWork": {
+      "enum": [
+        "conversion",
+        "framing",
+        "splitting"
+      ]
+    },
+    "FailedPhoto": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "filename",
+        "reason"
       ]
     },
     "DensitometerState": {
@@ -6939,6 +8025,9 @@
         },
         "recipe": {
           "$ref": "#/$defs/RecipePicture"
+        },
+        "strip": {
+          "$ref": "#/$defs/TestStripValues"
         }
       },
       "required": [
@@ -7123,7 +8212,8 @@
     "NoticeAction": {
       "enum": [
         "reveal",
-        "queue"
+        "queue",
+        "failures"
       ]
     },
     "Prompt": {

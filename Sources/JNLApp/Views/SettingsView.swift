@@ -32,6 +32,8 @@ private struct GeneralSettingsView: View {
     @AppStorage(PreviewQuality.defaultsKey) private var previewQuality = PreviewQuality.standard.rawValue
     @AppStorage("JNLShowsFilmstrip") private var showsFilmstrip = false
     @AppStorage(AutoAdvance.defaultsKey) private var autoAdvance = false
+    // jnl-feature: settings.preset-preview
+    @AppStorage(PresetHoverPreview.defaultsKey) private var presetPreview = true
 
     var body: some View {
         Form {
@@ -66,6 +68,7 @@ private struct GeneralSettingsView: View {
                     .foregroundStyle(AppTheme.secondaryLabel)
                 // jnl-feature: settings.strip
                 Toggle("始终显示底部胶片条", isOn: $showsFilmstrip)
+                Toggle(L10n.catalogueTitle("windows.settings.preset-preview", fallback: "指向预设时在照片上预览"), isOn: $presetPreview)
             }
 
             Section("图库") {
@@ -144,6 +147,24 @@ private struct ExportSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
+            Section {
+                // jnl-feature: settings.author
+                TextField(L10n.catalogueTitle("windows.settings.author", fallback: "作者"), text: $store.exportAuthor)
+                // jnl-feature: settings.copyright
+                TextField(
+                    L10n.catalogueTitle("windows.settings.copyright", fallback: "版权声明"), text: $store.exportCopyright,
+                    prompt: Text(verbatim: L10n.catalogueTitle("windows.settings.copyrightExample", fallback: "© {year} 你的名字"))
+                )
+            } header: {
+                Text(L10n.catalogueTitle("windows.settings.signature", fallback: "署名"))
+            } footer: {
+                Text(verbatim: L10n.catalogueTitle(
+                    "windows.settings.signatureHint",
+                    fallback: "写入每个导出文件的 XMP 和 EXIF，与是否写入评分无关；留空则不写。{year} 会换成拍摄年份，没有记录时用导出当年。"
+                ))
+                .font(.caption)
+                .foregroundStyle(AppTheme.secondaryLabel)
+            }
             Section("默认导出文件夹") {
                 LabeledContent("文件夹") {
                     HStack {
@@ -188,6 +209,8 @@ struct KeyboardShortcutsView: View {
                 section(L10n.catalogueTitle("help.canvas", fallback: "画面工具"), ShortcutSpec.workspace.filter {
                     $0.scope == .crop || $0.scope == .heal
                 })
+                section(store.title(for: .printerKeys) + " · " + L10n.catalogueTitle("windows.printer.third", fallback: "⇧ 三分之一步"),
+                        ShortcutSpec.workspace.filter { $0.scope == .printer })
                 Text(L10n.catalogueTitle("help.space", fallback: "按住空格") + " · " + L10n.catalogueTitle("help.hand", fallback: "拖动画面"))
                 Text(L10n.catalogueTitle("help.cropDrag", fallback: "裁剪保持形状或从中心缩放"))
             }

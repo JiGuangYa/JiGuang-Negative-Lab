@@ -1882,6 +1882,9 @@ final class LibraryStoreTests {
         #expect(store.selectedAssets.count == 4 && store.selectedAssets.allSatisfy { $0.sourceAssetID == draft.sourceAssetID })
         #expect(store.alert?.parts.first?.key == "studio.batchAutoPartial")
         #expect(store.alert?.parts.first?.arguments == ["1", "2", "4", "1"])
+        // The strip that was left alone is on the list, with the reason.
+        #expect(store.batchFailures?.work == .splitting && store.openBatchFailures.map(\.id) == [failed])
+        #expect(store.openBatchFailures.first?.reason.parts.first?.key == "studio.unsupported" && store.exportNotice == .failures)
         undo.undo()
         #expect(!undo.canUndo && store.rolls == before)
     }
@@ -2709,14 +2712,16 @@ final class LibraryStoreTests {
         // that puts its last photo first.
         store.sortOrder = .filenameDescending
         await store.selectRoll(first.id)
-        try require(store.selectedAssetID == first.assets[2].id, "切换胶卷应选中当前排序下的第一张")
-        store.libraryFilter.minimumRating = 4
+        try require(store.selectedAssetID == first.assets[0].id, "切换胶卷应回到上次那一张")
+        await store.selectRoll(second.id)
+        try require(store.selectedAssetID == second.assets[2].id, "第一次打开胶卷应选中当前排序下的第一张")
+        store.libraryFilter.minimumRating = 5
         await store.selectRoll(second.id)
         try require(
-            store.selectedAssetID == second.assets[2].id,
+            store.selectedAssetID == second.assets[1].id,
             "切换胶卷应选中网格里的第一张，而不是被筛选隐藏的照片"
         )
-        try require(store.selectedAssets.map(\.id) == [second.assets[2].id], "操作对象应是可见的那一张")
+        try require(store.selectedAssets.map(\.id) == [second.assets[1].id], "操作对象应是可见的那一张")
         store.sortOrder = .filenameAscending
         await store.selectRoll(first.id)
         try require(

@@ -203,6 +203,9 @@ export function EditableCombo(p: Feature & {
   label: string
   placeholder?: string
   maxLength?: number
+  /** Takes a listed entry at once if typing is only kept as a draft. */
+  choose?: (v: string) => void
+  input?: ComponentProps<'input'>
 }) {
   return (
     <span className={s.editable}>
@@ -213,6 +216,7 @@ export function EditableCombo(p: Feature & {
         maxLength={p.maxLength}
         value={p.value}
         onChange={(e) => p.change(e.target.value)}
+        {...p.input}
       />
       {p.options.length > 0 && (
         <span>
@@ -221,7 +225,7 @@ export function EditableCombo(p: Feature & {
             data-feature={p['data-feature']}
             aria-label={t(p['data-feature']!)}
             value={p.options.includes(p.value) ? p.value : ''}
-            onChange={(e) => p.change(e.target.value)}
+            onChange={(e) => (p.choose ?? p.change)(e.target.value)}
           >
             <option value="" hidden />
             {p.options.map((name) => (

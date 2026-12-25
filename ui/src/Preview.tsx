@@ -46,6 +46,9 @@ import { paintClipping } from './Clipping'
 import { DensitometerLayer, measure, useZoneTint } from './Densitometer'
 import { Compare } from './Compare'
 import { comparing } from './comparison'
+import { PrinterKeys } from './PrinterKeys'
+import { TestStrip } from './TestStrip'
+import { PresetName, PresetOverlay } from './PresetPicker'
 import s from './Preview.module.css'
 export function Preview({ dropping }: { dropping: boolean }) {
   const a = useUI(current),
@@ -53,11 +56,13 @@ export function Preview({ dropping }: { dropping: boolean }) {
     protection = useUI((s) => s.state.protection),
     importing = useUI((s) => !!s.imports),
     empty = useUI((s) => !s.state.rolls.length),
-    sides = useUI(comparing)
+    sides = useUI(comparing),
+    strip = useUI((s) => s.state.testStrip)
   return (
     <main className={s.stage} data-empty={empty} aria-label={t('preview')}>
       {a && !offline ? (
-        sides ? <Compare a={a}><Notice /></Compare> : <Photo key={a.id} a={a} />
+        strip?.assetID === a.id ? <><TestStrip a={a} state={strip} /><Notice /></>
+        : sides ? <Compare a={a}><Notice /></Compare> : <Photo key={a.id} a={a} />
       ) : (
         <div className={s.empty} data-feature={empty ? 'contact.empty' : undefined}>
           {offline ? (
@@ -102,6 +107,7 @@ export function Preview({ dropping }: { dropping: boolean }) {
         </div>
       )}
       {!a || offline ? <Notice /> : null}
+      {a && !offline && <PrinterKeys />}
       <Batch />
     </main>
   )
@@ -119,19 +125,20 @@ function Notice() {
     return () => window.clearTimeout(timer)
   }, [seen, action, count])
   if (!message) return null
+  const follow = () => {
+    ui({ toast: undefined, toastAction: undefined, ...(action === 'queue' ? { sheet: 'queue' as const } : {}) })
+    if (action === 'reveal') void command({ type: 'queue', action: 'follow' })
+    if (action === 'failures') void command({ type: 'failures', action: 'open' })
+  }
   return (
     <div role="status" className={'acrylic ' + s.notice}>
       {message}
-      {action && (
-        <button
-          type="button"
-          className="ghost"
-          data-feature="export.notice"
-          onClick={() => {
-            ui({ toast: undefined, toastAction: undefined, ...(action === 'queue' ? { sheet: 'queue' as const } : {}) })
-            if (action === 'reveal') void command({ type: 'queue', action: 'follow' })
-          }}
-        >
+      {action === 'failures' ? (
+        <button type="button" className="ghost" data-feature="failures.open" onClick={follow}>
+          {t('export.notice.failures')}
+        </button>
+      ) : action && (
+        <button type="button" className="ghost" data-feature="export.notice" onClick={follow}>
           {t('export.notice.' + action)}
         </button>
       )}
@@ -196,6 +203,8 @@ function Photo({ a }: { a: FilmAsset }) {
   // These pick on the film itself and need all of it, as it was scanned.
   const sampling = mode === 'densityFilmBase' || mode === 'densityMaximum' || mode === 'colorChecker',
     original = compare || sampling
+  // A tool needs the photo as it is.
+  const looksAtPresets = mode === 'none' && !original
   const q = useUI((s) => s.state.preferences.previewQuality),
     m = useUI((s) => s.state.metadata[a.id]),
     renderRevision = useUI((s) => s.state.renderRevisions[a.id])
@@ -418,6 +427,7 @@ function Photo({ a }: { a: FilmAsset }) {
         { assetID: a.id, renderRevision, original, purpose: 'preview', editing, maxDimension: quality[q] },
         (header, buffer) => {
           upload(canvas.current!, header, buffer)
+          if (get().presetPreview?.applied) ui({ presetPreview: undefined })
           paintNavigator()
           paintWarning(canvas.current!, warning.current!)
           paintTint()
@@ -655,6 +665,7 @@ function Photo({ a }: { a: FilmAsset }) {
           <div className={s.warning} hidden={!tinted}>
             <canvas ref={tint} />
           </div>
+          {looksAtPresets && <PresetOverlay a={a} />}
           </div>
           <Overlay
             a={a}
@@ -727,10 +738,11 @@ function Photo({ a }: { a: FilmAsset }) {
           {loading ? (
             <span data-feature="preview.loading">{t('preview.loading')}</span>
           ) : (
-            failed ? t('unavailable') : t(original ? 'originalScan' : a.isConverted ? 'positive' : 'contact.negative')
+            failed ? t('unavailable') : t(original ? 'originalScan' : a.isSlide ? 'slide' : a.isConverted ? 'positive' : 'contact.negative')
           )}{' '}
           · {a.filename}
         </span>
+        {looksAtPresets && <PresetName />}
         {degraded && (
           <span className="floating warn" data-feature="preview.degraded">
             {t('preview.degraded')} · {degraded}

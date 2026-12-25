@@ -21,18 +21,21 @@ import type {
   FilmRoll,
   RadialLocalAdjustment,
   LightboxSettings,
+  FineTuneControl,
   CropAspectPreset,
 } from './bridge/generated/studio'
 import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeScales, type MenuRow } from './bridge/generated/spec'
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
+import { developed } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const features: Record<string, string> = {
   importPhotos: 'shell.import',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
+  reexportChanged: 'export.changed',
   exportQueue: 'queue.show',
   contactSheet: 'print.sheet',
   webAlbum: 'webalbum.show',
@@ -41,10 +44,15 @@ const features: Record<string, string> = {
   editAlbum: 'album.edit',
   deleteAlbum: 'album.delete',
   renameFiles: 'photo.rename',
+  moveToRoll: 'photo.move',
+  splitRoll: 'photo.split-roll',
   yearbook: 'yearbook.show',
   copy: 'edit.copy',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
+  reuse: 'edit.reuse',
+  printerKeys: 'edit.printer-keys',
+  testStrip: 'edit.test-strip',
   sidebar: 'shell.sidebar',
   inspector: 'shell.inspector',
   filmstrip: 'shell.filmstrip',
@@ -53,6 +61,7 @@ const features: Record<string, string> = {
   clipping: 'preview.clipping',
   densitometer: 'preview.densitometer',
   consistency: 'consistency.show',
+  rollWhites: 'consistency.whites',
   survey: 'lightbox.survey',
   lightbox: 'lightbox.open',
   slideshow: 'lightbox.play',
@@ -117,6 +126,8 @@ const features: Record<string, string> = {
   importTemplates: 'split.import-templates',
   deletePreset: 'preset.delete',
   renamePreset: 'preset.rename',
+  treatAsSlide: 'edit.slide',
+  treatAsNegative: 'edit.negative',
   reanalyze: 'inspector.frame.reanalyze',
   editAperture: 'inspector.frame.manual',
   automaticAperture: 'inspector.frame.auto',
@@ -133,11 +144,16 @@ const features: Record<string, string> = {
 const rollFeatures: Record<string, string> = {
   importRoll: 'library.add',
   tether: 'library.tether',
+  treatAsSlide: 'library.slides',
+  treatAsNegative: 'library.negatives',
   convertRoll: 'library.batch',
   exportRoll: 'library.export',
+  reexportChanged: 'library.export-changed',
   contactSheet: 'library.contact-sheet',
   webAlbum: 'library.web-album',
   renameRoll: 'library.rename',
+  filmStock: 'library.stock',
+  findNewPhotos: 'library.new-photos',
   relinkRoll: 'library.relink',
   revealRoll: 'library.folder',
   removeRoll: 'library.remove',
@@ -148,6 +164,9 @@ export const rollCommand = (name: string, r?: FilmRoll) => {
   const row = rollRows.get(name)
   return { label: t(row ? rowTitle(row) : name), disabled: !canRoll(name, r), onClick: () => rollAction(name, r!) }
 }
+const fineTuning = (id: string) => id.startsWith('fineTune.')
+/** What a menu row or a key stands for here. */
+const featureOf = (id: string) => (fineTuning(id) ? id : features[id])
 const commandIDs = new Map(Object.entries(features).map(([id, feature]) => [feature, id]))
 const keyNames: Record<string, string> = {
   left: 'ArrowLeft',
@@ -168,13 +187,17 @@ export const lightboxKeys: Record<string, string> = {}
 /** The same for an open crop: Escape discards it and the arrows nudge it. */
 export const cropKeys: Record<string, string> = {}
 export const shortcutSlots: Record<string, string> = {}
+/** The keys of a lab printer, while they are on. */
+export const printerKeys: Record<string, string> = {}
+/** Commands without a key, to give them one in the settings. */
+export const keyless: Record<string, string> = {}
 let installed = ''
 function installKeys() {
   const overrides = get().state.shortcutOverrides
   const next = JSON.stringify(overrides ?? {})
   if (installed === next) return
   installed = next
-  for (const table of [shortcuts, lightboxKeys, cropKeys, shortcutSlots])
+  for (const table of [shortcuts, lightboxKeys, cropKeys, printerKeys, shortcutSlots, keyless])
     for (const key of Object.keys(table)) delete table[key]
   for (const spec of shortcutSpecs) {
     const { id, scope, slot } = spec
@@ -192,11 +215,16 @@ function installKeys() {
           ? id
           : modifiers & 2 && ['previous', 'next', 'previousRow', 'nextRow', 'first', 'last'].includes(id)
             ? id + 'Range'
-            : features[id]
+            : featureOf(id)
     if (!name) throw Error('No action for ' + id)
+    if (!key) {
+      keyless[slot] = name
+      continue
+    }
     if (slot) shortcutSlots[(scope === 'lightbox' ? 'lightbox:' : '') + chord] = slot
     if (scope === 'lightbox') lightboxKeys[chord] = name
     else if (scope === 'crop') cropKeys[chord] = name
+    else if (scope === 'printer') printerKeys[chord] = name
     else shortcuts[chord] = name
   }
   Object.assign(shortcuts, {
@@ -218,13 +246,19 @@ export const pickers: Record<string, string> = {
   orientation: 'library.orientation',
 }
 export const rowFeature = (row: MenuRow) =>
-  row.roll ? rollFeatures[row.roll] : row.command ? features[row.command] : undefined
+  row.roll ? rollFeatures[row.roll] : row.command ? featureOf(row.command) : undefined
 export const rowTitle = (row: MenuRow) =>
   row.menu ? 'menu.' + row.menu
     : row.command === 'checkUpdates' ? 'update.check'
       : row.roll === 'tether' ? 'command.tetherRoll'
         : row.command === 'tether' && get().state.tether?.session ? 'command.tetherStop'
           : 'command.' + (row.command ?? row.roll)
+/** The text of a row. One names the photo it takes its settings from. */
+export const rowLabel = (row: MenuRow) => {
+  const { state, assets } = get(),
+    from = row.command === 'reuse' && assets.get(state.lastDevelopedID ?? '')
+  return from ? t('command.reuseFrom', from.filename) : t(rowTitle(row))
+}
 /** Everything the menus hold, with the way there, for the command palette. */
 export interface Listed { name: string; row: MenuRow; path: string[] }
 const listed = (sections: MenuRow[][], path: string[]): Listed[] =>
@@ -248,7 +282,7 @@ export const keyOf = (name: string) => {
 // For looking and marking. Everything else belongs to the workspace and
 // brings it back first, as StudioCommand.staysInLightbox does.
 const staysInLightbox = (name: string) =>
-  /^(lightbox|rating|label|previous|next|first|last|preview\.hud|contact\.(favorite|trash)$|edit\.(undo|redo|convert|copy|paste|cancel)$)/.test(name) ||
+  /^(lightbox|rating|label|previous|next|first|last|preview\.hud|contact\.(favorite|trash)$|edit\.(undo|redo|convert|copy|paste|reuse|cancel)$)/.test(name) ||
   ['preview.compare', 'preview.clipping'].includes(name)
 function lightboxShortcut(e: KeyboardEvent, key: string) {
   if (e.ctrlKey || e.altKey) return e.repeat ? undefined : shortcuts[key]
@@ -273,6 +307,50 @@ export function takesHand(e: KeyboardEvent) {
     !(el instanceof HTMLElement &&
       el.closest('textarea,select,input:not([type=range],[type=checkbox]),[contenteditable=true],dialog' + (tabbed ? ',:focus' : '')))
   )
+}
+/** Tools, the lightbox and the original need the keys for themselves. */
+export const showsPrinter = (s: UI): boolean =>
+  !!s.state.printer && !s.state.testStrip && !s.state.lightbox && s.tool === 'none' && can('edit.printer-keys')
+export function fineTune(name: string, fine = false, group?: string) {
+  const [, control, direction] = name.split('.')
+  ui({ compare: false })
+  void command({ type: 'fineTune', control: control as FineTuneControl, up: direction === 'up', fine, group })
+}
+/** The step of a printer key, never while something is typed. */
+export function printerStep(e: KeyboardEvent) {
+  if (e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey || e.altKey || !showsPrinter(get())) return
+  const el = e.target
+  if (el instanceof HTMLElement &&
+    el.closest('textarea,select,input:not([type=range],[type=checkbox]),[contenteditable=true],dialog,[role=menu]')) return
+  return printerKeys[e.key.toLowerCase()]
+}
+/** Everything else puts the test strip away without a change. */
+const staysInStrip = (name: string) =>
+  ['edit.test-strip', 'edit.finish', 'shell.palette', 'shell.help', 'shell.settings', 'shell.sidebar', 'shell.inspector',
+    'shell.filmstrip', 'shell.histogram', 'workspace.search'].includes(name)
+/** The strip takes every key; nothing happens behind it. */
+export function stripKey(e: KeyboardEvent): boolean {
+  const s = get(), strip = s.state.testStrip, el = e.target
+  if (!strip || s.state.lightbox || e.isComposing || e.metaKey || e.ctrlKey || e.altKey) return false
+  if (el instanceof HTMLElement && el.closest('textarea,select,input,[contenteditable=true],dialog,[role=menu]')) return false
+  const run = (values: { action: 'move' | 'take' | 'close' | 'finish'; dx?: number; dy?: number; index?: number }) => {
+    if (!e.repeat || values.action === 'move') void command({ type: 'testStrip', ...values })
+    return true
+  }
+  switch (e.key) {
+    case 'ArrowLeft': return run({ action: 'move', dx: -1 })
+    case 'ArrowRight': return run({ action: 'move', dx: 1 })
+    case 'ArrowUp': return run({ action: 'move', dy: -1 })
+    case 'ArrowDown': return run({ action: 'move', dy: 1 })
+    case 'Escape': return run({ action: 'close' })
+    case 'Enter':
+    case ' ':
+      // A button with the focus is pressed as everywhere else.
+      if (el instanceof HTMLElement && el.closest('button')) return false
+      return run(strip.focus === 4 ? { action: 'finish' } : { action: 'take', index: strip.focus })
+  }
+  if (shortcuts[e.key.toLowerCase()] === 'edit.test-strip') return run({ action: 'finish' })
+  return e.key.length === 1 || e.key === 'Delete' || e.key === 'Backspace'
 }
 export function shortcut(e: KeyboardEvent) {
   if (e.defaultPrevented || e.isComposing || e.metaKey) return
@@ -325,20 +403,34 @@ export function canRoll(name: string, r = rollInView(get())) {
     case 'library.folder':
       return !!(r?.sourceFolder ?? r?.assets[0])
     case 'library.records':
-    case 'library.consistency':
       return photos.length > 0
+    case 'library.consistency':
+      return photos.some((a) => !a.isSlide)
+    case 'library.whites':
+      return !batch && photos.some((a) => a.isConverted && !a.isSlide)
+    case 'library.slides':
+    case 'library.negatives': {
+      const slide = name === 'library.slides'
+      return !!r && !batch && (!!r.isSlide !== slide || r.assets.some((a) => !!a.isSlide !== slide))
+    }
     case 'library.level':
     case 'library.contact-sheet':
       return !batch && photos.length > 0
     case 'library.batch':
-      return !batch && photos.some((a) => !a.isConverted)
+      return !batch && photos.some((a) => !developed(a))
+    case 'library.export-changed':
+      return !batch && photos.some((a) => get().state.changedExports.includes(a.id))
     case 'library.export':
+      return !batch && photos.length > 0
     case 'library.web-album':
-      return !batch && photos.some((a) => a.isConverted)
+      return !batch && photos.some(developed)
     default:
       return !!r && !batch
   }
 }
+/** What "export again" takes: of the selection, or else of everything on screen. */
+export const changedPhotos = ({ selectedAssetIDs, filteredAssets, changedExports }: UI['state']) =>
+  (selectedAssetIDs.length > 1 ? selectedAssetIDs : filteredAssets).filter((id) => changedExports.includes(id))
 /** The check mark of a menu row, or undefined for a plain command. */
 export function checked(name: string, s: UI): boolean | undefined {
   const { state } = s
@@ -349,6 +441,8 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'shell.histogram': return state.preferences.showHistogram
     case 'preview.clipping': return state.preferences.showClipping
     case 'preview.densitometer': return !!state.densitometer
+    case 'edit.printer-keys': return showsPrinter(s)
+    case 'edit.test-strip': return !!s.state.testStrip
     case 'preview.compare': return s.compare
     case 'compare.wipe': return comparing(s) && layout(s) === 'wipe'
     case 'compare.side': return comparing(s) && layout(s) === 'sideBySide'
@@ -357,6 +451,10 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'inspector.frame.crop': return s.tool === 'crop'
     case 'heal.brush': return s.tool === 'healSpots'
     case 'inspector.frame.bounds': return s.overlay
+    case 'edit.slide': return !!current(s)?.isSlide
+    case 'edit.negative': return !!current(s) && !current(s)!.isSlide
+    case 'library.slides': return !!rollInView(s)?.isSlide
+    case 'library.negatives': return !!rollInView(s) && !rollInView(s)!.isSlide
   }
 }
 export function can(name: string) {
@@ -367,6 +465,11 @@ export function can(name: string) {
     busy = !!state.batch,
     trash = state.selectedSection === 'trash',
     editable = !!a && !busy && !trash && !state.missingOriginals.includes(a.id)
+  if (fineTuning(name) || name === 'edit.printer-keys') return editable
+  if (name === 'edit.test-strip' && !state.enabledCommands) {
+    const paused = a?.adjustments.pausedSections ?? []
+    return editable && !(paused.includes('tone') && (paused.includes('whiteBalance') || a.adjustments.monochrome?.isEnabled))
+  }
   const id = commandIDs.get(name)
   // Spatial tools and their Enter/Delete routing belong to the active canvas.
   if (
@@ -392,13 +495,17 @@ export function can(name: string) {
     case 'album.new':
     case 'photo.rename':
       return !!a && !trash && !busy && !state.protection && !state.tether?.session && !activeJobs()
+    case 'photo.move':
+      return !!a && !trash && !busy && !state.protection
+    case 'photo.split-roll':
+      return !!a && !trash && !busy && !state.protection && currentRoll(s)?.assets.find((x) => !x.trashedAt)?.id !== a.id
     case 'yearbook.show':
       return state.rolls.length > 0
     case 'album.edit':
     case 'album.delete':
       return state.selectedSection === 'smartAlbum'
     case 'edit.undo':
-      return state.canUndo && !busy
+      return (state.canUndo || !!state.testStrip) && !busy
     case 'edit.redo':
       return state.canRedo && !busy
     case 'contact.all':
@@ -414,10 +521,17 @@ export function can(name: string) {
     case 'edit.paste':
     case 'edit.selective':
       return !!state.adjustmentClipboard && editable
+    case 'edit.convert':
+      return editable && !a?.isSlide
+    case 'edit.slide':
+    case 'edit.negative':
+      return !!a && !busy && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id)?.isSlide !== (name === 'edit.slide'))
+    case 'edit.reuse':
+      return !!state.lastDevelopedID && !busy && !trash && state.selectedAssetIDs.some((id) => id !== state.lastDevelopedID)
     case 'edit.cancel':
       return busy
     case 'edit.finish':
-      return s.tool !== 'none' || comparing(s) || !!state.densitometer
+      return s.tool !== 'none' || comparing(s) || !!state.densitometer || showsPrinter(s) || !!state.testStrip
     case 'preview.densitometer':
       return !!state.densitometer || (!!a && !comparing(s) && !state.lightbox)
     case 'canvas.cancel':
@@ -450,13 +564,15 @@ export function can(name: string) {
       return !!a && editable
     case 'level.show':
       return !busy && !trash && !!currentRoll(s)?.assets.some((x) => !x.trashedAt)
+    case 'consistency.whites':
+      return canRoll('library.whites')
     case 'consistency.show':
       return !!state.consistency || !!currentRoll(s)?.assets.some((x) => !x.trashedAt)
     case 'edit.batch':
     case 'print.sheet':
       return !busy && !trash && state.filteredAssets.length > 0
     case 'webalbum.show':
-      return !busy && !trash && state.rolls.some((r) => r.assets.some((x) => x.isConverted && state.filteredAssets.includes(x.id)))
+      return !busy && !trash && state.rolls.some((r) => r.assets.some((x) => developed(x) && state.filteredAssets.includes(x.id)))
     case 'contact.restore':
       return !!a && trash
     case 'library.empty':
@@ -474,7 +590,7 @@ export function can(name: string) {
     case 'split.import-templates':
       return !busy
     case 'recipe.share':
-      return editable && !!a?.isConverted
+      return editable && developed(a!)
     case 'recipe.open':
       return !busy && !trash
     case 'split.export-template': {
@@ -490,6 +606,8 @@ export function can(name: string) {
         state.protection !== 'locked' &&
         state.selectedAssetIDs.length > 0
       )
+    case 'export.changed':
+      return !busy && !trash && changedPhotos(state).length > 0
     case 'preset.rename':
     case 'preset.delete':
     case 'preset.update':
@@ -503,13 +621,14 @@ export function can(name: string) {
     case 'inspector.frame.split':
       return editable && !a?.sourceAssetID
     case 'inspector.local.add':
-      return editable && !!a?.isConverted && (a.adjustments.localAdjustments?.length ?? 0) < maskLimit
+      return editable && developed(a!) && (a!.adjustments.localAdjustments?.length ?? 0) < maskLimit
     case 'inspector.frame.clear':
     case 'inspector.frame.orientation':
     case 'inspector.local.sample':
-    case 'inspector.develop.chart':
     case 'inspector.frame.crop':
     case 'inspector.frame.ratio':
+      return editable && developed(a!)
+    case 'inspector.develop.chart':
     case 'inspector.frame.fit':
     case 'inspector.frame.bounds':
     case 'inspector.frame.manual':
@@ -547,8 +666,17 @@ export function rollAction(name: string, r: FilmRoll) {
     case 'library.batch':
       void command({ type: 'batch', rollID: r.id })
       break
+    case 'library.slides':
+      void update('slide')
+      break
+    case 'library.negatives':
+      void update('negative')
+      break
     case 'library.export':
       void command({ type: 'prepareExport', rollID: r.id })
+      break
+    case 'library.export-changed':
+      void command({ type: 'prepareExport', rollID: r.id, changed: true })
       break
     case 'library.contact-sheet':
       void command({ type: 'contactSheet', action: 'open', rollID: r.id })
@@ -562,11 +690,20 @@ export function rollAction(name: string, r: FilmRoll) {
     case 'library.records':
       void command({ type: 'frameLog', action: 'open', rollID: r.id })
       break
+    case 'library.whites':
+      void command({ type: 'consistency', action: 'whites', rollID: r.id })
+      break
     case 'library.consistency':
       void command({ type: 'consistency', action: 'open', rollID: r.id })
       break
     case 'library.rename':
       studioPrompt(t(name), (v) => update('rename', v), undefined, r.name)
+      break
+    case 'library.stock':
+      void command({ type: 'filmStock', action: 'open', rollID: r.id })
+      break
+    case 'library.new-photos':
+      void command({ type: 'newPhotos', action: 'open', rollID: r.id })
       break
     case 'library.relink':
       pick('folder', (v) => update('relink', v))
@@ -606,9 +743,14 @@ export function execute(name: string, keyboard = false) {
   }
   if (!can(name)) {
     // A button is greyed out; a key would do nothing without a word.
-    const action = commandIDs.get(name) ?? name.replace(/^rating/, 'rate.').replace(/^label/, 'label.')
+    const action = fineTuning(name) ? name : commandIDs.get(name) ?? name.replace(/^rating/, 'rate.').replace(/^label/, 'label.')
     if (keyboard && get().state.enabledCommands) void command({ type: 'explain', action })
     return
+  }
+  if (get().state.testStrip && !staysInStrip(name)) {
+    void command({ type: 'testStrip', action: 'close' })
+    // The picks are what one would take back here, not the edit before.
+    if (name === 'edit.undo') return
   }
   const s = get(),
     state = s.state,
@@ -623,6 +765,7 @@ export function execute(name: string, keyboard = false) {
       | 'undo'
       | 'redo'
       | 'copy'
+      | 'reuse'
       | 'empty'
       | 'restore'
       | 'reset'
@@ -635,6 +778,7 @@ export function execute(name: string, keyboard = false) {
       | 'checkUpdates'
       | 'reanalyze',
   ) => void command({ type })
+  if (fineTuning(name)) return fineTune(name)
   if (/^rating\d/.test(name)) return mark({ rating: +name.at(-1)! }, keyboard)
   if (/^label\d/.test(name))
     return mark({ colorLabel: +name.at(-1)! }, keyboard)
@@ -737,6 +881,10 @@ export function execute(name: string, keyboard = false) {
       return simple('trash')
     case 'contact.restore':
       return simple('restore')
+    case 'edit.slide':
+      return void command({ type: 'treatAsSlide' })
+    case 'edit.negative':
+      return void command({ type: 'treatAsNegative' })
     case 'library.empty':
       return studioPrompt(t(name), () => simple('empty'), t('safe'))
     case 'edit.finish':
@@ -746,6 +894,8 @@ export function execute(name: string, keyboard = false) {
             if (get().perspective === s.perspective) ui({ perspective: undefined, tool: 'none' })
           }).catch(fail)
       }
+      if (state.testStrip) return void command({ type: 'testStrip', action: 'finish' })
+      if (showsPrinter(s)) return void command({ type: 'printerKeys' })
       if (s.tool === 'none' && !comparing(s) && state.densitometer)
         return void command({ type: 'densitometer', action: 'toggle' })
       return ui(s.tool === 'none' ? { comparison: undefined } : { tool: 'none' })
@@ -773,10 +923,23 @@ export function execute(name: string, keyboard = false) {
     case 'edit.paste':
       ui({ compare: false, tool: 'none' })
       return void command({ type: 'paste', groups: state.pasteGroups })
+    case 'edit.reuse':
+      ui({ compare: false, tool: 'none' })
+      return simple('reuse')
+    case 'edit.test-strip':
+      ui({ compare: false, tool: 'none', comparison: undefined, overlay: false })
+      return void command({ type: 'testStrip', action: state.testStrip ? 'finish' : 'open' })
+    case 'edit.printer-keys':
+      // Behind a tool they are still on.
+      ui({ compare: false, tool: 'none' })
+      if (s.tool === 'none' || !state.printer) void command({ type: 'printerKeys' })
+      return
     case 'edit.selective':
       return sheet('selective')
     case 'export.setup':
       return void command({ type: 'prepareExport' })
+    case 'export.changed':
+      return void command({ type: 'prepareExport', changed: true })
     case 'print.sheet':
       return void command({ type: 'contactSheet', action: 'open' })
     case 'webalbum.show':
@@ -794,6 +957,10 @@ export function execute(name: string, keyboard = false) {
       })
     case 'photo.rename':
       return void command({ type: 'renameFiles', action: 'open' })
+    case 'photo.move':
+      return void command({ type: 'movePhotos', action: 'open' })
+    case 'photo.split-roll':
+      return void command({ type: 'movePhotos', action: 'split' })
     case 'yearbook.show':
       return void command({ type: 'yearbook', action: 'open' })
     case 'album.new':
@@ -820,6 +987,8 @@ export function execute(name: string, keyboard = false) {
       return lightboxSettings({ showsDetails: !state.lightboxSettings.showsDetails })
     case 'lightbox.zoom':
       return lightboxSettings({ loupeScale: after(loupeScales, state.lightboxSettings.loupeScale) })
+    case 'consistency.whites':
+      return void command({ type: 'consistency', action: 'whites', rollID: rollInView(get())?.id })
     case 'consistency.show':
       return void command({ type: 'consistency', action: state.consistency ? 'close' : 'open' })
     case 'queue.show':

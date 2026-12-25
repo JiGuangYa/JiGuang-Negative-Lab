@@ -93,4 +93,32 @@ struct ScanCacheTests {
         #expect(analysis == native)
         #expect(decoder.limits.withLock { $0.suffix(2) } == [nil, 3600])
     }
+
+    @Test func severalDevelopmentsShareTheOpenScan() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tif")
+        try Data([1]).write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let decoder = RecordingDecoder()
+        let engine = PortableEngine(decoder: decoder, encoder: PortableTIFF())
+        var asset = FilmAsset(url: url, isConverted: true)
+        let frame = try await engine.preview(for: asset, colorLook: nil, flatFieldProfile: nil,
+                                             rollDensityReference: nil, maxDimension: 1800, forceAnalysis: false)
+        let decodes = decoder.limits.withLock { $0.count }
+        func variant(_ edge: CGFloat = 720) async throws -> StudioImage {
+            try await engine.variant(for: asset, colorLook: nil, flatFieldProfile: nil, rollDensityReference: nil,
+                                     sourceDimension: 1800, maxDimension: edge)
+        }
+        // Also while the photo has no measurement of its own yet.
+        _ = try await variant()
+        asset.filmAnalysis = frame.analysis
+        for exposure in stride(from: -1.0, through: 1, by: 0.25) {
+            asset.adjustments.exposure = exposure
+            _ = try await variant()
+        }
+        // A scan is measured in full once, and read again for the picture.
+        #expect(decoder.limits.withLock { $0.count } <= decodes + 2)
+        let image = try await variant(48)
+        #expect(max(image.width, image.height) <= 48)
+        await engine.releaseVariants()
+    }
 }

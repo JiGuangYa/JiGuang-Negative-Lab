@@ -69,6 +69,7 @@ struct CommandPalette: View {
 
 extension ShortcutSpec {
     var display: String {
+        guard hasKey else { return L10n.catalogueTitle("shortcut.none", fallback: "未设置") }
         var value = ""
         if modifiers.contains(.control) { value += "⌃" }
         if modifiers.contains(.option) { value += "⌥" }

@@ -49,11 +49,15 @@ export type Sheet =
   | 'log'
   | 'album'
   | 'renameFiles'
+  | 'movePhotos'
+  | 'filmStock'
+  | 'newPhotos'
   | 'yearbook'
   | 'web'
   | 'level'
   | 'tether'
   | 'queue'
+  | 'failures'
   | 'split'
   | 'selective'
   | 'about'
@@ -107,6 +111,10 @@ export interface UI {
   maskPart?: number
   maskOverlay?: boolean
   spot?: UUID
+  /** The preset that is looked at; `applied` until the photo is drawn with it. */
+  presetPreview?: { id: UUID; applied?: boolean }
+  /** The one whose picture has arrived. */
+  presetShown?: UUID
   /** What the densitometer reads under the pointer, relative to the picture. */
   pointed?: { x: number; y: number; reading?: DensityReading }
 }
@@ -197,8 +205,16 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.tether?.draft && prev.state.tether?.draft && prev.sheet === 'tether') patch.sheet = undefined
   if (state.releaseNotes && !prev.state.releaseNotes) patch.sheet = 'whatsNew'
   if (!state.releaseNotes && prev.state.releaseNotes && prev.sheet === 'whatsNew') patch.sheet = undefined
+  if (state.failures && !prev.state.failures) patch.sheet = 'failures'
+  if (!state.failures && prev.state.failures && prev.sheet === 'failures') patch.sheet = undefined
   if (state.renameDraft && !prev.state.renameDraft) patch.sheet = 'renameFiles'
   if (!state.renameDraft && prev.state.renameDraft && prev.sheet === 'renameFiles') patch.sheet = undefined
+  if (state.stockDraft && !prev.state.stockDraft) patch.sheet = 'filmStock'
+  if (!state.stockDraft && prev.state.stockDraft && prev.sheet === 'filmStock') patch.sheet = undefined
+  if (state.newPhotosDraft && !prev.state.newPhotosDraft) patch.sheet = 'newPhotos'
+  if (!state.newPhotosDraft && prev.state.newPhotosDraft && prev.sheet === 'newPhotos') patch.sheet = undefined
+  if (state.moveDraft && !prev.state.moveDraft) patch.sheet = 'movePhotos'
+  if (!state.moveDraft && prev.state.moveDraft && prev.sheet === 'movePhotos') patch.sheet = undefined
   if (state.yearbook && !prev.state.yearbook) patch.sheet = 'yearbook'
   if (state.albumDraft && !prev.state.albumDraft) patch.sheet = 'album'
   // A saved album closes its editor.

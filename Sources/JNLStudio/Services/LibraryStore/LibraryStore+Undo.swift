@@ -86,6 +86,7 @@ package extension LibraryStore {
             return false
         }
         defer { if !keepsPreset { presetBlend = nil } }
+        cancelTestStrip()
         guard !isApplyingUndoSnapshot, let undoManager else { return true }
         let now = Date.now
         let key = key.map { control in activeDragID.map { "\($0)|\(control)" } ?? control }
@@ -124,6 +125,7 @@ package extension LibraryStore {
     }
 
     private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String, step: Int) {
+        cancelTestStrip()
         var current = makeUndoSnapshot()
         if let policy = snapshot.lastRAWPolicy {
             current.lastRAWPolicy = lastRAWPolicy
@@ -178,7 +180,7 @@ package extension LibraryStore {
             retrySideFiles()
         }
         let displayedURL = previewAssetID.flatMap { asset(withID: $0)?.url }
-        rolls = keepingArrivals(snapshot.rolls, since: snapshot.takenAt)
+        rolls = keepingExports(keepingArrivals(snapshot.rolls, since: snapshot.takenAt))
         if let previewAssetID, asset(withID: previewAssetID)?.url != displayedURL {
             clearPreview(message: .init(native: actionName, key: isUndoing ? "studio.undone" : "studio.redone"))
             isAwaitingRelinkPreview = previewAssetID == selectedAssetID
@@ -210,8 +212,8 @@ package extension LibraryStore {
         presetBlend = snapshot.presetBlend.flatMap { selection == Set($0.originals.keys) ? $0 : nil }
         filmAnalysis = selectedAsset?.filmAnalysis
         // Taking back one crop drag or dust stroke must not put the tool away.
-        if let asset = selectedAsset, asset.id == focus, asset.isConverted {
-            if framed, filmAnalysis != nil { isEditingFilmAperture = true }
+        if let asset = selectedAsset, asset.id == focus, asset.isDeveloped {
+            if framed, asset.isConverted, filmAnalysis != nil { isEditingFilmAperture = true }
             else if tool == .crop || tool == .healSpots { spatialEditingMode = tool }
             else if tool == .radialMask, asset.adjustments.resolvedLocalAdjustments.contains(where: { $0.id == maskID }) {
                 selectedLocalAdjustmentID = maskID

@@ -56,7 +56,10 @@ export const albumFields: { id: SmartAlbumField; comparisons: SmartAlbumComparis
       "converted",
       "edited",
       "monochrome",
-      "offline"
+      "offline",
+      "unexported",
+      "exported",
+      "outdated"
     ],
     "comparisons": [
       "equals",
@@ -184,6 +187,93 @@ export const albumFields: { id: SmartAlbumField; comparisons: SmartAlbumComparis
     ],
     "id": "imported",
     "isText": false
+  },
+  {
+    "choices": [],
+    "comparisons": [
+      "contains",
+      "excludes",
+      "equals",
+      "differs",
+      "isEmpty",
+      "isFilled"
+    ],
+    "id": "sleeve",
+    "isText": true
+  },
+  {
+    "choices": [],
+    "comparisons": [
+      "equals",
+      "since",
+      "until",
+      "isEmpty",
+      "isFilled"
+    ],
+    "id": "developed",
+    "isText": false
+  },
+  {
+    "choices": [],
+    "comparisons": [
+      "contains",
+      "excludes",
+      "equals",
+      "differs",
+      "isEmpty",
+      "isFilled"
+    ],
+    "id": "developer",
+    "isText": true
+  },
+  {
+    "choices": [
+      "-3",
+      "-2 2/3",
+      "-2 1/3",
+      "-2",
+      "-1 2/3",
+      "-1 1/3",
+      "-1",
+      "-2/3",
+      "-1/3",
+      "0",
+      "+1/3",
+      "+2/3",
+      "+1",
+      "+1 1/3",
+      "+1 2/3",
+      "+2",
+      "+2 1/3",
+      "+2 2/3",
+      "+3",
+      "+3 1/3",
+      "+3 2/3",
+      "+4",
+      "+4 1/3",
+      "+4 2/3",
+      "+5"
+    ],
+    "comparisons": [
+      "atLeast",
+      "equals",
+      "atMost"
+    ],
+    "id": "push",
+    "isText": false
+  },
+  {
+    "choices": [],
+    "comparisons": [
+      "contains",
+      "excludes",
+      "equals",
+      "differs",
+      "isEmpty",
+      "isFilled"
+    ],
+    "id": "lab",
+    "isText": true
   }
 ]
 export const albumLimits = {
@@ -237,6 +327,10 @@ export const commands = [
     "title": "command.exportSelection"
   },
   {
+    "id": "reexportChanged",
+    "title": "command.reexportChanged"
+  },
+  {
     "id": "exportQueue",
     "title": "command.exportQueue"
   },
@@ -273,6 +367,14 @@ export const commands = [
     "title": "command.renameFiles"
   },
   {
+    "id": "moveToRoll",
+    "title": "command.moveToRoll"
+  },
+  {
+    "id": "splitRoll",
+    "title": "command.splitRoll"
+  },
+  {
     "id": "recoverLibrary",
     "title": "command.recoverLibrary"
   },
@@ -287,6 +389,10 @@ export const commands = [
   {
     "id": "selectivePaste",
     "title": "command.selectivePaste"
+  },
+  {
+    "id": "reuse",
+    "title": "command.reuse"
   },
   {
     "id": "inspector",
@@ -363,6 +469,14 @@ export const commands = [
   {
     "id": "convert",
     "title": "command.convert"
+  },
+  {
+    "id": "treatAsSlide",
+    "title": "command.treatAsSlide"
+  },
+  {
+    "id": "treatAsNegative",
+    "title": "command.treatAsNegative"
   },
   {
     "id": "reset",
@@ -459,6 +573,10 @@ export const commands = [
   {
     "id": "levelRoll",
     "title": "command.levelRoll"
+  },
+  {
+    "id": "rollWhites",
+    "title": "command.rollWhites"
   },
   {
     "id": "level",
@@ -609,6 +727,14 @@ export const commands = [
     "title": "command.renameRoll"
   },
   {
+    "id": "filmStock",
+    "title": "command.filmStock"
+  },
+  {
+    "id": "findNewPhotos",
+    "title": "command.findNewPhotos"
+  },
+  {
     "id": "relinkRoll",
     "title": "command.relinkRoll"
   },
@@ -647,6 +773,46 @@ export const commands = [
   {
     "id": "importTemplates",
     "title": "command.importTemplates"
+  },
+  {
+    "id": "testStrip",
+    "title": "command.testStrip"
+  },
+  {
+    "id": "printerKeys",
+    "title": "command.printerKeys"
+  },
+  {
+    "id": "fineTune.exposure.up",
+    "title": "command.fineTune.exposure.up"
+  },
+  {
+    "id": "fineTune.exposure.down",
+    "title": "command.fineTune.exposure.down"
+  },
+  {
+    "id": "fineTune.contrast.up",
+    "title": "command.fineTune.contrast.up"
+  },
+  {
+    "id": "fineTune.contrast.down",
+    "title": "command.fineTune.contrast.down"
+  },
+  {
+    "id": "fineTune.tint.up",
+    "title": "command.fineTune.tint.up"
+  },
+  {
+    "id": "fineTune.tint.down",
+    "title": "command.fineTune.tint.down"
+  },
+  {
+    "id": "fineTune.temperature.up",
+    "title": "command.fineTune.temperature.up"
+  },
+  {
+    "id": "fineTune.temperature.down",
+    "title": "command.fineTune.temperature.down"
   },
   {
     "id": "rate.0",
@@ -1835,6 +2001,12 @@ export const filters = [
   "red",
   "green"
 ] as const
+export const fineTuneSteps = {
+  "contrast": 0.06,
+  "exposure": 0.15,
+  "temperature": 150,
+  "tint": 3
+}
 export const formats = [
   "jpeg",
   "tiff"
@@ -1949,6 +2121,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "exportSelection"
         },
         {
+          "command": "reexportChanged"
+        },
+        {
           "command": "contactSheet"
         },
         {
@@ -1993,6 +2168,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "selectivePaste"
+        },
+        {
+          "command": "reuse"
         }
       ],
       [
@@ -2097,6 +2275,24 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               }
             ]
           ]
+        },
+        {
+          "menu": "rollFilmKind",
+          "sections": [
+            [
+              {
+                "roll": "treatAsNegative"
+              },
+              {
+                "roll": "treatAsSlide"
+              }
+            ],
+            [
+              {
+                "roll": "filmStock"
+              }
+            ]
+          ]
         }
       ],
       [
@@ -2105,6 +2301,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "levelRoll"
+        },
+        {
+          "command": "rollWhites"
         },
         {
           "command": "consistency"
@@ -2117,6 +2316,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
             [
               {
                 "roll": "exportRoll"
+              },
+              {
+                "roll": "reexportChanged"
               }
             ],
             [
@@ -2141,6 +2343,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       [
         {
           "roll": "renameRoll"
+        },
+        {
+          "roll": "findNewPhotos"
         },
         {
           "roll": "relinkRoll"
@@ -2198,6 +2403,19 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "favorite"
+        },
+        {
+          "menu": "filmKind",
+          "sections": [
+            [
+              {
+                "command": "treatAsNegative"
+              },
+              {
+                "command": "treatAsSlide"
+              }
+            ]
+          ]
         }
       ],
       [
@@ -2212,6 +2430,19 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "reveal"
+        },
+        {
+          "menu": "move",
+          "sections": [
+            [
+              {
+                "command": "moveToRoll"
+              },
+              {
+                "command": "splitRoll"
+              }
+            ]
+          ]
         }
       ],
       [
@@ -2377,16 +2608,59 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               {
                 "command": "overlay"
               }
+            ],
+            [
+              {
+                "command": "calibrate"
+              }
             ]
           ]
         }
       ],
       [
         {
-          "command": "neutralBalance"
+          "menu": "fineTune",
+          "sections": [
+            [
+              {
+                "command": "testStrip"
+              },
+              {
+                "command": "printerKeys"
+              }
+            ],
+            [
+              {
+                "command": "fineTune.exposure.up"
+              },
+              {
+                "command": "fineTune.exposure.down"
+              },
+              {
+                "command": "fineTune.contrast.up"
+              },
+              {
+                "command": "fineTune.contrast.down"
+              }
+            ],
+            [
+              {
+                "command": "fineTune.tint.up"
+              },
+              {
+                "command": "fineTune.tint.down"
+              },
+              {
+                "command": "fineTune.temperature.up"
+              },
+              {
+                "command": "fineTune.temperature.down"
+              }
+            ]
+          ]
         },
         {
-          "command": "calibrate"
+          "command": "neutralBalance"
         }
       ],
       [
@@ -2452,6 +2726,15 @@ export const presetKeys = {
   "9A000004-4A4E-4C42-9000-000000000004": "studio.street",
   "9A000005-4A4E-4C42-9000-000000000005": "studio.scan"
 }
+export const processingFields = [
+  "sleeve",
+  "date",
+  "developer",
+  "time",
+  "temperature",
+  "push",
+  "lab"
+] as const
 export const quality = {
   "high": 2600,
   "maximum": 3600,
@@ -2625,29 +2908,43 @@ export const recordFields = [
   "place",
   "note"
 ] as const
+export const sameNamePolicies = [
+  "rename",
+  "skip",
+  "replace"
+] as const
 export const searchFields = {
   "camera": "camera",
   "date": "date",
+  "developed": "developed",
+  "developer": "developer",
   "filename": "filename",
   "imported": "imported",
   "is": "state",
   "iso": "iso",
+  "lab": "lab",
   "label": "colorLabel",
   "lens": "lens",
   "note": "note",
   "place": "place",
+  "push": "push",
   "rating": "rating",
   "roll": "roll",
+  "sleeve": "sleeve",
   "stock": "stock",
+  "冲洗店": "lab",
+  "冲洗日期": "developed",
   "地点": "place",
   "备注": "note",
   "导入日期": "imported",
+  "底片编号": "sleeve",
   "感光度": "iso",
   "拍摄日期": "date",
   "文件名": "filename",
   "日期": "date",
   "星级": "rating",
   "是": "state",
+  "显影液": "developer",
   "机身": "camera",
   "标签": "colorLabel",
   "状态": "state",
@@ -2657,6 +2954,7 @@ export const searchFields = {
   "胶片型号": "stock",
   "色标": "colorLabel",
   "评分": "rating",
+  "迫冲": "push",
   "镜头": "lens"
 }
 export const shapes = [
@@ -2742,6 +3040,13 @@ export const shortcutSpecs = [
     "modifiers": 7,
     "scope": "menu",
     "slot": "menu.selectivePaste.v"
+  },
+  {
+    "id": "reuse",
+    "key": "v",
+    "modifiers": 5,
+    "scope": "menu",
+    "slot": "menu.reuse.v"
   },
   {
     "id": "inspector",
@@ -2968,6 +3273,62 @@ export const shortcutSpecs = [
     "slot": ""
   },
   {
+    "id": "fineTune.exposure.up",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.exposure.up."
+  },
+  {
+    "id": "fineTune.exposure.down",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.exposure.down."
+  },
+  {
+    "id": "fineTune.contrast.up",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.contrast.up."
+  },
+  {
+    "id": "fineTune.contrast.down",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.contrast.down."
+  },
+  {
+    "id": "fineTune.tint.up",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.tint.up."
+  },
+  {
+    "id": "fineTune.tint.down",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.tint.down."
+  },
+  {
+    "id": "fineTune.temperature.up",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.temperature.up."
+  },
+  {
+    "id": "fineTune.temperature.down",
+    "key": "",
+    "modifiers": 0,
+    "scope": "menu",
+    "slot": "menu.fineTune.temperature.down."
+  },
+  {
     "id": "nudgeCrop.-1.0",
     "key": "left",
     "modifiers": 0,
@@ -3192,6 +3553,27 @@ export const shortcutSpecs = [
     "slot": "workspace.heal.q"
   },
   {
+    "id": "reuse",
+    "key": "v",
+    "modifiers": 0,
+    "scope": "workspace",
+    "slot": "workspace.reuse.v"
+  },
+  {
+    "id": "printerKeys",
+    "key": "k",
+    "modifiers": 0,
+    "scope": "workspace",
+    "slot": "workspace.printerKeys.k"
+  },
+  {
+    "id": "testStrip",
+    "key": "t",
+    "modifiers": 0,
+    "scope": "workspace",
+    "slot": "workspace.testStrip.t"
+  },
+  {
     "id": "cropOrientation",
     "key": "x",
     "modifiers": 0,
@@ -3393,6 +3775,62 @@ export const shortcutSpecs = [
     "modifiers": 0,
     "scope": "lightbox",
     "slot": ""
+  },
+  {
+    "id": "fineTune.exposure.up",
+    "key": "q",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.exposure.down",
+    "key": "a",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.contrast.up",
+    "key": "w",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.contrast.down",
+    "key": "s",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.tint.up",
+    "key": "e",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.tint.down",
+    "key": "d",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.temperature.up",
+    "key": "r",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
+  },
+  {
+    "id": "fineTune.temperature.down",
+    "key": "f",
+    "modifiers": 0,
+    "scope": "printer",
+    "slot": ""
   }
 ]
 export const sizes = [
@@ -3483,7 +3921,10 @@ export const tokens = [
   "camera",
   "iso",
   "frame",
-  "shot"
+  "shot",
+  "sleeve",
+  "developer",
+  "push"
 ] as const
 export const tonings = [
   "none",

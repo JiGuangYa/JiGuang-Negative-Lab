@@ -11,7 +11,9 @@ package struct LibrarySearch {
         "lens": .lens, "镜头": .lens, "iso": .iso, "感光度": .iso,
         "roll": .roll, "胶卷": .roll, "date": .date, "日期": .date, "拍摄日期": .date,
         "place": .place, "地点": .place, "note": .note, "备注": .note,
-        "filename": .filename, "文件名": .filename, "imported": .imported, "导入日期": .imported
+        "filename": .filename, "文件名": .filename, "imported": .imported, "导入日期": .imported,
+        "sleeve": .sleeve, "底片编号": .sleeve, "developed": .developed, "冲洗日期": .developed,
+        "developer": .developer, "显影液": .developer, "push": .push, "迫冲": .push, "lab": .lab, "冲洗店": .lab
     ]
 
     package static func suggestions(_ query: String) -> [String] {
@@ -67,29 +69,44 @@ package struct LibrarySearch {
             case "", "=": return .init(field, .equals, String(number))
             default: return nil
             }
+        case .push:
+            let op = value.prefix { "><=".contains($0) }
+            guard var thirds = ProcessingRecord.pushThirds(String(value.dropFirst(op.count))) else { return nil }
+            if op == ">" { thirds += 1 }
+            if op == "<" { thirds -= 1 }
+            let comparisons: [Substring: SmartAlbumComparison] = ["": .equals, "=": .equals, ">": .atLeast, ">=": .atLeast, "<": .atMost, "<=": .atMost]
+            guard let comparison = comparisons[op], ProcessingRecord.pushRange.contains(thirds) else { return nil }
+            return .init(field, comparison, ProcessingRecord.push(thirds: thirds))
         case .state:
             if ["favorite", "收藏", "已收藏"].contains(value) { return .init(.favorite, .equals) }
-            let states = ["已去色罩": "converted", "已编辑": "edited", "黑白": "monochrome", "离线": "offline"]
+            // "Exported" in a search means any export; what changed since is
+            // a separate word.
+            if ["exported", "已导出"].contains(value) { return .init(.state, .differs, SmartAlbumState.unexported.rawValue) }
+            let states = ["已去色罩": "converted", "已编辑": "edited", "黑白": "monochrome", "离线": "offline",
+                          "未导出": "unexported", "导出后未改": "exported", "up-to-date": "exported",
+                          "导出后改过": "outdated", "changed": "outdated"]
             return .init(.state, .equals, states[value] ?? value)
         case .colorLabel:
             let label = FilmColorLabel.allCases.first {
                 [String(describing: $0), $0.title, String($0.title.prefix(1))].contains(value)
             }
             return .init(field, .equals, label.map { String($0.rawValue) } ?? value)
-        case .date, .imported:
+        case .date, .developed, .imported:
             guard value.last?.isNumber == true || value.last == "日" else { return nil }
             return .init(field, .equals, value)
         default: return .init(field, .contains, value)
         }
     }
 
-    func matcher(in roll: FilmRoll, isMissing: @escaping (FilmAsset) -> Bool) -> (FilmAsset) -> Bool {
+    func matcher(in roll: FilmRoll, isMissing: @escaping (FilmAsset) -> Bool,
+                 exportState: @escaping (FilmAsset) -> ExportState = { $0.lastExport == nil ? .never : .current }) -> (FilmAsset) -> Bool {
         let tests = rules.map { rule, excluded in
-            let matches = SmartAlbum(rules: [rule]).matcher(in: roll, isMissing: isMissing)
+            let matches = SmartAlbum(rules: [rule]).matcher(in: roll, isMissing: isMissing, exportState: exportState)
             return { (asset: FilmAsset) in matches(asset) != excluded }
         }
         let remaining = phrases.filter { phrase in
-            ![roll.name, roll.filmStock, roll.filmCamera, roll.filmLens, roll.rollNotes, roll.ratedISO.map { "ISO \($0)" }]
+            ![roll.name, roll.filmStock, roll.filmCamera, roll.filmLens, roll.rollNotes, roll.ratedISO.map { "ISO \($0)" },
+              roll.processing?.sleeve, roll.processing?.developer, roll.processing?.lab]
                 .contains { $0?.localizedCaseInsensitiveContains(phrase) == true }
         }
         return { asset in

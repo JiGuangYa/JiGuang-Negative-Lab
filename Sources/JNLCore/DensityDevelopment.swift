@@ -24,6 +24,9 @@ public struct DensityReference: Codable, Hashable, Sendable {
     /// nil means no flat field and remains compatible with v0.15 libraries.
     public var sourceFlatFieldRevision: UUID?
     public var sampledAt: Date
+    /// Taken over from the other frames, see `RollWhiteReference`, instead of
+    /// being sampled by hand. Absent otherwise.
+    public var isRollWhite: Bool?
 
     public init(
         linearRGB: RGBValue,
@@ -166,6 +169,13 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
     /// True when nothing is left to store.
     public var isEmpty: Bool {
         filmBase == nil && maximumDensity == nil && crosstalkMatrix == nil && channelSlope == nil
+    }
+
+    /// A white taken over from the roll belongs to one frame only.
+    public var withoutRollWhite: DensityCalibration {
+        var copy = self
+        if copy.maximumDensity?.isRollWhite == true { copy.maximumDensity = nil }
+        return copy
     }
 
     public var hasAnyManualReference: Bool {
@@ -428,6 +438,7 @@ public enum LinearDensityAnalyzer {
     /// `holeMaximumFraction` of the picture may be set aside as such.
     static let holeMinimumExcess = 1.12
     static let holeMaximumFraction = 0.02
+    static let gapMaximumFraction = 0.05
 
     /// Chroma is compared as normalized density ratios (d / mean d, ≈ 1 per
     /// channel). A ratio difference of 0.05 already reads as a strong cast.
@@ -456,6 +467,21 @@ public enum LinearDensityAnalyzer {
         searchesFilmBorder: Bool = true,
         externalFilmBase: RGBValue? = nil
     ) -> DensityStatistics? {
+        analyze(rgba: rgba, width: width, height: height, aperture: aperture, rowOrder: rowOrder,
+                searchesFilmBorder: searchesFilmBorder, externalFilmBase: externalFilmBase, film: nil)
+    }
+
+    /// `film` was found on the same raster.
+    static func analyze(
+        rgba: [Float],
+        width: Int,
+        height: Int,
+        aperture: NormalizedRect,
+        rowOrder: RGBA8RowOrder,
+        searchesFilmBorder: Bool,
+        externalFilmBase: RGBValue?,
+        film: FilmPerforations?
+    ) -> DensityStatistics? {
         guard width >= 16, height >= 12, rgba.count >= width * height * 4 else { return nil }
         let memoryAperture = rowOrder == .topToBottom
             ? aperture.verticallyFlipped().clamped()
@@ -481,6 +507,7 @@ public enum LinearDensityAnalyzer {
 
         for y in 0..<height {
             for x in 0..<width {
+                if film?.openLight[y * width + x] == true { continue }
                 let offset = (y * width + x) * 4
                 guard let red = validSignal(rgba[offset]),
                       let green = validSignal(rgba[offset + 1]),
@@ -508,7 +535,15 @@ public enum LinearDensityAnalyzer {
 
         guard apertureSamples.count >= 128 else { return nil }
         // Neutral illuminated holes inside a loose aperture are not picture.
-        let pictureSamples = apertureSamples.filter { !looksLikeIlluminatedHole($0) }
+        var pictureSamples = apertureSamples.filter { !looksLikeIlluminatedHole($0) }
+        if let film {
+            // Nor is the light of a gap beside the film. The red of both may
+            // be clipped, so green and blue tell.
+            let dimmer = pictureSamples.filter {
+                $0.green <= film.base.green * holeMinimumExcess || $0.blue <= film.base.blue * holeMinimumExcess
+            }
+            if Double(pictureSamples.count - dimmer.count) <= Double(pictureSamples.count) * gapMaximumFraction { pictureSamples = dimmer }
+        }
         let picture = pictureSamples.count >= 128 ? pictureSamples : apertureSamples
         let highlight = channelPercentile(picture, fraction: 0.995)
 
@@ -525,9 +560,18 @@ public enum LinearDensityAnalyzer {
                 .filter { agrees($0.estimate, brightest.estimate, tolerance: borderPlateauTolerance) }
                 .flatMap(\.samples)
         }
-        let hasBorderBase = borderSamples.count >= 32
+        // Beside the perforations the film is clear for certain, unless the
+        // picture is brighter: then they were something else.
+        let clearFilm = film.flatMap { dominates($0.base, highlight, tolerance: borderDominanceTolerance) ? $0 : nil }
+        let hasBorderBase = clearFilm != nil || borderSamples.count >= 32
         let base: RGBValue
-        if hasBorderBase {
+        if let clearFilm {
+            // A copy light and its lens are darker towards the edge, where the
+            // holes are. Nothing in the picture transmits more than clear film.
+            let film = clearFilm.base
+            let share = max(1, min(highlight.red / film.red, highlight.green / film.green, highlight.blue / film.blue))
+            base = RGBValue(red: film.red * share, green: film.green * share, blue: film.blue * share)
+        } else if hasBorderBase {
             base = channelPercentile(borderSamples, fraction: 0.75)
         } else {
             // When a tight crop contains no border, keep the fallback anchor
@@ -556,7 +600,7 @@ public enum LinearDensityAnalyzer {
             filmBaseLinear: base,
             maximumDensityLinear: maximum.linear,
             apertureSampleCount: apertureSamples.count,
-            filmBaseSampleCount: hasBorderBase ? borderSamples.count : 0,
+            filmBaseSampleCount: clearFilm?.baseSampleCount ?? (hasBorderBase ? borderSamples.count : 0),
             filmBaseSource: hasBorderBase ? .filmBorder : .frameHighlight,
             apertureHighlightLinear: highlight,
             maximumDensitySource: maximum.source,
