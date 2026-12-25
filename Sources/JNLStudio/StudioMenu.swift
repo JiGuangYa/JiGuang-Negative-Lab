@@ -186,7 +186,7 @@ package extension LibraryStore {
         return switch choices {
         case .ratings: StudioOptions.ratings.map { .command(.rate($0)) }
         case .labels: StudioOptions.colorLabels.map { .command(.label($0)) }
-        case .ratios: StudioOptions.cropRatios.map { .command(.cropRatio($0)) }
+        case .ratios: (filmRatios + StudioOptions.paperRatios).map { .command(.cropRatio($0)) }
         case .guides: CropGuide.allCases.map { .command(.cropGuide($0)) }
         case .orientations: StudioOptions.orientationPolicies.map { .roll(.rawPolicy($0)) }
         case .presets: builtInDevelopmentPresets.map { .command(.applyPreset($0.id)) }
@@ -214,7 +214,7 @@ package extension LibraryStore {
             } else { selectedAsset.map { ($0.isSlide == true) == (command == .treatAsSlide) } == true }
         case .rate(let rating): selectedAsset?.rating == rating
         case .label(let label): selectedAsset?.colorLabel == label.rawValue
-        case .cropRatio(let ratio): selectedAsset?.adjustments.crop?.aspect == ratio
+        case .cropRatio(let ratio): selectedAsset?.adjustments.crop?.preset == ratio
         case .cropGuide(let guide?): cropGuide == guide
         case .applyPreset(let id): activeDevelopmentPresetID == id
         case .applySnapshot(let id): activeSnapshotID == id

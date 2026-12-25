@@ -191,7 +191,15 @@
         "square",
         "ratio16x9",
         "ratio6x7",
-        "free"
+        "free",
+        "paperA",
+        "film645",
+        "film67",
+        "film69",
+        "film612",
+        "film617",
+        "xpan",
+        "wide56"
       ]
     },
     "CropDragCommand": {
@@ -1212,6 +1220,9 @@
       "type": "object",
       "properties": {
         "aspect": {
+          "$ref": "#/$defs/CropAspectPreset"
+        },
+        "format": {
           "$ref": "#/$defs/CropAspectPreset"
         },
         "orientation": {
@@ -4716,6 +4727,9 @@
           "items": {
             "$ref": "#/$defs/CropGuideLine"
           }
+        },
+        "nearCropFormat": {
+          "$ref": "#/$defs/CropAspectPreset"
         },
         "cropWidth": {
           "type": "integer"

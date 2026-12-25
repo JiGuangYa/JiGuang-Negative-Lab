@@ -56,19 +56,16 @@ package extension BorderTone {
 
 package extension CropAspectPreset {
     var title: String {
-        switch self {
-        case .original: "原始比例"
-        case .free: "自由"
-        default: ratioLabel ?? rawValue
-        }
+        L10n.catalogueTitle("windows." + rawValue, fallback: self == .original ? "原始比例" : ratioLabel ?? "自由")
     }
 
     var shortTitle: String {
-        switch self {
-        case .original: "原始"
-        case .free: "自由"
-        default: ratioLabel ?? rawValue
-        }
+        self == .original ? L10n.catalogueTitle("windows.crop.shortOriginal", fallback: "原始") : ratioLabel ?? title
+    }
+
+    func menuTitle(near: CropAspectPreset?) -> String {
+        let label = dimensions.map { "\(title) · \($0)" } ?? title
+        return self == near ? label + " · " + L10n.catalogueTitle("windows.crop.near", fallback: "接近当前画幅") : label
     }
 }
 

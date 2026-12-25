@@ -2518,6 +2518,18 @@
     ]
   },
   {
+    "id": "inspector.frame.formats",
+    "area": "inspector",
+    "titleZh": "底片画幅",
+    "titleEn": "Film formats",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#crop",
+    "windows": "ui/src/Inspector.tsx#Ratio",
+    "tests": [
+      "Tests/JNLCoreTests/FrameCropTests.swift",
+      "ui/e2e/stand.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.frame.ratio",
     "area": "inspector.frame",
     "titleZh": "裁剪比例",

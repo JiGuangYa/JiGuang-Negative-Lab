@@ -136,6 +136,7 @@ extension StudioBridge {
         return StudioState(bridgeVersion: bridgeVersion, revision: revision,
             picture: picture, wholePicture: s.pictureMap(whole: true),
             cropGuide: s.cropGuide, cropGuideLines: s.spatialEditingMode == .crop ? s.cropGuideLines : nil,
+            nearCropFormat: crop == nil ? nil : s.nearCropFormat,
             cropWidth: crop.map { Int($0.width) }, cropHeight: crop.map { Int($0.height) },
             histogram: picture != nil && s.showHistogram ? s.histogram : nil,
             healProposals: s.selectedAsset?.adjustments.resolvedHealSpots.filter(\.needsReview).map(\.id),

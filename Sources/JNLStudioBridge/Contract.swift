@@ -467,6 +467,7 @@ struct StudioState: Codable {
     /// The lines over the crop, on the crop.
     let cropGuide: CropGuide
     let cropGuideLines: [CropGuideLine]?
+    let nearCropFormat: CropAspectPreset?
     let cropWidth: Int?
     let cropHeight: Int?
     let histogram: HistogramData?

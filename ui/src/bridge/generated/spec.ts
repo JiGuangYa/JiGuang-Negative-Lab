@@ -907,6 +907,38 @@ export const commands = [
     "title": "command.cropRatio"
   },
   {
+    "id": "cropRatio.paperA",
+    "title": "command.cropRatio"
+  },
+  {
+    "id": "cropRatio.film645",
+    "title": "command.cropRatio"
+  },
+  {
+    "id": "cropRatio.film67",
+    "title": "command.cropRatio"
+  },
+  {
+    "id": "cropRatio.film69",
+    "title": "command.cropRatio"
+  },
+  {
+    "id": "cropRatio.film612",
+    "title": "command.cropRatio"
+  },
+  {
+    "id": "cropRatio.film617",
+    "title": "command.cropRatio"
+  },
+  {
+    "id": "cropRatio.xpan",
+    "title": "command.cropRatio"
+  },
+  {
+    "id": "cropRatio.wide56",
+    "title": "command.cropRatio"
+  },
+  {
     "id": "cropGuide.next",
     "title": "command.cropGuide"
   },
@@ -1842,6 +1874,88 @@ export const cropGuides = [
   "center",
   "none"
 ] as const
+export const cropOptions: { id: CropAspectPreset; size: string; extended: boolean }[] = [
+  {
+    "extended": false,
+    "id": "original",
+    "size": ""
+  },
+  {
+    "extended": false,
+    "id": "ratio3x2",
+    "size": ""
+  },
+  {
+    "extended": false,
+    "id": "ratio4x3",
+    "size": ""
+  },
+  {
+    "extended": false,
+    "id": "ratio5x4",
+    "size": ""
+  },
+  {
+    "extended": false,
+    "id": "square",
+    "size": ""
+  },
+  {
+    "extended": false,
+    "id": "ratio16x9",
+    "size": ""
+  },
+  {
+    "extended": false,
+    "id": "ratio6x7",
+    "size": ""
+  },
+  {
+    "extended": false,
+    "id": "free",
+    "size": ""
+  },
+  {
+    "extended": true,
+    "id": "paperA",
+    "size": ""
+  },
+  {
+    "extended": true,
+    "id": "film645",
+    "size": "56 × 41.5 mm"
+  },
+  {
+    "extended": true,
+    "id": "film67",
+    "size": "69.5 × 56 mm"
+  },
+  {
+    "extended": true,
+    "id": "film69",
+    "size": "82 × 56 mm"
+  },
+  {
+    "extended": true,
+    "id": "film612",
+    "size": "112 × 56 mm"
+  },
+  {
+    "extended": true,
+    "id": "film617",
+    "size": "168 × 56 mm"
+  },
+  {
+    "extended": true,
+    "id": "xpan",
+    "size": "65 × 24 mm"
+  },
+  {
+    "extended": true,
+    "id": "wide56",
+    "size": "56 × 24 mm"
+  }
+]
 export const curveChannels = [
   "master",
   "red",
@@ -2906,14 +3020,22 @@ export const ranges = {
   ]
 } as const
 export const ratios: Record<CropAspectPreset, number> = {
+  "film612": 2,
+  "film617": 3,
+  "film645": 1.3493975903614457,
+  "film67": 1.2410714285714286,
+  "film69": 1.4642857142857142,
   "free": 0,
   "original": 0,
+  "paperA": 1.4142135623730951,
   "ratio16x9": 1.7777777777777777,
   "ratio3x2": 1.5,
   "ratio4x3": 1.3333333333333333,
   "ratio5x4": 1.25,
   "ratio6x7": 1.1666666666666667,
-  "square": 1
+  "square": 1,
+  "wide56": 2.3333333333333335,
+  "xpan": 2.7083333333333335
 }
 export const recipe: ExportRecipe = {
   "bitDepth": 8,

@@ -536,7 +536,7 @@ package extension LibraryStore {
         case .rollWhites: L10n.catalogueTitle("command.rollWhites", fallback: "按整卷校正白点")
         case .resetGeometry: "清除拉直与梯形校正"
         case .crop: spatialEditingMode == .crop ? "完成裁剪" : "裁剪…"
-        case .cropRatio(let preset): preset.title
+        case .cropRatio(let preset): preset.menuTitle(near: nearCropFormat)
         case .cropGuide(let guide): guide?.title ?? L10n.catalogueTitle("command.cropGuide", fallback: "切换裁剪参考线")
         case .resetCrop: "清除裁剪"
         case .calibrate: "色卡校准…"

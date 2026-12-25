@@ -801,19 +801,25 @@ struct FilmPreviewView: View {
     @ViewBuilder
     private var ordinaryCropControls: some View {
         Menu {
-            ForEach(StudioOptions.cropRatios) { preset in
-                Button {
-                    store.perform(.cropRatio(preset))
-                } label: {
-                    if store.selectedAsset?.adjustments.crop?.aspect == preset {
-                        Label(preset.title, systemImage: "checkmark")
-                    } else {
-                        Text(preset.title)
+            ForEach([true, false], id: \.self) { film in
+                Section(film ? L10n.catalogueTitle("windows.crop.film", fallback: "底片画幅")
+                             : L10n.catalogueTitle("windows.crop.paper", fallback: "相纸与屏幕")) {
+                    ForEach(film ? store.filmRatios : StudioOptions.paperRatios) { preset in
+                        let title = store.title(for: .cropRatio(preset))
+                        Button {
+                            store.perform(.cropRatio(preset))
+                        } label: {
+                            if store.selectedAsset?.adjustments.crop?.preset == preset {
+                                Label(title, systemImage: "checkmark")
+                            } else {
+                                Text(title)
+                            }
+                        }
                     }
                 }
             }
         } label: {
-            Text(store.selectedAsset?.adjustments.crop?.aspect.title ?? CropAspectPreset.free.title)
+            Text(store.selectedAsset?.adjustments.crop?.preset.title ?? CropAspectPreset.free.title)
                 .font(.system(size: 11, weight: .semibold))
         }
         .menuStyle(.button)

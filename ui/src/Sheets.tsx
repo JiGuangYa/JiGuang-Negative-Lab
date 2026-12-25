@@ -19,7 +19,8 @@ import { language, t, studioText } from './i18n'
 import { displayPath } from './design/paths'
 import { sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
-import { execute, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { cropChoices, cropTitle } from './cropFormats'
+import { execute, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
@@ -825,10 +826,18 @@ function Palette() {
   const [query, search] = useState(''),
     [index, select] = useState(0)
   // The name first, then whatever shares its submenu.
+  const near = useUI((s) => s.state.nearCropFormat)
+  const choices = can('inspector.frame.ratio') ? cropChoices(near) : []
+  const match = (name: string) => choices.find((o) => name === 'cropRatio.' + o.id)
+  const title = (x: Listed) => {
+    const option = match(x.name)
+    return option ? cropTitle(option.id, near) : rowLabel(x.row)
+  }
   const text = query.trim().toLowerCase(),
-    named = (x: Listed) => rowLabel(x.row).toLowerCase().includes(text),
+    named = (x: Listed) => title(x).toLowerCase().includes(text),
     way = (x: Listed) => x.path.map((id) => t(id)).join(' › ')
   const possible = allCommands.filter((x) => x.name !== 'palette' && can(x.name))
+  possible.push(...choices.map((o) => ({ name: 'cropRatio.' + o.id, row: {}, path: ['menu.develop', 'menu.ratio'] })))
   const filtered = [
     ...possible.filter(named),
     ...possible.filter((x) => !named(x) && way(x).toLowerCase().includes(text)),
@@ -836,6 +845,8 @@ function Palette() {
   function go(k?: string) {
     if (!k) return
     close()
+    const option = match(k)
+    if (option) return cropTo(option.id)
     // Picker commands expose their choices through the appropriate inspector tab.
     if (['contact.rating', 'contact.label', 'preset.choose', 'inspector.frame.ratio'].includes(k)) {
       ui({
@@ -877,7 +888,7 @@ function Palette() {
       <div className={s.results}>
         {!filtered.length && <p role="status">{t('noCommands')}</p>}
         {filtered.slice(Math.max(index - 6, 0), Math.max(index + 1, 7)).map((x) => {
-          const label = rowLabel(x.row),
+          const label = title(x),
             key = keyOf(x.name)
           return (
             <B key={x.name} label={label} className="ghost" active={x === filtered[index]} onClick={() => go(x.name)}>

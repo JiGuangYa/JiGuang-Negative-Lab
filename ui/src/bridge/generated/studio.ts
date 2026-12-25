@@ -41,7 +41,7 @@ export interface NormalizedPoint {
   x: number
   y: number
 }
-export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free"
+export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free" | "paperA" | "film645" | "film67" | "film69" | "film612" | "film617" | "xpan" | "wide56"
 export interface CropDragCommand {
   id: string
   group: string
@@ -291,6 +291,7 @@ export interface ColorChartFit {
 }
 export interface FrameCrop {
   aspect: CropAspectPreset
+  format?: CropAspectPreset
   orientation: CropOrientation
   rect: NormalizedRect
 }
@@ -724,6 +725,7 @@ export interface StudioState {
   wholePicture?: PictureMap
   cropGuide: CropGuide
   cropGuideLines?: CropGuideLine[]
+  nearCropFormat?: CropAspectPreset
   cropWidth?: number
   cropHeight?: number
   histogram?: HistogramData

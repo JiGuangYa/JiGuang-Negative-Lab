@@ -20,7 +20,7 @@ import type {
   UpdatePhase,
   FilmStockFamily,
 } from '../bridge/generated/studio'
-import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, ranges, ratios, stocks } from '../bridge/generated/spec'
+import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, ranges, ratios, cropOptions, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -217,6 +217,9 @@ export function mock(q: URLSearchParams): Transport {
       metadata: { ...s.metadata, [a.id]: { ...m, orientedPixelWidth: odd ? m.pixelHeight : m.pixelWidth, orientedPixelHeight: odd ? m.pixelWidth : m.pixelHeight } },
       picture: pictureOf(a, scan, 'finished'),
       wholePicture: pictureOf(a, scan, 'whole'),
+      nearCropFormat: cropOptions.filter((o) => o.size)
+        .map(({ id }) => ({ id, distance: Math.abs(Math.log(ratios[id] / Math.max(crop.width / crop.height, crop.height / crop.width))) }))
+        .sort((a, b) => a.distance - b.distance).find((o) => o.distance <= Math.log(1.04))?.id,
       cropWidth: crop.width,
       cropHeight: crop.height,
       cropGuideLines: guideLines(s.cropGuide, (crop.width * rect.width) / (crop.height * rect.height)),
@@ -1267,14 +1270,15 @@ export function mock(q: URLSearchParams): Transport {
         }
         const surface = s.cropWidth! / s.cropHeight!
         const previous = a.adjustments.crop
-        const aspect = c.aspect ?? previous?.aspect ?? 'original'
+        const aspect = c.aspect ?? previous?.format ?? previous?.aspect ?? 'original'
         const vertical = previous ? previous.orientation === 'portrait' : surface < 1
         const portrait = c.aspect ? vertical : !vertical
         const ratio = ratios[aspect] || Math.max(surface, 1 / surface)
         const scale = (portrait ? 1 / ratio : ratio) / surface
         const width = Math.min(1, scale), height = Math.min(1, 1 / scale)
         const rect = aspect === 'free' ? previous?.rect ?? full : { x: (1 - width) / 2, y: (1 - height) / 2, width, height }
-        edit(() => ({ crop: { aspect, orientation: portrait ? 'portrait' : 'landscape', rect } }), current)
+        const extended = cropOptions.find((o) => o.id === aspect)?.extended
+        edit(() => ({ crop: { aspect: extended ? 'free' : aspect, format: extended ? aspect : undefined, orientation: portrait ? 'portrait' : 'landscape', rect } }), current)
         break
       }
       case 'cropDrag': {
@@ -1291,7 +1295,7 @@ export function mock(q: URLSearchParams): Transport {
           edit(() => ({ straightenDegrees: Math.min(45, Math.max(-45, degrees + turn)) }), current)
           break
         }
-        const locked = start.aspect !== 'free' || c.keepsShape
+        const locked = !!start.format || start.aspect !== 'free' || c.keepsShape
         const next = dragged(rect, c.grip, at(c.start), at(c.point), locked ? rect.width / rect.height : undefined, c.fromCenter)
         edit(() => ({ crop: { ...start, rect: next } }), current)
         break

@@ -51,6 +51,7 @@ private func generate() throws {
         "controls": controls, "commands": store.commands.map { ["id": $0.id, "title": $0.titleKey] },
         "shortcutSpecs": shortcuts, "menuSpecs": menus, "bridgeVersion": bridgeVersion,
         "sizes": options.longEdges, "labels": options.colorLabels.map { String(describing: $0) },
+        "cropOptions": options.cropRatios.map { ["id": $0.rawValue, "size": $0.dimensions ?? "", "extended": $0.usesFormatField] as [String: Any] },
         "ratios": Dictionary(uniqueKeysWithValues: options.cropRatios.map { ($0.rawValue, $0.longToShort ?? 0) }),
         "quality": Dictionary(uniqueKeysWithValues: PreviewQuality.allCases.map { ($0.rawValue, Int($0.maxDimension)) }),
         "stocks": options.filmStocks.map(\.name), "formats": options.formats.map(\.rawValue),

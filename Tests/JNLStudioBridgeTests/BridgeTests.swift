@@ -989,6 +989,10 @@ extension BridgeTests {
         #expect(flipped.rect.x < 0.2)
         try await session.send("command", ["type": "crop", "id": id, "action": "ratio", "aspect": "free"])
         #expect(store.selectedAsset?.adjustments.crop?.rect == flipped.rect)
+        try await session.send("command", ["type": "crop", "id": id, "action": "ratio", "aspect": "film67"])
+        #expect(store.selectedAsset?.adjustments.crop?.preset == .film67)
+        try await session.send("command", ["type": "undo"])
+        #expect(store.selectedAsset?.adjustments.crop?.preset == .free)
     }
 
     @Test func cropGesturesFollowTheSharedGeometry() async throws {
