@@ -122,4 +122,19 @@ struct BatchFailureTests {
         #expect(library.platform.attentionCount == 0)
         #expect(store.openBatchFailures.map(\.filename) == ["B.png"] && store.exportNotice == .failures)
     }
+
+    @Test func framesThatAreNotFoundAreListed() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store
+        await library.engine.film(NormalizedRect(x: 0.15, y: 0.15, width: 0.7, height: 0.7), tilt: 1.5, forFile: "A.png")
+        await library.engine.tilt(nil, forFile: "B.png")
+        store.perform(.selectAll)
+        await store.fitFrame()?.value
+        #expect(store.statusNotice.parts.first?.key == "studio.fittedSome" && store.exportNotice == .failures)
+        #expect(store.batchFailures?.work == .framing && store.openBatchFailures.map(\.filename) == ["B.png"])
+        #expect(store.openBatchFailures.first?.reason.parts.first?.key == "studio.frameUnclear")
+        store.followExportNotice()
+        #expect(store.selectedAssets.map(\.filename) == ["B.png"])
+    }
 }

@@ -200,6 +200,9 @@ package extension LibraryStore {
             defer { isAnalyzingFilmStrip = false }
 
             var detections: [UUID: [FilmStripFrame]] = [:]
+            var reasons: [UUID: StudioMessage] = [:]
+            batchFailures = nil
+            isShowingBatchFailures = false
             for (offset, source) in sources.enumerated() {
                 let segmentation: FilmStripSegmentation
                 if source.id == draft.sourceAssetID && source.url == draft.sourceURL {
@@ -213,9 +216,15 @@ package extension LibraryStore {
                             for: source, batchSources: [], flatFieldProfile: flatFieldProfile(for: source),
                             previewMaxDimension: 256, analysisMaxDimension: 1_000
                         ).segmentation
-                    } catch { continue }
+                    } catch {
+                        reasons[source.id] = .failure(error)
+                        continue
+                    }
                 }
-                guard segmentation.hasUsableFrames else { continue }
+                guard segmentation.hasUsableFrames else {
+                    reasons[source.id] = StudioMessage("studio.stripUnclear", "没有识别到稳定画格")
+                    continue
+                }
                 detections[source.id] = FilmStripLayout.reindexed(segmentation.frames, axis: segmentation.axis)
             }
 
@@ -227,6 +236,11 @@ package extension LibraryStore {
                       !self.isSourceMissing(current) else { return nil }
                 return (source.id, frames)
             }
+            let split = Set(layouts.map(\.0))
+            let left = sources.filter { !split.contains($0.id) }.map {
+                BatchFailures.Photo($0, reasons[$0.id] ?? StudioMessage("studio.stripChanged", "识别期间原片已离线或更改"))
+            }
+            batchFailures = BatchFailures(.splitting, left)
             guard !layouts.isEmpty else {
                 let failure = StudioMessage("studio.batchAutoFailed", "所选长条均未识别到稳定画格，请改用共用布局或手动分割。")
                 alert = failure

@@ -131,23 +131,28 @@ package extension LibraryStore {
         statusNotice = StudioMessage("studio.fitLooking", "正在寻找画格边缘…")
         levelTask?.cancel()
         let task = Task { [weak self] in
-            var found = [(photo: FilmAsset, frame: FrameFinder.Result)]()
+            var found = [(photo: FilmAsset, frame: FrameFinder.Result)](), missed = [BatchFailures.Photo]()
             for photo in photos {
                 guard let self else { return }
-                let frame = await filmFrame(of: photo)
-                guard !Task.isCancelled else { return }
-                if let frame { found.append((photo, frame)) }
+                do {
+                    let frame = try await filmFrame(of: photo)
+                    guard !Task.isCancelled else { return }
+                    if let frame { found.append((photo, frame)) }
+                    else { missed.append(.init(photo, StudioMessage("studio.frameUnclear", "没有找到清楚的画格边缘"))) }
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    missed.append(.init(photo, .failure(error)))
+                }
             }
-            await self?.fit(found, of: photos.count)
+            await self?.fit(found, missed: missed, of: photos.count)
         }
         levelTask = task
         return task
     }
 
-    private func filmFrame(of asset: FilmAsset) async -> FrameFinder.Result? {
+    private func filmFrame(of asset: FilmAsset) async throws -> FrameFinder.Result? {
         let flat = location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
-        guard let scan = try? await exportPipeline.scanMap(for: asset, flatFieldProfile: flat, longEdge: ScanMap.longEdge)
-        else { return nil }
+        let scan = try await exportPipeline.scanMap(for: asset, flatFieldProfile: flat, longEdge: ScanMap.longEdge)
         let aspect = Double(scan.width) / Double(scan.height)
         levelAspects[asset.id] = aspect
         var adjustments = asset.adjustments
@@ -156,9 +161,19 @@ package extension LibraryStore {
         return await Task.detached(priority: .userInitiated) { FrameFinder.find(in: scan, keystone: keystone) }.value
     }
 
-    private func fit(_ found: [(photo: FilmAsset, frame: FrameFinder.Result)], of count: Int) async {
+    private func fit(
+        _ found: [(photo: FilmAsset, frame: FrameFinder.Result)], missed: [BatchFailures.Photo], of count: Int
+    ) async {
         // The photo may have been turned or mirrored while it was looked at.
         let ready = found.filter { asset(withID: $0.photo.id)?.adjustments.hasSameLevelFraming(as: $0.photo.adjustments) == true }
+        // One photo needs no list: the notice says it all.
+        let changed = found.filter { item in !ready.contains { $0.photo.id == item.photo.id } }.map {
+            BatchFailures.Photo($0.photo, StudioMessage("studio.frameChanged", "查找期间照片已被调整，保持原样"))
+        }
+        if count > 1, !isBatchRunning {
+            batchFailures = BatchFailures(.framing, missed + changed)
+            isShowingBatchFailures = false
+        }
         guard !ready.isEmpty else {
             statusNotice = count == 1
                 ? StudioMessage("studio.fitUnknown", "没有找到清楚的画格边缘，可以先扶正，再手动微调画幅")
@@ -178,12 +193,12 @@ package extension LibraryStore {
         filmAnalysis = selectedAsset?.filmAnalysis
         syncActiveDevelopmentPreset()
         saveLibrary()
-        let missed = count - ready.count
+        let leftOut = count - ready.count
         let message = count == 1
             ? abs(turned) < 0.05 ? StudioMessage("studio.fitted", "已框到画格")
                 : StudioMessage("studio.fittedTurned", "已框到画格，扶正 %@", Self.text(level: turned))
-            : missed == 0 ? StudioMessage("studio.fittedAll", "已把 %@ 张框到画格", ready.count)
-                : StudioMessage("studio.fittedSome", "已把 %@ 张框到画格，%@ 张没有找到清楚的边缘", ready.count, missed)
+            : leftOut == 0 ? StudioMessage("studio.fittedAll", "已把 %@ 张框到画格", ready.count)
+                : StudioMessage("studio.fittedSome", "已把 %@ 张框到画格，%@ 张没有找到清楚的边缘", ready.count, leftOut)
         answer(message)
     }
 
