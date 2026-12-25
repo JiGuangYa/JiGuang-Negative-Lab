@@ -305,6 +305,23 @@ struct BridgeTests {
         #expect(try await session.send("command", ["type": "movePhotos", "action": "split"])?["ok"] as? Bool == false)
     }
 
+    @Test func aFilmOfOnesOwnIsSetFromTheRollMenu() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        let roll = store.rolls[0].id.uuidString
+        try await session.send("command", ["type": "filmStock", "action": "open", "rollID": roll])
+        #expect(session.bridge.snapshot().stockDraft?.rollName == store.rolls[0].name)
+        try await session.send("command", ["type": "filmStock", "action": "apply", "name": "Lucky SHD 400", "family": "blackAndWhiteNegative"])
+        #expect(store.rolls[0].filmStock == "Lucky SHD 400" && session.bridge.snapshot().stockDraft == nil)
+        let first = session.bridge.snapshot().filmStocks.first
+        #expect(first?.name == "Lucky SHD 400" && first?.family == .blackAndWhiteNegative && first?.isBuiltIn == false)
+        try await session.send("command", ["type": "roll", "id": roll, "action": "stock", "value": "Kodak Gold 200"])
+        #expect(store.rolls[0].filmStock == "Kodak Gold 200")
+        #expect(try await session.send("command", ["type": "roll", "id": roll, "action": "stock", "value": "Nobody Knows"])?["ok"] as? Bool == false)
+    }
+
     @Test func smartAlbumsAreEditedThroughTheStore() async throws {
         let session = try Session()
         defer { session.cleanup() }

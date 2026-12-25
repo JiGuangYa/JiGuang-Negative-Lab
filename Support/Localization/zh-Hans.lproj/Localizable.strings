@@ -1989,3 +1989,16 @@
 "windows.studio.moveChanged" = "核对期间胶卷已更改，请重试。";
 "studio.moveToRoll" = "移到另一卷";
 "studio.splitRoll" = "拆分胶卷";
+"command.filmStock" = "胶片型号…";
+"windows.library.stock" = "胶片型号";
+"windows.film.name" = "型号名称";
+"windows.film.choose" = "选择";
+"windows.film.kind" = "种类";
+"windows.film.colorNegative" = "彩色负片";
+"windows.film.blackAndWhiteNegative" = "黑白负片";
+"windows.film.own" = "自己的型号";
+"windows.film.other" = "其他型号…";
+"windows.film.set" = "设定";
+"windows.film.hint" = "只记录型号，不改变画面。留空表示未指定。";
+"windows.film.genericColor" = "没有专门的建议，按通用彩色负片起步";
+"windows.film.genericBW" = "没有专门的建议，按通用黑白负片起步";

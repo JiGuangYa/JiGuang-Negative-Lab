@@ -46,7 +46,7 @@ import { compare, comparing, reference, versions, versionTitle } from './compari
 import { Thumbnail } from './Library'
 import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
-import { photoScopes, defaults, ranges, mixerHues, frame, ratios, stocks, brushDefault, filters, tonings } from './bridge/generated/spec'
+import { photoScopes, defaults, ranges, mixerHues, frame, ratios, brushDefault, filters, tonings } from './bridge/generated/spec'
 import type {
   DevelopmentSection,
   FilmAsset,
@@ -327,12 +327,16 @@ export function Presets() {
     />
   )
 }
+/** Opens the sheet for a film that is not in the list. */
+const otherFilm = '\n'
 function Develop({ a }: Photo) {
   const amount = useUI((s) => s.state.presetAmount)
   const d = a.adjustments,
     cal = d.densityCalibration,
     roll = useUI(currentRoll)!,
-    tool = useUI((s) => s.tool)
+    tool = useUI((s) => s.tool),
+    films = useUI((s) => s.state.filmStocks),
+    film = films.find((film) => film.name.toLowerCase() === roll.filmStock.toLowerCase())
   const preset = useUI((s) =>
     s.state.developmentPresets.find((p) => p.id === s.state.activeDevelopmentPresetID),
   )
@@ -477,14 +481,21 @@ function Develop({ a }: Photo) {
         <Pick
           compact
           data-feature="inspector.develop.stock"
-          options={['', ...stocks]}
-          format={(v) => (!v ? t('unknown') : v.startsWith('generic') ? t(v) : v)}
+          options={['', ...films.map((film) => film.name), otherFilm]}
+          format={(v) => (!v ? t('unknown') : v === otherFilm ? t('film.other') : v)}
           value={roll.filmStock}
-          change={(value) => command({ type: 'roll', id: roll.id, action: 'stock', value })}
+          change={(value) =>
+            value === otherFilm
+              ? command({ type: 'filmStock', action: 'open', rollID: roll.id })
+              : command({ type: 'roll', id: roll.id, action: 'stock', value })
+          }
         />
+        {film && !film.isBuiltIn && film.family && (
+          <small>{t(film.family === 'colorNegative' ? 'film.genericColor' : 'film.genericBW')}</small>
+        )}
         <B
           data-feature="inspector.develop.recommend"
-          disabled={!roll.filmStock}
+          disabled={!film?.family}
           onClick={() => command({ type: 'recommend' })}
         />
       </Group>

@@ -449,6 +449,8 @@ struct StudioState: Codable {
     let yearbook: Yearbook?
     let renameDraft: RenameDraft?
     let moveDraft: MoveDraft?
+    let stockDraft: FilmStockDraft?
+    let filmStocks: [FilmStockChoice]
     let releaseNotes: ReleaseNotes?
     let libraryFilter: LibraryFilter
     let sortOrder: AssetSortOrder
@@ -523,7 +525,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case movePhotos, explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
+    case movePhotos, filmStock, explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
 }
 
 struct JumpToStepCommand: Codable {
@@ -678,6 +680,17 @@ struct ShortcutCommand: Codable {
     let slot: String?
     let binding: ShortcutBinding?
     let resetAll: Bool?
+}
+
+enum FilmStockAction: String, Codable {
+    case open, apply, close
+}
+
+struct FilmStockCommand: Codable {
+    let action: FilmStockAction
+    let rollID: UUID?
+    let name: String?
+    let family: FilmStockFamily?
 }
 
 enum MovePhotosAction: String, Codable {

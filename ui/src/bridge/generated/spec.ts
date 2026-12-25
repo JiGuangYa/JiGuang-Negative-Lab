@@ -617,6 +617,10 @@ export const commands = [
     "title": "command.renameRoll"
   },
   {
+    "id": "filmStock",
+    "title": "command.filmStock"
+  },
+  {
     "id": "relinkRoll",
     "title": "command.relinkRoll"
   },
@@ -2149,6 +2153,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       [
         {
           "roll": "renameRoll"
+        },
+        {
+          "roll": "filmStock"
         },
         {
           "roll": "relinkRoll"

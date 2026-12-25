@@ -6192,6 +6192,18 @@
     ]
   },
   {
+    "id": "library.stock",
+    "area": "library",
+    "titleZh": "自己的胶片型号",
+    "titleEn": "Films of your own",
+    "mac": "Sources/JNLApp/Views/FilmStockView.swift#FilmStockView",
+    "windows": "ui/src/Library.tsx#library.stock",
+    "tests": [
+      "Tests/JNLStudioTests/FilmStockTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
     "id": "photo.move",
     "area": "photo",
     "titleZh": "移到胶卷",

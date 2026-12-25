@@ -1979,8 +1979,8 @@
 "windows.move.along" = "Related photos that come along: %@ (virtual copies, frames of the same strip or photos in the Trash)";
 "windows.move.new" = "New roll";
 "windows.move.name" = "Roll name";
-"windows.move.flatField" = "Different flat field: light and colour may change (%@)";
-"windows.move.filmBase" = "The shared film base changes: colour may change in both rolls (%@)";
+"windows.move.flatField" = "Different flat field: light and color may change (%@)";
+"windows.move.filmBase" = "The shared film base changes: color may change in both rolls (%@)";
 "windows.move.orientation" = "Different RAW orientation: photos will turn (%@)";
 "windows.move.files" = "The files on disk stay where they are.";
 "windows.move.apply" = "Move";
@@ -1989,3 +1989,16 @@
 "windows.studio.moveChanged" = "The roll changed meanwhile. Please try again.";
 "studio.moveToRoll" = "Move to another roll";
 "studio.splitRoll" = "Split roll";
+"command.filmStock" = "Film stock…";
+"windows.library.stock" = "Film stock";
+"windows.film.name" = "Name of the film";
+"windows.film.choose" = "Choose";
+"windows.film.kind" = "Kind";
+"windows.film.colorNegative" = "Color negative";
+"windows.film.blackAndWhiteNegative" = "Black-and-white negative";
+"windows.film.own" = "Your films";
+"windows.film.other" = "Another film…";
+"windows.film.set" = "Set";
+"windows.film.hint" = "Only a note: the picture does not change. Leave empty if unknown.";
+"windows.film.genericColor" = "No starting point of its own: uses the general one for color negative";
+"windows.film.genericBW" = "No starting point of its own: uses the general one for black and white";

@@ -822,17 +822,13 @@ struct InspectorView: View {
             }
 
             Menu {
-                Section("彩色负片") {
-                    ForEach(store.stocks(in: .colorNegative)) { profile in
-                        filmStockButton(profile)
-                    }
-                }
-                Section("黑白负片") {
-                    ForEach(store.stocks(in: .blackAndWhiteNegative)) { profile in
-                        filmStockButton(profile)
-                    }
+                FilmStockMenu(selected: store.selectedAssetRoll?.filmStock) { name in
+                    if let roll = store.selectedAssetRoll { store.setFilmStock(name, for: roll.id) }
                 }
                 Divider()
+                Button(L10n.catalogueTitle("windows.film.other", fallback: "其他型号…")) {
+                    if let roll = store.selectedAssetRoll { store.perform(.filmStock, source: .roll(roll.id)) }
+                }
                 Button {
                     store.perform(.chooseStock(nil))
                 } label: {
@@ -862,10 +858,10 @@ struct InspectorView: View {
             .menuStyle(.borderlessButton)
             // jnl-feature: inspector.develop.recommend
             .disabled(!store.control(.stock).isEnabled(in: store))
-            .accessibilityLabel("当前胶片型号：\(store.selectedFilmStockProfile?.name ?? "未指定")")
+            .accessibilityLabel("当前胶片型号：\(store.filmStockTitle)")
 
-            if let profile = store.selectedFilmStockProfile {
-                Text(profile.summary)
+            if let summary = store.filmStockSummary {
+                Text(summary)
                     .font(.system(size: 11))
                     .foregroundStyle(AppTheme.tertiaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
@@ -885,20 +881,6 @@ struct InspectorView: View {
                 .help("应用为该胶片准备的明暗、白平衡与三向调色起点")
             }
         }
-    }
-
-    private func filmStockButton(_ profile: FilmStockProfile) -> some View {
-        Button {
-            store.perform(.chooseStock(profile.id))
-        } label: {
-            Label(
-                profile.name,
-                systemImage: store.selectedFilmStockProfile?.id == profile.id
-                    ? "checkmark.circle.fill"
-                    : "circle"
-            )
-        }
-        .help(profile.summary)
     }
 
     // jnl-feature: inspector.frame.line

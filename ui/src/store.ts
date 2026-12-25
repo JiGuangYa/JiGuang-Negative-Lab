@@ -50,6 +50,7 @@ export type Sheet =
   | 'album'
   | 'renameFiles'
   | 'movePhotos'
+  | 'filmStock'
   | 'yearbook'
   | 'web'
   | 'level'
@@ -200,6 +201,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.releaseNotes && prev.state.releaseNotes && prev.sheet === 'whatsNew') patch.sheet = undefined
   if (state.renameDraft && !prev.state.renameDraft) patch.sheet = 'renameFiles'
   if (!state.renameDraft && prev.state.renameDraft && prev.sheet === 'renameFiles') patch.sheet = undefined
+  if (state.stockDraft && !prev.state.stockDraft) patch.sheet = 'filmStock'
+  if (!state.stockDraft && prev.state.stockDraft && prev.sheet === 'filmStock') patch.sheet = undefined
   if (state.moveDraft && !prev.state.moveDraft) patch.sheet = 'movePhotos'
   if (!state.moveDraft && prev.state.moveDraft && prev.sheet === 'movePhotos') patch.sheet = undefined
   if (state.yearbook && !prev.state.yearbook) patch.sheet = 'yearbook'

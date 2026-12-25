@@ -207,6 +207,7 @@ export function Library() {
               <B data-feature="library.records" {...of('library.records')} />
               <hr />
               <B data-feature="library.rename" {...of('library.rename')} />
+              <B data-feature="library.stock" {...of('library.stock')} />
               <B data-feature="library.relink" {...of('library.relink')} />
               <B data-feature="library.folder" {...of('library.folder')} />
               <hr />

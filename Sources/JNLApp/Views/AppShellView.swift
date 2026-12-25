@@ -125,13 +125,7 @@ struct AppShellView: View {
             RenameFilesView()
                 .workspaceAlert(store, in: .sheet)
         }
-        .sheet(isPresented: Binding(
-            get: { store.moveDraft != nil },
-            set: { if !$0 { store.closeMove() } }
-        )) {
-            MoveRollView()
-                .workspaceAlert(store, in: .sheet)
-        }
+        .modifier(RollSheets())
         // jnl-feature: shell.whats-new
         .sheet(isPresented: Binding(
             get: { store.releaseNotes != nil },
@@ -530,6 +524,21 @@ struct LibraryKeyboardShortcuts: ViewModifier {
     }
 }
 
+/// Sheets that work on a whole roll.
+private struct RollSheets: ViewModifier {
+    @Environment(LibraryStore.self) private var store
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: Binding(get: { store.stockDraft != nil }, set: { if !$0 { store.stockDraft = nil } })) {
+                FilmStockView().workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(get: { store.moveDraft != nil }, set: { if !$0 { store.closeMove() } })) {
+                MoveRollView().workspaceAlert(store, in: .sheet)
+            }
+    }
+}
+
 /// Who presents an error. A window with an attached sheet cannot present
 /// another one, and the lightbox covers the window.
 enum AlertHost {
@@ -540,9 +549,10 @@ extension View {
     /// Route file errors to the active presenter so they are immediately actionable.
     func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
         var active: AlertHost {
+            if store.moveDraft != nil || store.stockDraft != nil { return .sheet }
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil
-                || store.tetherDraft != nil || store.renameDraft != nil || store.moveDraft != nil { return .sheet }
+                || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

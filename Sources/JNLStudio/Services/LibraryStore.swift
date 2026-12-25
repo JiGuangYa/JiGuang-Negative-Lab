@@ -140,6 +140,9 @@ package final class LibraryStore {
     package var renameDraft: RenameDraft?
     @ObservationIgnored var renameMoves: [FileRename] = []
     @ObservationIgnored var renameDate = Date.now
+    package var stockDraft: FilmStockDraft?
+    /// Colour or black and white, for the films the owner typed in.
+    var filmKinds: [String: FilmStockFamily] = [:]
     package var moveDraft: MoveDraft?
     @ObservationIgnored var moveIDs: Set<UUID> = []
     /// See `canSplitRoll`, which every menu asks.
@@ -681,6 +684,7 @@ package final class LibraryStore {
         tetherSettings = Self.storedTetherSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)
         let defaults = platform.defaults
+        filmKinds = Self.filmKinds(in: defaults)
         if let raw = defaults.string(forKey: Self.sortOrderDefaultsKey),
            let order = AssetSortOrder(rawValue: raw) {
             sortOrder = order

@@ -2559,6 +2559,39 @@
         "close"
       ]
     },
+    "FilmStockCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/FilmStockAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "family": {
+          "$ref": "#/$defs/FilmStockFamily"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "FilmStockAction": {
+      "enum": [
+        "open",
+        "apply",
+        "close"
+      ]
+    },
+    "FilmStockFamily": {
+      "enum": [
+        "colorNegative",
+        "blackAndWhiteNegative"
+      ]
+    },
     "ExplainCommand": {
       "type": "object",
       "properties": {
@@ -3922,6 +3955,30 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "filmStock"
+            },
+            "action": {
+              "$ref": "#/$defs/FilmStockAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "family": {
+              "$ref": "#/$defs/FilmStockFamily"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "explain"
             },
             "action": {
@@ -4321,6 +4378,15 @@
         "moveDraft": {
           "$ref": "#/$defs/MoveDraft"
         },
+        "stockDraft": {
+          "$ref": "#/$defs/FilmStockDraft"
+        },
+        "filmStocks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FilmStockChoice"
+          }
+        },
         "releaseNotes": {
           "$ref": "#/$defs/ReleaseNotes"
         },
@@ -4515,6 +4581,7 @@
         "searchText",
         "shortcutOverrides",
         "smartAlbums",
+        "filmStocks",
         "libraryFilter",
         "sortOrder",
         "filteredAssets",
@@ -5844,6 +5911,47 @@
         "flatField",
         "filmBase",
         "orientation"
+      ]
+    },
+    "FilmStockDraft": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "rollName": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "family": {
+          "$ref": "#/$defs/FilmStockFamily"
+        }
+      },
+      "required": [
+        "rollID",
+        "rollName",
+        "name",
+        "family"
+      ]
+    },
+    "FilmStockChoice": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "family": {
+          "$ref": "#/$defs/FilmStockFamily"
+        },
+        "isBuiltIn": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name",
+        "isBuiltIn"
       ]
     },
     "ReleaseNotes": {

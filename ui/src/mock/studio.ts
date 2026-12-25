@@ -12,6 +12,7 @@ import type {
   FrameCrop,
   FrameRecord,
   UpdatePhase,
+  FilmStockFamily,
 } from '../bridge/generated/studio'
 import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, frame, full, ranges, ratios, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
@@ -132,6 +133,19 @@ export function mock(q: URLSearchParams): Transport {
   const rendering = new Set<string>()
   let contactPhotos: string[] = []
   let moving = new Set<string>()
+  const kinds: Record<string, FilmStockFamily> = {}
+  /** The owner's films, most used first, then the built-in ones. */
+  function films(rolls: FilmRoll[]): StudioState['filmStocks'] {
+    const uses = new Map<string, number>()
+    for (const { filmStock } of rolls) if (filmStock && !stocks.includes(filmStock)) uses.set(filmStock, (uses.get(filmStock) ?? 0) + 1)
+    return [
+      ...[...uses].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([name]) => ({ name, family: kinds[name.toLowerCase()], isBuiltIn: false })),
+      ...stocks.map((name, i) => ({
+        name, isBuiltIn: true, family: [8, 9, 11].includes(i) ? 'blackAndWhiteNegative' as const : 'colorNegative' as const,
+      })),
+    ]
+  }
   // The order of the lightbox and what was selected before it opened.
   let tour: string[] = [],
     chosen: string[] | undefined,
@@ -170,7 +184,7 @@ export function mock(q: URLSearchParams): Transport {
       cropGuideLines: guideLines(s.cropGuide, (crop.width * rect.width) / (crop.height * rect.height)),
     }
   }
-  state = { ...state, ...shown(state) }
+  state = { ...state, ...shown(state), filmStocks: films(state.rolls) }
   function publish(next: StudioState, refresh = false) {
     const previous = state
     const renderRevisions = { ...state.renderRevisions }
@@ -184,6 +198,7 @@ export function mock(q: URLSearchParams): Transport {
     }
     state = { ...(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
     const owner = state.rolls.find((r) => r.assets.some((a) => a.id === state.selectedAssetID))
+    state.filmStocks = films(state.rolls)
     state.record = owner && recordState(owner.assets.find((a) => a.id === state.selectedAssetID)!.record, owner.ratedISO)
     Object.assign(state, shown(state))
     if (state.consistency) {
@@ -708,6 +723,24 @@ export function mock(q: URLSearchParams): Transport {
             filename: row.after.replace(/\.[^.]+$/, '') + a.filename.slice(row.before.lastIndexOf('.')) }
         }) }))
         s.renameDraft = undefined
+        refresh = true
+        break
+      }
+      case 'filmStock': {
+        if (c.action === 'close') return patch({ stockDraft: undefined })
+        if (c.action === 'open') {
+          const r = s.rolls.find((r) => r.id === c.rollID)!
+          const family = s.filmStocks.find((x) => x.name === r.filmStock)?.family ?? 'colorNegative'
+          return patch({ stockDraft: { rollID: r.id, rollName: r.name, name: r.filmStock, family } })
+        }
+        const typed = c.name!.trim().replace(/\s+/g, ' ')
+        const filmStock = stocks.find((x) => x.toLowerCase() === typed.toLowerCase()) ?? typed
+        const { rollID } = s.stockDraft!
+        if (c.family && !stocks.includes(filmStock)) kinds[filmStock.toLowerCase()] = c.family
+        s.stockDraft = undefined
+        if (s.rolls.find((r) => r.id === rollID)!.filmStock === filmStock) return publish(s)
+        s.rolls = s.rolls.map((r) => (r.id === rollID ? { ...r, filmStock } : r))
+        notice(filmStock ? t('studio.stock', s.rolls.find((r) => r.id === rollID)!.name, filmStock) : t('studio.unspecified'))
         refresh = true
         break
       }
@@ -1356,7 +1389,8 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'recommend': {
-        const n = stocks.indexOf(roll!.filmStock)
+        const film = s.filmStocks.find((x) => x.name === roll!.filmStock)
+        const n = film?.isBuiltIn ? stocks.indexOf(film.name) : film?.family === 'blackAndWhiteNegative' ? 11 : 10
         const [temperature, tint, contrast, highlights] = [
           [220, 5, 0.06, -0.18],
           [120, 7, -0.02, -0.28],

@@ -65,32 +65,18 @@ package extension LibraryStore {
     }
 
     func setSelectedFilmStock(_ profileID: String) {
-        guard
-            let profile = FilmStockProfileCatalog.profile(id: profileID),
-            let rollID = selectedAssetRoll?.id,
-            let index = rolls.firstIndex(where: { $0.id == rollID })
-        else { return }
-        guard registerUndo("设置胶片型号") else { return }
-        rolls[index].filmStock = profile.name
-        saveLibrary()
-        statusNotice = StudioMessage("studio.stock", "“%@”已标记为 %@", rolls[index].name, profile.name)
+        guard let profile = FilmStockProfileCatalog.profile(id: profileID), let rollID = selectedAssetRoll?.id else { return }
+        setFilmStock(profile.name, for: rollID)
     }
 
     /// Marks the roll's film as not specified, so exports stop naming one.
     func clearSelectedFilmStock() {
-        guard
-            let rollID = selectedAssetRoll?.id,
-            let index = rolls.firstIndex(where: { $0.id == rollID }),
-            !rolls[index].filmStock.isEmpty
-        else { return }
-        guard registerUndo("清除胶片型号") else { return }
-        rolls[index].filmStock = ""
-        saveLibrary()
-        statusNotice = StudioMessage("studio.unspecified", "胶片型号已设为未指定")
+        guard let rollID = selectedAssetRoll?.id else { return }
+        setFilmStock("", for: rollID)
     }
 
     func applySelectedFilmStockRecommendation() {
-        guard selectedSection != .trash, let profile = selectedFilmStockProfile else { return }
+        guard selectedSection != .trash, let profile = recommendedFilmStockProfile else { return }
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return }
         isShowingOriginal = false

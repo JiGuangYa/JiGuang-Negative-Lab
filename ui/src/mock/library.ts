@@ -197,6 +197,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     selectedRollID: rolls[0]?.id,
     selectedSection: 'roll',
     smartAlbums: [],
+    filmStocks: [],
     searchText: '',
     shortcutOverrides: {},
     sortOrder: 'filenameAscending',

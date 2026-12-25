@@ -126,6 +126,8 @@ package enum StudioCommand: Hashable, Sendable {
     case exportRoll
     case renameRoll
     case relinkRoll
+    /// The film of a roll, also one that is not in the list.
+    case filmStock
     case revealRoll
     case removeRoll
     case clearFilter
@@ -254,6 +256,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .exportRoll: "exportRoll"
         case .renameRoll: "renameRoll"
         case .relinkRoll: "relinkRoll"
+        case .filmStock: "filmStock"
         case .revealRoll: "revealRoll"
         case .removeRoll: "removeRoll"
         case .clearFilter: "clearFilter"
@@ -310,7 +313,7 @@ package extension LibraryStore {
             .histogram, .overlay, .clipping, .densitometer, .consistency, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
-            .exportRoll, .renameRoll, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
+            .exportRoll, .renameRoll, .filmStock, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
             .undo, .redo, .sidebar, .settings, .checkUpdates, .importTemplates,
         ]
         result += StudioOptions.ratings.map(StudioCommand.rate)
@@ -512,6 +515,7 @@ package extension LibraryStore {
         case .exportRoll: "导出整卷…"
         case .renameRoll: "重命名…"
         case .relinkRoll: "重新定位原片文件夹…"
+        case .filmStock: L10n.catalogueTitle("command.filmStock", fallback: "胶片型号…")
         case .revealRoll: "在访达中显示文件夹"
         case .removeRoll: "从图库移除…"
         case .clearFilter: "清除筛选"
@@ -668,7 +672,7 @@ package extension LibraryStore {
         case .convertRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && !$0.isConverted } == true
         case .exportRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && $0.isConverted } == true
         case .renameRoll: roll != nil && !isBatchRunning
-        case .relinkRoll: roll != nil && !isBatchRunning
+        case .relinkRoll, .filmStock: roll != nil && !isBatchRunning
         case .revealRoll: roll?.sourceFolder != nil
         case .removeRoll: roll != nil && !isBatchRunning
         case .clearFilter: libraryFilter.isActive
@@ -843,6 +847,7 @@ package extension LibraryStore {
         case .convertRoll: if let roll { Task { await self.convertRoll(roll.id) } }
         case .exportRoll: if let roll { Task { await self.exportRoll(roll.id) } }
         case .renameRoll: if let roll { renameRollWithPrompt(roll.id) }
+        case .filmStock: beginFilmStock(ofRoll: roll?.id)
         case .relinkRoll: if let roll { relinkRollWithPanel(roll.id) }
         case .revealRoll: if let folder = roll?.sourceFolder { platform.reveal(folder) }
         case .removeRoll: if let roll { removeRollWithConfirmation(roll.id) }

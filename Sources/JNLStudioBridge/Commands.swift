@@ -166,6 +166,19 @@ extension StudioBridge {
             if c.resetAll == true { s.resetShortcuts() }
             else if let slot = c.slot { s.setShortcut(slot, binding: c.binding) }
             else { throw StudioError.invalid }
+        case .filmStock:
+            let c = try read(FilmStockCommand.self)
+            switch c.action {
+            case .open:
+                guard let id = c.rollID else { throw StudioError.invalid }
+                try run(.filmStock, .roll(id))
+            case .apply:
+                guard s.stockDraft != nil, let name = c.name else { throw StudioError.invalid }
+                s.updateFilmStock(name)
+                if let family = c.family { s.stockDraft?.family = family }
+                s.applyFilmStock()
+            case .close: s.stockDraft = nil
+            }
         case .movePhotos:
             let c = try read(MovePhotosCommand.self)
             switch c.action {
@@ -484,6 +497,9 @@ extension StudioBridge {
                 if c.value == "" { try run(.chooseStock(nil)) }
                 else if let profile = StudioOptions.filmStocks.first(where: { $0.name == c.value }) {
                     try run(.chooseStock(profile.id))
+                } else if let own = s.ownFilmStocks.first(where: { $0.name == c.value }) {
+                    guard s.canPerform(.chooseStock(nil)) else { throw StudioError.invalid }
+                    s.setFilmStock(own.name, for: c.id)
                 } else { throw StudioError.invalid }
             case .flat: try s.importFlatFieldWithPanel(reference: path(c.value))
             case .disable, .enable: s.setFlatFieldEnabled(c.action == .enable)

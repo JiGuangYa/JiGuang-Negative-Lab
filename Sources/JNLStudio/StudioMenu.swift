@@ -60,7 +60,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.roll(.convertRoll), .command(.levelRoll), .command(.consistency)],
             [.submenu(.rollOutput, [[.roll(.exportRoll)], [.roll(.contactSheet), .roll(.webAlbum)]])],
             [.command(.frameLog), .command(.yearbook)],
-            [.roll(.renameRoll), .roll(.relinkRoll), .roll(.revealRoll)],
+            [.roll(.renameRoll), .roll(.filmStock), .roll(.relinkRoll), .roll(.revealRoll)],
             [.roll(.removeRoll)],
         ]),
         .init(id: .photo, sections: [

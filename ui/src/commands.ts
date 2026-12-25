@@ -140,6 +140,7 @@ const rollFeatures: Record<string, string> = {
   contactSheet: 'library.contact-sheet',
   webAlbum: 'library.web-album',
   renameRoll: 'library.rename',
+  filmStock: 'library.stock',
   relinkRoll: 'library.relink',
   revealRoll: 'library.folder',
   removeRoll: 'library.remove',
@@ -573,6 +574,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.rename':
       studioPrompt(t(name), (v) => update('rename', v), undefined, r.name)
+      break
+    case 'library.stock':
+      void command({ type: 'filmStock', action: 'open', rollID: r.id })
       break
     case 'library.relink':
       pick('folder', (v) => update('relink', v))

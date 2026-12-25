@@ -594,6 +594,14 @@ export interface MovePhotosCommand {
   name?: string
 }
 export type MovePhotosAction = "open" | "split" | "change" | "apply" | "close"
+export interface FilmStockCommand {
+  action: FilmStockAction
+  rollID?: string
+  name?: string
+  family?: FilmStockFamily
+}
+export type FilmStockAction = "open" | "apply" | "close"
+export type FilmStockFamily = "colorNegative" | "blackAndWhiteNegative"
 export interface ExplainCommand {
   action: string
 }
@@ -688,6 +696,8 @@ export interface StudioState {
   yearbook?: Yearbook
   renameDraft?: RenameDraft
   moveDraft?: MoveDraft
+  stockDraft?: FilmStockDraft
+  filmStocks: FilmStockChoice[]
   releaseNotes?: ReleaseNotes
   libraryFilter: LibraryFilter
   sortOrder: AssetSortOrder
@@ -1070,6 +1080,17 @@ export interface MoveWarning {
   count: number
 }
 export type MoveWarningKind = "flatField" | "filmBase" | "orientation"
+export interface FilmStockDraft {
+  rollID: string
+  rollName: string
+  name: string
+  family: FilmStockFamily
+}
+export interface FilmStockChoice {
+  name: string
+  family?: FilmStockFamily
+  isBuiltIn: boolean
+}
 export interface ReleaseNotes {
   version: string
   lines: string[]
@@ -1500,6 +1521,7 @@ export type StudioCommand =
   | ({ type: "autoLevel" } & AutoLevelCommand)
   | ({ type: "tether" } & TetherCommand)
   | ({ type: "movePhotos" } & MovePhotosCommand)
+  | ({ type: "filmStock" } & FilmStockCommand)
   | ({ type: "explain" } & ExplainCommand)
   | ({ type: "jumpToStep" } & JumpToStepCommand)
   | ({ type: "renameFiles" } & RenameFilesCommand)
