@@ -97,7 +97,7 @@ function Table({ log }: { log: FrameLogState }) {
                 }
               }}
             />
-            <B label={t('record.fillDates')} disabled={!day} onClick={() => void run('fillDates', { text: day })} />
+            <B label={t('record.fill-dates')} disabled={!day} onClick={() => void run('fillDates', { text: day })} />
           </div>
           <B
             data-feature="record.fill"

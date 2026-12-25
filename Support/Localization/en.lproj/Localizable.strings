@@ -1535,7 +1535,8 @@
 "windows.token.frame" = "Frame";
 "windows.token.shot" = "Date exposed";
 "record.number" = "Frame";
-"record.fillDates" = "Fill missing dates";
+"export.exposure-date" = "Export exposure dates";
+"record.fill-dates" = "Fill missing dates";
 "record.fillDatesHelp" = "Enter a day to fill only the blank dates on this roll";
 "record.dayOnly" = "Enter a date such as 2026-10-03.";
 "record.datesComplete" = "All frames already have a date";

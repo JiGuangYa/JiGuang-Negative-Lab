@@ -1535,7 +1535,8 @@
 "windows.token.frame" = "帧号";
 "windows.token.shot" = "拍摄日期";
 "record.number" = "帧号";
-"record.fillDates" = "补齐本卷日期";
+"export.exposure-date" = "导出拍摄日期";
+"record.fill-dates" = "补齐本卷日期";
 "record.fillDatesHelp" = "输入日期，只填写本卷空白的拍摄日期";
 "record.dayOnly" = "请输入日期，例如 2026-10-03。";
 "record.datesComplete" = "本卷已填好所有拍摄日期";

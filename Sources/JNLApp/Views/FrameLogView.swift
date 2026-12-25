@@ -88,7 +88,7 @@ struct FrameLogView: View {
                     .monospacedDigit()
                     .frame(width: 112)
                     .onSubmit { applyDay() }
-                Button(L10n.catalogueTitle("record.fillDates", fallback: "补齐本卷日期")) { applyDay() }
+                Button(L10n.catalogueTitle("record.fill-dates", fallback: "补齐本卷日期")) { applyDay() }
                     .disabled(rollDate.isEmpty)
             }
             .help(L10n.catalogueTitle("record.fillDatesHelp", fallback: "输入日期，只填写本卷空白的拍摄日期"))
