@@ -21,7 +21,7 @@ test('the finished photo is copied by key, on the photo and from its thumbnail',
 
   const cells = page.locator('[data-feature="contact.select"]')
   await cells.nth(0).click()
-  await cells.nth(1).click({ modifiers: ['Control'] })
+  await cells.nth(1).click({ modifiers: ['Shift'] })
   await cells.nth(1).click({ button: 'right' })
   await click(page, 'edit.copy-photos')
   await expect(toast).toContainText(/已拷贝 [12] 张|Copied [12] photos?/)

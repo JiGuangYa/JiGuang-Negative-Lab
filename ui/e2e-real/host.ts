@@ -292,3 +292,7 @@ export async function convert(page: Page) {
   await expect(feature(page, 'preview.status')).not.toHaveText(status)
   await expect(feature(page, 'preview.loading')).toHaveCount(0)
 }
+
+/** The cell of a photo. Its spoken name starts with the file name and goes on with roll, marks and place. */
+export const photo = (page: Page, filename: string) =>
+  page.locator(`[data-feature="contact.select"][aria-label^="${filename},"]`)

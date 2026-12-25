@@ -12,7 +12,7 @@ import {
 } from 'node:fs'
 import { basename, join } from 'node:path'
 import { click, feature, tab } from '../e2e/helpers'
-import { confirm, project, run, sandbox, windows } from './host'
+import { confirm, photo, project, run, sandbox, windows } from './host'
 
 const scale = process.env.JNL_REVIEW_SCALE
 const theme = process.env.JNL_REVIEW_THEME ?? 'dark'
@@ -272,7 +272,7 @@ test('scans', async () => {
       await use('split.create')
       const count = feature(feature(page, 'library.all'), 'library.counts')
       await expect(count).toHaveText('9')
-      await page.getByRole('button', { name: 'strip.tif', exact: true }).click()
+      await photo(page, 'strip.tif').click()
       await use('inspector.frame.split')
       await snap('replace-confirm')
       await confirm(page)
@@ -302,13 +302,13 @@ test('services', async () => {
     await load('01-negative')
     await snap('mixed')
     for (const filename of mixed.slice(1)) {
-      await page.getByRole('button', { name: filename.split('\\').at(-1), exact: true }).click()
+      await photo(page, basename(filename)).click()
       await snap('decode-' + basename(filename), 0)
       await expect(feature(page, 'preview.loading')).toHaveCount(0, {
         timeout: 30000,
       })
     }
-    await page.getByRole('button', { name: '1971.ARW', exact: true }).click()
+    await photo(page, '1971.ARW').click()
     await key('Control+n')
     await expect(feature(page, 'export.setup')).toBeEnabled({ timeout: 30000 })
     await key('Control+Shift+e')

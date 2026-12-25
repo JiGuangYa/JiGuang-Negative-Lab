@@ -547,6 +547,8 @@ package final class LibraryStore {
     @ObservationIgnored var pagePauses = 0
     @ObservationIgnored var pageDirection = 1
     @ObservationIgnored var lastStep: ContinuousClock.Instant?
+    /// Steps that follow each other within this time are a held arrow key.
+    @ObservationIgnored var runStep: Duration = .milliseconds(150)
     @ObservationIgnored var pageDelay: Duration = .milliseconds(250)
     /// Arrow key held down: thumbnails pass by and only the photo at the end
     /// is rendered.
@@ -2133,7 +2135,8 @@ package final class LibraryStore {
                 if sourceCheck.task != nil { sourceCheck.overtaken.insert(asset.url) }
             }
         } else {
-            guard !sourceAvailability.isEmpty else { return }
+            // The first check may still be running; its answers are out of date as well.
+            guard !sourceAvailability.isEmpty || sourceCheck.task != nil else { return }
             sourceAvailability.removeAll(keepingCapacity: true)
             renderSources.removeAll(keepingCapacity: true)
             sourceCheck.isObsolete = true
@@ -2192,7 +2195,7 @@ package final class LibraryStore {
         let duration: Duration? = switch delay {
         case .edit: previewDebounce
         case .search: .milliseconds(220)
-        case .run: Self.runStep
+        case .run: runStep
         case nil: nil
         }
         PreviewTrace.record("enqueue \(generation) \(caller) delay=\(duration ?? .zero)")
