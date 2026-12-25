@@ -9,6 +9,7 @@ struct ArchiveSnapshot: Sendable {
     var templates: [FilmStripTemplate] = []
     var looks: [ColorLook] = []
     var albums: [SmartAlbum] = []
+    var rigs = ScanRigCatalog()
     var queue = ExportQueueDocument()
 
     func files() throws -> [String: Data] {
@@ -19,6 +20,7 @@ struct ArchiveSnapshot: Sendable {
             "film-strip-templates.json": encoder.encode(FilmStripTemplateDocument(templates: templates)),
             "color-looks.json": encoder.encode(ColorLookDocument(looks: looks)),
             "smart-albums.json": encoder.encode(SmartAlbumDocument(albums: albums)),
+            "scan-rigs.json": encoder.encode(rigs),
             "export-queue.json": encoder.encode(queue)
         ]
     }
@@ -27,7 +29,8 @@ struct ArchiveSnapshot: Sendable {
 extension LibraryStorageLocations {
     var archiveFiles: [String: URL] {
         ["library.json": library, "presets.json": developmentPresets, "film-strip-templates.json": filmStripTemplates,
-         "color-looks.json": colorLooks, "smart-albums.json": smartAlbums, "export-queue.json": exportQueue]
+         "color-looks.json": colorLooks, "smart-albums.json": smartAlbums, "scan-rigs.json": scanRigs,
+         "export-queue.json": exportQueue]
     }
 
     var pendingArchive: URL {
@@ -77,7 +80,7 @@ struct LibraryArchive: Sendable {
     init(reading url: URL) throws {
         marker = try Self.loadMarker(url)
         files = [:]
-        let names = ["library.json", "presets.json", "film-strip-templates.json", "color-looks.json", "smart-albums.json", "export-queue.json"]
+        let names = ["library.json", "presets.json", "film-strip-templates.json", "color-looks.json", "smart-albums.json", "scan-rigs.json", "export-queue.json"]
         for name in names {
             try Task.checkCancellation()
             let file = url.appendingPathComponent(name)
@@ -93,6 +96,7 @@ struct LibraryArchive: Sendable {
         let presets = try decoder.decode(DevelopmentPresetDocument.self, from: files["presets.json"]!)
         let templates = try decoder.decode(FilmStripTemplateDocument.self, from: files["film-strip-templates.json"]!)
         let albums = try decoder.decode(SmartAlbumDocument.self, from: files["smart-albums.json"]!)
+        let rigs = try decoder.decode(ScanRigCatalog.self, from: files["scan-rigs.json"]!)
         let queue = try decoder.decode(ExportQueueDocument.self, from: files["export-queue.json"]!)
         let ids = rolls.flatMap { $0.assets.map(\.id) }
         guard Set(queue.jobs.map(\.id)).count == queue.jobs.count,
@@ -101,6 +105,7 @@ struct LibraryArchive: Sendable {
               presets.schemaVersion <= DevelopmentPresetDocument.currentSchemaVersion,
               templates.schemaVersion <= FilmStripTemplateDocument.currentSchemaVersion,
               albums.schemaVersion <= SmartAlbumDocument.currentSchemaVersion,
+              rigs.isReadable,
               queue.schemaVersion <= ExportQueueDocument.currentSchemaVersion else { throw CocoaError(.fileReadCorruptFile) }
     }
 

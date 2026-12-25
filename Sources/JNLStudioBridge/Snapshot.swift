@@ -152,6 +152,7 @@ extension StudioBridge {
         return StudioState(bridgeVersion: bridgeVersion, revision: revision,
             picture: picture, wholePicture: s.pictureMap(whole: true),
             cropGuide: s.cropGuide, cropGuideLines: s.spatialEditingMode == .crop ? s.cropGuideLines : nil,
+            nearCropFormat: crop == nil ? nil : s.nearCropFormat,
             cropWidth: crop.map { Int($0.width) }, cropHeight: crop.map { Int($0.height) },
             histogram: picture != nil && s.previewAssetID == s.selectedAssetID && s.showHistogram ? s.histogram : nil,
             healProposals: s.selectedAsset?.adjustments.resolvedHealSpots.filter(\.needsReview).map(\.id),
@@ -226,6 +227,17 @@ extension StudioBridge {
             },
             printMapSettings: s.printMapSettings,
             autoLevel: autoLevelState(),
+            lightCheck: s.lightCheck,
+            retakes: s.retakes,
+            scanRigs: s.scanRigPanel.map { panel in
+                ScanRigState(items: s.scanRigs.items.map {
+                    RigSummary(id: $0.id, name: $0.name, policy: $0.policy, turns: $0.turns, flipped: $0.flipped,
+                               flat: $0.profile?.sourceFilename, created: $0.profile?.createdAt, preset: $0.preset?.name,
+                               presetKey: $0.preset.flatMap { $0.isBuiltIn ? StudioOptions.presetKeys[$0.id] : nil })
+                }, defaultID: s.scanRigs.defaultID, target: s.rigTarget?.name, canSave: s.canSaveRig, canApply: s.canApplyRig,
+                canEdit: s.canManageRigs, full: s.scanRigs.items.count >= ScanRigCatalog.limit, progress: panel.progress)
+            },
+            defaultRigName: s.scanRigs.current?.name,
             match: matchState(),
             greyPair: s.greyPair.map {
                 .init(points: $0.points, dark: $0.darkIndex, summary: s.greyPairSummary, isRefused: $0.refusal != nil, targets: s.greyPairTargets.count)

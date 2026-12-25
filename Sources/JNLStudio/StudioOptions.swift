@@ -5,6 +5,7 @@ import JNLCore
 /// to the corresponding JNLCore catalogues.
 package enum StudioOptions {
     package static let cropRatios = CropAspectPreset.allCases
+    package static let paperRatios = cropRatios.filter { $0.gate == nil }
     package static let formats = ExportFileFormat.allCases
     package static let bitDepths = ExportBitDepth.allCases
     package static let colorSpaces = ExportColorSpace.allCases

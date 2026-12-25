@@ -136,7 +136,7 @@ private struct ArchiveSettings: View {
     var body: some View {
         let state = store.archive
         Section(safetyText("settings.archive", "另外备份到硬盘")) {
-            Text(safetyText("archive.help", "选择文件夹后，每天备份图库、预设、分帧模板、LUT、相簿和导出队列。不含原片。"))
+            Text(safetyText("archive.help", "选择文件夹后，每天备份图库、预设、分帧模板、LUT、相簿、翻拍台设置和导出队列。不含原片。"))
                 .font(.caption).foregroundStyle(.secondary)
             if let folder = state.folder {
                 Text(folder).textSelection(.enabled).lineLimit(2).truncationMode(.middle)

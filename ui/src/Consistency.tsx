@@ -3,11 +3,13 @@ import {
   CheckmarkCircle20Filled,
   DataBarVertical20Regular,
   Dismiss20Regular,
+  Copy20Regular,
   Table20Regular,
   Warning12Filled,
   Warning20Filled,
   WeatherSunny20Regular,
 } from '@fluentui/react-icons'
+import { canFindRetakes } from './commands'
 import { B } from './design/Controls'
 import { ScrollViewer } from './design/ScrollViewer'
 import { consistencyIssues } from './bridge/generated/spec'
@@ -60,6 +62,7 @@ const strip = { top: 184, height: 8 },
 export function Consistency() {
   const session = useUI((s) => s.state.consistency),
     roll = useUI((s) => s.state.rolls.find((r) => r.id === s.state.consistency?.rollID)?.name)
+  const canCheck = useUI((s) => canFindRetakes(s.state.rolls.find((r) => r.id === s.state.consistency?.rollID)))
   const [table, showTable] = useState(false)
   if (!session) return null
   const { report, pending, current, lights } = session,
@@ -71,6 +74,9 @@ export function Consistency() {
       <header className={s.header}>
         <h2>{t('consistency.show')}</h2>
         <span className="cut dim grow">{roll}</span>
+        <B label={t('command.retakes')} icon={<Copy20Regular />} disabled={!canCheck}
+          title={canCheck ? t('command.retakes') : t('retake.need')}
+          onClick={() => command({ type: 'retakes', action: 'open', rollID: session.rollID })} />
         <B
           data-feature="consistency.groups"
           icon={<WeatherSunny20Regular />}

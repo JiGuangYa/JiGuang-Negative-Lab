@@ -471,6 +471,12 @@ private struct RollSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .sheet(isPresented: Binding(get: { store.lightCheck != nil }, set: { if !$0 { store.closeLightCheck() } })) {
+                LightCheckView().workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(get: { store.retakes != nil }, set: { if !$0, store.retakes != nil { store.closeRetakes() } })) {
+                RetakesView().environment(store.thumbnailCache).workspaceAlert(store, in: .sheet)
+            }
             .sheet(isPresented: Binding(get: { store.stockDraft != nil }, set: { if !$0 { store.stockDraft = nil } })) {
                 FilmStockView().workspaceAlert(store, in: .sheet)
             }
@@ -505,6 +511,14 @@ private struct RollSheets: ViewModifier {
                 WebAlbumView()
                     .environment(store)
                     .environment(store.thumbnailCache)
+                    .workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(
+                get: { store.scanRigPanel != nil },
+                set: { if !$0 { store.closeScanRigs() } }
+            )) {
+                ScanRigView()
+                    .environment(store)
                     .workspaceAlert(store, in: .sheet)
             }
             .sheet(isPresented: Binding(
@@ -677,7 +691,7 @@ extension View {
             if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil { return .sheet }
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.printMap != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil || store.match != nil
-                || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
+                || store.lightCheck != nil || store.retakes != nil || store.scanRigPanel != nil || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

@@ -139,6 +139,12 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.canChooseFiles = true
             panel.allowsMultipleSelection = false
             return panel.runModal() == .OK ? panel.urls : []
+        case .lightReport(let filename):
+            let panel = NSSavePanel()
+            panel.title = L10n.catalogueTitle("light.title", fallback: "翻拍光源体检")
+            panel.allowedContentTypes = [.plainText]
+            panel.nameFieldStringValue = filename
+            return panel.runModal() == .OK ? panel.url.map { [$0] } ?? [] : []
         case .exportFrameLog(let filename):
             let panel = NSSavePanel()
             panel.title = L10n.catalogueTitle("record.saveTitle", fallback: "导出拍摄记录")

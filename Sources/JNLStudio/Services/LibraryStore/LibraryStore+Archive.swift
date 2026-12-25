@@ -81,7 +81,7 @@ package extension LibraryStore {
         let prior = archiveLocation
         let current = prior?.folder.standardizedFileURL == folder.standardizedFileURL ? prior : nil
         let snapshot = ArchiveSnapshot(rolls: rolls, presets: customDevelopmentPresets, templates: customFilmStripTemplates,
-                                       looks: customColorLooks, albums: smartAlbums,
+                                       looks: customColorLooks, albums: smartAlbums, rigs: scanRigs,
                                        queue: .init(lastRecipe: exportRecipe, jobs: exportJobs))
         let local = libraryFolderURL
         archive.busy = true
@@ -141,7 +141,7 @@ package extension LibraryStore {
               let url = platform.choose(.safetyFolder(safetyText("archive.pick", "选择带日期的 JNL 备份文件夹"), archiveLocation?.folder)).first else { return }
         let prompt = StudioPrompt(kind: .restoreArchive,
             title: StudioMessage("archive.confirm", safetyText("archive.confirm", "从“%@”恢复图库？"), url.lastPathComponent),
-            message: StudioMessage("archive.detail", safetyText("archive.detail", "下次打开 JNL 时，先保留当前图库的副本，再替换图库、预设、分帧模板、LUT、相簿和导出队列。未完成的导出会取消。原片不受影响。")),
+            message: StudioMessage("archive.detail", safetyText("archive.detail", "下次打开 JNL 时，先保留当前图库的副本，再替换图库、预设、分帧模板、LUT、相簿、翻拍台设置和导出队列。未完成的导出会取消。原片不受影响。")),
             accept: StudioMessage("archive.accept", safetyText("archive.accept", "下次打开时恢复")), warning: true)
         platform.prompt(prompt) { [weak self] answer in
             if answer != nil { self?.prepareArchive(from: url) }

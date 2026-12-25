@@ -6,6 +6,9 @@ import JNLCore
 package enum StudioCommand: Hashable, Sendable {
     case importPhotos
     case cancelImport
+    case lightCheck
+    case retakes
+    case scanRigs
     case cancelShare
     /// Starts or ends taking photos in from a folder.
     case tether
@@ -177,6 +180,9 @@ package enum StudioCommand: Hashable, Sendable {
         switch self {
         case .importPhotos: "importPhotos"
         case .cancelImport: "cancelImport"
+        case .lightCheck: "lightCheck"
+        case .retakes: "retakes"
+        case .scanRigs: "scanRigs"
         case .cancelShare: "cancelShare"
         case .tether: "tether"
         case .exportSelection: "exportSelection"
@@ -370,7 +376,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .backupNow, .restoreArchive, .cancelArchive,
+            .lightCheck, .retakes, .scanRigs, .backupNow, .restoreArchive, .cancelArchive,
             .importPhotos, .cancelImport, .tether, .exportSelection, .exportPrevious, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .lock, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
@@ -433,6 +439,7 @@ package extension LibraryStore {
         case .rollHistory where isLibraryWriteProtected: return StudioMessage("studio.locked", "图库只读")
         case .rollHistory, .findOriginals, .relinkRoll, .relinkPhoto, .importPhotos:
             return isImporting ? importRefusal : isBatchRunning ? StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") : nil
+        case .retakes: return StudioMessage("retake.need", "本卷至少需要两张底片原片，不计虚拟副本和已分帧的底片。")
         case .reuse: return reuseRefusal
         case .lock: return lockRefusal
         case .goToRoll:
@@ -536,6 +543,9 @@ package extension LibraryStore {
         return switch command {
         case .importPhotos: "导入胶片…"
         case .cancelImport: L10n.catalogueTitle("command.cancelImport", fallback: "取消导入")
+        case .lightCheck: L10n.catalogueTitle("command.lightCheck", fallback: "翻拍光源体检…")
+        case .retakes: L10n.catalogueTitle("command.retakes", fallback: "查找重复翻拍…")
+        case .scanRigs: L10n.catalogueTitle("command.scanRigs", fallback: "翻拍台设置…")
         case .cancelShare: L10n.catalogueTitle("command.cancelShare", fallback: "取消准备照片")
         case .tether:
             if case .roll = source {
@@ -631,7 +641,7 @@ package extension LibraryStore {
         case .rollWhites: L10n.catalogueTitle("command.rollWhites", fallback: "按整卷校正白点")
         case .resetGeometry: "清除拉直与梯形校正"
         case .crop: spatialEditingMode == .crop ? "完成裁剪" : "裁剪…"
-        case .cropRatio(let preset): preset.title
+        case .cropRatio(let preset): preset.menuTitle(near: nearCropFormat)
         case .cropGuide(let guide): guide?.title ?? L10n.catalogueTitle("command.cropGuide", fallback: "切换裁剪参考线")
         case .resetCrop: "清除裁剪"
         case .calibrate: "色卡校准…"
@@ -764,6 +774,9 @@ package extension LibraryStore {
         }
         return switch command {
         case .importPhotos: !isBatchRunning && !isImporting
+        case .lightCheck: activeFlatFieldProfile?.isValid == true && !isImportingFlatField
+        case .retakes: canFindRetakes(roll?.id)
+        case .scanRigs: true
         case .cancelImport: isImporting && importProgress?.isCancelling != true
         case .cancelShare: shareTask != nil
         case .tether:
@@ -964,6 +977,9 @@ package extension LibraryStore {
         switch command {
         case .importPhotos: importWithPanel()
         case .cancelImport: cancelImport()
+        case .lightCheck: if let profile = activeFlatFieldProfile { showLightCheck(profile) }
+        case .retakes: findRetakes(roll?.id)
+        case .scanRigs: openScanRigs(roll?.id)
         case .cancelShare: cancelShare()
         case .tether: if tether != nil { stopTether() } else { beginTether(into: roll?.id) }
         case .exportSelection: exportSelection()

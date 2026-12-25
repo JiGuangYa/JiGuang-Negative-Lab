@@ -1,3 +1,4 @@
+import { canFindRetakes } from './commands'
 import { ScrollViewer } from './design/ScrollViewer'
 import { dragOut } from './dragOut'
 import { upload } from './bridge/client'
@@ -207,6 +208,11 @@ export function Library() {
               <B data-feature="library.batch" {...of('library.batch')} />
               <B data-feature="library.level" {...of('library.level')} />
               <B data-feature="library.whites" {...of('library.whites')} />
+              <SubMenu name="copyStand">
+                <B label={t('command.scanRigs')} onClick={() => command({ type: 'scanRigs', action: 'open', rollID: r.id })} />
+                <B label={t('command.retakes')} disabled={!canFindRetakes(r)} title={!canFindRetakes(r) ? t('retake.need') : undefined}
+                  onClick={() => command({ type: 'retakes', action: 'open', rollID: r.id })} />
+              </SubMenu>
               <B data-feature="library.consistency" {...of('library.consistency')} />
               <hr />
               <SubMenu name="rollOutput">

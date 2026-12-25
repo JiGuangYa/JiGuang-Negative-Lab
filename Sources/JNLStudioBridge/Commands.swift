@@ -178,6 +178,38 @@ extension StudioBridge {
             case .apply: s.applyLevel()
             case .close: s.endLevel()
             }
+        case .lightCheck:
+            let c = try read(LightCheckCommand.self)
+            guard c.action == .open || s.lightCheck != nil else { throw StudioError.invalid }
+            switch c.action {
+            case .open: try run(.lightCheck)
+            case .compare: s.compareLight()
+            case .save: s.exportLightCheck(labels: c.labels ?? [:])
+            case .close: s.closeLightCheck()
+            }
+        case .retakes:
+            let c = try read(RetakesCommand.self)
+            guard c.action == .open || s.retakes != nil else { throw StudioError.invalid }
+            switch c.action {
+            case .open: try run(.retakes, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .dismiss: if let id = c.groupID { s.dismissRetakeGroup(id) }
+            case .survey: if let id = c.groupID { s.surveyRetakes(id) }
+            case .keep:
+                guard let id = c.groupID, let keep = c.keepID else { throw StudioError.invalid }
+                s.keepRetake(group: id, keep: keep, adjustmentsFrom: c.sourceID)
+            case .close: s.closeRetakes()
+            }
+        case .scanRigs:
+            let c = try read(ScanRigsCommand.self)
+            guard c.action == .open || s.scanRigPanel != nil else { throw StudioError.invalid }
+            switch c.action {
+            case .open: try run(.scanRigs, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .save: s.saveScanRig(name: c.name ?? "", presetID: c.presetID)
+            case .choose: s.chooseScanRig(c.id)
+            case .apply: if let id = c.id { s.applyScanRig(id) }
+            case .delete: if let id = c.id { s.deleteScanRig(id) }
+            case .close: s.closeScanRigs()
+            }
         case .tether:
             let c = try read(TetherCommand.self)
             switch c.action {

@@ -67,9 +67,11 @@ struct LibraryArchiveTests {
         let cube = try CubeLUT(title: "A", size: 2, values: Array(repeating: RGBValue(red: 0.5, green: 0.4, blue: 0.2), count: 8))
         let look = ColorLook(name: "Warm", sourceFilename: "warm.cube", cube: cube)
         let preset = DevelopmentPreset(name: "Film", adjustments: FilmAdjustments(exposure: 1.5, colorLookID: look.id))
+        let rig = ScanRig(name: "Stand", roll: FilmRoll(name: "Saved"), photo: asset, preset: preset)
+        let rigs = ScanRigCatalog(items: [rig], defaultID: rig.id)
         let snapshot = ArchiveSnapshot(rolls: [FilmRoll(name: "Saved", assets: [asset])], presets: [preset],
             templates: [FilmStripTemplateCatalog.builtIn[0]], looks: [look], albums: [SmartAlbum(name: "Favorites", rules: [.init(.rating)])],
-            queue: .init(jobs: [job]))
+            rigs: rigs, queue: .init(jobs: [job]))
         let url = try LibraryArchive(snapshot: snapshot, owner: UUID()).save(in: disk)
         let archive = try LibraryArchive(reading: url)
         try archive.stage(at: local, allowed: { true })
@@ -87,6 +89,8 @@ struct LibraryArchiveTests {
         for (name, file) in local.archiveFiles where name != "export-queue.json" {
             #expect(try Data(contentsOf: file) == archive.files[name])
         }
+        let stands = try JSONDecoder().decode(ScanRigCatalog.self, from: Data(contentsOf: local.scanRigs))
+        #expect(stands.current == rig)
         let restored = try JSONDecoder().decode(ExportQueueDocument.self, from: Data(contentsOf: local.exportQueue))
         #expect(restored.jobs.first?.status == .cancelled && restored.jobs.first?.canRetry == true)
         #expect(try LibraryArchive(reading: prior).files == preserved.files)

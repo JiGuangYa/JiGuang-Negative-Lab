@@ -537,6 +537,7 @@ struct StudioState: Codable {
     /// The lines over the crop, on the crop.
     let cropGuide: CropGuide
     let cropGuideLines: [CropGuideLine]?
+    let nearCropFormat: CropAspectPreset?
     let cropWidth: Int?
     let cropHeight: Int?
     let histogram: HistogramData?
@@ -621,6 +622,10 @@ struct StudioState: Codable {
     let printMap: PrintMapState?
     let printMapSettings: PrintMapSettings
     let autoLevel: AutoLevelState?
+    let lightCheck: LightCheck?
+    let retakes: RetakeSession?
+    let scanRigs: ScanRigState?
+    let defaultRigName: String?
     let match: MatchState?
     let greyPair: GreyPairState?
     let tether: TetherState?
@@ -667,7 +672,66 @@ struct StateDelta: Codable {
     let reuseMissing: Bool
 }
 
+struct RigSummary: Codable {
+    let id: UUID
+    let name: String
+    let policy: RAWOrientationPolicy
+    let turns: Int
+    let flipped: Bool
+    let flat: String?
+    let created: Date?
+    let preset: String?
+    let presetKey: String?
+}
+
+struct ScanRigState: Codable {
+    let items: [RigSummary]
+    let defaultID: UUID?
+    let target: String?
+    let canSave: Bool
+    let canApply: Bool
+    let canEdit: Bool
+    let full: Bool
+    let progress: ImportProgress?
+}
+
+enum LightCheckAction: String, Codable {
+    case open, compare, save, close
+}
+
+struct LightCheckCommand: Codable {
+    let action: LightCheckAction
+    let labels: [String: String]?
+}
+
+enum RetakesAction: String, Codable {
+    case open, dismiss, survey, keep, close
+}
+
+struct RetakesCommand: Codable {
+    let action: RetakesAction
+    let rollID: UUID?
+    let groupID: UUID?
+    let keepID: UUID?
+    let sourceID: UUID?
+}
+
+enum ScanRigsAction: String, Codable {
+    case open, save, choose, apply, delete, close
+}
+
+struct ScanRigsCommand: Codable {
+    let action: ScanRigsAction
+    let id: UUID?
+    let rollID: UUID?
+    let name: String?
+    let presetID: UUID?
+}
+
 enum CommandName: String, Codable {
+    case lightCheck
+    case retakes
+    case scanRigs
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
     case select, browse, mark, lock, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo
     case archive

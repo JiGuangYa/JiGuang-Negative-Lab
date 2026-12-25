@@ -57,6 +57,9 @@ export type Sheet =
   | 'yearbook'
   | 'web'
   | 'level'
+  | 'lightCheck'
+  | 'retakes'
+  | 'scanRigs'
   | 'match'
   | 'tether'
   | 'queue'
@@ -250,6 +253,12 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (state.webAlbum && !prev.state.webAlbum) patch.sheet = 'web'
   if (state.autoLevel && !prev.state.autoLevel) patch.sheet = 'level'
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
+  if (state.lightCheck && !prev.state.lightCheck) patch.sheet = 'lightCheck'
+  if (!state.lightCheck && prev.state.lightCheck && prev.sheet === 'lightCheck') patch.sheet = undefined
+  if (state.retakes && !prev.state.retakes) patch.sheet = 'retakes'
+  if (!state.retakes && prev.state.retakes && prev.sheet === 'retakes') patch.sheet = undefined
+  if (state.scanRigs && !prev.state.scanRigs) patch.sheet = 'scanRigs'
+  if (!state.scanRigs && prev.state.scanRigs && prev.sheet === 'scanRigs') patch.sheet = undefined
   if (state.greyPair && !prev.state.greyPair) Object.assign(patch, { tool: 'greyPair', compare: false, curveTool: undefined })
   if (!state.greyPair && prev.state.greyPair && prev.tool === 'greyPair') patch.tool = 'none'
   if (state.match && !prev.state.match) patch.sheet = 'match'

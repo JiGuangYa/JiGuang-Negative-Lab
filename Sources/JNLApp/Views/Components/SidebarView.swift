@@ -220,6 +220,10 @@ struct SidebarView: View {
             rollCommand(.levelRoll, roll)
             // jnl-feature: library.whites
             rollCommand(.rollWhites, roll)
+            Menu(StudioMenu.Family.copyStand.title) {
+                rollCommand(.scanRigs, roll)
+                rollCommand(.retakes, roll)
+            }
             // jnl-feature: library.consistency
             rollCommand(.consistency, roll)
             Divider()

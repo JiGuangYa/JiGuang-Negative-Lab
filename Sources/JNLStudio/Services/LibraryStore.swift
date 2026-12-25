@@ -535,6 +535,16 @@ package final class LibraryStore {
     @ObservationIgnored var frameSearchTask: Task<Void, Never>?
     @ObservationIgnored package var frameSearchDelay: Duration = .milliseconds(400)
     @ObservationIgnored var levelTask: Task<Void, Never>?
+    package var retakes: RetakeSession?
+    @ObservationIgnored var surveyedRetakes: RetakeSession?
+    @ObservationIgnored var retakeTask: Task<Void, Never>?
+    @ObservationIgnored var retakeSources = [UUID: URL]()
+    package var lightCheck: LightCheck?
+    @ObservationIgnored var lightProfile: FlatFieldProfile?
+    @ObservationIgnored var lightTask: Task<Void, Never>?
+    package var scanRigs = ScanRigCatalog()
+    package var scanRigPanel: ScanRigPanel?
+    @ObservationIgnored var rigTask: Task<Void, Never>?
     /// See `LibraryStore+Tethering.swift`.
     package var tetherDraft: TetherDraft?
     package internal(set) var tether: TetherSession?
@@ -1477,11 +1487,27 @@ package final class LibraryStore {
         } else {
             guard !isCancelled() else { return }
             var added: [FilmRoll] = [], rest = assets[...]
+            let rig = scanRigs.current.map(preparedRig)
+            var skipped = false
             for group in groups {
-                var roll = FilmRoll(name: group.name, sourceFolder: group.folder, rawOrientationPolicy: lastRAWPolicy)
+                var roll = FilmRoll(name: group.name, sourceFolder: group.folder, rawOrientationPolicy: rig?.policy ?? lastRAWPolicy)
                 roll.appendImportedSources(Array(rest.prefix(group.files.count)))
+                if let rig {
+                    let offset = assets.count - rest.count
+                    roll.flatFieldProfile = await checkedProfile(rig, photos: roll.assets) { i, name in
+                        importState = ImportProgress(completed: offset + i, total: assets.count, filename: name)
+                    }
+                    guard !isCancelled() else { return }
+                    skipped = skipped || (rig.profile != nil && roll.flatFieldProfile == nil)
+                    for i in roll.assets.indices { rig.apply(to: &roll.assets[i]) }
+                }
                 rest = rest.dropFirst(group.files.count)
                 added.append(roll)
+            }
+            if let rig {
+                detail += rigNotice(rig, skipped: skipped)
+                await awaitBatch()
+                guard !isCancelled() else { return }
             }
             guard registerUndo("导入胶片", undoNotice: intake.undoNotice) else { return }
             rolls += added

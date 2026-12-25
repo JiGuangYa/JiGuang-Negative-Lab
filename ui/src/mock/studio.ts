@@ -2,6 +2,7 @@ import { changeStrip, openStrip, valuesOf } from './testStrip'
 import { edges, mapLines, mapText } from './printMap'
 import { isLine, line, takePoint } from '../bridge/curve'
 import type {
+  RigSummary,
   CurvePress,
   StudioCommand,
   StudioState,
@@ -27,7 +28,7 @@ import type {
   PaletteQuery,
   SmartAlbum,
 } from '../bridge/generated/studio'
-import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, stocks } from '../bridge/generated/spec'
+import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, cropOptions, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -268,6 +269,20 @@ export function mock(q: URLSearchParams): Transport {
   let printing = 0,
     shooting = 0,
     tethered: { roll?: string; photo?: string } = {}
+  type Rig = RigSummary & { profile?: FilmRoll['flatFieldProfile']; look?: FilmAdjustments }
+  let rigs: Rig[] = [], defaultRig: Rig | undefined, targetRig: string | undefined
+  function useRig(r: FilmRoll, rig: Rig, usePreset = true): FilmRoll {
+    const look = usePreset && rig.look
+    const free = (x: FilmAsset) => !r.assets.some((y) => y.isLocked && (y.copyOf ?? y.id) === (x.copyOf ?? x.id))
+    return {
+      ...r, flatFieldProfile: rig.profile ?? r.flatFieldProfile, rawOrientationPolicy: rig.policy,
+      assets: r.assets.map((photo) => photo.trashedAt || photo.isSlide || photo.sourceAssetID || !free(photo) ? photo : ({
+        ...photo, isConverted: !!look || photo.isConverted,
+        adjustments: { ...photo.adjustments, ...(look || {}), crop: photo.adjustments.crop,
+          rotationQuarterTurns: rig.turns, isHorizontallyFlipped: rig.flipped },
+      })),
+    }
+  }
   let opened: Recipe | undefined
   let cropBaseline: Pick<FilmAdjustments, 'crop' | 'straightenDegrees'> | undefined,
     cropDrag: { group: string; crop?: FrameCrop; degrees: number } | undefined
@@ -329,6 +344,9 @@ export function mock(q: URLSearchParams): Transport {
       metadata: { ...s.metadata, [a.id]: { ...m, orientedPixelWidth: odd ? m.pixelHeight : m.pixelWidth, orientedPixelHeight: odd ? m.pixelWidth : m.pixelHeight } },
       picture: pictureOf(a, scan, 'finished'),
       wholePicture: pictureOf(a, scan, 'whole'),
+      nearCropFormat: cropOptions.filter((o) => o.size)
+        .map(({ id }) => ({ id, distance: Math.abs(Math.log(ratios[id] / Math.max(crop.width / crop.height, crop.height / crop.width))) }))
+        .sort((a, b) => a.distance - b.distance).find((o) => o.distance <= Math.log(1.04))?.id,
       cropWidth: crop.width,
       cropHeight: crop.height,
       cropGuideLines: guideLines(s.cropGuide, (crop.width * rect.width) / (crop.height * rect.height)),
@@ -708,6 +726,7 @@ export function mock(q: URLSearchParams): Transport {
       cancel: [{ key: 'studio.cancel', arguments: [] }], warning: false,
     } })
   }
+  let surveyedRetakes: StudioState['retakes']
   let intake: ImportProgress | undefined
   /** Reads the files one after another, as a slow disk would. */
   function readSlowly(paths: string[], done: () => void, activity?: string) {
@@ -1054,10 +1073,107 @@ export function mock(q: URLSearchParams): Transport {
           }, 30)
         return
       }
+      case 'retakes': {
+        const session = s.retakes
+        if (c.action === 'close') return patch({ retakes: undefined })
+        if (c.action === 'open') {
+          const r = c.rollID ? s.rolls.find((x) => x.id === c.rollID) : roll
+          if (!r || r.removedAt) return
+          const photos = r.assets.filter((x) => !x.trashedAt && !x.copyOf && !x.sourceAssetID && !x.isSlide)
+          if (photos.length < 2) return
+          const work = { rollID: r.id, name: r.name, groups: [], reviewed: 0, skipped: 0, canEdit: !s.protection,
+            progress: { completed: 1, total: photos.length, filename: photos[0].filename, isCancelling: false } }
+          patch({ retakes: work })
+          setTimeout(() => {
+            if (state.retakes !== work) return
+            const shots = photos.slice(0, 2).map((x, i) => ({ id: x.id, focus: 36 - i * 8 }))
+            patch({ retakes: { ...work, progress: undefined, groups: [{ id: shots[0].id, shots }] } })
+          }, 250)
+          return
+        }
+        const group = session?.groups.find((g) => g.id === c.groupID)
+        if (!session || !group) return
+        const ids = group.shots.map((x) => x.id)
+        if (c.action === 'survey') {
+          surveyedRetakes = session
+          chosen = tour = ids
+          return publish({ ...s, retakes: undefined, selectedSection: 'roll', selectedRollID: session.rollID, searchText: '',
+            selectedAssetID: ids[0], selectedAssetIDs: [ids[0]], lightbox: {
+              survey: ids, isPlaying: false, showsOriginal: false, position: 1, count: ids.length, details: [],
+            } }, true)
+        }
+        const next = { ...session, groups: session.groups.filter((g) => g !== group), reviewed: session.reviewed + 1 }
+        if (c.action === 'dismiss') return patch({ retakes: next })
+        if (!session.canEdit || !c.keepID || !ids.includes(c.keepID)) return
+        const from = s.rolls.find((r) => r.id === session.rollID)?.assets.find((x) => x.id === c.sourceID && ids.includes(x.id))
+        if (from && held(s, c.keepID)) return refuse(c.keepID)
+        const others = ids.filter((x) => x !== c.keepID), trashed = others.filter((x) => !held(s, x))
+        if (!trashed.length) return refuse(others[0])
+        if (from) edit((d) => paste(d, from.adjustments), new Set([c.keepID]), from.isConverted)
+        change(() => ({ trashedAt: now() }), new Set(trashed))
+        const kept = leftLocked(s, others)
+        notice(t('studio.trashed', trashed.length) + kept, kept ? 'locked' : undefined)
+        s.retakes = next
+        choose([c.keepID])
+        refresh = true
+        break
+      }
+      case 'lightCheck': {
+        if (c.action === 'close') return patch({ lightCheck: undefined })
+        if (c.action === 'open') return patch({ lightCheck: mockLighting(roll!.flatFieldProfile!.sourceFilename) })
+        if (!s.lightCheck) return
+        if (c.action === 'save') return patch({ lightCheck: { ...s.lightCheck, saved: 'JNL-Light.txt' } })
+        const check = { ...s.lightCheck, comparing: true, saved: undefined }
+        patch({ lightCheck: check })
+        setTimeout(() => {
+          if (state.lightCheck === check) patch({ lightCheck: { ...check, comparing: false, difference: 'Blank.tif · R +0.10 · G −0.03 · B +0.08 EV' } })
+        }, 200)
+        return
+      }
+      case 'scanRigs': {
+        if (c.action === 'close') return patch({ scanRigs: undefined })
+        if (c.action === 'open') targetRig = c.rollID ?? roll?.id
+        const target = s.rolls.find((r) => r.id === targetRig && !r.removedAt && !r.isSlide && !r.assets.some((x) => x.isSlide || x.sourceAssetID))
+        const full = rigs.length >= 12, canEdit = !s.protection
+        const item = rigs.find((r) => r.id === c.id)
+        if (c.action === 'save' && !full && a && roll && target && canEdit) {
+          const p = s.developmentPresets.find((x) => x.id === c.presetID)
+          const profile = roll.flatFieldProfile?.isEnabled ? roll.flatFieldProfile : undefined
+          rigs.push({ name: c.name!, id: id(), turns: a.adjustments.rotationQuarterTurns ?? 0,
+            flipped: !!a.adjustments.isHorizontallyFlipped, policy: roll.rawOrientationPolicy ?? 'camera',
+            profile, flat: profile?.sourceFilename, created: profile?.createdAt, preset: p && presetText(p), look: p?.adjustments })
+        }
+        if (c.action === 'choose' && canEdit) defaultRig = item
+        if (c.action === 'delete' && canEdit) {
+          rigs = rigs.filter((x) => x !== item)
+          if (defaultRig === item) defaultRig = undefined
+        }
+        if (c.action === 'apply' && item && target && canEdit) {
+          const fixed = target.assets.filter((x) => x.isLocked && !x.trashedAt).map((x) => x.id)
+          // The flat field reaches every photo of the roll.
+          if (fixed.length && item.profile && item.profile !== target.flatFieldProfile) {
+            skipped = fixed
+            patch({ scanRigs: undefined })
+            return notice(t('studio.rollLocked', fixed.length), 'locked')
+          }
+          s.rolls = s.rolls.map((r) => r === target ? useRig(r, item) : r)
+          s.scanRigs = undefined
+          const left = leftLocked(s, target.assets.map((x) => x.id), true)
+          notice(target.name + t('rig.used', item.name) + left, left ? 'locked' : undefined)
+          refresh = true
+          break
+        }
+        return patch({ defaultRigName: defaultRig?.name, scanRigs: {
+          items: [...rigs], defaultID: defaultRig?.id, target: target?.name, canEdit, full: rigs.length >= 12,
+          canSave: canEdit && rigs.length < 12 && !!target && target === roll && !!a && !a.trashedAt,
+          canApply: canEdit && !!target && !s.batch && !s.tether?.session,
+        } })
+      }
       case 'tether': {
         const open = s.rolls.find((r) => r.id === (c.rollID ?? s.selectedRollID))
         if (c.action === 'start') {
           tethered = { roll: s.tether?.draft?.usesRoll ? open?.id : undefined }
+          const setup = tethered.roll ? undefined : defaultRig
           // One of the files that were already there is broken.
           const failures = s.tether?.draft?.includesExisting ? [{ filename: 'DSCF0099.RAF', reason: 'unreadable' as const }] : []
           clearInterval(shooting)
@@ -1065,7 +1181,8 @@ export function mock(q: URLSearchParams): Transport {
           shooting = window.setInterval(() => {
             const session = state.tether?.session
             if (!session || ++shots > 3) return clearInterval(shooting)
-            const shot = makeRoll(session.roll, 0, 1, [session.folder + '\\DSCF012' + shots + '.RAF']),
+            const base = makeRoll(session.roll, 0, 1, [session.folder + '\\DSCF012' + shots + '.RAF']),
+              shot = setup ? useRig(base, setup, state.tether!.settings.converts) : base,
               into = state.rolls.find((r) => r.id === tethered.roll),
               fresh = treatedAs(shot.assets[0], into ? filmKind(into) : 'negative'),
               photo = fresh.isSlide ? fresh : { ...fresh, isConverted: state.tether!.settings.converts },
@@ -1508,12 +1625,15 @@ export function mock(q: URLSearchParams): Transport {
             return show(focus === c.id ? tour[index] ?? tour.at(-1) : focus)
           }
           case 'open': return s.lightbox ? undefined : start(false)
-          case 'close':
+          case 'close': {
             clearTimeout(slide)
+            const retakes = surveyedRetakes
+            surveyedRetakes = undefined
             return patch({
-              lightbox: undefined,
+              retakes, lightbox: undefined,
               ...(chosen && focus && chosen.includes(focus) ? { selectedAssetIDs: [...chosen.filter((id) => id !== focus), focus] } : {}),
             })
+          }
           case 'previous': return show(ids[index - 1])
           case 'next': return show(ids[index + 1])
           case 'first': return show(ids[0])
@@ -1634,14 +1754,15 @@ export function mock(q: URLSearchParams): Transport {
         }
         const surface = s.cropWidth! / s.cropHeight!
         const previous = a.adjustments.crop
-        const aspect = c.aspect ?? previous?.aspect ?? 'original'
+        const aspect = c.aspect ?? previous?.format ?? previous?.aspect ?? 'original'
         const vertical = previous ? previous.orientation === 'portrait' : surface < 1
         const portrait = c.aspect ? vertical : !vertical
         const ratio = ratios[aspect] || Math.max(surface, 1 / surface)
         const scale = (portrait ? 1 / ratio : ratio) / surface
         const width = Math.min(1, scale), height = Math.min(1, 1 / scale)
         const rect = aspect === 'free' ? previous?.rect ?? full : { x: (1 - width) / 2, y: (1 - height) / 2, width, height }
-        edit(() => ({ crop: { aspect, orientation: portrait ? 'portrait' : 'landscape', rect } }), current)
+        const extended = cropOptions.find((o) => o.id === aspect)?.extended
+        edit(() => ({ crop: { aspect: extended ? 'free' : aspect, format: extended ? aspect : undefined, orientation: portrait ? 'portrait' : 'landscape', rect } }), current)
         break
       }
       case 'cropDrag': {
@@ -1658,7 +1779,7 @@ export function mock(q: URLSearchParams): Transport {
           edit(() => ({ straightenDegrees: Math.min(45, Math.max(-45, degrees + turn)) }), current)
           break
         }
-        const locked = start.aspect !== 'free' || c.keepsShape
+        const locked = !!start.format || start.aspect !== 'free' || c.keepsShape
         const next = dragged(rect, c.grip, at(c.start), at(c.point), locked ? rect.width / rect.height : undefined, c.fromCenter)
         edit(() => ({ crop: { ...start, rect: next } }), current)
         break
@@ -1880,6 +2001,10 @@ export function mock(q: URLSearchParams): Transport {
         if (!ready) return readSlowly(c.paths, () => run(c, true, split ?? false, detail, true))
         const added = (split ? parts : [['', c.paths] as const]).map(([folder, paths]) =>
           makeRoll(folder.split('/').pop() || t('imported', s.rolls.length + 1), 0, paths.length, paths as string[]))
+        if (!c.rollID && defaultRig) {
+          for (const [i, roll] of added.entries()) added[i] = useRig(roll, defaultRig)
+          detail += t('rig.used', defaultRig.name)
+        }
         const r = { ...added[0], assets: added.flatMap((x) => x.assets) }
         s.rolls = c.rollID
           ? s.rolls.map((item) =>
@@ -1894,7 +2019,7 @@ export function mock(q: URLSearchParams): Transport {
         s.searchText = ''
         s.libraryFilter = { minimumRating: 0, developmentState: 'any', favoritesOnly: false }
         choose([added[0].assets[0].id])
-        const negatives = s.rolls.find((x) => x.id === c.rollID)?.isSlide ? [] : r.assets.map((x) => x.id)
+        const negatives = s.rolls.find((x) => x.id === c.rollID)?.isSlide ? [] : r.assets.filter((x) => !x.isConverted).map((x) => x.id)
         imported = negatives
         notice(t('studio.import', c.paths.length) + detail,
           !negatives.length ? undefined : added.length > 1 || c.rollID ? 'convertAll' : 'convertRoll')
@@ -2311,6 +2436,7 @@ export function mock(q: URLSearchParams): Transport {
             result.flatFieldProfile = { ...r.flatFieldProfile!, isEnabled: c.action === 'enable' }
             break
           case 'flat':
+            s.lightCheck = mockLighting(c.value!)
             result.flatFieldProfile = {
               version: 1,
               id: id(),
@@ -3107,5 +3233,19 @@ export function mock(q: URLSearchParams): Transport {
         })
       }
     },
+  }
+}
+
+function mockLighting(name: string) {
+  const pixels = Array.from({ length: 48 * 32 }, (_, i) =>
+    Math.round(230 - 100 * (((i % 48 - 23.5) / 24) ** 2 + ((Math.floor(i / 48) - 15.5) / 16) ** 2)))
+  return {
+    name, pixels, columns: 48, comparing: false,
+    rows: [
+      { title: 'light.even', result: 'light.fair', value: '0.47 / 0.25 EV', advice: 'light.correct' },
+      { title: 'light.tint', result: 'light.good', value: 'R/G 0.3% · B/G 0.7%', advice: 'light.steady' },
+      { title: 'light.bands', result: 'light.poor', value: '1.05%', advice: 'light.slower' },
+      { title: 'light.exposure', result: 'light.good', value: 'R 70.0% · G 68.0% · B 50.0% · ↓ B', advice: 'light.lock' },
+    ],
   }
 }

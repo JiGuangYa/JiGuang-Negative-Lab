@@ -119,6 +119,14 @@ struct ConsistencyView: View {
             }
             .toggleStyle(.button)
             .help(store.title(for: .lightGroups))
+            Button {
+                store.perform(.retakes, source: .roll(session.rollID))
+            } label: {
+                Label(store.title(for: .retakes), systemImage: "rectangle.on.rectangle")
+            }
+            .disabled(!store.canFindRetakes(session.rollID))
+            .help(store.canFindRetakes(session.rollID) ? store.title(for: .retakes) :
+                  L10n.catalogueTitle("retake.need", fallback: "本卷至少需要两张底片原片，不计虚拟副本和已分帧的底片。"))
             // jnl-feature: consistency.table
             Toggle(isOn: Binding(
                 get: { showsTable && session.lights == nil },

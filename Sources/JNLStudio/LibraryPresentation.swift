@@ -79,7 +79,7 @@ package extension LibraryStore {
     var previewToolsLocked: Bool { isPhotoHeld(framing: true) || isEditingFilmAperture || selectedSection == .trash }
     var cropSupportsOrientation: Bool {
         guard let crop = selectedAsset?.adjustments.crop else { return false }
-        return crop.aspect != .free && crop.aspect != .square
+        return crop.preset != .free && crop.preset != .square
     }
 
     var previewEditingLocked: Bool {

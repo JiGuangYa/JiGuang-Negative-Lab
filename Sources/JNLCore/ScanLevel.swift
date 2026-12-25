@@ -443,7 +443,7 @@ extension FrameCrop {
         var width = isWide ? 1 : inside.width, height = isTall ? 1 : inside.height
         // A free crop loses only the side that no longer fits; a fixed shape
         // stays that shape.
-        if aspect == .free {
+        if preset == .free {
             width = isWide ? 1 : min(width, room(middle.x))
             height = isTall ? 1 : min(height, room(middle.y))
         } else {

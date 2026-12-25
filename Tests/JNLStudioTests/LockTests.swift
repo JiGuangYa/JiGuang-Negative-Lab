@@ -74,6 +74,7 @@ struct LockTests {
             ("clockwise", { $0.perform(.rotateRight) }), ("flip", { $0.perform(.flip) }), ("straighten", { $0.setStraighten(4) }),
             ("keystone", { $0.setKeystoneVertical(0.2) }), ("clear geometry", { $0.resetGeometryCorrection() }),
             ("crop", { $0.toggleCropEditing(); $0.setCrop(FrameCrop(aspect: .free, orientation: .landscape, rect: .init(x: 0.2, y: 0.2, width: 0.3, height: 0.3))) }),
+            ("film format", { $0.setCropAspect(.film67) }),
             ("clear crop", { $0.resetCrop() }), ("aperture", { $0.setManualAperture(.init(x: 0.2, y: 0.2, width: 0.5, height: 0.5)) }),
             ("mask", { $0.addRadialLocalAdjustment() }), ("edges", { $0.perform(.burnEdges) }),
             ("heal", { $0.toggleHealSpotEditing(); $0.addHealSpot(points: [point]) }), ("remove repairs", { $0.removeHealSpots(detectedOnly: false) }),

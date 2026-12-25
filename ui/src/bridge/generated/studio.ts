@@ -25,6 +25,27 @@ export interface Events extends HostEvents {
   "studio.prompt": Prompt
   "studio.error": StudioError
 }
+export interface LightCheckCommand {
+  action: LightCheckAction
+  labels?: Record<string, string>
+}
+export type LightCheckAction = "open" | "compare" | "save" | "close"
+export interface RetakesCommand {
+  action: RetakesAction
+  rollID?: string
+  groupID?: string
+  keepID?: string
+  sourceID?: string
+}
+export type RetakesAction = "open" | "dismiss" | "survey" | "keep" | "close"
+export interface ScanRigsCommand {
+  action: ScanRigsAction
+  id?: string
+  rollID?: string
+  name?: string
+  presetID?: string
+}
+export type ScanRigsAction = "open" | "save" | "choose" | "apply" | "delete" | "close"
 export interface PhotoCommand {
   id: string
   action: string
@@ -42,7 +63,7 @@ export interface NormalizedPoint {
   x: number
   y: number
 }
-export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free"
+export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free" | "paperA" | "film645" | "film67" | "film69" | "film612" | "film617" | "xpan" | "wide56"
 export interface CropDragCommand {
   id: string
   group: string
@@ -303,6 +324,7 @@ export interface ColorChartFit {
 }
 export interface FrameCrop {
   aspect: CropAspectPreset
+  format?: CropAspectPreset
   orientation: CropOrientation
   rect: NormalizedRect
 }
@@ -817,6 +839,7 @@ export interface StudioState {
   wholePicture?: PictureMap
   cropGuide: CropGuide
   cropGuideLines?: CropGuideLine[]
+  nearCropFormat?: CropAspectPreset
   cropWidth?: number
   cropHeight?: number
   histogram?: HistogramData
@@ -896,6 +919,10 @@ export interface StudioState {
   printMap?: PrintMapState
   printMapSettings: PrintMapSettings
   autoLevel?: AutoLevelState
+  lightCheck?: LightCheck
+  retakes?: RetakeSession
+  scanRigs?: ScanRigState
+  defaultRigName?: string
   match?: MatchState
   greyPair?: GreyPairState
   tether?: TetherState
@@ -1050,6 +1077,7 @@ export interface FlatFieldDiagnostics {
   residualTextureEV: number
   validPixelFraction: number
   clippedPixelFraction: number
+  bandingPercent?: number
 }
 export interface FilmAsset {
   id: string
@@ -1651,6 +1679,66 @@ export interface LevelLineState {
   x2: number
   y2: number
 }
+export interface LightCheck {
+  name: string
+  columns: number
+  pixels: number[]
+  rows: LightReading[]
+  difference?: string
+  comparing: boolean
+  saved?: string
+}
+export interface LightReading {
+  title: string
+  result: string
+  value: string
+  advice: string
+}
+export interface RetakeSession {
+  rollID: string
+  name: string
+  progress?: ImportProgress
+  skipped: number
+  groups: RetakeGroup[]
+  reviewed: number
+  canEdit: boolean
+}
+export interface ImportProgress {
+  completed: number
+  total?: number
+  filename: string
+  isCancelling: boolean
+  activity?: string
+}
+export interface RetakeGroup {
+  id: string
+  shots: RetakeShot[]
+}
+export interface RetakeShot {
+  id: string
+  focus: number
+}
+export interface ScanRigState {
+  items: RigSummary[]
+  defaultID?: string
+  target?: string
+  canSave: boolean
+  canApply: boolean
+  canEdit: boolean
+  full: boolean
+  progress?: ImportProgress
+}
+export interface RigSummary {
+  id: string
+  name: string
+  policy: RAWOrientationPolicy
+  turns: number
+  flipped: boolean
+  flat?: string
+  created?: number
+  preset?: string
+  presetKey?: string
+}
 export interface MatchState {
   reference: string
   brightness: boolean
@@ -1823,13 +1911,6 @@ export type UpdatePhase = "checking" | "downloading" | "interrupted" | "verifyin
 export interface Importing {
   progress?: ImportProgress
 }
-export interface ImportProgress {
-  completed: number
-  total?: number
-  filename: string
-  isCancelling: boolean
-  activity?: string
-}
 export interface StartupProgress {
   phase: StartupPhase
   current?: number
@@ -1859,6 +1940,9 @@ export interface StudioError {
 export type ColorLook = LookSummary
 export type ExportJob = JobSummary
 export type StudioCommand =
+  | ({ type: "lightCheck" } & LightCheckCommand)
+  | ({ type: "retakes" } & RetakesCommand)
+  | ({ type: "scanRigs" } & ScanRigsCommand)
   | ({ type: "photo" } & PhotoCommand)
   | ({ type: "crop" } & CropCommand)
   | ({ type: "cropDrag" } & CropDragCommand)

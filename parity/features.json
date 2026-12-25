@@ -2911,6 +2911,18 @@
     ]
   },
   {
+    "id": "inspector.frame.formats",
+    "area": "inspector",
+    "titleZh": "底片画幅",
+    "titleEn": "Film formats",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#crop",
+    "windows": "ui/src/Inspector.tsx#Ratio",
+    "tests": [
+      "Tests/JNLCoreTests/FrameCropTests.swift",
+      "ui/e2e/stand.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.frame.ratio",
     "area": "inspector.frame",
     "titleZh": "裁剪比例",
@@ -7006,6 +7018,42 @@
     "tests": [
       "Tests/JNLStudioTests/TetheringTests.swift",
       "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "rig.retakes",
+    "area": "rig",
+    "titleZh": "查找重复翻拍",
+    "titleEn": "Find retakes",
+    "mac": "Sources/JNLApp/Views/Components/RetakesView.swift#RetakesView",
+    "windows": "ui/src/Retakes.tsx#Retakes",
+    "tests": [
+      "Tests/JNLCoreTests/RetakeFinderTests.swift",
+      "ui/e2e/stand.spec.ts"
+    ]
+  },
+  {
+    "id": "rig.light",
+    "area": "rig",
+    "titleZh": "翻拍光源体检",
+    "titleEn": "Copy stand lighting",
+    "mac": "Sources/JNLApp/Views/Components/LightCheckView.swift#LightCheckView",
+    "windows": "ui/src/LightCheck.tsx#LightCheckPanel",
+    "tests": [
+      "Tests/JNLCoreTests/FlatFieldHealthTests.swift",
+      "ui/e2e/stand.spec.ts"
+    ]
+  },
+  {
+    "id": "rig.setup",
+    "area": "rig",
+    "titleZh": "翻拍台设置",
+    "titleEn": "Copy stand settings",
+    "mac": "Sources/JNLApp/Views/Components/ScanRigView.swift#ScanRigView",
+    "windows": "ui/src/ScanRigs.tsx#ScanRigs",
+    "tests": [
+      "Tests/JNLStudioTests/ScanRigTests.swift",
+      "ui/e2e/stand.spec.ts"
     ]
   },
   {

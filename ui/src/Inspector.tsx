@@ -44,6 +44,7 @@ import { displayPath } from './design/paths'
 import { language, presetText, studioText, t } from './i18n'
 import { ui, useUI, waiting, locked, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
+import { cropChoices, cropPreset, cropTitle } from './cropFormats'
 import { execute, can, convertTitle, cropTo, keyTitle, mark, pick, rollAction } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
 import { compare, comparing, reference, versions, versionTitle } from './comparison'
@@ -51,7 +52,7 @@ import { Thumbnail } from './Library'
 import { PresetPicker } from './PresetPicker'
 import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
-import { photoScopes, namedStocks, defaults, ranges, mixerHues, frame, ratios, brushDefault, filters, tonings, paperGrades } from './bridge/generated/spec'
+import { photoScopes, namedStocks, defaults, ranges, mixerHues, frame, brushDefault, filters, tonings, paperGrades } from './bridge/generated/spec'
 import type {
   DevelopmentSection,
   FilmAsset,
@@ -59,7 +60,6 @@ import type {
   RollArchiveField,
   MonochromeSettings,
   ThreeWayColorGrading,
-  CropAspectPreset,
   HealProperties,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
@@ -1258,15 +1258,24 @@ function Dust({ a }: Photo) {
   )
 }
 export function Ratio({ a }: Photo) {
-  const crop = a.adjustments.crop
+  const near = useUI((s) => s.state.nearCropFormat)
+  const choices = cropChoices(near)
+  const value = cropPreset(a.adjustments.crop) ?? 'original'
   return (
-    <Pick
-      data-feature="inspector.frame.ratio"
-      compact
-      options={Object.keys(ratios) as CropAspectPreset[]}
-      value={crop?.aspect ?? 'original'}
-      change={cropTo}
-    />
+    <span data-feature="inspector.frame.formats" style={{ maxWidth: 152 }} title={cropTitle(value, near)}>
+      <Pick
+        data-feature="inspector.frame.ratio"
+        compact
+        options={choices.map((o) => o.id)}
+        groups={[
+          { label: t('crop.film') + (near ? ' · ' + t(near) + ' ' + t('crop.near') : ''), options: choices.filter((o) => o.size).map((o) => o.id) },
+          { label: t('crop.paper'), options: choices.filter((o) => !o.size).map((o) => o.id) },
+        ]}
+        optionTitle={(id) => cropTitle(id, near)}
+        value={value}
+        change={cropTo}
+      />
+    </span>
   )
 }
 function Frame({ a }: Photo) {
@@ -1434,6 +1443,8 @@ function Frame({ a }: Photo) {
         ) : (
           <B data-feature="inspector.frame.flat" onClick={() => rollAction('inspector.frame.flat', r)} />
         )}
+        {p && <B label={t('light.show')} disabled={!can('rig.light')} onClick={() => execute('rig.light')} />}
+        <B label={t('command.scanRigs')} onClick={() => execute('rig.setup')} />
         <p>{t('flatHint')}</p>
       </Group>
       </fieldset>

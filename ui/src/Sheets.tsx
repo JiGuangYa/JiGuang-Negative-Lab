@@ -26,7 +26,8 @@ import { displayPath } from './design/paths'
 import { client, sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { rank } from './palette'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
-import { execute, showPane, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { cropChoices, cropTitle } from './cropFormats'
+import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
@@ -34,6 +35,9 @@ import { ContactSheet } from './ContactSheet'
 import { PrintMap } from './PrintMap'
 import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
+import { LightCheckPanel } from './LightCheck'
+import { Retakes } from './Retakes'
+import { ScanRigs } from './ScanRigs'
 import { Match } from './Match'
 import { Tether } from './Tether'
 import { FrameLog } from './FrameLog'
@@ -982,12 +986,20 @@ function Palette() {
     return () => { live = false }
   }, [text])
   const possible = allCommands.filter((x) => x.name !== 'palette' && can(x.name))
+  const near = useUI((s) => s.state.nearCropFormat)
+  const choices = can('inspector.frame.ratio') ? cropChoices(near) : []
+  const match = (name: string) => choices.find((o) => name === 'cropRatio.' + o.id)
+  const title = (x: Listed) => {
+    const option = match(x.name)
+    return option ? cropTitle(option.id, near) : rowLabel(x.row)
+  }
+  possible.push(...choices.map((o) => ({ name: 'cropRatio.' + o.id, row: {}, path: ['menu.develop', 'menu.ratio'] })))
   const places = found.places.filter((p) => (p.group === 'recentPlaces') === !text)
     .map((place): Found => ({ group: place.group, rank: place.rank, place }))
   let rows: Found[]
   if (text) {
     rows = [...places, ...possible.flatMap((command): Found[] => {
-      const value = rank(text, rowLabel(command.row), [way(command)])
+      const value = rank(text, title(command), [way(command)])
       return value === undefined ? [] : [{ group: 'commands', rank: value, command }]
     })]
     // The group with the best match comes first.
@@ -1018,6 +1030,8 @@ function Palette() {
       return
     }
     const k = row.command!.name
+    const option = match(k)
+    if (option) return cropTo(option.id)
     void command({ type: 'preferences', values: { recentCommand: k } })
     // Picker commands expose their choices through the appropriate inspector tab.
     if (['contact.rating', 'contact.label', 'preset.choose', 'inspector.frame.ratio'].includes(k)) {
@@ -1090,7 +1104,7 @@ function Palette() {
                     onClick={() => go(row)}
                   >
                     {x ? <WindowConsole20Regular /> : paletteIcons[place!.target]}
-                    <span className="cut">{x ? rowLabel(x.row) : place!.title}</span>
+                    <span className="cut">{x ? title(x) : place!.title}</span>
                     <small className="cut">{x ? way(x) : refusal || place!.detail}</small>
                     {key && <kbd className="end">{key}</kbd>}
                   </button>
@@ -1172,6 +1186,12 @@ export function Sheets() {
       return <WebAlbum />
     case 'level':
       return <Level />
+    case 'lightCheck':
+      return <LightCheckPanel />
+    case 'retakes':
+      return <Retakes />
+    case 'scanRigs':
+      return <ScanRigs />
     case 'match':
       return <Match />
     case 'tether':

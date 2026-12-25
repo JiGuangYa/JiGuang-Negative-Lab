@@ -120,6 +120,96 @@
     }
   },
   "$defs": {
+    "LightCheckCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/LightCheckAction"
+        },
+        "labels": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "LightCheckAction": {
+      "enum": [
+        "open",
+        "compare",
+        "save",
+        "close"
+      ]
+    },
+    "RetakesCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/RetakesAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "groupID": {
+          "type": "string"
+        },
+        "keepID": {
+          "type": "string"
+        },
+        "sourceID": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "RetakesAction": {
+      "enum": [
+        "open",
+        "dismiss",
+        "survey",
+        "keep",
+        "close"
+      ]
+    },
+    "ScanRigsCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ScanRigsAction"
+        },
+        "id": {
+          "type": "string"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "presetID": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "ScanRigsAction": {
+      "enum": [
+        "open",
+        "save",
+        "choose",
+        "apply",
+        "delete",
+        "close"
+      ]
+    },
     "PhotoCommand": {
       "type": "object",
       "properties": {
@@ -199,7 +289,15 @@
         "square",
         "ratio16x9",
         "ratio6x7",
-        "free"
+        "free",
+        "paperA",
+        "film645",
+        "film67",
+        "film69",
+        "film612",
+        "film617",
+        "xpan",
+        "wide56"
       ]
     },
     "CropDragCommand": {
@@ -1253,6 +1351,9 @@
       "type": "object",
       "properties": {
         "aspect": {
+          "$ref": "#/$defs/CropAspectPreset"
+        },
+        "format": {
           "$ref": "#/$defs/CropAspectPreset"
         },
         "orientation": {
@@ -3201,6 +3302,81 @@
     },
     "StudioCommand": {
       "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "lightCheck"
+            },
+            "action": {
+              "$ref": "#/$defs/LightCheckAction"
+            },
+            "labels": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "retakes"
+            },
+            "action": {
+              "$ref": "#/$defs/RetakesAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "groupID": {
+              "type": "string"
+            },
+            "keepID": {
+              "type": "string"
+            },
+            "sourceID": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "scanRigs"
+            },
+            "action": {
+              "$ref": "#/$defs/ScanRigsAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "presetID": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
         {
           "type": "object",
           "properties": {
@@ -5392,6 +5568,9 @@
             "$ref": "#/$defs/CropGuideLine"
           }
         },
+        "nearCropFormat": {
+          "$ref": "#/$defs/CropAspectPreset"
+        },
         "cropWidth": {
           "type": "integer"
         },
@@ -5706,6 +5885,18 @@
         },
         "autoLevel": {
           "$ref": "#/$defs/AutoLevelState"
+        },
+        "lightCheck": {
+          "$ref": "#/$defs/LightCheck"
+        },
+        "retakes": {
+          "$ref": "#/$defs/RetakeSession"
+        },
+        "scanRigs": {
+          "$ref": "#/$defs/ScanRigState"
+        },
+        "defaultRigName": {
+          "type": "string"
         },
         "match": {
           "$ref": "#/$defs/MatchState"
@@ -6338,6 +6529,9 @@
           "type": "number"
         },
         "clippedPixelFraction": {
+          "type": "number"
+        },
+        "bandingPercent": {
           "type": "number"
         }
       },
@@ -8733,6 +8927,241 @@
         "y2"
       ]
     },
+    "LightCheck": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "columns": {
+          "type": "integer"
+        },
+        "pixels": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LightReading"
+          }
+        },
+        "difference": {
+          "type": "string"
+        },
+        "comparing": {
+          "type": "boolean"
+        },
+        "saved": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "columns",
+        "pixels",
+        "rows",
+        "comparing"
+      ]
+    },
+    "LightReading": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "result": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        },
+        "advice": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "result",
+        "value",
+        "advice"
+      ]
+    },
+    "RetakeSession": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "progress": {
+          "$ref": "#/$defs/ImportProgress"
+        },
+        "skipped": {
+          "type": "integer"
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RetakeGroup"
+          }
+        },
+        "reviewed": {
+          "type": "integer"
+        },
+        "canEdit": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rollID",
+        "name",
+        "skipped",
+        "groups",
+        "reviewed",
+        "canEdit"
+      ]
+    },
+    "ImportProgress": {
+      "type": "object",
+      "properties": {
+        "completed": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "isCancelling": {
+          "type": "boolean"
+        },
+        "activity": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "completed",
+        "filename",
+        "isCancelling"
+      ]
+    },
+    "RetakeGroup": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "shots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RetakeShot"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "shots"
+      ]
+    },
+    "RetakeShot": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "focus": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "focus"
+      ]
+    },
+    "ScanRigState": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RigSummary"
+          }
+        },
+        "defaultID": {
+          "type": "string"
+        },
+        "target": {
+          "type": "string"
+        },
+        "canSave": {
+          "type": "boolean"
+        },
+        "canApply": {
+          "type": "boolean"
+        },
+        "canEdit": {
+          "type": "boolean"
+        },
+        "full": {
+          "type": "boolean"
+        },
+        "progress": {
+          "$ref": "#/$defs/ImportProgress"
+        }
+      },
+      "required": [
+        "items",
+        "canSave",
+        "canApply",
+        "canEdit",
+        "full"
+      ]
+    },
+    "RigSummary": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "policy": {
+          "$ref": "#/$defs/RAWOrientationPolicy"
+        },
+        "turns": {
+          "type": "integer"
+        },
+        "flipped": {
+          "type": "boolean"
+        },
+        "flat": {
+          "type": "string"
+        },
+        "created": {
+          "type": "number"
+        },
+        "preset": {
+          "type": "string"
+        },
+        "presetKey": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "policy",
+        "turns",
+        "flipped"
+      ]
+    },
     "MatchState": {
       "type": "object",
       "properties": {
@@ -9430,31 +9859,6 @@
         }
       },
       "required": []
-    },
-    "ImportProgress": {
-      "type": "object",
-      "properties": {
-        "completed": {
-          "type": "integer"
-        },
-        "total": {
-          "type": "integer"
-        },
-        "filename": {
-          "type": "string"
-        },
-        "isCancelling": {
-          "type": "boolean"
-        },
-        "activity": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "completed",
-        "filename",
-        "isCancelling"
-      ]
     },
     "StartupProgress": {
       "type": "object",
