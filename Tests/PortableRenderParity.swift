@@ -63,6 +63,13 @@ struct PortableParity {
             $0.toneCurve = ToneCurve(master: CurveStyle.strong.points, red: bend)
             $0.monochrome = MonochromeSettings(filter: .orange, toning: .sepia)
         }
+        variant("paper-grade") {
+            $0.toneCurve = ToneCurve(master: CurveStyle.soft.points)
+            $0.monochrome = MonochromeSettings(filter: .yellow, toning: .selenium, paperGrade: 4)
+        }
+        variant("split-grade") {
+            $0.monochrome = MonochromeSettings(paperGrade: 5, highlightGrade: -1)
+        }
         variant("roll-off") {
             $0.highlightRollOff = 0.8
             $0.shadowRollOff = 0.6

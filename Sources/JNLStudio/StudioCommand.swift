@@ -98,6 +98,10 @@ package enum StudioCommand: Hashable, Sendable {
     case histogram
     case overlay
     case clipping
+    /// Faint casts at four times their strength.
+    case castView
+    /// How well the negative itself was exposed.
+    case negativeHealth
     case densitometer
     case consistency
     case lightbox, survey
@@ -147,6 +151,9 @@ package enum StudioCommand: Hashable, Sendable {
     case printerKeys
     /// The photo nine times, each a step further.
     case testStrip
+    case burnEdges
+    /// Where to dodge and burn under an enlarger.
+    case printMap
     case fineTune(FineTuneControl, up: Bool)
     case clearFilter
     case undo
@@ -247,6 +254,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .histogram: "histogram"
         case .overlay: "overlay"
         case .clipping: "clipping"
+        case .castView: "castView"
+        case .negativeHealth: "negativeHealth"
         case .densitometer: "densitometer"
         case .consistency: "consistency"
         case .lightbox: "lightbox"
@@ -292,6 +301,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .removeRoll: "removeRoll"
         case .printerKeys: "printerKeys"
         case .testStrip: "testStrip"
+        case .burnEdges: "burnEdges"
+        case .printMap: "printMap"
         case .fineTune(let control, let up): "fineTune." + control.rawValue + (up ? ".up" : ".down")
         case .clearFilter: "clearFilter"
         case .undo: "undo"
@@ -345,11 +356,11 @@ package extension LibraryStore {
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .rollWhites, .level, .fitFrame,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .whatsNew, .revealLog, .revealLibrary,
-            .histogram, .overlay, .clipping, .densitometer, .consistency, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
+            .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .filmStock, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
-            .undo, .redo, .sidebar, .photoOnly, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys,
+            .undo, .redo, .sidebar, .photoOnly, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys, .burnEdges, .printMap,
         ]
         result += StudioCommand.fineTuning
         result += StudioOptions.ratings.map(StudioCommand.rate)
@@ -394,7 +405,11 @@ package extension LibraryStore {
             if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
             return selectedSection == .trash ? StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库")
                 : StudioMessage("studio.alreadyInRoll", "这张照片就在当前胶卷里")
+        case .castView: return castViewRefusal
+        case .negativeHealth: return negativeHealthRefusal
         case .printerKeys, .fineTune: return developmentRefusal
+        case .burnEdges: return burnEdgesRefusal
+        case .printMap: return printMapRefusal
         case .testStrip:
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
                 "windows.studio.testStripPaused", fallback: "这张照片的基础调整和白平衡都已暂停，先恢复其中一组"))
@@ -419,7 +434,7 @@ package extension LibraryStore {
         return nil
     }
 
-    private var developmentRefusal: StudioMessage? {
+    var developmentRefusal: StudioMessage? {
         if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
         if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
         if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
@@ -563,6 +578,8 @@ package extension LibraryStore {
         case .histogram: "显示直方图"
         case .overlay: "显示画幅边界"
         case .clipping: L10n.catalogueTitle("command.clipping", fallback: "溢出警告")
+        case .castView: L10n.catalogueTitle("command.castView", fallback: "放大偏色")
+        case .negativeHealth: L10n.catalogueTitle("command.negativeHealth", fallback: "底片厚薄")
         case .densitometer: L10n.catalogueTitle("command.densitometer", fallback: "密度计")
         case .consistency: L10n.catalogueTitle("command.consistency", fallback: "整卷一致性")
         case .survey: L10n.catalogueTitle("command.survey", fallback: "并排选片")
@@ -611,6 +628,8 @@ package extension LibraryStore {
         case .revealRoll: "在访达中显示文件夹"
         case .removeRoll: "从图库移除…"
         case .testStrip: L10n.catalogueTitle("command.testStrip", fallback: "试条…")
+        case .burnEdges: L10n.catalogueTitle("command.burnEdges", fallback: "压四边")
+        case .printMap: L10n.catalogueTitle("command.printMap", fallback: "加减光示意图…")
         case .printerKeys: L10n.catalogueTitle("command.printerKeys", fallback: "冲印台按键")
         case .fineTune(.exposure, let up):
             up ? L10n.catalogueTitle("command.fineTune.exposure.up", fallback: "提亮")
@@ -761,6 +780,8 @@ package extension LibraryStore {
         case .revealLibrary: true
         case .histogram: true
         case .clipping: true
+        case .castView: canShowCastView
+        case .negativeHealth: canShowNegativeHealth
         case .densitometer: showsDensitometer || selectedAsset != nil && !isComparing && lightbox == nil
         case .frameLog:
             if case .roll(let id) = source { canShowFrameLog(ofRoll: id) } else { canShowFrameLog() }
@@ -814,6 +835,8 @@ package extension LibraryStore {
         case .removeRoll: roll != nil && !isBatchRunning
         case .clearFilter: libraryFilter.isActive
         case .testStrip: testStrip != nil || canOpenTestStrip
+        case .burnEdges: canBurnEdges
+        case .printMap: canPrintMap
         case .printerKeys: showsPrinterKeys || canFineTune
         case .fineTune: canFineTune
         case .undo: testStrip != nil || (undoManager?.canUndo == true)
@@ -961,6 +984,8 @@ package extension LibraryStore {
         case .histogram: showHistogram.toggle()
         case .overlay: showFilmAnalysisOverlay.toggle()
         case .clipping: toggleClippingOverlay()
+        case .castView: toggleCastView()
+        case .negativeHealth: toggleNegativeHealth()
         case .densitometer: toggleDensitometer()
         case .consistency: if let roll { showConsistency(ofRoll: roll.id) } else { toggleConsistency() }
         case .survey: openLightbox(survey: true)
@@ -1015,6 +1040,8 @@ package extension LibraryStore {
         case .clearFilter: clearLibraryFilter()
         case .testStrip: if testStrip == nil { openTestStrip() } else { finishTestStrip() }
         case .printerKeys: togglePrinterKeys()
+        case .burnEdges: burnEdges()
+        case .printMap: beginPrintMap()
         case .fineTune(let control, let up): fineTune(control, up: up)
         case .undo: undoManager?.undo()
         case .redo: undoManager?.redo()

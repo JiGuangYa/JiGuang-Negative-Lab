@@ -174,11 +174,14 @@ final class AppKitPlatformServices: StudioPlatformServices {
             panel.canCreateDirectories = true
             panel.nameFieldStringValue = filename
             return panel.runModal() == .OK ? panel.url.map { [$0] } ?? [] : []
-        case .contactSheet(let filename), .recipeCard(let filename), .webAlbum(let filename):
+        case .contactSheet(let filename), .recipeCard(let filename), .webAlbum(let filename), .printMap(let filename):
             let panel = NSSavePanel()
             if case .webAlbum = request {
                 panel.title = L10n.catalogueTitle("windows.webalbum.show", fallback: "导出网页相册")
                 panel.prompt = L10n.catalogueTitle("contact.save", fallback: "导出")
+            } else if case .printMap = request {
+                panel.title = L10n.catalogueTitle("windows.printmap.show", fallback: "加减光示意图")
+                panel.prompt = L10n.catalogueTitle("recipe.saveAction", fallback: "存储")
             } else if case .recipeCard = request {
                 panel.title = L10n.catalogueTitle("recipe.saveTitle", fallback: "存储配方卡")
                 panel.prompt = L10n.catalogueTitle("recipe.saveAction", fallback: "存储")

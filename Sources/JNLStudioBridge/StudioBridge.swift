@@ -159,7 +159,7 @@ package final class StudioBridge {
 
     private var openPanels: [Bool] {
         let s = store
-        return [s.isShowingExportSetup, s.contactSheet != nil, s.recipe != nil, s.frameLog != nil, s.webAlbum != nil,
+        return [s.isShowingExportSetup, s.contactSheet != nil, s.recipe != nil, s.printMap != nil, s.frameLog != nil, s.webAlbum != nil,
                 s.level != nil, s.tetherDraft != nil, s.releaseNotes != nil, s.renameDraft != nil, s.moveDraft != nil,
                 s.stockDraft != nil, s.newPhotosDraft != nil, s.yearbook != nil,
                 s.albumDraft != nil, s.consistency != nil, s.lightbox != nil, s.isShowingBatchFailures]
@@ -332,8 +332,10 @@ package final class StudioBridge {
                         // Draft input follows its edit on the same transport, ahead
                         // of the coalesced state. Bind it to that live revision.
                         guard let asset = store.asset(id: p.assetID) else { throw CancellationError() }
-                        if p.contactSheet != nil || p.recipe != nil {
-                            let page = if let picture = p.recipe {
+                        if p.contactSheet != nil || p.recipe != nil || p.printMap == true {
+                            let page = if p.printMap == true {
+                                try await store.printMapImage(maxDimension: p.maxDimension)
+                            } else if let picture = p.recipe {
                                 try await store.recipeImage(picture, maxDimension: p.maxDimension)
                             } else {
                                 try await store.contactSheetPreview(p.contactSheet!, page: p.page ?? 0, maxDimension: p.maxDimension)

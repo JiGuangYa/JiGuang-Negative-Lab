@@ -151,6 +151,8 @@ package struct PixelRequest: Codable, Sendable {
     package let recipe: RecipePicture?
     /// A cell of the open test strip.
     package let strip: TestStripValues?
+    /// The page of dodging and burning being prepared.
+    package let printMap: Bool?
 }
 
 enum Appearance: String, Codable {
@@ -555,6 +557,13 @@ struct StudioState: Codable {
     let consistency: ConsistencyState?
     let failures: FailuresState?
     let densitometer: DensitometerState?
+    /// Casts are shown at four times their strength.
+    let castView: Bool?
+    /// The filter to begin with under an enlarger, for black-and-white film.
+    let paperAdvice: [StudioPhrase]?
+    let negative: NegativeState?
+    let printMap: PrintMapState?
+    let printMapSettings: PrintMapSettings
     let autoLevel: AutoLevelState?
     let tether: TetherState?
     let frameLog: FrameLogState?
@@ -605,7 +614,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
+    case castView, negative, printMap, burnEdges, movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
 }
 
 enum TestStripAction: String, Codable {
@@ -688,6 +697,62 @@ struct DensitometerCommand: Codable {
     let x: Double?
     let y: Double?
     let zone: Int?
+}
+
+enum PrintMapAction: String, Codable {
+    case open, edit, save, reveal, close
+}
+
+struct PrintMapCommand: Codable {
+    let action: PrintMapAction
+    let settings: PrintMapSettings?
+}
+
+struct BurnEdgesCommand: Codable {
+    /// The new mask of the photo in view.
+    let id: UUID?
+}
+
+struct PrintMapLineState: Codable {
+    let action: [StudioPhrase]
+    let time: [StudioPhrase]
+}
+
+struct PrintMapState: Codable {
+    let assetID: UUID
+    let lines: [PrintMapLineState]
+    let revision: Int
+    let isBusy: Bool
+    let file: String?
+}
+
+enum NegativeAction: String, Codable {
+    case toggle, measure, measureRoll, stop
+}
+
+struct NegativeCommand: Codable {
+    let action: NegativeAction
+}
+
+/// How the negative itself was exposed, for the section under the histogram.
+struct NegativeState: Codable {
+    let status: NegativeStatus
+    let verdict: NegativeVerdict?
+    let summary: [StudioPhrase]
+    let thinnest: Double?
+    let densest: Double?
+    let bareShare: Double?
+    let roll: [StudioPhrase]?
+    let unmeasured: Int
+    let pending: Int?
+    /// The lines to copy.
+    let lines: [[StudioPhrase]]
+    let isOpen: Bool
+}
+
+struct CastViewCommand: Codable {
+    /// Switches over without it.
+    let on: Bool?
 }
 
 struct PhotoCommand: Codable {

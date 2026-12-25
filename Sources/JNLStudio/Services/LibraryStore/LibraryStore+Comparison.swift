@@ -70,6 +70,7 @@ package extension LibraryStore {
 
     func beginComparison(_ layout: ComparisonLayout, with reference: ComparisonReference? = nil) {
         guard canCompare else { return }
+        endCastView()
         finishSpatialEditing(silent: true)
         isEditingFilmAperture = false
         if isShowingOriginal {

@@ -360,6 +360,8 @@ export function Workspace() {
   useEffect(() => {
     // The original's key shows it while it is held; a tap switches.
     let held: number | undefined
+    // The magnified cast does the same with its own key.
+    let cast: { key: string; since: number; before: boolean } | undefined
     // All one press of a printer key changes is one undo step.
     let press: { key: string; group: string; last: number } | undefined
     function keydown(e: KeyboardEvent) {
@@ -382,15 +384,24 @@ export function Workspace() {
       const key = shortcut(e)
       if (key) {
         e.preventDefault()
+        if (key === 'preview.cast' && can(key)) cast = { key: e.key.toLowerCase(), since: performance.now(), before: !!get().state.castView }
         if (key === 'preview.compare') held = e.ctrlKey ? undefined : performance.now()
         execute(key, true)
       }
+    }
+    function endCastHold() {
+      if (cast && !!get().state.castView !== cast.before) void command({ type: 'castView', on: cast.before })
+      cast = undefined
     }
     function keyup(e: KeyboardEvent) {
       if (press && printerKeys[e.key.toLowerCase()] === press.key) press = undefined
       if (e.key === ' ' && get().hand) {
         e.preventDefault()
         ui({ hand: false })
+      }
+      if (cast?.key === e.key.toLowerCase()) {
+        if (performance.now() - cast.since >= holdMilliseconds) endCastHold()
+        cast = undefined
       }
       if (e.key !== '\\' || held === undefined) return
       if (performance.now() - held >= holdMilliseconds) execute('preview.compare')
@@ -399,6 +410,7 @@ export function Workspace() {
     // The key is released in another window then.
     const blur = () => {
       press = undefined
+      endCastHold()
       ui({ hand: false })
     }
     document.addEventListener('keydown', keydown)

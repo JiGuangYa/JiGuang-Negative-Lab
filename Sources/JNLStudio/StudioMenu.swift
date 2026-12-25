@@ -14,7 +14,7 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, trash
+        case albums, compare, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, move, fineTune, masks, trash
     }
 
     /// Rows that come from a list of options or from the library.
@@ -54,7 +54,8 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.zoom), .command(.actualPixels)],
             [.submenu(.compare, [[.command(.compare)], [.command(.compareWipe), .command(.compareSideBySide)]])],
             [.command(.lightbox), .command(.survey), .command(.slideshow)],
-            [.command(.histogram), .command(.clipping), .command(.densitometer), .submenu(.guide, [[.choices(.guides)]])],
+            [.command(.histogram), .command(.clipping), .command(.castView)],
+            [.command(.densitometer), .command(.negativeHealth), .submenu(.guide, [[.choices(.guides)]])],
         ]),
         .init(id: .roll, sections: [
             [.roll(.importRoll), .roll(.tether), .submenu(.orientation, [[.choices(.orientations)]]),
@@ -107,7 +108,7 @@ package struct StudioMenu: Identifiable, Sendable {
                 ]),
                 .command(.neutralBalance),
             ],
-            [.command(.addMask), .command(.heal), .command(.detectDust)],
+            [.submenu(.masks, [[.command(.addMask), .command(.burnEdges)], [.command(.printMap)]]), .command(.heal), .command(.detectDust)],
         ]),
         .init(id: .help, sections: [[.command(.shortcuts), .command(.palette)], [.command(.whatsNew), .command(.checkUpdates)], [.command(.revealLog)]]),
     ]
@@ -148,6 +149,7 @@ package extension StudioMenu.Family {
         case .rollFilmKind: L10n.catalogueTitle("windows.menu.rollFilmKind", fallback: "整卷胶片类型与型号")
         case .move: L10n.catalogueTitle("windows.menu.move", fallback: "移动与拆分")
         case .fineTune: L10n.catalogueTitle("windows.menu.fineTune", fallback: "微调")
+        case .masks: L10n.catalogueTitle("windows.menu.masks", fallback: "局部蒙版")
         case .trash: L10n.catalogueTitle("windows.menu.trash", fallback: "回收站")
         }
     }
@@ -203,6 +205,8 @@ package extension LibraryStore {
         case .photoOnly: isPhotoOnly
         case .histogram: showHistogram
         case .clipping: showsClippingOverlay
+        case .castView: isCastViewOn
+        case .negativeHealth: showsNegativeHealth && canShowNegativeHealth
         case .densitometer: showsDensitometer
         case .printerKeys: showsPrinterKeys
         case .testStrip: testStrip != nil

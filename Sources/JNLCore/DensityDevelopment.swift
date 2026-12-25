@@ -303,6 +303,10 @@ public struct DensityStatistics: Codable, Hashable, Sendable {
     public var maximumDensityBaseLinear: RGBValue?
     /// Capture settings of the scan, set by the platform pipeline.
     public var scanSession: DensityScanSession?
+    /// Densities of the picture in green light, in thousandths and before the
+    /// base is taken off, at `NegativeHealth.shares`. Only for looking at the
+    /// negative; nothing is rendered from it. Missing before 0.32.
+    public var greenDensities: [Int]?
 
     public init(
         filmBaseLinear: RGBValue,
@@ -313,7 +317,8 @@ public struct DensityStatistics: Codable, Hashable, Sendable {
         apertureHighlightLinear: RGBValue? = nil,
         maximumDensitySource: DensityMaximumSource? = nil,
         maximumDensityBaseLinear: RGBValue? = nil,
-        scanSession: DensityScanSession? = nil
+        scanSession: DensityScanSession? = nil,
+        greenDensities: [Int]? = nil
     ) {
         self.filmBaseLinear = filmBaseLinear.sanitizedLinearReference
         self.maximumDensityLinear = maximumDensityLinear.sanitizedLinearReference
@@ -324,6 +329,7 @@ public struct DensityStatistics: Codable, Hashable, Sendable {
         self.maximumDensitySource = maximumDensitySource
         self.maximumDensityBaseLinear = maximumDensityBaseLinear?.sanitizedLinearReference
         self.scanSession = scanSession?.identifying
+        self.greenDensities = greenDensities
     }
 
     /// The frame measured its own clear base. Legacy statistics without a
@@ -604,7 +610,8 @@ public enum LinearDensityAnalyzer {
             filmBaseSource: hasBorderBase ? .filmBorder : .frameHighlight,
             apertureHighlightLinear: highlight,
             maximumDensitySource: maximum.source,
-            maximumDensityBaseLinear: chromaBase
+            maximumDensityBaseLinear: chromaBase,
+            greenDensities: NegativeHealth.summary(green: picture.map(\.green))
         )
     }
 

@@ -2060,6 +2060,114 @@
     ]
   },
   {
+    "id": "inspector.local.edges",
+    "area": "inspector.local",
+    "titleZh": "压四边",
+    "titleEn": "Burn the edges",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Local",
+    "tests": [
+      "Tests/JNLStudioTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.local.print-map",
+    "area": "inspector.local",
+    "titleZh": "加减光示意图",
+    "titleEn": "Dodge and burn map",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Local",
+    "tests": [
+      "Tests/JNLStudioTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "printmap.show",
+    "area": "printmap",
+    "titleZh": "加减光示意图面板",
+    "titleEn": "Dodge and burn map panel",
+    "mac": "Sources/JNLApp/Views/PrintMapView.swift#PrintMapView",
+    "windows": "ui/src/PrintMap.tsx#PrintMap",
+    "tests": [
+      "Tests/JNLCoreTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "printmap.preview",
+    "area": "printmap",
+    "titleZh": "示意图预览",
+    "titleEn": "Preview of the map",
+    "mac": "Sources/JNLApp/Views/PrintMapView.swift#PrintMapView",
+    "windows": "ui/src/PrintMap.tsx#PrintMap",
+    "tests": [
+      "Tests/JNLCoreTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "printmap.seconds",
+    "area": "printmap",
+    "titleZh": "基础曝光",
+    "titleEn": "Base exposure",
+    "mac": "Sources/JNLApp/Views/PrintMapView.swift#PrintMapView",
+    "windows": "ui/src/PrintMap.tsx#PrintMap",
+    "tests": [
+      "Tests/JNLCoreTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "printmap.format",
+    "area": "printmap",
+    "titleZh": "示意图文件格式",
+    "titleEn": "File format of the map",
+    "mac": "Sources/JNLApp/Views/PrintMapView.swift#PrintMapView",
+    "windows": "ui/src/PrintMap.tsx#PrintMap",
+    "tests": [
+      "Tests/JNLCoreTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "printmap.areas",
+    "area": "printmap",
+    "titleZh": "加光与减光的时间",
+    "titleEn": "Times for burning and dodging",
+    "mac": "Sources/JNLApp/Views/PrintMapView.swift#PrintMapView",
+    "windows": "ui/src/PrintMap.tsx#PrintMap",
+    "tests": [
+      "Tests/JNLCoreTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "printmap.save",
+    "area": "printmap",
+    "titleZh": "存储示意图",
+    "titleEn": "Save the map",
+    "mac": "Sources/JNLApp/Views/PrintMapView.swift#PrintMapView",
+    "windows": "ui/src/PrintMap.tsx#PrintMap",
+    "tests": [
+      "Tests/JNLCoreTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
+    "id": "printmap.reveal",
+    "area": "printmap",
+    "titleZh": "显示示意图文件",
+    "titleEn": "Show the saved map",
+    "mac": "Sources/JNLApp/Views/PrintMapView.swift#PrintMapView",
+    "windows": "ui/src/PrintMap.tsx#PrintMap",
+    "tests": [
+      "Tests/JNLCoreTests/PrintMapTests.swift",
+      "ui/e2e/print-map.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.local.select",
     "area": "inspector.local",
     "titleZh": "选择蒙版",
@@ -4016,6 +4124,105 @@
     ]
   },
   {
+    "id": "preview.cast",
+    "area": "preview",
+    "titleZh": "放大偏色",
+    "titleEn": "Magnify color cast",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#HistogramView",
+    "windows": "ui/src/Inspector.tsx#CastButton",
+    "tests": [
+      "ui/e2e/cast-view.spec.ts",
+      "Tests/JNLStudioTests/CastViewTests.swift",
+      "Tests/JNLCoreTests/CastViewTests.swift"
+    ]
+  },
+  {
+    "id": "preview.cast-reading",
+    "area": "preview",
+    "titleZh": "偏色读数",
+    "titleEn": "Color cast reading",
+    "mac": "Sources/JNLApp/Views/Components/CastBadge.swift#CastBadge",
+    "windows": "ui/src/CastBadge.tsx#CastBadge",
+    "tests": [
+      "ui/e2e/cast-view.spec.ts",
+      "Tests/JNLStudioTests/CastViewTests.swift",
+      "Tests/JNLCoreTests/CastViewTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative",
+    "area": "inspector",
+    "titleZh": "底片",
+    "titleEn": "Negative",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift",
+      "Tests/JNLCoreTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.measure",
+    "area": "inspector",
+    "titleZh": "测量",
+    "titleEn": "Measure",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.measure-roll",
+    "area": "inspector",
+    "titleZh": "测量本卷其余画格",
+    "titleEn": "Measure the rest of the roll",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.stop",
+    "area": "inspector",
+    "titleZh": "停止测量",
+    "titleEn": "Stop measuring",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.sample",
+    "area": "inspector",
+    "titleZh": "取样片基",
+    "titleEn": "Sample the film base",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.negative.copy",
+    "area": "inspector",
+    "titleZh": "拷贝底片数据",
+    "titleEn": "Copy negative readings",
+    "mac": "Sources/JNLApp/Views/Components/NegativeHealthView.swift#NegativeHealthPanel",
+    "windows": "ui/src/NegativeHealth.tsx#NegativePanel",
+    "tests": [
+      "ui/e2e/negative.spec.ts",
+      "Tests/JNLStudioTests/NegativeHealthTests.swift"
+    ]
+  },
+  {
     "id": "compare.wipe",
     "area": "compare",
     "titleZh": "拉帘对比",
@@ -4344,6 +4551,69 @@
     "tests": [
       "ui/e2e/darkroom.spec.ts",
       "Tests/JNLCoreTests/MonochromeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.grade",
+    "area": "inspector",
+    "titleZh": "相纸号数",
+    "titleEn": "Paper grade",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift",
+      "Tests/JNLCoreTests/PaperGradeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.highlight-grade",
+    "area": "inspector",
+    "titleZh": "亮部号数",
+    "titleEn": "Highlight grade",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.shadow-grade",
+    "area": "inspector",
+    "titleZh": "暗部号数",
+    "titleEn": "Shadow grade",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.split-grade",
+    "area": "inspector",
+    "titleZh": "亮部与暗部分开",
+    "titleEn": "Separate highlights and shadows",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift",
+      "Tests/JNLCoreTests/PaperGradeTests.swift"
+    ]
+  },
+  {
+    "id": "inspector.color.grade-advice",
+    "area": "inspector",
+    "titleZh": "按底片推荐滤镜",
+    "titleEn": "Filter suggested for the negative",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#paperGrade",
+    "windows": "ui/src/Inspector.tsx#Monochrome",
+    "tests": [
+      "ui/e2e/paper-grade.spec.ts",
+      "Tests/JNLStudioTests/PaperGradeTests.swift",
+      "Tests/JNLCoreTests/PaperGradeTests.swift"
     ]
   },
   {

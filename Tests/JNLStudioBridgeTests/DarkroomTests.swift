@@ -85,6 +85,26 @@ struct DarkroomTests {
         #expect(session.bridge.snapshot().printer == nil)
     }
 
+    @Test func theNegativeUnderTheHistogram() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isSlide = true }
+        #expect(session.bridge.snapshot().negative == nil)
+        store.mutateSelectedAsset {
+            $0.isSlide = false
+            $0.isConverted = true
+            $0.adjustments.negativeConversionMethod = .densityV1
+        }
+        let shown = try #require(session.bridge.snapshot().negative)
+        try await session.send("command", ["type": "negative", "action": "toggle"])
+        #expect(session.bridge.snapshot().negative?.isOpen == !shown.isOpen)
+        let photo = store.selectedAsset
+        try await session.send("command", ["type": "negative", "action": "stop"])
+        #expect(store.selectedAsset == photo && session.bridge.snapshot().negative?.pending == nil)
+    }
+
     @Test func theTestStripSendsItsNineCells() async throws {
         let session = try Session()
         defer { session.cleanup() }
@@ -221,6 +241,26 @@ struct DarkroomTests {
         #expect(session.bridge.store.showsClippingOverlay)
         #expect(session.bridge.store.routeShortcut("j"))
         #expect(!session.bridge.store.showsClippingOverlay)
+    }
+
+    @Test func theMagnifiedCastReachesTheClientAndIsNotSaved() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        store.mutateSelectedAsset { $0.isConverted = true }
+        await store.awaitPreview()
+        let revision = session.bridge.snapshot().renderRevisions[id.uuidString]
+        #expect(session.bridge.snapshot().castView == nil)
+        try await session.send("command", ["type": "castView", "on": true])
+        try await session.send("command", ["type": "castView", "on": true])
+        #expect(session.bridge.snapshot().castView == true)
+        #expect(session.bridge.snapshot().renderRevisions[id.uuidString] == revision)
+        try await session.send("command", ["type": "castView"])
+        #expect(session.bridge.snapshot().castView == nil)
+        try await session.send("command", ["type": "castView", "on": false])
+        store.setMonochrome(true)
+        #expect(try await session.send("command", ["type": "castView", "on": true])?["ok"] as? Bool == false)
     }
 
     @Test func snapshotCommandsAnswerPromptsAndReachTheLibrary() async throws {

@@ -80,6 +80,12 @@ struct InspectorView: View {
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
+            if let report = store.negativeReport {
+                NegativeHealthPanel(report: report)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 10)
+            }
+
             // jnl-feature: inspector.link-development
             if store.selectedAssetCount > 1, store.selectedSection != .trash {
                 @Bindable var store = store
@@ -137,6 +143,7 @@ struct InspectorView: View {
         }
         .animation(.snappy(duration: 0.2), value: store.showHistogram)
         .animation(.snappy(duration: 0.2), value: store.showsDensitometer)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: store.showsNegativeHealth)
         .inspectorColumnWidth(min: 280, ideal: AppTheme.inspectorIdealWidth, max: 400)
         // A tool brings the panel with its own controls, as on Windows.
         .onChange(of: store.spatialEditingMode) { _, tool in
@@ -1889,6 +1896,17 @@ struct InspectorView: View {
         }
     }
 
+    private func maskAction(_ command: StudioCommand, _ symbol: String) -> some View {
+        Button { store.perform(command) } label: {
+            Label(store.title(for: command), systemImage: symbol)
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .disabled(!store.canPerform(command))
+        .help(store.canPerform(command) ? store.title(for: command) : store.refusal(of: command)?.text ?? "")
+    }
+
     private var localControls: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack(spacing: 7) {
@@ -1913,6 +1931,12 @@ struct InspectorView: View {
                 .controlSize(.small)
                 .disabled(!store.canPerform(.addMask))
                 .help("添加一个可羽化的椭圆局部蒙版")
+            }
+            HStack(spacing: 7) {
+                // jnl-feature: inspector.local.edges
+                maskAction(.burnEdges, "square.dashed.inset.filled")
+                // jnl-feature: inspector.local.print-map
+                maskAction(.printMap, "map")
             }
 
             if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance {
@@ -2472,6 +2496,7 @@ struct InspectorView: View {
                     // jnl-feature: inspector.color.filter-strength
                     AdjustmentSlider(store.control(.filterStrength), value: settings.filterStrength, store: store)
                 }
+                paperGrade(settings)
                 // jnl-feature: inspector.color.toning
                 choice(.toning, StudioOptions.monochromeTonings, settings.toning, detail: settings.toning.detail,
                        title: \.title, set: store.setMonochromeToning)
@@ -2493,6 +2518,38 @@ struct InspectorView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    @ViewBuilder
+    private func paperGrade(_ settings: MonochromeSettings) -> some View {
+        let shadows = Double(PaperGrade.index(of: settings.shadowPaperGrade))
+        if settings.isSplitGrade {
+            // jnl-feature: inspector.color.highlight-grade
+            AdjustmentSlider(store.control(.highlightGrade), value: Double(PaperGrade.index(of: settings.highlightPaperGrade)),
+                             store: store)
+            // jnl-feature: inspector.color.shadow-grade
+            AdjustmentSlider(store.control(.shadowGrade), value: shadows, store: store)
+        } else {
+            // jnl-feature: inspector.color.grade
+            AdjustmentSlider(store.control(.paperGrade), value: shadows, store: store)
+        }
+        // jnl-feature: inspector.color.split-grade
+        Toggle(store.control(.splitGrade).title, isOn: Binding(get: { settings.isSplitGrade }, set: store.setSplitGrade))
+            .toggleStyle(.checkbox)
+            .font(.system(size: 12))
+            .foregroundStyle(AppTheme.secondaryLabel)
+        if let advice = store.paperAdvice {
+            // jnl-feature: inspector.color.grade-advice
+            Text(advice.text)
+                .font(.system(size: 10.5))
+                .foregroundStyle(AppTheme.secondaryLabel)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        Text(L10n.catalogueTitle("windows.mono.gradeHint",
+            fallback: "2 号与原来的反差相同，号数越大反差越强。按 ILFORD MULTIGRADE IV RC 的 ISO R 值换算。"))
+            .font(.system(size: 10.5))
+            .foregroundStyle(AppTheme.tertiaryLabel)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     private func choice<Value: Hashable & Identifiable>(
@@ -2998,10 +3055,30 @@ private struct HistogramView: View {
             warning(clipping.shadows, blocked: clipping.blockedShadows, color: .blue,
                     title: L10n.catalogueTitle("windows.clipping.shadows", fallback: "暗部溢出"))
             Spacer()
+            castButton
+            Spacer()
             warning(clipping.highlights, blocked: clipping.blownHighlights, color: .red,
                     title: L10n.catalogueTitle("windows.clipping.highlights", fallback: "高光溢出"))
         }
         .padding(5)
+    }
+
+    // jnl-feature: preview.cast
+    private var castButton: some View {
+        let title = store.title(for: .castView)
+        return Button { store.perform(.castView) } label: {
+            Image(systemName: store.isCastViewOn ? "drop.fill" : "drop")
+                .font(.system(size: 9, weight: .semibold))
+                .padding(.horizontal, 6)
+                .frame(height: 16)
+                .background(store.isCastViewOn ? .white.opacity(0.28) : .black.opacity(0.22), in: .capsule)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .disabled(!store.canPerform(.castView))
+        .help("\(title)（G）")
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(store.isCastViewOn ? .isSelected : [])
     }
 
     private func warning(_ any: Double, blocked: Double, color: Color, title: String) -> some View {

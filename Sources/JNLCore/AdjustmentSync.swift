@@ -234,6 +234,8 @@ public extension FilmAdjustments {
             if a.toning != b.toning { mono.toning = b.toning }
             if a.toningStrength != b.toningStrength { mono.toningStrength = b.toningStrength }
             if a.paperWarmth != b.paperWarmth { mono.paperWarmth = b.paperWarmth }
+            if a.paperGrade != b.paperGrade { mono.paperGrade = b.paperGrade }
+            if a.highlightGrade != b.highlightGrade { mono.highlightGrade = b.highlightGrade }
             result.monochrome = mono == off ? nil : mono
         }
         if old.pausedSections != new.pausedSections {

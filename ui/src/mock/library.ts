@@ -234,6 +234,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
       usesSubfolders: true,
     },
     contactSheetRecipe: contactSheet,
+    printMapSettings: { seconds: 10, format: 'png' },
     webAlbumRecipe: webAlbum,
     lightboxSettings,
     exportDestinationFolder: 'D:/JNL Exports',

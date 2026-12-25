@@ -65,6 +65,7 @@ package extension LibraryStore {
         if exportDestinationFolder == nil {
             exportDestinationFolder = storage.exportDestination ?? platform.defaultExportFolder
         }
+        endCastView()
         isShowingExportSetup = true
     }
 

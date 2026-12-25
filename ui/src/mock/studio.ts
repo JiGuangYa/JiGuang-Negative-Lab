@@ -1,4 +1,5 @@
 import { changeStrip, openStrip, valuesOf } from './testStrip'
+import { edges, mapLines, mapText } from './printMap'
 import { line, takePoint } from '../bridge/curve'
 import type {
   CurvePress,
@@ -24,7 +25,7 @@ import type {
   PaletteQuery,
   SmartAlbum,
 } from '../bridge/generated/studio'
-import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, ranges, ratios, stocks } from '../bridge/generated/spec'
+import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -52,13 +53,14 @@ import { presetText, studioText, t } from '../i18n'
 import { filename, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
 import { consistency, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
+import { negative } from './negative'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import { changeTether } from './tether'
 import { adapt, complete, draftState, newRule, picture, searchRules } from './albums'
 import * as film from './processing'
 import { yearbook } from './yearbook'
 import { rank } from '../palette'
-import { developed, neutralTones } from '../film'
+import { developed, monochrome, neutralTones } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 type Snapshot = Pick<
@@ -164,6 +166,8 @@ export function mock(q: URLSearchParams): Transport {
   const release = { version: '0.29.0', lines: [t('windows.inspector.frame.fit'), t('windows.canvas.guide')] }
   if (q.has('updated')) state.releaseNotes = release
   const rendering = new Set<string>()
+  let negativeOpen = false, measuring: number | undefined, measureTimer = 0
+  const measured = new Set<string>()
   let contactPhotos: string[] = []
   let moving = new Set<string>()
   const kinds: Record<string, FilmStockFamily> = {}
@@ -254,6 +258,17 @@ export function mock(q: URLSearchParams): Transport {
       done()
     }, each)
   }
+  function readNegative() {
+    const owner = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID)),
+      seen = owner?.assets.find((x) => x.id === state.selectedAssetID),
+      bw = films(state.rolls).find((f) => f.name === owner?.filmStock)?.family === 'blackAndWhiteNegative',
+      shown = seen?.isConverted && !seen.isSlide && state.selectedSection !== 'trash' && !state.missingOriginals.includes(seen.id)
+    state.negative = shown ? negative(owner!, seen, bw, measured, negativeOpen, measuring) : undefined
+    // The density range is measured by the engine.
+    state.paperAdvice = shown && bw && seen.adjustments.monochrome?.isEnabled
+      ? [{ key: 'mono.paperAdvice', arguments: ['1', '1.32', '130'] }] : undefined
+  }
+  readNegative()
   /** What the button of the import notice converts, while it is shown. */
   let imported: string[] = []
   const notice = (message: string, action?: NoticeAction) => {
@@ -316,6 +331,9 @@ export function mock(q: URLSearchParams): Transport {
       const moved = previous.selectedAssetID !== state.selectedAssetID
       state.densitometer = densitometer(moved ? { ...state, densitometer: { ...state.densitometer, spots: [] } } : state)
     }
+    const seen = photos.find((x) => x.id === state.selectedAssetID)
+    if (state.lightbox || state.exportDraftIDs || !seen || !(seen.isConverted || seen.isSlide) || monochrome(seen)) state.castView = undefined
+    readNegative()
     if (state.lightbox) {
       const selected = state.selectedAssetID,
         ids = lightboxPhotos(state),
@@ -1159,6 +1177,26 @@ export function mock(q: URLSearchParams): Transport {
         show({ smartAlbums: [...rest, saved].sort((x, y) => x.name.localeCompare(y.name)), selectedSection: 'smartAlbum', selectedAlbumID: saved.id })
         return notice(t('studio.albumSaved', saved.name))
       }
+      case 'negative': {
+        clearTimeout(measureTimer)
+        measuring = undefined
+        const roll = s.rolls.find((r) => r.assets.some((x) => x.id === s.selectedAssetID))
+        const waiting = roll?.assets.filter((x) => c.action === 'measureRoll' || x.id === s.selectedAssetID).map((x) => x.id) ?? []
+        const step = () => {
+          measured.add(waiting.shift()!)
+          measuring = waiting.length || undefined
+          if (measuring) measureTimer = window.setTimeout(step, 120)
+          patch({})
+        }
+        if (c.action === 'toggle') negativeOpen = !negativeOpen
+        else if (c.action !== 'stop') {
+          measuring = waiting.length
+          measureTimer = window.setTimeout(step, 400)
+        }
+        return patch({})
+      }
+      case 'castView':
+        return patch({ castView: (c.on ?? !s.castView) || undefined })
       case 'densitometer':
         return patch({ densitometer: densitometer(s, c) })
       case 'consistency': {
@@ -1647,6 +1685,34 @@ export function mock(q: URLSearchParams): Transport {
         edit(() => values, linked ? selected : new Set([c.id]))
         refresh = !a?.isEdited
         break
+      }
+      case 'burnEdges': {
+        const targets = new Set([...selected].filter((x) => {
+          const item = s.rolls.flatMap((r) => r.assets).find((y) => y.id === x)
+          return item && developed(item) && (item.adjustments.localAdjustments?.length ?? 0) < maskLimit
+        }))
+        change((x) => ({
+          isEdited: true,
+          adjustments: { ...x.adjustments, localAdjustments: [...(x.adjustments.localAdjustments ?? []), edges(x, x.id === focus && c.id ? c.id : id())] },
+        }), targets)
+        notice(t('studio.edgesBurned'))
+        refresh = true
+        break
+      }
+      case 'printMap': {
+        const settings = c.settings ? { ...c.settings, seconds: Math.round(clamp(c.settings.seconds, 1, 600) * 10) / 10 } : s.printMapSettings,
+          photo = s.rolls.flatMap((r) => r.assets).find((x) => x.id === (s.printMap?.assetID ?? focus))
+        if (!photo) return
+        const lines = mapLines(photo, settings.seconds)
+        if (c.action === 'open') return patch({ printMap: { assetID: photo.id, lines, revision: 0, isBusy: false } })
+        if (c.action === 'close') return patch({ printMap: undefined })
+        if (!s.printMap) return
+        const page = c.settings ? { ...s.printMap, lines, revision: s.printMap.revision + 1, file: undefined } : s.printMap
+        if (c.action === 'edit') return patch({ printMapSettings: settings, printMap: page })
+        if (c.action === 'reveal') return notice(t('mockPath', page.file ?? ''))
+        const file = t('printmap.file', photo.filename.replace(/\.[^.]+$/, '')) + '.' + settings.format
+        patch({ printMapSettings: settings, printMap: { ...page, file: 'D:/Exports/' + file } })
+        return notice(t('studio.printMapSaved', file))
       }
       case 'testStrip': {
         if (!a) return
@@ -2517,6 +2583,7 @@ export function mock(q: URLSearchParams): Transport {
       request,
       key,
       ...payload(asset, r),
+      map: request.printMap && mapText(asset, r, state.printMapSettings.seconds),
       card: request.recipe === 'card' && state.recipe && {
         name: state.recipe.name, film: state.recipe.filmStock, note: state.recipe.note, link: state.recipe.link, hint: t('recipe.hint'),
         rows: state.recipe.values.map((v) => [studioText(v.title), studioText(v.value)]),

@@ -188,6 +188,19 @@ extension StudioBridge {
                 spots: s.densitometerSpots.map { .init(id: $0.id, x: $0.point.x, y: $0.point.y, reading: $0.reading) },
                 range: s.densitometerRange, base: s.densitometerBase?.origin
             ),
+            castView: s.isCastViewOn ? true : nil,
+            paperAdvice: s.paperAdvice?.parts,
+            negative: s.negativeReport.map {
+                .init(status: $0.status, verdict: $0.health?.verdict, summary: $0.summary.parts,
+                      thinnest: $0.health?.thinnest, densest: $0.health?.densest, bareShare: $0.health?.bareShare,
+                      roll: $0.roll?.parts, unmeasured: $0.unmeasured, pending: $0.pending,
+                      lines: s.negativeReportLines.map(\.parts), isOpen: s.showsNegativeHealth)
+            },
+            printMap: s.printMap.map {
+                .init(assetID: $0.assetID, lines: $0.lines.map { .init(action: $0.action.parts, time: $0.time.parts) },
+                      revision: $0.revision, isBusy: $0.isBusy, file: $0.file?.path)
+            },
+            printMapSettings: s.printMapSettings,
             autoLevel: autoLevelState(),
             tether: tetherState(),
             frameLog: s.frameLog.map {

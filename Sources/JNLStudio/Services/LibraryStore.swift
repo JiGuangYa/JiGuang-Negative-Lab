@@ -397,11 +397,24 @@ package final class LibraryStore {
             platform.defaults.set(foldedSections.map(\.rawValue), forKey: "JNLFoldedSections")
         }
     }
+    /// Whether the section “底片” is open. See `LibraryStore+NegativeHealth.swift`.
+    package var showsNegativeHealth = false {
+        didSet {
+            guard showsNegativeHealth != oldValue else { return }
+            platform.defaults.set(showsNegativeHealth, forKey: "JNLShowsNegativeHealth")
+        }
+    }
+    var negativeMeasurements = [UUID: NegativeMeasurement]()
+    var negativeTask: Task<Void, Never>?
+    var negativePending = 0
     package var photoScope = PhotoScope.histogram {
         didSet { platform.defaults.set(photoScope.rawValue, forKey: "JNLPhotoScope") }
     }
     /// Red and blue warnings over the parts of the preview at white or black.
     package var showsClippingOverlay = false
+    /// See `LibraryStore+CastView.swift`. Never saved.
+    package var showsCastView = false
+    @ObservationIgnored var castHold: CastHold?
     /// The lines over the crop.
     package internal(set) var cropGuide = CropGuide.thirds
     package var isShowingOriginal = false
@@ -466,6 +479,16 @@ package final class LibraryStore {
     @ObservationIgnored var contactPreviewTask: Task<Void, Never>?
     @ObservationIgnored var contactPreviewKey: Set<String>?
     @ObservationIgnored var contactSheetTask: Task<Void, Never>? { didSet { updateActivity() } }
+    /// See `LibraryStore+PrintMap.swift`.
+    package internal(set) var printMap: PrintMapSession?
+    package internal(set) var printMapSettings: PrintMapSettings {
+        didSet {
+            guard oldValue != printMapSettings else { return }
+            platform.defaults.set(try? JSONEncoder().encode(printMapSettings), forKey: Self.printMapDefaultsKey)
+        }
+    }
+    @ObservationIgnored var printMapPicture: (asset: FilmAsset, raster: PrintRaster)?
+    @ObservationIgnored var printMapTask: Task<Void, Never>?
     /// See `LibraryStore+WebAlbum.swift`.
     package internal(set) var webAlbum: WebAlbumSession?
     package var webAlbumRecipe: WebAlbumRecipe {
@@ -788,6 +811,7 @@ package final class LibraryStore {
         healBrushRadius = Self.storedHealBrushRadius(platform.defaults)
         dustDetectionSensitivity = Self.storedDustSensitivity(platform.defaults)
         contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
+        printMapSettings = Self.storedPrintMapSettings(platform.defaults)
         webAlbumRecipe = Self.storedWebAlbumRecipe(platform.defaults)
         exportPlans = Self.storedExportPlans(platform.defaults)
         exportSameName = platform.defaults.string(forKey: Self.sameNameDefaultsKey).flatMap(SameNamePolicy.init) ?? .rename
@@ -804,6 +828,7 @@ package final class LibraryStore {
            let order = AssetSortOrder(rawValue: raw) {
             sortOrder = order
         }
+        showsNegativeHealth = defaults.bool(forKey: "JNLShowsNegativeHealth")
         foldedSections = Set((defaults.stringArray(forKey: "JNLFoldedSections") ?? []).compactMap(DevelopmentSection.init(rawValue:)))
         photoScope = defaults.string(forKey: "JNLPhotoScope").flatMap(PhotoScope.init) ?? .histogram
         cropGuide = defaults.string(forKey: Self.cropGuideDefaultsKey).flatMap(CropGuide.init) ?? .thirds
@@ -1978,6 +2003,7 @@ package final class LibraryStore {
             comparison?.isSwapped.toggle()
             return
         }
+        endCastView()
         if !isShowingOriginal {
             finishSpatialEditing(silent: true)
             isEditingFilmAperture = false

@@ -116,6 +116,44 @@ public struct PrintRaster: Hashable, Sendable {
         }
     }
 
+    /// A straight line with round ends.
+    mutating func stroke(_ a: (x: Double, y: Double), _ b: (x: Double, y: Double), width line: Double, _ color: RGBValue) {
+        let reach = line / 2 + 1, dx = b.x - a.x, dy = b.y - a.y, square = dx * dx + dy * dy
+        let left = max(0, Int(min(a.x, b.x) - reach)), right = min(width - 1, Int(max(a.x, b.x) + reach))
+        let top = max(0, Int(min(a.y, b.y) - reach)), bottom = min(height - 1, Int(max(a.y, b.y) + reach))
+        guard left <= right, top <= bottom else { return }
+        for y in top...bottom {
+            for x in left...right {
+                let px = Double(x) + 0.5 - a.x, py = Double(y) + 0.5 - a.y
+                let t = square > 0 ? min(1, max(0, (px * dx + py * dy) / square)) : 0
+                let ex = px - t * dx, ey = py - t * dy
+                blend(x, y, color, line / 2 - (ex * ex + ey * ey).squareRoot() + 0.5)
+            }
+        }
+    }
+
+    mutating func blend(_ x: Int, _ y: Int, _ color: RGBValue, _ amount: Double) {
+        guard amount > 0 else { return }
+        let pixel = Self.bytes(color), share = min(1, amount), i = (y * width + x) * 4
+        func mix(_ old: UInt8, _ new: UInt8) -> UInt8 { UInt8((Double(old) + (Double(new) - Double(old)) * share).rounded()) }
+        rgba[i] = mix(rgba[i], pixel.0)
+        rgba[i + 1] = mix(rgba[i + 1], pixel.1)
+        rgba[i + 2] = mix(rgba[i + 2], pixel.2)
+    }
+
+    /// Only the outlines and light areas remain, so that notes stay readable.
+    func paled() -> PrintRaster {
+        var bytes = rgba
+        for i in stride(from: 0, to: bytes.count, by: 4) {
+            let luma = 0.2126 * Double(bytes[i]) + 0.7152 * Double(bytes[i + 1]) + 0.0722 * Double(bytes[i + 2])
+            let value = UInt8((148 + luma * 0.4).rounded())
+            bytes[i] = value
+            bytes[i + 1] = value
+            bytes[i + 2] = value
+        }
+        return PrintRaster(width: width, height: height, rgba: bytes)!
+    }
+
     // MARK: Scaling
 
     /// A smooth picture of exactly this size. Reduction averages every source

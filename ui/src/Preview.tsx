@@ -44,6 +44,8 @@ import { FilmMark } from './design/FilmMark'
 import { MaskTint, editPart, parts, sampleMask } from './Mask'
 import { paintDust } from './DustView'
 import { paintClipping } from './Clipping'
+import { paintCast, type CastReading } from './CastView'
+import { CastBadge } from './CastBadge'
 import { DensitometerLayer, measure, useZoneTint } from './Densitometer'
 import { Compare } from './Compare'
 import { comparing } from './comparison'
@@ -261,13 +263,18 @@ function Photo({ a }: { a: FilmAsset }) {
   useEffect(() => {
     if (mode !== 'healSpots' && get().dustView) ui({ dustView: false })
   }, [mode])
-  const warn = useRef({ clipping, dust })
+  const cast = useUI((s) => !!s.state.castView) && !original,
+    [castReading, readCast] = useState<CastReading>()
+  const warn = useRef({ clipping, dust, cast })
   // Painted together with the pixels it describes, so a draft frame during a
   // drag never shows the warning of the previous one.
   function paintWarning(source: HTMLCanvasElement, target: HTMLCanvasElement) {
     if (!source.width || !source.height) return
     if (warn.current.dust !== undefined) paintDust(source, target, warn.current.dust)
-    else if (warn.current.clipping) paintClipping(source, target)
+    else if (warn.current.cast) {
+      const reading = paintCast(source, target, warn.current.clipping)
+      if (source === canvas.current) readCast(reading)
+    } else if (warn.current.clipping) paintClipping(source, target)
   }
   const [loading, load] = useState(true),
     [failed, setFailed] = useState(false),
@@ -566,11 +573,11 @@ function Photo({ a }: { a: FilmAsset }) {
     }
   }, [loading, failed, view, a.id, renderRevision, original, px, py, q, editing, settled])
   useLayoutEffect(() => {
-    warn.current = { clipping, dust }
+    warn.current = { clipping, dust, cast }
     if (loading) return
     paintWarning(canvas.current!, warning.current!)
     if (!detail.current!.hidden) paintWarning(detail.current!, detailWarning.current!)
-  }, [clipping, dust])
+  }, [clipping, dust, cast])
   // The densitometer reads the finished picture, not what a tool shows.
   const bend = useCurveTool(a.id, size.height)
   const bending = !!bend.channel && mode === 'none' && !overlay && !original && !compare
@@ -725,11 +732,11 @@ function Photo({ a }: { a: FilmAsset }) {
           {/* The handles of a tool reach over the edge of the picture. */}
           <div className={s.picture} style={{ clipPath: outline && `polygon(${outline.map((p) => p.x * 100 + '% ' + p.y * 100 + '%').join(',')})` }}>
           <canvas ref={canvas} data-feature="preview.ahead" />
-          <div className={s.warning} data-feature="preview.clipping" hidden={!clipping && dust === undefined}>
+          <div className={s.warning} data-feature="preview.clipping" data-cast={(cast && dust === undefined) || undefined} hidden={!clipping && !cast && dust === undefined}>
             <canvas ref={warning} />
           </div>
           <canvas ref={detail} hidden />
-          <div className={s.warning} hidden={!clipping && dust === undefined}>
+          <div className={s.warning} data-cast={(cast && dust === undefined) || undefined} hidden={!clipping && !cast && dust === undefined}>
             <canvas ref={detailWarning} hidden />
           </div>
           {maskOverlay && mode === 'radialMask' && !original && <MaskTint a={a} />}
@@ -813,6 +820,7 @@ function Photo({ a }: { a: FilmAsset }) {
           )}{' '}
           · {a.filename}
         </span>
+        {cast && !loading && !failed && <CastBadge reading={castReading} />}
         {looksAtPresets && <PresetName />}
         {degraded && (
           <span className="floating warn" data-feature="preview.degraded">

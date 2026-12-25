@@ -183,6 +183,9 @@ extension StudioBridge {
                 s.control(.filterStrength).set(mono.filterStrength, in: s)
                 s.control(.toningStrength).set(mono.toningStrength, in: s)
                 s.control(.paperWarmth).set(mono.paperWarmth, in: s)
+                s.setSplitGrade(mono.isSplitGrade)
+                s.setPaperGrade(mono.shadowPaperGrade)
+                if mono.isSplitGrade { s.setHighlightGrade(mono.highlightPaperGrade) }
             }
             if clear.contains("toneCurve") { s.resetToneCurve() }
             if let curve = v.toneCurve { s.setToneCurve(curve, coalescing: command.group) }

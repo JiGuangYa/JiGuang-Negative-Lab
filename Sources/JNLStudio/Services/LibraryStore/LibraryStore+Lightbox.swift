@@ -106,7 +106,7 @@ package extension LibraryStore {
     }
 
     var canOpenLightbox: Bool {
-        !filteredAssets.isEmpty && filmStripSplitDraft == nil && contactSheet == nil && recipe == nil
+        !filteredAssets.isEmpty && filmStripSplitDraft == nil && contactSheet == nil && recipe == nil && printMap == nil
             && !isShowingExportSetup && !isShowingExportQueue && !isShowingBatchFailures && !isShowingSelectivePaste
     }
 
@@ -138,6 +138,7 @@ package extension LibraryStore {
         finishSpatialEditing(silent: true)
         isEditingFilmAperture = false
         endComparison()
+        endCastView()
         if isShowingOriginal { toggleOriginalPreview() }
         let visible = filteredAssets.map(\.id)
         let several = selectedAssetCount > 1 ? selectedAssetIDs : nil

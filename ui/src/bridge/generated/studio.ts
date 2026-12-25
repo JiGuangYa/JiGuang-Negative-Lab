@@ -201,6 +201,8 @@ export interface MonochromeSettings {
   toning: MonochromeToning
   toningStrength: number
   paperWarmth: number
+  paperGrade?: number
+  highlightGrade?: number
 }
 export type MonochromeFilter = "none" | "yellow" | "orange" | "red" | "green"
 export type MonochromeToning = "none" | "selenium" | "sepia" | "cold"
@@ -622,6 +624,26 @@ export interface TetherSettings {
   followsNewest: boolean
   playsSound: boolean
 }
+export interface CastViewCommand {
+  on?: boolean
+}
+export interface NegativeCommand {
+  action: NegativeAction
+}
+export type NegativeAction = "toggle" | "measure" | "measureRoll" | "stop"
+export interface PrintMapCommand {
+  action: PrintMapAction
+  settings?: PrintMapSettings
+}
+export type PrintMapAction = "open" | "edit" | "save" | "reveal" | "close"
+export interface PrintMapSettings {
+  seconds: number
+  format: PrintMapFormat
+}
+export type PrintMapFormat = "png" | "pdf"
+export interface BurnEdgesCommand {
+  id?: string
+}
 export interface MovePhotosCommand {
   action: MovePhotosAction
   rollID?: string
@@ -827,6 +849,11 @@ export interface StudioState {
   consistency?: ConsistencyState
   failures?: FailuresState
   densitometer?: DensitometerState
+  castView?: boolean
+  paperAdvice?: StudioPhrase[]
+  negative?: NegativeState
+  printMap?: PrintMapState
+  printMapSettings: PrintMapSettings
   autoLevel?: AutoLevelState
   tether?: TetherState
   frameLog?: FrameLogState
@@ -1081,6 +1108,7 @@ export interface DensityStatistics {
   maximumDensitySource?: DensityMaximumSource
   maximumDensityBaseLinear?: RGBValue
   scanSession?: DensityScanSession
+  greenDensities?: number[]
 }
 export type DensityFilmBaseSource = "filmBorder" | "frameHighlight"
 export type DensityMaximumSource = "densestRegion" | "neutralHighlight" | "chromaLimited"
@@ -1485,6 +1513,32 @@ export interface DensitometerRange {
   zones: number
   density?: number
 }
+export interface NegativeState {
+  status: NegativeStatus
+  verdict?: NegativeVerdict
+  summary: StudioPhrase[]
+  thinnest?: number
+  densest?: number
+  bareShare?: number
+  roll?: StudioPhrase[]
+  unmeasured: number
+  pending?: number
+  lines: StudioPhrase[][]
+  isOpen: boolean
+}
+export type NegativeStatus = "ready" | "needsBase" | "needsMeasuring" | "analyzing" | "failed"
+export type NegativeVerdict = "thin" | "darkScene" | "normal" | "dense" | "veryDense"
+export interface PrintMapState {
+  assetID: string
+  lines: PrintMapLineState[]
+  revision: number
+  isBusy: boolean
+  file?: string
+}
+export interface PrintMapLineState {
+  action: StudioPhrase[]
+  time: StudioPhrase[]
+}
 export interface AutoLevelState {
   title: string
   leftOut: number
@@ -1607,6 +1661,7 @@ export interface PixelRequest {
   page?: number
   recipe?: RecipePicture
   strip?: TestStripValues
+  printMap?: boolean
 }
 export type RecipePicture = "card" | "before" | "after"
 export interface Cancel {
@@ -1752,6 +1807,10 @@ export type StudioCommand =
   | ({ type: "densitometer" } & DensitometerCommand)
   | ({ type: "autoLevel" } & AutoLevelCommand)
   | ({ type: "tether" } & TetherCommand)
+  | ({ type: "castView" } & CastViewCommand)
+  | ({ type: "negative" } & NegativeCommand)
+  | ({ type: "printMap" } & PrintMapCommand)
+  | ({ type: "burnEdges" } & BurnEdgesCommand)
   | ({ type: "movePhotos" } & MovePhotosCommand)
   | ({ type: "filmStock" } & FilmStockCommand)
   | ({ type: "newPhotos" } & NewPhotosCommand)

@@ -252,6 +252,29 @@ extension StudioBridge {
             case .clear: s.clearDensitometerSpots()
             case .zone: s.highlightDensitometerZone(c.zone)
             }
+        case .negative:
+            switch try read(NegativeCommand.self).action {
+            case .toggle: try run(.negativeHealth)
+            case .measure: s.measureNegative()
+            case .measureRoll: s.measureNegative(roll: true)
+            case .stop: s.stopMeasuringNegatives()
+            }
+        case .printMap:
+            let c = try read(PrintMapCommand.self)
+            if let settings = c.settings { s.setPrintMap(settings) }
+            switch c.action {
+            case .open: try run(.printMap)
+            case .edit: break
+            case .save: s.savePrintMapWithPanel()
+            case .reveal: s.revealPrintMap()
+            case .close: s.endPrintMap()
+            }
+        case .burnEdges:
+            guard s.canBurnEdges else { throw StudioError.unavailable }
+            s.burnEdges(id: try read(BurnEdgesCommand.self).id ?? UUID())
+        case .castView:
+            let on = try read(CastViewCommand.self).on ?? !s.isCastViewOn
+            if !on { s.endCastView() } else if !s.isCastViewOn { try run(.castView) }
         case .lightbox:
             let c = try read(LightboxCommand.self)
             switch c.action {
