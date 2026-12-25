@@ -238,7 +238,7 @@ package extension LibraryStore {
         return visible[last...].first { !ids.contains($0) } ?? visible[..<last].last { !ids.contains($0) }
     }
 
-    private func refreshCollectionSelection(completionMessage: StudioMessage, selecting id: UUID? = nil) {
+    func refreshCollectionSelection(completionMessage: StudioMessage, selecting id: UUID? = nil) {
         let visible = filteredAssets.map(\.id)
         let firstID = id.flatMap { visible.contains($0) ? $0 : nil } ?? visible.first
         selectedAssetID = firstID

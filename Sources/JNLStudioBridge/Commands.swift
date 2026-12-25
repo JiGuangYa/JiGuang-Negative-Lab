@@ -166,6 +166,17 @@ extension StudioBridge {
             if c.resetAll == true { s.resetShortcuts() }
             else if let slot = c.slot { s.setShortcut(slot, binding: c.binding) }
             else { throw StudioError.invalid }
+        case .movePhotos:
+            let c = try read(MovePhotosCommand.self)
+            switch c.action {
+            case .open: try run(.moveToRoll)
+            case .split: try run(.splitRoll)
+            case .change, .apply:
+                guard let draft = s.moveDraft, c.rollID.map(draft.targets.contains) ?? true else { throw StudioError.invalid }
+                s.updateMove(to: c.rollID, name: c.name)
+                if c.action == .apply { await s.applyMove() }
+            case .close: s.closeMove()
+            }
         case .renameFiles:
             let c = try read(RenameFilesCommand.self)
             switch c.action {

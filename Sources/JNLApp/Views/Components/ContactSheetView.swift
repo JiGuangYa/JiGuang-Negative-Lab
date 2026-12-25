@@ -174,6 +174,9 @@ struct ContactSheetView: View {
                 photoCommand(.exportSelection, asset)
             }
             Divider()
+            photoCommand(.moveToRoll, asset)
+            photoCommand(.splitRoll, asset)
+            Divider()
             // jnl-feature: contact.trash
             photoCommand(.trash, asset, role: .destructive)
         }

@@ -41,6 +41,8 @@ const features: Record<string, string> = {
   editAlbum: 'album.edit',
   deleteAlbum: 'album.delete',
   renameFiles: 'photo.rename',
+  moveToRoll: 'photo.move',
+  splitRoll: 'photo.split-roll',
   yearbook: 'yearbook.show',
   copy: 'edit.copy',
   paste: 'edit.paste',
@@ -392,6 +394,10 @@ export function can(name: string) {
     case 'album.new':
     case 'photo.rename':
       return !!a && !trash && !busy && !state.protection && !state.tether?.session && !activeJobs()
+    case 'photo.move':
+      return !!a && !trash && !busy && !state.protection
+    case 'photo.split-roll':
+      return !!a && !trash && !busy && !state.protection && currentRoll(s)?.assets.find((x) => !x.trashedAt)?.id !== a.id
     case 'yearbook.show':
       return state.rolls.length > 0
     case 'album.edit':
@@ -794,6 +800,10 @@ export function execute(name: string, keyboard = false) {
       })
     case 'photo.rename':
       return void command({ type: 'renameFiles', action: 'open' })
+    case 'photo.move':
+      return void command({ type: 'movePhotos', action: 'open' })
+    case 'photo.split-roll':
+      return void command({ type: 'movePhotos', action: 'split' })
     case 'yearbook.show':
       return void command({ type: 'yearbook', action: 'open' })
     case 'album.new':

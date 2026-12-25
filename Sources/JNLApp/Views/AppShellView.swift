@@ -125,6 +125,13 @@ struct AppShellView: View {
             RenameFilesView()
                 .workspaceAlert(store, in: .sheet)
         }
+        .sheet(isPresented: Binding(
+            get: { store.moveDraft != nil },
+            set: { if !$0 { store.closeMove() } }
+        )) {
+            MoveRollView()
+                .workspaceAlert(store, in: .sheet)
+        }
         // jnl-feature: shell.whats-new
         .sheet(isPresented: Binding(
             get: { store.releaseNotes != nil },
@@ -535,7 +542,7 @@ extension View {
         var active: AlertHost {
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil
-                || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
+                || store.tetherDraft != nil || store.renameDraft != nil || store.moveDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

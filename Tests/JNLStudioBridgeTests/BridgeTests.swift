@@ -288,6 +288,23 @@ struct BridgeTests {
         #expect(session.bridge.snapshot().frameLog == nil)
     }
 
+    @Test func photosMoveToAnotherRollThroughTheStore() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let id = try await session.load()
+        let store = session.bridge.store
+        try await session.send("command", ["type": "movePhotos", "action": "open"])
+        let draft = try #require(session.bridge.snapshot().moveDraft)
+        #expect(draft.count == 1 && draft.rollID == nil && !draft.isSplit)
+        #expect(try await session.send("command", ["type": "movePhotos", "action": "apply", "rollID": UUID().uuidString])?["ok"] as? Bool == false)
+        #expect(store.rolls.count == 1)
+        try await session.send("command", ["type": "movePhotos", "action": "apply", "name": "Night"])
+        #expect(session.bridge.snapshot().moveDraft == nil)
+        #expect(store.rolls.last?.name == "Night" && store.rolls.last?.assets.map(\.id) == [id])
+        // The only photo of a roll cannot be split from itself.
+        #expect(try await session.send("command", ["type": "movePhotos", "action": "split"])?["ok"] as? Bool == false)
+    }
+
     @Test func smartAlbumsAreEditedThroughTheStore() async throws {
         let session = try Session()
         defer { session.cleanup() }

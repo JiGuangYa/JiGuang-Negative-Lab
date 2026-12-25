@@ -295,7 +295,7 @@ package extension LibraryStore {
             }
             // Keep offline originals in the catalog so users can relink a moved drive/folder
             // without losing ratings, conversion state or non-destructive adjustments.
-            rolls = loaded.filter { !$0.assets.isEmpty }
+            rolls = loaded
             libraryWriter.backUpOriginal(data)
             if upgradedAnything || (edits.count > 0 && !isLibraryWriteProtected) { saveLibrary() }
         } catch {
@@ -489,7 +489,7 @@ package extension LibraryStore {
         libraryLoadFailure = nil
         libraryRecoveryInfo = nil
         hasUnsavedReadOnlyChanges = false
-        rolls = backup.rolls.filter { !$0.assets.isEmpty }
+        rolls = backup.rolls
         writeLibrary()
         undoManager?.removeAllActions()
         clearEditHistory()

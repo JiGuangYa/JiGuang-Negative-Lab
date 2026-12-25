@@ -2533,6 +2533,32 @@
         "playsSound"
       ]
     },
+    "MovePhotosCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/MovePhotosAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "MovePhotosAction": {
+      "enum": [
+        "open",
+        "split",
+        "change",
+        "apply",
+        "close"
+      ]
+    },
     "ExplainCommand": {
       "type": "object",
       "properties": {
@@ -3875,6 +3901,27 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "movePhotos"
+            },
+            "action": {
+              "$ref": "#/$defs/MovePhotosAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "explain"
             },
             "action": {
@@ -4270,6 +4317,9 @@
         },
         "renameDraft": {
           "$ref": "#/$defs/RenameDraft"
+        },
+        "moveDraft": {
+          "$ref": "#/$defs/MoveDraft"
         },
         "releaseNotes": {
           "$ref": "#/$defs/ReleaseNotes"
@@ -5720,6 +5770,80 @@
         "id",
         "before",
         "after"
+      ]
+    },
+    "MoveDraft": {
+      "type": "object",
+      "properties": {
+        "isSplit": {
+          "type": "boolean"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "first": {
+          "type": "string"
+        },
+        "last": {
+          "type": "string"
+        },
+        "companions": {
+          "type": "integer"
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/MoveWarning"
+          }
+        },
+        "isMoving": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "isSplit",
+        "count",
+        "first",
+        "last",
+        "companions",
+        "targets",
+        "name",
+        "warnings",
+        "isMoving"
+      ]
+    },
+    "MoveWarning": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/MoveWarningKind"
+        },
+        "count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "count"
+      ]
+    },
+    "MoveWarningKind": {
+      "enum": [
+        "flatField",
+        "filmBase",
+        "orientation"
       ]
     },
     "ReleaseNotes": {

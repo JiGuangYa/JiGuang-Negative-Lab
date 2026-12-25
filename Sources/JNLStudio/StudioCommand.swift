@@ -20,6 +20,8 @@ package enum StudioCommand: Hashable, Sendable {
     case deleteAlbum
     /// What was shot, on which film and with which camera.
     case yearbook, renameFiles
+    /// To another roll; the photo and all after it to a new one.
+    case moveToRoll, splitRoll
     case recoverLibrary
     case copy
     case paste
@@ -147,6 +149,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .deleteAlbum: "deleteAlbum"
         case .yearbook: "yearbook"
         case .renameFiles: "renameFiles"
+        case .moveToRoll: "moveToRoll"
+        case .splitRoll: "splitRoll"
         case .recoverLibrary: "recoverLibrary"
         case .copy: "copy"
         case .paste: "paste"
@@ -295,7 +299,7 @@ package extension LibraryStore {
     /// Dynamic menus are expanded from the library's live catalogue.
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
-            .importPhotos, .tether, .exportSelection, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .recoverLibrary, .copy, .paste,
+            .importPhotos, .tether, .exportSelection, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .recoverLibrary, .copy, .paste,
             .selectivePaste, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .split, .virtualCopy, .reveal, .restore,
             .emptyTrash, .trash, .convert, .reset, .neutralBalance, .addMask,
@@ -395,6 +399,8 @@ package extension LibraryStore {
         case .editAlbum: L10n.catalogueTitle("command.editAlbum", fallback: "编辑相簿条件…")
         case .deleteAlbum: L10n.catalogueTitle("command.deleteAlbum", fallback: "删除相簿…")
         case .renameFiles: L10n.catalogueTitle("command.renameFiles", fallback: "重命名文件…")
+        case .moveToRoll: L10n.catalogueTitle("command.moveToRoll", fallback: "移到胶卷…")
+        case .splitRoll: L10n.catalogueTitle("command.splitRoll", fallback: "从这张起拆成新胶卷…")
         case .yearbook: L10n.catalogueTitle("command.yearbook", fallback: "胶片年鉴…")
         case .recoverLibrary: "恢复图库…"
         case .copy: "拷贝显影设置"
@@ -533,6 +539,8 @@ package extension LibraryStore {
             case .relinkPhoto: return isSourceMissing(asset)
             case .split: return !isBatchRunning && !isAnalyzingFilmStrip && !asset.isVirtualFrame && !isSourceMissing(asset)
             case .virtualCopy: return !isBatchRunning
+            case .moveToRoll: return !isBatchRunning && !isLibraryWriteProtected
+            case .splitRoll: return canSplitRoll(at: id)
             case .reveal, .exportSelection: return !isSourceMissing(asset)
             default: return false
             }
@@ -621,6 +629,8 @@ package extension LibraryStore {
         case .newAlbum: canEditAlbums && !rolls.isEmpty
         case .editAlbum, .deleteAlbum: canEditAlbums && album(for: source) != nil
         case .renameFiles: canRenameFiles
+        case .moveToRoll: canMovePhotos
+        case .splitRoll: canSplitRoll(at: selectedAssetID)
         case .yearbook: canShowYearbook
         case .consistency:
             if case .roll = source { roll?.assets.contains { $0.trashedAt == nil } == true } else { canShowConsistency }
@@ -705,6 +715,8 @@ package extension LibraryStore {
         case .frameLog: showFrameLog(ofRoll: roll?.id)
         case .newAlbum: newAlbum()
         case .renameFiles: beginRename()
+        case .moveToRoll: beginMove()
+        case .splitRoll: beginSplit(at: photo ?? selectedAssetID)
         case .yearbook: showYearbook()
         case .editAlbum: if let album = album(for: source) { editAlbum(album.id) }
         case .deleteAlbum: if let album = album(for: source) { deleteAlbumWithConfirmation(album.id) }

@@ -140,6 +140,12 @@ package final class LibraryStore {
     package var renameDraft: RenameDraft?
     @ObservationIgnored var renameMoves: [FileRename] = []
     @ObservationIgnored var renameDate = Date.now
+    package var moveDraft: MoveDraft?
+    @ObservationIgnored var moveIDs: Set<UUID> = []
+    /// See `canSplitRoll`, which every menu asks.
+    @ObservationIgnored var firstPhotos: [UUID: UUID] = [:]
+    /// Several photos often go to the same roll one after the other.
+    @ObservationIgnored var lastMoveTarget: UUID?
     package var yearbook: Yearbook?
     package internal(set) var shortcutOverrides: [String: ShortcutBinding] = [:]
     package internal(set) var shortcutIssue: StudioMessage?
@@ -893,7 +899,11 @@ package final class LibraryStore {
         if libraryFilter.isActive {
             assets = assets.filter(libraryFilter.matches)
         }
+        return sorted(assets)
+    }
 
+    /// The order of the grid.
+    func sorted(_ assets: [FilmAsset]) -> [FilmAsset] {
         switch sortOrder {
         case .filenameAscending:
             return assets.sorted(by: filenameSortsBefore)
@@ -1807,7 +1817,10 @@ package final class LibraryStore {
             updated.assets[i].relink(to: match.url, info: match.info, changed: match.changed)
             thumbnails.removeValue(forKey: updated.assets[i].id)
         }
-        updated.sourceFolder = folder
+        // Photos moved here from another roll have a folder of their own.
+        let isElsewhere = result.matches.count * 2 < updated.assets.count
+            && updated.sourceFolder.map { FileManager.default.fileExists(atPath: $0.path) } == true
+        if !isElsewhere { updated.sourceFolder = folder }
         if filmStripSplitDraft?.targetSourceAssetIDs.contains(where: { result.matches[$0] != nil }) == true {
             filmStripSplitDraft = nil
         }
@@ -2658,6 +2671,7 @@ package final class LibraryStore {
     private func invalidateVisibleAssets() {
         cachedVisibleAssets = nil
         cachedCounts = nil
+        firstPhotos = [:]
         visibleAssetsRevision &+= 1
     }
 
@@ -2721,9 +2735,13 @@ package final class LibraryStore {
     /// change leaves their thumbnails and exports untouched; a frame that is
     /// about to be (re)analysed receives it in case it turns out borderless.
     package func renderedRollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
+        Self.renderedReference(rollDensityReference(for: asset), for: asset)
+    }
+
+    static func renderedReference(_ reference: RollDensityReference?, for asset: FilmAsset) -> RollDensityReference? {
         guard asset.isConverted,
               asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
-              let reference = rollDensityReference(for: asset) else { return nil }
+              let reference else { return nil }
         let revision = reference.sourceFlatFieldRevision
         if asset.adjustments.densityCalibration?.filmBaseReference(for: revision) != nil { return nil }
         guard let analysis = asset.filmAnalysis,
@@ -2735,6 +2753,14 @@ package final class LibraryStore {
     private func rollDensityReference(in roll: FilmRoll, session: DensityScanSession?) -> RollDensityReference? {
         let key = RollDensityKey(rollID: roll.id, session: session)
         if let cached = rollDensityReferenceCache[key] { return cached }
+        let reference = Self.makeRollDensityReference(
+            in: roll, revision: roll.flatFieldProfile?.effectiveRenderRevision, session: session
+        )
+        rollDensityReferenceCache[key] = reference
+        return reference
+    }
+
+    static func makeRollDensityReference(in roll: FilmRoll, revision: UUID?, session: DensityScanSession?) -> RollDensityReference? {
         // Virtual copies measure the same border and count once.
         var measured = Set<UUID>()
         let analyses = roll.assets.compactMap { sibling -> FilmAnalysis? in
@@ -2743,13 +2769,7 @@ package final class LibraryStore {
                !measured.insert(sibling.familyID).inserted { return nil }
             return analysis
         }
-        let reference = RollDensityReference.make(
-            from: analyses,
-            flatFieldRevision: roll.flatFieldProfile?.effectiveRenderRevision,
-            scanSession: session
-        )
-        rollDensityReferenceCache[key] = reference
-        return reference
+        return RollDensityReference.make(from: analyses, flatFieldRevision: revision, scanSession: session)
     }
 
     /// What a frame contributes to its roll base.

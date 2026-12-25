@@ -49,6 +49,7 @@ export type Sheet =
   | 'log'
   | 'album'
   | 'renameFiles'
+  | 'movePhotos'
   | 'yearbook'
   | 'web'
   | 'level'
@@ -199,6 +200,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.releaseNotes && prev.state.releaseNotes && prev.sheet === 'whatsNew') patch.sheet = undefined
   if (state.renameDraft && !prev.state.renameDraft) patch.sheet = 'renameFiles'
   if (!state.renameDraft && prev.state.renameDraft && prev.sheet === 'renameFiles') patch.sheet = undefined
+  if (state.moveDraft && !prev.state.moveDraft) patch.sheet = 'movePhotos'
+  if (!state.moveDraft && prev.state.moveDraft && prev.sheet === 'movePhotos') patch.sheet = undefined
   if (state.yearbook && !prev.state.yearbook) patch.sheet = 'yearbook'
   if (state.albumDraft && !prev.state.albumDraft) patch.sheet = 'album'
   // A saved album closes its editor.

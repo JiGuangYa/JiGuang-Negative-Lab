@@ -273,6 +273,14 @@ export const commands = [
     "title": "command.renameFiles"
   },
   {
+    "id": "moveToRoll",
+    "title": "command.moveToRoll"
+  },
+  {
+    "id": "splitRoll",
+    "title": "command.splitRoll"
+  },
+  {
     "id": "recoverLibrary",
     "title": "command.recoverLibrary"
   },
@@ -2212,6 +2220,14 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
         },
         {
           "command": "reveal"
+        }
+      ],
+      [
+        {
+          "command": "moveToRoll"
+        },
+        {
+          "command": "splitRoll"
         }
       ],
       [

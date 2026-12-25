@@ -448,6 +448,7 @@ struct StudioState: Codable {
     let albumDraft: AlbumDraftState?
     let yearbook: Yearbook?
     let renameDraft: RenameDraft?
+    let moveDraft: MoveDraft?
     let releaseNotes: ReleaseNotes?
     let libraryFilter: LibraryFilter
     let sortOrder: AssetSortOrder
@@ -522,7 +523,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
+    case movePhotos, explain, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog
 }
 
 struct JumpToStepCommand: Codable {
@@ -677,6 +678,17 @@ struct ShortcutCommand: Codable {
     let slot: String?
     let binding: ShortcutBinding?
     let resetAll: Bool?
+}
+
+enum MovePhotosAction: String, Codable {
+    case open, split, change, apply, close
+}
+
+struct MovePhotosCommand: Codable {
+    let action: MovePhotosAction
+    /// Nil is a new roll.
+    let rollID: UUID?
+    let name: String?
 }
 
 enum RenameFilesAction: String, Codable {

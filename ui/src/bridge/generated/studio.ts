@@ -588,6 +588,12 @@ export interface TetherSettings {
   followsNewest: boolean
   playsSound: boolean
 }
+export interface MovePhotosCommand {
+  action: MovePhotosAction
+  rollID?: string
+  name?: string
+}
+export type MovePhotosAction = "open" | "split" | "change" | "apply" | "close"
 export interface ExplainCommand {
   action: string
 }
@@ -681,6 +687,7 @@ export interface StudioState {
   albumDraft?: AlbumDraftState
   yearbook?: Yearbook
   renameDraft?: RenameDraft
+  moveDraft?: MoveDraft
   releaseNotes?: ReleaseNotes
   libraryFilter: LibraryFilter
   sortOrder: AssetSortOrder
@@ -1046,6 +1053,23 @@ export interface RenameRow {
   before: string
   after: string
 }
+export interface MoveDraft {
+  isSplit: boolean
+  count: number
+  first: string
+  last: string
+  companions: number
+  targets: string[]
+  rollID?: string
+  name: string
+  warnings: MoveWarning[]
+  isMoving: boolean
+}
+export interface MoveWarning {
+  kind: MoveWarningKind
+  count: number
+}
+export type MoveWarningKind = "flatField" | "filmBase" | "orientation"
 export interface ReleaseNotes {
   version: string
   lines: string[]
@@ -1475,6 +1499,7 @@ export type StudioCommand =
   | ({ type: "densitometer" } & DensitometerCommand)
   | ({ type: "autoLevel" } & AutoLevelCommand)
   | ({ type: "tether" } & TetherCommand)
+  | ({ type: "movePhotos" } & MovePhotosCommand)
   | ({ type: "explain" } & ExplainCommand)
   | ({ type: "jumpToStep" } & JumpToStepCommand)
   | ({ type: "renameFiles" } & RenameFilesCommand)

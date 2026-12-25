@@ -6192,6 +6192,30 @@
     ]
   },
   {
+    "id": "photo.move",
+    "area": "photo",
+    "titleZh": "移到胶卷",
+    "titleEn": "Move to roll",
+    "mac": "Sources/JNLApp/Views/MoveRollView.swift#MoveRollView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/MoveRollTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
+    "id": "photo.split-roll",
+    "area": "photo",
+    "titleZh": "拆成新胶卷",
+    "titleEn": "Split into a new roll",
+    "mac": "Sources/JNLApp/Views/MoveRollView.swift#MoveRollView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/MoveRollTests.swift",
+      "ui/e2e/rolls.spec.ts"
+    ]
+  },
+  {
     "id": "photo.rename",
     "area": "photo",
     "titleZh": "重命名文件",

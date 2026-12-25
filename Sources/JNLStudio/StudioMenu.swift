@@ -70,6 +70,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.selectAll), .command(.deselect)],
             [.submenu(.rating, [[.choices(.ratings)]]), .submenu(.label, [[.choices(.labels)]]), .command(.favorite)],
             [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal)],
+            [.command(.moveToRoll), .command(.splitRoll)],
             [.command(.trash), .command(.restore), .command(.emptyTrash)],
         ]),
         .init(id: .develop, sections: [

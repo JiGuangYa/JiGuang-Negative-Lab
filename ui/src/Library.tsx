@@ -329,6 +329,9 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="contact.reveal" {...target('reveal')} />
           <Action menu data-feature="export.setup" {...target('exportSelection')} />
           <hr />
+          <Action menu data-feature="photo.move" label={t('command.moveToRoll')} {...target('moveToRoll')} />
+          <Action menu data-feature="photo.split-roll" label={t('command.splitRoll')} {...target('splitRoll')} />
+          <hr />
           <Action menu data-feature="contact.trash" {...target('trash')} className="danger" />
         </>
       )}

@@ -27,6 +27,7 @@ import { Level } from './Level'
 import { Tether } from './Tether'
 import { FrameLog } from './FrameLog'
 import { Album } from './Albums'
+import { MoveRoll } from './MoveRoll'
 import { Yearbook } from './Yearbook'
 import { Recipes } from './Recipes'
 import { filename, appendToken } from './bridge/helpers'
@@ -810,6 +811,8 @@ export function Sheets() {
       return <WhatsNew />
     case 'renameFiles':
       return <RenameFiles />
+    case 'movePhotos':
+      return <MoveRoll />
     case 'yearbook':
       return <Yearbook />
     case 'queue':

@@ -131,6 +131,7 @@ export function mock(q: URLSearchParams): Transport {
   if (q.has('updated')) state.releaseNotes = release
   const rendering = new Set<string>()
   let contactPhotos: string[] = []
+  let moving = new Set<string>()
   // The order of the lightbox and what was selected before it opened.
   let tour: string[] = [],
     chosen: string[] | undefined,
@@ -707,6 +708,51 @@ export function mock(q: URLSearchParams): Transport {
             filename: row.after.replace(/\.[^.]+$/, '') + a.filename.slice(row.before.lastIndexOf('.')) }
         }) }))
         s.renameDraft = undefined
+        refresh = true
+        break
+      }
+      case 'movePhotos': {
+        if (c.action === 'close') return patch({ moveDraft: undefined })
+        if (c.action === 'open' || c.action === 'split') {
+          const all = c.action === 'open' ? s.rolls.flatMap((r) => r.assets) : roll!.assets
+          const start = all.findIndex((x) => x.id === focus)
+          const keys = new Set(all.filter((x, i) => (c.action === 'open' ? selected.has(x.id) : i >= start)).map((x) => x.copyOf ?? x.id))
+          moving = new Set(all.filter((x) => keys.has(x.copyOf ?? x.id)).map((x) => x.id))
+          const chosen = all.filter((x) => moving.has(x.id) && (c.action === 'split' || selected.has(x.id)))
+          const sources = s.rolls.filter((r) => r.assets.some((x) => moving.has(x.id)))
+          return patch({ moveDraft: {
+            isSplit: c.action === 'split', count: chosen.length, first: chosen[0].filename, last: chosen.at(-1)!.filename,
+            companions: moving.size - chosen.length,
+            targets: s.rolls.filter((r) => sources.length > 1 || r !== sources[0]).map((r) => r.id),
+            name: sources[0].name + ' 2', warnings: [], isMoving: false,
+          } })
+        }
+        const draft = s.moveDraft!
+        const target = s.rolls.find((r) => r.id === c.rollID)
+        // The simulated second roll was scanned with another light.
+        const warnings = target && s.rolls.indexOf(target) === 1
+          ? [{ kind: 'filmBase' as const, count: moving.size + 2 }, { kind: 'orientation' as const, count: moving.size }] : []
+        if (c.action === 'change') return patch({ moveDraft: { ...draft, rollID: c.rollID, name: c.name ?? draft.name, warnings } })
+        const photos = s.rolls.flatMap((r) => r.assets).filter((x) => moving.has(x.id))
+        const from = s.rolls.findLastIndex((r) => r.assets.some((x) => moving.has(x.id)))
+        const next = s.filteredAssets.slice(s.filteredAssets.findLastIndex((x) => moving.has(x)) + 1)[0]
+          ?? s.filteredAssets.findLast((x) => !moving.has(x))
+        const name = target?.name ?? (c.name?.trim() || draft.name)
+        s.rolls = s.rolls.map((r) => ({ ...r, assets: r.assets.filter((x) => !moving.has(x.id)) }))
+        const goal: FilmRoll = target ? s.rolls.find((r) => r.id === target.id)! : { ...s.rolls[from], id: id(), name, rollNotes: undefined, assets: [] }
+        if (!target) s.rolls.splice(from + 1, 0, goal)
+        s.rolls = s.rolls.map((r) => (r.id === goal.id ? { ...r, assets: [...r.assets, ...photos] } : r))
+        s.moveDraft = undefined
+        Object.assign(s, browse(s))
+        if (s.selectedSection === 'roll') {
+          if (next) choose([next])
+          else {
+            s.selectedRollID = goal.id
+            Object.assign(s, browse(s))
+            choose([s.filteredAssets[0]])
+          }
+        }
+        notice(t('studio.moved', draft.count, name) + (draft.companions ? t('studio.movedAlong', draft.companions) : ''))
         refresh = true
         break
       }
