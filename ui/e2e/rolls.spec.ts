@@ -128,7 +128,7 @@ test('a roll goes on with the photo it was left at', async ({ page }) => {
   await expect(feature(page, 'preview.status')).toContainText('KAM_015.tif')
   await page.locator(rolls).nth(1).click()
   await expect(feature(page, 'preview.status')).toContainText('ALP_001.tif')
-  await page.locator(cells + '[aria-label="ALP_004.tif"]').click()
+  await page.locator(cells + '[aria-label^="ALP_004.tif,"]').click()
   // All photos were not open yet and begin with the first.
   await click(page, 'library.all')
   await expect(feature(page, 'preview.status')).toContainText('ALP_001.tif')
@@ -234,7 +234,9 @@ test('a photo leads to its roll', async ({ page }) => {
   await button.click()
   await expect(roll).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator(cells).nth(2)).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator(cells).nth(2)).toHaveAccessibleName('ALP_003.tif')
+  // Inside its roll the name goes without it.
+  await expect(page.locator(cells).nth(2)).toHaveAccessibleName(/^ALP_003\.tif, /)
+  await expect(page.locator(cells).nth(2)).not.toHaveAccessibleName(new RegExp(name))
 
   // From the menu. A filter that shows the photo stays.
   await click(page, 'library.all')
