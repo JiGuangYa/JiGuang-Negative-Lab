@@ -1053,6 +1053,7 @@ export function Prompt() {
             label={prompt.confirmLabel || t('confirm')}
             onClick={submit}
           />
+          {alternative && <B data-feature="shell.import-folders" label={prompt.alternativeLabel} onClick={alternative} />}
           <B label={prompt.cancelLabel || t('cancel')} onClick={dismiss} />
         </>
       )}

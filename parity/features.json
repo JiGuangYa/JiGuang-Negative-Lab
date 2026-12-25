@@ -6561,6 +6561,18 @@
     ]
   },
   {
+    "id": "shell.import-folders",
+    "area": "shell",
+    "titleZh": "按文件夹分卷导入",
+    "titleEn": "Import folders as rolls",
+    "mac": "Sources/JNLApp/Services/AppKitPlatformServices.swift#AppKitPlatformServices",
+    "windows": "ui/src/Sheets.tsx#Prompt",
+    "tests": [
+      "Tests/JNLStudioTests/ImportGroupTests.swift",
+      "ui/e2e/library-tools.spec.ts"
+    ]
+  },
+  {
     "id": "shell.duplicates-trash",
     "area": "shell",
     "titleZh": "导入时从回收站恢复",

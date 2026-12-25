@@ -2208,3 +2208,7 @@
 "windows.studio.duplicatesInTrash" = "In the trash: %@";
 "windows.studio.restoreDuplicates" = "Restore %@ from Trash";
 "windows.studio.restoredDuplicates" = ", restored %@ from Trash";
+"windows.studio.folders" = "%@ folders with %@ photos";
+"windows.studio.rollPerFolder" = "One roll per folder";
+"windows.studio.singleRoll" = "All in one roll";
+"windows.studio.intoRolls" = ", in %@ rolls";

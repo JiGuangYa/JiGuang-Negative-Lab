@@ -32,6 +32,7 @@ final class AppKitPlatformServices: StudioPlatformServices {
         #if JNL_STORE_DIAGNOSTICS
         // The orientation diagnostics deliberately re-import the same scan.
         if request.kind == .duplicateImport { reply(""); return }
+        if request.kind == .importFolders { reply(StudioPrompt.alternativeAnswer); return }
         #endif
         reply(Self.runModal(request))
     }
@@ -61,6 +62,16 @@ final class AppKitPlatformServices: StudioPlatformServices {
             }
         }
         alert.addButton(withTitle: request.accept.text)
+        // jnl-feature: shell.import-folders
+        if let alternative = request.alternative {
+            alert.addButton(withTitle: alternative.text)
+            alert.addButton(withTitle: request.cancel.text).keyEquivalent = "\u{1b}"
+            return switch alert.runModal() {
+            case .alertFirstButtonReturn: ""
+            case .alertSecondButtonReturn: StudioPrompt.alternativeAnswer
+            default: nil
+            }
+        }
         alert.addButton(withTitle: request.cancel.text)
         guard alert.runModal() == .alertFirstButtonReturn else { return nil }
         return field?.stringValue ?? ""

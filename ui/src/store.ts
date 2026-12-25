@@ -100,7 +100,7 @@ export interface UI {
     cancelLabel?: string
     message?: string
     name?: string
-    /** A second way to go on, which leads. */
+    /** A second way to go on. It leads when photos lie in the trash. */
     alternativeLabel?: string
     alternative?: () => void
     cancel?: () => void

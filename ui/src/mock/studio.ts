@@ -493,7 +493,16 @@ export function mock(q: URLSearchParams): Transport {
     return { ...paste(d, preset), negativeConversionMethod, densityCalibration, skinProtection }
   }
   let promptReply: ((include: boolean, alternative?: boolean) => void) | undefined
-  function run(c: StudioCommand, checked = false) {
+  /** The photos of a new roll by folder, in the order of their paths. */
+  function folders(paths: string[]) {
+    const found = new Map<string, string[]>()
+    for (const path of paths) {
+      const folder = path.split(/[\\/]/).slice(0, -1).join('/')
+      found.set(folder, [...(found.get(folder) ?? []), path])
+    }
+    return [...found].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+  }
+  function run(c: StudioCommand, checked = false, split?: boolean) {
     const s = { ...state }
     const selected = new Set(s.selectedAssetIDs),
       focus = s.selectedAssetID
@@ -1373,12 +1382,28 @@ export function mock(q: URLSearchParams): Transport {
             return
           }
         }
-        const r = makeRoll(t('imported', s.rolls.length + 1), 0, c.paths.length, c.paths)
+        const parts = c.rollID ? [] : folders(c.paths)
+        if (parts.length > 1 && split === undefined) {
+          promptReply = (accepted, alternative) => {
+            if (!accepted && !alternative) return
+            run(c, true, !alternative)
+            notice(t('studio.import', c.paths.length) + (alternative ? '' : t('studio.intoRolls', parts.length)))
+          }
+          receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+            id: id(), title: [{ key: 'studio.folders', arguments: [String(parts.length), String(c.paths.length)] }], message: [],
+            accept: [{ key: 'studio.rollPerFolder', arguments: [] }], alternative: [{ key: 'studio.singleRoll', arguments: [] }],
+            cancel: [{ key: 'studio.cancel', arguments: [] }], warning: false,
+          } })
+          return
+        }
+        const added = (split ? parts : [['', c.paths] as const]).map(([folder, paths]) =>
+          makeRoll(folder.split('/').pop() || t('imported', s.rolls.length + 1), 0, paths.length, paths as string[]))
+        const r = { ...added[0], assets: added.flatMap((x) => x.assets) }
         s.rolls = c.rollID
           ? s.rolls.map((item) =>
               item.id === c.rollID ? { ...item, assets: [...item.assets, ...(item.isSlide ? r.assets.map((x) => treated(x, true)) : r.assets)] } : item,
             )
-          : [r, ...s.rolls]
+          : [...added, ...s.rolls]
         s.metadata = { ...s.metadata, ...metadata(r.assets) }
         s.density = { ...s.density, ...density(r.assets) }
         s.stripAnalyses = { ...s.stripAnalyses, ...strips(r.assets) }
@@ -1386,7 +1411,7 @@ export function mock(q: URLSearchParams): Transport {
         s.selectedSection = 'roll'
         s.searchText = ''
         s.libraryFilter = { minimumRating: 0, developmentState: 'any', favoritesOnly: false }
-        choose([r.assets[0].id])
+        choose([added[0].assets[0].id])
         refresh = true
         break
       }
@@ -2421,7 +2446,9 @@ export function mock(q: URLSearchParams): Transport {
             if (q.has('pickerError')) throw Error(t('pickError'))
             result = (
               {
-                import: ['Scan_001.tif', 'Scan_002.tif', 'Scan_007.tif'],
+                import: q.has('folders')
+                  ? ['D:/Scans/Roll 10/01.tif', 'D:/Scans/Roll 2/01.tif', 'D:/Scans/Roll 2/02.tif', 'D:/Scans/京都/01.tif']
+                  : ['Scan_001.tif', 'Scan_002.tif', 'Scan_007.tif'],
                 folder: ['D:/Studio'],
                 flat: ['Lightbox.tif'],
                 template: ['Rig 01'],

@@ -2208,3 +2208,7 @@
 "windows.studio.duplicatesInTrash" = "其中 %@ 张在回收站里。";
 "windows.studio.restoreDuplicates" = "从回收站恢复 %@ 张";
 "windows.studio.restoredDuplicates" = "，从回收站恢复 %@ 张";
+"windows.studio.folders" = "找到 %@ 个文件夹，共 %@ 张";
+"windows.studio.rollPerFolder" = "每个文件夹一卷";
+"windows.studio.singleRoll" = "全部放进一卷";
+"windows.studio.intoRolls" = "，分成 %@ 卷";

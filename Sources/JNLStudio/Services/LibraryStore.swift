@@ -1280,13 +1280,33 @@ package final class LibraryStore {
             return
         }
         let notice = StudioMessage("studio.import", "已导入 %@ 张", incoming.count)
-        let detail = !restoring.isEmpty ? StudioMessage("studio.restoredDuplicates", "，从回收站恢复 %@ 张", restoring.count)
+        var detail = !restoring.isEmpty ? StudioMessage("studio.restoredDuplicates", "，从回收站恢复 %@ 张", restoring.count)
             : count == 0 ? .empty : incoming.count == files.count
             ? StudioMessage("studio.includingDuplicates", "，含重复照片 %@ 张", count)
             : StudioMessage("studio.skippedDuplicates", "，跳过重复照片 %@ 张", count)
         guard !incoming.isEmpty else { statusNotice = notice + detail; return }
+        var groups = [ImportGroup(folder: sourceFolder ?? files[0].deletingLastPathComponent(), name: rollName, files: incoming)]
+        if targetRollID == nil, case let folders = ImportGroup.groups(of: incoming), folders.count > 1 {
+            let answer = await withCheckedContinuation { reply in
+                platform.prompt(StudioPrompt(kind: .importFolders,
+                    title: StudioMessage("studio.folders", "找到 %@ 个文件夹，共 %@ 张", folders.count, incoming.count),
+                    accept: StudioMessage("studio.rollPerFolder", "每个文件夹一卷"),
+                    alternative: StudioMessage("studio.singleRoll", "全部放进一卷"))) { reply.resume(returning: $0) }
+            }
+            guard let answer else { return }
+            if answer != StudioPrompt.alternativeAnswer {
+                groups = folders
+                detail += StudioMessage("studio.intoRolls", "，分成 %@ 卷", folders.count)
+            }
+        } else if targetRollID == nil, incoming.count < files.count {
+            // One folder is left of several once the known photos are gone.
+            let all = ImportGroup.groups(of: files)
+            if all.count > 1, let left = all.first(where: { $0.files.contains(incoming[0]) }) {
+                groups = [ImportGroup(folder: left.folder, name: left.name, files: incoming)]
+            }
+        }
         guard !Task.isCancelled, !refuseDuringBatch("导入") else { return }
-        let assets = await pipeline.importSources(incoming)
+        let assets = await pipeline.importSources(groups.flatMap(\.files))
         if let targetRollID {
             let profile = activeRoll(targetRollID)?.flatFieldProfile
             if let profile, profile.isEnabled {
@@ -1306,11 +1326,16 @@ package final class LibraryStore {
             rolls[index].appendImportedSources(assets)
             selectedRollID = targetRollID
         } else {
-            var roll = FilmRoll(name: rollName, sourceFolder: sourceFolder, rawOrientationPolicy: lastRAWPolicy)
-            roll.appendImportedSources(assets)
+            var added: [FilmRoll] = [], rest = assets[...]
+            for group in groups {
+                var roll = FilmRoll(name: group.name, sourceFolder: group.folder, rawOrientationPolicy: lastRAWPolicy)
+                roll.appendImportedSources(Array(rest.prefix(group.files.count)))
+                rest = rest.dropFirst(group.files.count)
+                added.append(roll)
+            }
             guard registerUndo("导入胶片") else { return }
-            rolls.append(roll)
-            selectedRollID = roll.id
+            rolls += added
+            selectedRollID = added.first?.id
         }
         takeFromTrash(restoring)
         selectedSection = .roll
