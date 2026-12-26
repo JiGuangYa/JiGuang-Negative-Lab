@@ -80,9 +80,11 @@ package extension LibraryStore {
         guard canPerform(.backupNow), libraryWriter.canWrite() else { return }
         let prior = archiveLocation
         let current = prior?.folder.standardizedFileURL == folder.standardizedFileURL ? prior : nil
+        var queue = ExportQueueDocument(lastRecipe: exportRecipe, jobs: exportJobs)
+        queue.pause = exportPause
+        queue.previous = previousExport
         let snapshot = ArchiveSnapshot(rolls: rolls, presets: customDevelopmentPresets, templates: customFilmStripTemplates,
-                                       looks: customColorLooks, albums: smartAlbums, rigs: scanRigs,
-                                       queue: .init(lastRecipe: exportRecipe, jobs: exportJobs))
+                                       looks: customColorLooks, albums: smartAlbums, rigs: scanRigs, queue: queue)
         let local = libraryFolderURL
         archive.busy = true
         if !automatic { statusNotice = StudioMessage("archive.busy", safetyText("archive.busy", "正在核对备份…")) }
