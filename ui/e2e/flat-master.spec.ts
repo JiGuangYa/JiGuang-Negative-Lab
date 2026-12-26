@@ -4,6 +4,9 @@ import { click, feature, load, tab } from './helpers'
 test('selects a flat master TIFF export', async ({ page }) => {
   await load(page)
   await tab(page, 'frame')
+  await feature(page, 'inspector.frame.sprockets').locator('input').uncheck()
+  await tab(page, 'color')
+  await click(page, 'inspector.color.mono')
   await page.keyboard.press('Control+Shift+e')
   const dialog = page.getByRole('dialog')
   await click(dialog, 'export.flat-master')
