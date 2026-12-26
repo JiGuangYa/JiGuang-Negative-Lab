@@ -101,7 +101,12 @@ struct DarkroomTests {
         let session = try Session()
         defer { session.cleanup() }
         _ = try await session.load()
-        let store = session.bridge.store, steps = store.editPosition, group = UUID().uuidString
+        let store = session.bridge.store
+        // Speed edit applies to developed positives. The imported fixture is
+        // an undeveloped negative until this explicit conversion completes.
+        store.perform(.convert)
+        await store.awaitPreview()
+        let steps = store.editPosition, group = UUID().uuidString
         let start = try #require(store.selectedAsset?.adjustments.exposure)
         for by in [0.1, 0.25, -0.05] {
             try await session.send("command", ["type": "speedEdit", "control": "exposure", "by": by, "group": group])
