@@ -1726,6 +1726,7 @@
 "album.field.place" = "地点";
 "album.field.note" = "备注";
 "album.field.filename" = "文件名";
+"album.field.keyword" = "关键词";
 "album.field.imported" = "导入日期";
 "album.state.converted" = "已去色罩";
 "album.state.edited" = "已编辑";

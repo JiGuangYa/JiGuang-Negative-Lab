@@ -1726,6 +1726,7 @@
 "album.field.place" = "Place";
 "album.field.note" = "Notes";
 "album.field.filename" = "File name";
+"album.field.keyword" = "Keyword";
 "album.field.imported" = "Date imported";
 "album.state.converted" = "Converted";
 "album.state.edited" = "Edited";

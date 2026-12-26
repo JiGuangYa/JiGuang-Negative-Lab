@@ -654,6 +654,7 @@ export function can(name: string) {
     case 'shell.filmstrip':
       return !isEmpty(s)
     case 'album.new':
+      return !busy && !state.protection && !state.tether?.session && !activeJobs()
     case 'photo.rename':
       return !!a && !trash && !busy && !state.protection && !state.tether?.session && !activeJobs()
     case 'photo.show-roll':
