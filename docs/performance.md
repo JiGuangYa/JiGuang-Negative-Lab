@@ -163,9 +163,7 @@ second full-tile copy. The removed temporary is exactly 0.9216 MB for an
 identical, as checked by the existing byte-equality render tests.
 
 The bridge keeps the asset and roll maps when a delta changes one or more
-photos. It updates only the affected rolls, so a one-photo edit in a 50,000
-photo catalog touches one roll's entries instead of rebuilding 50,000 map
-entries. Shared-buffer thumbnail requests use the same six-request lane as URL
+photos. It updates the private maps in place and walks only affected rolls, so a one-photo edit in a 50,000 photo catalog touches one roll's entries instead of copying or rebuilding 50,000 map entries. Shared-buffer thumbnail requests use the same six-request lane as URL
 fallback requests, which bounds decode and canvas work while scrolling.
 
 Checks on this branch were 21/21 `RenderingTests`, 44/44 UI Vitest tests, and a
