@@ -638,7 +638,7 @@ struct InspectorView: View {
 
 
     private func developmentTitle(_ asset: FilmAsset) -> String {
-        asset.isSlide == true ? L10n.catalogueTitle("windows.slide", fallback: "反转片")
+        asset.isSlide == true ? asset.positiveTitle
             : asset.isConverted ? "已去色罩" : "原始负片"
     }
 
@@ -655,21 +655,21 @@ struct InspectorView: View {
 
     @ViewBuilder
     private var conversionSection: some View {
-        if store.selectedAsset?.isSlide == true {
+        if let asset = store.selectedAsset, asset.isSlide == true {
             VStack(alignment: .leading, spacing: 9) {
                 HStack {
                     Text("转换")
                         .font(.system(size: 13, weight: .semibold))
                     Spacer()
-                    Text(L10n.catalogueTitle("windows.slide", fallback: "反转片"))
+                    Text(asset.positiveTitle)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(AppTheme.tertiaryLabel)
                 }
-                Text(L10n.catalogueTitle("windows.slide.hint", fallback: "反转片本身就是正片，不去色罩，也没有片基与密度设置。"))
+                Text(asset.positiveHint)
                     .font(.system(size: 11))
                     .foregroundStyle(AppTheme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
-                treatButton(.treatAsNegative)
+                if !asset.isRetouched { treatButton(.treatAsNegative) }
             }
         } else {
             negativeConversionSection

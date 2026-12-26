@@ -474,6 +474,8 @@ package final class LibraryStore {
     var previousExport: PreviousExport?
     package var exportSetupReason: StudioMessage?
     var quickExportSkipped = 0
+    /// Seconds that do not count while the computer sleeps. Tests set the clock.
+    @ObservationIgnored var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     package var isExportQueuePausedForSave = false
     package var exportRecipe = ExportRecipe.standardJPEG {
         didSet {
@@ -518,6 +520,16 @@ package final class LibraryStore {
     @ObservationIgnored var contactPreviewTask: Task<Void, Never>?
     @ObservationIgnored var contactPreviewKey: Set<String>?
     @ObservationIgnored var contactSheetTask: Task<Void, Never>? { didSet { updateActivity() } }
+    /// See `LibraryStore+Printing.swift`.
+    package internal(set) var photoPrint: PhotoPrintSession?
+    package var photoPrintSettings: PhotoPrintSettings {
+        didSet {
+            guard oldValue != photoPrintSettings else { return }
+            platform.defaults.set(try? JSONEncoder().encode(photoPrintSettings), forKey: Self.photoPrintDefaultsKey)
+        }
+    }
+    @ObservationIgnored var photoPrintPicture: (id: UUID, edge: Int, raster: PrintRaster)?
+    @ObservationIgnored var photoPrintTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+PrintMap.swift`.
     package internal(set) var printMap: PrintMapSession?
     package internal(set) var printMapSettings: PrintMapSettings {
@@ -695,6 +707,12 @@ package final class LibraryStore {
         didSet { if exportCopyright != oldValue { storeSignature(exportCopyright, forKey: Self.copyrightDefaultsKey) } }
     }
     /// See `LibraryStore+DragOut.swift`.
+    /// The program finished photos are retouched in.
+    package var externalEditor: URL? {
+        didSet { platform.defaults.set(externalEditor?.path, forKey: Self.externalEditorDefaultsKey) }
+    }
+    @ObservationIgnored internal var retouchWatch = RetouchWatch()
+    @ObservationIgnored internal var retouchInterval = Duration.seconds(2)
     package var dragOutFormat = DragOutFormat.share {
         didSet { platform.defaults.set(dragOutFormat.rawValue, forKey: Self.dragOutDefaultsKey) }
     }
@@ -879,12 +897,14 @@ package final class LibraryStore {
         healBrushRadius = Self.storedHealBrushRadius(platform.defaults)
         dustDetectionSensitivity = Self.storedDustSensitivity(platform.defaults)
         contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
+        photoPrintSettings = Self.storedPhotoPrintSettings(platform.defaults)
         printMapSettings = Self.storedPrintMapSettings(platform.defaults)
         webAlbumRecipe = Self.storedWebAlbumRecipe(platform.defaults)
         exportPlans = Self.storedExportPlans(platform.defaults)
         exportSameName = platform.defaults.string(forKey: Self.sameNameDefaultsKey).flatMap(SameNamePolicy.init) ?? .rename
         exportAuthor = platform.defaults.string(forKey: Self.authorDefaultsKey) ?? ""
         exportCopyright = platform.defaults.string(forKey: Self.copyrightDefaultsKey) ?? ""
+        externalEditor = platform.defaults.string(forKey: Self.externalEditorDefaultsKey).map { URL(fileURLWithPath: $0) }
         dragOutFormat = platform.defaults.string(forKey: Self.dragOutDefaultsKey).flatMap(DragOutFormat.init) ?? .share
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
         tetherSettings = Self.storedTetherSettings(platform.defaults)
@@ -917,7 +937,11 @@ package final class LibraryStore {
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()
         }
-        platform.observeSourceChanges { [weak self] in self?.checkSources(); self?.backupIfDue() }
+        platform.observeSourceChanges { [weak self] in
+            self?.checkSources()
+            self?.backupIfDue()
+            Task { [weak self] in await self?.refreshRetouched() }
+        }
         platform.observeMemoryPressure { [weak self] in self?.dropPages() }
         startup = Task { [weak self] in await self?.bootstrap() }
     }
@@ -1053,7 +1077,7 @@ package final class LibraryStore {
     private func updateActivity() {
         renderPagesAhead()
         let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil
-            || webAlbumTask != nil || tetherTask != nil || isImporting || archive.busy
+            || photoPrintTask != nil || webAlbumTask != nil || tetherTask != nil || isImporting || archive.busy
         guard active != keepingAwake else { return }
         keepingAwake = active
         platform.keepAwake(active)
@@ -1067,6 +1091,7 @@ package final class LibraryStore {
             || isImporting
             || (pendingExportCount > 0 && !isExportQueuePaused)
             || contactSheet?.isPrinting == true
+            || photoPrint?.isPrinting == true
             || webAlbum?.isWriting == true
             || tether != nil
             || (isLibraryWriteProtected && hasUnsavedReadOnlyChanges)
@@ -3068,11 +3093,12 @@ package final class LibraryStore {
     }
 
     package func flatFieldProfile(for asset: FilmAsset) -> FlatFieldProfile? {
-        location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
+        // A file that was made for retouching has been evened out already.
+        asset.isRetouched ? nil : location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
     }
 
     func thumbnailFlatFieldRevision(for asset: FilmAsset) -> UUID? {
-        guard let index = location(of: asset.id)?.roll else { return nil }
+        guard !asset.isRetouched, let index = location(of: asset.id)?.roll else { return nil }
         if let cached = flatFieldRevisions[index] { return cached.revision }
         guard let profile = rolls[index].flatFieldProfile else { return nil }
         #if JNL_STORE_DIAGNOSTICS

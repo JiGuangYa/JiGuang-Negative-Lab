@@ -22,6 +22,7 @@ export interface Events extends HostEvents {
   "studio.importing": Importing
   "studio.startup": StartupProgress
   "studio.notice": Notice
+  "studio.opened": Opened
   "studio.prompt": Prompt
   "studio.error": StudioError
 }
@@ -105,6 +106,7 @@ export interface ExportRecipe {
   filenameTemplate?: string
   frame?: ExportFrame
   sharpening?: ExportSharpening
+  printSize?: ExportPrintSize
 }
 export type ExportFileFormat = "jpeg" | "tiff"
 export type ExportBitDepth = 8 | 16
@@ -124,6 +126,13 @@ export interface ExportSharpening {
 }
 export type SharpeningTarget = "screen" | "glossy" | "matte"
 export type SharpeningStrength = "low" | "standard" | "high"
+export interface ExportPrintSize {
+  longSide: number
+  shortSide: number
+  unit: PrintLengthUnit
+  pixelsPerInch: number
+}
+export type PrintLengthUnit = "centimetres" | "inches"
 export type SameNamePolicy = "rename" | "skip" | "replace"
 export interface SelectCommand {
   id?: string
@@ -468,6 +477,7 @@ export interface PreferencePatch {
   recentCommand?: string
   dragOut?: DragOutFormat
   textSize?: InterfaceTextSize
+  notifies?: boolean
 }
 export interface WorkspaceLayout {
   sidebar: boolean
@@ -537,7 +547,7 @@ export interface ContactSheetCommand {
   rollID?: string
   recipe?: ContactSheetRecipe
 }
-export type ContactSheetAction = "open" | "print" | "cancel" | "reveal" | "close"
+export type ContactSheetAction = "open" | "print" | "send" | "cancel" | "reveal" | "close"
 export interface ContactSheetRecipe {
   layout: ContactSheetLayout
   size: ContactSheetSize
@@ -552,6 +562,16 @@ export type ContactSheetSize = "a4" | "eightByTen"
 export type ContactSheetPaper = "black" | "white"
 export type ContactSheetFormat = "pdf" | "jpeg" | "tiff"
 export type ContactSheetAnnotation = "number" | "stock" | "date" | "filename"
+export interface PhotoPrintCommand {
+  action: PhotoPrintAction
+  settings?: PhotoPrintSettings
+}
+export type PhotoPrintAction = "open" | "print" | "cancel" | "close"
+export interface PhotoPrintSettings {
+  fit: PrintFit
+  margin: number
+}
+export type PrintFit = "paper" | "fill"
 export interface RecipeCommand {
   action: RecipeAction
   name?: string
@@ -933,6 +953,8 @@ export interface StudioState {
   exportJobs: JobSummary[]
   contactSheet?: ContactSheetState
   contactSheetRecipe: ContactSheetRecipe
+  photoPrint?: PhotoPrintState
+  photoPrintSettings: PhotoPrintSettings
   webAlbum?: WebAlbumState
   webAlbumRecipe: WebAlbumRecipe
   recipe?: RecipeState
@@ -1135,6 +1157,7 @@ export interface FilmAsset {
   otherDevelopment?: ParkedDevelopment
   isLocked?: boolean
   lastExport?: ExportRecord
+  retouchedFrom?: string
 }
 export interface FilmAdjustments {
   highlightRollOff?: number
@@ -1427,6 +1450,8 @@ export interface Preferences {
   exportCopyright?: string
   dragOut?: DragOutFormat
   textSize?: InterfaceTextSize
+  editor?: string
+  notifies?: boolean
 }
 export interface DevelopmentPreset {
   version: number
@@ -1513,8 +1538,15 @@ export interface ExportPreflight {
   protected: number
   estimatedBytes?: number
   freeBytes?: number
+  print?: ExportPrintCheck
   folderExample?: string
   grayFiles?: number
+}
+export interface ExportPrintCheck {
+  width: number
+  height: number
+  pixelsPerInch: number
+  tooSmall: number
 }
 export interface ExportPlans {
   plans: ExportPlan[]
@@ -1569,6 +1601,16 @@ export interface ContactSheetState {
   revision: number
   printed?: number
   files: string[]
+  sent?: StudioPhrase[]
+}
+export interface PhotoPrintState {
+  count: number
+  offline: string[]
+  undeveloped: string[]
+  printed?: number
+  paper: string
+  width: number
+  height: number
 }
 export interface WebAlbumState {
   photos: string[]
@@ -1916,6 +1958,7 @@ export interface PixelRequest {
   frame?: ExportFrame
   contactSheet?: ContactSheetRecipe
   page?: number
+  photoPrint?: PhotoPrintSettings
   recipe?: RecipePicture
   strip?: TestStripValues
   printMap?: boolean
@@ -1969,6 +2012,9 @@ export interface Notice {
   action?: NoticeAction
 }
 export type NoticeAction = "reveal" | "queue" | "failures" | "undo" | "convertRoll" | "convertAll" | "reanalyze" | "blackAndWhite" | "unlock" | "locked"
+export interface Opened {
+  queue: boolean
+}
 export interface Prompt {
   id: string
   title: StudioPhrase[]
@@ -2026,6 +2072,8 @@ export type StudioCommand =
   | ({ type: "cancelImport" })
   | ({ type: "cancelShare" })
   | ({ type: "copyPhotos" })
+  | ({ type: "externalEdit" })
+  | ({ type: "chooseEditor" })
   | ({ type: "dragOut" } & DragOutCommand)
   | ({ type: "syncDensity" })
   | ({ type: "syncChart" })
@@ -2060,6 +2108,7 @@ export type StudioCommand =
   | ({ type: "snapshot" } & CatalogCommand)
   | ({ type: "virtualCopy" })
   | ({ type: "contactSheet" } & ContactSheetCommand)
+  | ({ type: "photoPrint" } & PhotoPrintCommand)
   | ({ type: "recipe" } & RecipeCommand)
   | ({ type: "consistency" } & ConsistencyCommand)
   | ({ type: "lightbox" } & LightboxCommand)

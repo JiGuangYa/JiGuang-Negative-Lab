@@ -375,9 +375,9 @@ function Develop({ a }: Photo) {
     <div data-feature="inspector.develop">
       <fieldset className={s.part} disabled={!!a.isLocked}>
       {a.isSlide ? (
-        <Group title="conversion" extra={<Badge>{t('slide')}</Badge>}>
-          <p>{t('slide.hint')}</p>
-          <Action data-feature="edit.negative" />
+        <Group title="conversion" extra={<Badge>{t(a.retouchedFrom ? 'retouched' : 'slide')}</Badge>}>
+          <p>{t(a.retouchedFrom ? 'retouched.hint' : 'slide.hint')}</p>
+          {!a.retouchedFrom && <Action data-feature="edit.negative" />}
         </Group>
       ) : (
       <Group title="conversion" extra={<Badge>{t(a.isConverted ? 'positive' : 'contact.negative')}</Badge>}>

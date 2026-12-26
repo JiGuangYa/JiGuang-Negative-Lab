@@ -60,7 +60,8 @@ package extension LibraryStore {
         if asset.isFavorite { parts.append(phrase("contact.favorite", "收藏")) }
         if asset.isLocked == true { parts.append(phrase("contact.locked", "已锁定")) }
         if isSourceMissing(asset) { parts.append(phrase("contact.offline", "原片已离线")) }
-        if asset.isSlide == true { parts.append(phrase("slide", "反转片")) }
+        if asset.isRetouched { parts.append(phrase("contact.retouched", "已在外部修图")) }
+        else if asset.isSlide == true { parts.append(phrase("slide", "反转片")) }
         else if !asset.isDeveloped { parts.append(phrase("contact.negative", "负片")) }
         parts += scanWarnings(of: asset).map(\.title)
         if exportState(of: asset) == .changed { parts.append(phrase("contact.changed", "导出后改过")) }

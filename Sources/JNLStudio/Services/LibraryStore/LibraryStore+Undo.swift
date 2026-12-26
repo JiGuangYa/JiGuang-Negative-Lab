@@ -203,6 +203,7 @@ package extension LibraryStore {
             retrySideFiles()
         }
         let displayedURL = previewAssetID.flatMap { asset(withID: $0)?.url }
+        let retouched = isUndoing ? allAssets.filter(\.isRetouched) : []
         rolls = keepingExports(keepingArrivals(batchLog.replaying(on: snapshot.rolls, since: snapshot.batch), since: snapshot.takenAt))
         if let previewAssetID, asset(withID: previewAssetID)?.url != displayedURL {
             clearPreview(message: .init(native: actionName, key: isUndoing ? "studio.undone" : "studio.redone"))
@@ -250,7 +251,7 @@ package extension LibraryStore {
         syncActiveDevelopmentPreset()
         saveLibrary()
 
-        let message = (isUndoing ? undoNotice : nil) ?? StudioMessage.history(isUndoing, actionName)
+        let message = (isUndoing ? undoNotice : nil) ?? StudioMessage.history(isUndoing, actionName) + keptRetouchFiles(retouched)
         statusNotice = message
         guard !isJumpingHistory else { return }
         Task { [weak self] in

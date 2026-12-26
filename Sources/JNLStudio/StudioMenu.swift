@@ -40,7 +40,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.importPhotos), .command(.cancelImport), .command(.tether)],
             [.submenu(.albums, [[.command(.newPhotoAlbum), .command(.newAlbum)], [.command(.renameAlbum), .command(.editAlbum), .command(.deleteAlbum)]])],
             [.command(.exportSelection), .command(.exportPrevious), .command(.reexportChanged), .command(.exportQueue)],
-            [.command(.contactSheet), .command(.webAlbum)],
+            [.command(.contactSheet), .command(.webAlbum), .command(.printPhotos)],
             [.command(.findOriginals), .command(.revealLibrary), .command(.recoverLibrary)],
             [.submenu(.backups, [[.command(.backupNow), .command(.restoreArchive)], [.command(.cancelArchive)]])],
             [.command(.settings)],
@@ -84,6 +84,7 @@ package struct StudioMenu: Identifiable, Sendable {
              ])],
             [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal),
              .submenu(.move, [[.command(.goToRoll)], [.command(.moveToRoll), .command(.splitRoll)]])],
+            [.command(.externalEdit)],
             [.command(.trash), .submenu(.trash, [[.command(.restore), .command(.restoreRoll)], [.command(.emptyTrash)]])],
         ]),
         .init(id: .develop, sections: [

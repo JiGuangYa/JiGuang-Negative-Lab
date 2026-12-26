@@ -4,6 +4,25 @@ import JNLCore
 
 /// Isolate each store by injecting its own JNL_* namespace. No process-wide
 /// environment mutations, even when Swift Testing runs suites concurrently.
+/// Collects the pages instead of printing them.
+@MainActor
+final class TestPrinter: PagePrinter {
+    let paper: PrinterPaper
+    var pages: [(picture: PrintRaster, rect: PrintRect)] = []
+    var isFinished = false
+    var cancels = 0
+    /// Runs before every page; an error is a jam.
+    var beforePage: @MainActor (Int) throws -> Void = { _ in }
+    init(_ paper: PrinterPaper = .a4) { self.paper = paper }
+
+    func print(_ picture: PrintRaster, in rect: PrintRect) async throws {
+        try beforePage(pages.count)
+        pages.append((picture, rect))
+    }
+    func finish() async throws { isFinished = true }
+    func cancel() { cancels += 1 }
+}
+
 @MainActor
 final class TestPlatform: StudioPlatformServices {
     let storage: LibraryStorageLocations
@@ -40,10 +59,22 @@ final class TestPlatform: StudioPlatformServices {
     func choose(_ panel: StudioPanel) -> [URL] { urls }
     func reveal(_ url: URL) { revealed = url }
     func open(_ url: URL) { opened = url }
+    var openedFiles: [(files: [URL], application: URL)] = []
+    var refusesToOpen: String?
+    func open(_ files: [URL], with application: URL, failed: @escaping @MainActor @Sendable (String) -> Void) {
+        if let refusesToOpen { return failed(refusesToOpen) }
+        openedFiles.append((files, application))
+    }
     var activity: [Bool] = []
     func keepAwake(_ active: Bool) { activity.append(active) }
     func setExportBadge(_ label: String?) { badge = label }
     func requestAttentionIfInactive() { attentionCount += 1 }
+    var isInFront = true
+    var notices: [(text: String, open: @MainActor @Sendable () -> Void)] = []
+    var refusesNotices = false
+    func notify(_ message: StudioMessage, opened: @escaping @MainActor @Sendable () -> Void, refused: @escaping @MainActor @Sendable () -> Void) {
+        if refusesNotices { refused() } else { notices.append((message.systemText, opened)) }
+    }
     var sourceProbe = SourceProbe()
     var announced: [String] = []
     func announce(_ text: String) { announced.append(text) }
@@ -55,6 +86,13 @@ final class TestPlatform: StudioPlatformServices {
         guard !refusesPhotos else { throw CocoaError(.fileWriteUnknown) }
         clipboardRevision += 1
         copied.append(files)
+    }
+    /// nil is a dialog that was cancelled.
+    var printer: TestPrinter?
+    var printerDialogs: [Int] = []
+    func beginPrinting(pages: Int) throws -> (any PagePrinter)? {
+        printerDialogs.append(pages)
+        return printer
     }
     var dragged: [[URL]] = []
     var dragOutcome = DragOutcome.cancelled

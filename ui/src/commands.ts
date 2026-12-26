@@ -58,6 +58,7 @@ const features: Record<string, string> = {
   reexportChanged: 'export.changed',
   exportQueue: 'queue.show',
   contactSheet: 'print.sheet',
+  printPhotos: 'photoprint.show',
   webAlbum: 'webalbum.show',
   frameLog: 'record.open',
   newAlbum: 'album.new',
@@ -78,6 +79,7 @@ const features: Record<string, string> = {
   yearbook: 'yearbook.show',
   copy: 'edit.copy',
   copyPhotos: 'edit.copy-photos',
+  externalEdit: 'edit.external',
   cancelShare: 'share.cancel',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
@@ -331,6 +333,7 @@ export const rowLabel = (row: MenuRow) => {
   if (row.command === 'batch') return batchTitle(get())
   const { state, assets } = get(),
     from = row.command === 'reuse' && assets.get(state.lastDevelopedID ?? '')
+  if (row.command === 'externalEdit' && state.preferences.editor) return t('command.externalEditIn', state.preferences.editor)
   if (row.command === 'cancelArchive' && state.archive.pending) return t('archive.discard')
   return from ? t('command.reuseFrom', from.filename) : t(rowTitle(row))
 }
@@ -675,7 +678,10 @@ export function can(name: string) {
     case 'edit.copy':
       return !!a && !trash
     case 'edit.copy-photos':
+    case 'photoprint.show':
       return !!a && !trash && !busy
+    case 'edit.external':
+      return !!a && !trash && !busy && !state.protection
     case 'share.cancel':
       return !!state.sharing
     case 'edit.paste':
@@ -686,7 +692,7 @@ export function can(name: string) {
     case 'edit.slide':
     case 'edit.negative':
     case 'edit.black-and-white':
-      return !!a && !held && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && filmKind(s.assets.get(id)!) !== kinds[name])
+      return !!a && !held && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && filmKind(s.assets.get(id)!) !== kinds[name] && (name === 'edit.slide' || !s.assets.get(id)!.retouchedFrom))
     case 'edit.lock':
       return !!a && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && developed(s.assets.get(id)!) && !waiting(s, id))
     case 'edit.reuse':
@@ -1028,6 +1034,7 @@ export function execute(name: string, keyboard = false) {
       | 'cancelImport'
       | 'cancelShare'
       | 'copyPhotos'
+      | 'externalEdit'
       | 'checkUpdates'
       | 'reanalyze',
   ) => void command({ type })
@@ -1233,6 +1240,8 @@ export function execute(name: string, keyboard = false) {
       return simple('copy')
     case 'edit.copy-photos':
       return simple('copyPhotos')
+    case 'edit.external':
+      return simple('externalEdit')
     case 'share.cancel':
       return simple('cancelShare')
     case 'edit.paste':
@@ -1259,6 +1268,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'prepareExport', changed: true })
     case 'print.sheet':
       return void command({ type: 'contactSheet', action: 'open' })
+    case 'photoprint.show':
+      return void command({ type: 'photoPrint', action: 'open' })
     case 'webalbum.show':
       return void command({ type: 'webAlbum', action: 'open' })
     case 'level.show':

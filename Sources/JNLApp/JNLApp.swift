@@ -173,6 +173,8 @@ private struct UpdateCommands: Commands {
 // jnl-feature: lightbox.open
 // jnl-feature: edit.copy
 // jnl-feature: edit.copy-photos
+// jnl-feature: edit.external
+// jnl-feature: photoprint.show
 // jnl-feature: edit.paste
 // jnl-feature: edit.selective
 // jnl-feature: edit.reuse

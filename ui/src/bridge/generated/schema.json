@@ -112,6 +112,9 @@
     "studio.notice": {
       "$ref": "#/$defs/Notice"
     },
+    "studio.opened": {
+      "$ref": "#/$defs/Opened"
+    },
     "studio.prompt": {
       "$ref": "#/$defs/Prompt"
     },
@@ -452,6 +455,9 @@
         },
         "sharpening": {
           "$ref": "#/$defs/ExportSharpening"
+        },
+        "printSize": {
+          "$ref": "#/$defs/ExportPrintSize"
         }
       },
       "required": [
@@ -559,6 +565,35 @@
         "low",
         "standard",
         "high"
+      ]
+    },
+    "ExportPrintSize": {
+      "type": "object",
+      "properties": {
+        "longSide": {
+          "type": "number"
+        },
+        "shortSide": {
+          "type": "number"
+        },
+        "unit": {
+          "$ref": "#/$defs/PrintLengthUnit"
+        },
+        "pixelsPerInch": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "longSide",
+        "shortSide",
+        "unit",
+        "pixelsPerInch"
+      ]
+    },
+    "PrintLengthUnit": {
+      "enum": [
+        "centimetres",
+        "inches"
       ]
     },
     "SameNamePolicy": {
@@ -1935,6 +1970,9 @@
         },
         "textSize": {
           "$ref": "#/$defs/InterfaceTextSize"
+        },
+        "notifies": {
+          "type": "boolean"
         }
       },
       "required": []
@@ -2240,6 +2278,7 @@
       "enum": [
         "open",
         "print",
+        "send",
         "cancel",
         "reveal",
         "close"
@@ -2315,6 +2354,49 @@
         "stock",
         "date",
         "filename"
+      ]
+    },
+    "PhotoPrintCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/PhotoPrintAction"
+        },
+        "settings": {
+          "$ref": "#/$defs/PhotoPrintSettings"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "PhotoPrintAction": {
+      "enum": [
+        "open",
+        "print",
+        "cancel",
+        "close"
+      ]
+    },
+    "PhotoPrintSettings": {
+      "type": "object",
+      "properties": {
+        "fit": {
+          "$ref": "#/$defs/PrintFit"
+        },
+        "margin": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "fit",
+        "margin"
+      ]
+    },
+    "PrintFit": {
+      "enum": [
+        "paper",
+        "fill"
       ]
     },
     "RecipeCommand": {
@@ -4069,6 +4151,28 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "externalEdit"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "chooseEditor"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "dragOut"
             },
             "id": {
@@ -4718,6 +4822,24 @@
             },
             "recipe": {
               "$ref": "#/$defs/ContactSheetRecipe"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "photoPrint"
+            },
+            "action": {
+              "$ref": "#/$defs/PhotoPrintAction"
+            },
+            "settings": {
+              "$ref": "#/$defs/PhotoPrintSettings"
             }
           },
           "required": [
@@ -6024,6 +6146,12 @@
         "contactSheetRecipe": {
           "$ref": "#/$defs/ContactSheetRecipe"
         },
+        "photoPrint": {
+          "$ref": "#/$defs/PhotoPrintState"
+        },
+        "photoPrintSettings": {
+          "$ref": "#/$defs/PhotoPrintSettings"
+        },
         "webAlbum": {
           "$ref": "#/$defs/WebAlbumState"
         },
@@ -6194,6 +6322,7 @@
         "exportDestinationFolder",
         "exportJobs",
         "contactSheetRecipe",
+        "photoPrintSettings",
         "webAlbumRecipe",
         "printMapSettings",
         "lightboxSettings",
@@ -6814,6 +6943,9 @@
         },
         "lastExport": {
           "$ref": "#/$defs/ExportRecord"
+        },
+        "retouchedFrom": {
+          "type": "string"
         }
       },
       "required": [
@@ -7954,6 +8086,12 @@
         },
         "textSize": {
           "$ref": "#/$defs/InterfaceTextSize"
+        },
+        "editor": {
+          "type": "string"
+        },
+        "notifies": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -8299,6 +8437,9 @@
         "freeBytes": {
           "type": "integer"
         },
+        "print": {
+          "$ref": "#/$defs/ExportPrintCheck"
+        },
         "folderExample": {
           "type": "string"
         },
@@ -8312,6 +8453,29 @@
         "skipped",
         "replaced",
         "protected"
+      ]
+    },
+    "ExportPrintCheck": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "pixelsPerInch": {
+          "type": "integer"
+        },
+        "tooSmall": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "pixelsPerInch",
+        "tooSmall"
       ]
     },
     "ExportPlans": {
@@ -8507,6 +8671,12 @@
           "items": {
             "type": "string"
           }
+        },
+        "sent": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
         }
       },
       "required": [
@@ -8514,6 +8684,46 @@
         "title",
         "revision",
         "files"
+      ]
+    },
+    "PhotoPrintState": {
+      "type": "object",
+      "properties": {
+        "count": {
+          "type": "integer"
+        },
+        "offline": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "undeveloped": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "printed": {
+          "type": "integer"
+        },
+        "paper": {
+          "type": "string"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "count",
+        "offline",
+        "undeveloped",
+        "paper",
+        "width",
+        "height"
       ]
     },
     "WebAlbumState": {
@@ -9960,6 +10170,9 @@
         "page": {
           "type": "integer"
         },
+        "photoPrint": {
+          "$ref": "#/$defs/PhotoPrintSettings"
+        },
         "recipe": {
           "$ref": "#/$defs/RecipePicture"
         },
@@ -10182,6 +10395,17 @@
         "blackAndWhite",
         "unlock",
         "locked"
+      ]
+    },
+    "Opened": {
+      "type": "object",
+      "properties": {
+        "queue": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "queue"
       ]
     },
     "Prompt": {

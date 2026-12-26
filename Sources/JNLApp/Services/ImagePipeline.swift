@@ -1104,7 +1104,7 @@ actor ImagePipeline: StudioSourceReader {
             source,
             asset: asset,
             // A gallery margin leaves less of the file for the picture.
-            maxDimension: recipe.maxLongEdge.map { CGFloat(recipe.frame == nil ? $0 : $0 / 2) },
+            maxDimension: (recipe.maxLongEdge ?? recipe.printSize?.longEdge).map { CGFloat(recipe.frame == nil ? $0 : $0 / 2) },
             colorLook: colorLook,
             rollDensityReference: rollDensityReference
         )
@@ -1120,8 +1120,11 @@ actor ImagePipeline: StudioSourceReader {
         let resized = try sharpened(
             resizedForExport(rendered.image, recipe: recipe, captionLines: caption.count), for: recipe.sharpening
         )
-        let output = recipe.frame.map { onSheet(resized, frame: $0, caption: caption, longEdge: recipe.maxLongEdge) }
-            ?? resized
+        let limit = recipe.longEdgeLimit(width: rendered.image.extent.width, height: rendered.image.extent.height,
+                                         captionLines: caption.count)
+        let output = recipe.frame.map { onSheet(resized, frame: $0, caption: caption, longEdge: limit) } ?? resized
+        let size = output.extent.integral
+        let resolution = recipe.pixelsPerInch(width: Int(size.width), height: Int(size.height))
 
         try Task.checkCancellation()
         switch recipe.format {
@@ -1129,8 +1132,21 @@ actor ImagePipeline: StudioSourceReader {
             let qualityKey = CIImageRepresentationOption(
                 rawValue: kCGImageDestinationLossyCompressionQuality as String
             )
+            // The encoder takes the resolution from the picture's own tags,
+            // and only when both places agree.
+            let tagged = resolution.map { value -> CIImage in
+                var tags = output.properties
+                var tiff = tags[kCGImagePropertyTIFFDictionary as String] as? [String: Any] ?? [:]
+                tiff[kCGImagePropertyTIFFXResolution as String] = value
+                tiff[kCGImagePropertyTIFFYResolution as String] = value
+                tiff[kCGImagePropertyTIFFResolutionUnit as String] = 2
+                tags[kCGImagePropertyTIFFDictionary as String] = tiff
+                tags[kCGImagePropertyDPIWidth as String] = value
+                tags[kCGImagePropertyDPIHeight as String] = value
+                return output.settingProperties(tags)
+            }
             try context.writeJPEGRepresentation(
-                of: output,
+                of: tagged ?? output,
                 to: destination,
                 colorSpace: colorSpace,
                 options: [qualityKey: recipe.jpegQuality]
@@ -1148,9 +1164,14 @@ actor ImagePipeline: StudioSourceReader {
             // Include XMP in the same pass to avoid a second full-size TIFF on disk.
             // Same files as writeTIFFRepresentation: LZW for 8-bit, uncompressed 16-bit.
             // ImageIO's own default would leave 8-bit exports uncompressed.
-            let properties = [kCGImagePropertyTIFFDictionary: [
+            var tags: [CFString: Any] = [kCGImagePropertyTIFFDictionary: [
                 kCGImagePropertyTIFFCompression: recipe.bitDepth == .sixteen ? 1 : 5
-            ]] as CFDictionary
+            ]]
+            if let resolution {
+                tags[kCGImagePropertyDPIWidth] = resolution
+                tags[kCGImagePropertyDPIHeight] = resolution
+            }
+            let properties = tags as CFDictionary
             func write(_ xmp: CGImageMetadata?) throws -> Bool {
                 guard let writer = CGImageDestinationCreateWithURL(
                     destination as CFURL, UTType.tiff.identifier as CFString, 1, nil

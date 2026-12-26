@@ -1211,6 +1211,42 @@
     ]
   },
   {
+    "id": "edit.external",
+    "area": "edit",
+    "titleZh": "用其他软件修图",
+    "titleEn": "Edit in another app",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/ExternalEditorTests.swift",
+      "ui/e2e/external-editor.spec.ts"
+    ]
+  },
+  {
+    "id": "contact.retouched",
+    "area": "contact",
+    "titleZh": "修图文件的标记",
+    "titleEn": "Badge of a retouched file",
+    "mac": "Sources/JNLApp/Views/Components/ThumbnailImageView.swift#ThumbnailImageView",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "Tests/JNLStudioTests/ExternalEditorTests.swift",
+      "ui/e2e/external-editor.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.editor",
+    "area": "settings",
+    "titleZh": "选择修图软件",
+    "titleEn": "Choose the editing app",
+    "mac": "Sources/JNLApp/Services/AppKitPlatformServices.swift#AppKitPlatformServices",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioTests/ExternalEditorTests.swift",
+      "ui/e2e/external-editor.spec.ts"
+    ]
+  },
+  {
     "id": "share.progress",
     "area": "share",
     "titleZh": "准备成片的进度",
@@ -3779,12 +3815,72 @@
     "id": "export.size",
     "area": "export",
     "titleZh": "输出尺寸",
-    "titleEn": "Long edge",
+    "titleEn": "Output size",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
     "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts",
       "Tests/JNLWindowsImageTests/LinearCodecTests.swift"
+    ]
+  },
+  {
+    "id": "export.print.paper",
+    "area": "export",
+    "titleZh": "纸张",
+    "titleEn": "Paper",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSizePickers",
+    "windows": "ui/src/PrintSize.tsx#PrintSize",
+    "tests": [
+      "Tests/JNLCoreTests/ExportPrintSizeTests.swift",
+      "ui/e2e/print-size.spec.ts"
+    ]
+  },
+  {
+    "id": "export.print.sides",
+    "area": "export",
+    "titleZh": "长边 × 短边",
+    "titleEn": "Long × short side",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSizePickers",
+    "windows": "ui/src/PrintSize.tsx#PrintSize",
+    "tests": [
+      "Tests/JNLCoreTests/ExportPrintSizeTests.swift",
+      "ui/e2e/print-size.spec.ts"
+    ]
+  },
+  {
+    "id": "export.print.unit",
+    "area": "export",
+    "titleZh": "单位",
+    "titleEn": "Unit",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSizePickers",
+    "windows": "ui/src/PrintSize.tsx#PrintSize",
+    "tests": [
+      "Tests/JNLCoreTests/ExportPrintSizeTests.swift",
+      "ui/e2e/print-size.spec.ts"
+    ]
+  },
+  {
+    "id": "export.print.resolution",
+    "area": "export",
+    "titleZh": "冲印分辨率",
+    "titleEn": "Print resolution",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSizePickers",
+    "windows": "ui/src/PrintSize.tsx#PrintSize",
+    "tests": [
+      "Tests/JNLCoreTests/ExportPrintSizeTests.swift",
+      "ui/e2e/print-size.spec.ts"
+    ]
+  },
+  {
+    "id": "export.print.result",
+    "area": "export",
+    "titleZh": "实际像素与分辨率",
+    "titleEn": "Resulting pixels and resolution",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSizePickers",
+    "windows": "ui/src/PrintSize.tsx#PrintSize",
+    "tests": [
+      "Tests/JNLCoreTests/ExportPrintSizeTests.swift",
+      "ui/e2e/print-size.spec.ts"
     ]
   },
   {
@@ -4142,6 +4238,19 @@
     "tests": [
       "Tests/JNLStudioTests/AutoBalanceTests.swift",
       "ui/e2e/colour.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.notify",
+    "area": "settings",
+    "titleZh": "后台完成时通知",
+    "titleEn": "Notify when done in the background",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioTests/FinishedNoticeTests.swift",
+      "Tests/JNLStudioBridgeTests/FinishedNoticeBridgeTests.swift",
+      "ui/e2e/notify.spec.ts"
     ]
   },
   {
@@ -5189,6 +5298,136 @@
     "tests": [
       "ui/e2e/darkroom.spec.ts",
       "Tests/JNLStudioTests/DarkroomStoreTests.swift"
+    ]
+  },
+  {
+    "id": "print.send",
+    "area": "print",
+    "titleZh": "打印接触印样",
+    "titleEn": "Print the contact sheet",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoPrintTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "print.sent",
+    "area": "print",
+    "titleZh": "印样打印结果",
+    "titleEn": "Contact sheet print result",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoPrintTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.show",
+    "area": "photoprint",
+    "titleZh": "打印照片",
+    "titleEn": "Print photos",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoPrintTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.preview",
+    "area": "photoprint",
+    "titleZh": "打印预览",
+    "titleEn": "Print preview",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoPrintTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.page",
+    "area": "photoprint",
+    "titleZh": "打印预览翻页",
+    "titleEn": "Print preview pages",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.fit",
+    "area": "photoprint",
+    "titleZh": "打印照片大小",
+    "titleEn": "Printed photo size",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLCoreTests/PrintPlacementTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.margin",
+    "area": "photoprint",
+    "titleZh": "打印边距",
+    "titleEn": "Print margin",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLCoreTests/PrintPlacementTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.left",
+    "area": "photoprint",
+    "titleZh": "不会打印的照片",
+    "titleEn": "Photos left out of the print",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoPrintTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.progress",
+    "area": "photoprint",
+    "titleZh": "打印进度",
+    "titleEn": "Print progress",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.cancel",
+    "area": "photoprint",
+    "titleZh": "取消打印",
+    "titleEn": "Cancel printing",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoPrintTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.print",
+    "area": "photoprint",
+    "titleZh": "选择打印机并打印",
+    "titleEn": "Choose a printer and print",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoPrintTests.swift",
+      "ui/e2e/photo-print.spec.ts"
     ]
   },
   {

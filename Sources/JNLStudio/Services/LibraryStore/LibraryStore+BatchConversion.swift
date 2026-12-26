@@ -105,6 +105,7 @@ package extension LibraryStore {
     }
 
     private func runBatchConversion(ids: [UUID], offline: [FilmAsset], skipped: StudioMessage) async -> Bool {
+        let start = uptime()
         var failures = [BatchFailures.Photo]()
         var missingStep: String?
         /// As the batch left them.
@@ -209,7 +210,7 @@ package extension LibraryStore {
         if !isBatchRunning { refreshCachedThumbnails() }
         statusNotice = completionMessage + (whites == 0 ? .empty : StudioMessage("studio.batchWhites", "，%@ 张没有白色，已按整卷校正", whites)) + skipped
         // The hand that stopped it is still here.
-        if !wasCancelled { platform.requestAttentionIfInactive() }
+        if !wasCancelled { batchFinished(since: start, completed: converted.count, failed: failures.count) }
         return !wasCancelled
     }
 }

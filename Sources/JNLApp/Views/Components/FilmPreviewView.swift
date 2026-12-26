@@ -646,7 +646,6 @@ struct FilmPreviewView: View {
             .help(L10n.catalogueTitle("windows.preview.navigator", fallback: "拖动查看照片局部"))
     }
 
-    private var slideTitle: String { L10n.catalogueTitle("windows.slide", fallback: "反转片") }
 
     private var previewHeader: some View {
         HStack(alignment: .top, spacing: 8) {
@@ -655,7 +654,7 @@ struct FilmPreviewView: View {
                     if let asset = store.selectedAsset, !store.isComparing {
                         Label(
                             // jnl-feature: preview.compare
-                            store.isShowingOriginal ? "未调整原片" : (asset.isSlide == true ? slideTitle : asset.isConverted ? "JNL 正片" : "原始负片"),
+                            store.isShowingOriginal ? "未调整原片" : (asset.isSlide == true ? asset.positiveTitle : asset.isConverted ? "JNL 正片" : "原始负片"),
                             systemImage: store.isShowingOriginal ? "eye" : (asset.isDeveloped ? "sparkles" : "film")
                         )
                         .font(.system(size: 11, weight: .semibold))

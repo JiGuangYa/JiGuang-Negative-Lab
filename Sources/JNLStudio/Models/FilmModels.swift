@@ -577,6 +577,9 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     /// The last file made from this photo. Missing before 0.31 and until one
     /// was exported.
     package var lastExport: ExportRecord?
+    /// The photo this finished file was made from, to be retouched in another
+    /// program. It is a positive for good. Stored only for such files.
+    package var retouchedFrom: UUID?
     /// Present only when reorienting a fractional crop would lose precision.
     private var cropBeforeRAWPolicyChange: FrameCrop?
 
@@ -736,6 +739,7 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         copy.copyIndex = index
         copy.record = record
         copy.isSlide = isSlide
+        copy.retouchedFrom = retouchedFrom
         copy.otherDevelopment = otherDevelopment
         copy.isBlackAndWhite = isBlackAndWhite
         copy.otherMonochrome = otherMonochrome
@@ -868,6 +872,7 @@ package extension FilmAsset {
 
     /// Handles the photo as this kind of film.
     mutating func treat(as kind: FilmKind, aspect: Double) {
+        guard kind == .slide || !isRetouched else { return }
         treatAsBlackAndWhite(false)
         treatAsSlide(kind == .slide, aspect: aspect)
         treatAsBlackAndWhite(kind == .blackAndWhite)
@@ -909,7 +914,7 @@ package extension FilmAsset {
     /// Handles the photo as reversal film or as a negative. Each kind keeps
     /// its own development; turns, crop and dust repairs belong to both.
     mutating func treatAsSlide(_ slide: Bool, aspect: Double) {
-        guard slide != (isSlide == true) else { return }
+        guard slide != (isSlide == true), slide || !isRetouched else { return }
         let start = self
         func fresh(_ slide: Bool) -> FilmAdjustments {
             (slide ? .neutral : FilmAdjustments()).withFraming(of: adjustments)

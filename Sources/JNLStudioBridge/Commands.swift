@@ -59,9 +59,19 @@ extension StudioBridge {
             switch c.action {
             case .open: try run(.contactSheet, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
             case .print: s.printContactSheetWithPanel()
+            case .send: s.sendContactSheetToPrinter()
             case .cancel: s.cancelContactSheet()
             case .reveal: s.revealContactSheet()
             case .close: s.endContactSheet()
+            }
+        case .photoPrint:
+            let c = try read(PhotoPrintCommand.self)
+            if let settings = c.settings { s.photoPrintSettings = settings.normalized }
+            switch c.action {
+            case .open: try run(.printPhotos)
+            case .print: s.printPhotos()
+            case .cancel: s.cancelPhotoPrint()
+            case .close: s.endPhotoPrint()
             }
         case .recipe:
             let c = try read(RecipeCommand.self)
@@ -503,6 +513,8 @@ extension StudioBridge {
         case .cancelImport: try run(.cancelImport)
         case .cancelShare: if s.canPerform(.cancelShare) { try run(.cancelShare) }
         case .copyPhotos: try run(.copyPhotos)
+        case .externalEdit: try run(.externalEdit)
+        case .chooseEditor: s.chooseExternalEditor()
         case .dragOut:
             let c = try read(DragOutCommand.self)
             if c.place == .back { s.returnDragOut() }
@@ -669,6 +681,7 @@ extension StudioBridge {
             if let value = v.exportCopyright { s.exportCopyright = String(value.prefix(LibraryStore.signatureLimit)) }
             if let value = v.dragOut { s.dragOutFormat = value }
             if let value = v.textSize { d.set(value.rawValue, forKey: InterfaceTextSize.defaultsKey) }
+            if let value = v.notifies { s.notifiesWhenFinished = value }
             if let value = v.previewQuality {
                 d.set(value.rawValue, forKey: PreviewQuality.defaultsKey)
                 s.previewQualityDidChange()

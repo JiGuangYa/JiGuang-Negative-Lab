@@ -29,7 +29,7 @@ import type {
   PaletteQuery,
   SmartAlbum,
 } from '../bridge/generated/studio'
-import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, cropOptions, stocks } from '../bridge/generated/spec'
+import { shortcutSpecs, archiveLimits, contactGrid, contactPage, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, cropOptions, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -58,6 +58,8 @@ import { filename, component, degrees, frameNumber, prefix, spot } from '../brid
 import { consistency, lightGroups, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
 import { negative } from './negative'
+import { printCheck } from './print'
+import { printTitle } from '../PrintSize'
 import { changeGreyPair, openGreyPair, type GreyPair } from './greyPair'
 import { changeMatch, changes, compareNext, matched, openMatch } from './match'
 import { changeLevel, lookAtNext, openLevel } from './level'
@@ -142,7 +144,7 @@ function balanced(a: FilmAsset, roll: FilmRoll, { balancesColour, keepsQuietScen
 }
 /** As FilmAsset.treatAsSlide: each kind of film keeps its own settings. */
 function treated(a: FilmAsset, slide: boolean): FilmAsset {
-  if (!!a.isSlide === slide) return a
+  if (!!a.isSlide === slide || a.retouchedFrom) return a
   const { adjustments, isConverted, isEdited, filmAnalysis, otherDevelopment: other } = a
   const next = other ?? { adjustments: { ...defaults, ...(slide ? neutralTones : {}) }, isConverted: false, isEdited: false, filmAnalysis: undefined }
   return {
@@ -154,6 +156,7 @@ function treated(a: FilmAsset, slide: boolean): FilmAsset {
 const startingMonochrome: MonochromeSettings = { isEnabled: true, filter: 'none', filterStrength: 1, toning: 'none', toningStrength: 0.5, paperWarmth: 0 }
 /** As FilmAsset.treat(as:): a black-and-white negative keeps its tones and gets its colour setting back. */
 function treatedAs(a: FilmAsset, kind: FilmKind): FilmAsset {
+  if (a.retouchedFrom && kind !== 'slide') return a
   const black = (x: FilmAsset, on: boolean): FilmAsset => {
     if (!!x.isBlackAndWhite === on) return x
     const { monochrome } = x.adjustments
@@ -210,6 +213,7 @@ export function mock(q: URLSearchParams): Transport {
   let negativeOpen = false, measuring: number | undefined, measureTimer = 0
   const measured = new Set<string>()
   let contactPhotos: string[] = []
+  let printPhotos: string[] = []
   let moving = new Set<string>()
   const kinds: Record<string, FilmStockFamily> = {}
   /** The roll that a notice offers to treat as black and white. */
@@ -311,6 +315,45 @@ export function mock(q: URLSearchParams): Transport {
       patch({ sharing: undefined })
       done()
     }, each)
+  }
+  /** Finished files for another program, right behind their photos. */
+  function retouch(ids: string[], others: string[], left: string) {
+    const editor = state.preferences.editor!
+    share(ids.length, () => {
+      if (ids.length) {
+        undo.push(snapshot(state))
+        redo.length = 0
+        patch({ canUndo: true, canRedo: false })
+      }
+      const created: string[] = []
+      let metadata = state.metadata, density = state.density
+      const rolls = state.rolls.map((r) => {
+        let assets = r.assets
+        for (const source of r.assets.filter((x) => ids.includes(x.id))) {
+          const key = id(), stem = source.filename.replace(/\.[^.]+$/, '')
+          const taken = (name: string) => state.rolls.some((x) => x.assets.some((y) => y.retouchedFrom && y.filename === name))
+          let filename = stem + '.tif'
+          for (let n = 2; taken(filename); n++) filename = `${stem}-${n}.tif`
+          const last = assets.findLastIndex((x) => x.id === source.id || x.retouchedFrom === source.id)
+          assets = assets.toSpliced(last + 1, 0, {
+            ...source, id: key, filename, retouchedFrom: source.id, isSlide: true, isConverted: false, isEdited: false,
+            adjustments: { ...defaults, ...neutralTones }, filmAnalysis: undefined, otherDevelopment: undefined, snapshots: undefined,
+            isLocked: undefined, isBlackAndWhite: undefined, otherMonochrome: undefined,
+            copyOf: undefined, copyIndex: undefined,
+          })
+          metadata = { ...metadata, [key]: metadata[source.id] }
+          density = { ...density, [key]: density[source.id] }
+          created.push(key)
+        }
+        return assets === r.assets ? r : { ...r, assets }
+      })
+      if (created.length) {
+        const at = state.filteredAssets.flatMap((x) => [x, ...created.filter((key) =>
+          rolls.some((r) => r.assets.some((a) => a.id === key && a.retouchedFrom === x)))])
+        patch({ rolls, metadata, density, filteredAssets: at, selectedAssetID: created[0], selectedAssetIDs: [...created, ...others] })
+      }
+      notice(t('studio.retouchOpened', editor, created.length + others.length) + left)
+    })
   }
   function readNegative() {
     const owner = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID)),
@@ -512,6 +555,8 @@ export function mock(q: URLSearchParams): Transport {
               action: bad ? 'queue' : 'reveal',
             },
           })
+          // As if a click on the notification of the system had led back here.
+          if (q.has('noticed')) receive({ v: 1, kind: 'event', event: 'studio.opened', payload: { queue: bad } })
           exported.completed = exported.failed = 0
         }
         pump()
@@ -925,6 +970,7 @@ export function mock(q: URLSearchParams): Transport {
             estimatedBytes: written.reduce((sum, { recipe }) =>
               sum + (recipe.format === 'jpeg' ? (recipe.grayscale ? 11.2e6 : 14e6) : (recipe.grayscale ? 39e6 : 117e6) * recipe.bitDepth / 16), 0),
             freeBytes: q.has('full') ? 8e6 : 412e9,
+            print: c.recipe.printSize && printCheck(c.recipe.printSize, s.exportDraftIDs?.length ?? 0),
           },
         })
       }
@@ -950,17 +996,59 @@ export function mock(q: URLSearchParams): Transport {
           patch({ contactSheet: c.action === 'cancel' && session ? { ...session, printed: undefined } : undefined })
         } else if (c.action === 'reveal') notice(t('mockPath', session?.files[0] ?? ''))
         else if (session && session.printed === undefined) {
-          patch({ contactSheet: { ...session, printed: 0, files: [] } })
+          patch({ contactSheet: { ...session, printed: 0, files: [], sent: undefined } })
           printing = window.setInterval(() => {
             const now = state.contactSheet
             if (!now) return clearInterval(printing)
             const printed = (now.printed ?? 0) + 1
             if (printed < now.count) return patch({ contactSheet: { ...now, printed } })
             clearInterval(printing)
+            if (c.action === 'send') {
+              // An A4 printer that cannot reach the outer 4.2 mm.
+              const [columns, rows] = contactGrid[state.contactSheetRecipe.layout],
+                [w, h] = contactPage[state.contactSheetRecipe.size],
+                pages = Math.ceil(now.count / (columns * rows)),
+                percent = Math.round(100 * Math.min(1, 201.6 / w, 288.6 / h)),
+                sent = percent < 100 ? { key: 'studio.sheetPrintedSmaller', arguments: [String(pages), String(percent)] } : { key: 'studio.photosPrinted', arguments: [String(pages)] }
+              patch({ contactSheet: { ...now, printed: undefined, sent: [sent] } })
+              return notice(t(sent.key, ...sent.arguments))
+            }
             const name = t('contact.file', now.title) + '.' + { pdf: 'pdf', jpeg: 'jpg', tiff: 'tif' }[state.contactSheetRecipe.format]
             patch({ contactSheet: { ...now, printed: undefined, files: ['D:/Exports/' + name] } })
             notice(t('studio.contactSheetDone', name))
           }, 40)
+        }
+        return
+      }
+      case 'photoPrint': {
+        if (c.settings) patch({ photoPrintSettings: c.settings })
+        const session = s.photoPrint
+        if (c.action === 'open') {
+          const picked = s.filteredAssets.filter((x) => s.selectedAssetIDs.includes(x)).map((x) => s.rolls.flatMap((r) => r.assets).find((y) => y.id === x)!),
+            present = picked.filter((x) => !s.missingOriginals.includes(x.id)),
+            ready = present.filter(developed),
+            raw = present.filter((x) => !developed(x)).map((x) => x.filename),
+            offline = picked.filter((x) => !present.includes(x)).map((x) => x.filename)
+          if (!picked.length || s.batch) return
+          if (!ready.length)
+            return notice(offline.length ? t('studio.shareOffline', offline.join(', ')) : t('studio.shareUndeveloped', raw.join(', ')))
+          printPhotos = ready.map((x) => x.id)
+          patch({ photoPrint: { count: ready.length, offline, undeveloped: raw, paper: 'A4', width: 210, height: 297 } })
+        } else if (c.action === 'close' || c.action === 'cancel') {
+          clearInterval(printing)
+          patch({ photoPrint: c.action === 'cancel' && session ? { ...session, printed: undefined } : undefined })
+          if (session?.printed !== undefined) notice(t('studio.printCancelled'))
+        } else if (session && session.printed === undefined) {
+          patch({ photoPrint: { ...session, printed: 0 } })
+          printing = window.setInterval(() => {
+            const now = state.photoPrint
+            if (!now) return clearInterval(printing)
+            const printed = (now.printed ?? 0) + 1
+            if (printed <= now.count) return patch({ photoPrint: { ...now, printed } })
+            clearInterval(printing)
+            patch({ photoPrint: undefined })
+            notice(t('studio.photosPrinted', now.count))
+          }, 500)
         }
         return
       }
@@ -1934,6 +2022,31 @@ export function mock(q: URLSearchParams): Transport {
         return share(photos.length, () =>
           notice(t('studio.copiedPhotos', photos.length, 2048) + (raw.length ? t('studio.shareSkippedUndeveloped', raw.join(', ')) : '')))
       }
+      case 'chooseEditor':
+        // The system dialog chooses the program; `?editor=` stands in for it.
+        return patch({ preferences: { ...s.preferences, editor: q.get('editor') ?? 'Photo Editor' } })
+      case 'externalEdit': {
+        const picked = s.filteredAssets.filter((x) => s.selectedAssetIDs.includes(x)).map((x) => s.rolls.flatMap((r) => r.assets).find((y) => y.id === x)!)
+        const present = picked.filter((x) => !s.missingOriginals.includes(x.id)),
+          photos = present.filter(developed),
+          raw = present.filter((x) => !developed(x)).map((x) => x.filename)
+        if (!photos.length)
+          return notice(raw.length ? t('studio.shareUndeveloped', raw.join(', ')) : t('studio.shareOffline', picked.map((x) => x.filename).join(', ')))
+        if (!s.preferences.editor) patch({ preferences: { ...s.preferences, editor: q.get('editor') ?? 'Photo Editor' } })
+        const fresh = photos.filter((x) => !x.retouchedFrom).map((x) => x.id),
+          known = photos.filter((x) => x.retouchedFrom).map((x) => x.id),
+          left = raw.length ? t('studio.shareSkippedUndeveloped', raw.join(', ')) : ''
+        if (fresh.length <= 10) return retouch(fresh, known, left)
+        promptReply = (accepted) => accepted && retouch(fresh, known, left)
+        return receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+          id: id(),
+          title: [{ key: 'studio.retouchMany', arguments: [String(fresh.length)] }],
+          message: [{ key: 'studio.retouchManyText', arguments: [] }],
+          accept: [{ key: 'studio.retouchManyAccept', arguments: [] }],
+          cancel: [{ key: 'studio.cancel', arguments: [] }],
+          warning: false,
+        } })
+      }
       case 'dragOut': {
         if (c.place === 'inside') return
         dragging = !!c.id
@@ -2152,7 +2265,7 @@ export function mock(q: URLSearchParams): Transport {
       case 'treatAsNegative':
       case 'treatAsBlackAndWhite': {
         const kind = c.type === 'treatAsSlide' ? 'slide' : c.type === 'treatAsNegative' ? 'negative' : 'blackAndWhite',
-          items = s.rolls.flatMap((r) => r.assets).filter((x) => selected.has(x.id) && filmKind(x) !== kind)
+          items = s.rolls.flatMap((r) => r.assets).filter((x) => selected.has(x.id) && filmKind(x) !== kind && (kind === 'slide' || !x.retouchedFrom))
         const free = items.filter((x) => !held(s, x.id, true))
         if (!items.length || s.selectedSection === 'trash') return
         if (!free.length) return refuse(items[0].id)
@@ -2958,8 +3071,8 @@ export function mock(q: URLSearchParams): Transport {
         if (c.action === 'update') return change({ recipe: c.recipe! })
         if (c.action === 'rename') return change({ name: plans.find((p) => p.id === c.id)!.name + ' 2' })
         if (c.action === 'delete') return save({ plans: plans.filter((p) => p.id !== c.id), selected: selected.filter((x) => x !== c.id) })
-        const { format, bitDepth, maxLongEdge } = c.recipe!
-        const name = [format.toUpperCase(), format === 'tiff' && bitDepth + '-bit', maxLongEdge && maxLongEdge + ' px'].filter(Boolean).join(' ')
+        const { format, bitDepth, maxLongEdge, printSize } = c.recipe!
+        const name = [format.toUpperCase(), format === 'tiff' && bitDepth + '-bit', maxLongEdge && maxLongEdge + ' px', printSize && printTitle(printSize)].filter(Boolean).join(' ')
         return save({ plans: [...plans, { id: id(), name, recipe: c.recipe! }] })
       }
       case 'export': {
@@ -3195,8 +3308,9 @@ export function mock(q: URLSearchParams): Transport {
       rendering.add(key)
       return
     }
-    const r = state.rolls.find((r) => r.assets.some((a) => a.id === request.assetID))!,
-      a = r.assets.find((a) => a.id === request.assetID)!
+    const shown = request.photoPrint ? printPhotos[request.page ?? 0] : request.assetID
+    const r = state.rolls.find((r) => r.assets.some((a) => a.id === shown))!,
+      a = r.assets.find((a) => a.id === shown)!
     const asset = request.match ? matched(a, request.match, state.match)
       : request.strip ? { ...a, adjustments: { ...a.adjustments, ...request.strip } }
       : request.recipe === 'after' && opened
