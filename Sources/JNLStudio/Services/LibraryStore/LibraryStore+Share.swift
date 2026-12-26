@@ -174,10 +174,8 @@ package extension LibraryStore {
         shareNumber += 1
         let number = shareNumber
         shareCompleted = 0
-        // Publish the work before launching the task.  Bridge clients sample
-        // state as soon as the command returns, and a join must be cancellable
-        // and visibly in progress from that first sample.
-        sharePreparation = SharePreparation(completed: 0, total: total, stitching: stitching)
+        // Joining shots always takes a while.
+        sharePreparation = stitching.map { SharePreparation(completed: 0, total: total, stitching: $0) }
         statusNotice = stitching.map { StudioMessage("studio.stitching", "正在拼接 %@ 张…", $0) }
             ?? StudioMessage("studio.sharePreparing", "正在准备 %@ 张照片…", total)
         shareTask = Task { [weak self, sharePreparationDelay] in

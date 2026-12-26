@@ -160,14 +160,15 @@ struct StitchAligner {
 
         let small = try shots.map { try StitchPlane($0, step: coarse) }
         let sharp = small.map { $0.detail(radius: 6) }
-        let links = try links(sharp) { progress(0.3 * $0) }
+        let closer = levels.count > 1 ? try shots.map { try StitchPlane($0, step: levels[1]) } : small
+        let links = try links(sharp, small, closer) { progress(0.3 * $0) }
         var geometry = try chain(links, count: shots.count)
         if shots.count > 1, (1..<shots.count).allSatisfy({ sharesAll(geometry, 0, $0) }) { throw StitchProblem.samePart }
 
         var pairs: [(Int, Int)] = []
         var matches: [StitchMatch] = [], residual = 0.0
         for (index, step) in levels.enumerated() {
-            let planes = step == coarse ? small : try shots.map { try StitchPlane($0, step: step) }
+            let planes = index == 0 ? small : index == 1 ? closer : try shots.map { try StitchPlane($0, step: step) }
             for round in 0..<(index == 0 ? 5 : 2) {
                 pairs = []
                 for i in shots.indices { for j in shots.indices where j > i && overlap(geometry, i, j) > 0.03 { pairs.append((i, j)) } }
@@ -181,149 +182,152 @@ struct StitchAligner {
             progress(0.3 + 0.7 * Double(index + 1) / Double(levels.count))
         }
 
-        // Every shot has to hang on to the others by details that fit.
-        // The copy stand can introduce a little interpolation error, but a
-        // registration that is already worse than a third of a source pixel
-        // cannot make a seamless picture.  Keeping this absolute also stops a
-        // coarse level from making a false match look acceptable.
-        let limit = 0.3
-        var reached: Set<Int> = [0], waiting = [0], good = 0
-        var held: [Int: Int] = [:], seen: [Int: Int] = [:]
-        for m in matches {
-            let key = m.first * 16 + m.second
-            seen[key, default: 0] += 1
-            if distance(geometry, m) <= limit {
-                held[key, default: 0] += 1
-                good += 1
-            }
-        }
-        while let i = waiting.popLast() {
-            for (a, b) in pairs where (a == i || b == i) && held[a * 16 + b, default: 0] >= 12 {
-                for other in [a, b] where reached.insert(other).inserted { waiting.append(other) }
-            }
-        }
-        if reached.count < shots.count { throw StitchProblem.noOverlap(shots.indices.filter { !reached.contains($0) }) }
-        if good * 2 < matches.count || residual > limit { throw StitchProblem.moved }
-        for (a, b) in pairs {
-            let all = seen[a * 16 + b, default: 0], kept = held[a * 16 + b, default: 0]
-            // A handful of matches can be produced by a repeated sprocket
-            // hole or a smooth patch of sky.  Real overlap gives considerably
-            // more independent details at this point.
-            if all < 48 { throw StitchProblem.noOverlap([b]) }
-            if kept * 3 < all { throw StitchProblem.moved }
-            let pairDistances = matches.filter { $0.first == a && $0.second == b }.map { distance(geometry, $0) }.sorted()
-            if !pairDistances.isEmpty, pairDistances[pairDistances.count / 2] > limit { throw StitchProblem.moved }
-        }
-
-        // A robust fit is necessary, but it is not sufficient.  Phase
-        // correlation is periodic and can return a plausible-looking shift
-        // for two unrelated frames.  Re-read a stratified sample of the
-        // original pixels and require the proposed overlap to beat several
-        // equally sized wrong shifts.  This uses the memory-mapped source and
-        // allocates no image-sized validation buffer.
-        let evidence = try fullResolutionEvidence(shots, geometry, pairs)
-        for item in evidence {
-            guard item.samples >= 512, item.score >= 0.45,
-                  item.score >= item.wrong + 0.03 else {
-                throw StitchProblem.noOverlap([item.second])
-            }
-        }
-
-        // The fit is a copy-stand transform.  Anything outside the physical
-        // range is much more likely to be a repeated pattern than film in the
-        // same plane.
-        for placement in geometry.shots.dropFirst() {
-            let angle = abs(atan2(placement.b, placement.a) * 180 / .pi)
-            let scale = (placement.a * placement.a + placement.b * placement.b).squareRoot()
-            guard angle <= 2.0, abs(scale - 1) <= 0.01 else { throw StitchProblem.moved }
-        }
-        return StitchAlignment(geometry: geometry, pairs: pairs, residual: residual, matches: good)
+        try check(shots, geometry, pairs, matches, step: levels.last!)
+        return StitchAlignment(geometry: geometry, pairs: pairs, residual: residual, matches: matches.count)
     }
 
-    private struct CorrelationEvidence {
-        let second: Int
-        let samples: Int
-        let score: Double
-        let wrong: Double
+    // MARK: Does it belong together?
+
+    /// What the overlap of two shots says about the place that was found.
+    struct Evidence: Equatable, Sendable {
+        /// Places with detail in both directions, well above the noise.
+        var places = 0
+        /// Of these, the ones that look the same in both shots, and those
+        /// that show something else.
+        var same = 0, other = 0
+        /// Parts of the overlap, of sixteen, with the same detail.
+        var parts = 0
+        /// Typical distance of a detail, in pixels.
+        var distance = Double.infinity
+
+        /// Fewer places prove nothing.
+        static let enough = 24
+
+        /// Dust, flare and flat sky cost a few places, another picture
+        /// nearly all of them.
+        var agrees: Bool {
+            places >= Self.enough && parts >= 4 && same * 10 >= places * 7 && other * 100 <= places * 12
+        }
     }
 
-    /// Correlates log density at source resolution.  The source is sampled on
-    /// a regular grid only to bound CPU time for very large scans.  Every
-    /// sampled value is read from the original, full-resolution, memory-mapped
-    /// shot, rather than from a reduced alignment plane.
-    private func fullResolutionEvidence(_ shots: [StitchShot], _ geometry: StitchGeometry,
-                                        _ pairs: [(first: Int, second: Int)]) throws -> [CorrelationEvidence] {
-        let strideValue = max(1, max(width, height) / 1200)
-        let wrongX = 0.06 * Double(width), wrongY = 0.06 * Double(height)
-        let wrongOffsets: [SIMD2<Double>] = [
-            SIMD2(wrongX, 0), SIMD2(-wrongX, 0), SIMD2(0, wrongY), SIMD2(0, -wrongY),
-            SIMD2(wrongX * 0.7, wrongY * 0.7), SIMD2(-wrongX * 0.7, -wrongY * 0.7),
-            SIMD2(wrongX * 0.35, -wrongY * 0.35), SIMD2(-wrongX * 0.35, wrongY * 0.35)
-        ]
-
-        func score(_ first: StitchShot, _ second: StitchShot, _ i: Int, _ j: Int,
-                   _ g: StitchGeometry, _ offset: SIMD2<Double>,
-                   _ table: UnsafeBufferPointer<Float>, _ a: UnsafeBufferPointer<UInt16>,
-                   _ b: UnsafeBufferPointer<UInt16>) -> (Double, Int) {
-            var count = 0.0, sx = 0.0, sy = 0.0, xx = 0.0, yy = 0.0, xy = 0.0
-            let sourceSize = SIMD2(Double(first.width), Double(first.height))
-            let targetSize = SIMD2(Double(second.width), Double(second.height))
-            let shifted = offset / half
-            for y in Swift.stride(from: 0, to: first.height, by: strideValue) {
-                for x in Swift.stride(from: 0, to: first.width, by: strideValue) {
-                    let sourcePoint = SIMD2(Double(x) + 0.5, Double(y) + 0.5)
-                    let u = (sourcePoint - sourceSize / 2) / half
-                    let film = g.film(i, u)
-                    let v = g.shot(j, film) + shifted
-                    let p = v * half + targetSize / 2 - 0.5
-                    guard p.x >= 1, p.y >= 1, p.x < targetSize.x - 2, p.y < targetSize.y - 2 else { continue }
-                    let sourceAt = (y * first.width + x) * 3
-                    let sourceValue = (table[Int(a[sourceAt])] + table[Int(a[sourceAt + 1])] + table[Int(a[sourceAt + 2])]) / 3
-                    let source = log2(Double(max(StitchPlane.floor, sourceValue)))
-                    let left = Int(p.x), top = Int(p.y), fx = p.x - Double(left), fy = p.y - Double(top)
-                    func at(_ xx: Int, _ yy: Int) -> Double {
-                        let n = (yy * second.width + xx) * 3
-                        return Double(table[Int(b[n])] + table[Int(b[n + 1])] + table[Int(b[n + 2])]) / 3
-                    }
-                    let topValue = at(left, top) + (at(left + 1, top) - at(left, top)) * fx
-                    let bottomValue = at(left, top + 1) + (at(left + 1, top + 1) - at(left, top + 1)) * fx
-                    let target = log2(max(Double(StitchPlane.floor), topValue + (bottomValue - topValue) * fy))
-                    count += 1
-                    sx += source
-                    sy += target
-                    xx += source * source
-                    yy += target * target
-                    xy += source * target
-                }
-            }
-            let n = count
-            let numerator = n * xy - sx * sy
-            let denominator = ((n * xx - sx * sx) * (n * yy - sy * sy)).squareRoot()
-            return (denominator > 1e-9 ? numerator / denominator : 0, Int(count))
-        }
-
-        var result: [CorrelationEvidence] = []
+    /// A wrong picture is worse than none, so the shots have to prove that
+    /// they show the same film. Neighbouring frames, sprocket holes and sky
+    /// agree here and there, but not nearly everywhere.
+    private func check(_ shots: [StitchShot], _ geometry: StitchGeometry, _ pairs: [(Int, Int)], _ matches: [StitchMatch],
+                       step: Int) throws {
+        // Film is never quite flat, and a large sensor sees that sooner.
+        let limit = max(0.3, Double(max(width, height)) / 8000)
+        let planes = try shots.map { try StitchPlane($0, step: step) }
+        var reached: Set<Int> = [0], fitting: [(Int, Int)] = []
         for (i, j) in pairs {
             try Task.checkCancellation()
-            let item = shots[i].withCodes { first in
-                shots[j].withCodes { second in
-                    StitchShot.linear.withUnsafeBufferPointer { table in
-                        let candidate = score(shots[i], shots[j], i, j, geometry, .zero, table, first, second)
-                        var wrong = -1.0
-                        for offset in wrongOffsets {
-                            let alternative = score(shots[i], shots[j], i, j, geometry, offset, table, first, second)
-                            // A wrong shift with almost no overlap has no useful
-                            // correlation.  Keep only alternatives with enough
-                            // samples to be a fair comparison.
-                            if alternative.1 >= candidate.1 / 4 { wrong = max(wrong, alternative.0) }
-                        }
-                        return CorrelationEvidence(second: j, samples: candidate.1, score: candidate.0, wrong: wrong)
-                    }
+            let evidence = evidence(planes[i], planes[j], i, j, geometry, matches)
+            if evidence.agrees, evidence.distance <= limit {
+                fitting.append((i, j))
+            } else if evidence.places >= Evidence.enough {
+                // It was the same film from afar.
+                throw StitchProblem.moved
+            }
+        }
+        while let next = fitting.firstIndex(where: { reached.contains($0.0) != reached.contains($0.1) }) {
+            reached.formUnion([fitting[next].0, fitting[next].1])
+        }
+        guard reached.count == shots.count else { throw StitchProblem.moved }
+    }
+
+    private func evidence(_ a: StitchPlane, _ b: StitchPlane, _ i: Int, _ j: Int, _ g: StitchGeometry, _ matches: [StitchMatch]) -> Evidence {
+        let radius = 12, side = 2 * radius + 1, count = side * side, border = Double(radius + 3)
+        var low = SIMD2(Double.infinity, .infinity), high = -low
+        func target(_ x: Double, _ y: Double) -> SIMD2<Double> { pixel(b, g.shot(j, g.film(i, point(a, x, y)))) }
+        func isInside(_ x: Double, _ y: Double) -> Bool {
+            let p = target(x, y)
+            return p.x > border && p.y > border && p.x < Double(b.width) - border && p.y < Double(b.height) - border
+        }
+        let raster = 48.0
+        for v in 0...Int(raster) {
+            for u in 0...Int(raster) {
+                let x = border + (Double(a.width) - 2 * border) * Double(u) / raster, y = border + (Double(a.height) - 2 * border) * Double(v) / raster
+                guard isInside(x, y) else { continue }
+                low = SIMD2(min(low.x, x), min(low.y, y))
+                high = SIMD2(max(high.x, x), max(high.y, y))
+            }
+        }
+        var result = Evidence()
+        let span = high - low
+        guard span.x > 0, span.y > 0 else { return result }
+        let spacing = max(Double(radius), (span.x * span.y / 600).squareRoot())
+        var parts: Set<Int> = []
+        var first = [Float](repeating: 0, count: count), second = first
+        var y = low.y
+        while y <= high.y {
+            var x = low.x
+            while x <= high.x {
+                defer { x += spacing }
+                guard isInside(x, y) else { continue }
+                let cx = Int(x), cy = Int(y), place = target(Double(cx), Double(cy))
+                let along = target(Double(cx + 1), Double(cy)) - place, down = target(Double(cx), Double(cy + 1)) - place
+                for n in 0..<count {
+                    let u = n % side - radius, v = n / side - radius, q = place + along * Double(u) + down * Double(v)
+                    first[n] = a.values[(cy + v) * a.width + cx + u]
+                    second[n] = stitchBilinear(b, q.x, q.y)
+                }
+                guard let one = Self.detail(&first, side), let two = Self.detail(&second, side) else { continue }
+                // Sensor noise is another one in every shot.
+                guard one.hasDetail || two.hasDetail else { continue }
+                result.places += 1
+                var cross: Float = 0
+                for n in 0..<count { cross += first[n] * second[n] }
+                let score = cross / max(1e-12, (one.energy * two.energy).squareRoot())
+                if score > 0.7 {
+                    result.same += 1
+                    let part = (SIMD2(x, y) - low) / span * 3.999
+                    parts.insert(Int(part.y) * 4 + Int(part.x))
+                } else if score < 0.4 {
+                    result.other += 1
                 }
             }
-            result.append(item)
+            y += spacing
         }
+        result.parts = parts.count
+        let distances = matches.filter { $0.first == i && $0.second == j }.map { distance(g, $0) }.sorted()
+        if !distances.isEmpty { result.distance = distances[distances.count / 2] }
         return result
+    }
+
+    /// Takes level, slope and the finest noise out of a patch, and says
+    /// whether something is left that a camera would see again.
+    private static func detail(_ values: inout [Float], _ side: Int) -> (energy: Float, hasDetail: Bool)? {
+        level(&values, side)
+        let raw = values
+        var noise: Float = 0, energy: Float = 0, inner: Float = 0, xx: Float = 0, xy: Float = 0, yy: Float = 0
+        for y in 0..<side {
+            for x in 0..<side {
+                let at = y * side + x
+                guard x > 0, y > 0, x < side - 1, y < side - 1 else {
+                    values[at] = 0
+                    continue
+                }
+                var sum: Float = 0
+                for v in -1...1 { for u in -1...1 { sum += raw[at + v * side + u] } }
+                values[at] = sum / 9
+                noise += (raw[at] - sum / 9) * (raw[at] - sum / 9)
+                energy += values[at] * values[at]
+                inner += 1
+            }
+        }
+        for y in 2..<(side - 2) {
+            for x in 2..<(side - 2) {
+                let at = y * side + x, dx = values[at + 1] - values[at - 1], dy = values[at + side] - values[at - side]
+                xx += dx * dx
+                xy += dx * dy
+                yy += dy * dy
+            }
+        }
+        guard energy > 0, inner > 0 else { return nil }
+        // White noise keeps a ninth of its power in the mean of nine.
+        let floor = noise / 8
+        let weakest = (xx + yy) / 2 - ((xx - yy) * (xx - yy) / 4 + xy * xy).squareRoot()
+        return (energy, energy > 4 * floor && energy / inner > 2e-5 && weakest > 1.5 * floor)
     }
 
     // MARK: Where the shots lie, roughly
@@ -335,33 +339,45 @@ struct StitchAligner {
         let score: Double
     }
 
-    private func links(_ planes: [StitchPlane], progress: (Double) -> Void) throws -> [Link] {
+    /// Compares every pair. Film repeats itself: a place only counts if the
+    /// details prove it, and if they prove no other place as well.
+    private func links(_ planes: [StitchPlane], _ small: [StitchPlane], _ closer: [StitchPlane],
+                       progress: (Double) -> Void) throws -> [Link] {
         let long = max(planes[0].width, planes[0].height)
         var size = 64
         while Double(size) < Double(long) * 1.5 { size *= 2 }
-        let count = planes.count, total = Double(count * (count - 1) / 2)
+        let count = planes.count, total = Double(count * (count - 1) / 2), scale = Double(planes[0].step) / half
         var spectra = planes.map { StitchSpectrum($0, size: size) }
         try stitchTransform(&spectra)
         var links: [Link] = [], done = 0.0
         for i in 0..<count {
             for j in (i + 1)..<count {
-                try Task.checkCancellation()
-                var best = match(planes[i], planes[j], spectra[i], spectra[j], degrees: 0)
-                if best.map({ $0.score < 0.55 }) ?? true {
-                    // The film or the camera was turned a little.
-                    for degrees in [-1.5, 1.5, -3, 3, -4.5, 4.5] {
-                        let turned = turned(planes[j], degrees)
-                        var spectrum = [StitchSpectrum(turned, size: size)]
-                        try stitchTransform(&spectrum)
-                        guard let found = match(planes[i], turned, spectra[i], spectrum[0], degrees: degrees) else { continue }
-                        if found.score > (best?.score ?? 0) { best = found }
+                var proven: [Link] = []
+                // First as if nothing was turned.
+                for degrees in [0, -1.5, 1.5, -3, 3, -4.5, 4.5] where proven.isEmpty {
+                    try Task.checkCancellation()
+                    var plane = planes[j], spectrum = spectra[j]
+                    if degrees != 0 {
+                        plane = turned(planes[j], degrees)
+                        var other = [StitchSpectrum(plane, size: size)]
+                        try stitchTransform(&other)
+                        spectrum = other[0]
+                    }
+                    for place in places(planes[i], plane, spectra[i], spectrum) {
+                        var pair = StitchGeometry(shots: [.init(), .init(degrees: degrees, x: place.x * scale, y: place.y * scale)])
+                        for round in 0..<3 {
+                            let matches = try measure(small[i], small[j], 0, 1, pair, reach: round < 2 ? 5 : 3)
+                            (pair, _) = try solve(pair, matches, rigid: true)
+                        }
+                        let evidence = evidence(closer[i], closer[j], 0, 1, pair, [])
+                        let found = pair.shots[1]
+                        guard evidence.agrees, !proven.contains(where: { abs($0.placement.x - found.x) + abs($0.placement.y - found.y) < 0.03 }) else { continue }
+                        proven.append(Link(first: i, second: j, placement: found, score: Double(evidence.same)))
                     }
                 }
-                if let best, best.score > 0.28 {
-                    let scale = Double(planes[i].step) / half
-                    links.append(Link(first: i, second: j, placement: .init(
-                        degrees: best.degrees, x: best.x * scale, y: best.y * scale), score: best.score))
-                }
+                proven.sort { $0.score > $1.score }
+                // The same rows of holes fit again one hole further on.
+                if let best = proven.first, proven.dropFirst().allSatisfy({ $0.score < best.score * 0.5 }) { links.append(best) }
                 done += 1
                 progress(done / total)
             }
@@ -385,43 +401,49 @@ struct StitchAligner {
         return StitchPlane(width: plane.width, height: plane.height, step: plane.step, values: out)
     }
 
-    private func match(_ a: StitchPlane, _ b: StitchPlane, _ first: StitchSpectrum, _ second: StitchSpectrum, degrees: Double)
-        -> (x: Double, y: Double, degrees: Double, score: Double)? {
+    /// The places where two shots may fit, the likeliest first.
+    private func places(_ a: StitchPlane, _ b: StitchPlane, _ first: StitchSpectrum, _ second: StitchSpectrum)
+        -> [(x: Double, y: Double, score: Double)] {
         let size = first.size
-        let surface = first.correlation(with: second)
-        var peaks: [(value: Float, x: Int, y: Int)] = []
-        for y in 0..<size {
-            for x in 0..<size {
-                let value = surface[y * size + x]
-                if peaks.count == 14, value <= peaks.last!.value { continue }
-                var isPeak = true
-                for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
-                    let other = surface[((y + dy + size) % size) * size + (x + dx + size) % size]
-                    if other > value { isPeak = false }
+        var peaks: [(x: Int, y: Int)] = []
+        // The phase alone is sharp but shows one place only. Rows of holes
+        // give themselves away in the plain correlation.
+        for isPlain in [false, true] {
+            let surface = first.correlation(with: second, isPlain: isPlain)
+            var highest: [(value: Float, x: Int, y: Int)] = []
+            for y in 0..<size {
+                for x in 0..<size {
+                    let value = surface[y * size + x]
+                    if highest.count == 14, value <= highest.last!.value { continue }
+                    var isPeak = true
+                    for (dx, dy) in [(-1, 0), (1, 0), (0, -1), (0, 1)] {
+                        let other = surface[((y + dy + size) % size) * size + (x + dx + size) % size]
+                        if other > value { isPeak = false }
+                    }
+                    guard isPeak else { continue }
+                    highest.append((value, x, y))
+                    highest.sort { $0.value > $1.value }
+                    if highest.count > 14 { highest.removeLast() }
                 }
-                guard isPeak else { continue }
-                peaks.append((value, x, y))
-                peaks.sort { $0.value > $1.value }
-                if peaks.count > 14 { peaks.removeLast() }
             }
+            peaks += highest.map { ($0.x, $0.y) }
         }
-        var best: (x: Double, y: Double, degrees: Double, score: Double)?, strength = 0.0
+        var found: [(x: Double, y: Double, score: Double)] = []
         for peak in peaks {
             for x in [peak.x, peak.x - size] where abs(x) < a.width {
                 for y in [peak.y, peak.y - size] where abs(y) < a.height {
                     let w = a.width - abs(x), h = a.height - abs(y)
                     guard min(w, h) >= 12, w * h * 20 >= a.width * a.height else { continue }
                     let score = agreement(a, b, x, y)
-                    // A narrow strip agrees by chance more easily.
-                    let weight = score * Double(w * h).squareRoot()
-                    if score > 0.2, weight > strength {
-                        strength = weight
-                        best = (Double(x), Double(y), degrees, score)
-                    }
+                    if score > 0.28 { found.append((Double(x), Double(y), score)) }
                 }
             }
         }
-        return best
+        found.sort { $0.score > $1.score }
+        // Neighbouring peaks are one place.
+        var apart: [(x: Double, y: Double, score: Double)] = []
+        for one in found where !apart.contains(where: { abs($0.x - one.x) + abs($0.y - one.y) < 5 }) { apart.append(one) }
+        return Array(apart.prefix(10))
     }
 
     /// Normalised correlation when `b` lies `x`, `y` further on `a`.
@@ -734,14 +756,14 @@ struct StitchSpectrum: Sendable {
         }
     }
 
-    /// Phase correlation: how far `other` lies further on this one.
-    func correlation(with other: StitchSpectrum) -> [Float] {
+    /// How far `other` lies further on this one, by the phase or by all of it.
+    func correlation(with other: StitchSpectrum, isPlain: Bool) -> [Float] {
         var product = self
         for n in real.indices {
             let re = real[n] * other.real[n] + imaginary[n] * other.imaginary[n]
             let im = imaginary[n] * other.real[n] - real[n] * other.imaginary[n]
             // The inverse is a transform with exchanged parts.
-            let size = max(1e-9, (re * re + im * im).squareRoot())
+            let size = isPlain ? 1 : max(1e-9, (re * re + im * im).squareRoot())
             product.real[n] = im / size
             product.imaginary[n] = re / size
         }

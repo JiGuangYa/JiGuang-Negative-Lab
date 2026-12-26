@@ -15,6 +15,8 @@ struct StitchScene {
     var seed: UInt64 = 7
     /// Changes the film under single shots.
     var bend: @Sendable (Int, SIMD2<Double>) -> SIMD2<Double> = { _, p in p }
+    /// Another film altogether.
+    var paint: (@Sendable (Int, SIMD2<Double>) -> SIMD3<Double>)?
 
     var half: Double { Double(max(width, height)) / 2 }
 
@@ -56,7 +58,7 @@ struct StitchScene {
                     let place = scene.bend(number, scene.geometry.film(number, u) * scene.half)
                     let r = u.x * u.x + u.y * u.y
                     let light = exp2(scene.exposure[number] - scene.falloff * r)
-                    let color = scene.film(place) * light
+                    let color = (scene.paint.map { $0(number, place) } ?? scene.film(place)) * light
                     for c in 0..<3 {
                         let noise = Self.hash(y * scene.width + x, c, scene.seed + UInt64(number)) * 2
                         out.value[(y * scene.width + x) * 4 + c] = Float(color[c] + noise * scene.noise * color[c].squareRoot())
@@ -254,55 +256,115 @@ struct StitchingTests {
         #expect(StitchShot.code(-1) == 0 && StitchShot.code(9) == 65535)
     }
 
-    /// The matcher is exercised on a generated corpus rather than a single
-    /// hand-picked pair.  The forty fitting pairs vary overlap, turn, scale,
-    /// vignetting, noise and exposure.  The forty refusals include unrelated
-    /// frames, a repeated frame, and a plain, featureless region.
-    @Test func generatedPairCorpusKeepsFalseJoinsOut() throws {
-        var fitting = 0, refused = 0
+    private func isJoined(_ scene: StitchScene) throws -> Bool {
         try withStitchFolder { folder in
-            for n in 0..<40 {
-                let x = 0.55 + Double(n % 8) * 0.04
-                var scene = StitchScene(width: 160, height: 120,
-                                        geometry: .init(shots: [.init(), .init(degrees: -1 + Double(n % 9) * 0.375,
-                                                                              scale: 0.995 + Double(n % 5) * 0.0025,
-                                                                              x: x, y: Double(n % 3 - 1) * 0.03)]),
-                                        falloff: 0.2 + Double(n % 4) * 0.05,
-                                        exposure: [0, Double(n % 7 - 3) * 0.03], noise: 0.003 + Double(n % 4) * 0.002,
-                                        seed: UInt64(n + 11))
-                // A small copy-stand perspective error.
-                let perspective = Double(n % 4) * 0.0000008
-                scene.bend = { shot, p in
-                    shot == 0 ? p : p + SIMD2(p.x * p.y * perspective, p.y * p.y * perspective * 0.5)
-                }
-                let shots = try [scene.shot(0, in: folder), scene.shot(1, in: folder)]
-                do {
-                    _ = try StitchAligner(width: scene.width, height: scene.height).align(shots, progress: { _ in })
-                    fitting += 1
-                } catch { }
+            let shots = try scene.geometry.shots.indices.map { try scene.shot($0, in: folder) }
+            let found: StitchAlignment
+            do {
+                found = try StitchAligner(width: scene.width, height: scene.height).align(shots) { _ in }
+            } catch is StitchProblem {
+                return false
             }
-            for n in 0..<40 {
-                var scene = StitchScene(width: 160, height: 120,
-                                        geometry: .init(shots: [.init(), .init(x: n % 10 == 0 ? 0 : 0.65)]),
-                                        falloff: 0.15, exposure: [0, 0], noise: 0.01, seed: UInt64(n + 101))
-                if n % 10 != 0 {
-                    // A different frame has no common film in the overlap.
-                    scene.bend = { shot, p in shot == 0 ? p : p + SIMD2(500 + Double(n) * 17, 300) }
-                }
-                if n % 10 == 1 {
-                    // No spatial detail, like a clear sky or film grain alone.
-                    scene.grain = 0.2
-                    scene.falloff = 0
-                }
-                let shots = try [scene.shot(0, in: folder), scene.shot(1, in: folder)]
-                do {
-                    _ = try StitchAligner(width: scene.width, height: scene.height).align(shots, progress: { _ in })
-                } catch {
-                    refused += 1
-                }
+            // Joined at the wrong place is worse than not at all.
+            let result = StitchResult(width: 0, height: 0, geometry: found.geometry, residual: 0, origin: .zero, scale: 1, brightness: 1)
+            #expect(placement(scene, result).worst < 0.5)
+            return true
+        }
+    }
+
+    /// Without optimisation the whole set takes minutes, see docs/stitching.md.
+    private static let isThorough = ProcessInfo.processInfo.environment["JNL_STITCH_ALL"] != nil
+
+    /// A pair as a copy stand makes it: overlaps from 15 to 50 %, beside or
+    /// below each other, turned, shaded, noisy, at another exposure.
+    private func copyStandPair(_ n: Int) -> StitchScene {
+        let step = 2 * (1 - (0.15 + 0.35 * Double(n) / 39)), off = 0.02 * Double(n % 5 - 2)
+        let isBelow = n % 3 == 0
+        let second = Placement(degrees: Double(n % 9) / 2 - 2, scale: 0.99 + 0.005 * Double(n % 5),
+                               x: isBelow ? off : step, y: isBelow ? step * 2 / 3 : off)
+        let tilt = SIMD2(0.002 * Double(n % 4), -0.002 * Double(n % 3))
+        let geometry = StitchGeometry(tilt: tilt, distortion: 0.001 * Double(n % 5 - 2), shots: [.init(), second])
+        var scene = StitchScene(geometry: geometry, exposure: [0, 0.05 * Double(n % 7 - 3)])
+        scene.falloff = 0.1 * Double(n % 5)
+        scene.noise = 0.002 * Double(n % 6)
+        scene.grain = 0.01 + 0.01 * Double(n % 3)
+        scene.seed = UInt64(n + 11)
+        return scene
+    }
+
+    @Test func pairsThatFitAreJoined() throws {
+        let all = Self.isThorough ? Array(0..<40) : [0, 11, 22, 39]
+        var refused: [Int] = []
+        for n in all where try !isJoined(copyStandPair(n)) { refused.append(n) }
+        print("STITCH fitting", all.count - refused.count, "of", all.count, "refused", refused)
+        #expect(refused.count * 20 <= all.count)
+    }
+
+    /// Everything that looks alike on a roll without being the same film.
+    @Test(arguments: StitchScene.Stranger.allCases) func pairsThatDoNotFitAreRefused(_ kind: StitchScene.Stranger) throws {
+        for n in Self.isThorough ? Array(0..<7) : [1] {
+            let second = Placement(degrees: Double(n % 3) - 1, x: 0.9 + 0.1 * Double(n), y: 0)
+            var scene = StitchScene(geometry: .init(shots: [.init(), second]), exposure: [0, 0.05 * Double(n % 3)])
+            scene.falloff = 0.1 * Double(n % 4)
+            scene.noise = 0.004 + 0.002 * Double(n % 4)
+            scene.seed = UInt64(n + 101)
+            scene.become(kind, n)
+            #expect(try !isJoined(scene), "\(kind) \(n)")
+        }
+    }
+}
+
+extension StitchScene {
+    enum Stranger: String, CaseIterable, Sendable {
+        /// Another frame, also behind the same mask or with the same holes.
+        case otherFrame, otherFrameBehindTheMask, otherFrameWithHoles
+        /// Film without a picture.
+        case holesOnly, sky, grainOnly
+        /// The same scene once more, with things that moved.
+        case secondExposure
+    }
+
+    mutating func become(_ kind: Stranger, _ n: Int) {
+        let away = SIMD2(900 + Double(n) * 170, 700 - Double(n) * 60), holes = 31.0 + Double(n % 3) * 9
+        /// Light through a row of holes near the upper and the lower edge.
+        @Sendable func hole(_ p: SIMD2<Double>, _ phase: Double) -> Bool {
+            let u = p.x + phase
+            let x = abs(u - (u / holes).rounded() * holes)
+            let y = abs(abs(p.y) - 135)
+            return x < 8 && y < 11
+        }
+        let base = SIMD3(0.42, 0.24, 0.13), clear = SIMD3(0.9, 0.88, 0.86)
+        switch kind {
+        case .otherFrame:
+            bend = { shot, p in shot == 0 ? p : p + away }
+        case .otherFrameBehindTheMask:
+            geometry.shots[1] = .init()
+            let original = self
+            paint = { shot, p in
+                let isMask = abs(p.x) > 200 || abs(p.y) > 130
+                return isMask ? base * 0.004 : original.film(shot == 0 ? p : p + away)
+            }
+        case .otherFrameWithHoles:
+            let original = self
+            paint = { shot, p in
+                let phase = shot == 0 ? 0.0 : Double(n % 2) * 13
+                if hole(p, phase) { return clear }
+                if abs(p.y) > 118 { return base }
+                return original.film(shot == 0 ? p : p + away)
+            }
+        case .holesOnly:
+            paint = { shot, p in hole(p, shot == 0 ? 0 : Double(n) * 5) ? clear : base }
+        case .sky:
+            paint = { _, p in base * exp2(p.x / 900 + p.y / 1400) }
+        case .grainOnly:
+            paint = { shot, p in base * exp2(Self.relief(p, 2.4, UInt64(40 + shot)) * 0.5) }
+        case .secondExposure:
+            let original = self, step = 14.0 + Double(n) * 3
+            // Two thirds of what both shots show has moved.
+            paint = { shot, p in
+                let hasMoved = shot == 1 && p.y > -60
+                return original.film(hasMoved ? p + SIMD2(step, 0) : p)
             }
         }
-        #expect(fitting >= 38)
-        #expect(refused == 40)
     }
 }
