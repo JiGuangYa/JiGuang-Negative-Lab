@@ -2744,7 +2744,7 @@ package final class LibraryStore {
         actionName: String,
         adoptingToneLevels: Bool = false
     ) {
-        guard let selectedAssetID,
+        guard selectedSection != .trash, let selectedAssetID,
               selectedAsset?.adjustments[keyPath: keyPath] != value else { return }
         guard registerUndo(actionName, coalescing: "\(keyPath)|\(selectedAssetID)", changing: photoInView) else { return }
         isShowingOriginal = false
