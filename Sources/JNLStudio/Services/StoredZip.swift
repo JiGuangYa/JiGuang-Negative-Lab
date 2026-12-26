@@ -277,15 +277,17 @@ enum StoredZip {
             let skip = 30 + UInt64(header.get16(26)) + UInt64(header.get16(28))
             let nameLength = Int(header.get16(26))
             let localName = try read(file, at: offset + 30, nameLength)
-            guard header.get32(0) == 0x0403_4b50, header.get16(6) >= 20,
-                  header.get16(8) & ~0x0800 == 0, header.get16(10) == 0,
-                  header.get16(26) == entries[index].path.utf8.count,
-                  localName == Data(entries[index].path.utf8),
-                  header.get32(14) == entries[index].crc,
-                  header.get32(18) == UInt32(entries[index].bytes),
-                  header.get32(22) == UInt32(entries[index].bytes),
-                  skip <= start - offset, UInt64(entries[index].bytes) <= start - offset - skip
-            else { throw RollPackageError.damaged }
+            guard header.get32(0) == 0x0403_4b50 else { throw RollPackageError.damaged }
+            guard header.get16(4) >= 20 else { throw RollPackageError.damaged }
+            guard header.get16(6) & ~0x0800 == 0 else { throw RollPackageError.damaged }
+            guard header.get16(8) == 0 else { throw RollPackageError.damaged }
+            guard header.get16(26) == entries[index].path.utf8.count else { throw RollPackageError.damaged }
+            guard localName == Data(entries[index].path.utf8) else { throw RollPackageError.damaged }
+            guard header.get32(14) == entries[index].crc else { throw RollPackageError.damaged }
+            guard header.get32(18) == UInt32(entries[index].bytes) else { throw RollPackageError.damaged }
+            guard header.get32(22) == UInt32(entries[index].bytes) else { throw RollPackageError.damaged }
+            guard skip <= start - offset else { throw RollPackageError.damaged }
+            guard UInt64(entries[index].bytes) <= start - offset - skip else { throw RollPackageError.damaged }
             entries[index].start = Int64(offset + skip)
         }
         var taken: Int64 = 0

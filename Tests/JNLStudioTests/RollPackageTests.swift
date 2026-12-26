@@ -43,6 +43,22 @@ struct RollPackageTests {
         #expect(crc.value == 0xcbf4_3926)
     }
 
+    @Test func fixedPackagesWrittenOnBothPlatformsOpenAndExtract() throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for name in ["mac-written.jnlroll", "windows-written.jnlroll"] {
+            let url = try #require(Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Fixtures"))
+            let package = try RollPackage(reading: url)
+            #expect(package.roll.assets.count == 3 && package.contained.count == 2)
+            let files = try package.extract(into: root.appendingPathComponent(name))
+            #expect(files.keys.sorted() == ["A.png", "B.png"])
+            for file in files.values {
+                let data = try Data(contentsOf: file)
+                #expect(data.starts(with: [0x89, 0x50, 0x4e, 0x47]))
+            }
+        }
+    }
+
     @Test func aRollArrivesWithEverythingInAnotherLibrary() async throws {
         let lut = try look("Warm")
         let source = try await DarkroomLibrary(["A.png", "B.png", "gone.png"], looks: [lut]) { assets in
