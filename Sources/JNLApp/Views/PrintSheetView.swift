@@ -27,7 +27,7 @@ struct PrintSheetView: View {
                     .background(.black.opacity(0.18))
                     Divider()
                     settings($store.contactSheetRecipe, session, pages)
-                        .frame(width: 348)
+                        .frame(width: CGFloat(348).withText)
                         .disabled(session.isPrinting)
                 }
                 Divider()
@@ -52,7 +52,7 @@ struct PrintSheetView: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.glass)
-        .controlSize(.small)
+        .textControlSize(.small)
     }
 
     private func settings(_ recipe: Binding<ContactSheetRecipe>, _ session: ContactSheetSession, _ pages: Int) -> some View {
@@ -107,10 +107,16 @@ struct PrintSheetView: View {
             } header: {
                 Text("输出文件")
             } footer: {
+                VStack(alignment: .leading, spacing: 8) {
                 if pages > 1, recipe.wrappedValue.format != .pdf {
                     Text("每页保存为一个文件，不会覆盖已有的文件。")
-                        .foregroundStyle(.secondary)
                 }
+                Text(L10n.catalogueTitle(
+                    "windows.print.sendHint",
+                    fallback: "打印机、纸张和份数在系统打印窗口里选择。纸张放不下时整页缩小，不会裁切；颜色由打印机驱动管理。"
+                ))
+                }
+                .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)
@@ -130,7 +136,7 @@ struct PrintSheetView: View {
                 Button("取消") { store.cancelContactSheet() }
                     .keyboardShortcut(.cancelAction)
             } else {
-                Button(session.files.isEmpty ? "取消" : "完成") { store.endContactSheet() }
+                Button(session.files.isEmpty && session.sent == nil ? "取消" : "完成") { store.endContactSheet() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 if let file = session.files.first {
@@ -140,6 +146,18 @@ struct PrintSheetView: View {
                         .truncationMode(.middle)
                     // jnl-feature: print.reveal
                     Button("在访达中显示") { store.revealContactSheet() }
+                }
+                // jnl-feature: print.sent
+                if let sent = session.sent {
+                    Label(sent.text, systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(.green, .primary)
+                        .lineLimit(2)
+                }
+                // jnl-feature: print.send
+                Button {
+                    store.sendContactSheetToPrinter()
+                } label: {
+                    Label(L10n.catalogueTitle("windows.print.send", fallback: "打印…"), systemImage: "printer")
                 }
                 // jnl-feature: print.save
                 Button {

@@ -130,7 +130,7 @@ struct DensitometerPanel: View {
             if !spots.isEmpty {
                 Button(text("densitometer.clear", "清除")) { store.clearDensitometerSpots() }
                     .buttonStyle(.glass)
-                    .controlSize(.small)
+                    .textControlSize(.small)
                     .help(text("windows.inspector.densitometer.clear", "移除全部取样点"))
             }
         }

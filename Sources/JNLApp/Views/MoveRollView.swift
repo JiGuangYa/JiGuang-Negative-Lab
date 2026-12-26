@@ -63,7 +63,7 @@ struct MoveRollView: View {
                 }
             }
             .padding(20)
-            .frame(width: 480)
+            .frame(width: CGFloat(480).withText)
             .onAppear { isNaming = draft.isSplit }
         }
     }

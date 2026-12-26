@@ -104,17 +104,17 @@ public struct CubeLUT: Codable, Hashable, Sendable {
                 .split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             guard !line.isEmpty else { continue }
-            let upper = line.uppercased()
+            let fields = line.split(whereSeparator: \.isWhitespace)
+            let directive = fields.first.map(String.init)?.uppercased()
 
-            if upper.hasPrefix("TITLE") {
+            if directive == "TITLE" {
                 let rawTitle = line.dropFirst(5).trimmingCharacters(in: .whitespaces)
                 title = rawTitle.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
                 if title.isEmpty { title = fallbackTitle }
                 continue
             }
-            if upper.hasPrefix("LUT_1D_SIZE") { throw ParseError.unsupportedOneDimensional }
-            if upper.hasPrefix("LUT_3D_SIZE") {
-                let fields = line.split(whereSeparator: \.isWhitespace)
+            if directive == "LUT_1D_SIZE" { throw ParseError.unsupportedOneDimensional }
+            if directive == "LUT_3D_SIZE" {
                 guard fields.count == 2, let parsed = Int(fields[1]) else {
                     throw ParseError.missingSize
                 }
@@ -123,8 +123,7 @@ public struct CubeLUT: Codable, Hashable, Sendable {
                 continue
             }
             // DaVinci Resolve writes one input range for all channels.
-            if upper.hasPrefix("LUT_3D_INPUT_RANGE") {
-                let fields = line.split(whereSeparator: \.isWhitespace)
+            if directive == "LUT_3D_INPUT_RANGE" {
                 guard fields.count == 3,
                       let minimum = Double(fields[1]),
                       let maximum = Double(fields[2]) else {
@@ -134,16 +133,15 @@ public struct CubeLUT: Codable, Hashable, Sendable {
                 domainMax = RGBValue(red: maximum, green: maximum, blue: maximum)
                 continue
             }
-            if upper.hasPrefix("DOMAIN_MIN") {
+            if directive == "DOMAIN_MIN" {
                 domainMin = try parseRGB(line, keyword: "DOMAIN_MIN")
                 continue
             }
-            if upper.hasPrefix("DOMAIN_MAX") {
+            if directive == "DOMAIN_MAX" {
                 domainMax = try parseRGB(line, keyword: "DOMAIN_MAX")
                 continue
             }
 
-            let fields = line.split(whereSeparator: \.isWhitespace)
             guard fields.count == 3,
                   let red = Double(fields[0]),
                   let green = Double(fields[1]),
@@ -198,7 +196,11 @@ public struct CubeLUT: Codable, Hashable, Sendable {
     }
 
     private func normalize(_ value: Double, minimum: Double, maximum: Double) -> Double {
-        min(1, max(0, (value - minimum) / (maximum - minimum)))
+        guard value.isFinite else {
+            if value == .infinity { return 1 }
+            return 0
+        }
+        return min(1, max(0, (value - minimum) / (maximum - minimum)))
     }
 
     private func interpolate(_ lhs: RGBValue, _ rhs: RGBValue, _ amount: Double) -> RGBValue {
@@ -212,6 +214,7 @@ public struct CubeLUT: Codable, Hashable, Sendable {
     private static func parseRGB(_ line: String, keyword: String) throws -> RGBValue {
         let fields = line.split(whereSeparator: \.isWhitespace)
         guard fields.count == 4,
+              String(fields[0]).caseInsensitiveCompare(keyword) == .orderedSame,
               let red = Double(fields[1]),
               let green = Double(fields[2]),
               let blue = Double(fields[3])

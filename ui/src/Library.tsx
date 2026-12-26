@@ -1,11 +1,13 @@
-import { canFindRetakes } from './commands'
+import { sharesRange } from './film'
+import { canFindFixedDust, canFindRetakes } from './commands'
 import { ScrollViewer } from './design/ScrollViewer'
-import { dragOut } from './dragOut'
+import { dragPhoto } from './dragOut'
 import { upload } from './bridge/client'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, memo, type MouseEvent } from 'react'
 import {
   bundleIcon,
   ArrowSync16Regular,
+  PaintBrush16Regular,
   CheckmarkCircle16Filled,
   Star16Filled,
   LockClosed16Filled,
@@ -39,14 +41,20 @@ import {
   Warning16Regular,
   ChevronDown20Regular,
   Add20Regular,
+  Search16Regular,
+  Dismiss16Regular,
+  ChevronRight16Regular,
+  GroupList20Regular,
+  ImageStack20Filled,
+  ImageStack20Regular,
 } from '@fluentui/react-icons'
 import { t } from './i18n'
-import { get, ui, useUI, command, client, fail, isActive, rememberLayout, missingIn } from './store'
+import { get, ui, useAssets, useRollFor, useUI, command, client, fail, rememberLayout, missingIn, textScale } from './store'
 import { Action } from './Action'
 import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
-import type { LibrarySection, FilmAsset, FilmRoll, LibraryFilter, SmartAlbum } from './bridge/generated/studio'
-import { albumAction, can, canRoll, execute, mark, rollCommand, rowLabel } from './commands'
+import type { LibrarySection, FilmAsset, FilmRoll, RollGroup, LibraryFilter, PhotoAlbumState, SmartAlbum } from './bridge/generated/studio'
+import { albumAction, can, canRoll, execute, mark, ownAlbum, rollCommand, rowLabel } from './commands'
 import { developed, filmKind, spokenName } from './film'
 import s from './Library.module.css'
 const ImageMultiple20 = bundleIcon(ImageMultiple20Filled, ImageMultiple20Regular)
@@ -58,7 +66,8 @@ const DarkTheme20 = bundleIcon(DarkTheme20Filled, DarkTheme20Regular)
 const FolderProhibited20 = bundleIcon(FolderProhibited20Filled, FolderProhibited20Regular)
 const Filter20 = bundleIcon(Filter20Filled, Filter20Regular)
 const Delete20 = bundleIcon(Delete20Filled, Delete20Regular)
-type RollMenu = { r?: FilmRoll; album?: SmartAlbum; point: Position }
+const ImageStack20 = bundleIcon(ImageStack20Filled, ImageStack20Regular)
+type RollMenu = { r?: FilmRoll; album?: SmartAlbum | PhotoAlbumState; point: Position }
 function Row({
   open,
   id,
@@ -71,7 +80,7 @@ function Row({
   id: LibrarySection
   icon: typeof ImageMultiple20Regular
   r?: FilmRoll
-  album?: SmartAlbum
+  album?: SmartAlbum | PhotoAlbumState
   'data-feature': string
 }) {
   const section = useUI((s) => s.state.selectedSection),
@@ -85,6 +94,7 @@ function Row({
   return (
     <div
       className={s.entry}
+      data-takes={r ? 'roll ' + r.id : album && !('rules' in album) ? 'album ' + album.id : undefined}
       onKeyDown={(e) => {
         if (hasMenu && e.shiftKey && e.key === 'F10') {
           e.preventDefault()
@@ -125,10 +135,89 @@ function Row({
     </div>
   )
 }
+function RollFilter() {
+  // Typing is quicker than the answers of the host.
+  const [text, type] = useState(get().state.rollList.filter)
+  const filter = (value: string) => {
+    type(value)
+    void command({ type: 'rollList', action: 'filter', value })
+  }
+  return (
+    <div className={s.filter} data-feature="library.roll-filter">
+      <Search16Regular />
+      <input
+        type="text"
+        aria-label={t('library.roll-filter')}
+        placeholder={t('library.roll-filter')}
+        maxLength={200}
+        value={text}
+        onChange={(e) => filter(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.nativeEvent.isComposing) return
+          if (e.key === 'Enter') {
+            void command({ type: 'rollList', action: 'open' })
+            e.currentTarget.blur()
+          }
+          if (e.key === 'Escape') {
+            e.stopPropagation()
+            if (text) filter('')
+            else e.currentTarget.blur()
+          }
+        }}
+      />
+      {text && <B label={t('library.roll-clear')} icon={<Dismiss16Regular />} onClick={() => filter('')} />}
+    </div>
+  )
+}
+/** The rolls under their headings. The open one never leaves the list. */
+function Rolls({ open }: { open: (menu: RollMenu) => void }) {
+  const rolls = useUI((s) => s.state.rolls),
+    { groups, grouping, filter, other } = useUI((s) => s.state.rollList),
+    many = useUI(() => can('library.roll-filter'))
+  const byID = useMemo(() => new Map(rolls.map((r) => [r.id, r])), [rolls])
+  const row = (id: string) => {
+    const r = byID.get(id)
+    return r && <Row open={open} id="roll" icon={VideoClip20} data-feature="library.roll" r={r} key={id} />
+  }
+  const heading = ({ id, title, count, isFolded }: RollGroup) => {
+    const name = title || t('rolls.noStock')
+    return (
+      <button
+        type="button"
+        className={'ghost ' + s.group}
+        data-feature="library.roll-group"
+        aria-expanded={!isFolded}
+        aria-label={t('rolls.count', name, count)}
+        disabled={!!filter.trim()}
+        onClick={() => command({ type: 'rollList', action: 'toggle', value: id })}
+      >
+        <ChevronRight16Regular />
+        <span className="cut grow">{name}</span>
+        <span>{count}</span>
+      </button>
+    )
+  }
+  return (
+    <>
+      {many && <RollFilter />}
+      {groups.map((group) => (
+        <div key={group.id} role={grouping === 'none' ? undefined : 'group'} aria-label={grouping === 'none' ? undefined : group.title || t('rolls.noStock')}>
+          {grouping !== 'none' && heading(group)}
+          {group.rolls.map(row)}
+        </div>
+      ))}
+      <div role="status">
+        {!groups.length && !!filter.trim() && <small className={s.note} data-feature="library.roll-none">{t('library.roll-none')}</small>}
+        {other && <small className={s.note} data-feature="library.roll-other">{t('library.roll-other')}</small>}
+      </div>
+      {other && row(other)}
+    </>
+  )
+}
 export function Library() {
-  const rolls = useUI((s) => s.state.rolls)
   const section = useUI((s) => s.state.selectedSection)
   const roll = useUI((s) => s.state.selectedRollID)
+  const own = useUI((s) => s.state.photoAlbums)
   const albums = useUI((s) => s.state.smartAlbums),
     album = useUI((s) => s.state.selectedAlbumID)
   const pane = useRef<HTMLDivElement>(null)
@@ -140,6 +229,9 @@ export function Library() {
     item.style.setProperty('--from', (previous.current === undefined ? 0 : previous.current - top) + 'px')
     previous.current = top
   }, [section, roll, album])
+  const list = useUI((s) => s.state.rollList),
+    many = useUI(() => can('library.roll-filter'))
+  const [grouping, group] = useState<Position>()
   const [menu, open] = useState<RollMenu>()
   const toggle = (next: RollMenu) =>
     open(next.point.trigger && next.point.trigger === menu?.point.trigger ? undefined : next)
@@ -156,10 +248,25 @@ export function Library() {
         <Row open={toggle} id="favorites" icon={Heart20} data-feature="library.favorites" />
         <h2>
           {t('library.roll')}
-          <Action data-feature="shell.import" icon={<Add20Regular />} />
+          <span className={s.tools}>
+            {many && (
+              <B
+                label={t('menu.rollList')}
+                icon={<GroupList20Regular />}
+                aria-haspopup="menu"
+                onClick={(e) => group(grouping ? undefined : below(e.currentTarget))}
+              />
+            )}
+            <Action data-feature="shell.import" icon={<Add20Regular />} />
+          </span>
         </h2>
-        {rolls.filter(isActive).map((r) => (
-          <Row open={toggle} id="roll" icon={VideoClip20} data-feature="library.roll" r={r} key={r.id} />
+        <Rolls open={toggle} />
+        <h2>
+          {t('menu.photoAlbums')}
+          <Action data-feature="album.create" label={t('command.newPhotoAlbum')} icon={<Add20Regular />} />
+        </h2>
+        {own.map((album) => (
+          <Row open={toggle} id="smartAlbum" icon={ImageStack20} data-feature="album.own" album={album} key={album.id} />
         ))}
         <h2>
           {t('smart')}
@@ -181,6 +288,13 @@ export function Library() {
           <span>{t('shell.help')}</span>
         </Action>
       </div>
+      {grouping && (
+        <Menu role="menu" label={t('menu.rollList')} point={grouping} close={() => group(undefined)}>
+          <MenuItem radio checked={list.grouping === 'none'} data-feature="library.group-none" onClick={() => execute('library.group-none')} />
+          <MenuItem radio checked={list.grouping === 'year'} data-feature="library.group-year" onClick={() => execute('library.group-year')} />
+          <MenuItem radio checked={list.grouping === 'stock'} data-feature="library.group-stock" onClick={() => execute('library.group-stock')} />
+        </Menu>
+      )}
       {menu && (
         <Menu point={menu.point} close={() => open(undefined)}>
           {r ? (
@@ -192,6 +306,9 @@ export function Library() {
                 <hr />
                 <MenuItem label={t('command.retakes')} disabled={!canFindRetakes(r)} title={!canFindRetakes(r) ? t('retake.need') : undefined}
                   onClick={() => command({ type: 'retakes', action: 'open', rollID: r.id })} />
+                <MenuItem data-feature="library.fixed-dust" label={t('command.fixedDust')} disabled={!canFindFixedDust(r)}
+                  title={!canFindFixedDust(r) ? t('studio.fixedDustFew') : undefined}
+                  onClick={() => command({ type: 'fixedDust', action: 'open', rollID: r.id })} />
               </SubMenu>
               <SubMenu name="orientation" data-feature="library.orientation">
                 {(['camera', 'ignore'] as const).map((policy) => (
@@ -219,6 +336,8 @@ export function Library() {
                 <MenuItem data-feature="library.consistency" {...of('library.consistency')} />
                 <hr />
                 <MenuItem data-feature="library.whites" {...of('library.whites')} />
+                <MenuItem data-feature="library.white-source" {...of('library.white-source')} />
+                <MenuItem data-feature="library.shared-range" checked={sharesRange(r)} {...of('library.shared-range')} />
               </SubMenu>
               <hr />
               <SubMenu name="rollOutput">
@@ -243,7 +362,8 @@ export function Library() {
             </>
           ) : menu.album ? (
             <>
-              <B data-feature="album.edit" onClick={() => albumAction('album.edit', menu.album!.id)} />
+              {'rules' in menu.album ? <B data-feature="album.edit" onClick={() => albumAction('album.edit', menu.album!.id)} />
+                : <B data-feature="album.rename" disabled={!!get().state.protection} label={t('command.renameAlbum')} onClick={() => albumAction('album.rename', menu.album!.id)} />}
               <B data-feature="album.delete" className="danger" onClick={() => albumAction('album.delete', menu.album!.id)} />
             </>
           ) : (
@@ -318,8 +438,11 @@ export const Thumbnail = memo(function Thumbnail({
 export function FrameMenu({ a }: { a: FilmAsset }) {
   const trash = useUI((s) => s.state.selectedSection === 'trash')
   const studio = useUI((s) => !!s.state.enabledCommands)
+  const albums = useUI((s) => s.state.photoAlbums),
+    chosen = useUI((s) => s.state.selectedAssetIDs.includes(a.id))
   const removed = useUI((s) => (s.state.selectedAssetIDs.includes(a.id) ? s.state.selectedAssetIDs : [a.id]).some((id) => s.rollFor.get(id)?.removedAt))
   const [enabled, setEnabled] = useState<string[]>([])
+  const offline = useUI((s) => missingIn(s.state).has(a.id))
   const changed = useUI((s) =>
     (s.state.selectedAssetIDs.includes(a.id) ? s.state.selectedAssetIDs : [a.id]).some((id) => s.state.changedExports.includes(id)),
   )
@@ -382,10 +505,30 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
             <hr />
             <Action menu data-feature="edit.lock" label={rowLabel({ command: 'lock' })} {...target('lock')} />
           </SubMenu>
+          <SubMenu name="photoAlbums">
+            <Action menu data-feature="album.collect" label={t('command.albumFromSelection')} {...target('albumFromSelection')} />
+            {albums.length > 0 && <hr />}
+            {albums.map((x) => (
+              <MenuItem key={x.id} data-feature="album.toggle" label={x.name} checked={chosen ? x.holds : undefined}
+                disabled={studio ? !enabled.includes('toggleAlbum.' + x.id) : !can('album.toggle')}
+                onClick={() => (studio ? perform('toggleAlbum.' + x.id) : command({ type: 'photoAlbum', action: 'toggle', id: x.id }))} />
+            ))}
+            <hr />
+            <Action menu data-feature="album.remove" label={t('command.removeFromAlbum')} {...target('removeFromAlbum')} />
+            <hr />
+            <Action menu data-feature="album.earlier" label={t('command.arrange.earlier')} {...target('arrange.earlier')} />
+            <Action menu data-feature="album.later" label={t('command.arrange.later')} {...target('arrange.later')} />
+            <Action menu data-feature="album.first" label={t('command.arrange.first')} {...target('arrange.first')} />
+            <Action menu data-feature="album.last" label={t('command.arrange.last')} {...target('arrange.last')} />
+          </SubMenu>
           <Action menu data-feature="edit.reuse" label={rowLabel({ command: 'reuse' })} {...target('reuse')} />
           <Action menu data-feature="inspector.develop.auto-balance" {...target('autoBalance')} />
           <Action menu data-feature="match.show" {...target('matchReference')} />
-          <Action data-feature="library.relink" {...target('relinkPhoto')} />
+          <SubMenu name="output">
+            <Action menu data-feature="edit.external" label={rowLabel({ command: 'externalEdit' })} {...target('externalEdit')} />
+            <Action menu data-feature="photoprint.show" {...target('printPhotos')} />
+          </SubMenu>
+          {offline && <Action data-feature="library.relink" {...target('relinkPhoto')} />}
           <Action data-feature="inspector.frame.split" {...target('split')} />
           <Action menu data-feature="version.create" {...target('virtualCopy')} />
           <Action menu data-feature="contact.reveal" {...target('reveal')} />
@@ -415,7 +558,7 @@ function reset() {
   })
 }
 export function Contact({ strip = false }: { strip?: boolean }) {
-  const assets = useUI((s) => s.assets),
+  const assets = useAssets(),
     ids = useUI((s) => s.state.filteredAssets),
     focus = useUI((s) => s.state.selectedAssetID),
     selection = useUI((s) => s.state.selectedAssetIDs)
@@ -427,15 +570,17 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     [ref, size] = useSize<HTMLDivElement>()
   // Cameras count from one again and again: outside a roll its name helps.
   const rolled = useUI((s) => s.state.selectedSection !== 'roll'),
-    rollFor = useUI((s) => s.rollFor)
+    rollFor = useRollFor()
   const [menu, open] = useState<{ kind: 'filter' | 'sort' | 'photo'; point: Position; asset?: FilmAsset }>()
   useLayoutEffect(() => {
     if (menu?.asset && !ids.includes(menu.asset.id)) open(undefined)
   }, [ids, menu])
-  const [offset, scroll] = useState(0)
+  const [offset, scroll] = useState(0),
+    text = useUI(textScale)
   const cols = strip ? 1 : Math.max(1, Math.floor(size.width / width)),
     cell = strip ? 102 : Math.floor(size.width / cols),
-    step = strip ? cell : Math.round(cell * 0.69) + 34
+    // One line of text is under each picture.
+    step = strip ? cell : Math.round(cell * 0.69 + 18 + 16 * text)
   const from = Math.max(0, Math.floor(offset / step) - 1) * cols,
     end = from + cols * (Math.ceil((strip ? size.width : size.height) / step) + 3)
   useEffect(() => {
@@ -466,9 +611,12 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     filter.developmentState !== 'any' ||
     filter.exportState !== undefined ||
     !!filter.lockedOnly
+  const scans = useUI((s) => s.state.scanWarnings)
   const changes = useUI((s) => s.state.changedExports),
     changedExports = useMemo(() => new Set(changes), [changes])
-  const album = useUI((s) => s.state.smartAlbums.find((x) => x.id === s.state.selectedAlbumID))
+  const own = useUI(ownAlbum),
+    ordered = useUI((s) => !!s.state.albumOrder)
+  const album = useUI((s) => ownAlbum(s) ?? s.state.smartAlbums.find((x) => x.id === s.state.selectedAlbumID))
   const title = section === 'roll' ? (r?.name ?? t('library')) : section === 'smartAlbum' && album ? album.name : t(section)
   return (
     <section className={strip ? s.strip : s.contact} data-feature="share.drag-out" aria-label={strip ? t('shell.filmstrip') : undefined}>
@@ -512,8 +660,9 @@ export function Contact({ strip = false }: { strip?: boolean }) {
       >
         {!ids.length && !strip && (
           <div className={s.zero} data-feature="contact.empty">
-            <ImageMultiple20Regular />
-            <h2>{t('empty.' + section)}</h2>
+            {own ? <ImageStack20Regular /> : <ImageMultiple20Regular />}
+            <h2>{t(own ? 'album.empty' : 'empty.' + section)}</h2>
+            {own && !active && !get().state.searchText && <p>{t('album.empty-text')}</p>}
             {(active || get().state.searchText) && <B data-feature="contact.reset" onClick={reset} />}
           </div>
         )}
@@ -530,12 +679,13 @@ export function Contact({ strip = false }: { strip?: boolean }) {
             const a = assets.get(id)!,
               i = from + n,
               missing = missingIn(get().state).has(id),
-              changed = changedExports.has(id)
+              changed = changedExports.has(id),
+              scan = scans?.[id]?.map((x) => t('scan.' + x))
             return (
               <button
                 type="button"
-                data-tip={rolled ? a.filename + ' · ' + rollFor.get(id)?.name : a.filename}
-                aria-label={spokenName(a, { index: i, count: ids.length, roll: rolled ? rollFor.get(id)?.name : undefined, offline: missing, changed })}
+                data-tip={[rolled ? a.filename + ' · ' + rollFor.get(id)?.name : a.filename, ...(strip ? (scan ?? []) : [])].join('\n')}
+                aria-label={spokenName(a, { index: i, count: ids.length, roll: rolled ? rollFor.get(id)?.name : undefined, offline: missing, changed, scan })}
                 data-feature="contact.select"
                 key={id}
                 className={s.cell}
@@ -547,7 +697,8 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                   top: strip ? 0 : Math.floor(i / cols) * step,
                   left: strip ? i * cell : (i % cols) * cell,
                 }}
-                onPointerDown={(e) => section !== 'trash' && dragOut(e, id)}
+                data-takes={own ? 'photo ' + id : undefined}
+                onPointerDown={(e) => section !== 'trash' && dragPhoto(e, id)}
                 onClick={(e) => choose(e, id)}
                 onDoubleClick={(e) => {
                   if (!e.shiftKey && !e.ctrlKey) execute('lightbox.open')
@@ -583,6 +734,11 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                       <Warning16Regular />
                     </span>
                   )}
+                  {a.retouchedFrom && !missing && (
+                    <small className={s.retouched} data-feature="contact.retouched" title={t('contact.retouched')}>
+                      <PaintBrush16Regular />
+                    </small>
+                  )}
                   {a.copyIndex && (
                     <small className={s.copy} data-feature="version.badge" title={t('version.copy', a.copyIndex)}>
                       <SquareMultiple16Regular />
@@ -604,6 +760,11 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                 {!strip && (
                   <span className={s.caption}>
                     {String(i + 1).padStart(3, '0')}
+                    {scan && (
+                      <span data-feature="contact.scan-warning" className={s.scan} data-tip={scan.join('\n')}>
+                        <Warning16Regular />
+                      </span>
+                    )}
                     <span className="grow" title={t('stars', a.rating)}>
                       {a.rating > 0 && (
                         <>
@@ -693,7 +854,14 @@ export function Contact({ strip = false }: { strip?: boolean }) {
               <B data-feature="contact.reset" onClick={reset} />
             </div>
           ) : (
-            (
+            <>
+            {own && (
+              <B data-feature="album.order" active={ordered} label={t('album.order')} onClick={() => command({ type: 'browse', values: { albumOrder: true } })}>
+                {t('album.order')}
+                {ordered && <ChevronDown20Regular className="end" />}
+              </B>
+            )}
+            {(
               [
                 'filenameAscending',
                 'filenameDescending',
@@ -706,14 +874,15 @@ export function Contact({ strip = false }: { strip?: boolean }) {
             ).map((key) => (
               <B
                 key={key}
-                active={sort === key}
+                active={!ordered && sort === key}
                 label={t(key)}
                 onClick={() => command({ type: 'browse', values: { sortOrder: key } })}
               >
                 {t(key)}
-                {sort === key && <ChevronDown20Regular className="end" />}
+                {!ordered && sort === key && <ChevronDown20Regular className="end" />}
               </B>
-            ))
+            ))}
+            </>
           )}
         </Menu>
       )}

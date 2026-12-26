@@ -16,7 +16,7 @@ import {
   ZoomIn20Regular,
   ZoomOut20Regular,
 } from '@fluentui/react-icons'
-import { client, command, current, fail, get, ui, useUI } from './store'
+import { client, command, current, fail, get, ui, useAsset, useUI } from './store'
 import { can, execute, keyTitle, lightboxSettings, mark } from './commands'
 import { Action } from './Action'
 import { t } from './i18n'
@@ -140,7 +140,7 @@ function SurveyPhoto({
   native: Size
   fitted: (size: Size) => void
 }) {
-  const a = useUI((s) => s.assets.get(id))
+  const a = useAsset(id)
   const selected = useUI((s) => s.state.selectedAssetID === id)
   const offline = useUI((s) => s.state.missingOriginals.includes(id))
   const [stage, size] = useSize<HTMLDivElement>(),

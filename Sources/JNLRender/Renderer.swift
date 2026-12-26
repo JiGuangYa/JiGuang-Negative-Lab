@@ -1,6 +1,10 @@
 import Foundation
 import JNLCore
 
+private struct MutableBytes: @unchecked Sendable {
+    let base: UnsafeMutableRawPointer
+}
+
 struct Pipeline: Sendable {
     let repairs: Repairs
     let upright: UprightScan
@@ -62,9 +66,11 @@ struct Pipeline: Sendable {
             repairs.unmodified && framing.canvas == nil && geometry.turns == 0 && !geometry.flip && geometry.correction.isIdentity
             && processing.look == nil && processing.window == nil
         let plan = try OutputPlan(geometry, request.target, captionLines: request.frameLines.count)
+        let limit = plan.recipe?.longEdgeLimit(
+            width: Double(geometry.width), height: Double(geometry.height), captionLines: request.frameLines.count)
         let artwork = plan.recipe?.frame.map {
             FrameArtwork(picture: plan.width, plan.height, frame: $0, lines: request.frameLines,
-                         longEdge: plan.recipe?.maxLongEdge, text: request.text)
+                         longEdge: limit, text: request.text)
         }
         self.plan = plan
         self.artwork = artwork
@@ -82,7 +88,33 @@ struct Pipeline: Sendable {
     }
 
     @inline(__always) func process(_ x: Int, _ y: Int) -> RGB {
-        processing.apply(upright.canvas == nil ? repairs.read(x, y) : upright.read(x, y), Float(x), Float(y))
+        let raw = upright.canvas == nil ? repairs.read(x, y) : upright.read(x, y)
+        return processing.chromaNoise > 0 ? processed(raw, Float(x), Float(y)) : processing.apply(raw, Float(x), Float(y))
+    }
+
+    @inline(__always) func processed(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {
+        guard processing.chromaNoise > 0 else { return processing.apply(raw, x, y) }
+        let centre = processing.preChroma(raw, x, y)
+        let ix = Int(floor(x)), iy = Int(floor(y))
+        let neighbours = [
+            processing.preChroma(upright.read(max(0, min(upright.width - 1, ix - 1)), max(0, min(upright.height - 1, iy))), Float(ix - 1), Float(iy)),
+            processing.preChroma(upright.read(max(0, min(upright.width - 1, ix + 1)), max(0, min(upright.height - 1, iy))), Float(ix + 1), Float(iy)),
+            processing.preChroma(upright.read(max(0, min(upright.width - 1, ix)), max(0, min(upright.height - 1, iy - 1))), Float(ix), Float(iy - 1)),
+            processing.preChroma(upright.read(max(0, min(upright.width - 1, ix)), max(0, min(upright.height - 1, iy + 1))), Float(ix), Float(iy + 1))
+        ].map { RGBValue(red: Double($0.x), green: Double($0.y), blue: Double($0.z)) }
+        let filtered = ChromaNoiseReducer.apply(
+            center: RGBValue(red: Double(centre.x), green: Double(centre.y), blue: Double(centre.z)),
+            neighbours: neighbours, strength: Double(processing.chromaNoise)
+        )
+        let uv = SIMD2((x + 0.5) / processing.width, (y + 0.5) / processing.height)
+        let inside =
+            uv.x >= processing.apertureMin.x && uv.y >= processing.apertureMin.y
+            && uv.x <= processing.apertureMax.x && uv.y <= processing.apertureMax.y
+        if let window = processing.window, window.masks(x, y) { return processing.border }
+        if !inside && processing.finalMatte { return processing.matte(raw) }
+        return processing.creative(
+            processing.postChroma(RGB(Float(filtered.red), Float(filtered.green), Float(filtered.blue)), x, y), inside
+        )
     }
 
     func native(_ x: Int, _ y: Int) -> RGB {
@@ -94,8 +126,9 @@ struct Pipeline: Sendable {
         if g.correction.isIdentity { return process(Int(u), Int(v)) }
         let sx = min(g.source.maxX - 1, max(g.source.x, u))
         let sy = min(g.source.maxY - 1, max(g.source.y, v))
-        if processing.window != nil { return masked(sx, sy) }
-        return processing.apply(bilinear(sx, sy, repairs.read), Float(sx), Float(sy))
+        if processing.window != nil, processing.chromaNoise == 0 { return masked(sx, sy) }
+        let raw = bilinear(sx, sy, repairs.read)
+        return processing.chromaNoise > 0 ? processed(raw, Float(sx), Float(sy)) : processing.apply(raw, Float(sx), Float(sy))
     }
 
     func preview(_ x: Int, _ y: Int, draft: Bool = false) -> RGB {
@@ -105,7 +138,10 @@ struct Pipeline: Sendable {
         // continuous image coordinate, including fractional crop origins.
         let factor = draft ? 1 : samplingFactor(1 / plan.scale)
         let (u, v) = geometry.inverse((Double(x) + 0.5 + plan.shiftX) / plan.scale, (Double(y) + 0.5 + plan.shiftY) / plan.scale)
-        if factor == 1 { return sampled(upright.sample(u, v), u, v) }
+        if factor == 1 {
+            let raw = upright.sample(u, v)
+            return processing.chromaNoise > 0 ? processed(raw, Float(u), Float(v)) : sampled(raw, u, v)
+        }
         // The halved copies belong to the upright scan and start at its
         // corner, whatever is cut from it.
         return bilinear((u + 0.5) / Double(factor) - 0.5, (v + 0.5) / Double(factor) - 0.5) { i, j in mip(i, j, factor) }
@@ -123,6 +159,7 @@ struct Pipeline: Sendable {
 
     func sampled(_ raw: RGB, _ u: Double, _ v: Double) -> RGB {
         let p = processing
+        if p.chromaNoise > 0 { return processed(raw, Float(u), Float(v)) }
         if p.window != nil { return masked(u, v) }
         if p.look == nil { return p.apply(raw, Float(u), Float(v)) }
         let uv = SIMD2((Float(u) + 0.5) / p.width, (Float(v) + 0.5) / p.height)
@@ -166,7 +203,7 @@ struct Pipeline: Sendable {
                 let lo = pixels[index] + pixels[index + 1]
                 let hi = pixels[index - pitch] + pixels[index - pitch + 1]
                 let avg = (lo + hi) * 0.25
-                return processing.apply(RGB(avg.x, avg.y, avg.z), Float(x) + 0.5, Float(y) + 0.5)
+                return processed(RGB(avg.x, avg.y, avg.z), Float(x) + 0.5, Float(y) + 0.5)
             }
             // Avoid evaluating a nonlinear look at a single average across
             // edges. Only collapse deep, smooth blocks without spatial edits.
@@ -201,7 +238,7 @@ struct Pipeline: Sendable {
                     // near black. Bound the relative spread there as well.
                     if spread.max() < 0.024 && (spread - minValue * 0.4).max() <= 0 {
                         let avg = sum / Float(factor * factor)
-                        return processing.apply(
+                        return processed(
                             RGB(avg.x, avg.y, avg.z), Float(x) + Float(factor - 1) / 2,
                             Float(y) + Float(factor - 1) / 2)
                     }
@@ -212,7 +249,7 @@ struct Pipeline: Sendable {
                 for col in stride(from: 0, to: factor, by: 2) {
                     let i = start + col
                     let avg = ((pixels[i] + pixels[i + 1]) + (pixels[i - pitch] + pixels[i - pitch + 1])) * 0.25
-                    result += processing.apply(
+                    result += processed(
                         RGB(avg.x, avg.y, avg.z), Float(x + col) + 0.5, Float(y + row) + 0.5)
                 }
             }
@@ -384,19 +421,37 @@ extension Renderer {
             let c = RGBColor.fromLinearSRGB(source, to: space).bounded
             return RGB(channel(c.x), channel(c.y), channel(c.z))
         }
-        let data: Data
-        if depth == .eight {
-            let pixels = try parallelRows(w, h) { x, y -> SIMD4<UInt8> in
-                let v = (encoded(x, y) * 255).rounded(.toNearestOrEven)
-                return SIMD4(UInt8(v.x), UInt8(v.y), UInt8(v.z), 255)
+        // Write rows directly into the final byte buffer. The previous path
+        // materialized an array of SIMD pixels and copied it into Data, which
+        // doubled peak tile memory and made every slider step pay an extra
+        // full-frame copy. Each row has a unique destination, so this remains
+        // deterministic and bit-identical to the SIMD array path.
+        let bytesPerPixel = depth == .eight ? 4 : 8
+        var data = Data(count: w * h * bytesPerPixel)
+        data.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) -> Void in
+            guard let base = raw.baseAddress else { return }
+            let bytes = MutableBytes(base: base)
+            DispatchQueue.concurrentPerform(iterations: h) { y in
+                let row = bytes.base.advanced(by: y * w * bytesPerPixel)
+                for x in 0..<w {
+                    let v = encoded(x, y)
+                    let offset = x * bytesPerPixel
+                    if depth == .eight {
+                        let pixel = row.advanced(by: offset).assumingMemoryBound(to: UInt8.self)
+                        let q = (v * 255).rounded(.toNearestOrEven)
+                        pixel[0] = UInt8(q.x)
+                        pixel[1] = UInt8(q.y)
+                        pixel[2] = UInt8(q.z)
+                        pixel[3] = 255
+                    } else {
+                        let q = (v * 65535).rounded(.toNearestOrEven)
+                        row.storeBytes(of: UInt16(q.x).littleEndian, toByteOffset: offset, as: UInt16.self)
+                        row.storeBytes(of: UInt16(q.y).littleEndian, toByteOffset: offset + 2, as: UInt16.self)
+                        row.storeBytes(of: UInt16(q.z).littleEndian, toByteOffset: offset + 4, as: UInt16.self)
+                        row.storeBytes(of: UInt16.max, toByteOffset: offset + 6, as: UInt16.self)
+                    }
+                }
             }
-            data = pixels.withUnsafeBytes { Data($0) }
-        } else {
-            let pixels = try parallelRows(w, h) { x, y -> SIMD4<UInt16> in
-                let v = (encoded(x, y) * 65535).rounded(.toNearestOrEven)
-                return SIMD4(UInt16(v.x).littleEndian, UInt16(v.y).littleEndian, UInt16(v.z).littleEndian, 65535)
-            }
-            data = pixels.withUnsafeBytes { Data($0) }
         }
         return RenderedPixels(width: w, height: h, colorSpace: space, bitDepth: depth, data: data)
     }

@@ -18,6 +18,8 @@ int32_t jnl_share_copy(const uint16_t *paths);
 // here it is not called. Needs a thread with OLE initialised.
 typedef void (*jnl_share_done)(void *context, int32_t outcome);
 int32_t jnl_share_drag(const uint16_t *paths, jnl_share_done done, void *context);
+/// 1 while the pointer is over a window of another program.
+int32_t jnl_share_pointer_outside(void);
 // The file list a program finds when such a drag is dropped on it, as CF_HDROP
 // memory that the caller frees. Everything of a drag but the mouse.
 int32_t jnl_share_dragged_files(const uint16_t *paths, void **memory);

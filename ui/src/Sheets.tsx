@@ -23,18 +23,22 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position } from './design/Controls'
 import { language, t, studioText } from './i18n'
 import { displayPath } from './design/paths'
-import { client, sheet, command, useUI, get, ui, confirmAction, current } from './store'
+import { client, sheet, command, useUI, get, ui, confirmAction, current, textScale } from './store'
 import { rank } from './palette'
-import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
+import { standard, groups, recipe, printSize, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
 import { cropChoices, cropTitle } from './cropFormats'
 import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
+import { PrintSize, printTitle } from './PrintSize'
 import { ContactSheet } from './ContactSheet'
+import { PhotoPrint } from './PhotoPrint'
 import { PrintMap } from './PrintMap'
 import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
+import { FixedDust } from './FixedDust'
+import { WhiteSource } from './WhiteSource'
 import { LightCheckPanel } from './LightCheck'
 import { Retakes } from './Retakes'
 import { ScanRigs } from './ScanRigs'
@@ -64,7 +68,7 @@ const summarize = (d: ExportRecipe) =>
     t('bitDepth', d.bitDepth),
     t(d.colorSpace),
     ...(d.grayscale ? [t('export.grayAuto')] : []),
-    d.maxLongEdge ? t('pixels', d.maxLongEdge) : t('full'),
+    d.printSize ? printTitle(d.printSize) : d.maxLongEdge ? t('pixels', d.maxLongEdge) : t('full'),
     ...(d.sharpening ? [t('sharpen.summary', t('sharpen.' + d.sharpening.target))] : []),
     ...(d.frame ? [t('frameShape.' + d.frame.shape) + ' ' + t('matte.' + d.frame.matte)] : []),
   ].join(' · ')
@@ -215,7 +219,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
           data-feature="export.share"
           icon={<ArrowDownload20Regular />}
           children={t('export.share')}
-          onClick={() => update({ ...recipe, maxLongEdge: undefined, embedsMetadata: d.embedsMetadata, frame: d.frame })}
+          onClick={() => update({ ...recipe, maxLongEdge: undefined, printSize: undefined, embedsMetadata: d.embedsMetadata, frame: d.frame })}
         />
         <B
           data-feature="export.archive"
@@ -227,6 +231,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
               bitDepth: 16,
               colorSpace: 'displayP3',
               maxLongEdge: undefined,
+              printSize: undefined,
               filenameSuffix: recipe.filenameSuffix,
               jpegQuality: 1,
             })
@@ -274,10 +279,10 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         />
         <Pick
           data-feature="export.size"
-          value={String(d.maxLongEdge ?? 0)}
-          options={['0', ...sizes.map(String)]}
-          format={(v) => (v === '0' ? t('full') : t('pixels', v))}
-          change={(v) => update({ maxLongEdge: +v || undefined })}
+          value={d.printSize ? 'print' : String(d.maxLongEdge ?? 0)}
+          options={['0', ...sizes.map(String), 'print']}
+          format={(v) => (v === '0' ? t('full') : v === 'print' ? t('export.print.option') : t('pixels', v))}
+          change={(v) => update({ maxLongEdge: +v || undefined, printSize: v === 'print' ? printSize : undefined })}
         />
         <Pick
           data-feature="export.sharpening"
@@ -300,6 +305,9 @@ function Recipe({ settings = false }: { settings?: boolean }) {
           />
         )}
       </div>
+      {d.printSize && (
+        <PrintSize size={d.printSize} change={(printSize) => update({ printSize })} check={check?.print} photos={ids.length} />
+      )}
       {d.format === 'jpeg' && (
         <Slider
           data-feature="export.quality"
@@ -320,6 +328,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         value={d.embedsMetadata ?? true}
         change={(embedsMetadata) => update({ embedsMetadata })}
       />
+      <small className="caption dim" data-feature="export.xmp.words">{t('export.xmpHint')}</small>
       {!settings && d.embedsMetadata !== false && state.exportDateNotice && (
         <span data-feature="export.exposure-date" className="caption dim">{studioText(state.exportDateNotice)}</span>
       )}
@@ -825,6 +834,8 @@ function Settings() {
     state = useUI((s) => s.state),
     p = state.preferences
   const roll = state.rolls.find((r) => !r.removedAt && r.id === state.selectedRollID) ?? state.rolls.find((r) => !r.removedAt)
+  // Windows asks for more than the setting does.
+  const systemText = useUI((s) => textScale(s) > textScale({ ...s, systemText: 1 }))
   const set = (values: Partial<Preferences>) => command({ type: 'preferences', values })
   return (
     <Sheet title={t('shell.settings')} width={tab === 'settings.help' ? 820 : 580} close={close}
@@ -843,6 +854,14 @@ function Settings() {
             options={['dark', 'light', 'system', 'contrast'] as const}
             change={(appearance) => set({ appearance })}
           />
+          <Pick
+            data-feature="settings.text-size"
+            value={p.textSize ?? 'standard'}
+            options={['standard', 'large', 'larger'] as const}
+            format={(k) => t('text.' + k)}
+            change={(textSize) => set({ textSize })}
+          />
+          {systemText && <small>{t('text.system')}</small>}
           <Check
             data-feature="settings.advance"
             value={p.autoAdvance}
@@ -881,6 +900,10 @@ function Settings() {
             change={(keepsQuietScenes) => set({ keepsQuietScenes })}
           />
           <small>{t('settings.development.hint')}</small>
+          <hr />
+          <Check data-feature="settings.notify" value={p.notifies !== false} change={(notifies) => set({ notifies })} />
+          <small>{t('settings.notify.hint')}</small>
+          <hr />
           <div className="row">
             <strong>{t('settings.library')}</strong>
             <span style={{ userSelect: 'text' }} className="grow">
@@ -919,6 +942,12 @@ function Settings() {
               change={(dragOut) => set({ dragOut })}
             />
             <small>{t('settings.dragOutHint')}</small>
+            <div className="row">
+              {t('settings.editor')}
+              <span className="end cut">{p.editor ?? t('settings.editorNone')}</span>
+              <B data-feature="settings.editor" label={t('choose')} onClick={() => command({ type: 'chooseEditor' })} />
+            </div>
+            <small>{t('settings.editorHint')}</small>
           </div>
           <Recipe settings />
         </div>
@@ -984,9 +1013,9 @@ function RenameFiles() {
 }
 type Found = { group: PaletteGroup; rank: number; command?: Listed; place?: PalettePlace }
 const paletteIcons = {
-  roll: <VideoClip20Regular />, album: <Options20Regular />, preset: <Color20Regular />, stock: <Tag20Regular />,
+  roll: <VideoClip20Regular />, album: <Options20Regular />, preset: <Color20Regular />, stock: <Tag20Regular />, keyword: <Tag20Regular />,
 }
-const groupOrder: PaletteGroup[] = ['recentPlaces', 'recentCommands', 'commands', 'rolls', 'albums', 'presets', 'stocks']
+const groupOrder: PaletteGroup[] = ['recentPlaces', 'recentCommands', 'commands', 'rolls', 'albums', 'presets', 'stocks', 'keywords']
 /** What cannot be taken back in one glance is never offered as recent. */
 const forgets = (name: string) => /trash|delete|remove|empty/.test(name)
 
@@ -1005,13 +1034,17 @@ function Palette() {
   }, [text])
   const possible = allCommands.filter((x) => x.name !== 'palette' && can(x.name))
   const near = useUI((s) => s.state.nearCropFormat)
+  const albums = useUI((s) => s.state.photoAlbums)
   const choices = can('inspector.frame.ratio') ? cropChoices(near) : []
   const match = (name: string) => choices.find((o) => name === 'cropRatio.' + o.id)
   const title = (x: Listed) => {
     const option = match(x.name)
+    const album = albums.find((o) => x.name === 'toggleAlbum.' + o.id)
+    if (album) return t(album.holds ? 'album.take-from' : 'album.add-to', album.name)
     return option ? cropTitle(option.id, near) : rowLabel(x.row)
   }
   possible.push(...choices.map((o) => ({ name: 'cropRatio.' + o.id, row: {}, path: ['menu.develop', 'menu.ratio'] })))
+  if (can('album.toggle')) possible.push(...albums.map((x) => ({ name: 'toggleAlbum.' + x.id, row: {}, path: ['menu.photo', 'menu.photoAlbums'] })))
   const places = found.places.filter((p) => (p.group === 'recentPlaces') === !text)
     .map((place): Found => ({ group: place.group, rank: place.rank, place }))
   let rows: Found[]
@@ -1050,6 +1083,7 @@ function Palette() {
     const k = row.command!.name
     const option = match(k)
     if (option) return cropTo(option.id)
+    if (k.startsWith('toggleAlbum.')) return void command({ type: 'photoAlbum', action: 'toggle', id: k.slice(12) })
     void command({ type: 'preferences', values: { recentCommand: k } })
     // Picker commands expose their choices through the appropriate inspector tab.
     if (['contact.rating', 'contact.label', 'preset.choose', 'inspector.frame.ratio'].includes(k)) {
@@ -1120,6 +1154,11 @@ function Palette() {
                     aria-selected={i === index}
                     aria-disabled={!!refusal}
                     onClick={() => go(row)}
+                    onContextMenu={(e) => {
+                      if (place?.target !== 'keyword') return
+                      e.preventDefault()
+                      void command({ type: 'words', action: 'renamePrompt', old: place.id })
+                    }}
                   >
                     {x ? <WindowConsole20Regular /> : paletteIcons[place!.target]}
                     <span className="cut">{x ? title(x) : place!.title}</span>
@@ -1192,6 +1231,8 @@ export function Sheets() {
       return <Recipe />
     case 'contact':
       return <ContactSheet />
+    case 'photoPrint':
+      return <PhotoPrint />
     case 'recipe':
       return <Recipes />
     case 'printMap':
@@ -1206,6 +1247,10 @@ export function Sheets() {
       return <Level />
     case 'lightCheck':
       return <LightCheckPanel />
+    case 'whiteSource':
+      return <WhiteSource />
+    case 'fixedDust':
+      return <FixedDust />
     case 'retakes':
       return <Retakes />
     case 'scanRigs':

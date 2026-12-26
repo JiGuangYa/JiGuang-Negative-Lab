@@ -35,17 +35,24 @@ struct RollHistoryPreview: Sendable {
         for index in next.assets.indices {
             let current = roll.assets[index]
             guard var prior = saved[current.id] else { continue }
-            // Current disk identity, relationships and export history win.
+            // A dated restore brings back development and culling. Current file,
+            // capture time, frame identity and export history win.
             prior.url = current.url
             prior.filename = current.filename
+            prior.importedAt = current.importedAt
+            prior.capturedAt = current.capturedAt
             prior.originalFileInfo = current.originalFileInfo
             prior.lastExport = current.lastExport
             prior.trashedAt = current.trashedAt
+            prior.sourceCrop = current.sourceCrop
+            prior.sourceFrameIndex = current.sourceFrameIndex
             prior.copyOf = current.copyOf
             prior.copyIndex = current.copyIndex
             prior.sourceAssetID = current.sourceAssetID
             prior.rawSourceOrientation = current.rawSourceOrientation
             prior.rawEXIFOrientation = current.rawEXIFOrientation
+            // Notes typed since then stay; lost ones come back.
+            prior.record = current.record ?? prior.record
             prior.isLocked = current.isLocked
             guard current != prior else { continue }
             // The versions of a photo share its framing and kind of film.
@@ -87,7 +94,10 @@ struct RollHistoryPreview: Sendable {
         guard let next = Self(roll: roll, backup: backup, allIDs: allIDs, looks: looks),
               Set(next.changed) == Set(changed), next.locked == locked, next.missing == missing,
               roll.rollNotes == before.rollNotes,
-              zip(roll.assets, before.assets).allSatisfy({ $0.adjustments == $1.adjustments && $0.rating == $1.rating }) else { return nil }
+              zip(roll.assets, before.assets).allSatisfy({
+                  $0.adjustments == $1.adjustments && $0.rating == $1.rating && $0.isFavorite == $1.isFavorite
+                      && $0.colorLabel == $1.colorLabel && $0.record == $1.record
+              }) else { return nil }
         return next
     }
 }

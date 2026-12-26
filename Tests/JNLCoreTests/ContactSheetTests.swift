@@ -111,6 +111,7 @@ struct ContactSheetTests {
         page.draw(PrintRaster(width: 4, height: 4, color: white), x: 18, y: -2)
         #expect(page.color(19, 1) == white && page.color(19, 2).red == 0)
         page.draw(PrintRaster(width: 4, height: 4, color: white), x: 40, y: 40)
+        #expect(PrintRaster(width: Int.max, height: 1, rgba: []) == nil)
     }
 }
 

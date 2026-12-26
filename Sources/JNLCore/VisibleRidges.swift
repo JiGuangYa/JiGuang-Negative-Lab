@@ -4,7 +4,8 @@ extension DustDetector {
     /// A fibre blocks light, a scratch may let more through. Keep their
     /// polarities separate even where a bright line touches a dark one.
     static func visibleStrokes(_ plane: [Float], width: Int, bounds: PixelRect,
-                               sensitivity: Double, noise: Double, rgb: HealRaster?) -> [DustDefect] {
+                               sensitivity: Double, noise: Double, rgb: HealRaster?,
+                               polarity: DustDetectionPolarity = .dark) -> [DustDefect] {
         guard bounds.width >= 32, bounds.height >= 32 else { return [] }
         let strong = Float(max(0.12 - 0.08 * sensitivity, (8 - 3 * sensitivity) * noise))
         let weak = max(0.45 * strong, Float(2.5 * noise))
@@ -59,8 +60,10 @@ extension DustDetector {
                 }
                 guard members.count >= minimum, strongCount * 4 >= members.count,
                       members.count <= 5 * max(bounds.width, bounds.height) else { continue }
+                let dark = sign > 0
+                guard (polarity == .dark) == dark else { continue }
                 if let line = visibleStroke(members, plane: plane, width: width, bounds: bounds, minimum: minimum,
-                                            dark: sign > 0, noise: noise, rgb: rgb) {
+                                            dark: dark, noise: noise, rgb: rgb) {
                     result.append(line)
                 }
             }

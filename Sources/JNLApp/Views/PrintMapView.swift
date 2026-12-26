@@ -20,7 +20,7 @@ struct PrintMapView: View {
                         .background(.black.opacity(0.18))
                     Divider()
                     settings(session)
-                        .frame(width: 348)
+                        .frame(width: CGFloat(348).withText)
                 }
                 Divider()
                 footer(session)

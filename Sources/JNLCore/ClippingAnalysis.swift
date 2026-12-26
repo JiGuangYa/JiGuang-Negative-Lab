@@ -63,8 +63,14 @@ public enum ClippingAnalysis {
     public static func overlay(
         rgba: UnsafeRawBufferPointer, width: Int, height: Int, rowBytes: Int
     ) -> (pixels: [UInt8], summary: ClippingSummary) {
+        guard width > 0, height > 0, width <= Int.max / 4 else { return ([], .none) }
+        let minimumRowBytes = width * 4
+        guard height <= Int.max / minimumRowBytes, rowBytes >= minimumRowBytes,
+              height == 1 || rowBytes <= (Int.max - minimumRowBytes) / (height - 1) else { return ([], .none) }
+        let required = rowBytes * (height - 1) + minimumRowBytes
+        guard rgba.count >= required else { return ([], .none) }
         var counts = Counts()
-        var pixels = [UInt8](repeating: 0, count: max(0, width * height * 4))
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
         let colors = [ClippingZone.highlightChannel, .highlight, .shadowChannel, .shadow].map(associated)
         pixels.withUnsafeMutableBufferPointer { output in
             visit(rgba, width: width, height: height, rowBytes: rowBytes) { index, zone in
@@ -105,7 +111,12 @@ public enum ClippingAnalysis {
     private static func visit(
         _ rgba: UnsafeRawBufferPointer, width: Int, height: Int, rowBytes: Int, _ body: (Int, ClippingZone) -> Void
     ) {
-        guard width > 0, height > 0, rowBytes >= width * 4, rgba.count >= rowBytes * (height - 1) + width * 4 else { return }
+        guard width > 0, height > 0, width <= Int.max / 4 else { return }
+        let minimumRowBytes = width * 4
+        guard height <= Int.max / minimumRowBytes, rowBytes >= minimumRowBytes,
+              height == 1 || rowBytes <= (Int.max - minimumRowBytes) / (height - 1) else { return }
+        let required = rowBytes * (height - 1) + minimumRowBytes
+        guard rgba.count >= required else { return }
         for y in 0..<height {
             var offset = y * rowBytes
             for x in 0..<width {

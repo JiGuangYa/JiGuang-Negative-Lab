@@ -30,7 +30,8 @@ export function ToneCurveGroup({ a }: { a: FilmAsset }) {
     // Channel curves would tint a black-and-white picture.
     channels = a.adjustments.monochrome?.isEnabled && !a.adjustments.pausedSections?.includes('monochrome') ? (['master'] as const) : curveChannels
   const targeting = useUI((s) => !!s.curveTool)
-  const pairing = useUI((s) => s.tool === 'greyPair')
+  const pairing = useUI((s) => s.tool === 'greyPair'),
+    restoring = useUI((s) => s.tool === 'fade')
   const [picked, pick] = useState<Channel>('master')
   const [selected, select] = useState<number>()
   const [menu, openMenu] = useState<Position>()
@@ -122,6 +123,7 @@ export function ToneCurveGroup({ a }: { a: FilmAsset }) {
           {point ? t('curve.value', level(point.x), level(point.y)) : t('curve.hint')}
         </small>
         {channels.length > 1 && <Action data-feature="inspector.curve.grey-pair" active={pairing} />}
+        {channels.length > 1 && <Action data-feature="inspector.curve.fade" active={restoring} data-tip={t('fade.help')} />}
       </Group>
     </div>
   )

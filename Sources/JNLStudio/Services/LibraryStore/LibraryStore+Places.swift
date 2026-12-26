@@ -94,7 +94,7 @@ package extension LibraryStore {
     internal func openLastCollection() {
         selectedSection = .roll
         guard let key = platform.defaults.string(forKey: Self.collectionDefaultsKey) else { return }
-        if key.hasPrefix("album "), let id = UUID(uuidString: String(key.dropFirst(6))), smartAlbums.contains(where: { $0.id == id }) {
+        if key.hasPrefix("album "), let id = UUID(uuidString: String(key.dropFirst(6))), hasAlbum(id) {
             selectedAlbumID = id
             selectedSection = .smartAlbum
         } else if let section = LibrarySection(rawValue: key), ![.trash, .roll, .smartAlbum].contains(section) {

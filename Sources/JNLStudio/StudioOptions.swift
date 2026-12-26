@@ -10,6 +10,8 @@ package enum StudioOptions {
     package static let bitDepths = ExportBitDepth.allCases
     package static let colorSpaces = ExportColorSpace.allCases
     package static let longEdges = ExportRecipe.longEdgePresets
+    package static let printUnits = PrintLengthUnit.allCases
+    package static let printResolutions = ExportPrintSize.resolutions
     package static let namingTokens = ExportFilenameTemplate.tokens
     package static let sharpeningTargets = SharpeningTarget.allCases
     package static let sharpeningStrengths = SharpeningStrength.allCases
@@ -19,6 +21,7 @@ package enum StudioOptions {
     package static let frameCaptions = FrameCaptionField.allCases
     package static let frameMargin = ExportFrame.marginRange
     package static let frameMarginStep = 0.01
+    package static let printFits = PrintFit.allCases
     package static let contactSheetLayouts = ContactSheetLayout.allCases
     package static let contactSheetSizes = ContactSheetSize.allCases
     package static let contactSheetPapers = ContactSheetPaper.allCases
@@ -109,6 +112,7 @@ package extension AdjustmentSyncGroups {
         case .negativeConversion: "负片转换"
         case .tone: "影调"
         case .toneCurve: "色调曲线"
+        case .chromaNoiseReduction: "彩噪抑制"
         case .whiteBalance: "白平衡"
         case .monochrome: "黑白与暗房调色"
         case .colorGrading: "三向调色"
@@ -125,9 +129,10 @@ package extension AdjustmentSyncGroups {
 
     var detail: String {
         switch self {
-        case .negativeConversion: "显影方法、伽马、饱和度与 Dmin/Dmax 参考值（不含取样点位置）"
+        case .negativeConversion: "显影方法、伽马、饱和度、相纸响应与 Dmin/Dmax 参考值（不含取样点位置）"
         case .tone: "曝光、对比度、高光、阴影、白色与黑色色阶"
         case .toneCurve: "RGB 曲线与红、绿、蓝单色曲线"
+        case .chromaNoiseReduction: "在保持明暗不变的情况下抑制薄部彩色颗粒"
         case .whiteBalance: "色温与色调滑杆"
         case .monochrome: "黑白开关、镜头滤镜、相纸号数、暗房调色与纸基色温"
         case .colorGrading: "阴影、中间调与高光色轮"
@@ -171,13 +176,62 @@ package extension ExportRecipe {
 
     func summary(resolved: Bool) -> String {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
-        let size = normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
+        let size = normalized.printSize.map { " · " + $0.title } ?? normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
         let sheet = frame.map { " · \($0.shape.title)\($0.matte.title)" } ?? ""
         let sharp = sharpening.map { " · \($0.target.title)锐化" } ?? ""
         let gray = grayscale == true ? " · " + L10n.catalogueTitle("export.grayAuto", fallback: "自动灰度") : ""
         let mode = renderMode == .flatMaster ? " · " + L10n.catalogueTitle("export.flatMaster", fallback: "平光母片") : ""
         let profile = resolved && grayscale == true ? L10n.catalogueTitle("export.gray", fallback: "灰度") : colorSpace.title + gray
         return "\(format.title)\(depth) · \(profile)\(size)\(sharp)\(mode)\(sheet)"
+    }
+}
+
+package extension PrintLengthUnit {
+    var title: String {
+        self == .centimetres ? L10n.catalogueTitle("windows.unit.centimetres", fallback: "厘米")
+            : L10n.catalogueTitle("windows.unit.inches", fallback: "英寸")
+    }
+    /// The same in every language, for names of plans and summaries.
+    var symbol: String { self == .centimetres ? "cm" : "in" }
+}
+
+package extension ExportPrintSize {
+    /// "30 × 20 cm 300 dpi"
+    var title: String { "\(Self.text(longSide)) × \(Self.text(shortSide)) \(unit.symbol) \(pixelsPerInch) dpi" }
+
+    /// Without the zeros nobody writes.
+    static func text(_ side: Double) -> String {
+        let value = (side * 100).rounded() / 100
+        return value == value.rounded() ? "\(Int(value))" : "\(value)"
+    }
+}
+
+package extension PrinterPaper {
+    /// "A4", or the size of a paper without a common name.
+    var title: String {
+        let named: [(String, Double, Double)] = [("A3", 297, 420), ("A4", 210, 297), ("A5", 148, 210), ("A6", 105, 148),
+                                                 ("Letter", 215.9, 279.4), ("Legal", 215.9, 355.6), ("Tabloid", 279.4, 431.8)]
+        let short = min(width, height), long = max(width, height)
+        return named.first { abs($0.1 - short) < 1.5 && abs($0.2 - long) < 1.5 }?.0
+            ?? "\(Int(width.rounded())) × \(Int(height.rounded())) mm"
+    }
+}
+
+package extension ExportPrintCheck {
+    /// What the line below the paper size says.
+    func text(photos: Int) -> String {
+        let size = "\(width) × \(height) px"
+        guard tooSmall > 0 else {
+            return photos == 1 ? size : L10n.catalogueTitle("windows.export.print.fits", fallback: "每张都够用，最小的一张 %@")
+                .replacingOccurrences(of: "%@", with: size)
+        }
+        let format = photos == 1
+            ? L10n.catalogueTitle("windows.export.print.short", fallback: "%@，原片只够 %@ dpi，不会放大")
+            : L10n.catalogueTitle("windows.export.print.shortSome", fallback: "%@ 张像素不够，不会放大；最小的一张 %@，只够 %@ dpi")
+        let values = photos == 1 ? [size, "\(pixelsPerInch)"] : ["\(tooSmall)", size, "\(pixelsPerInch)"]
+        return values.reduce(format) { text, value in
+            text.range(of: "%@").map { text.replacingCharacters(in: $0, with: value) } ?? text
+        }
     }
 }
 

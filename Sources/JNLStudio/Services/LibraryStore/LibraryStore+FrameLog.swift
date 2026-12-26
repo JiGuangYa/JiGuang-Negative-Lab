@@ -122,6 +122,7 @@ package extension LibraryStore {
     /// false, and changes nothing, if the text cannot be understood.
     @discardableResult
     func setRecord(_ field: FrameRecordField, _ text: String, for ids: Set<UUID>) -> Bool {
+        guard canEditRecords else { return false }
         var parsed = FrameRecord()
         guard parsed.set(field, text) else {
             let shown = FrameRecord.clean(text, limit: 40)

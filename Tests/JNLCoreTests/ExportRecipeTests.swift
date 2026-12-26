@@ -124,11 +124,13 @@ struct ExportRecipeTests {
         #expect(ExportFilenameTemplate.render("{name}", values: ["name": " .. "]) == "JNL")
         #expect(ExportFilenameTemplate.sanitizedComponent("a:b*c?\"d\nE") == "a b c d E")
         #expect(ExportFilenameTemplate.sanitizedComponent(String(repeating: "x", count: 300)).count == 120)
+        #expect(ExportFilenameTemplate.sanitizedComponent("CON.txt") == "_CON.txt")
+        #expect(ExportFilenameTemplate.sanitizedComponent("LPT1.jpeg") == "_LPT1.jpeg")
     }
 
     @Test("Roll archive filename tokens are optional and filename-safe")
     func rollArchiveTokens() {
-        #expect(ExportFilenameTemplate.tokens.map(\.key) == ["name", "roll", "stock", "seq", "date", "rating", "camera", "iso", "frame", "shot", "sleeve", "developer", "push"])
+        #expect(ExportFilenameTemplate.tokens.map(\.key) == ["name", "title", "caption", "roll", "stock", "seq", "date", "rating", "camera", "iso", "frame", "shot", "sleeve", "developer", "push"])
         let values = ["camera": #"Leica / M6:"TTL"*?"#, "iso": "ISO400", "name": "DSC_42"]
         #expect(ExportFilenameTemplate.render("{camera}-{iso}_{name}", values: values) == "Leica M6 TTL-ISO400_DSC_42")
         let empty = ["camera": "", "iso": "", "name": "DSC_42"]
