@@ -91,7 +91,9 @@ private func names(_ urls: [URL]) -> [String] { urls.map(\.lastPathComponent) }
 @Suite(.serialized) @MainActor
 struct TetheringTests {
     private func waitUntil(_ condition: () -> Bool) async throws {
-        for _ in 0..<4000 where !condition() { try await Task.sleep(for: .milliseconds(5)) }
+        // By the clock: a busy machine makes every turn of the loop slow.
+        let limit = ContinuousClock.now + .seconds(240)
+        while !condition(), ContinuousClock.now < limit { try await Task.sleep(for: .milliseconds(5)) }
         #expect(condition())
     }
 

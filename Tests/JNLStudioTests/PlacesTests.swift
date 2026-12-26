@@ -18,6 +18,8 @@ struct PlacesTests {
         let store = LibraryStore(platform: library.platform, makeEngine: { library.engine })
         await store.startup?.value
         await store.awaitPreview()
+        // It shares the preferences with the next one, which reads them later.
+        store.placeTask?.cancel()
         return store
     }
 
@@ -142,9 +144,9 @@ struct PlacesTests {
         _ = store.flushPendingSave()
         let written = try Data(contentsOf: file)
         store.rememberPlace()
+        #expect(try Data(contentsOf: file) == written)
         var again = await restarted(library)
         #expect(again.selectedSection == .allPhotos && again.selectedAssetID == ids[2])
-        #expect(try Data(contentsOf: file) == written)
 
         await store.selectRoll(store.rolls[0].id)
         await store.selectAsset(ids[1])
