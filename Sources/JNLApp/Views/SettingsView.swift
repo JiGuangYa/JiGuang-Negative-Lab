@@ -335,7 +335,7 @@ struct KeyboardShortcutsView: View {
                 section(L10n.catalogueTitle("shortcut.workspace", fallback: "浏览"), ShortcutSpec.workspace.filter { $0.scope == .workspace })
                 section(L10n.catalogueTitle("windows.edit.speed-edit", fallback: "按键调整"), ShortcutSpec.speedEdit)
                 Text(L10n.catalogueTitle(
-                    "windows.speedEdit.help",
+                    "help.speedEdit",
                     fallback: "按住字母，滚动滚轮、在照片上拖动或按方向键，所选照片一起改。加按 ⇧ 更细；连按两下字母，或按住时双击照片，恢复默认。"
                 ))
                 .foregroundStyle(.secondary)

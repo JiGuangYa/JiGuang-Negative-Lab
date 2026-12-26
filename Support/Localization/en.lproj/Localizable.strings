@@ -2312,7 +2312,8 @@
 "windows.edit.speed-edit" = "Speed edit";
 "studio.speedEditMono" = "Black-and-white photos have no saturation to change";
 "windows.speedEdit.count" = "%@ photos";
-"windows.speedEdit.help" = "Hold a letter and turn the wheel, drag on the photo or press the arrow keys to change every selected photo. Add ⇧ for finer steps. Tap the letter twice, or double-click the photo while holding it, to go back to the default.";
+"help.speedEdit" = "Hold a letter and turn the wheel, drag on the photo or press the arrow keys to change every selected photo. Add ⇧ for finer steps. Tap the letter twice, or double-click the photo while holding it, to go back to the default.";
+"windows.speedEdit.help" = "Hold a letter and turn the wheel, drag on the photo or press the arrow keys to change every selected photo. Add Shift for finer steps. Tap the letter twice, or double-click the photo while holding it, to go back to the default.";
 "shortcut.record" = "Press keys…";
 "shortcut.taken" = "Already assigned to “%@”.";
 "shortcut.reserved" = "Unavailable. Use a modified key for menus or a single key for browsing.";

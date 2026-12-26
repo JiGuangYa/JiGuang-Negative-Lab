@@ -148,6 +148,10 @@ struct AppShellView: View {
             // speed edit active when the user returns.
             store.endSpeedEdit()
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
+            // An open menu keeps the release of the key to itself.
+            store.endSpeedEdit()
+        }
         .background(WindowReader(window: $hostWindow))
         .onChange(of: hostWindow) { _, window in
             // Keep the isolated window below the desktop, without activating
@@ -444,10 +448,14 @@ struct LibraryKeyboardShortcuts: ViewModifier {
             key = String(character)
         }
         if event.type == .keyUp { return store.releaseSpeedEdit(key) || store.routeShortcutRelease(key) }
-        // A second held letter is consumed by speed edit even when a modifier
-        // changed between key events. It must not trigger its tap command.
+        guard flags.isEmpty || flags == .shift else {
+            // ⌘S or ⌘X is a command, whatever letter is still down.
+            store.endSpeedEdit()
+            return false
+        }
+        // A second held letter is consumed by speed edit. It must not trigger
+        // its tap command.
         if store.speedEditHold != nil, store.speedEditControl(for: key) != nil { return true }
-        guard flags.isEmpty || flags == .shift else { return false }
         // While a letter is held down the arrows change its value.
         if store.speedEditHold != nil, eventWindow.attachedSheet == nil {
             if key == "delete" {

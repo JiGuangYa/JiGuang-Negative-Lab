@@ -82,7 +82,11 @@ function listen() {
     !!target.closest('textarea,select,input:not([type=range],[type=checkbox]),[contenteditable=true],dialog,[role=menu]')
 
   window.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.altKey || e.metaKey) return
+    if (e.ctrlKey || e.altKey || e.metaKey) {
+      // Ctrl+S is a command, whatever letter is still down.
+      if (hold && !['Control', 'Alt', 'Meta'].includes(e.key)) end()
+      return
+    }
     if (e.isComposing || isEditor(e.target)) {
       if (hold) end()
       return
@@ -201,6 +205,8 @@ function listen() {
 export function SpeedEdit() {
   useEffect(listen, [])
   const control = useUI((s) => s.speedEdit),
+    // The message above the toolbar says why photos were left out.
+    hasNotice = useUI((s) => !!s.toast),
     d = useUI((s) => current(s)?.adjustments),
     // Locked photos stay as they are.
     count = useUI((s) => s.state.selectedAssetIDs.filter((id) => {
@@ -212,7 +218,7 @@ export function SpeedEdit() {
   const places = digits[control] ?? 2,
     value = +shownValue(control, d[control]).toFixed(places)
   return (
-    <div className={'floating ' + s.readout} data-feature="edit.speed-edit" role="status">
+    <div className={'floating ' + s.readout + (hasNotice ? ' ' + s.raised : '')} data-feature="edit.speed-edit" role="status">
       <span>{t('inspector.' + control)}</span>
       <output>{(value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toFixed(places)}</output>
       {count > 1 && <small>{t('speedEdit.count', count)}</small>}

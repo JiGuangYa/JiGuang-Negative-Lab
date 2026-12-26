@@ -149,6 +149,8 @@ test('stays out of text and tools, works with a Chinese input method and lets go
   await expect.poll(() => read(page, 'exposure')).toBeCloseTo(start + 0.05, 2)
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
   await expect(readout(page)).toHaveCount(0)
+  // The tabs of the inspector have arrow keys of their own.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   const photo = await feature(page, 'preview.status').textContent()
   await page.keyboard.press('ArrowRight')
   await expect(feature(page, 'preview.status')).not.toHaveText(photo!)
@@ -171,3 +173,28 @@ for (const scheme of ['light', 'dark'] as const)
     await page.waitForTimeout(400)
     await page.screenshot({ path: `${folder}/speed-edit-help-${scheme}.png` })
   })
+
+test('a command with Ctrl ends the hold, and the message about skipped photos stays readable', async ({ page }) => {
+  await load(page)
+  const start = await read(page, 'exposure')
+  await middle(page)
+  await page.keyboard.down('e')
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(() => read(page, 'exposure')).toBeCloseTo(start + 0.05, 2)
+  await page.keyboard.press('Control+z')
+  await expect.poll(() => read(page, 'exposure')).toBeCloseTo(start, 2)
+  await expect(readout(page)).toHaveCount(0)
+  await page.mouse.wheel(0, -200)
+  await page.keyboard.up('e')
+  await expect.poll(() => read(page, 'exposure')).toBeCloseTo(start, 2)
+
+  // The whole roll holds photos that are still negatives.
+  await cells(page).first().focus()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.down('e')
+  await page.keyboard.press('ArrowRight')
+  const value = (await readout(page).boundingBox())!
+  const message = (await page.locator('main [role=status].acrylic').boundingBox())!
+  expect(value.y + value.height).toBeLessThanOrEqual(message.y)
+  await page.keyboard.up('e')
+})

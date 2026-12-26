@@ -2312,7 +2312,8 @@
 "windows.edit.speed-edit" = "按键调整";
 "studio.speedEditMono" = "黑白照片没有饱和度可调";
 "windows.speedEdit.count" = "%@ 张";
-"windows.speedEdit.help" = "按住字母，滚动滚轮、在照片上拖动或按方向键，所选照片一起改。加按 ⇧ 更细；连按两下字母，或按住时双击照片，恢复默认。";
+"help.speedEdit" = "按住字母，滚动滚轮、在照片上拖动或按方向键，所选照片一起改。加按 ⇧ 更细；连按两下字母，或按住时双击照片，恢复默认。";
+"windows.speedEdit.help" = "按住字母，滚动滚轮、在照片上拖动或按方向键，所选照片一起改。加按 Shift 更细；连按两下字母，或按住时双击照片，恢复默认。";
 "shortcut.record" = "请按键…";
 "shortcut.taken" = "此快捷键已用于“%@”。";
 "shortcut.reserved" = "此按键不可用。菜单命令请用组合键，浏览请用单键。";

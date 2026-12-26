@@ -12,6 +12,9 @@
   pointer-events: none;
   animation: appear var(--normal) var(--enter);
 }
+.raised {
+  bottom: 188px;
+}
 .readout span {
   font-size: 13px;
   color: var(--secondary);
