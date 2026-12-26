@@ -72,6 +72,7 @@ struct DensitometerTests {
         #expect(map.light(at: NormalizedPoint(x: 1, y: 1)) != nil)
         #expect(map.light(at: NormalizedPoint(x: 1.01, y: 0.5)) == nil)
         #expect(ScanMap(width: 6, height: 9, rgba: rgba) == nil)
+        #expect(ScanMap(width: Int.max, height: 1, rgba: []) == nil)
 
         var bytes = [UInt8]()
         for y in 0..<400 { for _ in 0..<600 { bytes += [y < 200 ? 200 : 100, 0, 0, 255] } }

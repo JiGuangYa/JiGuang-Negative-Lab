@@ -66,7 +66,7 @@ struct CommandPalette: View {
             }
         }
         .padding()
-        .frame(width: 580, height: 440)
+        .frame(width: CGFloat(580).withText, height: 440)
         .onAppear { focused = true }
         .onExitCommand { store.showsCommandPalette = false }
     }
@@ -91,7 +91,7 @@ struct CommandPalette: View {
                     Spacer()
                     Text(action.path).foregroundStyle(.secondary)
                     if let shortcut = action.shortcut {
-                        Text(shortcut.display).monospaced().frame(minWidth: 46, alignment: .trailing)
+                        Text(shortcut.display).monospaced().frame(minWidth: CGFloat(46).withText, alignment: .trailing)
                     }
                 case .place(let place):
                     Text(place.title).layoutPriority(1)
@@ -105,6 +105,13 @@ struct CommandPalette: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            if case .place(let place) = row.content, place.target == .keyword {
+                Button("重命名关键词") { store.renameKeywordWithPrompt(place.title) }
+                    .keyboardShortcut("r")
+                Button("删除关键词", role: .destructive) { store.deleteKeyword(place.title) }
+            }
+        }
         .disabled(refusal != nil)
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
@@ -116,6 +123,7 @@ struct CommandPalette: View {
         case .album: LibrarySection.smartAlbum.symbol
         case .preset: "slider.horizontal.3"
         case .stock: "film"
+        case .keyword: "tag"
         }
     }
 }

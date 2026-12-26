@@ -136,6 +136,7 @@ package extension LibraryStore {
             selectedRollID: selectedRollID,
             selectedSection: selectedSection,
             selectedAlbumID: selectedAlbumID,
+            photoAlbums: photoAlbums,
             selectedAssetID: selectedAssetID,
             selectedAssetIDs: selectedAssetIDs
         )
@@ -202,6 +203,7 @@ package extension LibraryStore {
             retrySideFiles()
         }
         let displayedURL = previewAssetID.flatMap { asset(withID: $0)?.url }
+        let retouched = isUndoing ? allAssets.filter(\.isRetouched) : []
         rolls = keepingExports(keepingArrivals(batchLog.replaying(on: snapshot.rolls, since: snapshot.batch), since: snapshot.takenAt))
         if let previewAssetID, asset(withID: previewAssetID)?.url != displayedURL {
             clearPreview(message: .init(native: actionName, key: isUndoing ? "studio.undone" : "studio.redone"))
@@ -215,8 +217,12 @@ package extension LibraryStore {
         } else if activeRoll(selectedRollID) == nil {
             selectedRollID = activeRolls.first?.id
         }
+        if snapshot.photoAlbums != photoAlbums, canEditSideFile(.photoAlbums) {
+            photoAlbums = snapshot.photoAlbums
+            savePhotoAlbums()
+        }
         // The album may have been deleted since.
-        let album = smartAlbums.first { $0.id == snapshot.selectedAlbumID }?.id
+        let album = hasAlbum(snapshot.selectedAlbumID) ? snapshot.selectedAlbumID : nil
         selectedAlbumID = album
         selectedSection = snapshot.selectedSection == .smartAlbum && album == nil ? .allPhotos : snapshot.selectedSection
         let visibleIDs = filteredAssets.map(\.id)
@@ -245,7 +251,7 @@ package extension LibraryStore {
         syncActiveDevelopmentPreset()
         saveLibrary()
 
-        let message = (isUndoing ? undoNotice : nil) ?? StudioMessage.history(isUndoing, actionName)
+        let message = (isUndoing ? undoNotice : nil) ?? StudioMessage.history(isUndoing, actionName) + keptRetouchFiles(retouched)
         statusNotice = message
         guard !isJumpingHistory else { return }
         Task { [weak self] in
@@ -276,6 +282,8 @@ private struct LibraryUndoSnapshot: Sendable {
     var selectedRollID: UUID?
     var selectedSection: LibrarySection
     var selectedAlbumID: UUID?
+    /// Every change of them is a step of its own.
+    var photoAlbums: [PhotoAlbum]
     var selectedAssetID: UUID?
     var selectedAssetIDs: Set<UUID>
 }

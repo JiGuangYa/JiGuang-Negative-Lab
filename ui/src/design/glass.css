@@ -542,3 +542,54 @@ progress:indeterminate::-webkit-progress-bar {
   width: 240px;
   margin-bottom: var(--inset);
 }
+
+/* Photos on the way to a roll, an album or another place. */
+.dragged {
+  position: fixed;
+  z-index: 100;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.dragged canvas {
+  display: block;
+  max-width: 112px;
+  max-height: 84px;
+  border-radius: 6px;
+  opacity: 0.9;
+  box-shadow: 0 6px 18px #0007;
+}
+.dragged b {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--ink);
+  font: var(--caption);
+  line-height: 20px;
+  text-align: center;
+}
+.dragged b:first-child {
+  display: inline-block;
+  position: static;
+}
+.dragged span:not([hidden]) {
+  display: inline-block;
+  max-width: 240px;
+  margin-top: 6px;
+  padding: 2px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--ink);
+  font: var(--caption);
+}
+:root[data-dragging] * {
+  cursor: default !important;
+  user-select: none;
+}

@@ -40,7 +40,7 @@ struct FilmStripSplitView: View {
                 Divider().overlay(AppTheme.divider)
 
                 controls
-                    .frame(width: 304)
+                    .frame(width: CGFloat(304).withText)
             }
 
             Divider().overlay(AppTheme.divider)
@@ -229,7 +229,7 @@ struct FilmStripSplitView: View {
                 .help(L10n.catalogueTitle("command.exportTemplate", fallback: "导出分帧模板…"))
             }
             .buttonStyle(.glass)
-            .controlSize(.small)
+            .textControlSize(.small)
 
             HStack(spacing: 8) {
                 Menu {
@@ -286,7 +286,7 @@ struct FilmStripSplitView: View {
                         store.perform(.applyTemplate(suggestion.id), stripState: state)
                     }
                     .buttonStyle(.glass)
-                    .controlSize(.small)
+                    .textControlSize(.small)
                     .fixedSize()
                 }
                 .padding(.leading, 10)
@@ -378,7 +378,7 @@ struct FilmStripSplitView: View {
                 .labelsHidden()
                 Text("\(state.frameCount) 格")
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .frame(width: 38, alignment: .trailing)
+                    .frame(width: CGFloat(38).withText, alignment: .trailing)
             }
 
             equalLayoutSlider("起始留边", keyPath: \.leadingInset, range: StudioOptions.stripInsets)
@@ -430,7 +430,7 @@ struct FilmStripSplitView: View {
                     }
                 }
                 .labelsHidden()
-                .frame(width: 82)
+                .frame(width: CGFloat(82).withText)
             }
 
             ForEach(FilmStripFrameEdge.allCases) { edge in

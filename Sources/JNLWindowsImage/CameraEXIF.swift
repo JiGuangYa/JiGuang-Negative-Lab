@@ -105,8 +105,10 @@ final class CameraEXIF {
         return String(decoding: value.data.prefix { $0 != 0 }, as: UTF8.self)
     }
 
-    func segment(width: Int, height: Int, colorSpace: ExportColorSpace, catalog: ExportMetadata?, version: String?, gray: Bool = false) -> Data {
+    func segment(width: Int, height: Int, colorSpace: ExportColorSpace, catalog: ExportMetadata?, version: String?, gray: Bool = false,
+                 resolution: Int? = nil) -> Data {
         var image = image, capture = capture
+        if let resolution { image[282] = .fraction(Double(resolution)); image[283] = .fraction(Double(resolution)) }
         if let original = catalog?.originalTime {
             if let scan = scanTime ?? catalog?.digitizedAt { capture[36868] = .text(scan) }
             capture[36867] = .text(original)

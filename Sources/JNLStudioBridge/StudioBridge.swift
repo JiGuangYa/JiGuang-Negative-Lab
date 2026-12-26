@@ -119,6 +119,15 @@ package final class StudioBridge {
         platform.report = { [weak self] in self?.emit(.error, Self.failure($0)) }
     }
 
+    /// The window is in front again after a click on the notification.
+    package func noticeOpened() {
+        platform.noticeOpened()
+        let queue = store.isShowingExportQueue
+        store.isShowingExportQueue = false
+        if subscribed { emit(.opened, Opened(queue: queue)) }
+        invalidate()
+    }
+
     package func disconnect() {
         generation &+= 1
         subscribed = false
@@ -159,8 +168,8 @@ package final class StudioBridge {
 
     private var openPanels: [Bool] {
         let s = store
-        return [s.isShowingExportSetup, s.contactSheet != nil, s.recipe != nil, s.printMap != nil, s.frameLog != nil, s.webAlbum != nil,
-                s.lightCheck != nil, s.retakes != nil, s.scanRigPanel != nil,
+        return [s.isShowingExportSetup, s.contactSheet != nil, s.photoPrint != nil, s.recipe != nil, s.printMap != nil, s.frameLog != nil, s.webAlbum != nil,
+                s.lightCheck != nil, s.fixedDust != nil, s.whiteSource != nil, s.retakes != nil, s.scanRigPanel != nil,
                 s.level != nil, s.match != nil, s.tetherDraft != nil, s.releaseNotes != nil, s.renameDraft != nil, s.moveDraft != nil,
                 s.stockDraft != nil, s.rollHistory != nil, s.newPhotosDraft != nil, s.yearbook != nil,
                 s.albumDraft != nil, s.consistency != nil, s.lightbox != nil, s.isShowingBatchFailures]
@@ -333,11 +342,13 @@ package final class StudioBridge {
                         // Draft input follows its edit on the same transport, ahead
                         // of the coalesced state. Bind it to that live revision.
                         guard let asset = store.asset(id: p.assetID) else { throw CancellationError() }
-                        if p.contactSheet != nil || p.recipe != nil || p.printMap == true {
+                        if p.contactSheet != nil || p.photoPrint != nil || p.recipe != nil || p.printMap == true {
                             let page = if p.printMap == true {
                                 try await store.printMapImage(maxDimension: p.maxDimension)
                             } else if let picture = p.recipe {
                                 try await store.recipeImage(picture, maxDimension: p.maxDimension)
+                            } else if let settings = p.photoPrint {
+                                try await store.photoPrintPreview(settings, page: p.page ?? 0, maxDimension: p.maxDimension)
                             } else {
                                 try await store.contactSheetPreview(p.contactSheet!, page: p.page ?? 0, maxDimension: p.maxDimension)
                             }
@@ -356,7 +367,8 @@ package final class StudioBridge {
                             return try reply(nil as Bool?)
                         }
                         if let picture = p.match {
-                            let image = try await store.matchPicture(picture, of: asset.id)
+                            let image = store.whiteSource == nil ? try await store.matchPicture(picture, of: asset.id)
+                                : try await store.whiteSourcePicture(picture, of: asset.id)
                             guard frames[p.purpose]?.0 == uuid, let raster = image.storage as? RenderedPixels
                             else { throw CancellationError() }
                             try sendPixels(p, raster)

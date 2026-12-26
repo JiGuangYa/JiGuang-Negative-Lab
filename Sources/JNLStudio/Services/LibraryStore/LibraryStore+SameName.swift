@@ -19,21 +19,27 @@ package extension LibraryStore {
             numbers[root, default: 0] += 1
             let outputs = [(recipe: recipe, folder: root)]
                 + plans.map { (recipe: $0.recipe.normalized, folder: exportFolder(for: $0, in: root)) }
-            let size = asset.originalFileInfo.map {
-                StudioGeometry.detailPixelSize(
-                    metadata: ImageMetadata(pixelWidth: $0.width, pixelHeight: $0.height).oriented(for: asset), asset: asset
-                )
-            }
+            let size = exportedPixelSize(asset)
             return outputs.map { settings, folder in
                 let recipe = settings.forOutput(asset.adjustments, isConverted: asset.isConverted, hasColorLook: colorLook(for: asset) != nil)
                 return (asset, recipe, ExportRequest(
                     photo: asset.id, folder: folder,
                     baseName: exportBaseName(for: asset, sequence: numbers[root] ?? 1, date: date, recipe: recipe) + recipe.filenameSuffix,
                     pathExtension: recipe.fileExtension,
-                    estimatedBytes: size.map { recipe.estimatedBytes(width: Double($0.width), height: Double($0.height)) },
+                    estimatedBytes: size.map { recipe.estimatedBytes(width: $0.width, height: $0.height) },
                     grayscale: settings.grayscale == true ? recipe.grayscale == true : nil
                 ))
             }
+        }
+    }
+
+    /// The whole developed photo. nil as long as the scan was not read.
+    internal func exportedPixelSize(_ asset: FilmAsset) -> (width: Double, height: Double)? {
+        asset.originalFileInfo.map {
+            let size = StudioGeometry.detailPixelSize(
+                metadata: ImageMetadata(pixelWidth: $0.width, pixelHeight: $0.height).oriented(for: asset), asset: asset
+            )
+            return (Double(size.width), Double(size.height))
         }
     }
 
@@ -74,14 +80,14 @@ package extension LibraryStore {
                 var targets = targets
                 return targets.preflight(requests, freeBytes: freeSpace(folder))
             }
-            let result = await withTaskCancellationHandler { await check.value } onCancel: { check.cancel() }
+            var result = await withTaskCancellationHandler { await check.value } onCancel: { check.cancel() }
             guard !Task.isCancelled, isShowingExportSetup else { return }
-            var checked = result
+            result.print = recipe.printCheck(exportDraftAssets.compactMap(exportedPixelSize))
             if usesRollFolders, let sample = requests.dropFirst(exportPlans.active.count).first {
                 let relative = sample.folder.pathComponents.dropFirst(folder.pathComponents.count)
-                checked.folderExample = (Array(relative) + [sample.baseName + "." + sample.pathExtension]).joined(separator: "/")
+                result.folderExample = (Array(relative) + [sample.baseName + "." + sample.pathExtension]).joined(separator: "/")
             }
-            exportPreflight = checked
+            exportPreflight = result
         }
     }
 

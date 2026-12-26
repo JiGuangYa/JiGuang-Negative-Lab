@@ -67,13 +67,8 @@ struct PrinterKeysLegend: View {
 
     private func text(_ control: FineTuneControl) -> String {
         guard let adjustments = store.selectedAsset?.adjustments else { return "" }
-        let value = switch control {
-        case .exposure: adjustments.exposure
-        case .contrast: adjustments.contrast
-        case .tint: adjustments.tint
-        case .temperature: adjustments.temperature
-        }
-        return store.control(control.id).format.display(value)
+        let spec = store.control(control.id)
+        return spec.format.display(spec.shown(control.stored(in: adjustments)))
     }
 
     private func value(of control: FineTuneControl) -> some View {

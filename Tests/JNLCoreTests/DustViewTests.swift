@@ -13,5 +13,7 @@ struct DustViewTests {
         #expect(result[8] > view(0)[8])
         #expect(result[4] == 0 && result[7] == 255)
         #expect(result[32] == 0 && result[43] == 0)
+        let huge = [UInt8]().withUnsafeBytes { DustView.overlay(rgba: $0, width: Int.max, height: 1, rowBytes: 0, sensitivity: 1) }
+        #expect(huge.isEmpty)
     }
 }

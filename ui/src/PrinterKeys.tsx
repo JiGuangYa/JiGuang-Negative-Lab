@@ -1,6 +1,7 @@
 import { Dismiss16Regular } from '@fluentui/react-icons'
 import { B } from './design/Controls'
 import { t } from './i18n'
+import { shownValue } from './film'
 import { command, current, useUI } from './store'
 import { fineTune, keyTitle, printerKeys, showsPrinter } from './commands'
 import type { FineTuneControl } from './bridge/generated/studio'
@@ -17,7 +18,7 @@ export function PrinterKeys() {
     d = useUI((s) => current(s)?.adjustments)
   if (!shown || !d) return null
   const text = (control: FineTuneControl) => {
-    const value = +d[control].toFixed(digits[control])
+    const value = +shownValue(control, d[control]).toFixed(digits[control])
     return (value > 0 ? '+' : value < 0 ? '−' : '') + Math.abs(value).toFixed(digits[control])
   }
   const key = (control: FineTuneControl, up: boolean) => {

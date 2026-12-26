@@ -47,7 +47,7 @@ struct RollHistoryView: View {
                         .disabled(!draft.canRestore)
                 }
             }
-            .padding(24).frame(width: 470)
+            .padding(24).frame(width: CGFloat(470).withText)
         }
     }
 }

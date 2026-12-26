@@ -293,6 +293,36 @@ func testAnalysis() -> FilmAnalysis {
         }
     }
 
+    @Test func chromaNoiseKeepsTilesAndFullPreviewInStep() throws {
+        let source = try LinearImage(width: 64, height: 40, pixels: (0..<64 * 40).map { index in
+            let x = index % 64, y = index / 64
+            let edge = x < 32 ? Pixel(0.32, 0.15, 0.12, 1) : Pixel(0.12, 0.18, 0.34, 1)
+            let grain = Float((x * 13 + y * 7) % 11) / 10_000
+            return Pixel(edge.x + grain, edge.y + grain * 0.4, edge.z + grain * 0.2, 1)
+        })
+        var adjustments = FilmAdjustments.neutral
+        adjustments.chromaNoiseReduction = 1
+        var export = RenderRequest(source: source, adjustments: adjustments,
+                                   isConverted: false, target: .export(.init(format: .tiff, colorSpace: .sRGB)))
+        let whole = try Renderer.render(export).image
+        var tiled = Data()
+        try Renderer.streamExport(export, tileRows: 7) { _, tile in tiled.append(tile.data) }
+        #expect(tiled == whole.data)
+
+        export.target = .preview(longEdge: 64)
+        let preview = try Renderer.render(export).image.raster()
+        let finished = try whole.raster()
+        #expect(preview.width == finished.width && preview.height == finished.height)
+        for (a, b) in zip(preview.rgba, finished.rgba) { #expect(abs(Int(a) - Int(b)) <= 2) }
+
+        adjustments.chromaNoiseReduction = nil
+        export.adjustments = adjustments
+        let zero = try Renderer.render(export).image.raster()
+        export.adjustments.chromaNoiseReduction = 0
+        let explicitZero = try Renderer.render(export).image.raster()
+        #expect(zero.rgba == explicitZero.rgba)
+    }
+
     @Test func theToneCurveBendsThePictureOnly() throws {
         let analysis = testAnalysis()
         func picture(_ curve: ToneCurve?, mono: Bool = false) throws -> [UInt8] {

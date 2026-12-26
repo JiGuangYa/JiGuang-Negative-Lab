@@ -37,7 +37,7 @@ struct SmartAlbumView: View {
                 footer(draft)
             }
             .padding(20)
-            .frame(width: 640)
+            .frame(width: CGFloat(640).withText)
             .background(.ultraThinMaterial)
             .onAppear { isNaming = true }
         }
@@ -66,13 +66,13 @@ struct SmartAlbumView: View {
                     }
                     .labelsHidden()
                     .accessibilityLabel(L10n.catalogueTitle("album.what", fallback: "条件"))
-                    .frame(width: 130, alignment: .leading)
+                    .frame(width: CGFloat(130).withText, alignment: .leading)
                     Picker("", selection: binding(rule, \.comparison)) {
                         ForEach(rule.field.comparisons, id: \.self) { Text($0.title(for: rule.field)).tag($0) }
                     }
                     .labelsHidden()
                     .accessibilityLabel(L10n.catalogueTitle("album.how", fallback: "比较方式"))
-                    .frame(width: 100, alignment: .leading)
+                    .frame(width: CGFloat(100).withText, alignment: .leading)
                     // Without a value the row keeps its columns.
                     HStack(spacing: 0) { value(rule) }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -139,7 +139,7 @@ struct SmartAlbumView: View {
                     .textFieldStyle(.roundedBorder)
                     .monospacedDigit()
                     .accessibilityLabel(label)
-                    .frame(width: 72)
+                    .frame(width: CGFloat(72).withText)
                 if rule.field == .imported { Text(L10n.catalogueTitle("album.days", fallback: "天内")) }
             }
         } else {

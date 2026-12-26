@@ -565,7 +565,7 @@ struct LoupeLens: View {
                 .font(.system(size: 11, weight: .semibold, design: .rounded))
                 .monospacedDigit()
                 .padding(.horizontal, 8)
-                .frame(height: 20)
+                .frame(height: CGFloat(20).withText)
                 .glassEffect(.regular, in: .capsule)
                 .padding(.bottom, 12)
         }
@@ -742,7 +742,7 @@ private struct SurveyView: View {
                         Text(zoom.isFit ? L10n.catalogueTitle("windows.fit", fallback: "适合")
                             : String(format: "%.0f%%", zoom.shared.scale / actual(focus) * 100))
                             .monospacedDigit()
-                            .frame(minWidth: 52, minHeight: 26)
+                            .frame(minWidth: CGFloat(52).withText, minHeight: CGFloat(26).withText)
                             .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -886,7 +886,7 @@ private struct SurveyPhoto: View {
             }
             .font(.system(size: 11, weight: .semibold))
             .padding(.horizontal, 10)
-            .frame(height: 26)
+            .frame(height: CGFloat(26).withText)
             .glassEffect(.regular, in: .capsule)
             .padding(8)
             .allowsHitTesting(false)

@@ -151,3 +151,82 @@
 - **整卷导出**从 11.70 秒降至 8.05 秒，单张中位 325.36 ms，最慢 432.11 ms。结束减开始从 +4683.85 MB 变为 −122.31 MB。前、后 12 张中位数分别为 311.75 和 329.89 ms，相差 5.82%，原来相差 61.63%。另一次完整运行只改写入和回收、尚未加预读时，内存增量已降到 −124.11 MB，前后半卷仍为 295.93 和 570.33 ms。文件缓存状态和系统负载都会影响计时。
 - **单次大图**在返回瞬间只有 9600 万像素密集除尘低于本次峰值的一半。相同尺寸的分散点、远距离仿制和细节预览分别为 51.3%、51.6% 和 64.3%。保留管线并空闲 2 秒后，8 项中有 7 项低于一半，6000×4000 细节图仍为 53.9%。这些读数包含约 193 MB 的进程起始占用和仍需显示的预览。没有为等系统回收而延迟交付图像。
 - **导出后的预览**首尾相差 +19.96 MB，斜率 +16.10 MB/100 次。峰值 footprint 下降了 83.0%，峰值 RSS 却增加了 37.9%，两种指标不能互换。此次大图库加载慢了 26.0%，连续编辑的主线程最大间隔为 60.46 ms。各项只作同机单次比较。
+
+## 0.33 round 5 speed changes
+
+2026-12-26, `JiGuangYa/jnl-r5-speed`. This entry records machine-independent
+measurements and the conditions of the attempted wall-clock run. The portable
+encoder now writes each output row directly into the final `Data` buffer. A
+128-row tile therefore no longer retains its temporary SIMD array or performs a
+second full-tile copy. The removed temporary is exactly 0.9216 MB for an
+1800-pixel-wide 8-bit tile and 1.8432 MB for a 16-bit tile. Pixel bytes remain
+identical, as checked by the existing byte-equality render tests.
+
+The bridge keeps the asset and roll maps when a delta changes one or more
+photos. It updates the private maps in place and walks only affected rolls, so a one-photo edit in a 50,000 photo catalog touches one roll's entries instead of copying or rebuilding 50,000 map entries. Shared-buffer thumbnail requests use the same six-request lane as URL
+fallback requests, which bounds decode and canvas work while scrolling.
+
+Checks on this branch were 21/21 `RenderingTests`, 44/44 UI Vitest tests, and a
+clean `pnpm typecheck`. A same-load quick benchmark was started on a clean
+pre-change worktree through `/tmp/jnl-rounds/slot.sh`, but its diagnostic Swift
+compile remained in uninterruptible sleep for more than six minutes while other
+round builds occupied the machine. It produced no results file, so no wall-time
+or peak-memory claim is made here. Re-run
+`./scripts/perf-benchmark.sh --quick --output .build/perf-speed-after --compare
+.build/perf-speed-before/results.json` after the shared build queue clears.
+
+## Round 5 measurement probes
+
+The portable benchmark product now accepts `JNL_BENCH_MP` values such as 24,
+45 and 100, `JNL_BENCH_SAMPLES`, `--speed` for a single archival TIFF stream,
+and `--slider` for 125 interactive thumbnail frames. Run each megapixel size in
+its own process through the shared slot and a scratch path.
+
+```sh
+JNL_BENCH_MP=24 JNL_BENCH_SAMPLES=1 /tmp/jnl-rounds/slot.sh swift \
+  swift run --scratch-path .build/speed-bench jnl-render-bench --speed --slider
+```
+
+The library benchmark accepts `--library-count 10000` or `--library-count 50000`
+independently of `--quick`, so load, save and checkpoint figures can be recorded
+at both requested sizes. The web probe recorded 841 ms shell readiness,
+14 ready thumbnails after fast leafing through 5,000 mock frames, 123,000,000
+reported Chromium heap bytes, and a 4,076 KB production `dist` directory on the
+same Mac. The browser probe is reporting only and has no timing gate.
+
+## Paused measurement state
+
+The first completed probes on 2026-12-26 recorded 24 MP archival export at
+121,399.47 ms and 125 thumbnail slider frames at 365.78 ms median / 422.38 ms
+p95 on the M4. The in-process peak RSS delta was zero because the source
+fixture had already established the process high-water mark. The 10,000-photo
+store measured 606.77 ms load, 444.32 MB peak footprint, 1,071.07 ms full save,
+and a 43,929.68 ms checkpoint edit with a 78.42 ms longest main-actor interval.
+The 50,000-photo, 45 MP and 100 MP runs were paused before results. The report
+file records the exact partial results and next steps.
+
+## Renderer and large-library measurements
+
+On the M4, one cold process per renderer size with one archival TIFF sample and
+125 interactive thumbnail frames measured 24 MP at **121,399.47 ms export /
+365.78 ms median slider / 422.38 ms p95 slider**, 45 MP at **226,197.07 ms /
+347.57 ms / 397.38 ms**, and 100 MP at **513,463.51 ms / 437.21 ms /
+734.93 ms**. External `/usr/bin/time -l` peak RSS was **727,334,912 bytes** at
+45 MP and **838,565,888 bytes** at 100 MP. Peak footprint at 100 MP was
+**1,630,783,072 bytes**. The 24 MP and 100 MP in-process RSS deltas were zero
+because source construction established the high-water mark before timed work.
+
+The shared-store run on the same M4 measured 10,000 photos at 606.77 ms load,
+1,071.07 ms save and 43,929.68 ms checkpoint with 444.32 MB peak footprint.
+The 50,000-photo run measured **4,065.37 ms load**, **4,758.67 ms save**,
+and **34,900.22 ms checkpoint** with **1,248.05 MB peak footprint** and a
+**647.70 ms** longest main-actor interval. Its library file was **185.54 MB**.
+
+## RAW Windows measurement
+
+On the Windows build machine, `jnl-windows-perf.exe --ci` with the CI RAW fixture
+reported **2.7809 ms** RAW header/import, **94.2375 ms** first RAW preview, and
+**113.0418 ms** for the RAW thumbnail batch. The run used the existing
+LibRaw/WIC sensor decode path and its three-file CI workload. The current
+`LinearDecoder` has no embedded-preview extraction branch. The benchmark did
+not expose peak working-set memory, so RAW memory remains a follow-up limit.

@@ -142,9 +142,9 @@ struct PlacesTests {
         _ = store.flushPendingSave()
         let written = try Data(contentsOf: file)
         store.rememberPlace()
+        #expect(try Data(contentsOf: file) == written)
         var again = await restarted(library)
         #expect(again.selectedSection == .allPhotos && again.selectedAssetID == ids[2])
-        #expect(try Data(contentsOf: file) == written)
 
         await store.selectRoll(store.rolls[0].id)
         await store.selectAsset(ids[1])

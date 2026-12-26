@@ -1,0 +1,138 @@
+import Foundation
+import JNLCore
+
+/// A measurement kept while the app runs. The library does not hold it: a
+/// better one in the next version starts from the files again.
+struct MeasuredScan {
+    struct Source: Equatable {
+        let url: URL
+        let orientation: RAWSourceOrientation?
+        let crop: NormalizedRect?
+        let aperture: NormalizedRect?
+        let level: ScanLevel?
+        let isPositive: Bool
+    }
+
+    let source: Source
+    /// nil if the scan could not be read.
+    let check: ScanCheck?
+}
+
+package extension ScanWarning {
+    /// A word or two for a crowded bar.
+    var brief: String {
+        switch self {
+        case .clipped: L10n.catalogueTitle("windows.scan.brief.clipped", fallback: "翻拍过曝")
+        case .underexposed: L10n.catalogueTitle("windows.scan.brief.underexposed", fallback: "翻拍欠曝")
+        case .soft: L10n.catalogueTitle("windows.scan.brief.soft", fallback: "可能失焦")
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .clipped: L10n.catalogueTitle("windows.scan.clipped", fallback: "翻拍过曝，部分片基已经溢出")
+        case .underexposed: L10n.catalogueTitle("windows.scan.underexposed", fallback: "翻拍欠曝，片基太暗")
+        case .soft: L10n.catalogueTitle("windows.scan.soft", fallback: "明显不如整卷清晰，翻拍可能失焦")
+        }
+    }
+}
+
+// MARK: - Hints about the scans, measured while nothing else is going on
+
+package extension LibraryStore {
+    /// What a scan suffers from, all versions of a photo alike.
+    func scanWarnings(of asset: FilmAsset) -> [ScanWarning] { scanWarnings[asset.familyID] ?? [] }
+
+    /// One line for a tooltip. nil without warnings.
+    func scanWarningText(of asset: FilmAsset) -> String? {
+        let warnings = scanWarnings(of: asset)
+        return warnings.isEmpty ? nil : warnings.map(\.title).joined(separator: "\n")
+    }
+
+    /// The photo that came in last from the camera, while the film still lies
+    /// on the stand.
+    var tetheredWarnings: [ScanWarning] {
+        tether?.latestID.flatMap(asset(withID:)).map(scanWarnings) ?? []
+    }
+
+    /// Looks through the roll in view, one photo at a time. The app starts
+    /// this once; it waits for whatever the user is doing.
+    func startScanChecks() {
+        guard scanCheckTask == nil else { return }
+        scanCheckTask = Task { [weak self] in
+            while !Task.isCancelled {
+                let worked = await self?.checkNextScan()
+                guard let worked else { return }
+                try? await Task.sleep(for: .milliseconds(worked ? 50 : 1_500))
+            }
+        }
+    }
+
+    /// False if there was nothing to do, or no time for it.
+    @discardableResult
+    internal func checkNextScan() async -> Bool {
+        guard !isBusyForScanChecks, let (asset, roll) = nextScanToCheck else { return false }
+        let source = scanSource(asset)
+        let check = await measureScan(asset)
+        guard !Task.isCancelled else { return false }
+        scanChecks[asset.familyID] = MeasuredScan(source: source, check: check)
+        updateScanWarnings(ofRoll: roll)
+        return true
+    }
+
+    private var isBusyForScanChecks: Bool {
+        isRendering || isBatchRunning || isImporting || exportQueueTask != nil || retakeTask != nil || consistencyTask != nil
+            || Date.now.timeIntervalSince(lastUndoRegistration) < 1
+    }
+
+    private func scanSource(_ asset: FilmAsset) -> MeasuredScan.Source {
+        .init(url: asset.url, orientation: asset.rawSourceOrientation, crop: asset.sourceCrop,
+              aperture: asset.filmAnalysis?.manualAperture, level: asset.adjustments.scanLevel(aspect: 1.5), isPositive: asset.isSlide == true)
+    }
+
+    /// The newest photo from the camera first, then the one in view.
+    private var nextScanToCheck: (FilmAsset, UUID)? {
+        func next(_ roll: FilmRoll, first id: UUID?) -> FilmAsset? {
+            let photos = roll.assets.lazy.filter { [self] asset in
+                asset.trashedAt == nil && asset.copyOf == nil && !isSourceMissing(asset)
+                    && scanChecks[asset.familyID]?.source != scanSource(asset)
+            }
+            return photos.first { $0.id == id } ?? photos.first
+        }
+        for (roll, id) in [(activeRoll(tether?.rollID), tether?.latestID), (rollInView, selectedAssetID)] {
+            if let roll, let photo = next(roll, first: id) { return (photo, roll.id) }
+        }
+        return nil
+    }
+
+    private func measureScan(_ asset: FilmAsset) async -> ScanCheck? {
+        // The flat field changes how bright a pixel is, not whether it clipped.
+        guard let scan = try? await exportPipeline.scanMap(for: asset, flatFieldProfile: nil, longEdge: ScanCheck.longEdge) else { return nil }
+        var analysis = asset.filmAnalysis
+        if analysis?.densityStatistics == nil || analysis?.sourceFlatFieldRevision != nil {
+            var plain = asset
+            // Measured afresh: what is stored was measured with the field.
+            plain.filmAnalysis = analysis?.manualAperture == nil ? nil : analysis
+            plain.filmAnalysis?.densityStatistics = nil
+            analysis = try? await exportPipeline.densityAnalysis(for: plain, flatFieldProfile: nil, maxDimension: 240)
+        }
+        guard let analysis else { return nil }
+        let frame = ScanFraming(asset.adjustments, analysis: analysis, aspect: Double(scan.width) / Double(scan.height)).levelArea
+        let statistics = analysis.densityStatistics, isPositive = asset.isSlide == true
+        let base = statistics?.filmBaseSource == .filmBorder ? statistics?.filmBaseLinear : nil
+        return await Task.detached(priority: .utility) {
+            ScanCheck(scan, frame: frame, base: base, isPositive: isPositive)
+        }.value
+    }
+
+    /// How sharp a photo has to be depends on the others of its roll.
+    private func updateScanWarnings(ofRoll id: UUID) {
+        guard let roll = activeRoll(id) else { return }
+        var checks: [UUID: ScanCheck] = [:]
+        for asset in roll.assets where asset.trashedAt == nil { checks[asset.familyID] = scanChecks[asset.familyID]?.check }
+        let found = ScanCheck.warnings(checks)
+        var warnings = scanWarnings
+        for asset in roll.assets { warnings[asset.familyID] = found[asset.familyID] }
+        if warnings != scanWarnings { scanWarnings = warnings }
+    }
+}

@@ -361,6 +361,7 @@ package extension LibraryStore {
         // Count what this run did: the list keeps what earlier ones left and
         // may be cleared while the last file is still being recorded.
         var completed = 0, failed = 0, skipped = 0
+        let start = uptime()
         var identities = [URL: OriginalIdentity?]()
         while canWriteExportQueue, let queuedIndex = exportJobs.firstIndex(where: { $0.status == .queued }) {
             var index = queuedIndex
@@ -518,7 +519,7 @@ package extension LibraryStore {
                     exportQueueTask = nil
                     saveExportQueue()
                     statusNotice = pause.message(pendingExportCount)
-                    requestAttentionIfInactive()
+                    exportPaused(since: start)
                     return
                 } else {
                     exportJobs[current].status = .failed
@@ -543,12 +544,12 @@ package extension LibraryStore {
             startExportQueueIfNeeded()
         } else if failed > 0 {
             statusNotice = StudioMessage("studio.failed", "导出队列完成，%@ 项失败", failed)
-            requestAttentionIfInactive()
+            exportFinished(since: start, completed: completed, failed: failed)
         } else if completed > 0 {
             recordEvent(.exported)
             statusNotice = StudioMessage("studio.done", "导出队列完成，共 %@ 项", completed)
                 + (skipped > 0 ? StudioMessage("studio.sameNameSkipped", "，跳过 %@ 个已有文件", skipped) : .empty)
-            requestAttentionIfInactive()
+            exportFinished(since: start, completed: completed, failed: failed)
         } else if skipped > 0 {
             statusNotice = StudioMessage("studio.allSkipped", "同名文件都已存在，没有需要导出的照片")
         }
@@ -744,10 +745,6 @@ package extension LibraryStore {
         let label = attention > 0 ? "\(attention)" : nil
         platform.setExportBadge(label)
     }
-
-    fileprivate func requestAttentionIfInactive() {
-        platform.requestAttentionIfInactive()
-    }
 }
 
 // MARK: - Export naming and metadata
@@ -759,6 +756,8 @@ package extension LibraryStore {
         let roll = location(of: asset.id).map { rolls[$0.roll] }
         return [
             "name": asset.filenameStem,
+            "title": asset.title ?? "",
+            "caption": asset.caption ?? "",
             "roll": roll?.name ?? "",
             "stock": roll?.filmStock ?? "",
             "seq": String(format: "%03d", sequence),
@@ -848,7 +847,7 @@ package extension LibraryStore {
     func exportMetadata(for asset: FilmAsset, exposureIndex: Int? = nil) -> ExportMetadata {
         let roll = location(of: asset.id).map { rolls[$0.roll] }
         return ExportMetadata(
-            title: asset.filenameStem,
+            title: asset.title?.isEmpty == false ? asset.title! : asset.filenameStem,
             rating: asset.rating,
             colorLabel: asset.colorLabel,
             filmStock: roll?.filmStock,
@@ -857,6 +856,9 @@ package extension LibraryStore {
             filmLens: roll?.filmLens,
             ratedISO: roll?.ratedISO,
             rollNotes: roll?.rollNotes,
+            photoKeywords: asset.keywords,
+            photoTitle: asset.title,
+            caption: asset.caption,
             frameNumber: frameNumber(of: asset),
             record: asset.record,
             exposureIndex: asset.record?.exposedAt?.count == 10 ? exposureIndex : nil,

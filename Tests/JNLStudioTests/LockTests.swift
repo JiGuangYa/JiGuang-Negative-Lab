@@ -133,6 +133,8 @@ struct LockTests {
             guard ids.count == 3, store.activeRolls.count == 1 else { used = 25; continue }
             store.setLocked(true, [ids[1]])
             for selection in [[ids[1]], [ids[0], ids[1]]] {
+                // A new album opens empty: back to the roll of the photos.
+                await store.selectRoll(store.rolls[0].id)
                 await store.selectAsset(selection[0])
                 store.selectedAssetIDs = Set(selection)
                 try await library.settle()
