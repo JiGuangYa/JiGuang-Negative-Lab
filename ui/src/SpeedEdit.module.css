@@ -1,7 +1,7 @@
 .readout {
   position: absolute;
   z-index: 3;
-  bottom: 76px;
+  bottom: 132px;
   left: 50%;
   translate: -50% 0;
   min-width: 148px;

@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
+import { defaults } from '../src/bridge/generated/spec'
 import { click, feature, load } from './helpers'
 
 // A letter held down with the wheel, a drag or the arrows.
@@ -80,7 +81,7 @@ test('two taps and a double click while held go back to the default', async ({ p
   await page.keyboard.press('e')
   await expect(field(page, 'exposure')).toHaveValue(/^0\.8/)
   await tapTwice(page, 'e')
-  await expect.poll(() => read(page, 'exposure')).toBe(0)
+  await expect.poll(() => read(page, 'exposure')).toBe(defaults.exposure)
   await page.keyboard.press('Control+z')
   await expect.poll(() => read(page, 'exposure')).toBe(0.8)
   const at = await middle(page), style = page.locator('main [data-feature="preview.pan"] > div').first()
@@ -88,7 +89,7 @@ test('two taps and a double click while held go back to the default', async ({ p
   await page.keyboard.down('e')
   await page.mouse.dblclick(at.x, at.y)
   await page.keyboard.up('e')
-  await expect.poll(() => read(page, 'exposure')).toBe(0)
+  await expect.poll(() => read(page, 'exposure')).toBe(defaults.exposure)
   expect(await style.getAttribute('style'), 'the photo is not zoomed').toBe(layer)
 })
 
@@ -111,15 +112,16 @@ test('a letter shared with a command still does it on a tap', async ({ page }) =
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
   const contrast = await read(page, 'contrast')
-  const clipping = () => page.evaluate(() => document.querySelector('[data-feature="preview.clipping"]')?.getAttribute('aria-pressed'))
-  const off = await clipping()
+  const warning = page.locator('[data-feature="preview.clipping"]').first()
+  await expect(warning).toBeHidden()
   await page.keyboard.press('j')
-  await expect.poll(clipping).not.toBe(off)
+  await expect(warning).toBeVisible()
   await page.keyboard.down('j')
   await page.keyboard.press('ArrowRight')
   await expect.poll(() => read(page, 'contrast')).toBeCloseTo(contrast + 0.02, 3)
   await page.keyboard.up('j')
-  await expect.poll(clipping).not.toBe(off)
+  await expect(readout(page)).toHaveCount(0)
+  await expect(warning).toBeVisible()
 })
 
 test('stays out of text and tools, works with a Chinese input method and lets go with the window', async ({ page }) => {
@@ -156,8 +158,7 @@ for (const scheme of ['light', 'dark'] as const)
   test('@screenshots speed edit ' + scheme, async ({ page }) => {
     const folder = process.env.JNL_SHOTS ?? 'output/screenshots'
     mkdirSync(folder, { recursive: true })
-    await page.emulateMedia({ colorScheme: scheme })
-    await load(page)
+    await load(page, 'theme=' + scheme)
     await page.keyboard.press('Control+a')
     await page.keyboard.down('e')
     for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight')

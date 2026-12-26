@@ -18,12 +18,13 @@ struct SpeedEditTests {
         }
         defer { library.close() }
         let store = library.store, start = values(store, \.exposure), steps = store.editPosition
+        let moved = ((start[0] + 0.21) * 1000).rounded() / 1000
         store.selectAllVisible()
         #expect(store.pressSpeedEdit("e"))
         for _ in 0..<4 { store.turnSpeedEdit(bySteps: 1) }
         store.turnSpeedEdit(bySteps: 1, fine: true)
         // A quarter step is rounded to what the slider shows.
-        #expect(values(store, \.exposure) == [start[0] + 0.21, 0.71, start[2]])
+        #expect(values(store, \.exposure) == [moved, 0.71, start[2]])
         #expect(store.speedEditReadout == .exposure && store.speedEditCount == 2)
         #expect(store.speedEditText?.value == String(format: "%+.2f", store.selectedAsset!.adjustments.exposure))
         #expect(store.releaseSpeedEdit("e") && store.speedEditHold == nil)
@@ -33,7 +34,7 @@ struct SpeedEditTests {
         store.turnSpeedEdit(bySteps: 1)
         #expect(store.releaseSpeedEdit("e") && store.editPosition == steps + 2)
         store.perform(.undo)
-        #expect(values(store, \.exposure) == [start[0] + 0.21, 0.71, start[2]])
+        #expect(values(store, \.exposure) == [moved, 0.71, start[2]])
         store.perform(.undo)
         #expect(values(store, \.exposure) == start)
         try await library.settle()

@@ -213,11 +213,11 @@ package extension LibraryStore {
         let now = ContinuousClock.now
         let isTap = !hold.hasMoved && hold.since.duration(to: now) < Self.holdDuration
         if isTap {
+            let last = speedEditTap
             endSpeedEdit()
             if workspaceShortcuts.contains(where: { $0.scope == .workspace && $0.key == key && $0.modifiers.isEmpty }) {
                 routeShortcut(key)
-            } else if let last = speedEditTap, last.key == key, last.at.duration(to: now) < Self.doubleTap {
-                speedEditTap = nil
+            } else if let last, last.key == key, last.at.duration(to: now) < Self.doubleTap {
                 resetSpeedEdit(hold.control, hold: hold.id)
                 speedEditReadout = hold.control
                 fadeSpeedEdit()
