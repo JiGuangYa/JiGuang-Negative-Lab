@@ -9,7 +9,7 @@
 
 ## Captured flow
 
-1. **Negative workspace — healthy.** A thumbnail rail, large film preview and deep inspector make the selected frame and next action clear. The current folder is the only visible organizing unit, so it does not replace a durable multi-roll library. Evidence: `qa/audit-v0.3.0/01-nex-launch.png`.
+1. **Negative workspace — healthy.** A thumbnail rail, large film preview and deep inspector make the selected frame and next action clear. The current folder is the only visible organizing unit, so it does not replace a durable multi-roll library.
 2. **Strip import and frame extraction — powerful, specialist-heavy.** The demonstration covers long scan strips, automatic/manual frame cutting, rotation and Dmin/Dmax sampling. These are valuable common-scenario tools, but the dense controls assume existing film-scanning knowledge. Evidence: `qa/audit-v0.3.0/03-import-and-source.png` and `04-contact-sheet-and-edit.png`.
 3. **Tone and histogram — healthy.** Conversion, per-channel density limits, histogram feedback and clipping cues are close to the core photographic task. JNL should keep the one-click default while progressively exposing deeper controls. Evidence: `qa/audit-v0.3.0/05-tone-and-histogram.png`.
 4. **Color grading — capable but dense.** Regional white balance and three-way wheels support difficult negatives. The inspector becomes long and visually uniform, which increases search cost and raises contrast/target-size risks that screenshots alone cannot fully verify. Evidence: `qa/audit-v0.3.0/06-color-grading.png`.

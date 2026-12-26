@@ -40,28 +40,12 @@
 
 ## Evidence
 
+Screenshots taken with a private film roll, or showing the whole desktop, were removed from the repository.
+
 - Source visual truth: `/Users/jiguang/.codex/generated_images/019fe9e3-af72-7763-90ce-c912aea94052/exec-daf83031-1e82-41a6-932b-369f3342590d.png`
-- Implementation screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.3.0.png`
-- Original-comparison screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.3.0-original-compare.png`
-- Rotation screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.3.0-rotated.png`
-- Trash screenshot: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.3.0-trash.png`
-- Normalized implementation: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.3.0-normalized.png`
-- Full-view comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/reference-vs-implementation-v0.3.0.png`
-- v0.4 analysis inspector: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.4.0-analysis.png`
-- v0.4 boundary overlay: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.4.0-boundary.png`
-- v0.9 persisted preset inspector: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.9.0-preset-persistence.png`
-- v0.9 36-frame preset selection: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.9.0-preset-multiselect.png`
-- v0.12 film-stock profile inspector: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.12.0-color-profile.png`
-- v0.12 three-way wheels and active LUT: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.12.0-color-lab.png`
-- v0.12 live wheel drag: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.12.0-color-wheel-drag.png`
-- v0.12 restart persistence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.12.0-color-persistence.png`
-- v0.13 color-managed export settings: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.13.0-export-settings.png`
-- v0.13 persistent export queue: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.13.0-export-queue.png`
-- v0.14 regional white balance and persisted mask controls: `qa/implementation-v0.14.0-white-balance.png`
 - v0.15 density method and two-anchor inspector: `qa/implementation-v0.15.0-density.png`
 - v0.15 public-fixture catalog and fixed checksums: `Tests/Fixtures/manifest.json`
 - v0.15 density CPU/GPU, Float32 and final-sprocket diagnostics: `Tests/JNLCoreDiagnostics.swift`
-- v0.3/v0.4 same-state regression: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/v0.3-vs-v0.4-analysis.png`
 - Focused inspector comparison: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison-v0.2.0.png`
 - Source pixels: 1487 × 1058 at 1×.
 - Implementation viewport: 1195 × 850 logical points at 2×; the window content is 2390 × 1700 pixels inside the captured shadow.
@@ -90,15 +74,13 @@ The inspector was compared separately because full-view text and slider spacing 
 ### Pass 1 — blocked
 
 - Earlier findings: `[P0]` contact sheet incorrectly showed 0 assets because whitespace activated the search filter; `[P1]` the first conversion clipped to a cyan/white result.
-- Evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/history-pass-1-empty-and-clipped.png`.
 - Fixes: normalized the search query and cleared transient search state at bootstrap; replaced film-base division with per-channel low/high/midtone analysis in perceptual space.
-- Post-fix evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/history-pass-2-conversion.png`.
 
 ### Pass 2 — blocked
 
 - Earlier findings: `[P1]` warm-white preview matte overwhelmed the dark canvas; `[P1]` the scaled viewport collapsed the contact sheet to three columns; `[P2]` toolbar safe-area alignment, title truncation, and the tall inspector drifted from the source; `[P2]` photo cells used tap gestures instead of semantic buttons.
 - Fixes: restored a dark preview canvas; calibrated the application to the source aspect; preserved four columns at the scaled width; aligned the toolbar under the hidden title bar; compacted inspector rhythm; moved the histogram to an optional toolbar state; converted photo cells to Buttons.
-- Post-fix evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/reference-vs-implementation.png` and `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison.png`.
+- Post-fix evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison.png`.
 
 ### Pass 3 — passed
 
@@ -109,8 +91,8 @@ The inspector was compared separately because full-view text and slider spacing 
 ### Pass 4 — v0.2.0 regression passed
 
 - Added multi-selection and batch controls without changing the four-region composition or hiding persistent controls.
-- Full-view and focused evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/reference-vs-implementation-v0.2.0.png` and `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison-v0.2.0.png`.
-- Multi-selection evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.2.0-multiselect.png` shows four consistently selected contact-sheet and filmstrip cells, `已选择 4 张`, `处理所选`, and `导出 4 张` states.
+- Focused evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/focused-inspector-comparison-v0.2.0.png`.
+- Multi-selection evidence (screenshot removed): four consistently selected contact-sheet and filmstrip cells, `已选择 4 张`, `处理所选`, and `导出 4 张` states.
 - Real UI flow verified: Shift-select frames 002–005; batch-convert four NEFs; verify uncorrected count 35 → 31 and completion message; batch-reset and verify 31 → 35; batch-convert frames 002–003; export two full-resolution JPEG files (4,134,572 and 3,104,929 bytes); batch-reset and restore frame 001.
 - No new actionable P0/P1/P2 visual or interaction findings.
 
@@ -120,8 +102,7 @@ The inspector was compared separately because full-view text and slider spacing 
 - Added original comparison, fit/zoom/pan, rotate and horizontal flip with persistent, non-destructive state.
 - The first v0.3 layout pass exposed `[P2]` trailing inspector clipping at the target window width. Root cause was the preview toolbar's native intrinsic width; the final responsive toolbar switches to compact zoom controls while the inspector keeps all geometry controls.
 - The next comparison exposed `[P2]` a three-column contact sheet after width redistribution. The final adaptive grid preserves four columns at the target viewport with smaller minimum cells.
-- Final full-view evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/reference-vs-implementation-v0.3.0.png`.
-- State evidence: original comparison, 90° rotation and trash/restore screenshots listed above. The personal library JSON hash remained `a0dfa342f79ccc1d56d7571651a6f10cf534feb5967509e6d22b02d450b87c0d` before and after UI regression.
+- State evidence covered original comparison, 90° rotation and trash/restore. The personal library JSON hash remained `a0dfa342f79ccc1d56d7571651a6f10cf534feb5967509e6d22b02d450b87c0d` before and after UI regression.
 - No remaining actionable P0/P1/P2 visual or interaction findings.
 
 ### Pass 6 — v0.4.0 automatic frame analysis passed
@@ -131,7 +112,6 @@ The inspector was compared separately because full-view text and slider spacing 
 - The final detector stops at the 35mm image-side boundary and samples inside it. On the real NEF it reports `77.2% × 75.8%`, `95%` confidence and about 1,000 valid film-base samples; tonal endpoints are back within the v0.3 baseline.
 - The dashed boundary guide was exercised in landscape and after a 90° rotation. It follows non-destructive orientation state and never enters the rendered/exported image.
 - Reanalysis changed the persisted analysis timestamp and reproduced the same boundary. UI QA ran against a temporary library path; the personal library hash remained `a0dfa342f79ccc1d56d7571651a6f10cf534feb5967509e6d22b02d450b87c0d`.
-- Final same-state evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/v0.3-vs-v0.4-analysis.png`; boundary evidence: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.4.0-boundary.png`.
 - No remaining actionable P0/P1/P2 visual or interaction findings.
 
 ### Pass 7 — v0.9.0 development presets passed
