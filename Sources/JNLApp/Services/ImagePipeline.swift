@@ -1060,9 +1060,12 @@ actor ImagePipeline: StudioSourceReader {
         metadata: ExportMetadata? = nil
     ) throws -> Bool {
         defer { context.clearCaches() }
-        let recipe = recipe.normalized
+        let recipe = recipe.normalized.forOutput(asset.adjustments, isConverted: asset.isConverted, hasColorLook: colorLook != nil)
         let caption = recipe.captionLines(metadata)
-        let metadata = recipe.embedded(metadata)
+        var metadata = recipe.embedded(metadata)
+        if metadata?.originalTime != nil, metadata?.digitizedAt == nil {
+            metadata?.digitizedAt = ExportMetadata.scanTime(self.metadata(for: asset.url).capturedAt)
+        }
         let written = try autoreleasepool {
             try writeExport(
                 asset: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
@@ -1106,7 +1109,14 @@ actor ImagePipeline: StudioSourceReader {
             rollDensityReference: rollDensityReference
         )
         if let step = rendered.missingStep { throw ImagePipelineError.missingRenderStep(step) }
-        let colorSpace = outputColorSpace(for: recipe.colorSpace)
+        let gray = recipe.grayscale == true
+        let colorSpace: CGColorSpace
+        if gray {
+            guard let profile = CGColorSpace(iccData: ICCProfile.gray as CFData) else { throw ImagePipelineError.renderFailed }
+            colorSpace = profile
+        } else {
+            colorSpace = outputColorSpace(for: recipe.colorSpace)
+        }
         let resized = try sharpened(
             resizedForExport(rendered.image, recipe: recipe, captionLines: caption.count), for: recipe.sharpening
         )
@@ -1148,7 +1158,7 @@ actor ImagePipeline: StudioSourceReader {
             // tile origins (an eager draw can change resampled pixels).
             guard let image = context.createCGImage(
                 output, from: output.extent,
-                format: recipe.bitDepth == .sixteen ? .RGBA16 : .RGBA8,
+                format: gray ? (recipe.bitDepth == .sixteen ? .L16 : .L8) : (recipe.bitDepth == .sixteen ? .RGBA16 : .RGBA8),
                 colorSpace: colorSpace, deferred: true
             ) else { throw ImagePipelineError.renderFailed }
             // Include XMP in the same pass to avoid a second full-size TIFF on disk.
@@ -1177,7 +1187,15 @@ actor ImagePipeline: StudioSourceReader {
     }
 
     private nonisolated static func xmpMetadata(for metadata: ExportMetadata) -> CGImageMetadata? {
-        CGImageMetadataCreateFromXMPData(Data(xmpPacket(for: metadata).utf8) as CFData)
+        guard let packet = CGImageMetadataCreateFromXMPData(Data(xmpPacket(for: metadata).utf8) as CFData) else { return nil }
+        guard let original = metadata.originalTime else { return packet }
+        guard let tags = CGImageMetadataCreateMutableCopy(packet) else { return nil }
+        for (key, value) in [(kCGImagePropertyExifDateTimeOriginal, original), (kCGImagePropertyExifDateTimeDigitized, metadata.digitizedAt)] {
+            if let value, !CGImageMetadataSetValueMatchingImageProperty(tags, kCGImagePropertyExifDictionary, key, value as CFString) {
+                return nil
+            }
+        }
+        return tags
     }
 
     nonisolated static func xmpPacket(for metadata: ExportMetadata) -> String {

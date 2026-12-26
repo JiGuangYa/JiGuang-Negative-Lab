@@ -130,7 +130,7 @@ struct BatchFailureTests {
         store.startBatchConversion()
         try await finish(store)
         store.showBatchFailures()
-        store.treatSelection(asSlide: true)
+        store.treatSelection(as: .slide)
         #expect(store.openBatchFailures.isEmpty && !store.canRetryBatch)
     }
 

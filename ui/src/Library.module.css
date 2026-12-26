@@ -188,6 +188,12 @@ button.more {
   padding: 1px;
   background: #10111591;
 }
+.image > .lock {
+  padding: 1px;
+}
+.image > .copy ~ .lock {
+  bottom: 24px;
+}
 .image > .outdated {
   inset: auto 3px 3px auto;
   color: #fff;

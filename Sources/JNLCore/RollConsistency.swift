@@ -14,11 +14,14 @@ public struct RollScan: Sendable {
     public var id: UUID
     public var number: Int
     public var statistics: DensityStatistics?
+    /// Black-and-white film: its brightness is compared, its colour is not.
+    public var isBlackAndWhite: Bool
 
-    public init(id: UUID, number: Int, statistics: DensityStatistics?) {
+    public init(id: UUID, number: Int, statistics: DensityStatistics?, isBlackAndWhite: Bool = false) {
         self.id = id
         self.number = number
         self.statistics = statistics
+        self.isBlackAndWhite = isBlackAndWhite
     }
 }
 
@@ -89,12 +92,13 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
         var lights: [Int: Double] = [:]
         for (index, scan) in scans.enumerated() {
             guard let statistics = scan.statistics, statistics.apertureHighlightLinear != nil else { continue }
-            let (setup, light) = Setup.make(statistics.scanSession)
+            var (setup, light) = Setup.make(statistics.scanSession)
+            setup.isBlackAndWhite = scan.isBlackAndWhite
             groups[setup, default: []].append(index)
             lights[index] = light
         }
-        for members in groups.values where members.count >= Self.minimumFrames {
-            Self.compare(members.map { ($0, scans[$0].statistics!, lights[$0]!) }, into: &frames)
+        for (setup, members) in groups where members.count >= Self.minimumFrames {
+            Self.compare(members.map { ($0, scans[$0].statistics!, lights[$0]!) }, colour: !setup.isBlackAndWhite, into: &frames)
         }
         limits = RollConsistencyLimits(
             baseDensity: Self.limit(frames.compactMap(\.baseDensity), floor: 0.04, ceiling: 0.12),
@@ -131,6 +135,7 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
         var session: DensityScanSession?
         var knowsAperture = false
         var knowsISO = false
+        var isBlackAndWhite = false
 
         static func make(_ session: DensityScanSession?) -> (Setup, light: Double) {
             guard let session, let time = session.exposureTimeSeconds else { return (Setup(session: session), 1) }
@@ -141,7 +146,7 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
     }
 
     private static func compare(
-        _ scans: [(index: Int, statistics: DensityStatistics, light: Double)],
+        _ scans: [(index: Int, statistics: DensityStatistics, light: Double)], colour: Bool,
         into frames: inout [RollConsistencyFrame]
     ) {
         let borders = scans.compactMap { scan in
@@ -173,6 +178,7 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
             frames[frame.index].exposure = (frame.middle - middle) / filmGamma / densityPerStop
         }
 
+        guard colour else { return }
         // The layers of a film do not gain density equally. Comparing their
         // shares keeps a thin or dense frame from looking tinted.
         let coloured = densities.filter { $0.densest.average >= minimumCastDensity }

@@ -95,7 +95,8 @@ package extension StudioSourceReader {
     /// Read each candidate's tags once, off the main actor. Virtual frames and
     /// duplicate records share their original's decision, including a refusal.
     func relinkedSources(
-        for assets: [FilmAsset], among files: [URL], flatFieldProfile: FlatFieldProfile? = nil
+        for assets: [FilmAsset], among files: [URL], flatFieldProfile: FlatFieldProfile? = nil,
+        progress: (@MainActor @Sendable (String) -> Void)? = nil
     ) async -> SourceRelinking {
         let parents = Dictionary(assets.map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })
         let records = Dictionary(grouping: assets) { asset in
@@ -105,9 +106,12 @@ package extension StudioSourceReader {
         let byName = Dictionary(grouping: Set(files.map(\.standardizedFileURL))) { $0.lastPathComponent.lowercased() }
         var result = SourceRelinking()
         for (name, originals) in Dictionary(grouping: records.keys, by: { $0.lastPathComponent.lowercased() }) {
+            if Task.isCancelled { return result }
             let files = byName[name] ?? []
             var candidates: [RelinkCandidate] = []
             for url in files {
+                if Task.isCancelled { return result }
+                await progress?(url.lastPathComponent)
                 let tags = await metadata(for: url)
                 guard let info = OriginalFileInfo(url: url, metadata: tags) else { continue }
                 candidates.append(RelinkCandidate(url: url, tags: tags, info: info))

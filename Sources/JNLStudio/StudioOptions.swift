@@ -5,6 +5,7 @@ import JNLCore
 /// to the corresponding JNLCore catalogues.
 package enum StudioOptions {
     package static let cropRatios = CropAspectPreset.allCases
+    package static let paperRatios = cropRatios.filter { $0.gate == nil }
     package static let formats = ExportFileFormat.allCases
     package static let bitDepths = ExportBitDepth.allCases
     package static let colorSpaces = ExportColorSpace.allCases
@@ -169,12 +170,16 @@ package extension ExportColorSpace {
 }
 
 package extension ExportRecipe {
-    var summary: String {
+    var summary: String { summary(resolved: false) }
+
+    func summary(resolved: Bool) -> String {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
         let size = normalized.printSize.map { " · " + $0.title } ?? normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
         let sheet = frame.map { " · \($0.shape.title)\($0.matte.title)" } ?? ""
         let sharp = sharpening.map { " · \($0.target.title)锐化" } ?? ""
-        return "\(format.title)\(depth) · \(colorSpace.title)\(size)\(sharp)\(sheet)"
+        let gray = grayscale == true ? " · " + L10n.catalogueTitle("export.grayAuto", fallback: "自动灰度") : ""
+        let profile = resolved && grayscale == true ? L10n.catalogueTitle("export.gray", fallback: "灰度") : colorSpace.title + gray
+        return "\(format.title)\(depth) · \(profile)\(size)\(sharp)\(sheet)"
     }
 }
 

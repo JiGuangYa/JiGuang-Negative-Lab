@@ -84,6 +84,19 @@
   border: none;
   min-width: 0;
 }
+.inspector .part {
+  display: contents;
+}
+.locked {
+  display: flex;
+  align-items: center;
+  gap: var(--gap);
+  padding: 6px var(--inset);
+  margin-bottom: 4px;
+  border: 1px solid var(--hair);
+  border-radius: var(--card-radius);
+  background: var(--card);
+}
 .group {
   display: flex;
   flex-direction: column;

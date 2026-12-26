@@ -68,6 +68,7 @@ package struct TetherSession: Equatable, Sendable {
     let began = Date.now
     package let folder: URL
     package let rollName: String
+    var rig: ScanRig?
     /// nil until the first photo makes a new roll.
     package fileprivate(set) var rollID: UUID?
     package fileprivate(set) var received = 0
@@ -149,6 +150,7 @@ package extension LibraryStore {
             folder: folder, rollName: target?.name ?? draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
         )
         session.rollID = target?.id
+        if target == nil { session.rig = scanRigs.current.map(preparedRig) }
         tether = session
         recordEvent(.tethered)
         let id = session.id, takesAll = draft.includesExisting, seen = draft.files
@@ -204,7 +206,7 @@ package extension LibraryStore {
 
     /// Panels that work on the selection.
     internal var hasOpenPanel: Bool {
-        isShowingExportSetup || isShowingSelectivePaste || filmStripSplitDraft != nil || contactSheet != nil || photoPrint != nil || webAlbum != nil
+        lightCheck != nil || retakes != nil || scanRigPanel != nil || isShowingExportSetup || isShowingSelectivePaste || filmStripSplitDraft != nil || contactSheet != nil || photoPrint != nil || webAlbum != nil
             || level != nil || match != nil || recipe != nil || printMap != nil || frameLog != nil || albumDraft != nil || yearbook != nil || moveDraft != nil || stockDraft != nil || newPhotosDraft != nil
     }
 
@@ -257,7 +259,13 @@ package extension LibraryStore {
                 tether?.failures.append(.init(filename: source.filename, reason: .unreadable))
             }
         }
-        let profile = rolls.first { $0.id == tether?.rollID }?.flatFieldProfile
+        guard !Task.isCancelled, tether?.id == id else { return }
+        let initialRig = tether?.rollID == nil ? tether?.rig : nil
+        var initialProfile: FlatFieldProfile?
+        if let initialRig, !arrivals.isEmpty {
+            initialProfile = await checkedProfile(initialRig, photos: arrivals) { _, _ in }
+        }
+        let profile = activeRoll(tether?.rollID)?.flatFieldProfile
         if let profile, profile.isEnabled, !arrivals.isEmpty {
             do {
                 try await pipeline.validateFlatFieldProfile(
@@ -286,16 +294,23 @@ package extension LibraryStore {
             }
             roll = target
         } else {
-            roll = FilmRoll(name: session.rollName, sourceFolder: session.folder, rawOrientationPolicy: lastRAWPolicy)
+            roll = FilmRoll(name: session.rollName, sourceFolder: session.folder, rawOrientationPolicy: initialRig?.policy ?? lastRAWPolicy)
+            roll.flatFieldProfile = initialProfile
         }
         let count = roll.assets.count, before = roll.assets
         renderPagesAhead()
         roll.appendImportedSources(arrivals)
-        if tetherSettings.converts {
-            for index in count..<roll.assets.count {
-                roll.assets[index].develop(like: tetherSettings.carriesSettings ? before : [], policy: roll.resolvedRAWOrientationPolicy)
+        let carry = tetherSettings.carriesSettings ? before : []
+        for index in count..<roll.assets.count {
+            let kind = roll.assets[index].filmKind
+            let hasModel = carry.contains { $0.isDeveloped && $0.trashedAt == nil && $0.filmKind == kind }
+            if tetherSettings.converts {
+                roll.assets[index].develop(like: carry, policy: roll.resolvedRAWOrientationPolicy)
                 if roll.assets[index].isConverted { photosAwaitingRollWhite.insert(roll.assets[index].id) }
             }
+            // A carried look wins over the starting preset. A stand's
+            // orientation still applies even when auto-conversion is off.
+            session.rig?.apply(to: &roll.assets[index], usePreset: tetherSettings.converts && !hasModel)
         }
         // Not an undo step of its own: ⌘Z belongs to what the user did last,
         // and undo keeps photos that arrived since. See `keepingArrivals`.
@@ -317,6 +332,9 @@ package extension LibraryStore {
         statusNotice = ids.count == 1
             ? StudioMessage("studio.tetherReceived", "已收到“%@”", arrivals[0].filename)
             : StudioMessage("studio.tetherReceivedCount", "已收到 %@ 张", ids.count)
+        if let initialRig {
+            statusNotice = statusNotice + rigNotice(initialRig, skipped: initialRig.profile != nil && initialProfile == nil)
+        }
         // The analysis of every frame counts for the film base of the roll.
         for id in ids where !Task.isCancelled && id != selectedAssetID {
             if let asset = asset(withID: id) { await loadThumbnail(for: asset) }
@@ -350,9 +368,9 @@ package extension LibraryStore {
 private extension FilmAsset {
     /// Develops a photo like the last one of `roll`.
     mutating func develop(like roll: [FilmAsset], policy: RAWOrientationPolicy) {
-        let models = roll.reversed().filter { $0.isDeveloped && $0.isSlide == isSlide && $0.trashedAt == nil }
+        let models = roll.reversed().filter { $0.isDeveloped && $0.filmKind == filmKind && $0.trashedAt == nil }
         if let model = models.first {
-            adjustments = adjustments.pasting(model.adjustments, groups: .standard)
+            takeLook(adjustments.pasting(model.adjustments, groups: .standard))
             // A strip that lies upside down or back to front does so for the
             // next frame as well. A quarter turn belongs to one picture.
             let turns = models.lazy.map { photo in

@@ -318,9 +318,10 @@ struct JNLStoreDiagnostics {
         let ratingBeforeBatchEdit = store.asset(id: ids[2])?.rating
         step(undo) { store.setRating(5) }
         try require(store.asset(id: ids[2])?.rating == 5, "批处理中应允许评分")
-        let exposureBefore = store.asset(id: ids[2])?.adjustments.exposure
-        store.setExposure(1.7) // outside a group: any undo registration would raise
-        try require(store.asset(id: ids[2])?.adjustments.exposure == exposureBefore, "批处理中不应接受整库可撤销编辑")
+        let policy = store.rolls[0].resolvedRAWOrientationPolicy
+        // Outside a group: any undo registration would raise.
+        store.setRAWOrientationPolicy(policy == .camera ? .ignore : .camera, for: store.rolls[0].id)
+        try require(store.rolls[0].resolvedRAWOrientationPolicy == policy, "批处理中不应接受整库可撤销编辑")
         try require(store.showingError != nil, "批处理中拒绝编辑时应明确提示")
         store.showingError = nil
         try await waitUntil("批处理完成", timeout: .seconds(60)) { !store.isBatchRunning }
@@ -4142,11 +4143,11 @@ struct JNLStoreDiagnostics {
         try Data().write(to: blocker)
         configureEnvironment(root: folder, library: folder.appendingPathComponent("library.json"))
         let store = LibraryStore()
-        try await waitUntil("目标卷离线时导出失败") { store.exportJobs.first?.status == .failed }
+        try await waitUntil("目标卷离线时暂停导出") { store.isExportQueuePaused }
         try manager.removeItem(at: blocker)
         try manager.moveItem(at: offline, to: exports)
         try require(manager.fileExists(atPath: staging.path), "离线启动应留下中断的临时文件")
-        store.retryExportJob(job.id)
+        store.resumeExportQueue()
         try await waitUntil("重新接入后重试") { store.exportJobs.first?.status.isFinished == true }
         let saved = try requireValue(try queueOnDisk(folder).jobs.first, "重试任务未写回")
         try require(saved.id == job.id && saved.status == .completed && saved.filename == "frame-2.jpg"
@@ -6339,6 +6340,9 @@ extension JNLStoreDiagnostics {
             assets.append(edge)
         }
         let store = try await openLibrary(at: dir, assets: assets)
+        // Balancing renders the photo again with the base of the roll, which
+        // would hide the mismatch this is about.
+        (store.balancesColour, store.keepsQuietScenes) = (false, false)
         try await waitUntil("首次转换前的预览") { store.previewAssetID == asset.id && !store.isRendering }
         try await checkNativeSampling(store, asset: asset)
         store.clearDetailPreview()
@@ -6380,6 +6384,7 @@ extension JNLStoreDiagnostics {
     private static func checkExportBeforePreview(folder: URL, asset: FilmAsset, visible: CGRect) async throws {
         let dir = folder.appendingPathComponent("export-first")
         let store = try await openLibrary(at: dir, assets: [asset])
+        (store.balancesColour, store.keepsQuietScenes) = (false, false)
         try await waitUntil("导出补测前的预览") { store.previewAssetID == asset.id && !store.isRendering }
         var gate: CheckedContinuation<Void, Never>?
         store.beforePreviewCommit = { await withCheckedContinuation { gate = $0 } }

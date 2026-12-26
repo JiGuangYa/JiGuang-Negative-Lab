@@ -1,0 +1,62 @@
+import { expect, test, type Page } from '@playwright/test'
+import { click, feature, load, submenu, tab } from './helpers'
+
+const choose = async (page: Page, name: string) => {
+  await page.locator('[data-feature="contact.select"]').first().click({ button: 'right' })
+  await submenu(page, 'filmKind').hover()
+  await page.getByRole('menuitemradio', { name, exact: true }).click()
+}
+const mono = (page: Page) => feature(page, 'inspector.color.mono').locator('input')
+
+test('a photo becomes a black-and-white negative and gets its colour back', async ({ page }) => {
+  await load(page, 'lang=en')
+  const exposure = feature(page, 'inspector.develop.exposure').locator('input[type=range]')
+  await exposure.fill('1')
+  await choose(page, 'Treat as black-and-white negative')
+  await expect(page.getByRole('status').filter({ hasText: 'Now a black-and-white negative' })).toBeVisible()
+  await expect(exposure).toHaveValue('1')
+  await tab(page, 'color')
+  await expect(mono(page)).toBeChecked()
+  await page.locator('nav button').nth(4).click()
+  await submenu(page, 'filmKind').click()
+  await expect(feature(page, 'edit.black-and-white')).toHaveAttribute('aria-checked', 'true')
+  await expect(feature(page, 'edit.black-and-white')).toBeDisabled()
+  await feature(page, 'edit.negative').click()
+  await expect(mono(page)).not.toBeChecked()
+  await page.keyboard.press('Control+z')
+  await expect(mono(page)).toBeChecked()
+})
+
+test('a whole roll stays black and white for the photos added later', async ({ page }) => {
+  await load(page, 'lang=en')
+  const roll = feature(page, 'library.roll')
+  await roll.click({ button: 'right' })
+  await submenu(page, 'rollFilmKind').hover()
+  await feature(page, 'library.black-and-white').click()
+  await expect(page.getByRole('status').filter({ hasText: 'is now black-and-white film' })).toBeVisible()
+  await click(page, 'edit.undo')
+  await roll.click({ button: 'right' })
+  await submenu(page, 'rollFilmKind').hover()
+  await expect(feature(page, 'library.negatives')).toHaveAttribute('aria-checked', 'true')
+  await feature(page, 'library.black-and-white').click()
+  await roll.click({ button: 'right' })
+  await feature(page, 'library.add').click()
+  await page.locator('[data-feature="contact.select"]').last().click()
+  await tab(page, 'color')
+  await expect(mono(page)).toBeChecked()
+})
+
+test('a black-and-white film offers it in the notice', async ({ page }) => {
+  await load(page, 'lang=en')
+  await feature(page, 'library.roll').click({ button: 'right' })
+  await submenu(page, 'rollFilmKind').hover()
+  await feature(page, 'library.stock').click()
+  await page.getByRole('dialog').getByRole('textbox').fill('Ilford HP5 Plus')
+  await page.keyboard.press('Enter')
+  const offer = feature(page, 'export.notice')
+  await expect(offer).toHaveText('Treat as black and white')
+  await tab(page, 'color')
+  await expect(mono(page)).not.toBeChecked()
+  await offer.click()
+  await expect(mono(page)).toBeChecked()
+})

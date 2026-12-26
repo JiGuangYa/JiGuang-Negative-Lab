@@ -14,6 +14,7 @@ struct ExportStateInput: Equatable {
     let isDeveloped: Bool
     let isSlide: Bool?
     let hasColorLook: Bool
+    let grayscale: Bool?
     let flatField: UUID?
     let rollBase: RGBValue?
 }
@@ -23,14 +24,18 @@ package extension LibraryStore {
     /// back to what was exported makes the file current again.
     func exportState(of asset: FilmAsset) -> ExportState {
         guard let record = asset.lastExport else { return .never }
+        let look = colorLook(for: asset) != nil
         let input = ExportStateInput(
             record: record, adjustments: asset.adjustments, analysis: asset.filmAnalysis, info: asset.originalFileInfo,
             sourceCrop: asset.sourceCrop, orientation: asset.rawSourceOrientation, isDeveloped: asset.isDeveloped, isSlide: asset.isSlide,
-            hasColorLook: colorLook(for: asset) != nil, flatField: thumbnailFlatFieldRevision(for: asset),
+            hasColorLook: look,
+            grayscale: exportRecipe.forOutput(asset.adjustments, isConverted: asset.isConverted, hasColorLook: look).grayscale,
+            flatField: thumbnailFlatFieldRevision(for: asset),
             rollBase: renderedRollDensityReference(for: asset)?.filmBaseLinear
         )
         if let known = exportStates[asset.id], known.input == input { return known.state }
-        let now = ExportRecord(of: asset, hasColorLook: input.hasColorLook, flatField: input.flatField, rollBase: input.rollBase)
+        var now = ExportRecord(of: asset, hasColorLook: input.hasColorLook, flatField: input.flatField, rollBase: input.rollBase)
+        now.grayscale = input.grayscale
         let state: ExportState = record.shows(now) ? .current : .changed
         exportStates[asset.id] = (input, state)
         return state

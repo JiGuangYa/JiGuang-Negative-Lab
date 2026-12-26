@@ -26,7 +26,8 @@ import { displayPath } from './design/paths'
 import { client, sheet, command, useUI, get, ui, confirmAction, current } from './store'
 import { rank } from './palette'
 import { standard, groups, recipe, printSize, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
-import { execute, showPane, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { cropChoices, cropTitle } from './cropFormats'
+import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
@@ -36,6 +37,9 @@ import { PhotoPrint } from './PhotoPrint'
 import { PrintMap } from './PrintMap'
 import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
+import { LightCheckPanel } from './LightCheck'
+import { Retakes } from './Retakes'
+import { ScanRigs } from './ScanRigs'
 import { Match } from './Match'
 import { Tether } from './Tether'
 import { FrameLog } from './FrameLog'
@@ -61,6 +65,7 @@ const summarize = (d: ExportRecipe) =>
     d.format.toUpperCase(),
     t('bitDepth', d.bitDepth),
     t(d.colorSpace),
+    ...(d.grayscale ? [t('export.grayAuto')] : []),
     d.printSize ? printTitle(d.printSize) : d.maxLongEdge ? t('pixels', d.maxLongEdge) : t('full'),
     ...(d.sharpening ? [t('sharpen.summary', t('sharpen.' + d.sharpening.target))] : []),
     ...(d.frame ? [t('frameShape.' + d.frame.shape) + ' ' + t('matte.' + d.frame.matte)] : []),
@@ -200,10 +205,11 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   function save() {
     if (nothing) return
     void command({ type: 'export', recipe: d, folder, ids: settings ? [] : ids, sameName: settings ? undefined : policy })
-    sheet(settings ? undefined : 'queue')
+    ui({ sheet: undefined })
   }
   const form = (
     <>
+      {!settings && state.exportSetupReason && <p role="status" className="warn">{studioText(state.exportSetupReason)}</p>}
       {!settings && <Skipped />}
       {!settings && <Plans recipe={d} apply={change} />}
       <div className="wrap">
@@ -292,10 +298,19 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         />
       )}
       <Check
+        data-feature="export.grayscale"
+        value={!!d.grayscale}
+        change={(gray) => update({ grayscale: gray || undefined })}
+      />
+      {d.grayscale && <small>{t('export.grayHint')}</small>}
+      <Check
         data-feature="export.xmp"
         value={d.embedsMetadata ?? true}
         change={(embedsMetadata) => update({ embedsMetadata })}
       />
+      {!settings && d.embedsMetadata !== false && state.exportDateNotice && (
+        <span data-feature="export.exposure-date" className="caption dim">{studioText(state.exportDateNotice)}</span>
+      )}
       {!settings && (
         <FrameSettings
           frame={d.frame}
@@ -355,6 +370,14 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       </div>
       {!settings && (
         <>
+          <Check
+            data-feature="export.roll-folders"
+            value={!!state.exportPlans.usesRollFolders}
+            change={(value) => command({ type: 'exportPlan', action: 'rollFolders', value })}
+          />
+          {state.exportPlans.usesRollFolders ? check?.folderExample && (
+            <small className="cut" data-tip={check.folderExample}>{check.folderExample.replaceAll('/', '\\')}</small>
+          ) : new Set(ids.map((id) => get().rollFor.get(id)?.id)).size > 1 && <small>{t('export.roll-hint')}</small>}
           <Pick
             data-feature="export.same-name"
             value={policy}
@@ -373,6 +396,9 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         {!settings && t(ids.length === 1 ? 'frame' : 'frames', ids.length) + (outputs > 1 ? ' × ' : ' · ')}
         {outputs > 1 ? t('export.outputs', outputs, outputs * ids.length) : summary}
       </p>
+      {check?.grayFiles !== undefined && (
+        <small role="status">{t('export.grayCount', check.grayFiles, check.files - check.grayFiles)}</small>
+      )}
       {check?.estimatedBytes !== undefined && check.freeBytes !== undefined && (
         <small data-feature="export.space" className={check.estimatedBytes > check.freeBytes ? 'warn' : undefined} aria-live="polite">
           {t(
@@ -412,6 +438,8 @@ function Recipe({ settings = false }: { settings?: boolean }) {
 function Queue() {
   const jobs = useUI((s) => s.state.exportJobs),
     paused = useUI((s) => s.state.queuePaused),
+    problem = useUI((s) => s.state.queueProblem),
+    failures = jobs.filter((j) => j.status === 'failed' && !j.retryBlocked).length,
     locked = useUI((s) => s.state.protection === 'locked')
   const pending = jobs.filter((j) => ['running', 'queued'].includes(j.status)).length
   return (
@@ -428,7 +456,12 @@ function Queue() {
             onClick={() => command({ type: 'queue', action: 'clear' })}
           />
           <span className="grow" />
-          {paused && (
+          {failures > 1 && !locked && (
+            <B data-feature="queue.retry-failed" onClick={() => command({ type: 'queue', action: 'retryFailed' })}>
+              {t('queue.retry-failed', failures)}
+            </B>
+          )}
+          {paused && !locked && (
             <B data-feature="queue.resume" onClick={() => command({ type: 'queue', action: 'resume' })} />
           )}
           <B
@@ -442,8 +475,11 @@ function Queue() {
     >
       {locked && <p data-feature="queue.snapshot">{t('queue.snapshot')}</p>}
       {paused && (
-        <p className="warn" data-feature="queue.paused">
-          {t('queue.paused')}
+        <p className="wrap warn" data-feature="queue.paused">
+          {problem ? studioText(problem) : t('queue.paused')}
+          {problem && !locked && (
+            <B data-feature="queue.move-waiting" onClick={() => command({ type: 'queue', action: 'moveWaiting' })} />
+          )}
         </p>
       )}
       {!jobs.length ? (
@@ -477,7 +513,7 @@ function Queue() {
                   {displayPath(j.destinationURL)}
                 </small>
                 <small>
-                  {j.recipe.format.toUpperCase()} · {t(j.recipe.colorSpace)} · {t('bitDepth', j.recipe.bitDepth)}
+                  {j.recipe.format.toUpperCase()} · {t(j.recipe.grayscale ? 'export.gray' : j.recipe.colorSpace)} · {t('bitDepth', j.recipe.bitDepth)}
                 </small>
                 {j.status === 'running' && <progress aria-label={t('running') + ' · ' + j.asset.filename} />}
                 {j.failureMessage && (
@@ -504,7 +540,7 @@ function Queue() {
               ) : (
                 <B
                   data-feature="queue.retry"
-                  disabled={locked}
+                  disabled={locked || j.retryBlocked}
                   onClick={() => command({ type: 'queue', action: 'retry', id: j.id })}
                 />
               )}
@@ -704,13 +740,83 @@ function Signature() {
     </section>
   )
 }
+function RollHistorySheet() {
+  const draft = useUI((s) => s.state.rollHistory)
+  if (!draft) return null
+  const cancel = () => void command({ type: 'rollHistory', action: 'close' })
+  const apply = () => {
+    if (draft.canRestore) void command({ type: 'rollHistory', action: 'restore' })
+  }
+  return (
+    <Sheet title={draft.name} close={cancel} onEnter={apply} width={490} footer={
+      <>
+        <B primary label={t('history.restore')} disabled={!draft.canRestore} onClick={apply} />
+        <B label={t('cancel')} onClick={cancel} />
+      </>
+    }>
+      <div className="stack">
+        <p>{t('history.help')}</p>
+        {!!draft.dates.length && <Pick label={t('history.date')} value={String(draft.selected ?? '')}
+          options={['', ...draft.dates.map(String)]} format={(v) => v ? date(Number(v)) : t('history.choose')}
+          change={(v) => { if (v) void command({ type: 'rollHistory', action: 'inspect', date: Number(v) }) }} />}
+        <div role="status">
+          {draft.busy ? <progress aria-label={t('history.reading')} /> : !draft.dates.length ? t('history.empty')
+            : draft.unreadable ? t('history.damaged') : draft.changed !== undefined ? t('history.count', draft.changed)
+              : draft.selected !== undefined ? t('history.absent') : null}
+          {draft.locked > 0 && <p>{t('history.locked', draft.locked)}</p>}
+          {!!draft.missingLooks.length && <p className="warn">{t('history.missing', draft.missingLooks.join(', '))}</p>}
+        </div>
+      </div>
+    </Sheet>
+  )
+}
+
+function ArchiveSettings() {
+  const a = useUI((s) => s.state.archive)
+  return (
+    <div data-feature="settings.archive" className="stack">
+      <strong>{t('settings.archive')}</strong>
+      <small>{t('archive.help')}</small>
+      {a.folder && <div className="row">
+        <span className="grow cut" title={a.folder}>{a.folder}</span>
+        {a.last && <small>{t('settings.backup')} · {date(a.last)}</small>}
+      </div>}
+      {a.sameVolume && <small className="warn">{t('archive.same')}</small>}
+      {a.overdue && <small role="status" className="warn">{t('archive.overdue')}</small>}
+      {a.busy || a.pending ? (
+        <div className="row">
+          {a.busy && <progress aria-label={t('archive.busy')} />}
+          <span role="status" className="grow">{t(a.busy ? 'archive.busy' : 'archive.pending')}</span>
+          <B label={t(a.pending ? 'archive.discard' : 'archive.cancel')} onClick={() => execute('archive.cancel')} />
+        </div>
+      ) : (
+        <>
+          <div className="row">
+            <B label={t('archive.choose')} disabled={!can('archive.now')} onClick={() => command({ type: 'archive', action: 'choose' })} />
+            {a.folder && <>
+              <B label={t('archive.now')} disabled={!can('archive.now')} onClick={() => execute('archive.now')} />
+              <B label={t('archive.stop')} onClick={() => command({ type: 'archive', action: 'stop' })} />
+            </>}
+          </div>
+          {!can('archive.now') && <small>{t('archive.readOnly')}</small>}
+          <div className="row">
+            <B label={t('archive.restore')} disabled={!can('archive.restore')} onClick={() => execute('archive.restore')} />
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
 function Settings() {
   const [tab, select] = useState('settings.general'),
     state = useUI((s) => s.state),
     p = state.preferences
+  const roll = state.rolls.find((r) => !r.removedAt && r.id === state.selectedRollID) ?? state.rolls.find((r) => !r.removedAt)
   const set = (values: Partial<Preferences>) => command({ type: 'preferences', values })
   return (
-    <Sheet title={t('shell.settings')} width={tab === 'settings.help' ? 820 : 580} close={close}>
+    <Sheet title={t('shell.settings')} width={tab === 'settings.help' ? 820 : 580} close={close}
+      footer={tab === 'settings.general' ? <Done /> : undefined}>
       <Tabs
         label="shell.settings"
         options={['settings.general', 'settings.export', 'settings.help']}
@@ -778,11 +884,16 @@ function Settings() {
             {t('settings.backup')}
             <small className="end">{state.backupDate ? date(state.backupDate) : t('never')}</small>
           </div>
+          {roll && <div className="row">
+            <span className="grow cut">{roll.name}</span>
+            <B data-feature="library.history" disabled={!!state.batch || !!state.protection || !!get().importing}
+              onClick={() => command({ type: 'rollHistory', action: 'open', rollID: roll.id })} />
+          </div>}
           <p>
             <Info20Regular />
-            {t('safe')}
+            {t('history.keep')}
           </p>
-          <Done />
+          <ArchiveSettings />
         </div>
       ) : tab === 'settings.export' ? (
         <div className="stack" data-feature="settings.export">
@@ -887,12 +998,20 @@ function Palette() {
     return () => { live = false }
   }, [text])
   const possible = allCommands.filter((x) => x.name !== 'palette' && can(x.name))
+  const near = useUI((s) => s.state.nearCropFormat)
+  const choices = can('inspector.frame.ratio') ? cropChoices(near) : []
+  const match = (name: string) => choices.find((o) => name === 'cropRatio.' + o.id)
+  const title = (x: Listed) => {
+    const option = match(x.name)
+    return option ? cropTitle(option.id, near) : rowLabel(x.row)
+  }
+  possible.push(...choices.map((o) => ({ name: 'cropRatio.' + o.id, row: {}, path: ['menu.develop', 'menu.ratio'] })))
   const places = found.places.filter((p) => (p.group === 'recentPlaces') === !text)
     .map((place): Found => ({ group: place.group, rank: place.rank, place }))
   let rows: Found[]
   if (text) {
     rows = [...places, ...possible.flatMap((command): Found[] => {
-      const value = rank(text, rowLabel(command.row), [way(command)])
+      const value = rank(text, title(command), [way(command)])
       return value === undefined ? [] : [{ group: 'commands', rank: value, command }]
     })]
     // The group with the best match comes first.
@@ -923,6 +1042,8 @@ function Palette() {
       return
     }
     const k = row.command!.name
+    const option = match(k)
+    if (option) return cropTo(option.id)
     void command({ type: 'preferences', values: { recentCommand: k } })
     // Picker commands expose their choices through the appropriate inspector tab.
     if (['contact.rating', 'contact.label', 'preset.choose', 'inspector.frame.ratio'].includes(k)) {
@@ -995,7 +1116,7 @@ function Palette() {
                     onClick={() => go(row)}
                   >
                     {x ? <WindowConsole20Regular /> : paletteIcons[place!.target]}
-                    <span className="cut">{x ? rowLabel(x.row) : place!.title}</span>
+                    <span className="cut">{x ? title(x) : place!.title}</span>
                     <small className="cut">{x ? way(x) : refusal || place!.detail}</small>
                     {key && <kbd className="end">{key}</kbd>}
                   </button>
@@ -1079,6 +1200,12 @@ export function Sheets() {
       return <WebAlbum />
     case 'level':
       return <Level />
+    case 'lightCheck':
+      return <LightCheckPanel />
+    case 'retakes':
+      return <Retakes />
+    case 'scanRigs':
+      return <ScanRigs />
     case 'match':
       return <Match />
     case 'tether':
@@ -1089,6 +1216,8 @@ export function Sheets() {
       return <RenameFiles />
     case 'filmStock':
       return <FilmStock />
+    case 'rollHistory':
+      return <RollHistorySheet />
     case 'newPhotos':
       return <NewPhotos />
     case 'movePhotos':
@@ -1165,7 +1294,7 @@ export function Prompt() {
     <Sheet
       title={prompt.title}
       close={dismiss}
-      width={440}
+      width={prompt.card ? 540 : 440}
       onEnter={prompt.duplicates ? alternative ?? dismiss : submit}
       footer={prompt.duplicates ? (
         <>
@@ -1192,7 +1321,9 @@ export function Prompt() {
           <span>{error}</span>
         </div>
       )}
-      {prompt.message && <p>{prompt.message}</p>}
+      {prompt.card
+        ? <p data-feature="shell.card-import" style={{ overflowWrap: 'anywhere' }}>{prompt.message}</p>
+        : prompt.message && <p>{prompt.message}</p>}
       {prompt.name !== undefined && (
         <input
           autoFocus

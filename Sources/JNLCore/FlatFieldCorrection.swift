@@ -122,19 +122,24 @@ public struct FlatFieldDiagnostics: Codable, Hashable, Sendable {
     public var residualTextureEV: Double
     public var validPixelFraction: Double
     public var clippedPixelFraction: Double
+    /// Display-only measurement. Outside the v3 checksum so older versions
+    /// that omit it can still authenticate and apply the same correction.
+    public var bandingPercent: Double?
 
     public init(
         centerReference: RGBValue,
         maximumCompensationEV: Double,
         residualTextureEV: Double,
         validPixelFraction: Double,
-        clippedPixelFraction: Double
+        clippedPixelFraction: Double,
+        bandingPercent: Double? = nil
     ) {
         self.centerReference = centerReference
         self.maximumCompensationEV = maximumCompensationEV
         self.residualTextureEV = residualTextureEV
         self.validPixelFraction = validPixelFraction
         self.clippedPixelFraction = clippedPixelFraction
+        self.bandingPercent = bandingPercent
     }
 }
 
@@ -171,7 +176,7 @@ public struct FlatFieldProfile: Codable, Hashable, Identifiable, Sendable {
     public var diagnostics: FlatFieldDiagnostics
     public var isEnabled: Bool
     public var createdAt: Date
-    /// IEEE CRC-32 of every persisted profile field except this checksum.
+    /// IEEE CRC-32 of v3 profile fields, excluding this checksum and display-only banding.
     /// This includes `isEnabled`; callers must use `setEnabled(_:)` so the
     /// mutable UI state remains authenticated as well.
     public private(set) var payloadCRC32: UInt32
@@ -846,7 +851,8 @@ public enum FlatFieldCalibrator {
                 maximumCompensationEV: maximumEV,
                 residualTextureEV: residualTextureEV,
                 validPixelFraction: validFraction,
-                clippedPixelFraction: clippedFraction
+                clippedPixelFraction: clippedFraction,
+                bandingPercent: FlatFieldHealth.bands(linearRGBA, width: width, height: height)
             )
         )
     }

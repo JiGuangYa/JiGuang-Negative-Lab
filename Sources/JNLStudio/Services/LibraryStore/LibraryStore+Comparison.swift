@@ -62,7 +62,7 @@ package extension LibraryStore {
         comparison != nil && !isSpatialEditing && !isEditingFilmAperture && canDevelopSelection
     }
 
-    var canCompare: Bool { canDevelopSelection && !isBatchRunning }
+    var canCompare: Bool { canDevelopSelection && !isPhotoWaiting }
 
     func toggleComparison(_ layout: ComparisonLayout) {
         if isComparing, comparison?.layout == layout { endComparison() } else { beginComparison(layout) }
@@ -207,7 +207,7 @@ package extension LibraryStore {
         case .preset(let id):
             guard let preset = developmentPreset(withID: id) else { return nil }
             variant.markDeveloped()
-            variant.adjustments = asset.adjustments.applyingPreset(preset.adjustments)
+            variant.takeLook(asset.adjustments.applyingPreset(preset.adjustments))
         }
         variant.snapshots = nil
         if reference != nil, variant.id == asset.id {

@@ -32,6 +32,7 @@ package struct ExportPlans: Codable, Equatable, Sendable {
     package var selected: [UUID]
     /// Every plan writes into a folder with its name.
     package var usesSubfolders: Bool
+    package var usesRollFolders: Bool?
 
     package static let limit = 24
 
@@ -66,6 +67,48 @@ package extension LibraryStore {
     internal static func storedExportPlans(_ defaults: UserDefaults) -> ExportPlans {
         defaults.data(forKey: exportPlansDefaultsKey)
             .flatMap { try? JSONDecoder().decode(ExportPlans.self, from: $0).normalized } ?? .starters
+    }
+
+    var usesRollFolders: Bool {
+        get { exportPlans.usesRollFolders == true }
+        set { exportPlans.usesRollFolders = newValue ? true : nil }
+    }
+
+    var exportRollCount: Int {
+        Set(exportDraftAssets.compactMap { location(of: $0.id)?.roll }).count
+    }
+
+    /// Resolve names in sidebar order, independently of the selected subset or sort.
+    /// Reserve names used by earlier exports first, including those of a plan.
+    internal func rollFolderNames(in root: URL) -> [UUID: String] {
+        var names = [UUID: String](), used = Set<String>()
+        let components = root.standardizedFileURL.pathComponents
+        let rolls = activeRolls
+        func base(_ roll: FilmRoll) -> String {
+            let clean = ExportFilenameTemplate.sanitizedComponent(roll.name)
+            return clean.isEmpty ? "JNL" : clean
+        }
+        for roll in rolls {
+            let stem = base(roll)
+            for asset in roll.assets {
+                guard let url = asset.lastExport?.url else { continue }
+                let path = url.standardizedFileURL.pathComponents
+                guard path.starts(with: components), path.count >= components.count + 2 else { continue }
+                let name = path[components.count]
+                let suffix = name.dropFirst(stem.count + 2).dropLast()
+                guard name == stem || (name.hasPrefix(stem + " (") && name.hasSuffix(")") && (Int(suffix) ?? 0) > 1),
+                      used.insert(name.lowercased()).inserted else { continue }
+                names[roll.id] = name
+                break
+            }
+        }
+        for roll in rolls where names[roll.id] == nil {
+            let stem = base(roll)
+            var name = stem, n = 2
+            while !used.insert(name.lowercased()).inserted { name = "\(stem) (\(n))"; n += 1 }
+            names[roll.id] = name
+        }
+        return names
     }
 
     /// Files the export panel will write.

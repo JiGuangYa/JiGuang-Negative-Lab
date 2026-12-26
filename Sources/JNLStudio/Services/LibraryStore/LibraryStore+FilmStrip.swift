@@ -112,6 +112,7 @@ package extension LibraryStore {
         else { return }
         let sourceIDs = sources.map(\.id)
         let sourceIDSet = Set(sourceIDs)
+        guard !refuseLocked(allAssets.filter { $0.sourceAssetID.map(sourceIDSet.contains) == true }) else { return }
         let existingCount = allAssets.filter {
             $0.sourceAssetID.map(sourceIDSet.contains) == true
         }.count
@@ -278,7 +279,8 @@ package extension LibraryStore {
         var affectedRollIDs = Set<UUID>()
         let action = automaticTotal == nil ? "分割长条底片"
             : L10n.catalogueTitle("split.batchAutoUndo", fallback: "逐条自动分割长条")
-        guard registerUndo(action) else { return }
+        let sources = Set(layouts.map(\.sourceID))
+        guard !refuseLocked(allAssets.filter { $0.sourceAssetID.map(sources.contains) == true }), registerUndo(action) else { return }
 
         for (sourceID, targetFrames) in layouts {
             guard
@@ -324,6 +326,8 @@ package extension LibraryStore {
                 )
                 child.isSlide = source.isSlide
                 child.retouchedFrom = source.retouchedFrom
+                child.isBlackAndWhite = source.isBlackAndWhite
+                child.otherMonochrome = source.otherMonochrome
                 return child
             }
             rolls[rollIndex].assets.insert(contentsOf: children, at: sourceIndex + 1)

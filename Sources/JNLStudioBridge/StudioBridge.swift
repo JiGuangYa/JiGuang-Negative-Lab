@@ -160,8 +160,9 @@ package final class StudioBridge {
     private var openPanels: [Bool] {
         let s = store
         return [s.isShowingExportSetup, s.contactSheet != nil, s.photoPrint != nil, s.recipe != nil, s.printMap != nil, s.frameLog != nil, s.webAlbum != nil,
+                s.lightCheck != nil, s.retakes != nil, s.scanRigPanel != nil,
                 s.level != nil, s.match != nil, s.tetherDraft != nil, s.releaseNotes != nil, s.renameDraft != nil, s.moveDraft != nil,
-                s.stockDraft != nil, s.newPhotosDraft != nil, s.yearbook != nil,
+                s.stockDraft != nil, s.rollHistory != nil, s.newPhotosDraft != nil, s.yearbook != nil,
                 s.albumDraft != nil, s.consistency != nil, s.lightbox != nil, s.isShowingBatchFailures]
     }
 

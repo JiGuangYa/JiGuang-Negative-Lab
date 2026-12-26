@@ -53,10 +53,14 @@ export type Sheet =
   | 'renameFiles'
   | 'movePhotos'
   | 'filmStock'
+  | 'rollHistory'
   | 'newPhotos'
   | 'yearbook'
   | 'web'
   | 'level'
+  | 'lightCheck'
+  | 'retakes'
+  | 'scanRigs'
   | 'match'
   | 'tether'
   | 'queue'
@@ -103,6 +107,7 @@ export interface UI {
   error?: string
   prompt?: {
     title: string
+    card?: boolean
     duplicates?: boolean
     confirmLabel?: string
     cancelLabel?: string
@@ -160,6 +165,22 @@ export const isActive = (r: FilmRoll) => !r.removedAt
 export const isEmpty = ({ state }: UI) =>
   !state.rolls.some(isActive) && (state.selectedSection !== 'trash' || !state.rolls.length)
 export const current = (s: UI) => s.assets.get(s.state.selectedAssetID ?? '')
+/** The running batch has this photo, or another version of it, before it. */
+export const waiting = (s: UI, id = s.state.selectedAssetID) => {
+  const list = s.state.batch?.waiting
+  if (!id || !list?.length) return false
+  const family = s.assets.get(id)?.copyOf ?? id
+  return list.some((other) => other === id || (s.assets.get(other)?.copyOf ?? other) === family)
+}
+/** Finished: nothing changes how it looks. The versions of a photo share its
+ * framing, so for that one locked version holds them all. */
+export const locked = (s: UI, id = s.state.selectedAssetID, framing = false) => {
+  const a = s.assets.get(id ?? '')
+  if (!a || a.isLocked || !framing) return !!a?.isLocked
+  const family = a.copyOf ?? a.id
+  return !!s.rollFor.get(a.id)?.assets.some((x) => x.isLocked && (x.copyOf ?? x.id) === family)
+}
+export const held = (s: UI, id = s.state.selectedAssetID, framing = false) => waiting(s, id) || locked(s, id, framing)
 export const currentRoll = (s: UI) => s.rollFor.get(s.state.selectedAssetID ?? '')
 function reuseInputs(old: FilmAsset | undefined, asset: FilmAsset) {
   if (old && JSON.stringify(asset.adjustments) === JSON.stringify(old.adjustments))
@@ -236,6 +257,12 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (state.webAlbum && !prev.state.webAlbum) patch.sheet = 'web'
   if (state.autoLevel && !prev.state.autoLevel) patch.sheet = 'level'
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
+  if (state.lightCheck && !prev.state.lightCheck) patch.sheet = 'lightCheck'
+  if (!state.lightCheck && prev.state.lightCheck && prev.sheet === 'lightCheck') patch.sheet = undefined
+  if (state.retakes && !prev.state.retakes) patch.sheet = 'retakes'
+  if (!state.retakes && prev.state.retakes && prev.sheet === 'retakes') patch.sheet = undefined
+  if (state.scanRigs && !prev.state.scanRigs) patch.sheet = 'scanRigs'
+  if (!state.scanRigs && prev.state.scanRigs && prev.sheet === 'scanRigs') patch.sheet = undefined
   if (state.greyPair && !prev.state.greyPair) Object.assign(patch, { tool: 'greyPair', compare: false, curveTool: undefined })
   if (!state.greyPair && prev.state.greyPair && prev.tool === 'greyPair') patch.tool = 'none'
   if (state.match && !prev.state.match) patch.sheet = 'match'
@@ -250,6 +277,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.renameDraft && prev.state.renameDraft && prev.sheet === 'renameFiles') patch.sheet = undefined
   if (state.stockDraft && !prev.state.stockDraft) patch.sheet = 'filmStock'
   if (!state.stockDraft && prev.state.stockDraft && prev.sheet === 'filmStock') patch.sheet = undefined
+  if (state.rollHistory && !prev.state.rollHistory) patch.sheet = 'rollHistory'
+  if (!state.rollHistory && prev.state.rollHistory && prev.sheet === 'rollHistory') patch.sheet = undefined
   if (state.newPhotosDraft && !prev.state.newPhotosDraft) patch.sheet = 'newPhotos'
   if (!state.newPhotosDraft && prev.state.newPhotosDraft && prev.sheet === 'newPhotos') patch.sheet = undefined
   if (state.moveDraft && !prev.state.moveDraft) patch.sheet = 'movePhotos'
@@ -306,6 +335,7 @@ export function connect(c: Client) {
     const respond = (text?: string) => void c.invoke('studio.respond', { id: p.id, text }).catch(fail)
     ui({
       prompt: {
+        card: p.title[0]?.key.startsWith('card.'),
         duplicates: p.title[0]?.key === 'studio.duplicates',
         title: studioText(p.title),
         message: studioText(p.message),

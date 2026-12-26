@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { join } from 'node:path'
 import { readFileSync, readdirSync, writeFileSync, copyFileSync, renameSync } from 'node:fs'
-import { confirm, convert, negative, project, run, sandbox, windows } from './host'
+import { confirm, convert, negative, photo, project, run, sandbox, windows } from './host'
 import { click, drag, feature, preview, tab } from '../e2e/helpers'
 
 async function name(page: Page, text: string) {
@@ -87,6 +87,7 @@ test('film shooting archive survives a real restart and exports XMP and filename
     await expect(feature(page, 'export.example')).toContainText('Leica M6-ISO400-JNL.tif')
     await click(page, 'export.folder')
     await click(page, 'export.enqueue')
+    await click(page, 'queue.show')
     await expect(feature(page, 'queue.reveal')).toBeVisible({ timeout: 30000 })
     const xmp = readFileSync(join(root, 'exports', 'Leica M6-ISO400-JNL.tif')).toString('utf8')
     expect(xmp).toContain('<rdf:li>Leica / M6</rdf:li><rdf:li>Summicron 35mm f/2</rdf:li><rdf:li>ISO 400</rdf:li>')
@@ -164,6 +165,7 @@ test('real negatives, spatial edits, history, presets, export, virtual frames an
       await click(page, 'export.' + style)
       if (style === 'archive') await click(page, 'export.folder')
       await click(page, 'export.enqueue')
+      await click(page, 'queue.show')
       await expect(feature(page, 'queue.reveal')).toBeVisible({
         timeout: 30000,
       })
@@ -189,7 +191,7 @@ test('real negatives, spatial edits, history, presets, export, virtual frames an
       // Exercise ImageIO on both public fixtures and develop the scans.
       for (const file of files.slice(1)) {
         const filename = file.split('/').at(-1)!
-        await page.getByRole('button', { name: filename, exact: true }).click()
+        await photo(page, filename).click()
         const status = feature(page, 'preview.status')
         await expect(status).toContainText(filename)
         await expect(feature(page, 'preview.loading')).toHaveCount(0)
@@ -329,7 +331,7 @@ test('roll actions, culling, sampling, flat field, LUT and batch development', a
     await click(page, 'library.trash')
     const tiles = page.locator('[data-feature="contact.select"]')
     await expect(tiles).toHaveCount(1)
-    await expect(tiles).toHaveAttribute('aria-label', '02-negative.bmp')
+    await expect(tiles).toHaveAttribute('aria-label', /^02-negative\.bmp,/)
     await tiles.click({ button: 'right' })
     await click(page, 'contact.restore')
     await expect(tiles).toHaveCount(0)
@@ -422,7 +424,7 @@ test('batch split, replace and undo', async () => {
     // The contact sheet mounts only the visible rows on small desktops.
     const total = feature(feature(page, 'library.all'), 'library.counts')
     await expect(total).toHaveText('6')
-    await page.getByRole('button', { name: '01-negative.bmp', exact: true }).click()
+    await photo(page, '01-negative.bmp').click()
     await click(page, 'inspector.frame.split')
     await confirm(page)
     await expect(feature(page, 'split.replace')).toBeVisible()
@@ -448,6 +450,7 @@ test('retry a failed export, review legacy dust and unlink a missing LUT', async
     await page.keyboard.press('Control+Shift+e')
     await click(page, 'export.share')
     await click(page, 'export.enqueue')
+    await click(page, 'queue.show')
     await expect(feature(page, 'queue.reveal')).toBeVisible()
     await page.keyboard.press('Escape')
   })

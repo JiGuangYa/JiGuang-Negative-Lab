@@ -38,19 +38,21 @@ import {
   ClipboardPaste20Regular,
   Drop16Filled,
   Drop16Regular,
+  LockClosed20Regular,
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
 import { language, presetText, studioText, t } from './i18n'
-import { ui, useUI, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
+import { ui, useUI, waiting, locked, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
-import { execute, can, cropTo, keyTitle, mark, pick, rollAction } from './commands'
+import { cropChoices, cropPreset, cropTitle } from './cropFormats'
+import { execute, can, convertTitle, cropTo, keyTitle, mark, pick, rollAction } from './commands'
 import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
 import { compare, comparing, reference, versions, versionTitle } from './comparison'
 import { Thumbnail } from './Library'
 import { PresetPicker } from './PresetPicker'
 import type { Edge } from './Geometry'
 import { around } from './bridge/picture'
-import { photoScopes, namedStocks, defaults, ranges, mixerHues, frame, ratios, brushDefault, filters, tonings, paperGrades } from './bridge/generated/spec'
+import { photoScopes, namedStocks, defaults, ranges, mixerHues, frame, brushDefault, filters, tonings, paperGrades } from './bridge/generated/spec'
 import type {
   DevelopmentSection,
   FilmAsset,
@@ -58,7 +60,6 @@ import type {
   RollArchiveField,
   MonochromeSettings,
   ThreeWayColorGrading,
-  CropAspectPreset,
   HealProperties,
   RadialLocalAdjustment,
 } from './bridge/generated/studio'
@@ -69,7 +70,7 @@ import { DensitometerPanel } from './Densitometer'
 import { NegativePanel } from './NegativeHealth'
 import type { ClippingSummary } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
-import { balanceable, developed, neutralTones } from './film'
+import { balanceable, developed, filmKind, neutralTones } from './film'
 import { Processing } from './Processing'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
@@ -250,7 +251,10 @@ export function Inspector() {
     multi = useUI((s) => s.state.selectedAssetIDs.length > 1),
     linked = useUI((s) => !!s.state.linkDevelopment),
     missing = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
-    busy = useUI((s) => !!s.state.batch)
+    busy = useUI((s) => waiting(s)),
+    own = useUI((s) => locked(s)),
+    /** Another version is locked, and with it what all of them share. */
+    shared = useUI((s) => !own && locked(s, undefined, true))
   const ref = useRef<HTMLDivElement>(null)
   const curveTool = useUI((s) => s.curveTool), mask = useUI((s) => s.mask)
   useEffect(() => {
@@ -305,7 +309,15 @@ export function Inspector() {
             {multi && !linked && <p data-feature="inspector.multi">{t('inspector.multi')}</p>}
             {trash && <p data-feature="inspector.trash">{t('inspector.trash')}</p>}
             {missing && <Action data-feature="library.relink" />}
-            <fieldset key={tab} disabled={(busy || missing || trash || strip) && tab !== 'info'}>
+            {busy && <p role="status" data-feature="inspector.waiting">{t('inspector.waiting')}</p>}
+            {!busy && !trash && !missing && (own || (shared && (tab === 'frame' || tab === 'local'))) && (
+              <div className={s.locked} role="status" data-feature="inspector.locked">
+                <LockClosed20Regular />
+                <span className="grow">{t(own ? 'inspector.locked' : 'inspector.versionLocked')}</span>
+                {own && <B label={t('command.unlock')} onClick={() => command({ type: 'lock', unlock: a.id })}>{t('export.notice.unlock')}</B>}
+              </div>
+            )}
+            <fieldset key={tab} disabled={(busy || missing || trash || strip || (own && tab !== 'develop') || (shared && tab === 'frame')) && tab !== 'info'}>
               {tab === 'develop' ? (
                 <Develop a={a} />
               ) : tab === 'color' ? (
@@ -333,6 +345,8 @@ function Develop({ a }: Photo) {
     cal = d.densityCalibration,
     roll = useUI(currentRoll)!,
     tool = useUI((s) => s.tool),
+    batch = useUI((s) => !!s.state.batch),
+    convert = useUI((s) => (s.state.selectedAssetIDs.length > 1 || !a.isConverted ? convertTitle(s) : undefined)),
     films = useUI((s) => s.state.filmStocks),
     film = films.find((film) => film.name.toLowerCase() === roll.filmStock.toLowerCase())
   const preset = useUI((s) =>
@@ -359,6 +373,7 @@ function Develop({ a }: Photo) {
   const max = cal?.maximumDensity && !stale ? (cal.maximumDensity.isRollWhite ? 'roll' : 'manual') : status?.maximumSource
   return (
     <div data-feature="inspector.develop">
+      <fieldset className={s.part} disabled={!!a.isLocked}>
       {a.isSlide ? (
         <Group title="conversion" extra={<Badge>{t(a.retouchedFrom ? 'retouched' : 'slide')}</Badge>}>
           <p>{t(a.retouchedFrom ? 'retouched.hint' : 'slide.hint')}</p>
@@ -370,7 +385,7 @@ function Develop({ a }: Photo) {
           <Action
             primary={!a.isConverted}
             data-feature="edit.convert"
-            label={t(a.isConverted ? 'reconvert' : 'edit.convert')}
+            label={convert ?? t('reconvert')}
           />
           <Pick
             compact
@@ -380,7 +395,12 @@ function Develop({ a }: Photo) {
             change={(negativeConversionMethod) => adjust({ negativeConversionMethod })}
           />
         </div>
-        {!a.isConverted && <Action data-feature="edit.slide" />}
+        {!a.isConverted && (
+          <>
+            {a.isBlackAndWhite ? <Action data-feature="edit.negative" /> : <Action data-feature="edit.black-and-white" />}
+            <Action data-feature="edit.slide" />
+          </>
+        )}
         {a.isConverted && !legacy && (
           <>
             <div className={s.two}>
@@ -500,6 +520,7 @@ function Develop({ a }: Photo) {
       <Group title="inspector.develop.stock">
         <Pick
           compact
+          disabled={batch}
           data-feature="inspector.develop.stock"
           options={['', ...films.map((film) => film.name), otherFilm]}
           format={(v) => (!v ? t('unknown') : v === otherFilm ? t('film.other') : v)}
@@ -558,8 +579,10 @@ function Develop({ a }: Photo) {
           </Action>
         </div>
       </Group>
+      </fieldset>
       <Versions a={a} />
       <Snapshots a={a} />
+      <fieldset className={s.part} disabled={!!a.isLocked}>
       <Group section="tone" title="tone" extra={<Action className="ghost" data-feature="edit.reset" />}>
         <Slider data-feature="inspector.develop.exposure" {...tone('exposure')} />
         <Slider data-feature="inspector.develop.contrast" {...tone('contrast')} />
@@ -600,9 +623,10 @@ function Develop({ a }: Photo) {
             />
           </>
         ) : (
-          !d.neutralWhiteBalance && !a.isSlide && <Action data-feature="inspector.develop.auto-balance" />
+          !d.neutralWhiteBalance && filmKind(a) === 'negative' && <Action data-feature="inspector.develop.auto-balance" />
         )}
       </Group>
+      </fieldset>
       {/* Last, because it grows with every edit and would push the controls away. */}
       <EditHistory />
     </div>
@@ -674,7 +698,7 @@ const stable = (value: unknown) =>
   JSON.stringify(value, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort()) : x))
 const same = (a: unknown, b: unknown) => stable(a) === stable(b)
 const matches = (x: Snapshot, a: FilmAsset) =>
-  x.isConverted === a.isConverted && !!x.isSlide === !!a.isSlide && same(x.manualAperture, a.filmAnalysis?.manualAperture) &&
+  x.isConverted === a.isConverted && filmKind(x) === filmKind(a) && same(x.manualAperture, a.filmAnalysis?.manualAperture) &&
   same(x.adjustments, { ...a.adjustments, healSpots: settled(a) })
 const settled = (a: FilmAsset) => {
   const kept = a.adjustments.healSpots?.filter((h) => !h.isPendingReview)
@@ -1121,8 +1145,9 @@ function Dust({ a }: Photo) {
     editing = useUI((s) => s.tool === 'healSpots')
   const update = (values: HealProperties, group?: string) =>
     command({ type: 'heal', assetID: a.id, action: 'properties', id, values, group })
+  const shared = useUI((s) => locked(s, a.id, true))
   return (
-    <div data-section="healSpots">
+    <fieldset data-section="healSpots" disabled={shared}>
       <Group section="dust" title="dust" extra={<Badge>{spots.length}</Badge>}>
         <div className={s.two}>
           <Action
@@ -1229,22 +1254,32 @@ function Dust({ a }: Photo) {
         )}
         <p>{t('healHint')}</p>
       </Group>
-    </div>
+    </fieldset>
   )
 }
 export function Ratio({ a }: Photo) {
-  const crop = a.adjustments.crop
+  const near = useUI((s) => s.state.nearCropFormat)
+  const choices = cropChoices(near)
+  const value = cropPreset(a.adjustments.crop) ?? 'original'
   return (
-    <Pick
-      data-feature="inspector.frame.ratio"
-      compact
-      options={Object.keys(ratios) as CropAspectPreset[]}
-      value={crop?.aspect ?? 'original'}
-      change={cropTo}
-    />
+    <span data-feature="inspector.frame.formats" style={{ maxWidth: 152 }} title={cropTitle(value, near)}>
+      <Pick
+        data-feature="inspector.frame.ratio"
+        compact
+        options={choices.map((o) => o.id)}
+        groups={[
+          { label: t('crop.film') + (near ? ' · ' + t(near) + ' ' + t('crop.near') : ''), options: choices.filter((o) => o.size).map((o) => o.id) },
+          { label: t('crop.paper'), options: choices.filter((o) => !o.size).map((o) => o.id) },
+        ]}
+        optionTitle={(id) => cropTitle(id, near)}
+        value={value}
+        change={cropTo}
+      />
+    </span>
   )
 }
 function Frame({ a }: Photo) {
+  const batch = useUI((s) => !!s.state.batch)
   const r = useUI(currentRoll)!,
     p = r.flatFieldProfile
   const d = a.adjustments,
@@ -1380,6 +1415,8 @@ function Frame({ a }: Photo) {
           {!a.isSlide && <p>{t('cropHint')}</p>}
         </Group>
       </div>
+      {/* The whole roll changes with it. */}
+      <fieldset disabled={batch}>
       <Group title="flat">
         {p ? (
           <>
@@ -1406,8 +1443,11 @@ function Frame({ a }: Photo) {
         ) : (
           <B data-feature="inspector.frame.flat" onClick={() => rollAction('inspector.frame.flat', r)} />
         )}
+        {p && <B label={t('light.show')} disabled={!can('rig.light')} onClick={() => execute('rig.light')} />}
+        <B label={t('command.scanRigs')} onClick={() => execute('rig.setup')} />
         <p>{t('flatHint')}</p>
       </Group>
+      </fieldset>
     </div>
   )
 }

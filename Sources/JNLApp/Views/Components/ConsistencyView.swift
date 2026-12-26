@@ -80,13 +80,17 @@ struct ConsistencyView: View {
             VStack(alignment: .leading, spacing: 6) {
                 header(session)
                 summary(session)
-                ForEach(Array(store.consistencyNotes.dropFirst().enumerated()), id: \.offset) { _, note in
-                    Text(note.text)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                if session.lights == nil {
+                    ForEach(Array(store.consistencyNotes.dropFirst().enumerated()), id: \.offset) { _, note in
+                        Text(note.text)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    whites(session)
                 }
-                whites(session)
-                if showsTable {
+                if let lights = session.lights {
+                    LightGroupsView(frames: session.report.frames, lights: lights)
+                } else if showsTable {
                     ConsistencyTable(frames: session.report.frames, current: store.consistencyFrame)
                 } else {
                     ConsistencyChart(report: session.report, current: store.consistencyFrame)
@@ -109,10 +113,30 @@ struct ConsistencyView: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer(minLength: 8)
+            // jnl-feature: consistency.groups
+            Toggle(isOn: Binding(get: { session.lights != nil }, set: { _ in store.toggleLightGroups() })) {
+                Label(store.title(for: .lightGroups), systemImage: "sun.max")
+            }
+            .toggleStyle(.button)
+            .help(store.title(for: .lightGroups))
+            Button {
+                store.perform(.retakes, source: .roll(session.rollID))
+            } label: {
+                Label(store.title(for: .retakes), systemImage: "rectangle.on.rectangle")
+            }
+            .disabled(!store.canFindRetakes(session.rollID))
+            .help(store.canFindRetakes(session.rollID) ? store.title(for: .retakes) :
+                  L10n.catalogueTitle("retake.need", fallback: "本卷至少需要两张底片原片，不计虚拟副本和已分帧的底片。"))
             // jnl-feature: consistency.table
-            Toggle(isOn: $showsTable) {
+            Toggle(isOn: Binding(
+                get: { showsTable && session.lights == nil },
+                set: { shows in
+                    showsTable = shows
+                    if session.lights != nil { store.toggleLightGroups() }
+                }
+            )) {
                 Label(L10n.catalogueTitle("windows.consistency.table", fallback: "以表格显示"),
-                      systemImage: showsTable ? "chart.bar.xaxis" : "tablecells")
+                      systemImage: showsTable && session.lights == nil ? "chart.bar.xaxis" : "tablecells")
             }
             .toggleStyle(.button)
             .help(L10n.catalogueTitle("windows.consistency.table", fallback: "以表格显示"))
@@ -132,16 +156,18 @@ struct ConsistencyView: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 12) {
                 status(session)
-                differences(session.report)
+                if session.lights == nil { differences(session.report) }
             }
             VStack(alignment: .leading, spacing: 6) {
                 status(session)
-                differences(session.report)
+                if session.lights == nil { differences(session.report) }
             }
             VStack(alignment: .leading, spacing: 6) {
                 status(session)
-                ScrollView(.horizontal) { differences(session.report) }
-                    .scrollIndicators(.never)
+                if session.lights == nil {
+                    ScrollView(.horizontal) { differences(session.report) }
+                        .scrollIndicators(.never)
+                }
             }
         }
         .controlSize(.small)
@@ -160,6 +186,8 @@ struct ConsistencyView: View {
                 Text(L10n.catalogueTitle("windows.consistency.measuring", fallback: "正在测量 %@ 张…")
                     .replacingOccurrences(of: "%@", with: String(session.pending)))
             }
+        } else if let note = store.lightNote {
+            Label(note.text, systemImage: "sun.max")
         } else {
             // jnl-feature: consistency.summary
             let isEven = session.report.outliers.isEmpty
@@ -228,6 +256,146 @@ struct ConsistencyView: View {
             .font(.caption)
             .controlSize(.small)
         }
+    }
+}
+
+/// Frames sorted by their light: where they lie on the roll, and a list to
+/// select them. Everything else is done with the selection.
+private struct LightGroupsView: View {
+    @Environment(LibraryStore.self) private var store
+    let frames: [RollConsistencyFrame]
+    let lights: LightGroups
+
+    private struct Run: Identifiable {
+        let group: Int?
+        let first: Int
+        var count = 1
+        var id: Int { first }
+    }
+
+    private var runs: [Run] {
+        var groups: [UUID: Int] = [:]
+        for (index, group) in lights.groups.enumerated() { for id in group.ids { groups[id] = index } }
+        var runs: [Run] = []
+        for frame in frames {
+            let group = groups[frame.id]
+            if let last = runs.last, last.group == group { runs[runs.count - 1].count += 1 }
+            else { runs.append(Run(group: group, first: frame.number)) }
+        }
+        return runs
+    }
+
+    var body: some View {
+        if !lights.groups.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                bands
+                ScrollView {
+                    VStack(spacing: 2) {
+                        ForEach(Array(lights.groups.enumerated()), id: \.offset) { index, group in row(index, group) }
+                    }
+                }
+                .frame(maxHeight: min(168, CGFloat(lights.groups.count) * 32))
+                actions
+                Text(L10n.catalogueTitle("windows.consistency.groups.hint", fallback: "只比较画面颜色：大片红墙也会像暖光"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var bands: some View {
+        GeometryReader { proxy in
+            let runs = runs
+            let unit = max(1, proxy.size.width - CGFloat(runs.count - 1) * 2) / CGFloat(max(1, frames.count))
+            HStack(alignment: .top, spacing: 2) {
+                ForEach(runs) { run in
+                    VStack(spacing: 2) {
+                        swatch(run.group)
+                            .frame(height: 22)
+                            .overlay {
+                                if let group = run.group, group == store.selectedLightGroup {
+                                    RoundedRectangle(cornerRadius: 4).strokeBorder(Color.accentColor, lineWidth: 2)
+                                }
+                            }
+                        Text("\(run.first)")
+                            .font(.caption2)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .fixedSize()
+                    }
+                    .frame(width: unit * CGFloat(run.count))
+                    .contentShape(Rectangle())
+                    .onTapGesture { if let group = run.group { store.selectLightGroup(group) } }
+                }
+            }
+        }
+        .frame(height: 38)
+        // The list says the same.
+        .accessibilityHidden(true)
+    }
+
+    private func swatch(_ index: Int?) -> some View {
+        let cast = index.map { lights.groups[$0].cast }
+        return RoundedRectangle(cornerRadius: 4)
+            .fill(cast.map { Color(red: $0.red, green: $0.green, blue: $0.blue) } ?? AppTheme.subtleFill)
+            .overlay {
+                if let index {
+                    Text(LightGroup.letter(index))
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.black.opacity(0.85))
+                }
+            }
+    }
+
+    private func row(_ index: Int, _ group: LightGroup) -> some View {
+        let isSelected = store.selectedLightGroup == index
+        // jnl-feature: consistency.groups.select
+        return Button {
+            store.selectLightGroup(index)
+        } label: {
+            HStack(spacing: 10) {
+                swatch(index)
+                    .frame(width: 24, height: 18)
+                    .accessibilityHidden(true)
+                Text(group.frames)
+                    .lineLimit(1)
+                    .help(group.frames)
+                Spacer(minLength: 8)
+                Text(group.tendencies.map(\.title).joined(separator: " · "))
+                    .foregroundStyle(.secondary)
+                Text(group.count)
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, 8)
+            .frame(height: 30)
+            .background(isSelected ? AppTheme.selectedFill : .clear, in: .rect(cornerRadius: 6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+    }
+
+    private var actions: some View {
+        HStack(spacing: 8) {
+            let refusal = store.lightMatchRefusal
+            // jnl-feature: consistency.groups.match
+            Button(L10n.catalogueTitle("windows.consistency.groups.match", fallback: "同步到整组…")) { store.matchLightGroup() }
+                .disabled(refusal != nil)
+                .help(refusal?.text ?? L10n.catalogueTitle(
+                    "windows.consistency.groups.match.hint", fallback: "让这组照片的冷暖接近正在预览的照片"))
+            Button(store.title(for: .autoBalance)) { store.perform(.autoBalance) }
+                .disabled(!store.canPerform(.autoBalance))
+            Button(store.title(for: .survey)) { store.perform(.survey) }
+                .disabled(!store.canPerform(.survey))
+            if lights.ungrouped > 0 {
+                Text(L10n.catalogueTitle("windows.consistency.groups.ungrouped", fallback: "未分组 %@ 张")
+                    .replacingOccurrences(of: "%@", with: String(lights.ungrouped)))
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .controlSize(.small)
+        .lineLimit(1)
     }
 }
 

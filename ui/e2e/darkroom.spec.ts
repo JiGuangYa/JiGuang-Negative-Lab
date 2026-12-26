@@ -351,6 +351,7 @@ test('the frames of a roll are compared and the outliers selected', async ({ pag
   await click(page, 'consistency.close')
   await expect(panel).toHaveCount(0)
   await page.locator('[data-feature="library.roll"]', { hasText: '北阿尔卑斯' }).click({ button: 'right' })
+  await submenu(page, 'evenness').click()
   await click(page, 'library.consistency')
   await expect(panel).toContainText('北阿尔卑斯')
 })

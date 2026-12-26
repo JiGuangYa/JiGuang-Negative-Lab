@@ -6,7 +6,7 @@ import JNLCore
 package extension LibraryStore {
     var selectedSnapshots: [DevelopmentSnapshot] { selectedAsset?.snapshots ?? [] }
 
-    var canEditSnapshots: Bool { canDevelopSelection && !isBatchRunning }
+    var canEditSnapshots: Bool { canDevelopSelection && !isPhotoWaiting }
 
     var canSaveSnapshot: Bool {
         canEditSnapshots && selectedSnapshots.count < DevelopmentSnapshot.maximumCount
@@ -42,7 +42,7 @@ package extension LibraryStore {
     @discardableResult
     func saveSnapshot(named rawName: String) -> UUID? {
         guard canSaveSnapshot, let asset = selectedAsset, let name = snapshotName(rawName, excluding: nil),
-              registerUndo("存储快照") else { return nil }
+              registerUndo("存储快照", changing: photoInView, picture: false) else { return nil }
         let snapshot = DevelopmentSnapshot(name: name, of: asset)
         mutateAsset(asset.id) { $0.snapshots = ($0.snapshots ?? []) + [snapshot] }
         saveLibrary()
@@ -59,9 +59,9 @@ package extension LibraryStore {
         }
         finishSpatialEditing(silent: true)
         isEditingFilmAperture = false
-        guard registerUndo("恢复快照") else { return }
+        guard registerUndo("恢复快照", changing: photoInView, framing: snapshot.filmKind != asset.filmKind) else { return }
         // The copies of a photo are the same piece of film.
-        if snapshot.isSlide != asset.isSlide { treat([asset.id], asSlide: snapshot.isSlide == true) }
+        if snapshot.filmKind != asset.filmKind { treat([asset.id], as: snapshot.filmKind) }
         mutateAsset(asset.id) { stored in
             stored.adjustments = snapshot.adjustments
             stored.adjustments.removeUnavailableColorLook(in: customColorLooks)
@@ -81,7 +81,7 @@ package extension LibraryStore {
     func updateSnapshot(_ id: UUID) {
         guard canEditSnapshots, let asset = selectedAsset,
               let index = selectedSnapshots.firstIndex(where: { $0.id == id }),
-              !selectedSnapshots[index].matches(asset), registerUndo("更新快照") else { return }
+              !selectedSnapshots[index].matches(asset), registerUndo("更新快照", changing: photoInView, picture: false) else { return }
         mutateAsset(asset.id) { $0.snapshots![index].update(from: asset) }
         saveLibrary()
         statusNotice = StudioMessage("studio.updatedSnapshot", "已用当前显影更新快照“%@”", selectedSnapshots[index].name)
@@ -105,7 +105,7 @@ package extension LibraryStore {
         guard canEditSnapshots, let asset = selectedAsset,
               let index = selectedSnapshots.firstIndex(where: { $0.id == id }),
               let name = snapshotName(rawName, excluding: id), name != selectedSnapshots[index].name,
-              registerUndo("重命名快照") else { return }
+              registerUndo("重命名快照", changing: photoInView, picture: false) else { return }
         mutateAsset(asset.id) { $0.snapshots![index].name = name }
         saveLibrary()
         statusNotice = StudioMessage("studio.renamedSnapshot", "快照已重命名为“%@”", name)
@@ -115,7 +115,7 @@ package extension LibraryStore {
     func deleteSnapshot(_ id: UUID) {
         guard canEditSnapshots, let asset = selectedAsset,
               let snapshot = selectedSnapshots.first(where: { $0.id == id }),
-              registerUndo("删除快照") else { return }
+              registerUndo("删除快照", changing: photoInView, picture: false) else { return }
         mutateAsset(asset.id) { stored in
             stored.snapshots?.removeAll { $0.id == id }
             if stored.snapshots?.isEmpty == true { stored.snapshots = nil }

@@ -1,4 +1,6 @@
+#if os(Windows)
 import CJNLWindowsImage
+#endif
 import Foundation
 import JNLStudio
 import JNLCore
@@ -62,6 +64,11 @@ final class CameraEXIF {
         }
     }
 
+    init(scanTime: String? = nil) {
+        if let scanTime { capture[36867] = .text(scanTime) }
+    }
+
+    #if os(Windows)
     init(source: URL) throws {
         // HEIF and non-TIFF RAW containers may expose capture data only
         // through WIC or LibRaw. Fill those fields before visiting any
@@ -91,9 +98,24 @@ final class CameraEXIF {
         }
     }
 
-    func segment(width: Int, height: Int, colorSpace: ExportColorSpace, catalog: ExportMetadata?, version: String?,
+    #endif
+
+    var scanTime: String? {
+        guard let value = capture[36867] ?? capture[36868] else { return nil }
+        return String(decoding: value.data.prefix { $0 != 0 }, as: UTF8.self)
+    }
+
+    func segment(width: Int, height: Int, colorSpace: ExportColorSpace, catalog: ExportMetadata?, version: String?, gray: Bool = false,
                  resolution: Int? = nil) -> Data {
+        var image = image, capture = capture
         if let resolution { image[282] = .fraction(Double(resolution)); image[283] = .fraction(Double(resolution)) }
+        if let original = catalog?.originalTime {
+            if let scan = scanTime ?? catalog?.digitizedAt { capture[36868] = .text(scan) }
+            capture[36867] = .text(original)
+            // The source camera's offset and subseconds do not describe the film.
+            capture[36881] = nil
+            capture[37521] = nil
+        }
         // The camera's owner digitised the film, which is another thing.
         if let creator = catalog?.creator { image[315] = .text(creator) }
         if let rights = catalog?.rights { image[33432] = .text(rights) }
@@ -104,7 +126,11 @@ final class CameraEXIF {
         // Orientation is baked into the raster. For non-sRGB output the
         // embedded ICC profile describes the primaries and transfer curve.
         image[274] = .short(1)
-        capture[40961] = .short(colorSpace == .sRGB ? 1 : 0xffff)
+        capture[40961] = .short(!gray && colorSpace == .sRGB ? 1 : 0xffff)
+        if gray {
+            image[262] = nil
+            capture[37121] = .undefined(Data([1, 0, 0, 0]))
+        }
         capture[40962] = .long(UInt32(width))
         capture[40963] = .long(UInt32(height))
         let second = 8 + 6 + 12 * (image.count + 1)

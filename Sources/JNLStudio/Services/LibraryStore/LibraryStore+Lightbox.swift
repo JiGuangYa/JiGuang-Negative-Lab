@@ -165,6 +165,7 @@ package extension LibraryStore {
            let next = session.photos[place...].first(where: visible.contains) ?? session.photos[..<place].last(where: visible.contains) {
             selectAssetWithoutWaiting(next)
         }
+        resumeRetakes()
     }
 
     // MARK: Going through the photos

@@ -56,19 +56,16 @@ package extension BorderTone {
 
 package extension CropAspectPreset {
     var title: String {
-        switch self {
-        case .original: "原始比例"
-        case .free: "自由"
-        default: ratioLabel ?? rawValue
-        }
+        L10n.catalogueTitle("windows." + rawValue, fallback: self == .original ? "原始比例" : ratioLabel ?? "自由")
     }
 
     var shortTitle: String {
-        switch self {
-        case .original: "原始"
-        case .free: "自由"
-        default: ratioLabel ?? rawValue
-        }
+        self == .original ? L10n.catalogueTitle("windows.crop.shortOriginal", fallback: "原始") : ratioLabel ?? title
+    }
+
+    func menuTitle(near: CropAspectPreset?) -> String {
+        let label = dimensions.map { "\(title) · \($0)" } ?? title
+        return self == near ? label + " · " + L10n.catalogueTitle("windows.crop.near", fallback: "接近当前画幅") : label
     }
 }
 
@@ -244,13 +241,12 @@ package struct LibraryFilter: Equatable, Sendable, Codable {
     package var favoritesOnly = false
     package var developmentState: DevelopmentStateFilter = .any
     package var exportState: ExportState?
+    package var lockedOnly: Bool?
 
-    package var isActive: Bool {
-        minimumRating > 0 || colorLabel != nil || favoritesOnly || developmentState != .any || exportState != nil
-    }
+    package var isActive: Bool { activeCount > 0 }
 
     package var activeCount: Int {
-        [minimumRating > 0, colorLabel != nil, favoritesOnly, developmentState != .any, exportState != nil]
+        [minimumRating > 0, colorLabel != nil, favoritesOnly, developmentState != .any, exportState != nil, lockedOnly == true]
             .filter { $0 }.count
     }
 
@@ -263,6 +259,7 @@ package struct LibraryFilter: Equatable, Sendable, Codable {
                 result.colorLabel = nil
             }
             if !frame.isFavorite { result.favoritesOnly = false }
+            if frame.isLocked != true { result.lockedOnly = nil }
             if !result.matches(frame) { result.developmentState = .any }
             if !result.matches(frame) { result.exportState = nil }
         }
@@ -277,6 +274,7 @@ package struct LibraryFilter: Equatable, Sendable, Codable {
         if asset.rating < minimumRating { return false }
         if let colorLabel, FilmColorLabel(storedValue: asset.colorLabel) != colorLabel { return false }
         if favoritesOnly, !asset.isFavorite { return false }
+        if lockedOnly == true, asset.isLocked != true { return false }
         switch developmentState {
         case .any: return true
         case .converted: return asset.isDeveloped
@@ -304,6 +302,9 @@ package struct BatchOperationState: Equatable, Sendable, Codable {
     package var failed = 0
     package var currentFilename = ""
     package var isCancelling = false
+    /// Photos still to come, with the one being worked on. All others can be
+    /// edited.
+    package var waiting: [UUID] = []
 
     package static let idle = BatchOperationState()
 
@@ -562,8 +563,17 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     /// Reversal film is a positive already: it is never inverted, and counts
     /// as developed. `isConverted` stays false. Stored only when true.
     package var isSlide: Bool?
+    /// A black-and-white negative: it has no colour that could be out of
+    /// balance. Stored only when true.
+    package var isBlackAndWhite: Bool?
+    /// The black-and-white settings the photo had as the other kind of
+    /// negative, if it had any.
+    package var otherMonochrome: MonochromeSettings?
     /// The settings the photo had as the other kind of film.
     package var otherDevelopment: ParkedDevelopment?
+    /// Finished: how it looks stays as it is until it is unlocked. Stored
+    /// only when true; copies and frames of the photo have their own.
+    package var isLocked: Bool?
     /// The last file made from this photo. Missing before 0.31 and until one
     /// was exported.
     package var lastExport: ExportRecord?
@@ -615,6 +625,8 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         self.originalFileInfo = originalFileInfo
     }
 
+    package var filmKind: FilmKind { isSlide == true ? .slide : isBlackAndWhite == true ? .blackAndWhite : .negative }
+
     /// Ready to be shown and exported as a positive.
     package var isDeveloped: Bool { isConverted || isSlide == true }
 
@@ -627,7 +639,8 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         self.url = url
         let previous = originalFileInfo
         originalFileInfo = info
-        guard changed || info?.differs(from: previous) == true else { return }
+        // A locked photo keeps its measurements, and so how it looks.
+        guard isLocked != true, changed || info?.differs(from: previous) == true else { return }
         otherDevelopment?.filmAnalysis?.version = FilmAnalysis.pendingSourceVersion
         // Keep the user's aperture through a save/restart, but no measured
         // values. A non-current version also forces legacy reanalysis.
@@ -728,6 +741,8 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         copy.isSlide = isSlide
         copy.retouchedFrom = retouchedFrom
         copy.otherDevelopment = otherDevelopment
+        copy.isBlackAndWhite = isBlackAndWhite
+        copy.otherMonochrome = otherMonochrome
         return copy
     }
 
@@ -749,6 +764,30 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
             && filmAnalysis?.manualAperture == other.filmAnalysis?.manualAperture
             && filmAnalysis?.manualApertureLevel == other.filmAnalysis?.manualApertureLevel
             && filmAnalysis?.apertureLevel == other.filmAnalysis?.apertureLevel
+    }
+
+    /// Whether the other one was given the same crop, repairs and frame by
+    /// hand or by a command. What was only measured does not count.
+    package func keepsFraming(of other: FilmAsset) -> Bool {
+        adjustments == adjustments.withFraming(of: other.adjustments)
+            && filmAnalysis?.manualAperture == other.filmAnalysis?.manualAperture
+            && filmAnalysis?.manualApertureLevel == other.filmAnalysis?.manualApertureLevel
+    }
+
+    /// Gives a locked photo back how it looked.
+    package mutating func keepDevelopment(of before: FilmAsset) {
+        adjustments = before.adjustments
+        isConverted = before.isConverted
+        isEdited = before.isEdited
+        isSlide = before.isSlide
+        isBlackAndWhite = before.isBlackAndWhite
+        otherMonochrome = before.otherMonochrome
+        otherDevelopment = before.otherDevelopment
+        cropBeforeRAWPolicyChange = before.cropBeforeRAWPolicyChange
+        let old = before.filmAnalysis
+        if old?.densityStatistics != nil && filmAnalysis?.densityStatistics == nil
+            || old?.manualAperture != filmAnalysis?.manualAperture
+            || old?.manualApertureLevel != filmAnalysis?.manualApertureLevel { filmAnalysis = old }
     }
 
     package var sourceFilename: String {
@@ -831,6 +870,47 @@ package extension FilmAsset {
         isEdited = true
     }
 
+    /// Handles the photo as this kind of film.
+    mutating func treat(as kind: FilmKind, aspect: Double) {
+        guard kind == .slide || !isRetouched else { return }
+        treatAsBlackAndWhite(false)
+        treatAsSlide(kind == .slide, aspect: aspect)
+        treatAsBlackAndWhite(kind == .blackAndWhite)
+    }
+
+    /// A black-and-white negative is shown without colour. Tones, crop and
+    /// toning stay, and going back brings the setting from before.
+    private mutating func treatAsBlackAndWhite(_ enabled: Bool) {
+        guard enabled != (isBlackAndWhite == true) else { return }
+        let current = adjustments.monochrome
+        if enabled {
+            var settings = otherMonochrome ?? current ?? MonochromeSettings()
+            settings.isEnabled = true
+            adjustments.monochrome = settings
+            otherMonochrome = current
+        } else {
+            adjustments.monochrome = otherMonochrome
+            otherMonochrome = current == MonochromeSettings() ? nil : current
+        }
+        isBlackAndWhite = enabled ? true : nil
+    }
+
+    /// Takes the look of a preset or another photo. That of a colour picture
+    /// does not bring colour into a black-and-white negative.
+    mutating func takeLook(_ look: FilmAdjustments) {
+        let before = adjustments.monochrome
+        adjustments = look
+        guard isBlackAndWhite == true, before?.isEnabled == true, look.monochrome?.isEnabled != true else { return }
+        adjustments.monochrome = before
+    }
+
+    /// Settings of a photo nobody has worked on yet.
+    var startingAdjustments: FilmAdjustments {
+        var start: FilmAdjustments = isSlide == true ? .neutral : FilmAdjustments()
+        if isBlackAndWhite == true { start.monochrome = MonochromeSettings() }
+        return start
+    }
+
     /// Handles the photo as reversal film or as a negative. Each kind keeps
     /// its own development; turns, crop and dust repairs belong to both.
     mutating func treatAsSlide(_ slide: Bool, aspect: Double) {
@@ -887,6 +967,11 @@ package extension FilmAsset {
             from: start.picture(aspect: aspect), to: picture(aspect: aspect),
             quarterTurns: orientation.quarterTurns, horizontallyFlipped: orientation.isFlipped)
     }
+}
+
+/// What a photo or a roll is handled as.
+package enum FilmKind: CaseIterable, Sendable {
+    case negative, blackAndWhite, slide
 }
 
 /// How a photo was developed as the kind of film it is not handled as now.
@@ -954,6 +1039,8 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     /// Photos added to a roll of reversal film are slides from the start.
     /// Stored only when true.
     package var isSlide: Bool?
+    /// The same for a roll of black-and-white negatives.
+    package var isBlackAndWhite: Bool?
     /// When the roll went to the trash, together with all of its photos. The
     /// ones that lay there before keep a date of their own. Stored only then.
     package var removedAt: Date?
@@ -996,6 +1083,14 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         }
     }
 
+    package var kind: FilmKind {
+        get { isSlide == true ? .slide : isBlackAndWhite == true ? .blackAndWhite : .negative }
+        set {
+            isSlide = newValue == .slide ? true : nil
+            isBlackAndWhite = newValue == .blackAndWhite ? true : nil
+        }
+    }
+
     package var resolvedRAWOrientationPolicy: RAWOrientationPolicy { rawOrientationPolicy ?? .camera }
 
     package var containsLegacyRAW: Bool {
@@ -1006,7 +1101,7 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         let policy = resolvedRAWOrientationPolicy
         for var source in sources {
             source.adjustments.applyOrientation(source.defaultOrientation(for: policy))
-            if isSlide == true { source.treatAsSlide(true, aspect: 1.5) }
+            source.treat(as: kind, aspect: 1.5)
             assets.append(source)
         }
     }

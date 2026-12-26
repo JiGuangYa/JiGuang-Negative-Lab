@@ -4,7 +4,7 @@ import Foundation
 /// The host provides only the modal presentation and the user's answer.
 package struct StudioPrompt {
     package enum Kind {
-        case duplicateImport, importFolders, emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
+        case cardImport, restoreArchive, relinkOthers, duplicateImport, importFolders, emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
         case saveExportPlan, renameExportPlan, deleteExportPlan, convertForExport
         case saveSnapshot, renameSnapshot, deleteAlbum
         case removeFlatField, replaceChannelCurves, replaceStrip, saveTemplate, deleteTemplate, retouchMany, quitWithoutSaving, quitReadOnly
@@ -24,9 +24,11 @@ package struct StudioPrompt {
 }
 
 package enum StudioPanel {
+    case safetyFolder(String, URL?)
     case importPhotos, relink(String), exportFolder(URL?), watchedFolder(URL?), importLooks, importPresets, exportPreset(String), flatField
     case importTemplates, exportTemplate(String)
     case contactSheet(String), recipeCard(String), importRecipe
+    case lightReport(String)
     case importFrameLog, exportFrameLog(String)
     case webAlbum(String), printMap(String)
     /// The program that is chosen now, if any.

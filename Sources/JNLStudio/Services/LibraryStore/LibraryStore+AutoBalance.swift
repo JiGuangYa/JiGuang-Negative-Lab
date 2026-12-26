@@ -45,6 +45,8 @@ package extension LibraryStore {
                     if let lean, seen.insert(asset.familyID).inserted { leans.append(lean) }
                     return (asset: asset, analysis: analysis, profile: profile, lean: lean)
                 }
+                // Black-and-white film has no cast to correct.
+                let colour = colour && frames.first?.asset.isBlackAndWhite != true
                 let cast = RollCast(leans)
                 for frame in measured where ids.contains(frame.asset.id) {
                     let adjustments = frame.asset.adjustments
@@ -73,7 +75,7 @@ package extension LibraryStore {
     }
 
     private func apply(_ changes: [UUID: Balance]) {
-        for (id, change) in changes {
+        for (id, change) in changes where !isHeld(id) {
             mutateAsset(id) { asset in
                 asset.adjustments.neutralWhiteBalance = change.balance
                 if change.headroom != asset.adjustments.densityCalibration?.whiteHeadroom {
@@ -94,12 +96,12 @@ package extension LibraryStore {
     }
 
     var balanceablePhotos: [FilmAsset] {
-        selectedAssets.filter(isBalanceable)
+        selectedAssets.filter { isBalanceable($0) && !isHeld($0.id) }
     }
 
     internal var balanceRefusal: StudioMessage? {
         if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
-        if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
+        if let hold = selectionHold() { return hold }
         if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
         guard balanceablePhotos.isEmpty else { return nil }
         if selectedAsset?.isSlide == true { return StudioMessage("studio.notForSlides", "反转片不去色罩，这一步只用于负片") }
@@ -107,15 +109,28 @@ package extension LibraryStore {
         return StudioMessage("studio.balanceUnavailable", "用旧版方法显影或已按色卡校准的照片不适用")
     }
 
+    /// Why the colour of the selection cannot be balanced.
+    internal var colourRefusal: StudioMessage? {
+        balanceRefusal ?? (balanceablePhotos.contains { $0.isBlackAndWhite != true } ? nil
+            : StudioMessage("studio.balanceBlackAndWhite", "黑白负片没有偏色要校正"))
+    }
+
+    /// What a command on colours adds about the photos that have none.
+    internal func skippedBlackAndWhite(of photos: [FilmAsset]) -> StudioMessage {
+        let count = photos.count { $0.filmKind == .blackAndWhite }
+        return count == 0 ? .empty : StudioMessage("studio.skippedBlackAndWhite", "，跳过 %@ 张黑白负片", count)
+    }
+
     /// Asked for by hand, so it also replaces a grey sampled earlier.
     func balanceSelection() {
-        let photos = balanceablePhotos
+        let all = balanceablePhotos, photos = all.filter { $0.isBlackAndWhite != true }
         guard !photos.isEmpty else { return }
         // Analyses before 0.32 lack the tones this compares.
         guard photos.contains(where: { $0.filmAnalysis?.densityStatistics?.middleLinear != nil }) else {
             return answer(StudioMessage("studio.balanceMeasure", "这些照片由旧版本分析，先选中整卷重新分析画幅与片基"))
         }
         let ids = Set(photos.map(\.id))
+        let left = leftAlone(of: effectiveSelectionIDs)
         let changes = balances(for: ids, colour: true, tone: false, replacing: true)
         guard !changes.isEmpty else {
             let isSet = photos.contains { $0.adjustments.neutralWhiteBalance?.isAutomatic == true }
@@ -123,9 +138,9 @@ package extension LibraryStore {
                 : StudioMessage("studio.balanceNone", "没有找到整卷共有的偏色，或同卷可比较的画面太少"))
         }
         finishSpatialEditing(silent: true)
-        guard registerUndo("自动白平衡") else { return }
+        guard registerUndo("自动白平衡", changing: Array(changes.keys)) else { return }
         apply(changes)
-        refreshEditedSelection(message: StudioMessage("studio.balanced", "已自动校正 %@ 张的偏色", changes.count))
+        refreshEditedSelection(message: StudioMessage("studio.balanced", "已自动校正 %@ 张的偏色", changes.count) + skippedBlackAndWhite(of: all), left: left)
     }
 
     func setWhiteHeadroom(_ value: Double) {
@@ -169,7 +184,7 @@ package extension LibraryStore {
             return answer(StudioMessage("studio.headroomEven", "密度范围不比本卷短，白点余量不用改"))
         }
         finishSpatialEditing(silent: true)
-        guard registerUndo("按本卷设白点余量") else { return }
+        guard registerUndo("按本卷设白点余量", changing: Array(changes.keys)) else { return }
         for (id, value) in changes {
             mutateAsset(id) { asset in
                 var calibration = asset.adjustments.densityCalibration ?? DensityCalibration()
@@ -178,6 +193,6 @@ package extension LibraryStore {
                 asset.isEdited = true
             }
         }
-        refreshEditedSelection(message: StudioMessage("studio.headroomTaken", "已按本卷设定 %@ 张的白点余量", changes.count))
+        refreshEditedSelection(message: StudioMessage("studio.headroomTaken", "已按本卷设定 %@ 张的白点余量", changes.count), left: leftAlone(of: effectiveSelectionIDs))
     }
 }

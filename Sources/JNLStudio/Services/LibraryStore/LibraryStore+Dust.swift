@@ -34,7 +34,7 @@ package extension LibraryStore {
     }
 
     func beginHealSpotEditing() {
-        guard canEditHealSpots, !refuseDuringBatch("除尘") else { return }
+        guard canEditHealSpots, !refuseHeld(framing: true) else { return }
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
         isShowingOriginal = false
@@ -105,7 +105,7 @@ package extension LibraryStore {
                   current.sourceCrop == asset.sourceCrop
             else { return }
             if let suggested { spot.source = suggested }
-            guard registerUndo(spot.isStroke ? "添加除尘笔刷" : "添加除尘点") else { return }
+            guard registerUndo(spot.isStroke ? "添加除尘笔刷" : "添加除尘点", changing: [asset.id], framing: true) else { return }
             mutateAsset(asset.id) { stored in
                 var spots = stored.adjustments.resolvedHealSpots
                 guard spots.count < HealSpot.maximumCount else { return }
@@ -213,7 +213,7 @@ package extension LibraryStore {
         guard let id = selectedHealSpotID, let asset = selectedAsset else { return }
         let spots = asset.adjustments.resolvedHealSpots
         guard let index = spots.firstIndex(where: { $0.id == id }) else { return }
-        guard registerUndo("删除除尘点") else { return }
+        guard registerUndo("删除除尘点", changing: photoInView, framing: true) else { return }
         mutateSelectedAsset { stored in
             var remaining = stored.adjustments.resolvedHealSpots
             remaining.removeAll { $0.id == id }
@@ -232,7 +232,7 @@ package extension LibraryStore {
         let spots = asset.adjustments.resolvedHealSpots
         let remaining = detectedOnly ? spots.filter { !$0.origin.isDetected } : []
         guard remaining.count != spots.count else { return }
-        guard registerUndo(detectedOnly ? "清除自动检测的除尘点" : "清除全部除尘点") else { return }
+        guard registerUndo(detectedOnly ? "清除自动检测的除尘点" : "清除全部除尘点", changing: photoInView, framing: true) else { return }
         mutateSelectedAsset { stored in
             stored.adjustments.healSpots = remaining.isEmpty ? nil : remaining
             stored.isEdited = true
@@ -251,7 +251,7 @@ package extension LibraryStore {
     /// review and apply.
     func detectDust() {
         guard canEditHealSpots, let asset = selectedAsset, !isDetectingDust else { return }
-        guard !refuseDuringBatch("自动除尘") else { return }
+        guard !refuseHeld(framing: true) else { return }
         let existing = asset.adjustments.resolvedHealSpots
         guard existing.count < HealSpot.maximumCount else {
             statusNotice = StudioMessage("studio.healLimit", "每张最多 %@ 处除尘", HealSpot.maximumCount)
@@ -300,7 +300,7 @@ package extension LibraryStore {
                     return
                 }
                 let actionName = result.channel == .infrared ? "红外除尘" : "检测灰尘候选"
-                guard registerUndo(actionName) else { return }
+                guard registerUndo(actionName, changing: [asset.id], framing: true) else { return }
                 mutateAsset(asset.id) { stored in
                     stored.adjustments.healSpots = stored.adjustments.resolvedHealSpots + added
                     stored.isEdited = true
@@ -334,7 +334,7 @@ package extension LibraryStore {
 
     /// Applies every proposed spot.
     func acceptHealProposals() {
-        guard healProposalCount > 0, registerUndo("应用除尘候选") else { return }
+        guard healProposalCount > 0, registerUndo("应用除尘候选", changing: photoInView, framing: true) else { return }
         let count = healProposalCount
         mutateSelectedAsset { asset in
             asset.adjustments.healSpots = asset.adjustments.resolvedHealSpots.map { spot in
@@ -352,7 +352,7 @@ package extension LibraryStore {
 
     /// Discards every proposed spot.
     func discardHealProposals() {
-        guard healProposalCount > 0, registerUndo("丢弃除尘候选") else { return }
+        guard healProposalCount > 0, registerUndo("丢弃除尘候选", changing: photoInView, framing: true) else { return }
         let count = healProposalCount
         mutateSelectedAsset { asset in
             let kept = asset.adjustments.resolvedHealSpots.filter { !$0.needsReview }
@@ -410,7 +410,7 @@ package extension LibraryStore {
         mutation(&proposed)
         proposed = proposed.clamped
         guard proposed != current else { return }
-        guard registerUndo(actionName, coalescing: "heal|\(selectedAssetID)|\(id)|\(actionName)") else { return }
+        guard registerUndo(actionName, coalescing: "heal|\(selectedAssetID)|\(id)|\(actionName)", changing: photoInView, framing: true) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             var spots = asset.adjustments.resolvedHealSpots

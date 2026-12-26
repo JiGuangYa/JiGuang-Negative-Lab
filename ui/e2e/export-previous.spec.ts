@@ -1,0 +1,26 @@
+import { expect, test } from '@playwright/test'
+import { click, feature, load } from './helpers'
+
+test('previous export asks once then runs quietly with the chosen plans', async ({ page }) => {
+  await load(page, 'lang=en')
+  const quick = () => page.keyboard.press('Control+Alt+Shift+e')
+  await quick()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('For your first export')
+  await feature(page, 'export.plan.select').locator('input').check()
+  await click(page, 'export.enqueue')
+  await expect(dialog).toHaveCount(0)
+  await expect(feature(page, 'shell.badge')).toContainText('2')
+  await expect(feature(page, 'export.notice')).toBeVisible()
+  await quick()
+  await expect(feature(page, 'shell.badge')).toContainText('2')
+  await expect(dialog).toHaveCount(0)
+  await click(page, 'queue.show')
+  await expect(dialog.locator('strong.cut')).toHaveCount(4)
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Export with Previous Settings' }).click()
+  await click(page, 'export.previous')
+  await expect(dialog).toHaveCount(0)
+  await click(page, 'queue.show')
+  await expect(dialog.locator('strong.cut')).toHaveCount(6)
+})

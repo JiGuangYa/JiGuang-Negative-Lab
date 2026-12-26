@@ -25,6 +25,27 @@ export interface Events extends HostEvents {
   "studio.prompt": Prompt
   "studio.error": StudioError
 }
+export interface LightCheckCommand {
+  action: LightCheckAction
+  labels?: Record<string, string>
+}
+export type LightCheckAction = "open" | "compare" | "save" | "close"
+export interface RetakesCommand {
+  action: RetakesAction
+  rollID?: string
+  groupID?: string
+  keepID?: string
+  sourceID?: string
+}
+export type RetakesAction = "open" | "dismiss" | "survey" | "keep" | "close"
+export interface ScanRigsCommand {
+  action: ScanRigsAction
+  id?: string
+  rollID?: string
+  name?: string
+  presetID?: string
+}
+export type ScanRigsAction = "open" | "save" | "choose" | "apply" | "delete" | "close"
 export interface PhotoCommand {
   id: string
   action: string
@@ -42,7 +63,7 @@ export interface NormalizedPoint {
   x: number
   y: number
 }
-export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free"
+export type CropAspectPreset = "original" | "ratio3x2" | "ratio4x3" | "ratio5x4" | "square" | "ratio16x9" | "ratio6x7" | "free" | "paperA" | "film645" | "film67" | "film69" | "film612" | "film617" | "xpan" | "wide56"
 export interface CropDragCommand {
   id: string
   group: string
@@ -60,6 +81,7 @@ export interface CanvasPoint {
   y: number
 }
 export interface PrepareExportCommand {
+  previous?: boolean
   rollID?: string
   changed?: boolean
   reveal?: string
@@ -79,6 +101,7 @@ export interface ExportRecipe {
   filenameSuffix: string
   maxLongEdge?: number
   embedsMetadata?: boolean
+  grayscale?: boolean
   filenameTemplate?: string
   frame?: ExportFrame
   sharpening?: ExportSharpening
@@ -137,6 +160,7 @@ export interface LibraryFilter {
   favoritesOnly: boolean
   developmentState: DevelopmentStateFilter
   exportState?: ExportState
+  lockedOnly?: boolean
 }
 export type FilmColorLabel = 0 | 1 | 2 | 3 | 4 | 5 | 6
 export type DevelopmentStateFilter = "any" | "converted" | "unconverted"
@@ -149,6 +173,9 @@ export interface MarkValues {
   rating?: number
   colorLabel?: number
   isFavorite?: boolean
+}
+export interface LockCommand {
+  unlock?: string
 }
 export interface AdjustCommand {
   id: string
@@ -305,6 +332,7 @@ export interface ColorChartFit {
 }
 export interface FrameCrop {
   aspect: CropAspectPreset
+  format?: CropAspectPreset
   orientation: CropOrientation
   rect: NormalizedRect
 }
@@ -340,6 +368,10 @@ export interface GreyPairCommand {
   dy?: number
 }
 export type GreyPairAction = "open" | "place" | "move" | "nudge" | "keep" | "discard" | "apply"
+export interface ArchiveCommand {
+  action: ArchiveAction
+}
+export type ArchiveAction = "choose" | "now" | "stop" | "restore" | "cancel"
 export interface DragOutCommand {
   id?: string
 }
@@ -403,7 +435,7 @@ export interface RollCommand {
   action: RollAction
   value?: string
 }
-export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative"
+export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite"
 export interface CatalogCommand {
   action: CatalogAction
   id?: string
@@ -464,7 +496,7 @@ export interface QueueCommand {
   action: QueueAction
   id?: string
 }
-export type QueueAction = "cancel" | "retry" | "clear" | "resume" | "follow"
+export type QueueAction = "cancel" | "retry" | "retryFailed" | "moveWaiting" | "clear" | "resume" | "follow"
 export interface RecoverCommand {
   mode: Recovery
 }
@@ -546,8 +578,9 @@ export interface ConsistencyCommand {
   rollID?: string
   id?: string
   issue?: RollConsistencyIssue
+  index?: number
 }
-export type ConsistencyAction = "open" | "close" | "select" | "outliers" | "whites"
+export type ConsistencyAction = "open" | "close" | "select" | "outliers" | "whites" | "groups" | "group" | "matchGroup"
 export type RollConsistencyIssue = "dimBase" | "brightBase" | "underexposed" | "overexposed" | "warm" | "cool" | "green" | "magenta"
 export interface LightboxCommand {
   action: LightboxAction
@@ -571,7 +604,7 @@ export interface FrameLogCommand {
   text?: string
   numbering?: FrameNumbering
 }
-export type FrameLogAction = "open" | "close" | "set" | "fill" | "number" | "import" | "export"
+export type FrameLogAction = "open" | "close" | "set" | "fill" | "fillDates" | "number" | "import" | "export"
 export type FrameRecordField = "number" | "date" | "aperture" | "shutter" | "lens" | "place" | "note"
 export interface FrameNumbering {
   start: number
@@ -629,7 +662,7 @@ export interface ExportPlanCommand {
   recipe?: ExportRecipe
   value?: boolean
 }
-export type ExportPlanAction = "select" | "subfolders" | "save" | "update" | "rename" | "delete"
+export type ExportPlanAction = "select" | "subfolders" | "rollFolders" | "save" | "update" | "rename" | "delete"
 export interface DensitometerCommand {
   action: DensitometerAction
   id?: string
@@ -696,6 +729,12 @@ export interface FilmStockCommand {
 }
 export type FilmStockAction = "open" | "apply" | "close"
 export type FilmStockFamily = "colorNegative" | "blackAndWhiteNegative"
+export interface RollHistoryCommand {
+  action: RollHistoryAction
+  rollID?: string
+  date?: number
+}
+export type RollHistoryAction = "open" | "inspect" | "restore" | "close"
 export interface NewPhotosCommand {
   action: NewPhotosAction
   rollID?: string
@@ -818,6 +857,7 @@ export interface StudioState {
   wholePicture?: PictureMap
   cropGuide: CropGuide
   cropGuideLines?: CropGuideLine[]
+  nearCropFormat?: CropAspectPreset
   cropWidth?: number
   cropHeight?: number
   histogram?: HistogramData
@@ -848,6 +888,7 @@ export interface StudioState {
   moveDraft?: MoveDraft
   stockDraft?: FilmStockDraft
   newPhotosDraft?: NewPhotosDraft
+  rollHistory?: RollHistory
   filmStocks: FilmStockChoice[]
   processingSource?: string
   releaseNotes?: ReleaseNotes
@@ -872,6 +913,9 @@ export interface StudioState {
   printer?: PrinterKeys
   testStrip?: TestStripState
   exportDraftIDs?: string[]
+  exportDateNotice?: StudioPhrase[]
+  exportSetupReason?: StudioPhrase[]
+  previousExportSummary?: string
   exportSkipped?: ExportSkipped
   exportSameName: SameNamePolicy
   exportPreflight?: ExportPreflight
@@ -895,6 +939,10 @@ export interface StudioState {
   printMap?: PrintMapState
   printMapSettings: PrintMapSettings
   autoLevel?: AutoLevelState
+  lightCheck?: LightCheck
+  retakes?: RetakeSession
+  scanRigs?: ScanRigState
+  defaultRigName?: string
   match?: MatchState
   greyPair?: GreyPairState
   tether?: TetherState
@@ -903,12 +951,14 @@ export interface StudioState {
   lightbox?: LightboxState
   lightboxSettings: LightboxSettings
   queuePaused: boolean
+  queueProblem?: StudioPhrase[]
   batch?: BatchOperationState
   sharing?: SharePreparation
   draggingOut?: boolean
   maskHint?: boolean
   libraryFolderURL: string
   recoveryBackupDate?: number
+  archive: ArchiveStatus
   backupDate?: number
   protection?: Protection
   backupWarning: boolean
@@ -996,6 +1046,7 @@ export interface FilmRoll {
   rawOrientationPolicy?: RAWOrientationPolicy
   flatFieldProfile?: FlatFieldProfile
   isSlide?: boolean
+  isBlackAndWhite?: boolean
   removedAt?: number
   assets: FilmAsset[]
 }
@@ -1046,6 +1097,7 @@ export interface FlatFieldDiagnostics {
   residualTextureEV: number
   validPixelFraction: number
   clippedPixelFraction: number
+  bandingPercent?: number
 }
 export interface FilmAsset {
   id: string
@@ -1072,7 +1124,10 @@ export interface FilmAsset {
   copyIndex?: number
   record?: FrameRecord
   isSlide?: boolean
+  isBlackAndWhite?: boolean
+  otherMonochrome?: MonochromeSettings
   otherDevelopment?: ParkedDevelopment
+  isLocked?: boolean
   lastExport?: ExportRecord
   retouchedFrom?: string
 }
@@ -1178,6 +1233,7 @@ export interface DevelopmentSnapshot {
   adjustments: FilmAdjustments
   isConverted: boolean
   isSlide?: boolean
+  isBlackAndWhite?: boolean
   manualAperture?: NormalizedRect
   manualApertureLevel?: ScanLevel
 }
@@ -1202,6 +1258,7 @@ export interface ExportRecord {
   edits: string
   measured?: ExportMeasurement
   source?: string
+  grayscale?: boolean
 }
 export interface ExportMeasurement {
   aperture: NormalizedRect
@@ -1303,6 +1360,19 @@ export interface NewPhoto {
   id: string
   name: string
   modified: number
+}
+export interface RollHistory {
+  rollID: string
+  name: string
+  fromSettings: boolean
+  dates: number[]
+  selected?: number
+  busy: boolean
+  changed?: number
+  locked: number
+  missingLooks: string[]
+  unreadable: boolean
+  canRestore: boolean
 }
 export interface FilmStockChoice {
   name: string
@@ -1420,6 +1490,8 @@ export interface ExportPreflight {
   estimatedBytes?: number
   freeBytes?: number
   print?: ExportPrintCheck
+  folderExample?: string
+  grayFiles?: number
 }
 export interface ExportPrintCheck {
   width: number
@@ -1431,6 +1503,7 @@ export interface ExportPlans {
   plans: ExportPlan[]
   selected: string[]
   usesSubfolders: boolean
+  usesRollFolders?: boolean
 }
 export interface ExportPlan {
   id: string
@@ -1452,6 +1525,7 @@ export interface JobSummary {
   failureMessage?: string
   cancellationRequested: boolean
   skipped?: boolean
+  retryBlocked?: boolean
 }
 export interface ExportMetadata {
   title: string
@@ -1465,6 +1539,8 @@ export interface ExportMetadata {
   rollNotes?: string
   frameNumber?: number
   record?: FrameRecord
+  exposureIndex?: number
+  digitizedAt?: string
   creator?: string
   rights?: string
   isSignatureOnly?: boolean
@@ -1530,6 +1606,7 @@ export interface ConsistencyState {
   withoutWhite: number
   matchRefusal?: StudioPhrase[]
   current?: string
+  lights?: LightGroupsState
 }
 export interface RollConsistencyReport {
   frames: RollConsistencyFrame[]
@@ -1551,6 +1628,19 @@ export interface RollConsistencyLimits {
   exposure: number
   warmth: number
   tint: number
+}
+export interface LightGroupsState {
+  groups: LightGroup[]
+  ungrouped: number
+  note: StudioPhrase[]
+  selected?: number
+  matchRefusal?: StudioPhrase[]
+}
+export interface LightGroup {
+  ids: string[]
+  spans: string[]
+  tendencies: RollConsistencyIssue[]
+  cast: RGBValue
 }
 export interface FailuresState {
   work: BatchFailureWork
@@ -1627,6 +1717,66 @@ export interface LevelLineState {
   y1: number
   x2: number
   y2: number
+}
+export interface LightCheck {
+  name: string
+  columns: number
+  pixels: number[]
+  rows: LightReading[]
+  difference?: string
+  comparing: boolean
+  saved?: string
+}
+export interface LightReading {
+  title: string
+  result: string
+  value: string
+  advice: string
+}
+export interface RetakeSession {
+  rollID: string
+  name: string
+  progress?: ImportProgress
+  skipped: number
+  groups: RetakeGroup[]
+  reviewed: number
+  canEdit: boolean
+}
+export interface ImportProgress {
+  completed: number
+  total?: number
+  filename: string
+  isCancelling: boolean
+  activity?: string
+}
+export interface RetakeGroup {
+  id: string
+  shots: RetakeShot[]
+}
+export interface RetakeShot {
+  id: string
+  focus: number
+}
+export interface ScanRigState {
+  items: RigSummary[]
+  defaultID?: string
+  target?: string
+  canSave: boolean
+  canApply: boolean
+  canEdit: boolean
+  full: boolean
+  progress?: ImportProgress
+}
+export interface RigSummary {
+  id: string
+  name: string
+  policy: RAWOrientationPolicy
+  turns: number
+  flipped: boolean
+  flat?: string
+  created?: number
+  preset?: string
+  presetKey?: string
 }
 export interface MatchState {
   reference: string
@@ -1726,11 +1876,20 @@ export interface BatchOperationState {
   failed: number
   currentFilename: string
   isCancelling: boolean
+  waiting: string[]
 }
 export type BatchOperationKind = "conversion"
 export interface SharePreparation {
   completed: number
   total: number
+}
+export interface ArchiveStatus {
+  folder?: string
+  last?: number
+  sameVolume: boolean
+  overdue: boolean
+  busy: boolean
+  pending: boolean
 }
 export type Protection = "locked" | "damaged" | "readonly" | "saveFailed"
 export type UpdateStatus = "idle" | "checking" | "ready" | "failed" | "current"
@@ -1792,12 +1951,6 @@ export type UpdatePhase = "checking" | "downloading" | "interrupted" | "verifyin
 export interface Importing {
   progress?: ImportProgress
 }
-export interface ImportProgress {
-  completed: number
-  total?: number
-  filename: string
-  isCancelling: boolean
-}
 export interface StartupProgress {
   phase: StartupPhase
   current?: number
@@ -1808,7 +1961,7 @@ export interface Notice {
   message: StudioPhrase[]
   action?: NoticeAction
 }
-export type NoticeAction = "reveal" | "queue" | "failures" | "undo" | "convertRoll" | "convertAll"
+export type NoticeAction = "reveal" | "queue" | "failures" | "undo" | "convertRoll" | "convertAll" | "reanalyze" | "blackAndWhite" | "unlock" | "locked"
 export interface Prompt {
   id: string
   title: StudioPhrase[]
@@ -1827,6 +1980,9 @@ export interface StudioError {
 export type ColorLook = LookSummary
 export type ExportJob = JobSummary
 export type StudioCommand =
+  | ({ type: "lightCheck" } & LightCheckCommand)
+  | ({ type: "retakes" } & RetakesCommand)
+  | ({ type: "scanRigs" } & ScanRigsCommand)
   | ({ type: "photo" } & PhotoCommand)
   | ({ type: "crop" } & CropCommand)
   | ({ type: "cropDrag" } & CropDragCommand)
@@ -1837,11 +1993,13 @@ export type StudioCommand =
   | ({ type: "select" } & SelectCommand)
   | ({ type: "browse" } & BrowseCommand)
   | ({ type: "mark" } & MarkCommand)
+  | ({ type: "lock" } & LockCommand)
   | ({ type: "adjust" } & AdjustCommand)
   | ({ type: "aperture" } & ApertureCommand)
   | ({ type: "convert" })
   | ({ type: "treatAsSlide" })
   | ({ type: "treatAsNegative" })
+  | ({ type: "treatAsBlackAndWhite" })
   | ({ type: "reanalyze" })
   | ({ type: "autoBalance" })
   | ({ type: "rollHeadroom" })
@@ -1850,6 +2008,8 @@ export type StudioCommand =
   | ({ type: "reset" })
   | ({ type: "undo" })
   | ({ type: "redo" })
+  | ({ type: "archive" } & ArchiveCommand)
+  | ({ type: "findOriginals" })
   | ({ type: "copy" })
   | ({ type: "trash" })
   | ({ type: "restore" })
@@ -1913,6 +2073,7 @@ export type StudioCommand =
   | ({ type: "burnEdges" } & BurnEdgesCommand)
   | ({ type: "movePhotos" } & MovePhotosCommand)
   | ({ type: "filmStock" } & FilmStockCommand)
+  | ({ type: "rollHistory" } & RollHistoryCommand)
   | ({ type: "newPhotos" } & NewPhotosCommand)
   | ({ type: "explain" } & ExplainCommand)
   | ({ type: "reuse" })

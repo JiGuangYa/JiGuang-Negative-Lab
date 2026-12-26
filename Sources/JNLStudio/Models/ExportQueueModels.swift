@@ -32,6 +32,9 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
     package var frameNumber: Int? = nil
     /// Notes about this very frame. They win over those of the roll.
     package var record: FrameRecord? = nil
+    /// Zero-based film order and scan time frozen with the exposure notes.
+    package var exposureIndex: Int? = nil
+    package var digitizedAt: String? = nil
     /// Who made the picture and who holds the rights, as set in Settings.
     package var creator: String? = nil
     package var rights: String? = nil
@@ -105,9 +108,8 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
         var spaces = "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:xmp=\"http://ns.adobe.com/xap/1.0/\""
         var attributes = "xmp:Rating=\"\(min(5, max(0, rating)))\" xmp:CreatorTool=\"\(escaped(name))\""
         if let colorLabelName { attributes += " xmp:Label=\"\(colorLabelName)\"" }
-        // When and where the film was exposed. The EXIF block keeps
-        // describing the camera that digitised it.
-        if let date = record?.isoDate {
+        // XMP and EXIF describe the same wall clock, without a time zone.
+        if let date = filmTimestamp {
             spaces += " xmlns:photoshop=\"http://ns.adobe.com/photoshop/1.0/\""
             attributes += " photoshop:DateCreated=\"\(date)\""
         }
@@ -160,6 +162,13 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     /// written before it existed decode unchanged.
     package var rollDensityReference: RollDensityReference?
     package var destinationURL: URL
+    /// The requested name and folder before collision handling, for moving a waiting batch.
+    var exportRoot: URL?
+    var requestedName: String?
+    var requestedPolicy: SameNamePolicy?
+
+    var rootFolder: URL { (exportRoot ?? destinationURL.deletingLastPathComponent()).standardizedFileURL }
+
     package var recipe: ExportRecipe
     /// Optional so queue documents written before 0.17 decode unchanged.
     package var metadata: ExportMetadata?
@@ -230,12 +239,21 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+/// Only a confirmed export replaces the last settings. Cancelling a draft does not.
+struct PreviousExport: Codable, Hashable, Sendable {
+    var recipe: ExportRecipe
+    var folder: URL
+    var policy: SameNamePolicy
+}
+
 package struct ExportQueueDocument: Codable, Hashable, Sendable {
     package static let currentSchemaVersion = 3
 
     package var schemaVersion: Int
     package var lastRecipe: ExportRecipe
     package var jobs: [ExportJob]
+    var pause: ExportPause?
+    var previous: PreviousExport?
 
     package init(
         schemaVersion: Int = currentSchemaVersion,
@@ -248,7 +266,7 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
     }
 
     private enum CodingKeys: CodingKey {
-        case schemaVersion, lastRecipe, jobs, colorLooks, flatFieldProfiles
+        case schemaVersion, lastRecipe, jobs, pause, previous, colorLooks, flatFieldProfiles
     }
 
     private enum ReferenceKeys: CodingKey {
@@ -258,6 +276,8 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
     package func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(schemaVersion, forKey: .schemaVersion)
+        try container.encodeIfPresent(previous, forKey: .previous)
+        try container.encodeIfPresent(pause, forKey: .pause)
         try container.encode(lastRecipe, forKey: .lastRecipe)
         guard schemaVersion >= 3 else {
             try container.encode(jobs, forKey: .jobs)
@@ -287,6 +307,8 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
     package init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try container.decode(Int.self, forKey: .schemaVersion)
+        previous = try container.decodeIfPresent(PreviousExport.self, forKey: .previous)
+        pause = try container.decodeIfPresent(ExportPause.self, forKey: .pause)
         lastRecipe = try container.decode(ExportRecipe.self, forKey: .lastRecipe)
         guard schemaVersion >= 3 else {
             jobs = try container.decode([ExportJob].self, forKey: .jobs)

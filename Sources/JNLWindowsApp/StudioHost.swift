@@ -56,6 +56,13 @@ final class WindowsStudio {
         return (host, controller)
     }
 
+    /// Absolute paths, each ended by a NUL and the list by another one.
+    private nonisolated static func pathList(_ files: [URL]) -> [UInt16] {
+        var list: [UInt16] = []
+        for file in files { list += file.path.wide }
+        return list + [0]
+    }
+
     func receive(_ input: Data, version: String, runtime: String, shared: Bool, root: String) async {
         if bridge == nil {
             let window = window
@@ -74,7 +81,7 @@ final class WindowsStudio {
             platform.memoryIsShort = { jnl_memory_is_short() != 0 }
             platform.clipboardCount = { Int(jnl_share_revision()) }
             platform.writePhotos = { files in
-                let paths = files.flatMap { $0.path.wide } + [0]
+                let paths = Self.pathList(files)
                 try window.onWindow { _ in try check(jnl_share_copy(paths), "Copy photos") }
             }
             platform.startProgram = { files, program in
@@ -94,7 +101,7 @@ final class WindowsStudio {
                 return page.map(WindowsPrinter.init)
             }
             platform.dragFiles = { files, done in
-                let paths = files.flatMap { $0.path.wide } + [0], drag = PhotoDrag(done: done)
+                let paths = Self.pathList(files), drag = PhotoDrag(done: done)
                 window.submit { _ in
                     let context = Unmanaged.passRetained(drag)
                     let started = jnl_share_drag(paths, { context, outcome in

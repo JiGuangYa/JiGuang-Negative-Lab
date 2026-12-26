@@ -48,6 +48,7 @@ test('splits a roll at a photo into a named one', async ({ page }) => {
 test('names a film of one’s own from the roll menu and offers it again', async ({ page }) => {
   await load(page, 'lang=en')
   await page.locator(rolls).nth(2).click({ button: 'right' })
+  await submenu(page, 'rollFilmKind').click()
   await feature(page, 'library.stock').click()
   const sheet = page.getByRole('dialog')
   await sheet.getByRole('textbox').fill('Kentmere Pan 400')

@@ -56,7 +56,7 @@ extension StudioBridge {
 
     func editCrop(_ command: CropCommand) throws {
         let s = store
-        guard command.id == s.selectedAssetID, s.canEditCrop, !s.isBatchRunning else { throw StudioError.invalid }
+        guard command.id == s.selectedAssetID, s.canEditCrop, !s.isPhotoHeld(framing: true) else { throw StudioError.invalid }
         // Opening the tool is where Escape goes back to, even when the engine
         // still has the previous crop open.
         if command.action == .open || ![.cancel, .ratio].contains(command.action) && s.spatialEditingMode != .crop {
@@ -80,7 +80,7 @@ extension StudioBridge {
     /// does to the frame, so both platforms feel the same.
     func dragCrop(_ command: CropDragCommand) throws {
         let s = store
-        guard s.selectedAssetID == command.id, s.canEditCrop, !s.isBatchRunning, command.width > 0, command.height > 0
+        guard s.selectedAssetID == command.id, s.canEditCrop, !s.isPhotoHeld(framing: true), command.width > 0, command.height > 0
         else { throw StudioError.invalid }
         if s.spatialEditingMode != .crop { s.beginCropEditing() }
         if cropDrag?.group != command.group {
@@ -101,7 +101,7 @@ extension StudioBridge {
 
     func heal(_ command: HealCommand) throws {
         let s = store
-        guard let asset = s.selectedAsset, asset.id == command.assetID, s.canEditHealSpots, !s.isBatchRunning
+        guard let asset = s.selectedAsset, asset.id == command.assetID, s.canEditHealSpots, !s.isPhotoHeld(framing: true)
         else { throw StudioError.invalid }
         switch command.action {
         case .accept: s.acceptHealProposals()
@@ -145,7 +145,7 @@ extension StudioBridge {
 
     func edit(_ command: AdjustCommand) throws {
         let s = store
-        guard let asset = s.selectedAsset, asset.id == command.id, s.canDevelopSelection, !s.isBatchRunning
+        guard let asset = s.selectedAsset, asset.id == command.id, s.canDevelopSelection, !s.isPhotoHeld()
         else { throw StudioError.invalid }
         let v = command.values
         let clear = Set(command.clear ?? [])

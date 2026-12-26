@@ -87,20 +87,22 @@ struct ExternalEditorTests {
             return photo.isSlide == true && !photo.isConverted && photo.otherDevelopment == nil && photo.filmAnalysis == nil
         }
         #expect(!store.canPerform(.treatAsNegative) && !store.canPerform(.treatAsNegative, source: .photo(id)) && !store.canPerform(.convert))
-        store.treatSelection(asSlide: false)
-        store.treat([id], asSlide: false)
+        store.treatSelection(as: .negative)
+        store.treat([id], as: .negative)
+        store.treat([id], as: .blackAndWhite)
+        #expect(!store.canPerform(.treatAsBlackAndWhite))
         #expect(isPositive())
         // Its roll changes between the two kinds of film.
         let roll = store.rolls[0].id
-        store.treatRoll(roll, asSlide: true)
-        store.treatRoll(roll, asSlide: false)
+        store.treatRoll(roll, as: .slide)
+        store.treatRoll(roll, as: .negative)
         #expect(isPositive() && store.asset(withID: store.filteredAssets[0].id)?.isSlide == nil)
         await store.convertRoll(roll)
         #expect(isPositive())
         await store.selectAsset(id)
         store.createVirtualCopies()
         #expect(library.asset.isRetouched && library.asset.isSlide == true)
-        store.treatSelection(asSlide: false)
+        store.treatSelection(as: .negative)
         #expect(library.asset.isSlide == true)
         // The light of the copying table has been evened out in the file.
         var profile = store.rolls[0]
