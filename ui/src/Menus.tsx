@@ -99,7 +99,13 @@ function Rows({ sections }: { sections: MenuRow[][] }) {
     .map((rows, index) => [
       index > 0 && <hr key={'line' + index} />,
       ...rows.map((row) => {
-        const id = row.menu ?? row.choices ?? row.roll ?? row.command
+        // A command and a submenu can intentionally share a name. The Photo
+        // menu has both the `trash` command and the `trash` submenu, so the
+        // row kind must be part of the React key.
+        const id = row.menu ? 'menu:' + row.menu
+          : row.choices ? 'choices:' + row.choices
+            : row.roll ? 'roll:' + row.roll
+              : 'command:' + row.command
         return row.menu ? (
           <SubMenu key={id} name={row.menu} data-feature={pickers[row.menu]}>
             <Rows sections={row.sections!} />

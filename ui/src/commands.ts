@@ -774,6 +774,12 @@ export function can(name: string) {
       return !!a && trash
     case 'contact.restore-roll':
       return trash && !busy && state.selectedAssetIDs.some((id) => s.rollFor.get(id)?.removedAt)
+    case 'library.orientation':
+      // The roll menu is present even when the library is empty. Keep its
+      // choices inert until there is a roll to update, matching Studio's
+      // rawPolicy command validation and avoiding a non-null assertion in the
+      // picker callback.
+      return !!rollInView(s) && !busy && !trash
     case 'library.empty':
       return !!state.counts.trash
     case 'contact.trash':
