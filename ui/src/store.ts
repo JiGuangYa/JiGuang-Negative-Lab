@@ -237,13 +237,33 @@ export function receive(state: StudioState, delta?: StateDelta) {
       patch.sheet = 'split'
   }
   if (prev.state.rolls !== state.rolls) {
-    patch.assets = new Map()
-    patch.rollFor = new Map()
-    for (const roll of state.rolls)
-      for (const asset of roll.assets) {
-        patch.assets.set(asset.id, asset)
-        patch.rollFor.set(asset.id, roll)
+    // A delta replaces a handful of assets while preserving every other roll.
+    // Copying 50,000 map entries for a one-photo edit made slider drags scale
+    // with the whole library and briefly retained two complete maps. Update
+    // only affected rolls and keep the maps shared for the common case.
+    if (delta?.replacements.length && state.rolls.length === prev.state.rolls.length) {
+      const assets = new Map(prev.assets)
+      const rollFor = new Map(prev.rollFor)
+      const affected = new Set(delta.replacements.map(({ roll }) => roll))
+      for (const index of affected) {
+        const roll = state.rolls[index]
+        if (!roll) continue
+        for (const asset of roll.assets) {
+          assets.set(asset.id, asset)
+          rollFor.set(asset.id, roll)
+        }
       }
+      patch.assets = assets
+      patch.rollFor = rollFor
+    } else {
+      patch.assets = new Map()
+      patch.rollFor = new Map()
+      for (const roll of state.rolls)
+        for (const asset of roll.assets) {
+          patch.assets.set(asset.id, asset)
+          patch.rollFor.set(asset.id, roll)
+        }
+    }
   }
   if (state.exportDraftIDs?.length && !prev.state.exportDraftIDs) patch.sheet = 'export'
   if (state.contactSheet && !prev.state.contactSheet) patch.sheet = 'contact'

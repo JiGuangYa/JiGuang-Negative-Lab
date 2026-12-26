@@ -82,3 +82,38 @@ it('keeps a dismissed source alert closed when its pixel RPC finishes late', () 
   fail(Object.assign(error, { code: 'preview_reported' }))
   expect(get().error).toBeUndefined()
 })
+
+it('updates only rolls touched by an asset delta', () => {
+  const a = (id: string) => ({ id, adjustments: { ...defaults } })
+  const first = a('first'), second = a('second'), third = a('third')
+  const previous = {
+    revision: 1000,
+    renderRevisions: {},
+    rolls: [
+      { id: 'r1', assets: [first, second] },
+      { id: 'r2', assets: [third] },
+    ],
+    filteredAssets: ['first', 'second', 'third'],
+    missingOriginals: [],
+    preferences: {},
+    enabledCommands: [],
+    metadata: {},
+    selectedAssetID: 'first',
+    exportJobs: [],
+  } as unknown as StudioState
+  receive(previous)
+  const priorUntouchedRoll = get().rollFor.get('third')
+  const delta: StateDelta = {
+    baseRevision: 1000,
+    reuseFilter: true,
+    reuseMissing: true,
+    state: { ...previous, revision: 1001, rolls: [], filteredAssets: [], missingOriginals: [] },
+    replacements: [{ roll: 0, index: 1, asset: { ...second, rating: 3 } }],
+  }
+  const next = applyDelta(previous, delta)!
+  receive(next, delta)
+  expect(get().assets.get('first')).toBe(first)
+  expect(get().assets.get('second')?.rating).toBe(3)
+  expect(get().rollFor.get('first')).toBe(get().rollFor.get('second'))
+  expect(get().rollFor.get('third')).toBe(priorUntouchedRoll)
+})
