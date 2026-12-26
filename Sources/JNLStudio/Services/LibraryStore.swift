@@ -140,6 +140,13 @@ package final class LibraryStore {
     package var smartAlbums: [SmartAlbum] = [] {
         didSet { invalidateVisibleAssets() }
     }
+    package var photoAlbums: [PhotoAlbum] = [] {
+        didSet { invalidateVisibleAssets() }
+    }
+    /// An album opens in its own order. Another one can be looked at until then.
+    package var usesAlbumOrder = true {
+        didSet { if oldValue != usesAlbumOrder { invalidateVisibleAssets() } }
+    }
     package var selectedAlbumID: UUID? {
         didSet { if oldValue != selectedAlbumID { invalidateVisibleAssets() } }
     }
@@ -1097,7 +1104,7 @@ package final class LibraryStore {
         case .trash:
             allAssets.filter { $0.trashedAt != nil }
         case .smartAlbum:
-            selectedAlbum.map(photos) ?? []
+            selectedAlbum.map(photos) ?? selectedPhotoAlbum.map(photos) ?? []
         }
     }
 
@@ -1115,7 +1122,7 @@ package final class LibraryStore {
         if libraryFilter.isActive {
             assets = assets.filter { libraryFilter.matches($0, exportState: exportState) }
         }
-        return sorted(assets)
+        return showsAlbumOrder ? assets : sorted(assets)
     }
 
     /// The order of the grid.
@@ -1192,6 +1199,7 @@ package final class LibraryStore {
                 return total + roll.assets.count { $0.trashedAt == nil && matches($0) }
             }
         }
+        for album in photoAlbums { counts.albums[album.id] = photos(in: album).count }
         cachedCounts = counts
         return counts
     }
@@ -1202,7 +1210,7 @@ package final class LibraryStore {
 
     package var collectionTitle: String {
         if activeRolls.isEmpty, selectedSection == .roll { return "图库" }
-        if let selectedAlbum { return selectedAlbum.name }
+        if let name = selectedAlbum?.name ?? selectedPhotoAlbum?.name { return name }
         return selectedSection == .roll ? (selectedRoll?.name ?? "未选择胶卷") : selectedSection.title
     }
 

@@ -156,6 +156,14 @@ private struct UpdateCommands: Commands {
 // jnl-feature: shell.histogram
 // jnl-feature: tether.setup
 // jnl-feature: album.new
+// jnl-feature: album.create
+// jnl-feature: album.collect
+// jnl-feature: album.toggle
+// jnl-feature: album.remove
+// jnl-feature: album.earlier
+// jnl-feature: album.later
+// jnl-feature: album.first
+// jnl-feature: album.last
 // jnl-feature: yearbook.show
 // jnl-feature: lightbox.open
 // jnl-feature: edit.copy
@@ -307,6 +315,8 @@ private extension ShortcutSpec {
         switch spec.key {
         case "delete": key = .delete
         case "escape": key = .escape
+        case "left": key = .leftArrow
+        case "right": key = .rightArrow
         default: key = KeyEquivalent(Character(spec.key))
         }
         var modifiers: EventModifiers = []

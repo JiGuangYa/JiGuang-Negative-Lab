@@ -58,6 +58,7 @@ final class TestPlatform: StudioPlatformServices {
     }
     var dragged: [[URL]] = []
     var dragOutcome = DragOutcome.cancelled
+    var isPointerOutside = false
     func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) {
         dragged.append(files)
         done(dragOutcome)

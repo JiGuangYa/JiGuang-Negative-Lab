@@ -987,13 +987,17 @@ function Palette() {
   }, [text])
   const possible = allCommands.filter((x) => x.name !== 'palette' && can(x.name))
   const near = useUI((s) => s.state.nearCropFormat)
+  const albums = useUI((s) => s.state.photoAlbums)
   const choices = can('inspector.frame.ratio') ? cropChoices(near) : []
   const match = (name: string) => choices.find((o) => name === 'cropRatio.' + o.id)
   const title = (x: Listed) => {
     const option = match(x.name)
+    const album = albums.find((o) => x.name === 'toggleAlbum.' + o.id)
+    if (album) return t(album.holds ? 'album.take-from' : 'album.add-to', album.name)
     return option ? cropTitle(option.id, near) : rowLabel(x.row)
   }
   possible.push(...choices.map((o) => ({ name: 'cropRatio.' + o.id, row: {}, path: ['menu.develop', 'menu.ratio'] })))
+  if (can('album.toggle')) possible.push(...albums.map((x) => ({ name: 'toggleAlbum.' + x.id, row: {}, path: ['menu.photo', 'menu.photoAlbums'] })))
   const places = found.places.filter((p) => (p.group === 'recentPlaces') === !text)
     .map((place): Found => ({ group: place.group, rank: place.rank, place }))
   let rows: Found[]
@@ -1032,6 +1036,7 @@ function Palette() {
     const k = row.command!.name
     const option = match(k)
     if (option) return cropTo(option.id)
+    if (k.startsWith('toggleAlbum.')) return void command({ type: 'photoAlbum', action: 'toggle', id: k.slice(12) })
     void command({ type: 'preferences', values: { recentCommand: k } })
     // Picker commands expose their choices through the appropriate inspector tab.
     if (['contact.rating', 'contact.label', 'preset.choose', 'inspector.frame.ratio'].includes(k)) {

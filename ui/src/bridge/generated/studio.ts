@@ -139,6 +139,7 @@ export interface BrowseCommand {
 export interface BrowseValues {
   searchText?: string
   sortOrder?: AssetSortOrder
+  albumOrder?: boolean
   selectedRollID?: string
   selectedSection?: LibrarySection
   selectedAlbumID?: string
@@ -366,7 +367,9 @@ export interface ArchiveCommand {
 export type ArchiveAction = "choose" | "now" | "stop" | "restore" | "cancel"
 export interface DragOutCommand {
   id?: string
+  place?: DragOutPlace
 }
+export type DragOutPlace = "inside" | "back"
 export interface PasteCommand {
   groups: string[]
 }
@@ -733,6 +736,16 @@ export interface RollListCommand {
 }
 export type RollListAction = "filter" | "group" | "toggle" | "open"
 export type RollGrouping = "none" | "year" | "stock"
+export interface PhotoAlbumCommand {
+  action: PhotoAlbumAction
+  id?: string
+  photo?: string
+  step?: AlbumStep
+  target?: string
+  after?: boolean
+}
+export type PhotoAlbumAction = "create" | "collect" | "rename" | "delete" | "toggle" | "remove" | "arrange" | "add" | "place" | "roll"
+export type AlbumStep = "earlier" | "later" | "first" | "last"
 export interface FineTuneCommand {
   control: FineTuneControl
   up: boolean
@@ -872,6 +885,8 @@ export interface StudioState {
   rollList: RollList
   selectedAlbumID?: string
   smartAlbums: SmartAlbum[]
+  photoAlbums: PhotoAlbumState[]
+  albumOrder?: boolean
   albumDraft?: AlbumDraftState
   yearbook?: Yearbook
   renameDraft?: RenameDraft
@@ -1281,6 +1296,11 @@ export interface RollGroup {
   count: number
   rolls: string[]
   isFolded: boolean
+}
+export interface PhotoAlbumState {
+  id: string
+  name: string
+  holds: boolean
 }
 export interface AlbumDraftState {
   album: SmartAlbum
@@ -2055,6 +2075,7 @@ export type StudioCommand =
   | ({ type: "newPhotos" } & NewPhotosCommand)
   | ({ type: "explain" } & ExplainCommand)
   | ({ type: "rollList" } & RollListCommand)
+  | ({ type: "photoAlbum" } & PhotoAlbumCommand)
   | ({ type: "reuse" })
   | ({ type: "printerKeys" })
   | ({ type: "fineTune" } & FineTuneCommand)

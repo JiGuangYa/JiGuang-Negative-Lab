@@ -57,6 +57,8 @@ package struct ShortcutSpec: Sendable {
         .init(.savePreset, "s", [.command, .shift]),
         .init(.saveSnapshot, "s", [.command]),
         .init(.virtualCopy, "'", [.command]),
+        .init(.arrange(.earlier), "left", [.command, .option]),
+        .init(.arrange(.later), "right", [.command, .option]),
         .init(.batch, "n", [.command, .shift]),
         .init(.cancelBatch, ".", [.command]),
         .init(.compare, "\\", [.command]),

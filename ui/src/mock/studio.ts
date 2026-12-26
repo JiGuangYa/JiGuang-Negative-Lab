@@ -1,3 +1,4 @@
+import { albumsOf, marked, newAlbum, openAlbum, placed, withPhotos } from './photoAlbums'
 import { changeStrip, openStrip, valuesOf } from './testStrip'
 import { edges, mapLines, mapText } from './printMap'
 import { isLine, line, takePoint } from '../bridge/curve'
@@ -82,6 +83,7 @@ type Snapshot = { mark?: { log: Written[]; count: number } } & Pick<
   | 'presetAmount'
   | 'activeDevelopmentPresetID'
   | 'missingOriginals'
+  | 'photoAlbums'
 >
 const snapshot = ({
   rolls,
@@ -93,6 +95,7 @@ const snapshot = ({
   activeDevelopmentPresetID,
   presetAmount,
   missingOriginals,
+  photoAlbums,
 }: StudioState): Snapshot => ({
   rolls,
   developmentPresets,
@@ -103,6 +106,7 @@ const snapshot = ({
   activeDevelopmentPresetID,
   presetAmount,
   missingOriginals,
+  photoAlbums,
 })
 // What was exported stays exported, whatever is undone.
 const write = (rolls: FilmRoll[], entries: Written[]) =>
@@ -224,11 +228,11 @@ export function mock(q: URLSearchParams): Transport {
       return { group, target: 'roll', id: r.id, title: r.name, rank,
         detail: [r.filmStock, dayOf(r), t('frames', photos.length)].filter(Boolean).join(' · ') }
     }
-    const album = (x: SmartAlbum, group: PaletteGroup, rank: number): PalettePlace =>
+    const album = (x: Pick<SmartAlbum, 'id' | 'name'>, group: PaletteGroup, rank: number): PalettePlace =>
       ({ group, target: 'album', id: x.id, title: x.name, rank, detail: t('frames', state.counts[x.id] ?? 0) })
     if (!text.trim()) {
       return [...places.keys()].reverse().filter((k) => k !== collection(state)).flatMap((key) => {
-        const r = rolls.find((r) => key === 'roll' + r.id), x = state.smartAlbums.find((x) => key === 'smartAlbum' + x.id)
+        const r = rolls.find((r) => key === 'roll' + r.id), x = [...state.smartAlbums, ...state.photoAlbums].find((x) => key === 'smartAlbum' + x.id)
         return r ? [roll(r, 'recentPlaces', 0)] : x ? [album(x, 'recentPlaces', 0)] : []
       }).slice(0, 5)
     }
@@ -239,7 +243,7 @@ export function mock(q: URLSearchParams): Transport {
         .sort((a, b) => a.rank - b.rank).slice(0, 20)
     return [
       ...best(rolls, (r) => r.name, (r) => [r.filmStock, r.processing?.sleeve ?? '', dayOf(r)], (r, n) => roll(r, 'rolls', n)),
-      ...best(state.smartAlbums, (x) => x.name, () => [], (x, n) => album(x, 'albums', n)),
+      ...best([...state.photoAlbums, ...state.smartAlbums], (x) => x.name, () => [], (x, n) => album(x, 'albums', n)),
       ...best(state.developmentPresets, (x) => presetText(x), () => [], (x, n) =>
         ({ group: 'presets', target: 'preset', id: x.id, title: presetText(x), detail: '', rank: n, refusal })),
       ...best(state.filmStocks, (x) => x.name, () => [], (x, n) => ({ group: 'stocks', target: 'stock', id: x.name, title: x.name,
@@ -364,7 +368,7 @@ export function mock(q: URLSearchParams): Transport {
           renderRevisions[asset.id] = state.revision + 1
       })
     }
-    state = { ...(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
+    state = { ...marked(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
     const owner = state.rolls.find((r) => r.assets.some((a) => a.id === state.selectedAssetID))
     if (state.selectedAssetID) {
       // The newest goes to the end.
@@ -705,7 +709,7 @@ export function mock(q: URLSearchParams): Transport {
     const { negativeConversionMethod, densityCalibration, skinProtection } = d
     return { ...paste(d, preset), negativeConversionMethod, densityCalibration, skinProtection }
   }
-  let promptReply: ((include: boolean, alternative?: boolean) => void) | undefined
+  let promptReply: ((include: boolean, alternative?: boolean, text?: string) => void) | undefined
   /** The photos of a new roll by folder, in the order of their paths. */
   function folders(paths: string[]) {
     const found = new Map<string, string[]>()
@@ -810,7 +814,8 @@ export function mock(q: URLSearchParams): Transport {
     switch (c.type) {
       case 'browse': {
         const reset = !!c.values.selectedSection
-        const next = browse({ ...s, ...c.values })
+        const { albumOrder, ...values } = c.values
+        const next = browse({ ...s, ...values, albumOrder: values.selectedAlbumID || albumOrder ? true : values.sortOrder ? undefined : s.albumOrder })
         if (reset || !next.selectedAssetID) {
           const last = places.get(collection(next))
           anchor = last && next.filteredAssets.includes(last) ? last : next.filteredAssets[0]
@@ -1538,6 +1543,92 @@ export function mock(q: URLSearchParams): Transport {
         show({ smartAlbums: [...rest, saved].sort((x, y) => x.name.localeCompare(y.name)), selectedSection: 'smartAlbum', selectedAlbumID: saved.id })
         return notice(t('studio.albumSaved', saved.name))
       }
+      case 'photoAlbum': {
+        const own = openAlbum(s), chosen = s.filteredAssets.filter((x) => selected.has(x)),
+          dragged = c.photo && !selected.has(c.photo) ? [c.photo] : chosen
+        const ask = (title: string, args: string[], name: string | undefined, accept: string, message: string | undefined, reply: (text: string) => void) => {
+          promptReply = (ok, _, text) => { if (ok) reply(text ?? '') }
+          receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+            id: id(), title: [{ key: 'studio.' + title, arguments: args }], message: message ? [{ key: 'studio.' + message, arguments: [] }] : [],
+            accept: [{ key: 'studio.' + accept, arguments: [] }], cancel: [{ key: 'studio.cancel', arguments: [] }],
+            initialText: name === undefined ? undefined : [{ key: 'studio.literal', arguments: [name] }], warning: name === undefined,
+          } })
+        }
+        /** One step back, whatever the album was before. */
+        const keep = (next: Partial<StudioState>, message?: string) => {
+          undo.push(taken(state))
+          redo.length = 0
+          const shown = browse({ ...state, ...next, editPosition: undo.length, canUndo: true, canRedo: false })
+          if (!shown.selectedAssetID && shown.filteredAssets.length) {
+            const gone = state.filteredAssets.indexOf(state.selectedAssetID!)
+            shown.selectedAssetID = shown.filteredAssets[Math.min(Math.max(0, gone), shown.filteredAssets.length - 1)]
+            shown.selectedAssetIDs = [shown.selectedAssetID]
+          }
+          publish(shown)
+          if (message) notice(message)
+        }
+        const album = albumsOf(s).find((x) => x.id === c.id)
+        switch (c.action) {
+          case 'create':
+          case 'collect': {
+            const photos = c.action === 'collect' ? chosen : []
+            return ask(photos.length ? 'collectAlbum' : 'newPhotoAlbum', photos.length ? [String(photos.length)] : [],
+              t('studio.photoAlbumName') + ' ' + (s.photoAlbums.length + 1), 'create', 'newPhotoAlbumText', (text) => {
+                const made = newAlbum(text.trim(), photos)
+                keep({ photoAlbums: [...state.photoAlbums, made], selectedSection: 'smartAlbum', selectedAlbumID: made.id, albumOrder: true, searchText: '' },
+                  photos.length ? t('studio.photoAlbumFilled', made.name, photos.length) : t('studio.photoAlbumCreated', made.name))
+              })
+          }
+          case 'rename': {
+            const target = album ?? own!
+            return ask('renamePhotoAlbum', [], target.name, 'rename', undefined, (name) =>
+              keep({ photoAlbums: albumsOf(state).map((x) => (x.id === target.id ? { ...x, name } : x)) }, t('studio.photoAlbumRenamed', name)))
+          }
+          case 'delete': {
+            const target = album ?? own!
+            return ask('removePhotoAlbum', [target.name], undefined, 'deleteAlbum', 'removePhotoAlbumText', () =>
+              keep({ photoAlbums: state.photoAlbums.filter((x) => x.id !== target.id), ...(own?.id === target.id && { selectedSection: 'allPhotos' as const }) },
+                t('studio.photoAlbumDeleted', target.name)))
+          }
+          case 'toggle':
+          case 'add':
+          case 'remove': {
+            const target = album ?? own!, photos = c.action === 'add' ? dragged : chosen
+            if (c.action === 'remove' || (c.action === 'toggle' && photos.every((x) => target.photos.includes(x))))
+              return keep({ photoAlbums: withPhotos(s, target.id, (all) => all.filter((x) => !photos.includes(x))) }, t('studio.removedFromAlbum', photos.length, target.name))
+            const added = photos.filter((x) => !target.photos.includes(x))
+            if (!added.length) return notice(t('studio.inAlbumAlready', target.name))
+            return keep({ photoAlbums: withPhotos(s, target.id, (all) => [...all, ...added]) }, t('studio.addedToAlbum', added.length, target.name))
+          }
+          case 'arrange':
+          case 'place': {
+            if (!s.albumOrder) return notice(t('studio.arrangeOrder'))
+            const list = s.filteredAssets, places = chosen.map((x) => list.indexOf(x)), first = Math.min(...places), last = Math.max(...places)
+            const [target, after] = c.action === 'place' ? [c.target, c.after ?? true]
+              : c.step === 'earlier' ? [list[first - 1] ?? list[first], false]
+                : c.step === 'later' ? [list[last + 1] ?? list[last], true]
+                  : c.step === 'first' ? [own!.photos[0], false] : [undefined, true]
+            const photoAlbums = withPhotos(s, own!.id, (all) => placed(all, c.action === 'place' ? dragged : chosen, target, after))
+            if (photoAlbums.find((x) => x.id === own!.id)!.photos.join() === own!.photos.join())
+              return c.action === 'arrange' ? notice(t(c.step === 'earlier' || c.step === 'first' ? 'studio.arrangeFirst' : 'studio.arrangeLast')) : undefined
+            return keep({ photoAlbums })
+          }
+          case 'roll': {
+            const r = s.rolls.find((x) => x.id === c.id)!
+            if (s.batch) return notice(t('studio.waitForBatch'))
+            if (dragged.every((x) => r.assets.some((y) => y.id === x))) return notice(t('studio.inRollAlready', r.name))
+            const before = { selectedAssetIDs: s.selectedAssetIDs, selectedAssetID: s.selectedAssetID }
+            Object.assign(state, { selectedAssetIDs: dragged, selectedAssetID: dragged[0] })
+            run({ type: 'movePhotos', action: 'open' })
+            Object.assign(state, before)
+            run({ type: 'movePhotos', action: 'change', rollID: r.id })
+            const draft = state.moveDraft!
+            if (!draft.warnings.length && !draft.companions) run({ type: 'movePhotos', action: 'apply', rollID: r.id })
+            return
+          }
+        }
+        return
+      }
       case 'negative': {
         clearTimeout(measureTimer)
         measuring = undefined
@@ -1843,7 +1934,12 @@ export function mock(q: URLSearchParams): Transport {
           notice(t('studio.copiedPhotos', photos.length, 2048) + (raw.length ? t('studio.shareSkippedUndeveloped', raw.join(', ')) : '')))
       }
       case 'dragOut': {
+        if (c.place === 'inside') return
         dragging = !!c.id
+        if (c.place === 'back') {
+          clearInterval(sharing)
+          return patch({ sharing: undefined })
+        }
         if (!c.id) return
         const taken = s.selectedAssetIDs.includes(c.id) ? s.filteredAssets.filter((id) => s.selectedAssetIDs.includes(id)) : [c.id]
         const n = taken.filter((id) => !s.missingOriginals.includes(id) && developed(s.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!)).length
@@ -2255,6 +2351,8 @@ export function mock(q: URLSearchParams): Transport {
           s.metadata[key] = s.metadata[source]
           s.density[key] = s.density[source]
           created.push(key)
+          const own = openAlbum(s)
+          if (own) s.photoAlbums = withPhotos(s, own.id, (all) => all.flatMap((x) => (x === source ? [x, key] : [x])))
         }
         choose(created, created[0])
         refresh = true
@@ -3170,7 +3268,7 @@ export function mock(q: URLSearchParams): Transport {
           case 'studio.respond': {
             const reply = promptReply
             promptReply = undefined
-            reply?.((params as { text?: string }).text !== undefined, !!(params as { alternative?: boolean }).alternative)
+            reply?.((params as { text?: string }).text !== undefined, !!(params as { alternative?: boolean }).alternative, (params as { text?: string }).text)
             break
           }
           case 'studio.close': result = true; break

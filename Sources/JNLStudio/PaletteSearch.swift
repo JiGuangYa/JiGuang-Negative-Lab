@@ -202,7 +202,11 @@ package extension LibraryStore {
         }
         let albums = smartAlbums.compactMap { album -> (rank: Int, place: () -> PalettePlace)? in
             guard let rank = PaletteSearch.rank(typed, in: PaletteSearch.folded(album.name), details: []) else { return nil }
-            return (rank, { self.place(album, in: .albums, rank: rank) })
+            return (rank, { self.place(album.id, album.name, in: .albums, rank: rank) })
+        }
+        let ownAlbums = photoAlbums.compactMap { album -> (rank: Int, place: () -> PalettePlace)? in
+            guard let rank = PaletteSearch.rank(typed, in: PaletteSearch.folded(album.name), details: []) else { return nil }
+            return (rank, { self.place(album.id, album.name, in: .albums, rank: rank) })
         }
         let presetRefusal = refusal(of: .preset)
         let presets = allDevelopmentPresets.compactMap { preset -> (rank: Int, place: () -> PalettePlace)? in
@@ -221,7 +225,7 @@ package extension LibraryStore {
             return (rank, { PalettePlace(group: .stocks, target: .stock, id: film.name, title: film.name, detail: rollName, rank: rank,
                                          refusal: stockRefusal?.parts) })
         }
-        return best(rolls) + best(albums) + best(presets) + best(stocks)
+        return best(rolls) + best(ownAlbums + albums) + best(presets) + best(stocks)
     }
 
     private func recentPlaces() -> [PalettePlace] {
@@ -230,7 +234,8 @@ package extension LibraryStore {
             let parts = place.collection.split(separator: " ")
             guard parts.count == 2, let id = UUID(uuidString: String(parts[1])) else { return nil }
             if parts[0] == "album" {
-                return self.smartAlbums.first { $0.id == id }.map { self.place($0, in: .recentPlaces, rank: 0) }
+                let name = self.photoAlbums.first { $0.id == id }?.name ?? self.smartAlbums.first { $0.id == id }?.name
+                return name.map { self.place(id, $0, in: .recentPlaces, rank: 0) }
             }
             return self.activeRoll(id).map { Self.place($0, in: .recentPlaces, rank: 0) }
         }.prefix(Self.recentRowLimit).map { $0 }
@@ -243,9 +248,9 @@ package extension LibraryStore {
                             detail: details.joined(separator: " · "), rank: rank, refusal: nil)
     }
 
-    private func place(_ album: SmartAlbum, in group: PaletteGroup, rank: Int) -> PalettePlace {
-        PalettePlace(group: group, target: .album, id: album.id.uuidString, title: album.name,
-                     detail: Self.photoCount(photoCount(ofAlbum: album.id)), rank: rank, refusal: nil)
+    private func place(_ album: UUID, _ name: String, in group: PaletteGroup, rank: Int) -> PalettePlace {
+        PalettePlace(group: group, target: .album, id: album.uuidString, title: name,
+                     detail: Self.photoCount(photoCount(ofAlbum: album)), rank: rank, refusal: nil)
     }
 
     private static func photoCount(_ count: Int) -> String {
@@ -279,7 +284,7 @@ package extension LibraryStore {
         }
         switch target {
         case .roll: if let id = UUID(uuidString: id) { await selectRoll(id) }
-        case .album: if let id = UUID(uuidString: id) { await selectAlbum(id) }
+        case .album: if let id = UUID(uuidString: id) { photoAlbums.contains { $0.id == id } ? await selectPhotoAlbum(id) : await selectAlbum(id) }
         case .preset: if let id = UUID(uuidString: id) { perform(.applyPreset(id)) }
         case .stock:
             if let roll = rollInView, filmStockChoices.contains(where: { $0.name == id }) { setFilmStock(id, for: roll.id) }

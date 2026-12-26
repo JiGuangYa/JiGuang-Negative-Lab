@@ -6110,6 +6110,174 @@
     ]
   },
   {
+    "id": "album.create",
+    "area": "album",
+    "titleZh": "新建自己排列的相簿",
+    "titleEn": "Create an album of your own",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.collect",
+    "area": "album",
+    "titleZh": "用所选照片新建相簿",
+    "titleEn": "Create an album from the selection",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.own",
+    "area": "album",
+    "titleZh": "打开自建的相簿",
+    "titleEn": "Open an album of your own",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.rename",
+    "area": "album",
+    "titleZh": "重命名相簿",
+    "titleEn": "Rename an album",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.toggle",
+    "area": "album",
+    "titleZh": "把照片加入或移出相簿",
+    "titleEn": "Add photos to or remove them from an album",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.remove",
+    "area": "album",
+    "titleZh": "移出当前相簿",
+    "titleEn": "Remove from the open album",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.order",
+    "area": "album",
+    "titleZh": "按相簿自己的顺序显示",
+    "titleEn": "Show photos in the order of the album",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.earlier",
+    "area": "album",
+    "titleZh": "在相簿里向前移",
+    "titleEn": "Move earlier in an album",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.later",
+    "area": "album",
+    "titleZh": "在相簿里向后移",
+    "titleEn": "Move later in an album",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.first",
+    "area": "album",
+    "titleZh": "移到相簿最前",
+    "titleEn": "Move to the start of an album",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.last",
+    "area": "album",
+    "titleZh": "移到相簿最后",
+    "titleEn": "Move to the end of an album",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.arrange-drag",
+    "area": "album",
+    "titleZh": "拖动排列相簿",
+    "titleEn": "Arrange an album by dragging",
+    "mac": "Sources/JNLApp/Views/Components/DragOutSource.swift#DragOutSource",
+    "windows": "ui/src/dragOut.ts#dragPhoto",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.drop",
+    "area": "album",
+    "titleZh": "把照片拖到相簿",
+    "titleEn": "Drop photos on an album",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/dragOut.ts#dragPhoto",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "library.drop",
+    "area": "library",
+    "titleZh": "把照片拖到胶卷",
+    "titleEn": "Drop photos on a roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/dragOut.ts#dragPhoto",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
     "id": "album.name",
     "area": "album",
     "titleZh": "相簿名称",

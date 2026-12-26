@@ -136,6 +136,7 @@ package extension LibraryStore {
             selectedRollID: selectedRollID,
             selectedSection: selectedSection,
             selectedAlbumID: selectedAlbumID,
+            photoAlbums: photoAlbums,
             selectedAssetID: selectedAssetID,
             selectedAssetIDs: selectedAssetIDs
         )
@@ -215,8 +216,12 @@ package extension LibraryStore {
         } else if activeRoll(selectedRollID) == nil {
             selectedRollID = activeRolls.first?.id
         }
+        if snapshot.photoAlbums != photoAlbums, canEditSideFile(.photoAlbums) {
+            photoAlbums = snapshot.photoAlbums
+            savePhotoAlbums()
+        }
         // The album may have been deleted since.
-        let album = smartAlbums.first { $0.id == snapshot.selectedAlbumID }?.id
+        let album = hasAlbum(snapshot.selectedAlbumID) ? snapshot.selectedAlbumID : nil
         selectedAlbumID = album
         selectedSection = snapshot.selectedSection == .smartAlbum && album == nil ? .allPhotos : snapshot.selectedSection
         let visibleIDs = filteredAssets.map(\.id)
@@ -276,6 +281,8 @@ private struct LibraryUndoSnapshot: Sendable {
     var selectedRollID: UUID?
     var selectedSection: LibrarySection
     var selectedAlbumID: UUID?
+    /// Every change of them is a step of its own.
+    var photoAlbums: [PhotoAlbum]
     var selectedAssetID: UUID?
     var selectedAssetIDs: Set<UUID>
 }

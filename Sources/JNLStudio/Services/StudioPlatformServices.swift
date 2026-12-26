@@ -6,7 +6,7 @@ package struct StudioPrompt {
     package enum Kind {
         case cardImport, restoreArchive, relinkOthers, duplicateImport, importFolders, emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
         case saveExportPlan, renameExportPlan, deleteExportPlan, convertForExport
-        case saveSnapshot, renameSnapshot, deleteAlbum
+        case saveSnapshot, renameSnapshot, newAlbum, renameAlbum, deleteAlbum
         case removeFlatField, replaceChannelCurves, replaceStrip, saveTemplate, deleteTemplate, quitWithoutSaving, quitReadOnly
     }
     package let kind: Kind
@@ -64,11 +64,15 @@ package protocol StudioPlatformServices: AnyObject {
     /// Drags these files out of the window, as copies, while the button is
     /// held. macOS starts its drags from the thumbnail instead.
     func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void)
+    /// Whether another program lies under the pointer. A page cannot tell
+    /// while the button is held.
+    var isPointerOutside: Bool { get }
 }
 
 package extension StudioPlatformServices {
     var sourceProbe: SourceProbe { SourceProbe() }
     func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) { done(.cancelled) }
+    var isPointerOutside: Bool { false }
     /// The web UI has a live region.
     func announce(_ text: String) {}
     func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) {}

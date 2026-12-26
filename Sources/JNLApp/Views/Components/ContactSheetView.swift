@@ -202,6 +202,18 @@ struct ContactSheetView: View {
                 Divider()
                 photoCommand(.lock, asset)
             }
+            Menu(StudioMenu.Family.photoAlbums.title) {
+                photoCommand(.albumFromSelection, asset)
+                if !store.photoAlbums.isEmpty { Divider() }
+                ForEach(store.photoAlbums) { album in
+                    let command = StudioCommand.toggleAlbum(album.id)
+                    photoKind(command, asset, isOn: store.isOn(command, source: .photo(asset.id)) == true)
+                }
+                Divider()
+                photoCommand(.removeFromAlbum, asset)
+                Divider()
+                ForEach(AlbumStep.allCases, id: \.self) { step in photoCommand(.arrange(step), asset) }
+            }
             photoCommand(.reuse, asset)
             photoCommand(.autoBalance, asset)
             photoCommand(.matchReference, asset)
@@ -315,18 +327,23 @@ struct ContactSheetView: View {
 
     // jnl-feature: contact.sort
     private var sortMenu: some View {
-        @Bindable var store = store
-        return Menu {
-            Picker("排序", selection: $store.sortOrder) {
+        Menu {
+            Picker("排序", selection: Binding<AssetSortOrder?>(
+                get: { store.showsAlbumOrder ? nil : store.sortOrder }, set: { store.sort(by: $0) }
+            )) {
+                if store.selectedPhotoAlbum != nil {
+                    // jnl-feature: album.order
+                    Text(L10n.catalogueTitle("windows.album.order", fallback: "自定顺序")).tag(AssetSortOrder?.none)
+                }
                 ForEach(StudioOptions.sortOrders) { order in
-                    Text(order.title).tag(order)
+                    Text(order.title).tag(AssetSortOrder?.some(order))
                 }
             }
             .pickerStyle(.inline)
         } label: {
             Label("排序", systemImage: "arrow.up.arrow.down")
         }
-        .help("照片排序：\(store.sortOrder.title)")
+        .help("照片排序：\(store.showsAlbumOrder ? L10n.catalogueTitle("windows.album.order", fallback: "自定顺序") : store.sortOrder.title)")
     }
 
     // MARK: Footer and empty states
@@ -400,7 +417,7 @@ struct ContactSheetView: View {
             } description: {
                 Text(store.emptyStateDescription)
             } actions: {
-                if store.selectedSection != .trash {
+                if store.selectedSection != .trash, store.selectedPhotoAlbum == nil {
                     Button("导入胶片…") { store.importWithPanel() }
                         .buttonStyle(.glassProminent)
                         .disabled(store.isBatchRunning || store.isImporting)
@@ -415,6 +432,7 @@ struct ContactSheetView: View {
         case .missingOriginals: "externaldrive.badge.checkmark"
         case .unconverted: "checkmark.circle"
         case .favorites: "heart"
+        case .smartAlbum where store.selectedPhotoAlbum != nil: "rectangle.stack"
         default: "film"
         }
     }

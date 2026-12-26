@@ -18,7 +18,7 @@ struct SidebarView: View {
                 if store.selectedSection == .roll {
                     return store.selectedRollID.map(SidebarItem.roll)
                 }
-                if let album = store.selectedAlbum { return .album(album.id) }
+                if let album = store.selectedAlbum?.id ?? store.selectedPhotoAlbum?.id { return .album(album) }
                 return .section(store.selectedSection)
             },
             set: { item in
@@ -31,8 +31,10 @@ struct SidebarView: View {
                     guard store.selectedSection != .roll || store.selectedRollID != id else { return }
                     Task { await store.selectRoll(id) }
                 case let .album(id):
-                    guard store.selectedAlbum?.id != id else { return }
-                    Task { await store.selectAlbum(id) }
+                    guard store.selectedSection != .smartAlbum || store.selectedAlbumID != id else { return }
+                    Task {
+                        if store.photoAlbums.contains(where: { $0.id == id }) { await store.selectPhotoAlbum(id) } else { await store.selectAlbum(id) }
+                    }
                 }
             }
         )
@@ -81,6 +83,24 @@ struct SidebarView: View {
                     Text("胶卷")
                     Spacer()
                     if store.canArrangeRolls { groupingMenu }
+                }
+            }
+
+            Section {
+                // jnl-feature: album.own
+                ForEach(store.photoAlbums) { album in
+                    photoAlbumRow(album)
+                }
+            } header: {
+                HStack {
+                    Text(L10n.catalogueTitle("windows.menu.photoAlbums", fallback: "相簿"))
+                    Spacer()
+                    Button(store.title(for: .newPhotoAlbum), systemImage: "plus") { store.perform(.newPhotoAlbum) }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.plain)
+                        .disabled(!store.canPerform(.newPhotoAlbum))
+                        .help(store.title(for: .newPhotoAlbum))
+                        .padding(.trailing, 8)
                 }
             }
 
@@ -267,18 +287,35 @@ struct SidebarView: View {
             .tag(SidebarItem.album(album.id))
             .accessibilityLabel("\(album.name)，\(count) 张")
             .contextMenu {
-                albumCommand(.editAlbum, album)
+                albumCommand(.editAlbum, album.id)
                 Divider()
                 // jnl-feature: album.delete
-                albumCommand(.deleteAlbum, album, role: .destructive)
+                albumCommand(.deleteAlbum, album.id, role: .destructive)
             }
     }
 
-    private func albumCommand(_ command: StudioCommand, _ album: SmartAlbum, role: ButtonRole? = nil) -> some View {
-        Button(store.title(for: command, source: .album(album.id)), role: role) {
-            store.perform(command, source: .album(album.id))
+    private func photoAlbumRow(_ album: PhotoAlbum) -> some View {
+        let count = store.photoCount(ofAlbum: album.id)
+        return Label(album.name, systemImage: "rectangle.stack")
+            .lineLimit(1)
+            // jnl-feature: album.drop
+            .takesPhotos(.album(album.id))
+            .badge(count)
+            .tag(SidebarItem.album(album.id))
+            .accessibilityLabel("\(album.name)，\(count) 张")
+            .contextMenu {
+                // jnl-feature: album.rename
+                albumCommand(.renameAlbum, album.id)
+                Divider()
+                albumCommand(.deleteAlbum, album.id, role: .destructive)
+            }
+    }
+
+    private func albumCommand(_ command: StudioCommand, _ album: UUID, role: ButtonRole? = nil) -> some View {
+        Button(store.title(for: command, source: .album(album)), role: role) {
+            store.perform(command, source: .album(album))
         }
-        .disabled(!store.canPerform(command, source: .album(album.id)))
+        .disabled(!store.canPerform(command, source: .album(album)))
     }
 
     // jnl-feature: library.roll
@@ -305,6 +342,8 @@ struct SidebarView: View {
         } icon: {
             Image(systemName: "film.stack")
         }
+        // jnl-feature: library.drop
+        .takesPhotos(.roll(roll.id))
         .badge(activeCount)
         .tag(SidebarItem.roll(roll.id))
         .accessibilityLabel("胶卷 \(roll.name)，\(activeCount) 张\(hasMissing ? "，部分原片离线" : "")")

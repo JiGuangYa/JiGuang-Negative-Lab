@@ -88,7 +88,7 @@ extension StudioBridge {
             "favorites": s.favoriteCount, "unconverted": s.unconvertedCount, "missingOriginals": s.missingOriginalCount,
             "trash": s.trashCount
         ]
-        for album in s.smartAlbums { counts[album.id.uuidString] = s.photoCount(ofAlbum: album.id) }
+        for id in s.smartAlbums.map(\.id) + s.photoAlbums.map(\.id) { counts[id.uuidString] = s.photoCount(ofAlbum: id) }
         var density = [String: DensityStatus]()
         var revisions = [String: Int]()
         var metadata = [String: ImageMetadata]()
@@ -164,6 +164,8 @@ extension StudioBridge {
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,
             rollList: s.rollList, selectedAlbumID: s.selectedAlbumID, smartAlbums: s.smartAlbums,
+            photoAlbums: s.photoAlbums.map { .init(id: $0.id, name: $0.name, holds: s.albumHoldsSelection($0)) },
+            albumOrder: s.showsAlbumOrder ? true : nil,
             albumDraft: s.albumDraft.map { draft in
                 .init(album: draft.album, isNew: draft.isNew, count: s.photos(in: draft.album).count, canSave: s.canSaveAlbumDraft,
                       suggestions: albumSuggestions(for: draft.album), leftOut: draft.leftOut)

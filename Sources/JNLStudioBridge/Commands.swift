@@ -382,8 +382,10 @@ extension StudioBridge {
             let v = try read(BrowseCommand.self).values
             if let text = v.searchText { s.searchText = text }
             if let filter = v.libraryFilter { s.libraryFilter = filter }
-            if let order = v.sortOrder { s.sortOrder = order }
-            if let album = v.selectedAlbumID { await s.selectAlbum(album) }
+            if v.albumOrder == true { s.sort(by: nil) } else if let order = v.sortOrder { s.sort(by: order) }
+            if let album = v.selectedAlbumID {
+                s.photoAlbums.contains { $0.id == album } ? await s.selectPhotoAlbum(album) : await s.selectAlbum(album)
+            }
             else if let roll = v.selectedRollID { await s.selectRoll(roll) }
             else if let section = v.selectedSection { await s.selectSection(section) }
         case .rollList:
@@ -395,6 +397,32 @@ extension StudioBridge {
                 try run(.groupRolls(grouping))
             case .toggle: s.toggleRollGroup(c.value ?? "")
             case .open: s.openFirstRollFound()
+            }
+        case .photoAlbum:
+            let c = try read(PhotoAlbumCommand.self)
+            func id() throws -> UUID {
+                guard let id = c.id else { throw StudioError.invalid }
+                return id
+            }
+            let dragged = c.photo.map(s.photosDragged) ?? []
+            // Let go over a window that lies in front of a row.
+            if [.add, .place, .roll].contains(c.action), s.platform.isPointerOutside {
+                s.releaseDragOut()
+                break
+            }
+            switch c.action {
+            case .create: try run(.newPhotoAlbum)
+            case .collect: try run(.albumFromSelection)
+            case .rename: try run(.renameAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
+            case .delete: try run(.deleteAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
+            case .toggle: try run(.toggleAlbum(id()))
+            case .remove: try run(.removeFromAlbum)
+            case .arrange:
+                guard let step = c.step else { throw StudioError.invalid }
+                try run(.arrange(step))
+            case .add: s.addPhotos(dragged, toAlbum: try id())
+            case .place: s.arrange(dragged, at: c.target, after: c.after ?? true)
+            case .roll: await s.movePhotos(dragged, toRoll: try id())
             }
         case .goToRoll: try run(.goToRoll)
         case .openPlace:
@@ -476,7 +504,10 @@ extension StudioBridge {
         case .cancelShare: if s.canPerform(.cancelShare) { try run(.cancelShare) }
         case .copyPhotos: try run(.copyPhotos)
         case .dragOut:
-            if let id = try read(DragOutCommand.self).id { s.dragOut(id) } else { s.releaseDragOut() }
+            let c = try read(DragOutCommand.self)
+            if c.place == .back { s.returnDragOut() }
+            else if let id = c.id { c.place == .inside ? s.dragOutWhenOutside(id) : s.dragOut(id) }
+            else { s.releaseDragOut() }
         case .syncDensity: s.synchronizeDensityCalibrationToCurrentRoll()
         case .syncChart: s.synchronizeColorChartToCurrentRoll()
         case .recommend: s.applySelectedFilmStockRecommendation()

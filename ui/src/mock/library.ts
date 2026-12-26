@@ -1,3 +1,4 @@
+import { albumsOf, openAlbum } from './photoAlbums'
 import { equalFrames } from '../bridge/helpers'
 import { exposures, order, rows } from './frameLog'
 import { exportState, matcher, searchQuery } from './albums'
@@ -200,6 +201,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     selectedSection: 'roll',
     rollList: { filter: '', grouping: 'none', groups: [] },
     smartAlbums: [],
+    photoAlbums: [],
     filmStocks: [],
     searchText: '',
     shortcutOverrides: {},
@@ -315,6 +317,7 @@ export function browse(s: StudioState) {
             ...(!developed(a) ? ['unconverted'] : []),
             ...(missing.has(a.id) ? ['missingOriginals'] : []),
             ...albums.flatMap(([id, matches]) => (matches(a, r) ? [id] : [])),
+            ...albumsOf(s).filter((x) => x.photos.includes(a.id)).map((x) => x.id),
           ]
       for (const key of entries) counts[key] = (counts[key] || 0) + 1
       if (!entries.includes(s.selectedSection === 'roll' ? s.selectedRollID! : s.selectedSection === 'smartAlbum' ? s.selectedAlbumID! : s.selectedSection)) continue
@@ -365,6 +368,8 @@ export function browse(s: StudioState) {
         return places.get(a.id)! - places.get(b.id)! || (a.copyIndex ?? 0) - (b.copyIndex ?? 0)
     }
   })
+  const own = openAlbum(s)
+  if (own && s.albumOrder) visible.sort((a, b) => own.photos.indexOf(a.id) - own.photos.indexOf(b.id))
   const ids = visible.map((a) => a.id)
   const set = new Set(ids)
   const selected = s.selectedAssetIDs.filter((i) => set.has(i))

@@ -96,6 +96,7 @@ final class WindowsStudio {
                     drag.finish(started)
                 }
             }
+            platform.pointerOutside = { jnl_share_pointer_outside() != 0 }
             // Both calls must run on the same thread.
             platform.activity = { active in window.submit { _ in jnl_keep_awake(active ? 1 : 0) } }
             if updates == nil { updates = makeUpdates(version: version, root: directory, env: env) }

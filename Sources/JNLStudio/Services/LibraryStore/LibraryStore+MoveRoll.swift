@@ -62,7 +62,10 @@ package extension LibraryStore {
 
     func beginMove() {
         guard canMovePhotos else { return }
-        let chosen = selectedAssets
+        beginMove(selectedAssets)
+    }
+
+    internal func beginMove(_ chosen: [FilmAsset]) {
         let keys = Set(chosen.map(Self.familyKey))
         beginMove(chosen, all: Set(allAssets.filter { keys.contains(Self.familyKey(of: $0)) }.map(\.id)), isSplit: false)
     }

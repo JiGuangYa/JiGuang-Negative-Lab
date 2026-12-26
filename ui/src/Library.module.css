@@ -99,6 +99,28 @@
   margin: 1px 0;
   gap: 10px;
 }
+.entry[data-lands] .item {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.cell[data-lands] {
+  overflow: visible;
+}
+.cell[data-lands]::after {
+  content: '';
+  position: absolute;
+  inset-block: 6px;
+  left: -2px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  z-index: 1;
+}
+.cell[data-lands='after']::after {
+  left: auto;
+  right: -2px;
+}
 .item[aria-pressed='true']::before {
   content: '';
   position: absolute;

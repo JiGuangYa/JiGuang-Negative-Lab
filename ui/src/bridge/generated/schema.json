@@ -620,6 +620,9 @@
         "sortOrder": {
           "$ref": "#/$defs/AssetSortOrder"
         },
+        "albumOrder": {
+          "type": "boolean"
+        },
         "selectedRollID": {
           "type": "string"
         },
@@ -1521,9 +1524,18 @@
       "properties": {
         "id": {
           "type": "string"
+        },
+        "place": {
+          "$ref": "#/$defs/DragOutPlace"
         }
       },
       "required": []
+    },
+    "DragOutPlace": {
+      "enum": [
+        "inside",
+        "back"
+      ]
     },
     "PasteCommand": {
       "type": "object",
@@ -3148,6 +3160,54 @@
         "stock"
       ]
     },
+    "PhotoAlbumCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/PhotoAlbumAction"
+        },
+        "id": {
+          "type": "string"
+        },
+        "photo": {
+          "type": "string"
+        },
+        "step": {
+          "$ref": "#/$defs/AlbumStep"
+        },
+        "target": {
+          "type": "string"
+        },
+        "after": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "PhotoAlbumAction": {
+      "enum": [
+        "create",
+        "collect",
+        "rename",
+        "delete",
+        "toggle",
+        "remove",
+        "arrange",
+        "add",
+        "place",
+        "roll"
+      ]
+    },
+    "AlbumStep": {
+      "enum": [
+        "earlier",
+        "later",
+        "first",
+        "last"
+      ]
+    },
     "FineTuneCommand": {
       "type": "object",
       "properties": {
@@ -4003,6 +4063,9 @@
             },
             "id": {
               "type": "string"
+            },
+            "place": {
+              "$ref": "#/$defs/DragOutPlace"
             }
           },
           "required": [
@@ -5128,6 +5191,36 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "photoAlbum"
+            },
+            "action": {
+              "$ref": "#/$defs/PhotoAlbumAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "photo": {
+              "type": "string"
+            },
+            "step": {
+              "$ref": "#/$defs/AlbumStep"
+            },
+            "target": {
+              "type": "string"
+            },
+            "after": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "reuse"
             }
           },
@@ -5738,6 +5831,15 @@
             "$ref": "#/$defs/SmartAlbum"
           }
         },
+        "photoAlbums": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PhotoAlbumState"
+          }
+        },
+        "albumOrder": {
+          "type": "boolean"
+        },
         "albumDraft": {
           "$ref": "#/$defs/AlbumDraftState"
         },
@@ -6054,6 +6156,7 @@
         "shortcutOverrides",
         "rollList",
         "smartAlbums",
+        "photoAlbums",
         "filmStocks",
         "libraryFilter",
         "sortOrder",
@@ -7309,6 +7412,25 @@
         "count",
         "rolls",
         "isFolded"
+      ]
+    },
+    "PhotoAlbumState": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "holds": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "holds"
       ]
     },
     "AlbumDraftState": {

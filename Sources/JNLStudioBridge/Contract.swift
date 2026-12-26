@@ -565,6 +565,9 @@ struct StudioState: Codable {
     let rollList: RollList
     let selectedAlbumID: UUID?
     let smartAlbums: [SmartAlbum]
+    let photoAlbums: [PhotoAlbumState]
+    /// The open album shows its own order. Absent when it does not.
+    let albumOrder: Bool?
     let albumDraft: AlbumDraftState?
     let yearbook: Yearbook?
     let renameDraft: RenameDraft?
@@ -741,7 +744,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, rollList, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
+    case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, rollList, photoAlbum, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
 }
 
 enum ArchiveAction: String, Codable {
@@ -1181,9 +1184,15 @@ enum RowStep: String, Codable {
     case up, down
 }
 
+enum DragOutPlace: String, Codable {
+    /// Over the page, where another window may lie; back over the page.
+    case inside, back
+}
+
 /// Without a photo, the button went up again.
 struct DragOutCommand: Codable {
     let id: UUID?
+    let place: DragOutPlace?
 }
 
 struct SelectCommand: Codable {
@@ -1212,9 +1221,37 @@ struct RollListCommand: Codable {
     let grouping: RollGrouping?
 }
 
+/// The photos stay with Studio: this is sent with every change.
+struct PhotoAlbumState: Codable {
+    let id: UUID
+    let name: String
+    /// Every selected photo is in it.
+    let holds: Bool
+}
+
+enum PhotoAlbumAction: String, Codable {
+    case create, collect, rename, delete, toggle, remove, arrange
+    /// The ends of a drag: into an album, between two photos, on a roll.
+    case add, place, roll
+}
+
+struct PhotoAlbumCommand: Codable {
+    let action: PhotoAlbumAction
+    /// The album, or the roll.
+    let id: UUID?
+    /// The one that was dragged. The selection comes along if it belongs to it.
+    let photo: UUID?
+    let step: AlbumStep?
+    /// The photo to drop it next to; the end of the album without one.
+    let target: UUID?
+    let after: Bool?
+}
+
 struct BrowseValues: Codable {
     let searchText: String?
     let sortOrder: AssetSortOrder?
+    /// Back to the order of the album.
+    let albumOrder: Bool?
     let selectedRollID: UUID?
     let selectedSection: LibrarySection?
     let selectedAlbumID: UUID?

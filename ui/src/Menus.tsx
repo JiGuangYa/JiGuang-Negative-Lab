@@ -3,7 +3,7 @@ import { useUI, current, command, get, client, confirmAction, fail } from './sto
 import { language, presetText, t } from './i18n'
 import { menuSpecs, labels, cropGuides, type MenuRow } from './bridge/generated/spec'
 import { cropChoices, cropPreset, cropTitle } from './cropFormats'
-import { can, checked, cropTo, execute, keyOf, mark, menus, pickers, rollInView, rowFeature, rowLabel } from './commands'
+import { arrangeRefusal, can, checked, cropTo, execute, keyOf, mark, menus, pickers, rollInView, rowFeature, rowLabel } from './commands'
 import { activeSnapshot } from './Inspector'
 import { B, Dot, Menu, MenuItem, SubMenu, below, type Position } from './design/Controls'
 
@@ -90,6 +90,7 @@ function Rows({ sections }: { sections: MenuRow[][] }) {
     [
       !s.state.developmentPresets.some((p) => !p.isBuiltIn) && 'customPresets',
       !current(s)?.snapshots?.length && 'snapshots',
+      !s.state.photoAlbums.length && 'photoAlbums',
     ].join(),
   )
   return sections
@@ -121,6 +122,7 @@ function Command({ row }: { row: MenuRow }) {
     checked: on,
     disabled: !enabled,
     hint: row.roll ? undefined : keyOf(name),
+    ...(!enabled && row.command?.startsWith('arrange.') && { title: arrangeRefusal(get()) }),
     onClick: () => execute(name),
   }
   // These have no other control, so the parity check finds them here.
@@ -167,8 +169,9 @@ function Choices({ of }: { of: string }) {
     guide = useUI((s) => s.state.cropGuide),
     near = useUI((s) => s.state.nearCropFormat),
     presets = useUI((s) => s.state.developmentPresets),
-    preset = useUI((s) => s.state.activeDevelopmentPresetID)
-  const picker = { ratings: 'contact.rating', labels: 'contact.label', ratios: 'inspector.frame.ratio', guides: 'canvas.guide', orientations: 'library.orientation' }[of] ?? 'preset.save'
+    preset = useUI((s) => s.state.activeDevelopmentPresetID),
+    albums = useUI((s) => s.state.photoAlbums)
+  const picker = { ratings: 'contact.rating', labels: 'contact.label', ratios: 'inspector.frame.ratio', guides: 'canvas.guide', orientations: 'library.orientation', photoAlbums: 'album.toggle' }[of] ?? 'preset.save'
   const enabled = useUI(() => can(picker))
   const choice = (key: string | number, label: string, on: boolean, pick: () => void, look?: ReactNode, hint?: string) => (
     <MenuItem key={key} radio label={label} checked={on} disabled={!enabled} onClick={pick} hint={hint}>
@@ -203,6 +206,11 @@ function Choices({ of }: { of: string }) {
       return presets
         .filter((p) => p.isBuiltIn === (of === 'presets'))
         .map((p) => choice(p.id, presetText(p), p.id === preset, () => command({ type: 'preset', action: 'apply', id: p.id })))
+    case 'photoAlbums':
+      return albums.map((x) => (
+        <MenuItem key={x.id} data-feature="album.toggle" label={x.name} checked={x.holds} disabled={!enabled}
+          onClick={() => command({ type: 'photoAlbum', action: 'toggle', id: x.id })} />
+      ))
     case 'snapshots': {
       const active = a && activeSnapshot(a)
       return (a?.snapshots ?? []).map((x) =>

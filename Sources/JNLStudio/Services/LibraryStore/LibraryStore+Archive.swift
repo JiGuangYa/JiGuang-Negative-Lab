@@ -81,7 +81,7 @@ package extension LibraryStore {
         let prior = archiveLocation
         let current = prior?.folder.standardizedFileURL == folder.standardizedFileURL ? prior : nil
         let snapshot = ArchiveSnapshot(rolls: rolls, presets: customDevelopmentPresets, templates: customFilmStripTemplates,
-                                       looks: customColorLooks, albums: smartAlbums, rigs: scanRigs,
+                                       looks: customColorLooks, albums: smartAlbums, photoAlbums: photoAlbums, rigs: scanRigs,
                                        queue: .init(lastRecipe: exportRecipe, jobs: exportJobs))
         let local = libraryFolderURL
         archive.busy = true
