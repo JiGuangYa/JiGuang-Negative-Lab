@@ -83,7 +83,8 @@ public struct ScanMap: Hashable, Sendable {
     private let rgba: [Float]
 
     public init?(width: Int, height: Int, rgba: [Float]) {
-        guard width > 0, height > 0, rgba.count == width * height * 4 else { return nil }
+        guard width > 0, height > 0, width <= Int.max / height / 4 else { return nil }
+        guard rgba.count == width * height * 4 else { return nil }
         self.width = width
         self.height = height
         self.rgba = rgba

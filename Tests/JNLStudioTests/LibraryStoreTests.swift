@@ -4058,6 +4058,25 @@ final class LibraryStoreTests {
         #expect(store.spatialEditingMode == .neutralWhiteBalance)
     }
 
+    @Test func dustDetectionRunsForASelectionAndReviewsTogether() async throws {
+        let folder = root.appendingPathComponent("dust-batch")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let first = try writeSampleNegative(to: folder.appendingPathComponent("one.png"))
+        let second = try writeSampleNegative(to: folder.appendingPathComponent("two.png"))
+        let store = try await openLibrary(at: folder, assets: [
+            FilmAsset(url: first, isConverted: true), FilmAsset(url: second, isConverted: true)
+        ])
+        try await waitUntil("批量除尘预览") { store.previewShowsSelectedPhoto && !store.isRendering }
+        let ids = store.rolls[0].assets.map(\.id)
+        store.selectedAssetIDs = Set(ids)
+        store.detectDust()
+        try await waitUntil("批量除尘完成") { !store.isBatchRunning && !store.isDetectingDust }
+        #expect(store.rolls[0].assets.allSatisfy { $0.adjustments.resolvedHealSpots.count == 1 })
+        #expect(store.rolls[0].assets.allSatisfy { $0.adjustments.resolvedHealSpots.first?.needsReview == true })
+        store.acceptHealProposals()
+        #expect(store.rolls[0].assets.allSatisfy { $0.adjustments.resolvedHealSpots.first?.isEnabled == true })
+    }
+
     @Test func previewWarning() async throws {
         let image = try writeSampleNegative(to: root.appendingPathComponent("negative.png"))
         let folder = root.appendingPathComponent("preview-warning")

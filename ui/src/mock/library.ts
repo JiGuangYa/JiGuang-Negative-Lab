@@ -54,7 +54,7 @@ export function makeRoll(name: string, index: number, count: number, paths?: str
       isEdited: isConverted,
       isConverted,
       rawEXIFOrientation: /\.(nef|cr3|arw|dng)$/i.test(filename) ? 6 : 1,
-      adjustments: /\.(nef|cr3|arw|dng)$/i.test(filename)
+      adjustments: /.(nef|cr3|arw|dng)$/i.test(filename)
         ? { ...defaults, geometryOrder: 'scanFirst', rotationQuarterTurns: 1 }
         : { ...defaults, geometryOrder: 'scanFirst' },
       filmAnalysis: isConverted ? analysis() : undefined,
@@ -270,7 +270,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
 
 export function paste(target: FilmAdjustments, source: FilmAdjustments, groups = standard): FilmAdjustments {
   const fields: Record<string, (keyof FilmAdjustments)[]> = {
-    conversion: ['negativeConversionMethod', 'densityCalibration', 'gamma', 'saturation'],
+    conversion: ['negativeConversionMethod', 'densityCalibration', 'paperResponse', 'gamma', 'saturation'],
     tone: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'toneModel', 'highlightRollOff', 'shadowRollOff'],
     curve: ['toneCurve'],
     white: ['temperature', 'tint'],

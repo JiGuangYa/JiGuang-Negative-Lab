@@ -3051,3 +3051,25 @@
 "inspector.info.sidecar" = "Read adjacent XMP";
 "inspector.info.keyword-chips" = "Keyword suggestions and removal";
 "inspector.info.keyword-rename-delete" = "Rename and delete keywords";
+"studio.noDustPhotos" = "There are no photos to check in this range";
+"studio.dustBatch" = "Checking dust in %@ photos…";
+"studio.dustBatchCancelled" = "Cancelled after %@ photos, found %@ spots";
+"studio.dustBatchDone" = "Checked %@ photos, found %@ candidate spots";
+"studio.dustBatchReview" = ", %@ need review";
+"studio.dustBatchSkipped" = ", skipped %@";
+"studio.dustBatchFailed" = ", %@ failed to read";
+"inspector.chromaNoiseReduction" = "Colour noise reduction";
+"windows.heal.chroma-noise" = "Colour noise reduction";
+"windows.paperResponse.title" = "Print paper response";
+"windows.paperResponse.neutral" = "Neutral";
+"windows.paperResponse.soft" = "Soft";
+"windows.paperResponse.contrasty" = "Contrast";
+"windows.paperResponse.help" = "Model a neutral, soft or contrasty colour-paper response after negative conversion.";
+"paperResponse.title" = "Print paper response";
+"paperResponse.neutral" = "Neutral";
+"paperResponse.soft" = "Soft";
+"paperResponse.contrasty" = "Contrast";
+"paperResponse.hint" = "Applied after negative conversion; older photos stay neutral until you choose one.";
+"windows.colorChart.hint" = "Shoot a ColorChecker on this roll to fit camera/dye crosstalk and make the whole roll more accurate.";
+
+"windows.inspector.paper-response" = "Print paper response";

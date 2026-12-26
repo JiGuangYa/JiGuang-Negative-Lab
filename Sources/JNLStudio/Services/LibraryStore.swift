@@ -1718,6 +1718,10 @@ package final class LibraryStore {
     package func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: "色温") }
     package func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: "色调") }
 
+    package func setPaperResponse(_ response: ColorPaperResponse) {
+        updateAdjustment(\.paperResponse, response, actionName: "相纸响应")
+    }
+
     package func setNegativeConversionMethod(_ method: NegativeConversionMethod) {
         guard selectedSection != .trash, let selectedAsset else { return }
         invalidateDensityReferenceSampling()

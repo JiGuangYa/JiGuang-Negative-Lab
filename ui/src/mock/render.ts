@@ -397,6 +397,28 @@ function render(job: Work) {
       dst[k + 1] = g
       dst[k + 2] = b
     }
+  if ((d.chromaNoiseReduction ?? 0) > 0) {
+    const source = dst.slice(), amount = Math.min(1, Math.max(0, d.chromaNoiseReduction ?? 0)) * 0.72
+    const luma = (offset: number) => 0.2126 * source[offset] + 0.7152 * source[offset + 1] + 0.0722 * source[offset + 2]
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const at = (Math.max(0, Math.min(width - 1, x)) + Math.max(0, Math.min(height - 1, y)) * width) * 4
+      const centerLuma = luma(at)
+      const centerChroma = [source[at] - centerLuma, source[at + 1] - centerLuma, source[at + 2] - centerLuma]
+      const weighted = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].map(([nx, ny]) => {
+        const i = (Math.max(0, Math.min(width - 1, nx)) + Math.max(0, Math.min(height - 1, ny)) * width) * 4
+        const value = luma(i), chroma = [source[i] - value, source[i + 1] - value, source[i + 2] - value]
+        const edge = Math.max(Math.abs(value - centerLuma), ...chroma.map((v, j) => Math.abs(v - centerChroma[j])))
+        return { chroma, weight: Math.max(0, 1 - edge / 0.12) }
+      })
+      const weightSum = weighted.reduce((sum, value) => sum + value.weight, 0)
+      const average = weightSum > 0
+        ? weighted.reduce((sum, value) => sum.map((v, i) => v + value.chroma[i] * value.weight), [0, 0, 0]).map((v) => v / weightSum)
+        : centerChroma
+      dst[at] = centerLuma + centerChroma[0] * (1 - amount) + average[0] * amount
+      dst[at + 1] = centerLuma + centerChroma[1] * (1 - amount) + average[1] * amount
+      dst[at + 2] = centerLuma + centerChroma[2] * (1 - amount) + average[2] * amount
+    }
+  }
   return out
 }
 /** The negative without its dust. */

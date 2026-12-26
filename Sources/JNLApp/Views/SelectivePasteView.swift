@@ -14,6 +14,7 @@ extension AdjustmentSyncGroups {
         // jnl-feature: paste.mono
         // jnl-feature: paste.curve
         case .toneCurve: "point.topleft.down.to.point.bottomright.curvepath"
+        case .chromaNoiseReduction: "circle.dotted"
         case .monochrome: "circle.lefthalf.filled"
         // jnl-feature: paste.grade
         case .colorGrading: "paintpalette"

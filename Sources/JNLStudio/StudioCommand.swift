@@ -909,7 +909,11 @@ package extension LibraryStore {
                 && !isPhotoHeld()
                 && (selectedAsset?.adjustments.resolvedLocalAdjustments.count ?? 0) < RadialLocalAdjustment.maximumCount
         case .heal: (canEditHealSpots || spatialEditingMode == .healSpots) && !isPhotoHeld(framing: true)
-        case .detectDust: canEditHealSpots && !isDetectingDust && !isPhotoHeld(framing: true)
+        case .detectDust:
+            !isDetectingDust && !isBatchRunning && (
+                canEditHealSpots && !isPhotoHeld(framing: true)
+                || selectedAssets.count > 1 && selectedAssets.contains { !isHeld($0.id, framing: true) }
+            )
         case .finishEditing: isSpatialEditing || isComparing || showsDensitometer || showsPrinterKeys || testStrip != nil
         case .savePreset: canDevelopSelection && !isPhotoWaiting
         case .importPresets: !isBatchRunning

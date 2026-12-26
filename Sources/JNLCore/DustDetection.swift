@@ -11,8 +11,16 @@ public enum DustDetectionChannel: String, Codable, Hashable, Sendable {
     case visible
 }
 
+/// The polarity of the defect in the untouched scan. Reversal film has the
+/// opposite sign from a colour negative after its positive image is read.
+public enum DustDetectionPolarity: String, Codable, Hashable, Sendable {
+    case dark
+    case light
+}
+
 public struct DustDetectionOptions: Hashable, Sendable {
     public var channel: DustDetectionChannel
+    public var polarity: DustDetectionPolarity
     /// 0 finds only the most obvious defects, 1 the faintest.
     public var sensitivity: Double
     public var maximumDefects: Int
@@ -21,11 +29,13 @@ public struct DustDetectionOptions: Hashable, Sendable {
 
     public init(
         channel: DustDetectionChannel,
+        polarity: DustDetectionPolarity = .dark,
         sensitivity: Double = 0.5,
         maximumDefects: Int = 400,
         searchBounds: PixelRect? = nil
     ) {
         self.channel = channel
+        self.polarity = polarity
         self.sensitivity = min(1, max(0, sensitivity.isFinite ? sensitivity : 0.5))
         self.maximumDefects = max(0, min(HealSpot.maximumCount, maximumDefects))
         self.searchBounds = searchBounds
@@ -171,13 +181,17 @@ public enum DustDetector {
 
         let values = plane.map { $0.isFinite ? max(0, $0) : 0 }
         let radius = backgroundRadius(width: width, height: height)
-        let background = rankFilter(
-            rankFilter(values, width: width, height: height, radius: radius, takesMaximum: true),
-            width: width,
-            height: height,
-            radius: radius,
-            takesMaximum: false
-        )
+        // A closing estimates the surround of a dark defect. An opening is
+        // its symmetric counterpart for a bright defect on reversal film.
+        let background = options.polarity == .dark
+            ? rankFilter(
+                rankFilter(values, width: width, height: height, radius: radius, takesMaximum: true),
+                width: width, height: height, radius: radius, takesMaximum: false
+            )
+            : rankFilter(
+                rankFilter(values, width: width, height: height, radius: radius, takesMaximum: false),
+                width: width, height: height, radius: radius, takesMaximum: true
+            )
         var ratio = [Float](repeating: 1, count: values.count)
         for index in values.indices where background[index] > 1e-4 {
             ratio[index] = values[index] / background[index]
@@ -200,8 +214,9 @@ public enum DustDetector {
             : (13 - 5 * sensitivity, 0.08 - 0.03 * sensitivity)
         let strongDepth = max(minimumDepth, sigmas * sigma)
         let weakDepth = max(2.5 * sigma, strongDepth * 0.45)
-        let strongLimit = Float(median - strongDepth)
-        let weakLimit = Float(median - weakDepth)
+        let direction = options.polarity == .dark ? -1.0 : 1.0
+        let strongLimit = Float(median + direction * strongDepth)
+        let weakLimit = Float(median + direction * weakDepth)
 
         var visited = [Bool](repeating: false, count: values.count)
         var defects: [(defect: DustDefect, score: Double)] = []
@@ -211,20 +226,22 @@ public enum DustDetector {
         for y in bounds.minY..<bounds.maxY {
             for x in bounds.minX..<bounds.maxX {
                 let seed = y * width + x
-                guard !visited[seed], ratio[seed] < strongLimit, background[seed] > 1e-3 else { continue }
+                let isStrong = options.polarity == .dark ? ratio[seed] < strongLimit : ratio[seed] > strongLimit
+                guard !visited[seed], isStrong, background[seed] > 1e-3 else { continue }
                 members.removeAll(keepingCapacity: true)
                 stack.append(seed)
                 visited[seed] = true
                 var strongest = ratio[seed]
                 while let index = stack.popLast() {
                     members.append(index)
-                    strongest = min(strongest, ratio[index])
+                    strongest = options.polarity == .dark ? min(strongest, ratio[index]) : max(strongest, ratio[index])
                     let px = index % width
                     let py = index / width
                     for ny in max(bounds.minY, py - 1)...min(bounds.maxY - 1, py + 1) {
                         for nx in max(bounds.minX, px - 1)...min(bounds.maxX - 1, px + 1) {
                             let neighbor = ny * width + nx
-                            if !visited[neighbor], ratio[neighbor] < weakLimit {
+                            let isWeak = options.polarity == .dark ? ratio[neighbor] < weakLimit : ratio[neighbor] > weakLimit
+                            if !visited[neighbor], isWeak {
                                 visited[neighbor] = true
                                 stack.append(neighbor)
                             }
@@ -238,9 +255,10 @@ public enum DustDetector {
                           isThinLine(members, width: width, maximumThickness: Double(2 * radius + 1))
                     else { continue }
                 }
-                let depth = median - members.reduce(0.0) { $0 + Double(ratio[$1]) } / Double(members.count)
+                let mean = members.reduce(0.0) { $0 + Double(ratio[$1]) } / Double(members.count)
+                let depth = abs(median - mean)
                 // A lone pixel must be well clear of the noise to count.
-                if members.count == 1, median - Double(strongest) < strongDepth * 1.6 { continue }
+                if members.count == 1, abs(median - Double(strongest)) < strongDepth * 1.6 { continue }
                 if options.channel == .visible {
                     // Without infrared, picture detail (text, edges, texture,
                     // small highlights) looks like dust. Keep only small,
@@ -252,9 +270,10 @@ public enum DustDetector {
                         height: height,
                         ratio: ratio,
                         closingRadius: radius,
-                        noise: sigma
+                        noise: sigma,
+                        polarity: options.polarity
                     ) else { continue }
-                    if let rgb, !darkensChannelsAlike(members, width: width, rgb: rgb) { continue }
+                    if let rgb, !darkensChannelsAlike(members, width: width, rgb: rgb, polarity: options.polarity) { continue }
                 }
                 for defect in shapes(of: members, width: width, depth: depth, allowStrokes: options.channel == .infrared) {
                     defects.append((defect, depth * Double(defect.area).squareRoot()))
@@ -262,7 +281,8 @@ public enum DustDetector {
             }
         }
         if options.channel == .visible {
-            for line in visibleStrokes(values, width: width, bounds: bounds, sensitivity: sensitivity, noise: sigma, rgb: rgb) {
+            for line in visibleStrokes(values, width: width, bounds: bounds, sensitivity: sensitivity, noise: sigma, rgb: rgb,
+                                       polarity: options.polarity) {
                 defects.append((line, line.depth * Double(line.area).squareRoot()))
             }
         }
@@ -448,7 +468,8 @@ public enum DustDetector {
         height: Int,
         ratio: [Float],
         closingRadius: Int,
-        noise: Double
+        noise: Double,
+        polarity: DustDetectionPolarity
     ) -> Bool {
         let count = Double(members.count)
         var meanX = 0.0
@@ -508,13 +529,15 @@ public enum DustDetector {
         let ringMedian = HealSpotRenderer.median(ring)
         let ringSpread = 1.4826 * HealSpotRenderer.median(ring.map { abs($0 - ringMedian) })
         let ringRange = (ring.max() ?? ringMedian) - (ring.min() ?? ringMedian)
-        let contrast = ringMedian - inside
+        let contrast = polarity == .dark ? ringMedian - inside : inside - ringMedian
         return contrast >= 6 * max(ringSpread, noise) && contrast >= 1.5 * ringRange
     }
 
     /// Opaque dust blocks every wavelength alike; coloured picture detail
     /// darkens one channel much more than another.
-    static func darkensChannelsAlike(_ members: [Int], width: Int, rgb: HealRaster) -> Bool {
+    static func darkensChannelsAlike(
+        _ members: [Int], width: Int, rgb: HealRaster, polarity: DustDetectionPolarity = .dark
+    ) -> Bool {
         var inside = SIMD3<Double>(repeating: 0)
         var minX = Int.max
         var minY = Int.max
@@ -542,11 +565,17 @@ public enum DustDetector {
         }
         guard ringCount > 0 else { return false }
         ring /= ringCount
-        let drops = SIMD3(
-            1 - inside.x / max(1e-6, ring.x),
-            1 - inside.y / max(1e-6, ring.y),
-            1 - inside.z / max(1e-6, ring.z)
-        )
+        let drops = polarity == .dark
+            ? SIMD3(
+                1 - inside.x / max(1e-6, ring.x),
+                1 - inside.y / max(1e-6, ring.y),
+                1 - inside.z / max(1e-6, ring.z)
+            )
+            : SIMD3(
+                inside.x / max(1e-6, ring.x) - 1,
+                inside.y / max(1e-6, ring.y) - 1,
+                inside.z / max(1e-6, ring.z) - 1
+            )
         let strongest = drops.max()
         guard strongest > 0 else { return false }
         return drops.min() / strongest >= 0.4

@@ -933,6 +933,9 @@
         "toneCurve": {
           "$ref": "#/$defs/ToneCurve"
         },
+        "chromaNoiseReduction": {
+          "type": "number"
+        },
         "neutralWhiteBalance": {
           "$ref": "#/$defs/NeutralWhiteBalance"
         },
@@ -950,6 +953,9 @@
         },
         "densityCalibration": {
           "$ref": "#/$defs/DensityCalibration"
+        },
+        "paperResponse": {
+          "$ref": "#/$defs/ColorPaperResponse"
         },
         "straightenDegrees": {
           "type": "number"
@@ -1438,6 +1444,13 @@
         "maxDeltaE",
         "uncalibratedMeanDeltaE",
         "fittedAt"
+      ]
+    },
+    "ColorPaperResponse": {
+      "enum": [
+        "neutral",
+        "soft",
+        "contrasty"
       ]
     },
     "FrameCrop": {
@@ -7402,6 +7415,9 @@
         "densityCalibration": {
           "$ref": "#/$defs/DensityCalibration"
         },
+        "paperResponse": {
+          "$ref": "#/$defs/ColorPaperResponse"
+        },
         "straightenDegrees": {
           "type": "number"
         },
@@ -7431,6 +7447,9 @@
         },
         "toneCurve": {
           "$ref": "#/$defs/ToneCurve"
+        },
+        "chromaNoiseReduction": {
+          "type": "number"
         }
       },
       "required": [
@@ -10657,7 +10676,8 @@
     },
     "BatchOperationKind": {
       "enum": [
-        "conversion"
+        "conversion",
+        "dust"
       ]
     },
     "SharePreparation": {

@@ -12,7 +12,7 @@ package struct AdjustmentControlSpec: Identifiable {
         case temperature, tint, gradeHue, gradeAmount, neutralStrength
         case centerX, centerY, radiusX, radiusY, maskFeather
         case localExposure, localContrast, localSaturation, localTemperature, localTint
-        case brushRadius, dustSensitivity, spotRadius, spotFeather, spotOpacity
+        case brushRadius, dustSensitivity, chromaNoiseReduction, spotRadius, spotFeather, spotOpacity
         case skinProtection, insetLeft, insetTop, insetRight, insetBottom
         case negativeMethod, stock, preset, gradeRange, colorWheel
         case lut, maskEnabled, brushMode, spotMode, spotEnabled
@@ -222,6 +222,8 @@ package struct AdjustmentControlSpec: Identifiable {
         case .localTint: store.setLocalTint(value)
         case .brushRadius: store.healBrushRadius = HealSpot.clampedRadius(exp(value))
         case .dustSensitivity: store.dustDetectionSensitivity = value
+        case .chromaNoiseReduction:
+            store.updateAdjustment(\.chromaNoiseReduction, value == 0 ? nil : value, actionName: title)
         case .spotRadius: store.setSelectedHealSpotRadius(exp(value))
         case .spotFeather: store.setSelectedHealSpotFeather(value)
         case .spotOpacity: store.setSelectedHealSpotOpacity(value)
@@ -349,6 +351,9 @@ package extension LibraryStore {
         case .dustSensitivity:
             return .init(.dustSensitivity, .local, .dust, "检测灵敏度", .slider, nil,
                 range: 0...1, defaultValue: 0.5, format: .scaled)
+        case .chromaNoiseReduction:
+            return .init(.chromaNoiseReduction, .local, .dust, "彩噪抑制", .slider, \FilmAdjustments.chromaNoiseReduction,
+                range: 0...1, defaultValue: 0, format: .scaled)
         case .spotRadius:
             return .init(.spotRadius, .local, .dust, "半径", .slider, \FilmAdjustments.healSpots,
                 range: log(HealSpot.minimumRadius)...log(HealSpot.maximumRadius), defaultValue: nil, format: .logRadius)

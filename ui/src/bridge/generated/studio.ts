@@ -218,11 +218,13 @@ export interface AdjustmentPatch {
   colorGrading?: ThreeWayColorGrading
   monochrome?: MonochromeSettings
   toneCurve?: ToneCurve
+  chromaNoiseReduction?: number
   neutralWhiteBalance?: NeutralWhiteBalance
   localAdjustments?: RadialLocalAdjustment[]
   skinProtection?: number
   negativeConversionMethod?: NegativeConversionMethod
   densityCalibration?: DensityCalibration
+  paperResponse?: ColorPaperResponse
   straightenDegrees?: number
   keystoneVertical?: number
   keystoneHorizontal?: number
@@ -345,6 +347,7 @@ export interface ColorChartFit {
   sourceAssetID?: string
   fittedAt: number
 }
+export type ColorPaperResponse = "neutral" | "soft" | "contrasty"
 export interface FrameCrop {
   aspect: CropAspectPreset
   format?: CropAspectPreset
@@ -1242,6 +1245,7 @@ export interface FilmAdjustments {
   skinProtection?: number
   negativeConversionMethod?: NegativeConversionMethod
   densityCalibration?: DensityCalibration
+  paperResponse?: ColorPaperResponse
   straightenDegrees?: number
   keystoneVertical?: number
   keystoneHorizontal?: number
@@ -1251,6 +1255,7 @@ export interface FilmAdjustments {
   toneModel?: ToneModel
   monochrome?: MonochromeSettings
   toneCurve?: ToneCurve
+  chromaNoiseReduction?: number
 }
 export type GeometryOrder = "scanFirst" | "wholeScan"
 export type ToneModel = "offsetLegacy" | "levelsV1"
@@ -2042,7 +2047,7 @@ export interface BatchOperationState {
   isCancelling: boolean
   waiting: string[]
 }
-export type BatchOperationKind = "conversion"
+export type BatchOperationKind = "conversion" | "dust"
 export interface SharePreparation {
   completed: number
   total: number

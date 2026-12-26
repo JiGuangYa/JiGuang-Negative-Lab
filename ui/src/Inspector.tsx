@@ -525,6 +525,18 @@ function Develop({ a }: Photo) {
                 </div>
               </>
             )}
+            <div data-feature="inspector.paper-response">
+              <small>{t('paperResponse.title')}</small>
+              <Pick
+                compact
+                data-feature="inspector.paper-response"
+                value={d.paperResponse ?? 'neutral'}
+                options={['neutral', 'soft', 'contrasty'] as const}
+                format={(value) => t('paperResponse.' + value)}
+                change={(paperResponse) => adjust({ paperResponse })}
+              />
+              <small className="dim">{t('paperResponse.hint')}</small>
+            </div>
           </>
         )}
       </Group>
@@ -1146,7 +1158,8 @@ function Local({ a }: Photo) {
   )
 }
 function Dust({ a }: Photo) {
-  const spots = a.adjustments.healSpots ?? [],
+  const d = a.adjustments,
+    spots = d.healSpots ?? [],
     id = useUI((s) => s.spot),
     h = spots.find((p) => p.id === id),
     brush = useUI((s) => s.brush),
@@ -1188,6 +1201,12 @@ function Dust({ a }: Photo) {
           value={sensitivity}
           reset={0.5}
           change={(sensitivity) => command({type: 'preferences', values: {sensitivity}})}
+        />
+        <Slider
+          data-feature="heal.chroma-noise"
+          value={d.chromaNoiseReduction ?? 0}
+          reset={0}
+          change={(chromaNoiseReduction, group) => adjust({ chromaNoiseReduction }, group)}
         />
         {editing && <Check data-feature="heal.contrast" value={dustView} change={(dustView) => ui({ dustView })} />}
         {spots.some((h) => h.isPendingReview) && (

@@ -71,8 +71,8 @@ public struct DensityCrosstalkMatrix: Codable, Hashable, Sendable {
     )
 
     /// Rejects non-finite/singular matrices and normalizes every row so a
-    /// neutral density remains neutral. JNL does not ship speculative dye
-    /// matrices; this gate protects future measured profiles and imported JSON.
+    /// neutral density remains neutral. This gate protects measured profiles
+    /// and imported JSON.
     public var validatedForDensity: DensityCrosstalkMatrix {
         let values = [
             row0.red, row0.green, row0.blue,
@@ -125,9 +125,7 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
     public var maximumDensity: DensityReference?
     public var crosstalkMatrix: DensityCrosstalkMatrix?
     public var crosstalkStrength: Double?
-    /// Per-channel density slopes relative to green, fitted from a
-    /// ColorChecker together with `crosstalkMatrix`. Present only for a chart
-    /// calibration, which switches to the white-anchored normalisation.
+    /// Per-channel density slopes relative to green, fitted from a ColorChecker.
     public var channelSlope: RGBValue?
     /// How well the chart calibration fits; informational.
     public var colorChart: ColorChartFit?

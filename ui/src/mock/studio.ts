@@ -143,7 +143,8 @@ function balanced(a: FilmAsset, roll: FilmRoll, { balancesColour, keepsQuietScen
     sourceFlatFieldRevision: roll.flatFieldProfile?.isEnabled ? roll.flatFieldProfile.renderRevision : undefined,
   }
   const quiet = keepsQuietScenes && roll.assets.indexOf(a) % 5 === 4 && (cal?.whiteHeadroom === undefined || cal.isHeadroomAutomatic)
-  return { ...d, neutralWhiteBalance, ...(quiet && { densityCalibration: { ...cal, whiteHeadroom: 1.3, isHeadroomAutomatic: true } }) }
+  return { ...d, paperResponse: d.paperResponse ?? 'neutral', densityCalibration: cal, neutralWhiteBalance,
+    ...(quiet && { densityCalibration: { ...cal, whiteHeadroom: 1.3, isHeadroomAutomatic: true } }) }
 }
 /** As FilmAsset.treatAsSlide: each kind of film keeps its own settings. */
 function treated(a: FilmAsset, slide: boolean): FilmAsset {
@@ -762,8 +763,8 @@ export function mock(q: URLSearchParams): Transport {
     tick()
   }
   function applyingPreset(d: FilmAdjustments, preset: FilmAdjustments) {
-    const { negativeConversionMethod, densityCalibration, skinProtection } = d
-    return { ...paste(d, preset), negativeConversionMethod, densityCalibration, skinProtection }
+    const { negativeConversionMethod, densityCalibration, paperResponse, skinProtection } = d
+    return { ...paste(d, preset), negativeConversionMethod, densityCalibration, paperResponse, skinProtection }
   }
   let promptReply: ((include: boolean, alternative?: boolean, text?: string) => void) | undefined
   /** The photos of a new roll by folder, in the order of their paths. */
@@ -2534,6 +2535,8 @@ export function mock(q: URLSearchParams): Transport {
           break
         }
         const values = { ...c.values, ...Object.fromEntries((c.clear ?? []).map((key) => [key, undefined])) }
+        if (c.values.densityCalibration)
+          values.densityCalibration = { ...a?.adjustments.densityCalibration, ...c.values.densityCalibration }
         const linked = s.linkDevelopment && Object.keys(values).every((k) =>
           !['localAdjustments', 'neutralWhiteBalance', 'densityCalibration', 'straightenDegrees', 'keystoneHorizontal',
             'keystoneVertical', 'crop', 'preserveSprockets'].includes(k))
@@ -3004,6 +3007,32 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'detect': {
+        const batchIDs = s.selectedAssetIDs.length > 1 ? s.selectedAssetIDs : []
+        if (batchIDs.length > 1) {
+          if (s.batch) return
+          const waiting = [...batchIDs]
+          patch({ batch: { kind: 'dust', total: waiting.length, completed: 0, failed: 0, currentFilename: '', isCancelling: false, waiting } })
+          let completed = 0
+          const run = () => {
+            const id = waiting.shift()
+            if (!id || state.batch?.isCancelling) {
+              patch({ batch: undefined })
+              notice(t('studio.dustBatchCancelled', completed, completed * (4 + Math.round(c.sensitivity * 16))))
+              return
+            }
+            const item = state.rolls.flatMap((r) => r.assets).find((photo) => photo.id === id)
+            const points = Array.from({ length: Math.round(4 + c.sensitivity * 16) }, (_, i): HealSpotResult => ({
+              ...spot([{ x: 0.15 + ((i * 31) % 71) / 100, y: 0.22 + ((i * 19) % 56) / 100 }], 0.01, 'heal'),
+              origin: 'automatic', isEnabled: false, isPendingReview: true,
+            }))
+            if (item) edit((d) => ({ healSpots: [...(d.healSpots ?? []), ...points] }), new Set([item.id]))
+            completed++
+            patch({ batch: { ...state.batch!, completed, waiting: [...waiting], currentFilename: item?.filename ?? '' } })
+            setTimeout(run, Number(q.get('batch')) || 100)
+          }
+          setTimeout(run, Number(q.get('batch')) || 100)
+          break
+        }
         const ir = s.metadata[focus!].mayHaveInfraredChannel && !roll?.filmStock.includes('HP5')
         if (!ir && s.metadata[focus!].mayHaveInfraredChannel) notice(t('irRejected'))
         const points = Array.from(
