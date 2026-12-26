@@ -1,8 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { click, feature, load } from './helpers'
+import { click, feature, load, tab } from './helpers'
 
 test('selects a flat master TIFF export', async ({ page }) => {
   await load(page)
+  await tab(page, 'frame')
   await page.keyboard.press('Control+Shift+e')
   const dialog = page.getByRole('dialog')
   await click(dialog, 'export.flat-master')
