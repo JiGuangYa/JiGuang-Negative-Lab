@@ -479,7 +479,7 @@ test('exposure notes are read, filled, written to a table and exported', async (
   const [name] = readdirSync(join(root, 'exports')).filter((f) => /\.(tif|jpg)$/.test(f))
   expect(name).toMatch(/^24-20261003/)
   const file = readFileSync(join(root, 'exports', name)).toString('latin1')
-  expect(file).toContain('photoshop:DateCreated="2026-10-03"')
+  expect(file).toMatch(/photoshop:DateCreated="2026-10-03T12:00:\d\d"/)
   expect(file).toContain('Iptc4xmpCore:Location="Kyoto"')
   expect(library(root).assets.map((a: { record: { number: string } }) => a.record.number)).toEqual(['24', '25', '26'])
 })
