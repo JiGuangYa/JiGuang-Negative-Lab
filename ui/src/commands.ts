@@ -8,6 +8,7 @@ import {
   confirmAction,
   studioPrompt,
   adjust, revise,
+  speedEdit as applySpeedEdit,
   current,
   currentRoll,
   tool,
@@ -225,6 +226,8 @@ export const cropKeys: Record<string, string> = {}
 export const shortcutSlots: Record<string, string> = {}
 /** The keys of a lab printer, while they are on. */
 export const printerKeys: Record<string, string> = {}
+/** Modified bindings that start a speed-edit gesture over the preview. */
+export const speedEditKeys: Record<string, string> = {}
 /** Commands without a key, to give them one in the settings. */
 export const keyless: Record<string, string> = {}
 let installed = ''
@@ -233,17 +236,19 @@ function installKeys() {
   const next = JSON.stringify(overrides ?? {})
   if (installed === next) return
   installed = next
-  for (const table of [shortcuts, lightboxKeys, cropKeys, printerKeys, shortcutSlots, keyless])
+  for (const table of [shortcuts, lightboxKeys, cropKeys, printerKeys, speedEditKeys, shortcutSlots, keyless])
     for (const key of Object.keys(table)) delete table[key]
   for (const spec of shortcutSpecs) {
-    const { id, scope, slot } = spec
+    const { id, scope, slot, speedEdit } = spec
     const { key, modifiers } = overrides?.[slot] ?? spec
     const chord =
       (modifiers & 1 ? 'Ctrl+' : '') +
       (modifiers & 12 ? 'Alt+' : '') +
       (modifiers & 2 ? 'Shift+' : '') +
       (keyNames[key] ?? key)
-    const name = id.startsWith('rate.')
+    const name = id.startsWith('speedEdit.')
+      ? id
+      : id.startsWith('rate.')
       ? 'rating' + id.slice(5)
       : id.startsWith('label.')
         ? 'label' + id.slice(6)
@@ -258,7 +263,8 @@ function installKeys() {
       continue
     }
     if (slot) shortcutSlots[(scope === 'lightbox' ? 'lightbox:' : '') + chord] = slot
-    if (scope === 'lightbox') lightboxKeys[chord] = name
+    if (speedEdit) speedEditKeys[chord] = speedEdit
+    else if (scope === 'lightbox') lightboxKeys[chord] = name
     else if (scope === 'crop') cropKeys[chord] = name
     else if (scope === 'printer') printerKeys[chord] = name
     else shortcuts[chord] = name
@@ -359,6 +365,9 @@ function lightboxShortcut(e: KeyboardEvent, key: string) {
 }
 /** Longer than a tap: the key was held down to look. */
 export const holdMilliseconds = 350
+export const speedEditSteps: Record<string, number> = {
+  exposure: 0.05, contrast: 0.025, temperature: 50, tint: 5, blacks: 0.025, whites: 0.025, saturation: 0.025,
+}
 // A clicked button keeps the focus, but the next Space is not meant for it.
 let tabbed = false
 document.addEventListener('keydown', (e) => (tabbed ||= e.key === 'Tab'), true)
@@ -379,6 +388,30 @@ export function fineTune(name: string, fine = false, group?: string) {
   const [, control, direction] = name.split('.')
   ui({ compare: false })
   void command({ type: 'fineTune', control: control as FineTuneControl, up: direction === 'up', fine, group })
+}
+
+export function speedEditControl(e: KeyboardEvent): string | undefined {
+  if (e.isComposing || e.metaKey) return undefined
+  const key =
+    (e.ctrlKey ? 'Ctrl+' : '') +
+    (e.altKey ? 'Alt+' : '') +
+    (e.shiftKey ? 'Shift+' : '') +
+    (e.key.length === 1 ? e.key.toLowerCase() : e.key)
+  return speedEditKeys[key]
+}
+
+export function speedEditArrow(e: KeyboardEvent): number | undefined {
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') return -1
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') return 1
+  return undefined
+}
+
+export function moveSpeedEdit(control: string, offset: number, point?: { x: number; y: number }) {
+  applySpeedEdit(control, offset, false, point)
+}
+
+export function resetSpeedEdit(control: string, point?: { x: number; y: number }) {
+  applySpeedEdit(control, 0, true, point)
 }
 /** The step of a printer key, never while something is typed. */
 export function printerStep(e: KeyboardEvent) {

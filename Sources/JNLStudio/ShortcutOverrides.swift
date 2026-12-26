@@ -26,6 +26,8 @@ package extension ShortcutSpec {
     /// Leave native editing, navigation and tool gestures with the system.
     var slot: String? {
         switch scope {
+        case .speedEdit:
+            return speedEdit.map { "speedEdit.\($0.rawValue)" }
         case .menu where !command.comesWithMac && command != .finishEditing: break
         case .workspace, .lightbox:
             guard key.count == 1, key != "\\" else { return nil }
@@ -38,12 +40,17 @@ package extension ShortcutSpec {
 
     func resolved(_ overrides: [String: ShortcutBinding]) -> Self {
         guard let slot, let binding = overrides[slot] else { return self }
-        return Self(command, binding.key, Modifiers(rawValue: binding.modifiers), scope: scope)
+        return Self(command, binding.key, Modifiers(rawValue: binding.modifiers), scope: scope, speedEdit: speedEdit)
     }
 
     func accepts(_ value: ShortcutBinding) -> Bool {
         guard value.key.count == 1, let c = value.key.first, c.isASCII, c.isLowercase || c.isNumber else { return false }
         // No bare Alt (menu access), system switching, clipboard or quit keys.
+        if scope == .speedEdit {
+            // A speed-edit binding must retain a modified chord so a tap keeps
+            // its existing meaning in the workspace.
+            return value.modifiers != 0
+        }
         if scope != .menu { return value.modifiers == 0 }
         guard [1, 3, 5, 7, 9, 11].contains(value.modifiers) else { return false }
         if value.modifiers == 1 && "qwhmxcvz".contains(c) { return false }
@@ -59,11 +66,16 @@ package extension LibraryStore {
     private static let shortcutKey = "JNLShortcutOverrides"
     var menuShortcuts: [ShortcutSpec] { ShortcutSpec.menu.map { $0.resolved(shortcutOverrides) } }
     var workspaceShortcuts: [ShortcutSpec] { ShortcutSpec.workspace.map { $0.resolved(shortcutOverrides) } }
+    var speedEditShortcuts: [ShortcutSpec] { ShortcutSpec.speedEdit.map { $0.resolved(shortcutOverrides) } }
+
+    package func speedEditControl(for key: String, modifiers: ShortcutSpec.Modifiers) -> SpeedEditControl? {
+        speedEditShortcuts.first { $0.key == key && $0.modifiers == modifiers }?.speedEdit
+    }
 
     internal func restoreShortcuts() {
         guard let data = platform.defaults.data(forKey: Self.shortcutKey),
               let saved = try? JSONDecoder().decode([String: ShortcutBinding].self, from: data) else { return }
-        let specs = ShortcutSpec.menu + ShortcutSpec.workspace
+        let specs = ShortcutSpec.menu + ShortcutSpec.workspace + ShortcutSpec.speedEdit
         for (slot, value) in saved.sorted(by: { $0.key < $1.key }) {
             guard specs.contains(where: { $0.slot == slot && $0.accepts(value) }),
                   !shortcutOverrides.values.contains(where: { $0.isSameKey(as: value) }) else { continue }
@@ -76,7 +88,7 @@ package extension LibraryStore {
     /// command, which then starts without one.
     private func releaseTakenKeys() {
         shortcutOverrides = shortcutOverrides.filter { !$0.value.key.isEmpty }
-        for spec in ShortcutSpec.menu + ShortcutSpec.workspace where spec.hasKey {
+        for spec in ShortcutSpec.menu + ShortcutSpec.workspace + ShortcutSpec.speedEdit where spec.hasKey {
             guard let slot = spec.slot, shortcutOverrides[slot] == nil,
                   shortcutOverrides.values.contains(where: { $0.isSameKey(as: spec.binding) }) else { continue }
             shortcutOverrides[slot] = ShortcutBinding.none
@@ -91,7 +103,7 @@ package extension LibraryStore {
 
     func setShortcut(_ slot: String, binding: ShortcutBinding?) {
         // The printer keys are a mode of their own and take nothing away.
-        let specs = ShortcutSpec.menu + ShortcutSpec.workspace.filter { $0.scope != .printer }
+        let specs = ShortcutSpec.menu + ShortcutSpec.workspace.filter { $0.scope != .printer } + ShortcutSpec.speedEdit
         guard let original = specs.first(where: { $0.slot == slot }) else { return }
         shortcutIssue = nil
         if let binding, binding != original.binding || !original.hasKey {

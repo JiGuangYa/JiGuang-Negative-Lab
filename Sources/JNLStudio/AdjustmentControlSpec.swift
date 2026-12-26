@@ -8,7 +8,7 @@ import JNLCore
 package struct AdjustmentControlSpec: Identifiable {
     package enum ID: String, CaseIterable, Sendable {
         case chartStrength, straighten, keystoneVertical, keystoneHorizontal, exposure
-        case contrast, highlights, shadows, whites, blacks, highlightRollOff, shadowRollOff
+        case contrast, highlights, shadows, whites, blacks, saturation, highlightRollOff, shadowRollOff
         case temperature, tint, gradeHue, gradeAmount, neutralStrength
         case centerX, centerY, radiusX, radiusY, maskFeather
         case localExposure, localContrast, localSaturation, localTemperature, localTint
@@ -285,6 +285,9 @@ package extension LibraryStore {
         case .blacks:
             return .init(.blacks, .develop, .tone, "黑色色阶", .slider, \FilmAdjustments.blacks,
                 range: -1...1, defaultValue: start.blacks, format: .signedScaled)
+        case .saturation:
+            return .init(.saturation, .develop, .tone, "饱和度", .slider, \FilmAdjustments.saturation,
+                range: -1...1, defaultValue: start.saturation, format: .signedScaled)
         case .highlightRollOff:
             return .init(id, .develop, .tone, "高光过渡", .slider, \FilmAdjustments.highlightRollOff,
                          range: 0...1, defaultValue: 0, format: .scaled)

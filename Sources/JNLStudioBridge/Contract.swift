@@ -739,7 +739,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
+    case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, reuse, printerKeys, fineTune, speedEdit, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
 }
 
 enum ArchiveAction: String, Codable {
@@ -771,6 +771,15 @@ struct FineTuneCommand: Codable {
     let fine: Bool?
     /// One press of the key.
     let group: UUID?
+}
+
+struct SpeedEditCommand: Codable {
+    let id: UUID
+    let control: SpeedEditControl
+    /// Offset from the value at the start of this hold, in the control's unit.
+    let offset: Double
+    let group: UUID?
+    let reset: Bool?
 }
 
 /// The selection either way, or this photo unlocked.

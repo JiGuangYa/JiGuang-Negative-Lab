@@ -10,7 +10,7 @@ package struct ShortcutSpec: Sendable {
         package static let control = Self(rawValue: 8)
     }
     package enum Scope: Sendable { 
-        case menu, workspace, crop, heal
+        case menu, workspace, crop, heal, speedEdit
         /// While the keys of a lab printer are on. Shift takes a third of the step.
         case printer
         /// While the lightbox is open, before the workspace keys.
@@ -20,12 +20,15 @@ package struct ShortcutSpec: Sendable {
     package let key: String
     package let modifiers: Modifiers
     package let scope: Scope
+    package let speedEdit: SpeedEditControl?
 
-    init(_ command: StudioCommand, _ key: String, _ modifiers: Modifiers = [], scope: Scope = .menu) {
+    init(_ command: StudioCommand, _ key: String, _ modifiers: Modifiers = [], scope: Scope = .menu,
+         speedEdit: SpeedEditControl? = nil) {
         self.command = command
         self.key = key
         self.modifiers = modifiers
         self.scope = scope
+        self.speedEdit = speedEdit
     }
 
     package static let menu: [Self] = [
@@ -122,6 +125,16 @@ package struct ShortcutSpec: Sendable {
         keys += zip(StudioCommand.fineTuning, ["q", "a", "w", "s", "e", "d", "r", "f"]).map { .init($0, $1, scope: .printer) }
         return keys
     }()
+
+    package static let speedEdit: [Self] = [
+        .init(.finishEditing, "e", [.option], scope: .speedEdit, speedEdit: .exposure),
+        .init(.finishEditing, "c", [.option], scope: .speedEdit, speedEdit: .contrast),
+        .init(.finishEditing, "t", [.option], scope: .speedEdit, speedEdit: .temperature),
+        .init(.finishEditing, "n", [.option], scope: .speedEdit, speedEdit: .tint),
+        .init(.finishEditing, "b", [.option], scope: .speedEdit, speedEdit: .blacks),
+        .init(.finishEditing, "w", [.option], scope: .speedEdit, speedEdit: .whites),
+        .init(.finishEditing, "s", [.option], scope: .speedEdit, speedEdit: .saturation),
+    ]
 }
 
 package extension AssetSelectionMode {

@@ -132,6 +132,7 @@ export interface UI {
   presetShown?: UUID
   /** What the densitometer reads under the pointer, relative to the picture. */
   pointed?: { x: number; y: number; reading?: DensityReading }
+  speedEdit?: { control: string; key: string; group: string; base: number; value: number; point?: { x: number; y: number } }
 }
 const store = createStore<UI>({
   state: {} as StudioState,
@@ -483,6 +484,24 @@ export function adjust(values: Partial<Adjustments>, group?: string) {
     clear: (Object.keys(values) as (keyof typeof values)[]).filter((key) => values[key] === undefined),
     group,
   }).then(() => entries.forEach((entry) => (entry.settled = true)))
+}
+
+export function speedEdit(control: string, offset: number, reset = false, point?: { x: number; y: number }) {
+  const s = get(), id = s.state.selectedAssetID, asset = id ? s.assets.get(id) : undefined
+  if (!id || !asset) return
+  const current = asset.adjustments[control as keyof Adjustments]
+  if (typeof current !== 'number') return
+  const gesture = s.speedEdit
+  const active = gesture?.control === control ? gesture : {
+    control, key: '', group: crypto.randomUUID(), base: current, value: current,
+  }
+  const value = reset ? current : active.base + offset
+  ui({ speedEdit: { ...active, value, point: point ?? active.point } })
+  void command({ type: 'speedEdit', id, control: control as any, offset: reset ? 0 : offset, group: active.group, reset })
+}
+
+export function endSpeedEdit() {
+  ui({ speedEdit: undefined })
 }
 /** Changes one part of a structure. Two quick edits of different parts must
  *  not undo each other, so this builds on what was sent, not on what is shown. */

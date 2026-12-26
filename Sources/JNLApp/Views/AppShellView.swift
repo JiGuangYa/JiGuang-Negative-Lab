@@ -136,6 +136,7 @@ struct AppShellView: View {
                 store.isHandHeld = false
                 store.printerHold = nil
                 store.dropCastHold()
+                store.endSpeedEditHold()
             }
         }
         .background(WindowReader(window: $hostWindow))
@@ -414,7 +415,6 @@ struct LibraryKeyboardShortcuts: ViewModifier {
 
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             .subtracting([.numericPad, .function, .capsLock])
-        guard event.type == .keyUp || flags.isEmpty || flags == .shift else { return false }
         let key: String
         switch event.keyCode {
         case 123: key = "left"
@@ -434,7 +434,29 @@ struct LibraryKeyboardShortcuts: ViewModifier {
             guard let character = event.charactersIgnoringModifiers?.lowercased().first else { return false }
             key = String(character)
         }
-        if event.type == .keyUp { return store.routeShortcutRelease(key) }
+        var shortcutModifiers: ShortcutSpec.Modifiers = []
+        if flags.contains(.command) { shortcutModifiers.insert(.command) }
+        if flags.contains(.shift) { shortcutModifiers.insert(.shift) }
+        if flags.contains(.option) { shortcutModifiers.insert(.option) }
+        if flags.contains(.control) { shortcutModifiers.insert(.control) }
+        if event.type == .keyUp {
+            if let pending = store.speedEditPending, pending.key == key {
+                let active = store.speedEditSession != nil
+                store.endSpeedEditHold()
+                return active || store.routeShortcut(key, modifiers: shortcutModifiers)
+            }
+            return store.routeShortcutRelease(key)
+        }
+        if let speed = store.speedEditControl(for: key, modifiers: shortcutModifiers) {
+            store.beginSpeedEditHold(speed, key: key)
+            return true
+        }
+        if let pending = store.speedEditPending, ["left", "right", "up", "down"].contains(key), flags.isEmpty {
+            let direction = key == "left" || key == "down" ? -1.0 : 1.0
+            _ = store.speedEdit(pending.control, offset: direction * pending.control.arrowStep,
+                                group: store.speedEditSession?.group)
+            return true
+        }
         // The sidebar moves through its own rows while it has the focus.
         if key == "up" || key == "down", window.firstResponder is NSTableView { return false }
         // Delete removes the chosen point of the curve, not the photo.
@@ -442,7 +464,7 @@ struct LibraryKeyboardShortcuts: ViewModifier {
         if key == "return", store.testStrip == nil { return false }
         // With full keyboard access Space presses the focused control.
         if key == "space", NSApp.isFullKeyboardAccessEnabled { return false }
-        return store.routeShortcut(key, modifiers: flags == .shift ? .shift : [], repeating: event.isARepeat,
+        return store.routeShortcut(key, modifiers: shortcutModifiers, repeating: event.isARepeat,
                                    editingText: isEditingText(in: eventWindow), adjustable: focusIsAdjustable(in: eventWindow),
                                    sheet: eventWindow.attachedSheet != nil)
     }

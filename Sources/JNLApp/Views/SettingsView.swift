@@ -300,6 +300,7 @@ struct KeyboardShortcutsView: View {
             List {
                 section(L10n.catalogueTitle("shortcut.menu", fallback: "菜单"), ShortcutSpec.menu)
                 section(L10n.catalogueTitle("shortcut.workspace", fallback: "浏览"), ShortcutSpec.workspace.filter { $0.scope == .workspace })
+                section(L10n.catalogueTitle("shortcut.speedEdit", fallback: "按键调整"), ShortcutSpec.speedEdit)
                 section(L10n.catalogueTitle("help.lightbox", fallback: "灯箱"), ShortcutSpec.workspace.filter { $0.scope == .lightbox })
                 section(L10n.catalogueTitle("help.canvas", fallback: "画面工具"), ShortcutSpec.workspace.filter {
                     $0.scope == .crop || $0.scope == .heal
@@ -322,7 +323,8 @@ struct KeyboardShortcutsView: View {
             ForEach(specs.indices, id: \.self) { index in
                 let spec = specs[index]
                 HStack {
-                    Text(store.title(for: spec.command)).lineLimit(1)
+                    Text(spec.speedEdit.map { L10n.catalogueTitle("shortcut.speedEdit.\($0.rawValue)", fallback: $0.rawValue) }
+                         ?? store.title(for: spec.command)).lineLimit(1)
                     Spacer()
                     if let slot = spec.slot {
                         Button(recording == slot ? L10n.catalogueTitle("shortcut.record", fallback: "请按键…")

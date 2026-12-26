@@ -95,6 +95,7 @@ package final class LibraryStore {
     package var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
+            endSpeedEdit()
             presetBlend = nil
             if printer?.changed != nil { printer = PrinterKeys() }
             pageDirection = travelDirection(from: oldValue)
@@ -1656,6 +1657,7 @@ package final class LibraryStore {
     package func setBlacks(_ value: Double) {
         updateAdjustment(\.blacks, value, actionName: "黑色色阶", adoptingToneLevels: true)
     }
+    package func setSaturation(_ value: Double) { updateAdjustment(\.saturation, value, actionName: "饱和度") }
     package func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: "色温") }
     package func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: "色调") }
 
