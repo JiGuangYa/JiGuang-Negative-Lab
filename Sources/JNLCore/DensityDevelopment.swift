@@ -172,7 +172,7 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
     }
 
     /// Conservative inverse of the camera/dye overlap measured in the C-41
-    /// fixtures. It is attached only to a newly converted photo.
+    /// fixtures. It is available as an explicit per-photo correction.
     public static let automaticCrosstalk = DensityCalibration(
         crosstalkMatrix: DensityCrosstalkMatrix(
             row0: RGBValue(red: 1, green: -0.10, blue: -0.025),
