@@ -2734,6 +2734,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               {
                 "command": "compareSideBySide"
               }
+            ],
+            [
+              {
+                "command": "survey"
+              }
             ]
           ]
         }
@@ -2741,9 +2746,6 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       [
         {
           "command": "lightbox"
-        },
-        {
-          "command": "survey"
         },
         {
           "command": "slideshow"

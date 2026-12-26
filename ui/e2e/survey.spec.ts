@@ -1,10 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
-import { drag, feature, load } from './helpers'
+import { drag, feature, load, submenu } from './helpers'
 
 async function open(page: Page, last: number, query = 'lang=en') {
   await load(page, query)
   await page.locator('[data-feature="contact.select"]').nth(last).click({ modifiers: ['Shift'] })
   await page.locator('nav button').nth(2).click()
+  await submenu(page, 'compare').click()
   await page.getByRole('menuitem', { name: 'Survey' }).click()
   const survey = feature(page, 'lightbox.survey')
   const pages = survey.locator('canvas[data-lightbox]')

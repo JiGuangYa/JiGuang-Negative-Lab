@@ -67,7 +67,7 @@ package extension LibraryStore {
     var otherDisplays: [ConnectedDisplay] { displays.filter { !$0.hasWorkspace } }
 
     /// The one used last if it is connected.
-    private var preferredDisplay: ConnectedDisplay? {
+    internal var preferredDisplay: ConnectedDisplay? {
         otherDisplays.first { $0.id == secondDisplaySettings.displayID } ?? otherDisplays.first
     }
 
@@ -137,7 +137,8 @@ package extension LibraryStore {
 
     internal func toggleSecondDisplayLock() {
         guard canLockSecondDisplay else { return }
-        secondDisplay?.lockedID = secondDisplayLock == nil ? selectedAssetID : nil
+        let locked = secondDisplayLock == nil ? selectedAssetID : nil
+        secondDisplay?.lockedID = locked
     }
 
     /// One photo, or the ones looked at side by side.

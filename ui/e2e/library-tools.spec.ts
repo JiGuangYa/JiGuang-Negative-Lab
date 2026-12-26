@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { feature, load } from './helpers'
+import { feature, load, submenu } from './helpers'
 
 test('completes fields and combines text, values and exclusions', async ({ page }) => {
   await load(page)
@@ -124,6 +124,7 @@ test('survey focuses a photo, marks it, removes a different frame and exits', as
   const cells = page.locator('[data-feature="contact.select"]')
   await cells.nth(3).click({ modifiers: ['Shift'] })
   await page.locator('nav button').nth(2).click()
+  await submenu(page, 'compare').click()
   await page.getByRole('menuitem', { name: 'Survey' }).click()
   const survey = feature(page, 'lightbox.survey')
   const pages = survey.locator('canvas[data-lightbox]')

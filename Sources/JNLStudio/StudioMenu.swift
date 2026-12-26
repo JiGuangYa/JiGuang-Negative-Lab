@@ -54,8 +54,8 @@ package struct StudioMenu: Identifiable, Sendable {
         .init(id: .view, sections: [
             [.command(.photoOnly), .command(.sidebar), .command(.inspector), .command(.filmstrip)],
             [.command(.zoom), .command(.actualPixels)],
-            [.submenu(.compare, [[.command(.compare)], [.command(.compareWipe), .command(.compareSideBySide)]])],
-            [.command(.lightbox), .command(.survey), .command(.slideshow),
+            [.submenu(.compare, [[.command(.compare)], [.command(.compareWipe), .command(.compareSideBySide)], [.command(.survey)]])],
+            [.command(.lightbox), .command(.slideshow),
              .submenu(.secondDisplay, [
                  [.command(.secondDisplay)], SecondDisplayContent.allCases.map { .command(.secondDisplayContent($0)) },
                  [.command(.secondDisplayLock)], [.choices(.displays)],
@@ -233,7 +233,7 @@ package extension LibraryStore {
         case .castView: isCastViewOn
         case .negativeHealth: showsNegativeHealth && canShowNegativeHealth
         case .densitometer: showsDensitometer
-        case .secondDisplayOn(let id): (secondDisplay?.displayID ?? secondDisplaySettings.displayID ?? otherDisplays.first?.id) == id
+        case .secondDisplayOn(let id): (secondDisplay?.displayID ?? preferredDisplay?.id) == id
         case .secondDisplayContent(let content): secondDisplaySettings.content == content
         case .secondDisplayLock: secondDisplayLock != nil
         case .printerKeys: showsPrinterKeys
