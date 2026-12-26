@@ -1492,6 +1492,12 @@
 "command.secondDisplayContent.comparison" = "Before and after";
 "command.secondDisplayContent.lightbox" = "Lightbox";
 "windows.menu.secondDisplay" = "Second display";
+"windows.second-display.window" = "Show photo on second display";
+"windows.second-display.photo" = "Photo only on second display";
+"windows.second-display.comparison" = "Before and after on second display";
+"windows.second-display.lightbox" = "Lightbox on second display";
+"windows.second-display.lock" = "Lock photo on second display";
+"windows.second-display.display" = "Display for the photo";
 "windows.secondDisplay.empty" = "No photo selected";
 "windows.secondDisplay.locked" = "Locked";
 "windows.secondDisplay.photo" = "Photo on second display";

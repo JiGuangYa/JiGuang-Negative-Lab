@@ -271,8 +271,11 @@ private struct MenuRow: View {
             }
         }
         .keyboardShortcut(shortcut)
-        .disabled(!store.canPerform(command, source: source, hasLayout: layout != nil))
+        .disabled(!isEnabled)
+        .help(isEnabled ? "" : store.refusal(of: command)?.text ?? "")
     }
+
+    private var isEnabled: Bool { store.canPerform(command, source: source, hasLayout: layout != nil) }
 
     private var title: String {
         store.title(for: command, source: source, inspectorVisible: layout?.showsInspector.wrappedValue,

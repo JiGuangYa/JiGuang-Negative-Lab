@@ -158,9 +158,16 @@ function Command({ row }: { row: MenuRow }) {
       return <MenuItem {...props} radio data-feature="edit.negative" />
     case 'edit.black-and-white':
       return <MenuItem {...props} radio data-feature="edit.black-and-white" />
+    case 'second-display.window':
+      return <MenuItem {...props} data-feature="second-display.window" />
     case 'second-display.photo':
+      return <MenuItem {...props} radio data-feature="second-display.photo" />
     case 'second-display.comparison':
+      return <MenuItem {...props} radio data-feature="second-display.comparison" />
     case 'second-display.lightbox':
+      return <MenuItem {...props} radio data-feature="second-display.lightbox" />
+    case 'second-display.lock':
+      return <MenuItem {...props} data-feature="second-display.lock" />
     case 'library.group-none':
     case 'library.group-year':
     case 'library.group-stock':

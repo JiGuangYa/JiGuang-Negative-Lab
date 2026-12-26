@@ -8463,6 +8463,78 @@
     ]
   },
   {
+    "id": "second-display.window",
+    "area": "second-display",
+    "titleZh": "第二显示器显示照片",
+    "titleEn": "Photo on a second display",
+    "mac": "Sources/JNLApp/JNLApp.swift#MenuRow",
+    "windows": "ui/src/Menus.tsx#Command",
+    "tests": [
+      "Tests/JNLStudioTests/SecondDisplayTests.swift",
+      "ui/e2e/second-display.spec.ts"
+    ]
+  },
+  {
+    "id": "second-display.photo",
+    "area": "second-display",
+    "titleZh": "第二显示器只看照片",
+    "titleEn": "Photo only on the second display",
+    "mac": "Sources/JNLApp/Views/SecondDisplayView.swift#SecondDisplayView",
+    "windows": "ui/src/Menus.tsx#Command",
+    "tests": [
+      "Tests/JNLStudioTests/SecondDisplayTests.swift",
+      "ui/e2e/second-display.spec.ts"
+    ]
+  },
+  {
+    "id": "second-display.comparison",
+    "area": "second-display",
+    "titleZh": "第二显示器前后对比",
+    "titleEn": "Before and after on the second display",
+    "mac": "Sources/JNLApp/Views/SecondDisplayView.swift#SecondDisplayView",
+    "windows": "ui/src/Menus.tsx#Command",
+    "tests": [
+      "Tests/JNLStudioTests/SecondDisplayTests.swift",
+      "ui/e2e/second-display.spec.ts"
+    ]
+  },
+  {
+    "id": "second-display.lightbox",
+    "area": "second-display",
+    "titleZh": "第二显示器灯箱",
+    "titleEn": "Lightbox on the second display",
+    "mac": "Sources/JNLApp/Views/SecondDisplayView.swift#SecondDisplayView",
+    "windows": "ui/src/Menus.tsx#Command",
+    "tests": [
+      "Tests/JNLStudioTests/SecondDisplayTests.swift",
+      "ui/e2e/second-display.spec.ts"
+    ]
+  },
+  {
+    "id": "second-display.lock",
+    "area": "second-display",
+    "titleZh": "第二显示器锁定照片",
+    "titleEn": "Lock the photo on the second display",
+    "mac": "Sources/JNLApp/Views/SecondDisplayView.swift#SecondDisplayView",
+    "windows": "ui/src/Menus.tsx#Command",
+    "tests": [
+      "Tests/JNLStudioTests/SecondDisplayTests.swift",
+      "ui/e2e/second-display.spec.ts"
+    ]
+  },
+  {
+    "id": "second-display.display",
+    "area": "second-display",
+    "titleZh": "选择照片所在的显示器",
+    "titleEn": "Choose the display for the photo",
+    "mac": "Sources/JNLApp/Services/AppKitPlatformServices.swift#displays",
+    "windows": "ui/src/Menus.tsx#Choices",
+    "tests": [
+      "Tests/JNLStudioTests/SecondDisplayTests.swift",
+      "ui/e2e/second-display.spec.ts"
+    ]
+  },
+  {
     "id": "survey.zoom",
     "area": "survey",
     "titleZh": "并排选片一起缩放和移动",

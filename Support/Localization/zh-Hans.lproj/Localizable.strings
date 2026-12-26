@@ -1492,6 +1492,12 @@
 "command.secondDisplayContent.comparison" = "前后对比";
 "command.secondDisplayContent.lightbox" = "灯箱";
 "windows.menu.secondDisplay" = "第二显示器";
+"windows.second-display.window" = "在第二显示器显示照片";
+"windows.second-display.photo" = "第二显示器只看照片";
+"windows.second-display.comparison" = "第二显示器前后对比";
+"windows.second-display.lightbox" = "第二显示器灯箱";
+"windows.second-display.lock" = "锁定第二显示器上的照片";
+"windows.second-display.display" = "照片所在的显示器";
 "windows.secondDisplay.empty" = "没有选中照片";
 "windows.secondDisplay.locked" = "已锁定";
 "windows.secondDisplay.photo" = "第二显示器上的照片";

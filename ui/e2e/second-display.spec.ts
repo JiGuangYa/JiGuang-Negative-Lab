@@ -30,7 +30,7 @@ test('the second display follows the selection, or stays on a locked photo', asy
   await lock.click()
   await expect(second.getByRole('button', { name: 'Locked' })).toHaveAttribute('aria-pressed', 'true')
   await cells(page).nth(3).click()
-  await expect(cells(page).nth(3)).toHaveAttribute('aria-selected', 'true')
+  await expect(cells(page).nth(3)).toHaveAttribute('aria-pressed', 'true')
   expect(await shown(second)).toEqual([next])
   await (await row(page, 'second-display.lock')).click()
   await expect.poll(() => shown(second)).not.toEqual([next])
@@ -59,7 +59,9 @@ test('keys work on both displays and Escape closes the second one', async ({ pag
   const [first] = await shown(second)
   await second.keyboard.press('ArrowRight')
   await expect.poll(() => shown(second)).not.toEqual([first])
-  await Promise.all([second.waitForEvent('close'), second.keyboard.press('Escape')])
+  await Promise.all([second.waitForEvent('close'), 
+    // The window is gone before the key is up.
+    second.keyboard.down('Escape').catch(() => {})])
   await expect(await row(page, 'second-display.window')).toHaveText(/Show photo on second display/)
 })
 

@@ -38,6 +38,11 @@ final class TestPlatform: StudioPlatformServices {
     var badge: String?
     var attentionCount = 0
     var refresh: (@MainActor @Sendable () -> Void)?
+    var displays: [ConnectedDisplay] = []
+    var displaysChanged: (@MainActor @Sendable () -> Void)?
+    var secondDisplay: String?
+    func observeDisplays(_ changed: @escaping @MainActor @Sendable () -> Void) { displaysChanged = changed }
+    func showSecondDisplay(on id: String?) { secondDisplay = id }
 
     init(environment: [String: String]) {
         storage = LibraryStorageLocations(environment: environment)
