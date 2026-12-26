@@ -255,6 +255,8 @@ package struct DensityInspectorState {
     package let canSynchronize: Bool
     /// White comes from the other frames of the roll.
     package let rollWhite: Bool
+    /// How the frame stands to the range its roll shares.
+    package let sharedRange: SharedRangeRole?
     package let resamplingWarning: String?
 
     @MainActor
@@ -266,6 +268,7 @@ package struct DensityInspectorState {
         let calibration = store.selectedAsset?.adjustments.densityCalibration
         canSynchronize = calibration?.withoutRollWhite.hasAnyManualReference(for: store.activeFlatFieldRevision) == true
         rollWhite = calibration?.maximumDensityReference(for: store.activeFlatFieldRevision)?.isRollWhite == true
+        sharedRange = store.selectedAsset.flatMap(store.sharedRangeRole)
         if store.densityReferencesNeedFlatFieldResampling,
            profile?.usesManualBase != true, profile?.usesManualMaximumDensity != true {
             resamplingWarning = store.flatFieldRowFixNeedsResampling
@@ -278,6 +281,7 @@ package struct DensityInspectorState {
 
     package var baseTitle: String {
         switch profile?.filmBaseOrigin {
+        case .manual where sharedRange == .shared: "Dmin 整卷"
         case .manual: "Dmin 手动"
         case .filmBorder: "Dmin 片边"
         case .roll: "Dmin 同卷"
@@ -293,9 +297,9 @@ package struct DensityInspectorState {
         let source = statistics?.maximumDensitySource
         return !manualMaximum && !rollWhite && (source == .neutralHighlight || source == .chromaLimited)
     }
-    package var maximumTitle: String { rollWhite ? "Dmax 同卷" : manualMaximum ? "Dmax 手动" : (corrected ? "Dmax 去偏色" : "Dmax 自动") }
+    package var maximumTitle: String { rollWhite && sharedRange == .shared ? "Dmax 整卷" : rollWhite ? "Dmax 同卷" : manualMaximum ? "Dmax 手动" : (corrected ? "Dmax 去偏色" : "Dmax 自动") }
     package var maximumHelp: String {
-        rollWhite ? "画面里没有白色，白点取自同卷的其他画格" : corrected
+        rollWhite && sharedRange == .shared ? "片基与白点由整卷共用，画格之间的明暗差别保持不变" : rollWhite ? "画面里没有白色，白点取自同卷的其他画格" : corrected
             ? "画面最亮处是彩色高光（如晚霞），已改用中性高光或限制其偏色，避免整张偏色"
             : "画面中密度最高的区域作为白点"
     }
@@ -324,9 +328,16 @@ package struct DensityInspectorState {
         case .manual, .filmBorder:
             break
         }
-        if rollWhite {
+        if let sharedRange {
+            switch sharedRange {
+            case .shared: notes.append("片基与密度范围由整卷共用")
+            case .alone: notes.append("本张单独计算片基与密度范围")
+            case .different: notes.append("翻拍条件与整卷不同，本张单独计算片基与密度范围")
+            }
+        }
+        if rollWhite, sharedRange != .shared {
             notes.append("画面里没有可靠的白色，白点取自同卷的其他画格。不合适时可用“Dmax 片头”取样，或恢复自动。")
-        } else if !manualMaximum {
+        } else if !manualMaximum, !rollWhite {
             switch statistics?.maximumDensitySource {
             case .neutralHighlight:
                 notes.append("最亮处是彩色高光，白点已改用同样明亮的中性高光")

@@ -820,6 +820,15 @@ struct InspectorView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            if density.sharedRange == .shared || density.sharedRange == .alone {
+                // jnl-feature: inspector.develop.own-range
+                Button(density.sharedRange == .shared
+                    ? L10n.catalogueTitle("windows.inspector.develop.own-range", fallback: "本张单独计算")
+                    : L10n.catalogueTitle("ownRange.join", fallback: "与整卷共用")) { store.toggleOwnRange() }
+                    .buttonStyle(.glass)
+                    .controlSize(.mini)
+            }
+
             if let range = density.rangeDescription {
                 Text(range)
                     .font(.system(size: 10, design: .monospaced))

@@ -1031,6 +1031,9 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     /// One self-contained calibration for the fixed camera/light setup used by
     /// this roll. Optional keeps all pre-0.16 libraries source-compatible.
     package var flatFieldProfile: FlatFieldProfile?
+    /// The film base and density range the frames of the roll share. Absent
+    /// unless asked for.
+    package var sharedRange: SharedDensityRange?
     /// Photos added to a roll of reversal film are slides from the start.
     /// Stored only when true.
     package var isSlide: Bool?

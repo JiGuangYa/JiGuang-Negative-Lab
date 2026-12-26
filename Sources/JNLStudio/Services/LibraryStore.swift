@@ -1778,6 +1778,8 @@ package final class LibraryStore {
             // Start from the calibration as it is now: chart edits made while
             // the sample was read (strength, clearing) must not be undone.
             var calibration = current.adjustments.densityCalibration ?? DensityCalibration()
+            // A frame with a sample of its own no longer shares the range.
+            if calibration.filmBase?.isRollWhite == true { calibration = calibration.withoutRollWhite }
             if mode == .densityFilmBase {
                 calibration.filmBase = reference
             } else {
@@ -1830,6 +1832,8 @@ package final class LibraryStore {
         guard selectedAsset?.adjustments.densityCalibration != nil else { return }
         invalidateDensityReferenceSampling()
         isShowingOriginal = false
+        // For a frame that shares the range of its roll, automatic is its own.
+        if selectedAsset.flatMap(sharedRangeRole) == .shared, !hasMultipleSelection { return toggleOwnRange() }
         guard registerUndo("恢复自动密度参考", changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             // A ColorChecker calibration is independent of the Dmin/Dmax
@@ -1869,6 +1873,7 @@ package final class LibraryStore {
                     // Unchanged.
                 } else {
                     var target = asset.adjustments.densityCalibration ?? DensityCalibration()
+                    if target.filmBase?.isRollWhite == true { target = target.withoutRollWhite }
                     target.filmBase = sharedBase
                     if sharedMaximum != nil || target.maximumDensity?.isRollWhite != true { target.maximumDensity = sharedMaximum }
                     asset.adjustments.densityCalibration = target.isEmpty ? nil : target

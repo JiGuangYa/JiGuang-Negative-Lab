@@ -369,8 +369,9 @@ function Develop({ a }: Photo) {
     [cal?.filmBase, cal?.maximumDensity, d.neutralWhiteBalance].some(
       (ref) => ref && ref.sourceFlatFieldRevision !== revision,
     )
-  const base = cal?.filmBase && !stale ? 'manual' : status?.filmBaseOrigin
-  const max = cal?.maximumDensity && !stale ? (cal.maximumDensity.isRollWhite ? 'roll' : 'manual') : status?.maximumSource
+  const sharing = status?.sharedRange
+  const base = sharing === 'shared' ? 'shared' : cal?.filmBase && !stale ? 'manual' : status?.filmBaseOrigin
+  const max = sharing === 'shared' ? 'shared' : cal?.maximumDensity && !stale ? (cal.maximumDensity.isRollWhite ? 'roll' : 'manual') : status?.maximumSource
   return (
     <div data-feature="inspector.develop">
       <fieldset className={s.part} disabled={!!a.isLocked}>
@@ -463,7 +464,17 @@ function Develop({ a }: Photo) {
                 )}
               </>
             )}
-            {(cal?.filmBase || cal?.maximumDensity) && (
+            {sharing && (
+              <div className="row">
+                <small className="grow">{t('ownRange.' + sharing)}</small>
+                {sharing !== 'different' && (
+                  <Action data-feature="inspector.develop.own-range">
+                    {t(sharing === 'shared' ? 'inspector.develop.own-range' : 'ownRange.join')}
+                  </Action>
+                )}
+              </div>
+            )}
+            {((cal?.filmBase && !cal.filmBase.isRollWhite) || (cal?.maximumDensity && !cal.maximumDensity.isRollWhite)) && (
               <div className={s.two}>
                 <B data-feature="inspector.develop.sync" onClick={() => command({ type: 'syncDensity' })} />
                 <B

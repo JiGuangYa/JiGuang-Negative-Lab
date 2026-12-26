@@ -33,7 +33,7 @@ import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeSc
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
-import { balanceable, developed, filmKind, fixedDustPhotos, monochrome } from './film'
+import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const kinds = {
@@ -50,6 +50,8 @@ const features: Record<string, string> = {
   lightCheck: 'rig.light',
   retakes: 'rig.retakes',
   fixedDust: 'dust.fixed',
+  sharedRange: 'consistency.range',
+  ownRange: 'inspector.develop.own-range',
   scanRigs: 'rig.setup',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
@@ -498,6 +500,8 @@ export function canRoll(name: string, any = rollInView(get())) {
       return photos.length > 0
     case 'library.consistency':
       return photos.some((a) => !a.isSlide)
+    case 'library.shared-range':
+      return !batch && !!r && (sharesRange(r) || photos.filter((a) => a.isConverted && !a.isSlide && !a.copyOf).length >= 3)
     case 'library.whites':
       return !batch && photos.some((a) => a.isConverted && filmKind(a) === 'negative')
     case 'library.slides':
@@ -543,6 +547,8 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'compare.wipe': return comparing(s) && layout(s) === 'wipe'
     case 'compare.side': return comparing(s) && layout(s) === 'sideBySide'
     case 'consistency.show': return !!state.consistency
+    case 'consistency.range': return sharesRange(rollInView(get()))
+    case 'inspector.develop.own-range': return state.density[state.selectedAssetID ?? '']?.sharedRange === 'alone'
     case 'consistency.groups': return !!state.consistency?.lights
     case 'contact.favorite': return !!current(s)?.isFavorite
     case 'inspector.frame.crop': return s.tool === 'crop'
@@ -711,6 +717,10 @@ export function can(name: string) {
       return !!a && editable
     case 'level.show':
       return !trash && !!currentRoll(s)?.assets.some((x) => !x.trashedAt && !holds(s, x.id, true))
+    case 'consistency.range':
+      return canRoll('library.shared-range')
+    case 'inspector.develop.own-range':
+      return !!a && !trash && !holds(s, a.id) && ['shared', 'alone'].includes(state.density[a.id]?.sharedRange ?? '')
     case 'consistency.whites':
       return canRoll('library.whites')
     case 'consistency.show':
@@ -871,6 +881,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.records':
       void command({ type: 'frameLog', action: 'open', rollID: r.id })
+      break
+    case 'library.shared-range':
+      void command({ type: 'consistency', action: 'range', rollID: r.id })
       break
     case 'library.whites':
       void command({ type: 'consistency', action: 'whites', rollID: r.id })
@@ -1257,6 +1270,10 @@ export function execute(name: string, keyboard = false) {
       return lightboxSettings({ showsDetails: !state.lightboxSettings.showsDetails })
     case 'lightbox.zoom':
       return lightboxSettings({ loupeScale: after(loupeScales, state.lightboxSettings.loupeScale) })
+    case 'consistency.range':
+      return void command({ type: 'consistency', action: 'range', rollID: rollInView(get())?.id })
+    case 'inspector.develop.own-range':
+      return void command({ type: 'consistency', action: 'ownRange' })
     case 'consistency.whites':
       return void command({ type: 'consistency', action: 'whites', rollID: rollInView(get())?.id })
     case 'consistency.groups':

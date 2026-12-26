@@ -92,6 +92,9 @@ package enum StudioCommand: Hashable, Sendable {
     case level
     /// The photo in view, or a look at the selected ones; a whole roll.
     case autoLevel, levelRoll, rollWhites
+    /// One film base and density range for the roll; the selected photos
+    /// without it.
+    case sharedRange, ownRange
     /// Dust that lies at the same place of every scan.
     case fixedDust
     /// Straightens by the edges of the exposed frame and cuts along them.
@@ -268,6 +271,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .fitFrame: "fitFrame"
         case .levelRoll: "levelRoll"
         case .rollWhites: "rollWhites"
+        case .sharedRange: "sharedRange"
+        case .ownRange: "ownRange"
         case .fixedDust: "fixedDust"
         case .resetGeometry: "resetGeometry"
         case .crop: "crop"
@@ -386,7 +391,7 @@ package extension LibraryStore {
             .emptyTrash, .trash, .convert, .treatAsNegative, .treatAsBlackAndWhite, .treatAsSlide, .reset, .neutralBalance, .autoBalance, .rollHeadroom, .matchReference, .greyPair, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
-            .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .rollWhites, .fixedDust, .level, .fitFrame,
+            .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .rollWhites, .sharedRange, .ownRange, .fixedDust, .level, .fitFrame,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .whatsNew, .revealLog, .revealLibrary,
             .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightGroups, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
@@ -458,6 +463,8 @@ package extension LibraryStore {
         case .rollHeadroom: return balanceRefusal
         case .matchReference: return matchRefusal(targets: matchTargets)
         case .greyPair: return greyPairRefusal
+        case .sharedRange: return sharedRangeRefusal(ofRoll: nil)
+        case .ownRange: return ownRangeRefusal
         case .fixedDust: return fixedDustRefusal(fixedDustPhotos())
         case .testStrip:
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
@@ -643,6 +650,8 @@ package extension LibraryStore {
         case .fitFrame: L10n.catalogueTitle("command.fitFrame", fallback: "框到画格")
         case .levelRoll: L10n.catalogueTitle("command.levelRoll", fallback: "整卷自动扶正…")
         case .rollWhites: L10n.catalogueTitle("command.rollWhites", fallback: "按整卷校正白点")
+        case .sharedRange: L10n.catalogueTitle("command.sharedRange", fallback: "整卷共用片基与密度范围")
+        case .ownRange: L10n.catalogueTitle("command.ownRange", fallback: "单独计算片基与密度范围")
         case .fixedDust: L10n.catalogueTitle("command.fixedDust", fallback: "固定位置的灰尘…")
         case .resetGeometry: "清除拉直与梯形校正"
         case .crop: spatialEditingMode == .crop ? "完成裁剪" : "裁剪…"
@@ -862,6 +871,8 @@ package extension LibraryStore {
         case .level: canDevelopSelection && !isPhotoHeld(framing: true) && previewImage != nil
         case .autoLevel: canLevelSelection
         case .fitFrame: canFitFrame
+        case .sharedRange: sharedRangeRefusal(ofRoll: roll?.id) == nil
+        case .ownRange: ownRangeRefusal == nil
         case .rollWhites: canTakeRollWhites(ofRoll: roll?.id)
         case .fixedDust: fixedDustRefusal(fixedDustPhotos(ofRoll: roll?.id)) == nil
         case .levelRoll:
@@ -1083,6 +1094,8 @@ package extension LibraryStore {
         case .level: beginStraightenLine()
         case .autoLevel: levelSelection()
         case .fitFrame: fitFrame()
+        case .sharedRange: toggleSharedRange(ofRoll: roll?.id)
+        case .ownRange: toggleOwnRange()
         case .rollWhites: takeRollWhites(ofRoll: roll?.id)
         case .fixedDust: beginFixedDust(ofRoll: roll?.id)
         case .levelRoll: if let roll { beginLevel(ofRoll: roll.id) } else { beginLevelRoll() }

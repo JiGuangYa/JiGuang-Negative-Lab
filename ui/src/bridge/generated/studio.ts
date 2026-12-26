@@ -569,7 +569,7 @@ export interface ConsistencyCommand {
   issue?: RollConsistencyIssue
   index?: number
 }
-export type ConsistencyAction = "open" | "close" | "select" | "outliers" | "whites" | "groups" | "group" | "matchGroup"
+export type ConsistencyAction = "open" | "close" | "select" | "outliers" | "whites" | "range" | "ownRange" | "groups" | "group" | "matchGroup"
 export type RollConsistencyIssue = "dimBase" | "brightBase" | "underexposed" | "overexposed" | "warm" | "cool" | "green" | "magenta"
 export interface LightboxCommand {
   action: LightboxAction
@@ -989,9 +989,11 @@ export interface DensityStatus {
   densityRange: RGBValue
   legacyFallback?: boolean
   staleReferences?: boolean
+  sharedRange?: SharedRangeRole
 }
 export type DensityFilmBaseOrigin = "manual" | "filmBorder" | "roll" | "frameHighlight"
 export type Maximum = "manual" | "automatic" | "neutralHighlight" | "limited" | "roll"
+export type SharedRangeRole = "shared" | "alone" | "different"
 export interface StripLayout {
   axis: FilmStripAxis
   frames: FilmStripFrame[]
@@ -1033,6 +1035,7 @@ export interface FilmRoll {
   processing?: ProcessingRecord
   rawOrientationPolicy?: RAWOrientationPolicy
   flatFieldProfile?: FlatFieldProfile
+  sharedRange?: SharedDensityRange
   isSlide?: boolean
   isBlackAndWhite?: boolean
   removedAt?: number
@@ -1086,6 +1089,17 @@ export interface FlatFieldDiagnostics {
   validPixelFraction: number
   clippedPixelFraction: number
   bandingPercent?: number
+}
+export interface SharedDensityRange {
+  setups: SharedDensitySetup[]
+  flatFieldRevision?: string
+  leftOut?: string[]
+}
+export interface SharedDensitySetup {
+  base: RGBValue
+  ratio?: RGBValue
+  level: number
+  frames: number
 }
 export interface FilmAsset {
   id: string
@@ -1573,6 +1587,7 @@ export interface ConsistencyState {
   notes: StudioPhrase[][]
   pending: number
   withoutWhite: number
+  range: SharedRangeState
   matchRefusal?: StudioPhrase[]
   current?: string
   lights?: LightGroupsState
@@ -1597,6 +1612,12 @@ export interface RollConsistencyLimits {
   exposure: number
   warmth: number
   tint: number
+}
+export interface SharedRangeState {
+  isOn: boolean
+  shared: number
+  alone: number
+  refusal?: StudioPhrase[]
 }
 export interface LightGroupsState {
   groups: LightGroup[]

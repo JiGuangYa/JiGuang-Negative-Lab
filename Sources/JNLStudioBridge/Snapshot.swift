@@ -139,7 +139,8 @@ extension StudioBridge {
                 maximumSource: s.densityInspector.rollWhite ? .roll : p.usesManualMaximumDensity ? .manual : source == .neutralHighlight ? .neutralHighlight
                     : source == .chromaLimited ? .limited : .automatic,
                 densityRange: p.densityRange, legacyFallback: !p.isValid,
-                staleReferences: s.densityReferencesNeedFlatFieldResampling || s.neutralWhiteBalanceNeedsFlatFieldResampling)
+                staleReferences: s.densityReferencesNeedFlatFieldResampling || s.neutralWhiteBalanceNeedsFlatFieldResampling,
+                sharedRange: s.densityInspector.sharedRange)
         }
         var strips = [String: FilmStripSegmentation]()
         if let draft = s.filmStripSplitDraft, draft.automaticSegmentation.hasUsableFrames {
@@ -211,6 +212,8 @@ extension StudioBridge {
             webAlbumRecipe: s.webAlbumRecipe, recipe: recipeState(),
             consistency: s.consistency.map {
                 .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, withoutWhite: $0.withoutWhite,
+                      range: .init(isOn: $0.range.isOn, shared: $0.range.shared, alone: $0.range.alone,
+                                   refusal: s.sharedRangeRefusal(ofRoll: $0.rollID)?.parts),
                       matchRefusal: s.consistencyMatchRefusal?.parts, current: s.consistencyFrame,
                       lights: $0.lights.map {
                           .init(groups: $0.groups, ungrouped: $0.ungrouped, note: s.lightNote?.parts ?? [],

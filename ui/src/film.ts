@@ -41,6 +41,11 @@ export const spokenName = (a: FilmAsset, at: { index: number; count: number; rol
     t('lightbox.position', at.index + 1, at.count),
   ].filter(Boolean).join(', ')
 
+/** Numbers of another flat field no longer hold. */
+export const sharesRange = (r?: FilmRoll) =>
+  !!r?.sharedRange &&
+  r.sharedRange.flatFieldRevision === (r.flatFieldProfile?.isEnabled ? r.flatFieldProfile.renderRevision : undefined)
+
 /** The scans that are compared for fixed dust: those of a roll that is asked
  *  for, else the selected ones if they are enough, else the roll in view. */
 export function fixedDustPhotos(state: StudioState, asked?: FilmRoll, inView?: FilmRoll) {

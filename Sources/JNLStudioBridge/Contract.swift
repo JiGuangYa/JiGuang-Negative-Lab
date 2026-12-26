@@ -227,6 +227,7 @@ struct DensityStatus: Codable {
     let densityRange: RGBValue
     let legacyFallback: Bool?
     let staleReferences: Bool?
+    let sharedRange: SharedRangeRole?
 }
 
 enum Protection: String, Codable {
@@ -473,6 +474,15 @@ struct LightGroupsState: Codable {
     let matchRefusal: [StudioPhrase]?
 }
 
+/// The film base and density range the frames of the roll share.
+struct SharedRangeState: Codable {
+    let isOn: Bool
+    let shared: Int
+    let alone: Int
+    /// Why the roll cannot share them.
+    let refusal: [StudioPhrase]?
+}
+
 struct ConsistencyState: Codable {
     let rollID: UUID
     let report: RollConsistencyReport
@@ -482,6 +492,7 @@ struct ConsistencyState: Codable {
     let pending: Int
     /// Developed frames without a white of their own that could take the roll's.
     let withoutWhite: Int
+    let range: SharedRangeState
     /// Why the outliers cannot be matched to the photo in view.
     let matchRefusal: [StudioPhrase]?
     /// The frame of the previewed photo.
@@ -1184,6 +1195,10 @@ enum ConsistencyAction: String, Codable {
     case open, close, select, outliers
     /// Lends the white of the roll to frames without one.
     case whites
+    /// One film base and density range for the roll, or each its own again.
+    case range
+    /// Takes the selected photos out of it, or back in.
+    case ownRange
     /// Shows the frames in similar light, or the chart again.
     case groups
     /// Selects the photos of one group.

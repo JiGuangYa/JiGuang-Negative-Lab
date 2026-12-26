@@ -54,7 +54,7 @@ import { around } from '../bridge/picture'
 import { clamp } from '../design/Controls'
 import { presetText, studioText, t } from '../i18n'
 import { filename, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
-import { consistency, lightGroups, withoutWhite } from './consistency'
+import { canShareRange, consistency, lightGroups, rangeRole, shareRange, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
 import { negative } from './negative'
 import { changeGreyPair, openGreyPair, type GreyPair } from './greyPair'
@@ -66,7 +66,7 @@ import { adapt, complete, draftState, grayOutput, newRule, picture, searchRules 
 import * as film from './processing'
 import { yearbook } from './yearbook'
 import { rank } from '../palette'
-import { balanceable, developed, filmKind, monochrome, fixedDustPhotos, neutralTones, shownValue, type FilmKind } from '../film'
+import { balanceable, developed, filmKind, monochrome, fixedDustPhotos, neutralTones, sharesRange, shownValue, type FilmKind } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 /** What the batch wrote after a snapshot; undo of an edit keeps it. */
@@ -380,6 +380,10 @@ export function mock(q: URLSearchParams): Transport {
     const active = state.rolls.filter((r) => !r.removedAt), photos = state.rolls.flatMap((r) => r.assets)
     state.maskHint = (active.length === 1 && !state.batch && state.selectedSection !== 'trash' && !photos.some((x) => x.isConverted) &&
       photos.some((x) => x.id === state.selectedAssetID && !x.isSlide)) || undefined
+    for (const r of state.rolls) for (const x of r.assets) {
+      const sharedRange = rangeRole(r, x), density = state.density[x.id]
+      if (density && density.sharedRange !== sharedRange) state.density = { ...state.density, [x.id]: { ...density, sharedRange } }
+    }
     if (state.consistency) {
       const roll = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID))
         ?? state.rolls.find((r) => r.id === state.consistency!.rollID)
@@ -1600,6 +1604,30 @@ export function mock(q: URLSearchParams): Transport {
           const open = !s.consistency?.lights
           if (!s.consistency) run({ type: 'consistency', action: 'open' })
           return state.consistency && patch({ consistency: { ...state.consistency, lights: open ? lightGroups(state.consistency.report.frames, state.selectedAssetIDs, a) : undefined } })
+        }
+        if (c.action === 'range') {
+          const roll = s.rolls.find((r) => (c.rollID ? r.id === c.rollID : r.assets.some((x) => x.id === s.selectedAssetID)))
+          if (!roll || !canShareRange(roll)) return notice(t('studio.sharedRangeFew'))
+          const next = shareRange(roll, sharesRange(roll) ? undefined : { setups: [], leftOut: roll.sharedRange?.leftOut }, (x) => held(s, x)),
+            negatives = next.assets.filter((x) => !x.trashedAt && x.isConverted && !x.isSlide),
+            shared = negatives.filter((x) => rangeRole(next, x) === 'shared').length
+          s.rolls = s.rolls.map((r) => (r === roll ? next : r))
+          notice(!next.sharedRange ? t('studio.sharedRangeOff')
+            : shared === negatives.length ? t('studio.sharedRangeOn', shared) : t('studio.sharedRangeSome', shared, negatives.length - shared))
+          break
+        }
+        if (c.action === 'ownRange') {
+          const role = (x: string) => state.density[x]?.sharedRange,
+            leaves = [...selected].some((x) => role(x) === 'shared'),
+            ids = [...selected].filter((x) => role(x) === (leaves ? 'shared' : 'alone') && !held(s, x))
+          if (!ids.length) return notice(t('studio.sharedRangeNone'))
+          s.rolls = s.rolls.map((r) => {
+            if (!r.sharedRange || !r.assets.some((x) => ids.includes(x.id))) return r
+            const leftOut = r.assets.map((x) => x.id).filter((x) => ids.includes(x) ? leaves : r.sharedRange!.leftOut?.includes(x))
+            return shareRange(r, { ...r.sharedRange, leftOut: leftOut.length ? leftOut : undefined }, (x) => held(s, x))
+          })
+          notice(t(leaves ? 'studio.sharedRangeLeft' : 'studio.sharedRangeJoined', ids.length))
+          break
         }
         if (c.action === 'whites') {
           const roll = s.rolls.find((r) => (c.rollID ? r.id === c.rollID : r.assets.some((x) => x.id === s.selectedAssetID))),

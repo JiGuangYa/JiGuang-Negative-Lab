@@ -1,3 +1,4 @@
+import { sharesRange } from './film'
 import { canFindFixedDust, canFindRetakes } from './commands'
 import { ScrollViewer } from './design/ScrollViewer'
 import { dragOut } from './dragOut'
@@ -222,6 +223,7 @@ export function Library() {
                 <MenuItem data-feature="library.consistency" {...of('library.consistency')} />
                 <hr />
                 <MenuItem data-feature="library.whites" {...of('library.whites')} />
+                <MenuItem data-feature="library.shared-range" checked={sharesRange(r)} {...of('library.shared-range')} />
               </SubMenu>
               <hr />
               <SubMenu name="rollOutput">

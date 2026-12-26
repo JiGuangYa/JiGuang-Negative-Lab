@@ -7111,6 +7111,45 @@
     ]
   },
   {
+    "id": "library.shared-range",
+    "area": "library",
+    "titleZh": "整卷共用片基与密度范围",
+    "titleEn": "Share film base and range",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#library.shared-range",
+    "tests": [
+      "Tests/JNLCoreTests/SharedDensityRangeTests.swift",
+      "Tests/JNLStudioTests/SharedRangeStoreTests.swift",
+      "ui/e2e/shared-range.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.range",
+    "area": "consistency",
+    "titleZh": "整卷共用片基与密度范围",
+    "titleEn": "Share film base and range",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#ConsistencyView",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLCoreTests/SharedDensityRangeTests.swift",
+      "Tests/JNLStudioTests/SharedRangeStoreTests.swift",
+      "ui/e2e/shared-range.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.own-range",
+    "area": "inspector",
+    "titleZh": "单独计算片基与密度范围",
+    "titleEn": "Separate film base and range",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#inspector.develop.own-range",
+    "tests": [
+      "Tests/JNLCoreTests/SharedDensityRangeTests.swift",
+      "Tests/JNLStudioTests/SharedRangeStoreTests.swift",
+      "ui/e2e/shared-range.spec.ts"
+    ]
+  },
+  {
     "id": "rig.light",
     "area": "rig",
     "titleZh": "翻拍光源体检",

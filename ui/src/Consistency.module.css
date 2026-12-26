@@ -65,6 +65,9 @@
   font: var(--caption);
   color: var(--dim);
 }
+.range {
+  gap: 16px;
+}
 .chart {
   display: flex;
   min-height: 0;

@@ -65,7 +65,7 @@ package struct StudioMenu: Identifiable, Sendable {
              .submenu(.orientation, [[.choices(.orientations)]]),
              .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsBlackAndWhite), .roll(.treatAsSlide)], [.roll(.filmStock)]])],
             [.roll(.convertRoll), .command(.levelRoll),
-             .submenu(.evenness, [[.command(.consistency), .command(.lightGroups)], [.command(.rollWhites)]])],
+             .submenu(.evenness, [[.command(.consistency), .command(.lightGroups)], [.command(.rollWhites), .command(.sharedRange)]])],
             [.submenu(.rollOutput, [[.roll(.exportRoll), .roll(.reexportChanged)], [.roll(.contactSheet), .roll(.webAlbum)]])],
             [.command(.frameLog), .command(.yearbook)],
             [.roll(.renameRoll), .roll(.findNewPhotos), .submenu(.sources, [[.roll(.relinkRoll), .roll(.revealRoll)]]), .roll(.rollHistory)],
@@ -102,7 +102,7 @@ package struct StudioMenu: Identifiable, Sendable {
                     [.command(.resetGeometry)],
                 ]),
                 .submenu(.film, [
-                    [.command(.fitFrame), .command(.reanalyze)], [.command(.editAperture), .command(.automaticAperture)], [.command(.overlay)],
+                    [.command(.fitFrame), .command(.reanalyze)], [.command(.editAperture), .command(.automaticAperture), .command(.ownRange)], [.command(.overlay)],
                     [.command(.calibrate)],
                 ]),
             ],
@@ -222,6 +222,8 @@ package extension LibraryStore {
         case .testStrip: testStrip != nil
         case .consistency: showsConsistency
         case .lightGroups: showsLightGroups
+        case .sharedRange: sharesRange(ofRoll: { if case .roll(let id) = source { id } else { nil } }())
+        case .ownRange: ownRangeRefusal == nil && !leavesSharedRange
         case .overlay: showFilmAnalysisOverlay
         case .compareWipe: isComparing && comparison?.layout == .wipe
         case .compareSideBySide: isComparing && comparison?.layout == .sideBySide

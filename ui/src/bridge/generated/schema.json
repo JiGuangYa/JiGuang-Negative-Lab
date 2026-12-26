@@ -2392,6 +2392,8 @@
         "select",
         "outliers",
         "whites",
+        "range",
+        "ownRange",
         "groups",
         "group",
         "matchGroup"
@@ -6219,6 +6221,9 @@
         },
         "staleReferences": {
           "type": "boolean"
+        },
+        "sharedRange": {
+          "$ref": "#/$defs/SharedRangeRole"
         }
       },
       "required": [
@@ -6242,6 +6247,13 @@
         "neutralHighlight",
         "limited",
         "roll"
+      ]
+    },
+    "SharedRangeRole": {
+      "enum": [
+        "shared",
+        "alone",
+        "different"
       ]
     },
     "StripLayout": {
@@ -6395,6 +6407,9 @@
         },
         "flatFieldProfile": {
           "$ref": "#/$defs/FlatFieldProfile"
+        },
+        "sharedRange": {
+          "$ref": "#/$defs/SharedDensityRange"
         },
         "isSlide": {
           "type": "boolean"
@@ -6597,6 +6612,51 @@
         "residualTextureEV",
         "validPixelFraction",
         "clippedPixelFraction"
+      ]
+    },
+    "SharedDensityRange": {
+      "type": "object",
+      "properties": {
+        "setups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SharedDensitySetup"
+          }
+        },
+        "flatFieldRevision": {
+          "type": "string"
+        },
+        "leftOut": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "setups"
+      ]
+    },
+    "SharedDensitySetup": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "ratio": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "level": {
+          "type": "number"
+        },
+        "frames": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "base",
+        "level",
+        "frames"
       ]
     },
     "FilmAsset": {
@@ -8480,6 +8540,9 @@
         "withoutWhite": {
           "type": "integer"
         },
+        "range": {
+          "$ref": "#/$defs/SharedRangeState"
+        },
         "matchRefusal": {
           "type": "array",
           "items": {
@@ -8498,7 +8561,8 @@
         "report",
         "notes",
         "pending",
-        "withoutWhite"
+        "withoutWhite",
+        "range"
       ]
     },
     "RollConsistencyReport": {
@@ -8580,6 +8644,31 @@
         "exposure",
         "warmth",
         "tint"
+      ]
+    },
+    "SharedRangeState": {
+      "type": "object",
+      "properties": {
+        "isOn": {
+          "type": "boolean"
+        },
+        "shared": {
+          "type": "integer"
+        },
+        "alone": {
+          "type": "integer"
+        },
+        "refusal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        }
+      },
+      "required": [
+        "isOn",
+        "shared",
+        "alone"
       ]
     },
     "LightGroupsState": {

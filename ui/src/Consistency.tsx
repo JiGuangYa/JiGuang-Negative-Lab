@@ -10,7 +10,7 @@ import {
   WeatherSunny20Regular,
 } from '@fluentui/react-icons'
 import { canFindRetakes } from './commands'
-import { B } from './design/Controls'
+import { B, Check } from './design/Controls'
 import { ScrollViewer } from './design/ScrollViewer'
 import { consistencyIssues } from './bridge/generated/spec'
 import type { LightGroupsState, RollConsistencyFrame, RollConsistencyIssue } from './bridge/generated/studio'
@@ -158,6 +158,18 @@ export function Consistency() {
             {t('consistency.whites')}
           </B>
         </p>
+      )}
+      {!lights && (
+        <div className={s.note + ' row ' + s.range}>
+          <Check
+            data-feature="consistency.range"
+            value={session.range.isOn}
+            disabled={!!session.range.refusal}
+            title={session.range.refusal ? studioText(session.range.refusal) : t('consistency.range.hint')}
+            change={() => command({ type: 'consistency', action: 'range', rollID: session.rollID })}
+          />
+          {session.range.isOn && <span>{t('consistency.range.count', session.range.shared, session.range.alone)}</span>}
+        </div>
       )}
       {lights ? (
         <Lights frames={report.frames} lights={lights} />

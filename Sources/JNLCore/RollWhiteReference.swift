@@ -25,7 +25,14 @@ public struct RollWhiteReference: Hashable, Sendable {
     /// `profiles` holds the automatic anchors of every frame, one per negative.
     /// nil when too few of them agree.
     public init?(_ profiles: [DensityDevelopmentProfile]) {
-        let ratios = profiles.compactMap(Self.ratio)
+        self.init(ratios: profiles.compactMap(Self.ratio))
+    }
+
+    init?(ranges: [RGBValue]) {
+        self.init(ratios: ranges.map { $0.scaled(by: 1 / $0.mean) })
+    }
+
+    private init?(ratios: [RGBValue]) {
         let groups = ratios.map { ratio in ratios.filter { Self.distance($0, ratio) <= Self.agreement } }
         guard let largest = groups.max(by: { $0.count < $1.count }),
               largest.count >= Self.minimumFrames,
@@ -44,7 +51,7 @@ public struct RollWhiteReference: Hashable, Sendable {
     public func maximumDensity(for profile: DensityDevelopmentProfile) -> RGBValue? {
         guard let own = Self.ratio(profile), Self.distance(own, ratio) > Self.limit else { return nil }
         let range = profile.densityRange, base = profile.baseLinear
-        let level = max(range.red / ratio.red, range.green / ratio.green, range.blue / ratio.blue)
+        let level = range.level(ratio)
         func signal(_ base: Double, _ ratio: Double) -> Double { base * pow(10, -level * ratio) }
         return RGBValue(red: signal(base.red, ratio.red), green: signal(base.green, ratio.green), blue: signal(base.blue, ratio.blue))
     }

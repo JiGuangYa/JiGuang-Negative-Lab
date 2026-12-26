@@ -428,6 +428,9 @@ struct BridgeTests {
         let state = try #require(session.bridge.snapshot().consistency)
         #expect(state.report.frames.map(\.id) == [id] && state.current == id && state.report.measuredCount == 0)
         #expect(state.notes.map { $0.map(\.key) } == [["consistency.tooFew"]])
+        #expect(!state.range.isOn && state.range.refusal?.map(\.key) == ["studio.sharedRangeFew"])
+        for action in ["range", "ownRange"] { try await session.send("command", ["type": "consistency", "action": action]) }
+        #expect(session.bridge.store.rolls[0].sharedRange == nil)
         try await session.send("command", ["type": "consistency", "action": "select", "id": id.uuidString])
         #expect(session.bridge.store.selectedAssetIDs == [id])
         try await session.send("command", ["type": "consistency", "action": "outliers", "issue": "warm"])

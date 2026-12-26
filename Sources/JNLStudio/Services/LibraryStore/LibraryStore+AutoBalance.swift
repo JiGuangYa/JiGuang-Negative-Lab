@@ -29,6 +29,14 @@ package extension LibraryStore {
         return changes.count
     }
 
+    /// The base or white of these photos changed. What was chosen by itself
+    /// is chosen again, the rest stays.
+    internal func balanceAgain(_ ids: Set<UUID>) {
+        let coloured = ids.filter { asset(withID: $0)?.adjustments.neutralWhiteBalance?.isAutomatic == true }
+        apply(balances(for: ids, colour: false, tone: keepsQuietScenes))
+        apply(balances(for: coloured, colour: true, tone: false))
+    }
+
     private typealias Balance = (balance: NeutralWhiteBalance?, headroom: Double?)
 
     private func balances(for ids: Set<UUID>, colour: Bool, tone: Bool, replacing: Bool = false) -> [UUID: Balance] {
@@ -53,7 +61,10 @@ package extension LibraryStore {
                     guard adjustments.densityCalibration?.hasColorChartCalibration != true,
                           let statistics = frame.analysis.densityStatistics else { continue }
                     var headroom = adjustments.densityCalibration?.whiteHeadroom
-                    if tone, headroom == nil || adjustments.densityCalibration?.isHeadroomAutomatic == true {
+                    if adjustments.densityCalibration?.filmBase?.isRollWhite == true {
+                        // The shared range already leaves room for quiet scenes.
+                        if adjustments.densityCalibration?.isHeadroomAutomatic == true { headroom = nil }
+                    } else if tone, headroom == nil || adjustments.densityCalibration?.isHeadroomAutomatic == true {
                         headroom = SceneHeadroom.value(statistics, frame.profile)
                     }
                     var balance = adjustments.neutralWhiteBalance

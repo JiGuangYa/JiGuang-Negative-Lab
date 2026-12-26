@@ -679,6 +679,14 @@ export const commands = [
     "title": "command.rollWhites"
   },
   {
+    "id": "sharedRange",
+    "title": "command.sharedRange"
+  },
+  {
+    "id": "ownRange",
+    "title": "command.ownRange"
+  },
+  {
     "id": "fixedDust",
     "title": "command.fixedDust"
   },
@@ -2716,6 +2724,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
             [
               {
                 "command": "rollWhites"
+              },
+              {
+                "command": "sharedRange"
               }
             ]
           ]
@@ -3049,6 +3060,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "command": "automaticAperture"
+              },
+              {
+                "command": "ownRange"
               }
             ],
             [

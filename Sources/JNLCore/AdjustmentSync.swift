@@ -84,6 +84,11 @@ extension FilmAdjustments {
                 calibration = calibration ?? DensityCalibration()
                 calibration?.maximumDensity = own
             }
+            // The same for a base and range it shares with its roll.
+            if let own = densityCalibration?.filmBase, own.isRollWhite == true, calibration?.filmBase == nil {
+                calibration = calibration ?? DensityCalibration()
+                calibration?.filmBase = own
+            }
             // So does the headroom its own scene asked for.
             if let own = densityCalibration, own.isHeadroomAutomatic == true, calibration?.whiteHeadroom == nil {
                 calibration = calibration ?? DensityCalibration()
