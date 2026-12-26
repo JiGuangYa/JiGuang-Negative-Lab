@@ -2894,6 +2894,7 @@ private struct WordsSection: View {
             .buttonStyle(.glass)
             .textControlSize(.small)
         }
+        .disabled(!store.canEditRecords)
         .padding(11)
         .jnlGlass(cornerRadius: 11)
     }

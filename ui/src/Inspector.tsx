@@ -70,7 +70,7 @@ import { ToneCurveGroup } from './ToneCurve'
 import { clippingOf, percentage } from './Clipping'
 import { DensitometerPanel } from './Densitometer'
 import { NegativePanel } from './NegativeHealth'
-import type { ClippingSummary } from './bridge/generated/studio'
+import type { ClippingSummary, StudioState } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
 import { balanceable, developed, filmKind, neutralTones, shownValue } from './film'
 import { Processing } from './Processing'
@@ -1532,11 +1532,12 @@ function ArchiveInput({ roll, field }: { roll: FilmRoll; field: RollArchiveField
   )
 }
 
+/** Nobody writes records in the trash, during a batch or in a protected library. */
+const recordsHeld = ({ state }: { state: StudioState }) =>
+  !!state.batch || state.selectedSection === 'trash' || ['locked', 'damaged', 'readonly'].includes(state.protection ?? '')
+
 function RollArchive({ roll }: { roll: FilmRoll }) {
-  const disabled = useUI(
-    ({ state }) => !!state.batch || state.selectedSection === 'trash' ||
-      ['locked', 'damaged', 'readonly'].includes(state.protection ?? ''),
-  )
+  const disabled = useUI(recordsHeld)
   const shows = useUI(() => can('photo.show-roll')),
     trash = useUI((s) => s.state.selectedSection === 'trash')
   return (
@@ -1661,7 +1662,8 @@ const sameKeyword = (a: string, b: string) => a.normalize('NFKC').toLowerCase() 
 
 function Words({ a, group: Group }: { a: FilmAsset; group: (props: { title: string; extra?: ReactNode; children: ReactNode }) => ReactNode }) {
   const selection = useUI((s) => s.state.selectedAssetIDs),
-    assets = useAssets()
+    assets = useAssets(),
+    disabled = useUI(recordsHeld)
   const [menu, open] = useState<{ keyword: string; point: Position }>()
   const chosen = selection.map((id) => assets.get(id)).filter((x): x is FilmAsset => !!x)
   // The photo in view stands alone while it is not part of a selection.
@@ -1706,7 +1708,7 @@ function Words({ a, group: Group }: { a: FilmAsset; group: (props: { title: stri
   )
   return (
     <Group title="words.group">
-      <div data-feature="inspector.info.words" className={s.words} key={photos.map((x) => x.id).join()}>
+      <fieldset disabled={disabled} data-feature="inspector.info.words" className={s.words} key={photos.map((x) => x.id).join()}>
         <WordInput name="words.title" {...title} save={(title) => set({ title })} />
         <WordInput name="words.caption" {...caption} lines={2} save={(caption) => set({ caption })} />
         <WordInput name="words.keywords" value={shared.join(', ')} mixed={mixed} save={saveKeywords} />
@@ -1718,7 +1720,7 @@ function Words({ a, group: Group }: { a: FilmAsset; group: (props: { title: stri
         )}
         <small className="dim">{t('words.hint')}</small>
         <B data-feature="inspector.info.sidecar" onClick={() => void command({ type: 'words', action: 'readSidecar', id })}>{t('words.readSidecar')}</B>
-      </div>
+      </fieldset>
       {menu && (
         <Menu point={menu.point} close={() => open(undefined)}>
           <B data-feature="inspector.info.keyword-rename-delete" label={t('words.renameEverywhere')} onClick={() => {

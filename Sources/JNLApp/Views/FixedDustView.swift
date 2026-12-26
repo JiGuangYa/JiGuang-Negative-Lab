@@ -62,9 +62,9 @@ struct FixedDustView: View {
                         dot(find, in: size, short: short)
                     }
                 case .clean, .repaired:
-                    Image(systemName: "checkmark.circle").font(.largeTitle).foregroundStyle(.secondary).accessibilityHidden(true)
+                    Image(systemName: "checkmark.circle").font(.largeTitle).foregroundStyle(.white.opacity(0.7)).accessibilityHidden(true)
                 case .few:
-                    Image(systemName: "photo.stack").font(.largeTitle).foregroundStyle(.secondary).accessibilityHidden(true)
+                    Image(systemName: "photo.stack").font(.largeTitle).foregroundStyle(.white.opacity(0.7)).accessibilityHidden(true)
                 }
             }
         }

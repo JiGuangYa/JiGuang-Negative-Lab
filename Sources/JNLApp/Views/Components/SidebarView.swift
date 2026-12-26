@@ -265,6 +265,7 @@ struct SidebarView: View {
     // jnl-feature: library.counts
     private func libraryRow(_ section: LibrarySection, count: Int) -> some View {
         Label(section.title, systemImage: section.symbol)
+            .sidebarText()
             .badge(count)
             .tag(SidebarItem.section(section))
             .accessibilityLabel("\(section.title)，\(count) 张")
@@ -282,6 +283,7 @@ struct SidebarView: View {
     private func albumRow(_ album: SmartAlbum) -> some View {
         let count = store.photoCount(ofAlbum: album.id)
         return Label(album.name, systemImage: LibrarySection.smartAlbum.symbol)
+            .sidebarText()
             .lineLimit(1)
             .badge(count)
             .tag(SidebarItem.album(album.id))
@@ -297,6 +299,7 @@ struct SidebarView: View {
     private func photoAlbumRow(_ album: PhotoAlbum) -> some View {
         let count = store.photoCount(ofAlbum: album.id)
         return Label(album.name, systemImage: "rectangle.stack")
+            .sidebarText()
             .lineLimit(1)
             // jnl-feature: album.drop
             .takesPhotos(.album(album.id))
@@ -342,6 +345,7 @@ struct SidebarView: View {
         } icon: {
             Image(systemName: "film.stack")
         }
+        .sidebarText()
         // jnl-feature: library.drop
         .takesPhotos(.roll(roll.id))
         .badge(activeCount)

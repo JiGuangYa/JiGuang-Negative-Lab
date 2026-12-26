@@ -88,3 +88,9 @@ test('keywords take Chinese commas, keep what differs and follow the selection',
   await cells.nth(0).click()
   await expect(field).toHaveValue('地点/京都, 夜景, 鸭川')
 })
+
+test('words cannot be edited in a protected library', async ({ page }) => {
+  await load(page, 'locked')
+  await tab(page, 'info')
+  await expect(feature(page, 'inspector.info.words').locator('input[aria-label="标题"]')).toBeDisabled()
+})

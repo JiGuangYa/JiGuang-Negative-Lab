@@ -65,6 +65,11 @@ extension View {
         controlSize(size.withText)
     }
 
+    /// A sidebar gives its rows a font of its own. At the standard size it stays.
+    @ViewBuilder func sidebarText() -> some View {
+        if TextScale.factor == 1 { self } else { font(.body) }
+    }
+
     /// For the root of a window: text and controls that name no size.
     func scalesText() -> some View { modifier(ScaledText()) }
 }

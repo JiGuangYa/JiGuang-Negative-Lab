@@ -68,7 +68,7 @@ package extension LibraryStore {
                   addKeywords: [String]? = nil, removeKeywords: [String]? = nil,
                   for ids: some Sequence<UUID>) {
         let ids = Array(ids)
-        guard !ids.isEmpty else { return }
+        guard canEditRecords, !ids.isEmpty else { return }
         let cleanTitle = title.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160)) }
         let cleanCaption = caption.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2_000)) }
         let cleanKeywords = keywords.flatMap(Self.cleanKeywords)
@@ -148,6 +148,7 @@ package extension LibraryStore {
     }
 
     func readWordsFromSidecars(for ids: some Sequence<UUID>) {
+        guard canEditRecords else { return }
         let ids = Array(ids)
         let sources = ids.compactMap { id -> (UUID, URL)? in asset(withID: id).map { (id, $0.url) } }
         Task.detached(priority: .userInitiated) { [weak self] in
