@@ -174,3 +174,22 @@ round builds occupied the machine. It produced no results file, so no wall-time
 or peak-memory claim is made here. Re-run
 `./scripts/perf-benchmark.sh --quick --output .build/perf-speed-after --compare
 .build/perf-speed-before/results.json` after the shared build queue clears.
+
+## Round 5 measurement probes
+
+The portable benchmark product now accepts `JNL_BENCH_MP` values such as 24,
+45 and 100, `JNL_BENCH_SAMPLES`, `--speed` for a single archival TIFF stream,
+and `--slider` for 125 interactive thumbnail frames. Run each megapixel size in
+its own process through the shared slot and a scratch path.
+
+```sh
+JNL_BENCH_MP=24 JNL_BENCH_SAMPLES=1 /tmp/jnl-rounds/slot.sh swift \
+  swift run --scratch-path .build/speed-bench jnl-render-bench --speed --slider
+```
+
+The library benchmark accepts `--library-count 10000` or `--library-count 50000`
+independently of `--quick`, so load, save and checkpoint figures can be recorded
+at both requested sizes. The web probe recorded 841 ms shell readiness,
+14 ready thumbnails after fast leafing through 5,000 mock frames, 123,000,000
+reported Chromium heap bytes, and a 4,076 KB production `dist` directory on the
+same Mac. The browser probe is reporting only and has no timing gate.
