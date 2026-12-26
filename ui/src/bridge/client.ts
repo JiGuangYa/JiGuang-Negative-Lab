@@ -172,6 +172,7 @@ export class Client {
     this.handlers.set(event, set)
     return () => {
       set.delete(cb)
+      if (!set.size && this.handlers.get(event) === set) this.handlers.delete(event)
     }
   }
   emit<K extends keyof Events>(event: K, payload: Events[K]) {
