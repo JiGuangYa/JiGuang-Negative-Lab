@@ -20,13 +20,13 @@ private final class SecondDisplayController {
 
     func show(_ store: LibraryStore, on id: String) {
         guard let screen = NSScreen.screens.first(where: { $0.displayUUID == id }) else { return }
-        if panel == nil { open(store) }
+        if panel == nil { open(store, parent: AppKitPlatformServices.workspace) }
         // The system converts the colours for the display the window is on.
         panel?.setFrame(screen.frame, display: true)
         panel?.orderFront(nil)
     }
 
-    private func open(_ store: LibraryStore) {
+    private func open(_ store: LibraryStore, parent: NSWindow?) {
         let panel = SecondDisplayPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
@@ -40,6 +40,7 @@ private final class SecondDisplayController {
             .environment(store)
             .defaultAppStorage(AppDefaults.store))
         self.panel = panel
+        if let parent { parent.addChildWindow(panel, ordered: .above) }
         if AppKitPlatformServices.isBackgroundDiagnostic {
             panel.level = .init(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
             panel.ignoresMouseEvents = true
@@ -61,8 +62,10 @@ private final class SecondDisplayController {
     func close() {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
+        if let panel, let parent = panel.parent { parent.removeChildWindow(panel) }
         panel?.close()
         panel = nil
+        NSCursor.unhide()
     }
 }
 
@@ -138,10 +141,15 @@ private struct SecondDisplayView: View {
             activity &+= 1
         })
         .task(id: activity) {
+            NSCursor.unhide()
             try? await Task.sleep(for: .seconds(2.5))
-            if !Task.isCancelled { showsControls = false }
+            if !Task.isCancelled {
+                showsControls = false
+                NSCursor.hide()
+            }
         }
         .environment(\.colorScheme, .dark)
+        .onDisappear { NSCursor.unhide() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(L10n.catalogueTitle("windows.secondDisplay.photo", fallback: "第二显示器上的照片"))
     }
