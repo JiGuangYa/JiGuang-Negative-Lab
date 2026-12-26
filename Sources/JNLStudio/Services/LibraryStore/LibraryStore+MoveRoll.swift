@@ -62,7 +62,10 @@ package extension LibraryStore {
 
     func beginMove() {
         guard canMovePhotos else { return }
-        let chosen = selectedAssets
+        beginMove(selectedAssets)
+    }
+
+    internal func beginMove(_ chosen: [FilmAsset]) {
         let keys = Set(chosen.map(Self.familyKey))
         beginMove(chosen, all: Set(allAssets.filter { keys.contains(Self.familyKey(of: $0)) }.map(\.id)), isSplit: false)
     }
@@ -229,7 +232,7 @@ package extension LibraryStore {
         if let id = draft.rollID, let target = rolls.first(where: { $0.id == id }),
            let profile = target.flatFieldProfile, profile.isEnabled {
             moveDraft?.isMoving = true
-            let arriving = allAssets.filter { moveIDs.contains($0.id) && location(of: $0.id).map { rolls[$0.roll].id } != id }
+            let arriving = allAssets.filter { !$0.isRetouched && moveIDs.contains($0.id) && location(of: $0.id).map { rolls[$0.roll].id } != id }
             do {
                 try await pipeline.validateFlatFieldProfile(profile, for: Set(arriving.map(FlatFieldSource.init)), materializationDimension: 96)
             } catch {

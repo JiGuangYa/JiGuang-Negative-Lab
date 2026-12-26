@@ -324,7 +324,11 @@ public enum FilmFrameAnalyzer {
         transferFunction: RGBA8TransferFunction,
         rowOrder: RGBA8RowOrder
     ) -> FilmAnalysis {
-        guard width >= 32, height >= 24, pixels.count >= width * height * 4 else {
+        guard width >= 32, height >= 24, width <= Int.max / height / 4 else {
+            return .fallback
+        }
+        let requiredPixels = width * height * 4
+        guard pixels.count >= requiredPixels else {
             return .fallback
         }
 

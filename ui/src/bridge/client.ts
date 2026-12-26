@@ -223,7 +223,11 @@ export class Client {
         if (error.code !== 'cancelled') reject(error)
       }
     })
-    if (this.urlFallback) {
+    // Shared buffers are cheap to hand over, but the decode and canvas work
+    // behind a scrolling contact sheet still is not. Keep thumbnail work in
+    // the same six-request lane as URL fallback so leafing through a large
+    // library cannot create one in-flight frame per visible cell.
+    if (this.urlFallback || /^(thumb|presetThumb)/.test(purpose)) {
       if (/^(thumb|presetThumb)/.test(purpose)) this.waiting.set(id, start)
       else this.waiting = new Map([[id, start], ...this.waiting])
       this.pump()

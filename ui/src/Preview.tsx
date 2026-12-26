@@ -179,6 +179,7 @@ function Importing() {
         <Action data-feature="shell.cancel-import">{t('cancel')}</Action>
       </div>
       <progress aria-label={t('importing')} value={total === undefined ? undefined : completed} max={total || 1} />
+      <small data-feature="shell.import.words-guide">{t('import.guide')}</small>
     </div>
   )
 }
@@ -217,7 +218,7 @@ let kept = fit
 // reaches them; other tools let the bars float over the photo.
 const hasEdges = (mode: string) => ['aperture', 'crop', 'colorChecker'].includes(mode)
 // Dust is hunted and grey is picked zoomed in.
-const keepsZoom = (mode: string) => ['none', 'healSpots', 'neutralWhiteBalance', 'greyPair'].includes(mode)
+const keepsZoom = (mode: string) => ['none', 'healSpots', 'neutralWhiteBalance', 'greyPair', 'fade'].includes(mode)
 const initialCorners = [
   { x: 0.19, y: 0.29 },
   { x: 0.79, y: 0.29 },
@@ -642,7 +643,8 @@ function Photo({ a }: { a: FilmAsset }) {
   ])
   const active = mode !== 'none',
     guide = useUI((s) => s.state.cropGuide),
-    grey = useUI((s) => s.state.greyPair)
+    grey = useUI((s) => s.state.greyPair),
+    fade = useUI((s) => s.state.fade)
   const cropRect = d.crop?.rect ?? full,
     dimensions = Math.round(w * cropRect.width) + ' × ' + Math.round(h * cropRect.height)
   // Beside a tilted scan there is no photo.
@@ -817,7 +819,7 @@ function Photo({ a }: { a: FilmAsset }) {
           {loading ? (
             <span data-feature="preview.loading">{t('preview.loading')}</span>
           ) : (
-            failed ? t('unavailable') : t(original ? 'originalScan' : a.isSlide ? 'slide' : a.isConverted ? 'positive' : 'contact.negative')
+            failed ? t('unavailable') : t(original ? 'originalScan' : a.retouchedFrom ? 'retouched' : a.isSlide ? 'slide' : a.isConverted ? 'positive' : 'contact.negative')
           )}{' '}
           · {a.filename}
         </span>
@@ -860,7 +862,8 @@ function Photo({ a }: { a: FilmAsset }) {
                 )}
               </>
             ) : (
-              mode === 'greyPair'
+              mode === 'fade' ? <span data-feature="canvas.fade-summary" role="status">{fade?.summary}</span>
+                : mode === 'greyPair'
                 ? <span data-feature="canvas.grey-summary" role="status">{grey?.summary}</span>
                 : <span>{t('tool.' + mode)}</span>
             )}
@@ -881,6 +884,29 @@ function Photo({ a }: { a: FilmAsset }) {
                 />
               </>
             )}
+            {mode === 'fade' && fade && (
+              <>
+                {fade.phase === 'ready' && !fade.isBusy && (
+                  <label data-feature="canvas.fade-strength" className={s.strength}>
+                    <input
+                      type="range" min="0" max="1" step=".01" value={fade.strength}
+                      aria-label={t('canvas.fade-strength')}
+                      aria-valuetext={Math.round(fade.strength * 100) + '%'}
+                      style={{ '--fill': fade.strength * 100 + '%' } as React.CSSProperties}
+                      onChange={(e) => command({ type: 'fade', action: 'strength', value: +e.target.value })}
+                    />
+                    <output>{Math.round(fade.strength * 100)}%</output>
+                  </label>
+                )}
+                {!!fade.group && !fade.targets && (
+                  <Action data-feature="canvas.fade-group" data-tip={t('fade.group.help')}>
+                    {t(fade.isSelection ? 'fade.group.selection' : 'canvas.fade-group')}
+                  </Action>
+                )}
+                {!!fade.targets && <Action data-feature="canvas.fade-apply">{t('fade.apply', fade.targets)}</Action>}
+                <Action data-feature="canvas.fade-discard">{t('cancel')}</Action>
+              </>
+            )}
             {mode === 'greyPair' && (
               <>
                 {!!grey?.targets && <Action data-feature="canvas.grey-apply" />}
@@ -889,7 +915,7 @@ function Photo({ a }: { a: FilmAsset }) {
             )}
             {mode === 'crop' && <Action data-feature="canvas.cancel">{t('cancel')}</Action>}
             <B
-              primary={mode === 'crop' || mode === 'greyPair'}
+              primary={mode === 'crop' || mode === 'greyPair' || mode === 'fade'}
               onClick={() => mode === 'crop' ? execute('edit.finish') : ui({ tool: 'none' })}
               label={t(
                 [

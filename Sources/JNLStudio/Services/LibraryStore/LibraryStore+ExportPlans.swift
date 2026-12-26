@@ -21,6 +21,7 @@ package struct ExportPlan: Codable, Equatable, Identifiable, Sendable {
         var parts = [recipe.format.rawValue.uppercased()]
         if recipe.format == .tiff { parts.append("\(recipe.bitDepth.rawValue)-bit") }
         if let edge = recipe.maxLongEdge { parts.append("\(edge) px") }
+        if let print = recipe.printSize { parts.append(print.title) }
         return parts.joined(separator: " ")
     }
 }

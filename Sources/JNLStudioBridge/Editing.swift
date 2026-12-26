@@ -24,11 +24,13 @@ struct AdjustmentPatch: Codable {
     let colorGrading: ThreeWayColorGrading?
     let monochrome: MonochromeSettings?
     let toneCurve: ToneCurve?
+    let chromaNoiseReduction: Double?
     let neutralWhiteBalance: NeutralWhiteBalance?
     let localAdjustments: [RadialLocalAdjustment]?
     let skinProtection: Double?
     let negativeConversionMethod: NegativeConversionMethod?
     let densityCalibration: DensityCalibration?
+    let paperResponse: ColorPaperResponse?
     let straightenDegrees: Double?
     let keystoneVertical: Double?
     let keystoneHorizontal: Double?
@@ -156,12 +158,14 @@ extension StudioBridge {
                   masks.count <= RadialLocalAdjustment.maximumCount, Set(masks.map(\.id)).count == masks.count
             else { throw StudioError.invalid }
         }
+        // The web sends what is stored, a control takes what it shows.
         let scalars: [(AdjustmentControlSpec.ID, Double?)] = [
             (.exposure, v.exposure), (.contrast, v.contrast), (.highlights, v.highlights), (.shadows, v.shadows),
             (.highlightRollOff, v.highlightRollOff), (.shadowRollOff, v.shadowRollOff),
             (.whites, v.whites), (.blacks, v.blacks), (.temperature, v.temperature), (.tint, v.tint),
             (.straighten, v.straightenDegrees), (.keystoneHorizontal, v.keystoneHorizontal),
-            (.keystoneVertical, v.keystoneVertical), (.skinProtection, v.skinProtection)
+            (.keystoneVertical, v.keystoneVertical), (.skinProtection, v.skinProtection),
+            (.chromaNoiseReduction, v.chromaNoiseReduction)
         ]
         s.withBridgeGesture(command.group) {
             if let linked = v.linkDevelopment { s.linkDevelopment = linked }
@@ -172,8 +176,9 @@ extension StudioBridge {
                     s.toggleSection(section)
                 }
             }
-            for (key, value) in scalars { if let value { s.control(key).set(value, in: s) } }
+            for (key, value) in scalars { if let value { s.control(key).set(s.control(key).shown(value), in: s) } }
             if let method = v.negativeConversionMethod { s.setNegativeConversionMethod(method) }
+            if let response = v.paperResponse { s.setPaperResponse(response) }
             if let value = v.preserveSprockets { s.setPreserveSprockets(value) }
             if let value = v.borderTone { s.setBorderTone(value) }
             if let mono = v.monochrome {

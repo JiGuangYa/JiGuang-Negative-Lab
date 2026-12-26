@@ -386,7 +386,8 @@ struct JNLUpdateDiagnostics {
             try require(updateKeys == expected, "\(language) 的键与 LocalizationKey 不一致")
             tables[language] = table
             let keys = Set(table.keys).subtracting(updateKeys)
-            try require(controls == keys.filter { $0.hasPrefix("inspector.") }, "\(language) 的检查器控件键不完整")
+            // `inspector.info.` holds the texts of the Info panel, not sliders.
+            try require(controls == keys.filter { $0.hasPrefix("inspector.") && !$0.hasPrefix("inspector.info.") }, "\(language) 的检查器控件键不完整")
             try require(table.values.allSatisfy { !$0.isEmpty }, "\(language) 的控件或命令名称为空")
             if let catalogueKeys {
                 try require(catalogueKeys == keys, "\(language) 的控件和命令翻译键不一致")

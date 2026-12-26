@@ -3,7 +3,7 @@ import { render, fireEvent, cleanup, act } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { readableAccent } from '../src/design/accent'
 import { Slider } from '../src/design/Controls'
-import { connect, createStore, currentRoll, fail, get, revise, ui } from '../src/store'
+import { connect, createStore, currentRoll, fail, get, receive, revise, ui, useAssets } from '../src/store'
 import { Inspector } from '../src/Inspector'
 import { lightboxKeys, shortcut, shortcuts } from '../src/commands'
 import { t, translate, studioText } from '../src/i18n'
@@ -30,6 +30,37 @@ it('updates only selectors that changed', () => {
   expect(rendered).toHaveBeenCalledTimes(1)
   act(() => s.set({ a: 2 }))
   expect(page.getByText('2')).toBeTruthy()
+})
+it('map-backed asset selectors observe an in-place delta update', () => {
+  const before = get()
+  const asset = { id: 'asset', rating: 0 } as any
+  const previous = {
+    revision: 10,
+    rolls: [{ id: 'roll', assets: [asset] }],
+    filteredAssets: ['asset'],
+    missingOriginals: [],
+    preferences: {},
+    enabledCommands: [],
+    metadata: {},
+    selectedAssetID: 'asset',
+    exportJobs: [],
+  } as any
+  receive(previous)
+  function Rating() {
+    return <span>{useAssets().get('asset')?.rating}</span>
+  }
+  const page = render(<Rating />)
+  const replacement = { ...asset, rating: 4 }
+  const delta = {
+    baseRevision: 10,
+    reuseFilter: true,
+    reuseMissing: true,
+    state: { ...previous, revision: 11, rolls: [], filteredAssets: [], missingOriginals: [] },
+    replacements: [{ roll: 0, index: 0, asset: replacement }],
+  } as any
+  act(() => receive({ ...previous, revision: 11, rolls: [{ id: 'roll', assets: [replacement] }], filteredAssets: ['asset'] }, delta))
+  expect(page.getByText('4')).toBeTruthy()
+  ui(before)
 })
 it('maps shortcuts without consuming input, repeats or IME composition', () => {
   expect(

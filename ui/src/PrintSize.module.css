@@ -1,0 +1,21 @@
+.print {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px 20px;
+  padding: 12px 16px;
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: var(--card-radius);
+}
+.print > small,
+.print > :global(.row):not(label) {
+  grid-column: 1 / -1;
+}
+.sides input {
+  width: 84px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.print svg {
+  flex: none;
+}

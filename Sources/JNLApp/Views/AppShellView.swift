@@ -130,6 +130,9 @@ struct AppShellView: View {
         // Return goes on with the photos it found.
         .onSubmit(of: .search) { searching = false }
         .onChange(of: store.searchRequest) { _, _ in searching = true }
+        .onChange(of: store.wantsRollFilter) { _, wanted in
+            if wanted, columnsShown.wrappedValue != .all { columnsShown.wrappedValue = .all }
+        }
         // The key is released in another window then.
         .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
             if note.object as? NSWindow === hostWindow {
@@ -474,6 +477,12 @@ private struct RollSheets: ViewModifier {
             .sheet(isPresented: Binding(get: { store.lightCheck != nil }, set: { if !$0 { store.closeLightCheck() } })) {
                 LightCheckView().workspaceAlert(store, in: .sheet)
             }
+            .sheet(isPresented: Binding(get: { store.fixedDust != nil }, set: { if !$0 { store.endFixedDust() } })) {
+                FixedDustView().workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(get: { store.whiteSource != nil }, set: { if !$0 { store.endWhiteSource() } })) {
+                WhiteSourceView().workspaceAlert(store, in: .sheet)
+            }
             .sheet(isPresented: Binding(get: { store.retakes != nil }, set: { if !$0, store.retakes != nil { store.closeRetakes() } })) {
                 RetakesView().environment(store.thumbnailCache).workspaceAlert(store, in: .sheet)
             }
@@ -501,6 +510,14 @@ private struct RollSheets: ViewModifier {
                 set: { if !$0 { store.endContactSheet() } }
             )) {
                 PrintSheetView()
+                    .environment(store)
+                    .workspaceAlert(store, in: .sheet)
+            }
+            .sheet(isPresented: Binding(
+                get: { store.photoPrint != nil },
+                set: { if !$0 { store.endPhotoPrint() } }
+            )) {
+                PhotoPrintView()
                     .environment(store)
                     .workspaceAlert(store, in: .sheet)
             }
@@ -672,7 +689,7 @@ private struct ReleaseNotesSheet: ViewModifier {
                         }
                     }
                     .padding(24)
-                    .frame(width: 520)
+                    .frame(width: CGFloat(520).withText)
                 }
             }
     }
@@ -689,9 +706,9 @@ extension View {
     func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
         var active: AlertHost {
             if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil { return .sheet }
-            if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.printMap != nil || store.frameLog != nil
+            if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.photoPrint != nil || store.recipe != nil || store.printMap != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil || store.match != nil
-                || store.lightCheck != nil || store.retakes != nil || store.scanRigPanel != nil || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
+                || store.lightCheck != nil || store.fixedDust != nil || store.whiteSource != nil || store.retakes != nil || store.scanRigPanel != nil || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

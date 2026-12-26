@@ -43,7 +43,7 @@ struct FilmStockView: View {
                 }
             }
             .padding(20)
-            .frame(width: 440)
+            .frame(width: CGFloat(440).withText)
             .onAppear { isNaming = true }
         }
     }

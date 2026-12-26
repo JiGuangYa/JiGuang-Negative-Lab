@@ -28,6 +28,7 @@ final class DarkroomLibrary {
             "JNL_FILM_STRIP_TEMPLATES_PATH": folder.appendingPathComponent("templates.json").path,
             "JNL_COLOR_LOOKS_PATH": folder.appendingPathComponent("looks.json").path,
             "JNL_SMART_ALBUMS_PATH": folder.appendingPathComponent("albums.json").path,
+            "JNL_PHOTO_ALBUMS_PATH": folder.appendingPathComponent("photo-albums.json").path,
             "JNL_EXPORT_QUEUE_PATH": folder.appendingPathComponent("queue.json").path,
             "JNL_EXPORT_DESTINATION_PATH": folder.appendingPathComponent("exports").path,
             "JNL_DEFAULTS_SUITE": "JNLDarkroomTests." + UUID().uuidString,
@@ -702,7 +703,7 @@ struct RecipeStoreTests {
         let shared = try #require(sender.store.sharedRecipe)
         #expect(shared.adjustments.healSpots == nil && shared.adjustments.rotationQuarterTurns == nil)
         #expect(sender.store.recipeLines.map(\.title.text) == ["曝光", "对比度", "色温", "阴影着色", "黑白"])
-        #expect(sender.store.recipeLines.map(\.value.text) == ["+0.40", "+10", "-300", "210° · 20", "红滤镜 · 100"])
+        #expect(sender.store.recipeLines.map(\.value.text) == ["+0.40", "+10", "+300", "210° · 20", "红滤镜 · 100"])
         let preview = try await sender.store.recipeImage(.card, maxDimension: 600)
         #expect(max(preview.width, preview.height) <= 600)
         // A cancelled panel writes nothing.

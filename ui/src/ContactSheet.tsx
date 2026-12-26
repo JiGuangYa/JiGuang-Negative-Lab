@@ -13,7 +13,7 @@ import {
 } from './bridge/generated/spec'
 import type { ContactSheetRecipe } from './bridge/generated/studio'
 import { upload } from './bridge/client'
-import { t } from './i18n'
+import { studioText, t } from './i18n'
 import { client, command, get, sheet, useUI } from './store'
 import s from './ContactSheet.module.css'
 
@@ -39,6 +39,8 @@ export function ContactSheet() {
   const print = () => {
     if (!printing) void command({ type: 'contactSheet', action: 'print', recipe: d })
   }
+  const send = () => void command({ type: 'contactSheet', action: 'send', recipe: d })
+  const done = !!file || !!session.sent
   return (
     <Sheet
       data-feature="print.sheet"
@@ -77,8 +79,15 @@ export function ContactSheet() {
                 />
               </span>
             )}
-            <B data-feature="print.save" primary={!file} onClick={print} />
-            <B primary={!!file} label={t(file ? 'done' : 'cancel')} onClick={close} />
+            {session.sent && (
+              <span className={'row grow ' + s.saved} data-feature="print.sent">
+                <CheckmarkCircle20Filled className="good" />
+                <span>{studioText(session.sent)}</span>
+              </span>
+            )}
+            <B data-feature="print.send" onClick={send} />
+            <B data-feature="print.save" primary={!done} onClick={print} />
+            <B primary={done} label={t(done ? 'done' : 'cancel')} onClick={close} />
           </>
         )
       }
@@ -166,6 +175,7 @@ export function ContactSheet() {
             {t(session.count === 1 ? 'frame' : 'frames', session.count)} · {t(pages === 1 ? 'onePage' : 'pages', pages)}
             {pages > 1 && d.format !== 'pdf' && ' · ' + t('onePerPage')}
           </p>
+          <p>{t('print.sendHint')}</p>
         </fieldset>
       </div>
     </Sheet>

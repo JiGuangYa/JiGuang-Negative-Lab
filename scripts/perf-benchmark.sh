@@ -8,11 +8,12 @@ only=export,preview,library,dust,detail,region
 output=""
 compare=""
 count=""
+library_count=""
 
 usage() {
   cat <<'EOF'
 Usage: ./scripts/perf-benchmark.sh [--quick] [--only export,preview,library,dust,detail,region]
-                                  [--count N] [--output DIR] [--compare results.json] [--keep]
+                                  [--count N] [--library-count N] [--output DIR] [--compare results.json] [--keep]
 
   --quick     缩小输入，检查全部路径
   --only      只跑指定项目，多个项目用英文逗号分隔
@@ -27,7 +28,7 @@ while (( $# )); do
   case "$1" in
     --quick) quick=1 ;;
     --keep) keep=1 ;;
-    --only|--output|--compare|--count)
+    --only|--output|--compare|--count|--library-count)
       if (( $# < 2 )) || [[ -z "$2" || "$2" == --* ]]; then
         print -u2 -- "$1 缺少参数"
         exit 2
@@ -37,6 +38,7 @@ while (( $# )); do
         --output) output="${2:a}" ;;
         --compare) compare="${2:a}" ;;
         --count) count="$2" ;;
+        --library-count) library_count="$2" ;;
       esac
       shift ;;
     --help|-h) usage; exit 0 ;;
@@ -59,6 +61,10 @@ if [[ -n "$count" && "$count" != <1-> ]]; then
   print -u2 -- "--count 需要正整数"
   exit 2
 fi
+if [[ -n "$library_count" && "$library_count" != <1-> ]]; then
+  print -u2 -- "--library-count 需要正整数"
+  exit 2
+fi
 if [[ -n "$compare" && ! -f "$compare" ]]; then
   print -u2 -- "找不到旧结果：$compare"
   exit 2
@@ -70,7 +76,7 @@ changes=$(git status --porcelain)
 export JNL_PERF_DIRTY=$(( ${#changes} > 0 ))
 export JNL_PERF_MODEL=$(sysctl -n hw.model)
 export JNL_PERF_CPU=$(sysctl -n machdep.cpu.brand_string)
-export JNL_PERF_QUICK=$quick JNL_PERF_ONLY=$only JNL_PERF_COUNT=$count
+export JNL_PERF_QUICK=$quick JNL_PERF_ONLY=$only JNL_PERF_COUNT=$count JNL_PERF_LIBRARY_COUNT=$library_count
 
 temp_root="${TMPDIR:-/tmp}"
 work=$(mktemp -d "${temp_root%/}/jnl-perf.XXXXXX")

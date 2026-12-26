@@ -56,7 +56,7 @@ test('channels, styles and black and white', async ({ page }) => {
   await feature(page, 'inspector.curve').scrollIntoViewIfNeeded()
   await click(page, 'inspector.curve.style')
   await shot(page, 'curve-styles')
-  await page.getByRole('button', { name: /褪色|Faded/ }).click()
+  await page.getByRole('button', { name: /褪色相纸|Faded Paper/ }).click()
   await expect(points).toHaveCount(4)
   await expect(channels.nth(0)).toHaveAttribute('data-bent', 'true')
   await channels.nth(3).click()
