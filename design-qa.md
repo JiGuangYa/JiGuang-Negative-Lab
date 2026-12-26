@@ -58,7 +58,6 @@
 - v0.13 color-managed export settings: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.13.0-export-settings.png`
 - v0.13 persistent export queue: `/Users/jiguang/Documents/ChatGPT/胶卷 APP/qa/implementation-v0.13.0-export-queue.png`
 - v0.14 regional white balance and persisted mask controls: `qa/implementation-v0.14.0-white-balance.png`
-- v0.14 radial mask geometry and controls: `qa/implementation-v0.14.0-local-controls.png`
 - v0.15 density method and two-anchor inspector: `qa/implementation-v0.15.0-density.png`
 - v0.15 public-fixture catalog and fixed checksums: `Tests/Fixtures/manifest.json`
 - v0.15 density CPU/GPU, Float32 and final-sprocket diagnostics: `Tests/JNLCoreDiagnostics.swift`
