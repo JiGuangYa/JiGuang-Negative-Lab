@@ -8723,5 +8723,17 @@
       "Tests/JNLCoreTests/NegativeDeveloperTests.swift",
       "ui/e2e/development.spec.ts"
     ]
+  },
+  {
+    "id": "settings.language",
+    "area": "settings",
+    "titleZh": "介面語言",
+    "titleEn": "Interface language",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLCoreTests/InterfaceLanguageTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
   }
 ]

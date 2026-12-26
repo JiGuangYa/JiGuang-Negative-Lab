@@ -32,6 +32,10 @@ try {
     } else {
         Write-Warning "Host-only build. Smoke captures will show the WebView2 diagnostics page."
     }
+    # Keep the four source tables with the portable package. The Web UI embeds
+    # its keyed copy, while native dialogs and future host surfaces use these
+    # tables directly.
+    Copy-Item "Support/Localization" "$stage/Localization" -Recurse -Force
     Copy-Item packaging/windows/jnl-bridge-test.html "$stage/ui"
     $runtime = (swiftc -print-target-info | ConvertFrom-Json).paths.runtimeLibraryPaths
     foreach ($path in $runtime) {

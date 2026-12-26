@@ -3083,3 +3083,6 @@
 
 "windows.inspector.paper-response" = "印画紙の調子";
 "inspector.dustSensitivity" = "検出感度（標準は控えめ）";
+
+"language.restartBusy" = "読み込みと書き出しの完了を待っています…";
+"language.restartButton" = "JNL を再起動";

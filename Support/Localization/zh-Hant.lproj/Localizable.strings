@@ -3083,3 +3083,6 @@
 
 "windows.inspector.paper-response" = "相紙特性";
 "inspector.dustSensitivity" = "偵測靈敏度（預設較謹慎）";
+
+"language.restartBusy" = "正在等待匯入和匯出完成…";
+"language.restartButton" = "重新啟動 JNL";

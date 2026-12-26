@@ -45,9 +45,57 @@ private struct GeneralSettingsView: View {
     @AppStorage(AutomaticBalance.toneKey) private var keepsQuietScenes = true
     // jnl-feature: settings.notify
     @AppStorage(LibraryStore.notifiesDefaultsKey) private var notifies = true
+    @AppStorage("JNLLanguage", store: AppDefaults.store) private var languageRaw = InterfaceLanguage.system.rawValue
+    @State private var languageAtLaunch = InterfaceLanguage.system.rawValue
+    @State private var restartingForLanguage = false
 
     var body: some View {
         Form {
+            Section {
+                Picker(L10n.catalogueTitle("windows.settings.language", fallback: "界面语言"), selection: $languageRaw) {
+                    ForEach(InterfaceLanguage.allCases, id: \.rawValue) { language in
+                        Text(language == .system
+                             ? L10n.catalogueTitle("language.system", fallback: "跟随系统")
+                             : L10n.catalogueTitle("language." + language.rawValue, fallback: language.nativeName ?? language.rawValue))
+                            .tag(language.rawValue)
+                    }
+                }
+                .textControlSize(.regular)
+                Text(L10n.catalogueTitle("language.restart", fallback: "重新启动 JiGuang Negative Lab 后，语言设置才会生效。"))
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryLabel)
+                if languageRaw != languageAtLaunch {
+                    if restartingForLanguage {
+                        HStack {
+                            ProgressView().controlSize(.small)
+                            Text(L10n.catalogueTitle("language.restartBusy", fallback: "正在等待导入和导出完成…"))
+                            Spacer()
+                        }
+                    } else {
+                        Button(L10n.catalogueTitle("language.restartButton", fallback: "重新启动 JNL")) {
+                            restartingForLanguage = true
+                            Task { @MainActor in
+                                while store.blocksUpdateRestart {
+                                    try? await Task.sleep(for: .milliseconds(250))
+                                }
+                                NSApp.terminate(nil)
+                            }
+                        }
+                        .disabled(restartingForLanguage)
+                    }
+                }
+            }
+            // jnl-feature: settings.language
+            .onAppear { languageAtLaunch = languageRaw }
+            .onChange(of: languageRaw) { _, value in
+                guard let language = InterfaceLanguage(rawValue: value) else { return }
+                if language == .system {
+                    AppDefaults.store.removeObject(forKey: "AppleLanguages")
+                } else {
+                    AppDefaults.store.set([language.rawValue], forKey: "AppleLanguages")
+                }
+            }
+
             Section {
                 Picker("外观", selection: $appearance) {
                     ForEach(AppAppearance.allCases) { option in

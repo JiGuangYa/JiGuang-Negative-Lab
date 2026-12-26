@@ -23,7 +23,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position } from './design/Controls'
 import { locale, t, studioText } from './i18n'
 import { displayPath } from './design/paths'
-import { client, sheet, command, useUI, get, ui, confirmAction, current, textScale } from './store'
+import { client, sheet, command, useUI, get, ui, confirmAction, current, textScale, fail } from './store'
 import { rank } from './palette'
 import { standard, groups, recipe, printSize, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
 import { cropChoices, cropTitle } from './cropFormats'
@@ -706,7 +706,6 @@ function Signature() {
   const p = useUI((s) => s.state.preferences)
   const [author, setAuthor] = useState(p.exportAuthor ?? ''),
     [copyright, setCopyright] = useState(p.exportCopyright ?? '')
-  languageAtStart ??= p.language ?? 'system'
   const set = (values: Partial<Preferences>) => void command({ type: 'preferences', values })
   return (
     <section className={s.signature} aria-label={t('settings.signature')}>
@@ -812,13 +811,13 @@ function ArchiveSettings() {
   )
 }
 
-/** The choice this window started with; another one waits for a restart. */
-let languageAtStart: InterfaceLanguage | undefined
-
 function Settings() {
   const [tab, select] = useState('settings.general'),
+    [restartingForLanguage, setRestartingForLanguage] = useState(false),
     state = useUI((s) => s.state),
     p = state.preferences
+  /** The choice this window started with; another one waits for a restart. */
+  const languageAtStart = useRef<InterfaceLanguage>(p.language ?? 'system').current
   const roll = state.rolls.find((r) => !r.removedAt && r.id === state.selectedRollID) ?? state.rolls.find((r) => !r.removedAt)
   // Windows asks for more than the setting does.
   const systemText = useUI((s) => textScale(s) > textScale({ ...s, systemText: 1 }))
@@ -855,7 +854,16 @@ function Settings() {
             format={(k) => t('language.' + k)}
             change={(language) => set({ language })}
           />
-          {(p.language ?? 'system') !== languageAtStart && <small role="status">{t('language.restart')}</small>}
+          {(p.language ?? 'system') !== languageAtStart && <>
+            <small role="status">{t('language.restart')}</small>
+            {restartingForLanguage ? <small role="status">{t('language.restartBusy')}</small> :
+              <B label={t('language.restartButton')} onClick={async () => {
+                setRestartingForLanguage(true)
+                while (get().importing || get().state.batch || activeJobs())
+                  await new Promise((resolve) => setTimeout(resolve, 250))
+                await client.invoke('host.close', {}).catch(fail)
+              }} />}
+          </>}
           <Check
             data-feature="settings.advance"
             value={p.autoAdvance}

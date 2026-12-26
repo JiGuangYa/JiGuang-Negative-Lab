@@ -12,6 +12,20 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
     private var pendingOpenURLs: [URL] = []
     private var isOpenedURLImportScheduled = false
 
+    override init() {
+        // Bundle localization reads AppleLanguages before the first window is
+        // made. Keep this in JNL's own defaults domain so a test suite or a
+        // second app using the same Mac never changes the user's global list.
+        let defaults = AppDefaults.store
+        if let raw = defaults.string(forKey: "JNLLanguage"),
+           let language = InterfaceLanguage(rawValue: raw), language != .system {
+            defaults.set([language.rawValue], forKey: "AppleLanguages")
+        } else {
+            defaults.removeObject(forKey: "AppleLanguages")
+        }
+        super.init()
+    }
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         AppAppearance.apply(
             AppDefaults.store.string(forKey: AppAppearance.defaultsKey) ?? AppAppearance.dark.rawValue

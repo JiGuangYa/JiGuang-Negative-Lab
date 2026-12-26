@@ -3083,3 +3083,6 @@
 
 "windows.inspector.paper-response" = "Print paper response";
 "inspector.dustSensitivity" = "Detection sensitivity (careful by default)";
+
+"language.restartBusy" = "Waiting for imports and exports to finish…";
+"language.restartButton" = "Restart JNL";

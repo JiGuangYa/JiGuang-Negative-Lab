@@ -3083,3 +3083,6 @@
 
 "windows.inspector.paper-response" = "相纸响应";
 "inspector.dustSensitivity" = "检测灵敏度（默认较谨慎）";
+
+"language.restartBusy" = "正在等待导入和导出完成…";
+"language.restartButton" = "重新启动 JNL";
