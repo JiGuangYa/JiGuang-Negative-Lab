@@ -193,3 +193,14 @@ at both requested sizes. The web probe recorded 841 ms shell readiness,
 14 ready thumbnails after fast leafing through 5,000 mock frames, 123,000,000
 reported Chromium heap bytes, and a 4,076 KB production `dist` directory on the
 same Mac. The browser probe is reporting only and has no timing gate.
+
+## Paused measurement state
+
+The first completed probes on 2026-12-26 recorded 24 MP archival export at
+121,399.47 ms and 125 thumbnail slider frames at 365.78 ms median / 422.38 ms
+p95 on the M4. The in-process peak RSS delta was zero because the source
+fixture had already established the process high-water mark. The 10,000-photo
+store measured 606.77 ms load, 444.32 MB peak footprint, 1,071.07 ms full save,
+and a 43,929.68 ms checkpoint edit with a 78.42 ms longest main-actor interval.
+The 50,000-photo, 45 MP and 100 MP runs were paused before results. The report
+file records the exact partial results and next steps.
