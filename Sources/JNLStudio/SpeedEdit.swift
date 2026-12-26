@@ -257,5 +257,5 @@ package extension LibraryStore {
     }
 
     /// How many photos the held key changes.
-    var speedEditCount: Int { speedEditSession?.starts.count ?? effectiveSelectionIDs.count }
+    var speedEditCount: Int { changeable(effectiveSelectionIDs).count }
 }

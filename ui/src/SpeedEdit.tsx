@@ -3,7 +3,7 @@ import { speedEditSteps, speedEditPoints } from './bridge/generated/spec'
 import type { SpeedEditControl } from './bridge/generated/studio'
 import { t } from './i18n'
 import { shownValue } from './film'
-import { command, current, get, ui, useUI, type UI } from './store'
+import { command, current, get, held, ui, useUI, type UI } from './store'
 import { execute, holdMilliseconds, shortcuts, showsPrinter, speedEditKeys } from './commands'
 import s from './SpeedEdit.module.css'
 
@@ -182,7 +182,8 @@ export function SpeedEdit() {
   useEffect(listen, [])
   const control = useUI((s) => s.speedEdit),
     d = useUI((s) => current(s)?.adjustments),
-    count = useUI((s) => s.state.selectedAssetIDs.length)
+    // Locked photos stay as they are.
+    count = useUI((s) => s.state.selectedAssetIDs.filter((id) => !held(s, id)).length)
   if (!control || !d) return null
   const places = digits[control] ?? 2,
     value = +shownValue(control, d[control]).toFixed(places)
