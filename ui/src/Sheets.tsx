@@ -244,7 +244,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       </div>
       <div className={s.form}>
         <Pick
-          data-feature="export.flat-master"
+          data-feature="export.flat-master.mode"
           value={d.renderMode ?? 'finished'}
           options={['finished', 'flatMaster']}
           format={(v) => t(v === 'flatMaster' ? 'export.flatMaster' : 'export.finished')}

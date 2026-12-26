@@ -8,5 +8,5 @@ test('selects a flat master TIFF export', async ({ page }) => {
   await click(dialog, 'export.flat-master')
   await expect(feature(dialog, 'export.format')).toHaveValue('tiff')
   await expect(feature(dialog, 'export.depth')).toHaveValue('16')
-  await expect(feature(dialog, 'export.flat-master')).toHaveValue('flatMaster')
+  await expect(feature(dialog, 'export.flat-master.mode')).toHaveValue('flatMaster')
 })
