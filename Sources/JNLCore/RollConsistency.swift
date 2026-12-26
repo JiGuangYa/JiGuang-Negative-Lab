@@ -130,7 +130,7 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
 
     /// Scans that can be compared: the same camera, and either the same
     /// settings or settings whose effect on the brightness is known.
-    private struct Setup: Hashable {
+    struct Setup: Codable, Hashable, Sendable {
         var camera: String?
         var session: DensityScanSession?
         var knowsAperture = false

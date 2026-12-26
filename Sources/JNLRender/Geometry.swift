@@ -248,7 +248,7 @@ struct OutputPlan: Sendable {
                 target = longest * export.downscaleFactor(
                     width: Double(g.width), height: Double(g.height), captionLines: captionLines)
             } else {
-                target = Double(export?.maxLongEdge ?? Int(longest))
+                target = Double(export?.longEdgeLimit(width: Double(g.width), height: Double(g.height)) ?? Int(longest))
             }
         case .preview(let edge), .thumbnail(let edge):
             target = Double(edge)

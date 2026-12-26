@@ -78,6 +78,31 @@ package extension LibraryStore {
         }
     }
 
+    /// The same, but only once the pointer is over another program. Until
+    /// then the drag may end on a roll or an album.
+    func dragOutWhenOutside(_ id: UUID) {
+        if !isDragHeld, platform.isPointerOutside { dragOut(id) }
+    }
+
+    /// The pointer came back before the files were there.
+    func returnDragOut() {
+        guard isDragHeld else { return }
+        guard !platform.isPointerOutside else { return releaseDragOut() }
+        isDragHeld = false
+        shareTask?.cancel()
+        shareTask = nil
+        shareNumber += 1
+        sharePreparation = nil
+        statusNotice = .empty
+    }
+
+    /// Why nothing of a drag could go to another program, without telling yet.
+    func dragOutRefusal(from id: UUID) -> StudioMessage? {
+        let before = statusNotice
+        defer { statusNotice = before }
+        return photosToDrag(from: id) == nil ? statusNotice : nil
+    }
+
     /// The button went up. The files are still made, for the next try.
     func releaseDragOut() { isDragHeld = false }
 

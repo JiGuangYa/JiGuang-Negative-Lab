@@ -9,15 +9,15 @@ import {
   Warning20Filled,
   WeatherSunny20Regular,
 } from '@fluentui/react-icons'
-import { canFindRetakes } from './commands'
-import { B } from './design/Controls'
+import { can, canFindRetakes } from './commands'
+import { B, Check } from './design/Controls'
 import { ScrollViewer } from './design/ScrollViewer'
 import { consistencyIssues } from './bridge/generated/spec'
 import type { LightGroupsState, RollConsistencyFrame, RollConsistencyIssue } from './bridge/generated/studio'
 import { studioText, t } from './i18n'
 import { Action } from './Action'
 import { useSize } from './Library'
-import { command, get, useUI } from './store'
+import { command, get, textScale, useUI } from './store'
 import s from './Consistency.module.css'
 
 type Measure = 'baseDensity' | 'exposure' | 'warmth' | 'tint'
@@ -49,17 +49,25 @@ const describe = (frame: RollConsistencyFrame) =>
     ...(frame.exposure === undefined ? [t('consistency.unmeasured')] : frame.issues.map(title)),
   ].join(', ')
 
-const plots: { name: Measure; top: number; height: number }[] = [
+/** At the standard text size; the lines of the legend stand beside them. */
+const rows: { name: Measure; top: number; height: number }[] = [
   { name: 'baseDensity', top: 20, height: 46 },
   { name: 'exposure', top: 74, height: 52 },
   { name: 'warmth', top: 134, height: 46 },
 ]
-const strip = { top: 184, height: 8 },
-  axis = 210,
-  height = 216
+const useLayout = () => {
+  const text = useUI(textScale)
+  return {
+    plots: rows.map((x) => ({ ...x, top: x.top * text, height: x.height * text })),
+    strip: { top: 184 * text, height: 8 },
+    axis: 210 * text,
+    height: 216 * text,
+  }
+}
 
 /** Compares the frames of a roll with each other, below the photo. */
 export function Consistency() {
+  const canBorrow = useUI(() => can('consistency.white-source'))
   const session = useUI((s) => s.state.consistency),
     roll = useUI((s) => s.state.rolls.find((r) => r.id === s.state.consistency?.rollID)?.name)
   const canCheck = useUI((s) => canFindRetakes(s.state.rolls.find((r) => r.id === s.state.consistency?.rollID)))
@@ -159,6 +167,23 @@ export function Consistency() {
           </B>
         </p>
       )}
+      {!lights && (
+        <div className={s.note + ' row ' + s.range}>
+          <Check
+            data-feature="consistency.range"
+            value={session.range.isOn}
+            disabled={!!session.range.refusal}
+            title={session.range.refusal ? studioText(session.range.refusal) : t('consistency.range.hint')}
+            change={() => command({ type: 'consistency', action: 'range', rollID: session.rollID })}
+          />
+          {session.range.isOn && <span>{t('consistency.range.count', session.range.shared, session.range.alone)}</span>}
+          <span className="grow" />
+          {session.whiteSource && <span className="cut">{t('consistency.white', session.whiteSource)}</span>}
+          <Action data-feature="consistency.white-source" className="ghost" data-tip={canBorrow ? t('whiteSource.help') : t('studio.whiteSourceNone')}>
+            {t('consistency.white-source')}
+          </Action>
+        </div>
+      )}
       {lights ? (
         <Lights frames={report.frames} lights={lights} />
       ) : table ? (
@@ -252,6 +277,7 @@ function Chart({
   limits: Record<Measure, number>
   current?: string
 }) {
+  const { plots, strip, axis, height } = useLayout()
   const [ref, size] = useSize<HTMLDivElement>(),
     viewport = useRef<HTMLDivElement>(null)
   const [pointed, point] = useState<string>()

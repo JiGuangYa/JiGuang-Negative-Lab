@@ -92,7 +92,8 @@ void apply_theme(void) {
     BOOL mica = shell.integrated && useMaterial && SUCCEEDED(hr);
     MARGINS margins = mica ? (MARGINS){-1, -1, -1, -1} : (MARGINS){0};
     if (FAILED(DwmExtendFrameIntoClientArea(shell.hwnd, &margins))) mica = FALSE;
-    shell.theme = (JNLTheme){shell.theme.mode, dark, high, transparent, animations, mica, shell.fullscreen, accent & 0xffffff};
+    shell.theme = (JNLTheme){shell.theme.mode, dark, high, transparent, animations, mica, shell.fullscreen, accent & 0xffffff,
+        (int32_t)setting(L"Software\\Microsoft\\Accessibility", L"TextScaleFactor", 100)};
     InvalidateRect(shell.hwnd, NULL, TRUE);
     if (shell.ready) shell.notify(shell.context, "theme", NULL, NULL);
 }
@@ -294,6 +295,10 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_SIZE: resize_browser(); break;
     case WM_MOVE: move_browser(); break;
     case WM_SETFOCUS: focus_browser(); break;
+    case WM_ACTIVATE:
+        if (LOWORD(wp) != WA_INACTIVE) withdraw_notice();
+        break;
+    case NOTICE_MESSAGE: notice_event(lp); return 0;
     case WM_EXITSIZEMOVE: save_placement(); break;
     case WM_SETTINGCHANGE:
     case WM_THEMECHANGED:
@@ -345,6 +350,7 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WEB_EXIT:
         if (!closing) return 0;
         save_placement();
+        withdraw_notice();
         close_browser();
         DestroyWindow(hwnd);
         PostQuitMessage((int)wp);

@@ -21,6 +21,7 @@ LPCWSTR localized(UINT id);
 #define SETTINGS L"Software\\JiGuang\\Negative Lab"
 #define WEB_MESSAGE (WM_APP + 1)
 #define WEB_EXIT (WM_APP + 2)
+#define NOTICE_MESSAGE (WM_APP + 4)
 #define CAPTURE_TIMER 1
 #define TIMEOUT_TIMER 2
 enum { NORMAL, SELF_TEST, SMOKE };
@@ -49,6 +50,8 @@ void capture_browser(void);
 HRESULT capture_window(LPCWSTR destination, IStream *preview);
 void apply_theme(void);
 void refresh_taskbar(void);
+void withdraw_notice(void);
+void notice_event(LPARAM event);
 
 static inline HRESULT last_error(void) {
     DWORD error = GetLastError();

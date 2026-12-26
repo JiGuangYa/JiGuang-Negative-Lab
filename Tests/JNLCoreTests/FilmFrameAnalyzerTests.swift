@@ -35,6 +35,7 @@ struct FilmFrameAnalyzerTests {
     func invalidBufferUsesDeterministicFallback() {
         #expect(FilmFrameAnalyzer.analyze(rgba8: [], width: 160, height: 120) == .fallback)
         #expect(FilmFrameAnalyzer.analyze(rgba8: [0, 0, 0, 255], width: 1, height: 1) == .fallback)
+        #expect(FilmFrameAnalyzer.analyze(rgba8: [], width: Int.max, height: 24) == .fallback)
     }
 
     @Test("Top-first decoder rows produce bottom-left aperture coordinates")

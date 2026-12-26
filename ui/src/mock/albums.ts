@@ -46,7 +46,7 @@ export function matcher(album: SmartAlbum, missing: Set<string>, recipe?: Export
     const test = ({ field, comparison, value }: SmartAlbumRule) => {
       const found = {
         rating: a.rating, colorLabel: String(a.colorLabel), iso: r.ratedISO, stock: r.filmStock, camera: r.filmCamera,
-        lens: a.record?.lens ?? r.filmLens, roll: r.name, place: a.record?.place, filename: a.filename,
+        lens: a.record?.lens ?? r.filmLens, roll: r.name, place: a.record?.place, keyword: (a.keywords ?? []).join('\n'), filename: a.filename,
         date: a.record?.exposedAt, note: [a.record?.note, r.rollNotes].filter(Boolean).join('\n'),
         sleeve: r.processing?.sleeve, developer: r.processing?.developer, lab: r.processing?.lab, developed: r.processing?.date,
         push: r.processing?.push,

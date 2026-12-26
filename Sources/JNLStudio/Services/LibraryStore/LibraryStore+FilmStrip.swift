@@ -325,6 +325,7 @@ package extension LibraryStore {
                     originalFileInfo: source.originalFileInfo
                 )
                 child.isSlide = source.isSlide
+                child.retouchedFrom = source.retouchedFrom
                 child.isBlackAndWhite = source.isBlackAndWhite
                 child.otherMonochrome = source.otherMonochrome
                 return child

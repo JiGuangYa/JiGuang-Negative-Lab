@@ -3,6 +3,7 @@
 import type { CurvePoint, FilmAdjustments, RecipeValue, StudioPhrase } from '../bridge/generated/studio'
 import { curveChannels, defaults, mixerHues, paperGrades } from '../bridge/generated/spec'
 import { isLine, line } from '../bridge/curve'
+import { shownValue } from '../film'
 
 export interface Recipe {
   name: string
@@ -102,7 +103,7 @@ export function values(r: Recipe): RecipeValue[] {
     if (!value || key === 'gamma') continue
     add(
       key === 'saturation' ? 'inspector.localSaturation' : 'inspector.' + key,
-      text(key === 'exposure' ? signed(value, 2) : signed(key === 'temperature' || key === 'tint' ? value : value * 100)),
+      text(key === 'exposure' ? signed(value, 2) : signed(key === 'temperature' || key === 'tint' ? shownValue(key, value) : value * 100)),
     )
   }
   for (const key of ranges) {

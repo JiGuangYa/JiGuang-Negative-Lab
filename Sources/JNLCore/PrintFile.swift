@@ -28,6 +28,15 @@ public enum PrintFile {
         return result
     }
 
+    /// The compressed picture alone, to stand behind segments of its own.
+    public static func jpegBody(_ encoded: Data) throws -> Data { try JPEGBody(encoded).data }
+
+    /// The JFIF segment with the resolution of the print.
+    public static func jfif(pixelsPerInch: Int) -> Data {
+        let density = [UInt8(pixelsPerInch >> 8 & 255), UInt8(pixelsPerInch & 255)]
+        return Data([0xff, 0xe0, 0, 16]) + Data("JFIF\0".utf8) + Data([1, 2, 1] + density + density + [0, 0])
+    }
+
     /// Baseline uncompressed RGB.
     public static func tiff(_ page: PrintRaster, pixelsPerInch: Int) throws -> Data {
         let count = page.width * page.height * 3

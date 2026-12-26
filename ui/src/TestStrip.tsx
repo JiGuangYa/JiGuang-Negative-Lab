@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { client, command, useUI } from './store'
 import { t } from './i18n'
+import { shownValue } from './film'
 import { B } from './design/Controls'
 import { upload } from './bridge/client'
 import { useSize } from './Library'
@@ -99,8 +100,8 @@ function Cell({ a, cell, index, page, focused }: {
     )
   }, [a.id, renderRevision, key, isAvailable, index])
   const now = index === 4,
-    names = axes[page].map((id) => t('inspector.develop.' + id) + ' ' + signed(values[id], digits[id])),
-    numbers = axes[page].map((id) => signed(values[id], digits[id])).join('  ')
+    names = axes[page].map((id) => t('inspector.develop.' + id) + ' ' + signed(shownValue(id, values[id]), digits[id])),
+    numbers = axes[page].map((id) => signed(shownValue(id, values[id]), digits[id])).join('  ')
   return (
     <button
       type="button"

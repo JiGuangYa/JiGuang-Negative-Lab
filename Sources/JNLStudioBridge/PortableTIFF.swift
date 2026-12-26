@@ -59,6 +59,12 @@ package struct PortableTIFF: ScanEncoder {
             try handle.write(contentsOf: bytes.count % 2 == 0 ? bytes : bytes + Data([0]))
             return (bytes.count, place)
         }
+        let resolution = recipe.pixelsPerInch(width: width, height: height)
+        let density = Int(try handle.offset())
+        if let resolution {
+            let value = withUnsafeBytes(of: UInt32(resolution).littleEndian) { Data($0) } + Data([1, 0, 0, 0])
+            try handle.write(contentsOf: value + value)
+        }
         let artist = try field(metadata?.creator), copyright = try field(metadata?.rights)
         let dates = try handle.offset()
         guard dates < UInt32.max - 128 else { throw RenderError.invalidImage }
@@ -77,7 +83,7 @@ package struct PortableTIFF: ScanEncoder {
             number(value)
         }
         let base = exif == nil ? 11 : 12
-        number(base + (xmp.isEmpty ? 0 : 1) + (artist == nil ? 0 : 1) + (copyright == nil ? 0 : 1), 2)
+        number(base + (resolution == nil ? 0 : 3) + (xmp.isEmpty ? 0 : 1) + (artist == nil ? 0 : 1) + (copyright == nil ? 0 : 1), 2)
         tag(256, 4, 1, width)
         tag(257, 4, 1, height)
         tag(258, 3, channels, gray ? bits : depths)
@@ -87,7 +93,12 @@ package struct PortableTIFF: ScanEncoder {
         tag(277, 3, 1, channels)
         tag(278, 4, 1, height)
         tag(279, 4, 1, count)
+        if resolution != nil {
+            tag(282, 5, 1, density)
+            tag(283, 5, 1, density + 8)
+        }
         tag(284, 3, 1, 1)
+        if resolution != nil { tag(296, 3, 1, 2) }
         if let artist { tag(315, 2, artist.count, artist.value) }
         if !xmp.isEmpty { tag(700, 1, xmp.count, profile + icc.count) }
         if let copyright { tag(33432, 2, copyright.count, copyright.value) }

@@ -24,7 +24,7 @@ package extension LibraryStore {
         case .unconverted: "所有负片都已校正"
         case .favorites: "还没有收藏"
         case .recentlyEdited: "最近没有编辑"
-        case .smartAlbum: "没有符合条件的照片"
+        case .smartAlbum: selectedPhotoAlbum == nil ? "没有符合条件的照片" : L10n.catalogueTitle("windows.album.empty", fallback: "相簿还是空的")
         default: activeRolls.isEmpty ? "欢迎使用 JiGuang Negative Lab" : "没有胶片"
         }
     }
@@ -35,7 +35,8 @@ package extension LibraryStore {
         case .missingOriginals: "当前图库没有需要重新定位的文件。"
         case .unconverted: "当前图库没有待去色罩的负片。"
         case .favorites: "选中照片后按 . 或 P 即可收藏。"
-        case .smartAlbum: "照片符合这个相簿的条件后，会自动出现在这里。"
+        case .smartAlbum: selectedPhotoAlbum == nil ? "照片符合这个相簿的条件后，会自动出现在这里。"
+            : L10n.catalogueTitle("windows.album.empty-text", fallback: "把照片拖到边栏里的这个相簿上，或选中照片后从“照片”菜单的“相簿”里选择它。")
         default: "把 RAW、TIFF、JPEG 或整个翻拍文件夹拖到窗口中，或点按“导入胶片”。JNL 只链接原片，不复制也不修改它们。"
         }
     }
@@ -59,8 +60,10 @@ package extension LibraryStore {
         if asset.isFavorite { parts.append(phrase("contact.favorite", "收藏")) }
         if asset.isLocked == true { parts.append(phrase("contact.locked", "已锁定")) }
         if isSourceMissing(asset) { parts.append(phrase("contact.offline", "原片已离线")) }
-        if asset.isSlide == true { parts.append(phrase("slide", "反转片")) }
+        if asset.isRetouched { parts.append(phrase("contact.retouched", "已在外部修图")) }
+        else if asset.isSlide == true { parts.append(phrase("slide", "反转片")) }
         else if !asset.isDeveloped { parts.append(phrase("contact.negative", "负片")) }
+        parts += scanWarnings(of: asset).map(\.title)
         if exportState(of: asset) == .changed { parts.append(phrase("contact.changed", "导出后改过")) }
         parts.append(phrase("lightbox.position", "第 %@ 张，共 %@ 张", "\(index + 1)", "\(count ?? filteredAssets.count)"))
         return parts.joined(separator: ", ")
@@ -97,6 +100,7 @@ package extension LibraryStore {
         case .densityMaximum: return "点选 Dmax · 充分曝光的最深区域"
         case .neutralWhiteBalance: return "点选中性灰或白色区域"
         case .greyPair: return greyPairSummary
+        case .fade: return fadeSummary
         case .radialMask:
             return switch selectedPart?.kind {
             case .luminance, .color: L10n.catalogueTitle("windows.mask.pick", fallback: "点按照片取样")

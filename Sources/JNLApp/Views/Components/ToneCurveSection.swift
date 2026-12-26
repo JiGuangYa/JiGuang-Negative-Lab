@@ -60,7 +60,7 @@ struct ToneCurveSection: View {
                 .help(text("windows.inspector.curve.reset", "重置全部曲线"))
                 .accessibilityLabel(text("windows.inspector.curve.reset", "重置全部曲线"))
             }
-            .controlSize(.small)
+            .textControlSize(.small)
 
             if !store.foldedSections.contains(.curve) { curveControls(curve) }
         }
@@ -85,7 +85,7 @@ struct ToneCurveSection: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .controlSize(.small)
+                .textControlSize(.small)
             }
 
             ToneCurvePlot(channel: channel, curve: curve, selected: $selected)
@@ -114,9 +114,19 @@ struct ToneCurveSection: View {
                 }
                 .buttonStyle(.glass)
                 .tint(store.greyPair == nil ? nil : Color.accentColor)
-                .controlSize(.small)
+                .textControlSize(.small)
                 .disabled(!store.canPerform(.greyPair))
                 .help(store.refusal(of: .greyPair)?.text ?? L10n.catalogueTitle("grey.help", fallback: "各点一处暗的和亮的灰色，分别去掉暗部和亮部的偏色"))
+                // jnl-feature: inspector.curve.fade
+                Button { store.perform(.restoreFade) } label: {
+                    Label(store.title(for: .restoreFade), systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.glass)
+                .tint(store.fade == nil ? nil : Color.accentColor)
+                .controlSize(.small)
+                .disabled(!store.canPerform(.restoreFade))
+                .help(store.refusal(of: .restoreFade)?.text ?? L10n.catalogueTitle("fade.help", fallback: "旧反转片和旧底片的三层染料褪色不一，按画面里的灰色分别拉回来"))
             }
         }
     }

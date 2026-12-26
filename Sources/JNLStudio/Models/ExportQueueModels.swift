@@ -28,6 +28,9 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
     package var filmLens: String? = nil
     package var ratedISO: Int? = nil
     package var rollNotes: String? = nil
+    package var photoKeywords: [String]? = nil
+    package var photoTitle: String? = nil
+    package var caption: String? = nil
     /// Position on the roll, for the caption of a gallery margin.
     package var frameNumber: Int? = nil
     /// Notes about this very frame. They win over those of the roll.
@@ -62,7 +65,8 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
     }
 
     package var keywords: [String] {
-        var values = ["胶片扫描", "film scan"]
+        var values = photoKeywords ?? []
+        values += ["胶片扫描", "film scan"]
         if let filmStock, !filmStock.isEmpty { values.append(filmStock) }
         if let rollName, !rollName.isEmpty { values.append(rollName) }
         let details = archive
@@ -118,11 +122,14 @@ package struct ExportMetadata: Codable, Hashable, Sendable {
             attributes += " Iptc4xmpCore:Location=\"\(escaped(place))\""
         }
         let subject = keywords.map { "<rdf:li>\(escaped($0))</rdf:li>" }.joined()
+        let hierarchy = keywords.map { "<rdf:li>\(escaped($0.replacingOccurrences(of: "/", with: "|")))</rdf:li>" }.joined()
+        spaces += " xmlns:lr=\"http://ns.adobe.com/lightroom/1.0/\""
+        let description = caption?.isEmpty == false ? caption! : summary
         return """
         <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">\
         <rdf:Description rdf:about="" \(spaces) \(attributes)>\
-        \(text("title", title))\(text("description", summary))\(signature)\
-        <dc:subject><rdf:Bag>\(subject)</rdf:Bag></dc:subject></rdf:Description></rdf:RDF></x:xmpmeta>
+        \(text("title", photoTitle?.isEmpty == false ? photoTitle! : title))\(text("description", description))\(signature)\
+        <dc:subject><rdf:Bag>\(subject)</rdf:Bag></dc:subject><lr:hierarchicalSubject><rdf:Bag>\(hierarchy)</rdf:Bag></lr:hierarchicalSubject></rdf:Description></rdf:RDF></x:xmpmeta>
         """
     }
 }
@@ -147,7 +154,10 @@ package extension ExportRecipe {
         values[.exposure] = metadata.record?.exposure
         values[.date] = metadata.record?.exposedAt.map { String($0.prefix(10)) }
         values[.number] = metadata.record?.number ?? metadata.frameNumber.map(String.init)
-        return frame.lines(values)
+        let words = [metadata.photoTitle, metadata.caption].compactMap { value in
+            value?.trimmingCharacters(in: .whitespacesAndNewlines)
+        }.filter { !$0.isEmpty }
+        return words.enumerated().map { FrameCaptionLine(text: $0.element, isTitle: $0.offset == 0) } + frame.lines(values)
     }
 }
 

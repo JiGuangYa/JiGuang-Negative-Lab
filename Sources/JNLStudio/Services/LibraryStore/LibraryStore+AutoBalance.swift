@@ -29,11 +29,30 @@ package extension LibraryStore {
         return changes.count
     }
 
+    /// The base or white of these photos changed. What was chosen by itself
+    /// is chosen again, the rest stays.
+    internal func balanceAgain(_ ids: Set<UUID>) {
+        let coloured = ids.filter { asset(withID: $0)?.adjustments.neutralWhiteBalance?.isAutomatic == true }
+        apply(balances(for: ids, colour: false, tone: keepsQuietScenes))
+        apply(balances(for: coloured, colour: true, tone: false))
+    }
+
+    /// The same for a roll as it would be, for a look before anything changes.
+    internal func balancedAgain(_ roll: FilmRoll, _ ids: Set<UUID>) -> FilmRoll {
+        var roll = roll
+        let coloured = Set(roll.assets.filter { ids.contains($0.id) && $0.adjustments.neutralWhiteBalance?.isAutomatic == true }.map(\.id))
+        for (ids, colour) in [(ids, false), (coloured, true)] {
+            let changes = balances(for: ids, colour: colour, tone: !colour && keepsQuietScenes, in: [roll])
+            for index in roll.assets.indices { if let change = changes[roll.assets[index].id] { Self.take(change, &roll.assets[index]) } }
+        }
+        return roll
+    }
+
     private typealias Balance = (balance: NeutralWhiteBalance?, headroom: Double?)
 
-    private func balances(for ids: Set<UUID>, colour: Bool, tone: Bool, replacing: Bool = false) -> [UUID: Balance] {
+    private func balances(for ids: Set<UUID>, colour: Bool, tone: Bool, replacing: Bool = false, in source: [FilmRoll]? = nil) -> [UUID: Balance] {
         var changes: [UUID: Balance] = [:]
-        for roll in rolls where roll.assets.contains(where: { ids.contains($0.id) }) {
+        for roll in source ?? rolls where roll.assets.contains(where: { ids.contains($0.id) }) {
             for frames in measuredFrames(of: roll) {
                 var seen = Set<UUID>(), leans: [RollCast.Lean] = []
                 let measured = frames.map { asset, analysis in
@@ -53,7 +72,10 @@ package extension LibraryStore {
                     guard adjustments.densityCalibration?.hasColorChartCalibration != true,
                           let statistics = frame.analysis.densityStatistics else { continue }
                     var headroom = adjustments.densityCalibration?.whiteHeadroom
-                    if tone, headroom == nil || adjustments.densityCalibration?.isHeadroomAutomatic == true {
+                    if adjustments.densityCalibration?.filmBase?.isRollWhite == true {
+                        // The shared range already leaves room for quiet scenes.
+                        if adjustments.densityCalibration?.isHeadroomAutomatic == true { headroom = nil }
+                    } else if tone, headroom == nil || adjustments.densityCalibration?.isHeadroomAutomatic == true {
                         headroom = SceneHeadroom.value(statistics, frame.profile)
                     }
                     var balance = adjustments.neutralWhiteBalance
@@ -76,16 +98,18 @@ package extension LibraryStore {
 
     private func apply(_ changes: [UUID: Balance]) {
         for (id, change) in changes where !isHeld(id) {
-            mutateAsset(id) { asset in
-                asset.adjustments.neutralWhiteBalance = change.balance
-                if change.headroom != asset.adjustments.densityCalibration?.whiteHeadroom {
-                    var calibration = asset.adjustments.densityCalibration ?? DensityCalibration()
-                    calibration.setHeadroom(change.headroom, isAutomatic: true)
-                    asset.adjustments.densityCalibration = calibration.isEmpty ? nil : calibration
-                }
-                asset.isEdited = true
-            }
+            mutateAsset(id) { Self.take(change, &$0) }
         }
+    }
+
+    private static func take(_ change: Balance, _ asset: inout FilmAsset) {
+        asset.adjustments.neutralWhiteBalance = change.balance
+        if change.headroom != asset.adjustments.densityCalibration?.whiteHeadroom {
+            var calibration = asset.adjustments.densityCalibration ?? DensityCalibration()
+            calibration.setHeadroom(change.headroom, isAutomatic: true)
+            asset.adjustments.densityCalibration = calibration.isEmpty ? nil : calibration
+        }
+        asset.isEdited = true
     }
 
     /// A negative developed by its density whose colour no chart settles.

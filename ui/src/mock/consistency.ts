@@ -1,9 +1,37 @@
-import { developed, filmKind } from '../film'
+import { developed, filmKind, sharesRange } from '../film'
 import type { FilmAsset, FilmRoll, LightGroupsState, RollConsistencyIssue, RollConsistencyFrame, ConsistencyState, StudioPhrase } from '../bridge/generated/studio'
 
 const limits = { baseDensity: 0.04, exposure: 1.4, warmth: 60, tint: 15 }
 const wave = (i: number, step: number) => Math.sin(i * step) * 0.6 + Math.sin(i * step * 2.7) * 0.4
 const encode = (ev: number) => Math.min(1, 1.055 * (0.34 * 2 ** ev) ** (1 / 2.4) - 0.055)
+
+const developedNegatives = (roll: FilmRoll) => roll.assets.filter((a) => !a.trashedAt && a.isConverted && !a.isSlide)
+const sampled = (a: FilmAsset) => {
+  const c = a.adjustments.densityCalibration
+  return !!(c?.filmBase && !c.filmBase.isRollWhite) || !!(c?.maximumDensity && !c.maximumDensity.isRollWhite)
+}
+
+/** What a frame has to do with the range of its roll. Frame 8 of the mock was
+ *  scanned under a dimmer light. */
+export const rangeRole = (roll: FilmRoll, a: FilmAsset) =>
+  a.adjustments.densityCalibration?.filmBase?.isRollWhite ? 'shared' as const
+    : !sharesRange(roll) || !a.isConverted || a.isSlide || sampled(a) ? undefined
+    : roll.sharedRange!.leftOut?.includes(a.id) ? 'alone' as const : 'different' as const
+
+/** The roll with the numbers it shares, or each frame with its own again. */
+export function shareRange(roll: FilmRoll, sharedRange: FilmRoll['sharedRange'], held: (id: string) => boolean): FilmRoll {
+  const lent = (red: number, green: number, blue: number, a: FilmAsset) => ({ linearRGB: { red, green, blue }, sampledAt: a.importedAt, isRollWhite: true })
+  return { ...roll, sharedRange, assets: roll.assets.map((a, i) => {
+    if (a.trashedAt || !a.isConverted || a.isSlide || sampled(a) || held(a.id)) return a
+    const { filmBase: _, maximumDensity: __, ...rest } = a.adjustments.densityCalibration ?? {}
+    const joins = sharedRange && !sharedRange.leftOut?.includes(a.id) && i !== 7
+    return { ...a, isEdited: true, adjustments: { ...a.adjustments, densityCalibration: joins
+      ? { ...rest, filmBase: lent(0.62, 0.36, 0.21, a), maximumDensity: lent(0.02, 0.012, 0.007, a) }
+      : Object.keys(rest).length ? rest : undefined } }
+  }) }
+}
+
+export const canShareRange = (roll: FilmRoll) => sharesRange(roll) || developedNegatives(roll).filter((a) => !a.copyOf).length >= 3
 
 /** A believable roll: a flicker, a thin and a dense frame, and one under a lamp. */
 /** Every fifth developed photo of the mock shows nothing white. */
@@ -70,13 +98,20 @@ export function consistency(roll: FilmRoll, selected: string | undefined, pendin
   if (outliers.some((f) => f.issues.some((i) => i.endsWith('Base')))) notes.push(note('consistency.flicker'))
   const colourless = photos.filter((a) => a.isBlackAndWhite).length
   if (colourless) notes.push(note('consistency.blackAndWhite', String(colourless)))
-  const family = roll.assets.find((a) => a.id === selected)
+  const family = roll.assets.find((a) => a.id === selected),
+    negatives = developedNegatives(roll),
+    shared = negatives.filter((a) => rangeRole(roll, a) === 'shared').length
   return {
     rollID: roll.id,
     report: { frames, limits },
     notes,
     pending,
     withoutWhite: withoutWhite(roll).length,
+    range: {
+      isOn: sharesRange(roll), shared, alone: negatives.length - shared,
+      refusal: canShareRange(roll) ? undefined : note('studio.sharedRangeFew'),
+    },
+    whiteSource: roll.borrowedWhite?.name,
     matchRefusal: !family || !developed(family) ? note('studio.matchReference')
       : outliers.some((f) => f.id === (family.copyOf ?? family.id)) ? note('studio.matchOutlier')
       : undefined,

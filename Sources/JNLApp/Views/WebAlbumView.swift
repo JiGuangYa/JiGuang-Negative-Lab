@@ -21,7 +21,7 @@ struct WebAlbumView: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     Divider()
                     settings($store.webAlbumRecipe, session)
-                        .frame(width: 348)
+                        .frame(width: CGFloat(348).withText)
                         .disabled(session.isWriting)
                 }
                 Divider()

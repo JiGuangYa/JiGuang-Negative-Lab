@@ -69,7 +69,7 @@ function schema(name) {
 }
 const methods = {curveTarget:['CurvePress','CurveTarget'],photoMenu:['PhotoTarget','PhotoMenu'],palette:['PaletteQuery','PaletteResults'],measure:['CanvasPoint','Measurement'],hello:[null,'Hello'],state:[null,'StudioState'],command:['StudioCommand',null],
   preview:['PixelRequest',null],cancel:['Cancel',null],respond:['Answer',null],close:[null,'Bool']}
-const events = {startup:'StartupProgress',delta:'StateDelta',state:'StudioState',progress:'Progress',update:'UpdateProgress',importing:'Importing',notice:'Notice',prompt:'Prompt',error:'StudioError'}
+const events = {startup:'StartupProgress',delta:'StateDelta',state:'StudioState',progress:'Progress',update:'UpdateProgress',importing:'Importing',notice:'Notice',opened:'Opened',prompt:'Prompt',error:'StudioError'}
 const commands = cases('CommandName').map(type => {
   let payload = type[0].toUpperCase()+type.slice(1)+'Command'
   if (['preset','look','template','snapshot'].includes(type)) payload = 'CatalogCommand'
@@ -133,14 +133,14 @@ for (const [id, step] of Object.entries({exposure:.05,contrast:.01,highlights:.0
 Object.assign(ranges, {straightenDegrees:range('straighten',.1),amount:range('gradeAmount',.01),hue:range('gradeHue',1),
   brush:range('brushRadius',.001),radius:range('spotRadius',.001),paper:range('paperWarmth',.01),localRadius:range('radiusX',.005),localEV:range('localExposure',.05),headroom:range('whiteHeadroom',.01)})
 delete specs.stripRanges
-const annotations = {cropOptions:'{ id: CropAspectPreset; size: string; extended: boolean }[]',menuSpecs:'{ id: string; sections: MenuRow[][] }[]',curveStyles:'{ id: string; points: CurvePoint[] }[]',defaults:'FilmAdjustments',recipe:'ExportRecipe',sheet:'ExportFrame',contactSheet:'ContactSheetRecipe',webAlbum:'WebAlbumRecipe',lightboxSettings:'LightboxSettings',paperGrades:'{ grade: number; label: string; slope: number }[]',ratios:'Record<CropAspectPreset, number>',albumFields:'{ id: SmartAlbumField; comparisons: SmartAlbumComparison[]; choices: string[]; isText: boolean }[]'}
+const annotations = {printSize:'ExportPrintSize',printPapers:'Record<PrintLengthUnit, number[][]>',photoPrint:'PhotoPrintSettings',printMargin:'readonly [number, number, number]',cropOptions:'{ id: CropAspectPreset; size: string; extended: boolean }[]',menuSpecs:'{ id: string; sections: MenuRow[][] }[]',curveStyles:'{ id: string; points: CurvePoint[] }[]',defaults:'FilmAdjustments',recipe:'ExportRecipe',sheet:'ExportFrame',contactSheet:'ContactSheetRecipe',webAlbum:'WebAlbumRecipe',lightboxSettings:'LightboxSettings',paperGrades:'{ grade: number; label: string; slope: number }[]',ratios:'Record<CropAspectPreset, number>',albumFields:'{ id: SmartAlbumField; comparisons: SmartAlbumComparison[]; choices: string[]; isText: boolean }[]'}
 const stable = value => Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ?
   Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])])) : value
-let spec = generated+"import type { FilmAdjustments, CurvePoint, ContactSheetRecipe, WebAlbumRecipe, ExportFrame, ExportRecipe, CropAspectPreset, LightboxSettings, SmartAlbumField, SmartAlbumComparison } from './studio'\n"
+let spec = generated+"import type { FilmAdjustments, CurvePoint, ContactSheetRecipe, PhotoPrintSettings, WebAlbumRecipe, ExportFrame, ExportRecipe, ExportPrintSize, PrintLengthUnit, CropAspectPreset, LightboxSettings, SmartAlbumField, SmartAlbumComparison } from './studio'\n"
 spec += 'export interface MenuRow {\n  command?: string\n  roll?: string\n  choices?: string\n  menu?: string\n  sections?: MenuRow[][]\n}\n'
 for (const [key,value] of Object.entries(stable({...specs,ranges,frame:{x:.035,y:.115,width:.93,height:.77}, full:{x:0,y:0,width:1,height:1}}))) {
   spec += 'export const '+key+(annotations[key] ? ': '+annotations[key] : '')+' = '+JSON.stringify(value,null,2)+
-    (['ranges','mixerHues','formats','spaces','depths','tokens','curveChannels','cropGuides','filters','tonings','sharpeningTargets','sharpeningStrengths','sameNamePolicies','shapes','mattes','captions','contactLayouts','contactSizes','contactPapers','contactFormats','printMapFormats','contactTexts','webStyles','webPackagings','webCaptions','consistencyIssues','recordFields','processingFields','lightboxBackdrops','photoScopes','maskKinds'].includes(key)?' as const':'')+'\n'
+    (['ranges','mixerHues','formats','spaces','depths','tokens','curveChannels','cropGuides','filters','tonings','sharpeningTargets','printUnits','printFits','sharpeningStrengths','sameNamePolicies','shapes','mattes','captions','contactLayouts','contactSizes','contactPapers','contactFormats','printMapFormats','contactTexts','webStyles','webPackagings','webCaptions','consistencyIssues','recordFields','processingFields','lightboxBackdrops','photoScopes','maskKinds'].includes(key)?' as const':'')+'\n'
 }
 output('spec.ts',spec)
 console.log(specs.controls.length+' controls, '+specs.commands.length+' menu entries, '+commands.length+' wire commands')

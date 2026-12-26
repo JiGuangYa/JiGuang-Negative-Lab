@@ -99,6 +99,14 @@
 .failed {
   color: var(--warning);
 }
+.scan {
+  min-width: 0;
+  color: var(--dim);
+}
+.scan svg {
+  margin-right: 6px;
+  vertical-align: -3px;
+}
 .bar button {
   flex: none;
 }

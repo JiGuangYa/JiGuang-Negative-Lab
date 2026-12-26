@@ -59,9 +59,19 @@ extension StudioBridge {
             switch c.action {
             case .open: try run(.contactSheet, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
             case .print: s.printContactSheetWithPanel()
+            case .send: s.sendContactSheetToPrinter()
             case .cancel: s.cancelContactSheet()
             case .reveal: s.revealContactSheet()
             case .close: s.endContactSheet()
+            }
+        case .photoPrint:
+            let c = try read(PhotoPrintCommand.self)
+            if let settings = c.settings { s.photoPrintSettings = settings.normalized }
+            switch c.action {
+            case .open: try run(.printPhotos)
+            case .print: s.printPhotos()
+            case .cancel: s.cancelPhotoPrint()
+            case .close: s.endPhotoPrint()
             }
         case .recipe:
             let c = try read(RecipeCommand.self)
@@ -98,6 +108,25 @@ extension StudioBridge {
                 s.numberFrames(numbering)
             case .import: s.importFrameLog()
             case .export: s.exportFrameLog()
+            }
+        case .words:
+            let c = try read(WordsCommand.self)
+            switch c.action {
+            case .set:
+                let ids = c.id.map { Set([$0]) } ?? s.effectiveSelectionIDs
+                s.setWords(title: c.title, caption: c.caption, keywords: c.keywords,
+                           addKeywords: c.addKeywords, removeKeywords: c.removeKeywords, for: ids)
+            case .rename:
+                guard let old = c.old, let new = c.new else { throw StudioError.invalid }
+                s.renameKeyword(old, to: new)
+            case .renamePrompt:
+                guard let old = c.old else { throw StudioError.invalid }
+                s.renameKeywordWithPrompt(old)
+            case .delete:
+                guard let old = c.old else { throw StudioError.invalid }
+                s.deleteKeyword(old)
+            case .readSidecar:
+                s.readWordsFromSidecars(for: c.id.map { [$0] } ?? s.effectiveSelectionIDs)
             }
         case .album:
             let c = try read(AlbumCommand.self)
@@ -141,6 +170,16 @@ extension StudioBridge {
             case .reveal: s.revealWebAlbum()
             case .close: s.endWebAlbum()
             }
+        case .fade:
+            let c = try read(FadeCommand.self)
+            switch c.action {
+            case .open: try run(.restoreFade)
+            case .strength: s.setFadeStrength(c.value ?? 1)
+            case .group: s.estimateFadeOfGroup()
+            case .apply: s.applyFadeToGroup()
+            case .keep: if s.spatialEditingMode == .fade { s.finishSpatialEditing() }
+            case .discard: s.discardFade()
+            }
         case .greyPair:
             let c = try read(GreyPairCommand.self)
             switch c.action {
@@ -177,6 +216,28 @@ extension StudioBridge {
             case .all: s.includeAllLevelFrames(c.value == true)
             case .apply: s.applyLevel()
             case .close: s.endLevel()
+            }
+        case .whiteSource:
+            let c = try read(WhiteSourceCommand.self)
+            switch c.action {
+            case .open: try run(.whiteSource, (c.rollID ?? s.consistency?.rollID).map(StudioCommand.Source.roll) ?? .menu)
+            case .choose:
+                guard let id = c.id else { throw StudioError.invalid }
+                s.chooseWhiteSource(id)
+            case .apply: s.applyWhiteSource()
+            case .remove: s.removeWhiteSource()
+            case .close: s.endWhiteSource()
+            }
+        case .fixedDust:
+            let c = try read(FixedDustCommand.self)
+            switch c.action {
+            case .open: try run(.fixedDust, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .include:
+                guard let id = c.id else { throw StudioError.invalid }
+                s.includeFixedDust(id, c.value == true)
+            case .all: s.includeAllFixedDust(c.value == true)
+            case .apply: s.applyFixedDust()
+            case .close: s.endFixedDust()
             }
         case .lightCheck:
             let c = try read(LightCheckCommand.self)
@@ -312,6 +373,8 @@ extension StudioBridge {
             case .groups: try run(.lightGroups)
             case .group: if let index = c.index { s.selectLightGroup(index) }
             case .matchGroup: s.matchLightGroup()
+            case .range: try run(.sharedRange, (c.rollID ?? s.consistency?.rollID).map(StudioCommand.Source.roll) ?? .menu)
+            case .ownRange: try run(.ownRange)
             case .whites: try run(.rollWhites, (c.rollID ?? s.consistency?.rollID).map(StudioCommand.Source.roll) ?? .menu)
             }
         case .densitometer:
@@ -382,10 +445,48 @@ extension StudioBridge {
             let v = try read(BrowseCommand.self).values
             if let text = v.searchText { s.searchText = text }
             if let filter = v.libraryFilter { s.libraryFilter = filter }
-            if let order = v.sortOrder { s.sortOrder = order }
-            if let album = v.selectedAlbumID { await s.selectAlbum(album) }
+            if v.albumOrder == true { s.sort(by: nil) } else if let order = v.sortOrder { s.sort(by: order) }
+            if let album = v.selectedAlbumID {
+                s.photoAlbums.contains { $0.id == album } ? await s.selectPhotoAlbum(album) : await s.selectAlbum(album)
+            }
             else if let roll = v.selectedRollID { await s.selectRoll(roll) }
             else if let section = v.selectedSection { await s.selectSection(section) }
+        case .rollList:
+            let c = try read(RollListCommand.self)
+            switch c.action {
+            case .filter: s.filterRolls(c.value ?? "")
+            case .group:
+                guard let grouping = c.grouping else { throw StudioError.invalid }
+                try run(.groupRolls(grouping))
+            case .toggle: s.toggleRollGroup(c.value ?? "")
+            case .open: s.openFirstRollFound()
+            }
+        case .photoAlbum:
+            let c = try read(PhotoAlbumCommand.self)
+            func id() throws -> UUID {
+                guard let id = c.id else { throw StudioError.invalid }
+                return id
+            }
+            let dragged = c.photo.map(s.photosDragged) ?? []
+            // Let go over a window that lies in front of a row.
+            if [.add, .place, .roll].contains(c.action), s.platform.isPointerOutside {
+                s.releaseDragOut()
+                break
+            }
+            switch c.action {
+            case .create: try run(.newPhotoAlbum)
+            case .collect: try run(.albumFromSelection)
+            case .rename: try run(.renameAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
+            case .delete: try run(.deleteAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
+            case .toggle: try run(.toggleAlbum(id()))
+            case .remove: try run(.removeFromAlbum)
+            case .arrange:
+                guard let step = c.step else { throw StudioError.invalid }
+                try run(.arrange(step))
+            case .add: s.addPhotos(dragged, toAlbum: try id())
+            case .place: s.arrange(dragged, at: c.target, after: c.after ?? true)
+            case .roll: await s.movePhotos(dragged, toRoll: try id())
+            }
         case .goToRoll: try run(.goToRoll)
         case .openPlace:
             let c = try read(OpenPlaceCommand.self)
@@ -465,8 +566,13 @@ extension StudioBridge {
         case .cancelImport: try run(.cancelImport)
         case .cancelShare: if s.canPerform(.cancelShare) { try run(.cancelShare) }
         case .copyPhotos: try run(.copyPhotos)
+        case .externalEdit: try run(.externalEdit)
+        case .chooseEditor: s.chooseExternalEditor()
         case .dragOut:
-            if let id = try read(DragOutCommand.self).id { s.dragOut(id) } else { s.releaseDragOut() }
+            let c = try read(DragOutCommand.self)
+            if c.place == .back { s.returnDragOut() }
+            else if let id = c.id { c.place == .inside ? s.dragOutWhenOutside(id) : s.dragOut(id) }
+            else { s.releaseDragOut() }
         case .syncDensity: s.synchronizeDensityCalibrationToCurrentRoll()
         case .syncChart: s.synchronizeColorChartToCurrentRoll()
         case .recommend: s.applySelectedFilmStockRecommendation()
@@ -628,6 +734,8 @@ extension StudioBridge {
             if let value = v.exportAuthor { s.exportAuthor = String(value.prefix(LibraryStore.signatureLimit)) }
             if let value = v.exportCopyright { s.exportCopyright = String(value.prefix(LibraryStore.signatureLimit)) }
             if let value = v.dragOut { s.dragOutFormat = value }
+            if let value = v.textSize { d.set(value.rawValue, forKey: InterfaceTextSize.defaultsKey) }
+            if let value = v.notifies { s.notifiesWhenFinished = value }
             if let value = v.previewQuality {
                 d.set(value.rawValue, forKey: PreviewQuality.defaultsKey)
                 s.previewQualityDidChange()

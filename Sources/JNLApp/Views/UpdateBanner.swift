@@ -62,7 +62,7 @@ struct UpdateBanner: View {
     private var restartButton: some View {
         Button(L10n.string(.updateRestart), action: restart)
             .buttonStyle(.glassProminent)
-            .controlSize(.small)
+            .textControlSize(.small)
             .disabled(!canRestart)
             .help(canRestart ? "" : L10n.string(.updateRestartBusy))
     }
@@ -74,7 +74,7 @@ struct UpdateBanner: View {
         }
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
-        .controlSize(.small)
+        .textControlSize(.small)
         .help(L10n.string(.updateDismiss))
         .accessibilityLabel(L10n.string(.updateDismiss))
     }
@@ -117,7 +117,7 @@ struct UpdateProgressBanner: View {
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
-            .controlSize(.small)
+            .textControlSize(.small)
             .help(L10n.string(.updateHide))
             .accessibilityLabel(L10n.string(.updateHide))
         }
