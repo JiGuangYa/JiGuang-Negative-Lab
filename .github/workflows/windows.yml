@@ -63,6 +63,10 @@ jobs:
       # Building takes about 7 minutes and the tests 3.
       - name: Run shared, WIC and bridge tests
         timeout-minutes: 25
+        # All 1100 tests at once left no core for work in the background, and
+        # tests that wait for it ran out of patience.
+        env:
+          SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH: 8
         run: swift test --event-stream-output-path "${{ runner.temp }}\test-events.jsonl" --event-stream-version 0
 
       - name: Name the tests that never ended

@@ -182,7 +182,11 @@ struct StitchAligner {
         }
 
         // Every shot has to hang on to the others by details that fit.
-        let limit = max(1.2 * Double(fine), 3 * residual)
+        // The copy stand can introduce a little interpolation error, but a
+        // registration that is already worse than a third of a source pixel
+        // cannot make a seamless picture.  Keeping this absolute also stops a
+        // coarse level from making a false match look acceptable.
+        let limit = 0.3
         var reached: Set<Int> = [0], waiting = [0], good = 0
         var held: [Int: Int] = [:], seen: [Int: Int] = [:]
         for m in matches {
@@ -199,12 +203,127 @@ struct StitchAligner {
             }
         }
         if reached.count < shots.count { throw StitchProblem.noOverlap(shots.indices.filter { !reached.contains($0) }) }
-        if good * 2 < matches.count || residual > 1.2 * Double(fine) { throw StitchProblem.moved }
+        if good * 2 < matches.count || residual > limit { throw StitchProblem.moved }
         for (a, b) in pairs {
             let all = seen[a * 16 + b, default: 0], kept = held[a * 16 + b, default: 0]
-            if all >= 24, kept * 3 < all { throw StitchProblem.moved }
+            // A handful of matches can be produced by a repeated sprocket
+            // hole or a smooth patch of sky.  Real overlap gives considerably
+            // more independent details at this point.
+            if all < 48 { throw StitchProblem.noOverlap([b]) }
+            if kept * 3 < all { throw StitchProblem.moved }
+            let pairDistances = matches.filter { $0.first == a && $0.second == b }.map { distance(geometry, $0) }.sorted()
+            if !pairDistances.isEmpty, pairDistances[pairDistances.count / 2] > limit { throw StitchProblem.moved }
+        }
+
+        // A robust fit is necessary, but it is not sufficient.  Phase
+        // correlation is periodic and can return a plausible-looking shift
+        // for two unrelated frames.  Re-read a stratified sample of the
+        // original pixels and require the proposed overlap to beat several
+        // equally sized wrong shifts.  This uses the memory-mapped source and
+        // allocates no image-sized validation buffer.
+        let evidence = try fullResolutionEvidence(shots, geometry, pairs)
+        for item in evidence {
+            guard item.samples >= 512, item.score >= 0.45,
+                  item.score >= item.wrong + 0.03 else {
+                throw StitchProblem.noOverlap([item.second])
+            }
+        }
+
+        // The fit is a copy-stand transform.  Anything outside the physical
+        // range is much more likely to be a repeated pattern than film in the
+        // same plane.
+        for placement in geometry.shots.dropFirst() {
+            let angle = abs(atan2(placement.b, placement.a) * 180 / .pi)
+            let scale = (placement.a * placement.a + placement.b * placement.b).squareRoot()
+            guard angle <= 2.0, abs(scale - 1) <= 0.01 else { throw StitchProblem.moved }
         }
         return StitchAlignment(geometry: geometry, pairs: pairs, residual: residual, matches: good)
+    }
+
+    private struct CorrelationEvidence {
+        let second: Int
+        let samples: Int
+        let score: Double
+        let wrong: Double
+    }
+
+    /// Correlates log density at source resolution.  The source is sampled on
+    /// a regular grid only to bound CPU time for very large scans.  Every
+    /// sampled value is read from the original, full-resolution, memory-mapped
+    /// shot, rather than from a reduced alignment plane.
+    private func fullResolutionEvidence(_ shots: [StitchShot], _ geometry: StitchGeometry,
+                                        _ pairs: [(first: Int, second: Int)]) throws -> [CorrelationEvidence] {
+        let strideValue = max(1, max(width, height) / 1200)
+        let wrongX = 0.06 * Double(width), wrongY = 0.06 * Double(height)
+        let wrongOffsets: [SIMD2<Double>] = [
+            SIMD2(wrongX, 0), SIMD2(-wrongX, 0), SIMD2(0, wrongY), SIMD2(0, -wrongY),
+            SIMD2(wrongX * 0.7, wrongY * 0.7), SIMD2(-wrongX * 0.7, -wrongY * 0.7),
+            SIMD2(wrongX * 0.35, -wrongY * 0.35), SIMD2(-wrongX * 0.35, wrongY * 0.35)
+        ]
+
+        func score(_ first: StitchShot, _ second: StitchShot, _ i: Int, _ j: Int,
+                   _ g: StitchGeometry, _ offset: SIMD2<Double>,
+                   _ table: UnsafeBufferPointer<Float>, _ a: UnsafeBufferPointer<UInt16>,
+                   _ b: UnsafeBufferPointer<UInt16>) -> (Double, Int) {
+            var count = 0.0, sx = 0.0, sy = 0.0, xx = 0.0, yy = 0.0, xy = 0.0
+            let sourceSize = SIMD2(Double(first.width), Double(first.height))
+            let targetSize = SIMD2(Double(second.width), Double(second.height))
+            let shifted = offset / half
+            for y in Swift.stride(from: 0, to: first.height, by: strideValue) {
+                for x in Swift.stride(from: 0, to: first.width, by: strideValue) {
+                    let sourcePoint = SIMD2(Double(x) + 0.5, Double(y) + 0.5)
+                    let u = (sourcePoint - sourceSize / 2) / half
+                    let film = g.film(i, u)
+                    let v = g.shot(j, film) + shifted
+                    let p = v * half + targetSize / 2 - 0.5
+                    guard p.x >= 1, p.y >= 1, p.x < targetSize.x - 2, p.y < targetSize.y - 2 else { continue }
+                    let sourceAt = (y * first.width + x) * 3
+                    let sourceValue = (table[Int(a[sourceAt])] + table[Int(a[sourceAt + 1])] + table[Int(a[sourceAt + 2])]) / 3
+                    let source = log2(Double(max(StitchPlane.floor, sourceValue)))
+                    let left = Int(p.x), top = Int(p.y), fx = p.x - Double(left), fy = p.y - Double(top)
+                    func at(_ xx: Int, _ yy: Int) -> Double {
+                        let n = (yy * second.width + xx) * 3
+                        return Double(table[Int(b[n])] + table[Int(b[n + 1])] + table[Int(b[n + 2])]) / 3
+                    }
+                    let topValue = at(left, top) + (at(left + 1, top) - at(left, top)) * fx
+                    let bottomValue = at(left, top + 1) + (at(left + 1, top + 1) - at(left, top + 1)) * fx
+                    let target = log2(max(Double(StitchPlane.floor), topValue + (bottomValue - topValue) * fy))
+                    count += 1
+                    sx += source
+                    sy += target
+                    xx += source * source
+                    yy += target * target
+                    xy += source * target
+                }
+            }
+            let n = count
+            let numerator = n * xy - sx * sy
+            let denominator = ((n * xx - sx * sx) * (n * yy - sy * sy)).squareRoot()
+            return (denominator > 1e-9 ? numerator / denominator : 0, Int(count))
+        }
+
+        var result: [CorrelationEvidence] = []
+        for (i, j) in pairs {
+            try Task.checkCancellation()
+            let item = shots[i].withCodes { first in
+                shots[j].withCodes { second in
+                    StitchShot.linear.withUnsafeBufferPointer { table in
+                        let candidate = score(shots[i], shots[j], i, j, geometry, .zero, table, first, second)
+                        var wrong = -1.0
+                        for offset in wrongOffsets {
+                            let alternative = score(shots[i], shots[j], i, j, geometry, offset, table, first, second)
+                            // A wrong shift with almost no overlap has no useful
+                            // correlation.  Keep only alternatives with enough
+                            // samples to be a fair comparison.
+                            if alternative.1 >= candidate.1 / 4 { wrong = max(wrong, alternative.0) }
+                        }
+                        return CorrelationEvidence(second: j, samples: candidate.1, score: candidate.0, wrong: wrong)
+                    }
+                }
+            }
+            result.append(item)
+        }
+        return result
     }
 
     // MARK: Where the shots lie, roughly

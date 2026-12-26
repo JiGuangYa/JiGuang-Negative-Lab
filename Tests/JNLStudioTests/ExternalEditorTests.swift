@@ -144,7 +144,11 @@ struct ExternalEditorTests {
         try Data(repeating: 7, count: size).write(to: photo.url)
         try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(5)], ofItemAtPath: photo.url.path)
         for _ in 0..<400 where store.asset(withID: photo.id)?.originalFileInfo == photo.originalFileInfo { try await Task.sleep(for: .milliseconds(5)) }
-        for _ in 0..<800 where store.statusNotice.text != "“A.tif”已更新" { try await Task.sleep(for: .milliseconds(5)) }
+        // The words come first, the picture after the thumbnails.
+        for _ in 0..<800 {
+            if await library.engine.previews.count > before { break }
+            try await Task.sleep(for: .milliseconds(5))
+        }
         try await library.settle()
         #expect(store.asset(withID: photo.id)?.originalFileInfo != photo.originalFileInfo)
         #expect(await library.engine.previews.count > before && store.statusNotice.text == "“A.tif”已更新")

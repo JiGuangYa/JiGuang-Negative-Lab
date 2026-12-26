@@ -87,7 +87,9 @@ struct ScanRigTests {
         defer { s.stopTether() }
         for i in 1...2 {
             try Data([UInt8(i)]).write(to: folder.appendingPathComponent("F\(i).png"))
-            for _ in 0..<3000 where s.tether?.received != i { try await Task.sleep(for: .milliseconds(10)) }
+            // By the clock: a busy machine makes every turn of the loop slow.
+            let limit = ContinuousClock.now + .seconds(240)
+            while s.tether?.received != i, ContinuousClock.now < limit { try await Task.sleep(for: .milliseconds(10)) }
             #expect(s.tether?.received == i)
         }
         let target = try #require(s.activeRoll(s.tether?.rollID))

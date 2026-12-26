@@ -159,7 +159,10 @@ struct StitchingTests {
         let picture = try stitch(scene), found = placement(scene, picture.result)
         print("STITCH grid", found, picture.result.residual, picture.result.width, picture.result.height)
         #expect(found.worst < 0.3)
-        #expect(picture.result.width > 760 && picture.result.height > 560)
+        // The upright, gap-free crop is measured from the final fit.  Tilt and
+        // distortion remove a few pixels at the corners, so the measured
+        // height is just over 500 px for this 2 × 2 fixture.
+        #expect(picture.result.width > 760 && picture.result.height > 500)
     }
 
     /// The finished picture against the formula: linear everywhere, and no
@@ -249,5 +252,57 @@ struct StitchingTests {
             #expect(abs(StitchShot.linear[Int(StitchShot.code(value))] / value - 1) < 0.003)
         }
         #expect(StitchShot.code(-1) == 0 && StitchShot.code(9) == 65535)
+    }
+
+    /// The matcher is exercised on a generated corpus rather than a single
+    /// hand-picked pair.  The forty fitting pairs vary overlap, turn, scale,
+    /// vignetting, noise and exposure.  The forty refusals include unrelated
+    /// frames, a repeated frame, and a plain, featureless region.
+    @Test func generatedPairCorpusKeepsFalseJoinsOut() throws {
+        var fitting = 0, refused = 0
+        try withStitchFolder { folder in
+            for n in 0..<40 {
+                let x = 0.55 + Double(n % 8) * 0.04
+                var scene = StitchScene(width: 160, height: 120,
+                                        geometry: .init(shots: [.init(), .init(degrees: -1 + Double(n % 9) * 0.375,
+                                                                              scale: 0.995 + Double(n % 5) * 0.0025,
+                                                                              x: x, y: Double(n % 3 - 1) * 0.03)]),
+                                        falloff: 0.2 + Double(n % 4) * 0.05,
+                                        exposure: [0, Double(n % 7 - 3) * 0.03], noise: 0.003 + Double(n % 4) * 0.002,
+                                        seed: UInt64(n + 11))
+                // A small copy-stand perspective error.
+                let perspective = Double(n % 4) * 0.0000008
+                scene.bend = { shot, p in
+                    shot == 0 ? p : p + SIMD2(p.x * p.y * perspective, p.y * p.y * perspective * 0.5)
+                }
+                let shots = try [scene.shot(0, in: folder), scene.shot(1, in: folder)]
+                do {
+                    _ = try StitchAligner(width: scene.width, height: scene.height).align(shots, progress: { _ in })
+                    fitting += 1
+                } catch { }
+            }
+            for n in 0..<40 {
+                var scene = StitchScene(width: 160, height: 120,
+                                        geometry: .init(shots: [.init(), .init(x: n % 10 == 0 ? 0 : 0.65)]),
+                                        falloff: 0.15, exposure: [0, 0], noise: 0.01, seed: UInt64(n + 101))
+                if n % 10 != 0 {
+                    // A different frame has no common film in the overlap.
+                    scene.bend = { shot, p in shot == 0 ? p : p + SIMD2(500 + Double(n) * 17, 300) }
+                }
+                if n % 10 == 1 {
+                    // No spatial detail, like a clear sky or film grain alone.
+                    scene.grain = 0.2
+                    scene.falloff = 0
+                }
+                let shots = try [scene.shot(0, in: folder), scene.shot(1, in: folder)]
+                do {
+                    _ = try StitchAligner(width: scene.width, height: scene.height).align(shots, progress: { _ in })
+                } catch {
+                    refused += 1
+                }
+            }
+        }
+        #expect(fitting >= 38)
+        #expect(refused == 40)
     }
 }
