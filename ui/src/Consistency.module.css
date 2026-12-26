@@ -73,7 +73,7 @@
 .legend {
   position: relative;
   flex: none;
-  width: 162px;
+  width: calc(162px * var(--text-size, 1));
 }
 .legend strong {
   font: var(--caption);
@@ -200,7 +200,7 @@
   fill: var(--dim);
 }
 .table {
-  height: 216px;
+  height: calc(216px * var(--text-size, 1));
 }
 .table table {
   width: 100%;
@@ -329,4 +329,9 @@
   .panel {
     animation: none;
   }
+}
+
+.note > button {
+  flex: none;
+  height: auto;
 }

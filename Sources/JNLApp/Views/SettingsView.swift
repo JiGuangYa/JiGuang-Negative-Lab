@@ -18,8 +18,9 @@ struct SettingsView: View {
                 KeyboardShortcutsView()
             }
         }
-        .frame(width: 560, height: 600)
+        .frame(width: CGFloat(560).withText, height: 600)
         .scenePadding()
+        .scalesText()
     }
 }
 
@@ -28,6 +29,8 @@ private struct GeneralSettingsView: View {
     @Environment(LibraryStore.self) private var store
     // jnl-feature: settings.appearance
     @AppStorage(AppAppearance.defaultsKey) private var appearance = AppAppearance.dark.rawValue
+    // jnl-feature: settings.text-size
+    @AppStorage(InterfaceTextSize.defaultsKey) private var textSize = InterfaceTextSize.standard
     // jnl-feature: settings.quality
     @AppStorage(PreviewQuality.defaultsKey) private var previewQuality = PreviewQuality.standard.rawValue
     @AppStorage("JNLShowsFilmstrip") private var showsFilmstrip = false
@@ -51,6 +54,13 @@ private struct GeneralSettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 Text("深色环境最适合判断负片转正后的影调；浅色与跟随系统同样使用原生 Liquid Glass。")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryLabel)
+                Picker(L10n.catalogueTitle("windows.settings.text-size", fallback: "界面文字"), selection: $textSize) {
+                    ForEach(InterfaceTextSize.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Text(L10n.catalogueTitle("windows.text.hint", fallback: "用于 JNL 的面板、列表和对话框，照片与导出不受影响。"))
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
@@ -125,6 +135,7 @@ private struct GeneralSettingsView: View {
         }
         .formStyle(.grouped)
         .onChange(of: appearance) { _, value in AppAppearance.apply(value) }
+        .onChange(of: textSize) { _, value in TextScale.apply(value) }
         .onChange(of: previewQuality) { _, _ in store.previewQualityDidChange() }
     }
 }

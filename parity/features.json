@@ -4064,6 +4064,18 @@
     ]
   },
   {
+    "id": "settings.text-size",
+    "area": "settings",
+    "titleZh": "较大的界面文字",
+    "titleEn": "Larger interface text",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioBridgeTests/TextSizeTests.swift",
+      "ui/e2e/text-size.spec.ts"
+    ]
+  },
+  {
     "id": "settings.advance",
     "area": "settings",
     "titleZh": "标记后自动前进",

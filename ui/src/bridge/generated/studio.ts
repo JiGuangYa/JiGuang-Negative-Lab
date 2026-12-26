@@ -467,6 +467,7 @@ export interface PreferencePatch {
   exportCopyright?: string
   recentCommand?: string
   dragOut?: DragOutFormat
+  textSize?: InterfaceTextSize
 }
 export interface WorkspaceLayout {
   sidebar: boolean
@@ -481,6 +482,7 @@ export type PreviewQuality = "standard" | "high" | "maximum"
 export type PhotoScope = "histogram" | "waveform" | "parade" | "vectorscope"
 export type CropGuide = "thirds" | "golden" | "diagonal" | "triangle" | "grid" | "center" | "none"
 export type DragOutFormat = "share" | "recipe"
+export type InterfaceTextSize = "standard" | "large" | "larger"
 export interface ExportCommand {
   recipe: ExportRecipe
   folder: string
@@ -1422,6 +1424,7 @@ export interface Preferences {
   exportAuthor?: string
   exportCopyright?: string
   dragOut?: DragOutFormat
+  textSize?: InterfaceTextSize
 }
 export interface DevelopmentPreset {
   version: number

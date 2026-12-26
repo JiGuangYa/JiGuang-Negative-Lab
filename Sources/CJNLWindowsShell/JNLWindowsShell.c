@@ -92,7 +92,8 @@ void apply_theme(void) {
     BOOL mica = shell.integrated && useMaterial && SUCCEEDED(hr);
     MARGINS margins = mica ? (MARGINS){-1, -1, -1, -1} : (MARGINS){0};
     if (FAILED(DwmExtendFrameIntoClientArea(shell.hwnd, &margins))) mica = FALSE;
-    shell.theme = (JNLTheme){shell.theme.mode, dark, high, transparent, animations, mica, shell.fullscreen, accent & 0xffffff};
+    shell.theme = (JNLTheme){shell.theme.mode, dark, high, transparent, animations, mica, shell.fullscreen, accent & 0xffffff,
+        (int32_t)setting(L"Software\\Microsoft\\Accessibility", L"TextScaleFactor", 100)};
     InvalidateRect(shell.hwnd, NULL, TRUE);
     if (shell.ready) shell.notify(shell.context, "theme", NULL, NULL);
 }

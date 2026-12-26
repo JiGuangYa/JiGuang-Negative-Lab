@@ -123,7 +123,7 @@
   max-width: 32vw;
 }
 .pane:last-child {
-  min-width: 310px;
+  min-width: calc(310px * var(--text-pane));
 }
 .pane > section,
 .pane > div:not(.handle) {

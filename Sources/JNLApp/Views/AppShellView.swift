@@ -675,7 +675,7 @@ private struct ReleaseNotesSheet: ViewModifier {
                         }
                     }
                     .padding(24)
-                    .frame(width: 520)
+                    .frame(width: CGFloat(520).withText)
                 }
             }
     }

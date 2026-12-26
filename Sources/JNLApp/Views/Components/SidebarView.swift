@@ -132,7 +132,7 @@ struct SidebarView: View {
             }
         }
         .listStyle(.sidebar)
-        .navigationSplitViewColumnWidth(min: 190, ideal: AppTheme.sidebarIdealWidth, max: 320)
+        .navigationSplitViewColumnWidth(min: CGFloat(190).withText, ideal: AppTheme.sidebarIdealWidth.withText, max: 320)
         .toolbar {
             ToolbarItem {
                 Button {

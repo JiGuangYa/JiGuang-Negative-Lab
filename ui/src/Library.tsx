@@ -47,7 +47,7 @@ import {
   ImageStack20Regular,
 } from '@fluentui/react-icons'
 import { t } from './i18n'
-import { get, ui, useUI, command, client, fail, rememberLayout, missingIn } from './store'
+import { get, ui, useUI, command, client, fail, rememberLayout, missingIn, textScale } from './store'
 import { Action } from './Action'
 import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
@@ -562,10 +562,12 @@ export function Contact({ strip = false }: { strip?: boolean }) {
   useLayoutEffect(() => {
     if (menu?.asset && !ids.includes(menu.asset.id)) open(undefined)
   }, [ids, menu])
-  const [offset, scroll] = useState(0)
+  const [offset, scroll] = useState(0),
+    text = useUI(textScale)
   const cols = strip ? 1 : Math.max(1, Math.floor(size.width / width)),
     cell = strip ? 102 : Math.floor(size.width / cols),
-    step = strip ? cell : Math.round(cell * 0.69) + 34
+    // One line of text is under each picture.
+    step = strip ? cell : Math.round(cell * 0.69 + 18 + 16 * text)
   const from = Math.max(0, Math.floor(offset / step) - 1) * cols,
     end = from + cols * (Math.ceil((strip ? size.width : size.height) / step) + 3)
   useEffect(() => {

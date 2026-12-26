@@ -82,7 +82,7 @@ struct TetherView: View {
                 }
                 .padding(EdgeInsets(top: 4, leading: 20, bottom: 16, trailing: 20))
             }
-            .frame(width: 520)
+            .frame(width: CGFloat(520).withText)
             .background(.ultraThinMaterial)
         }
     }
@@ -193,7 +193,7 @@ struct TetherBar: View {
                 .buttonStyle(.glass)
                 .help(text("tether.stopHelp", "结束联机翻拍（⌘T）"))
         }
-        .controlSize(.small)
+        .textControlSize(.small)
         .font(.callout)
         .padding(.leading, 12)
         .padding(.trailing, 8)

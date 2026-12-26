@@ -497,6 +497,12 @@
 "windows.queue.clear" = "Clear finished";
 "windows.settings.general" = "General";
 "windows.settings.appearance" = "Appearance";
+"windows.settings.text-size" = "Interface text";
+"windows.text.standard" = "Standard";
+"windows.text.large" = "Large";
+"windows.text.larger" = "Larger";
+"windows.text.system" = "Windows is set to a larger text size, which JNL follows.";
+"windows.text.hint" = "Applies to JNL’s panels, lists and sheets. Photos and exports stay the same.";
 "windows.settings.advance" = "Auto-advance after keyboard marks";
 "windows.settings.quality" = "Preview quality";
 "windows.settings.strip" = "Show filmstrip";

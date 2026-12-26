@@ -23,7 +23,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position } from './design/Controls'
 import { language, t, studioText } from './i18n'
 import { displayPath } from './design/paths'
-import { client, sheet, command, useUI, get, ui, confirmAction, current } from './store'
+import { client, sheet, command, useUI, get, ui, confirmAction, current, textScale } from './store'
 import { rank } from './palette'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
 import { cropChoices, cropTitle } from './cropFormats'
@@ -807,6 +807,8 @@ function Settings() {
     state = useUI((s) => s.state),
     p = state.preferences
   const roll = state.rolls.find((r) => !r.removedAt && r.id === state.selectedRollID) ?? state.rolls.find((r) => !r.removedAt)
+  // Windows asks for more than the setting does.
+  const systemText = useUI((s) => textScale(s) > textScale({ ...s, systemText: 1 }))
   const set = (values: Partial<Preferences>) => command({ type: 'preferences', values })
   return (
     <Sheet title={t('shell.settings')} width={tab === 'settings.help' ? 820 : 580} close={close}
@@ -825,6 +827,14 @@ function Settings() {
             options={['dark', 'light', 'system', 'contrast'] as const}
             change={(appearance) => set({ appearance })}
           />
+          <Pick
+            data-feature="settings.text-size"
+            value={p.textSize ?? 'standard'}
+            options={['standard', 'large', 'larger'] as const}
+            format={(k) => t('text.' + k)}
+            change={(textSize) => set({ textSize })}
+          />
+          {systemText && <small>{t('text.system')}</small>}
           <Check
             data-feature="settings.advance"
             value={p.autoAdvance}

@@ -157,7 +157,7 @@ struct TestStripBar: View {
             .pickerStyle(.segmented)
             .labelsHidden()
             .fixedSize()
-            .controlSize(.small)
+            .textControlSize(.small)
             .padding(.horizontal, 12)
             .frame(height: 40)
             .glassEffect(.regular, in: .capsule)

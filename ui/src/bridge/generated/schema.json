@@ -1932,6 +1932,9 @@
         },
         "dragOut": {
           "$ref": "#/$defs/DragOutFormat"
+        },
+        "textSize": {
+          "$ref": "#/$defs/InterfaceTextSize"
         }
       },
       "required": []
@@ -2005,6 +2008,13 @@
       "enum": [
         "share",
         "recipe"
+      ]
+    },
+    "InterfaceTextSize": {
+      "enum": [
+        "standard",
+        "large",
+        "larger"
       ]
     },
     "ExportCommand": {
@@ -7925,6 +7935,9 @@
         },
         "dragOut": {
           "$ref": "#/$defs/DragOutFormat"
+        },
+        "textSize": {
+          "$ref": "#/$defs/InterfaceTextSize"
         }
       },
       "required": [

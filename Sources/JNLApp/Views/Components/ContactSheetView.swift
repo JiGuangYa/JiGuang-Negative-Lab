@@ -29,7 +29,7 @@ struct ContactSheetView: View {
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 8)
                         Button(L10n.catalogueTitle("windows.album.save-search", fallback: "存为相簿")) { store.perform(.newAlbum) }
-                            .controlSize(.small)
+                            .textControlSize(.small)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 6)
@@ -48,7 +48,7 @@ struct ContactSheetView: View {
                         Button("关闭", systemImage: "xmark") { store.backupStatus.warning = nil }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.glass)
-                            .controlSize(.small)
+                            .textControlSize(.small)
                     }
                     .padding(10)
                     .glassEffect(.regular.tint(.orange.opacity(0.12)), in: .rect(cornerRadius: 12))
@@ -364,7 +364,7 @@ struct ContactSheetView: View {
             if store.canRecoverLibrary {
                 Button("恢复图库…") { store.presentLibraryRecovery() }
                     .buttonStyle(.glassProminent)
-                    .controlSize(.small)
+                    .textControlSize(.small)
             }
         }
         .padding(.horizontal, 12)
@@ -385,7 +385,7 @@ struct ContactSheetView: View {
                 .font(.caption2)
                 .foregroundStyle(AppTheme.tertiaryLabel)
             Slider(value: $thumbnailSize, in: 72...220)
-                .controlSize(.mini)
+                .textControlSize(.mini)
                 .frame(width: 96)
                 .accessibilityLabel("缩略图大小")
             Image(systemName: "photo")
@@ -468,7 +468,7 @@ private struct ContactSheetCell: View {
                         .font(.system(size: 8.5, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 5)
-                        .frame(height: 15)
+                        .frame(height: CGFloat(15).withText)
                         .background(.black.opacity(0.62), in: Capsule())
                         .padding(5)
                         .help("虚拟副本 \(copy)")

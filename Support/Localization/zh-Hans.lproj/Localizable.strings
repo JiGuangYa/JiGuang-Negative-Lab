@@ -497,6 +497,12 @@
 "windows.queue.clear" = "清除已结束项目";
 "windows.settings.general" = "通用";
 "windows.settings.appearance" = "外观";
+"windows.settings.text-size" = "界面文字";
+"windows.text.standard" = "标准";
+"windows.text.large" = "大";
+"windows.text.larger" = "更大";
+"windows.text.system" = "Windows 的文字大小更大，JNL 按它显示。";
+"windows.text.hint" = "用于 JNL 的面板、列表和对话框，照片与导出不受影响。";
 "windows.settings.advance" = "标记后自动前进";
 "windows.settings.quality" = "大图预览质量";
 "windows.settings.strip" = "始终显示底部胶片条";

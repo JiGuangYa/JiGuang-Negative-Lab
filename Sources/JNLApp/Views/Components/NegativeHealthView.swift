@@ -98,13 +98,13 @@ struct NegativeHealthPanel: View {
                 // jnl-feature: inspector.negative.stop
                 Button(text("inspector.negative.stop", "停止测量")) { store.stopMeasuringNegatives() }
             }
-            .controlSize(.small)
+            .textControlSize(.small)
         } else {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) { buttons }
                 VStack(alignment: .leading, spacing: 6) { buttons }
             }
-            .controlSize(.small)
+            .textControlSize(.small)
         }
     }
 

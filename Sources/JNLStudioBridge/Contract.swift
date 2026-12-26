@@ -181,6 +181,8 @@ struct Preferences: Codable {
     var exportCopyright: String?
     /// Absent means the sharing size.
     var dragOut: DragOutFormat?
+    /// Absent means the standard size.
+    var textSize: InterfaceTextSize?
 }
 
 /// How the window was left: which panes show and how wide they are.
@@ -215,6 +217,7 @@ struct PreferencePatch: Codable {
     /// A command chosen in the palette.
     let recentCommand: String?
     let dragOut: DragOutFormat?
+    let textSize: InterfaceTextSize?
 }
 
 enum Maximum: String, Codable {

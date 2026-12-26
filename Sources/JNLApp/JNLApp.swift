@@ -89,6 +89,7 @@ struct JiGuangNegativeLabApp: App {
                 .environment(updater)
                 .defaultAppStorage(AppDefaults.store)
                 .frame(minWidth: 1_080, minHeight: 680)
+                .scalesText()
                 // SwiftUI routes opened files to this scene. Without a handler it
                 // re-presents the single window for every file, closing and
                 // ordering it front once per file before it settles.
@@ -118,7 +119,8 @@ struct JiGuangNegativeLabApp: App {
             KeyboardShortcutsView()
                 .environment(store)
                 .padding(20)
-                .frame(width: 520)
+                .frame(width: CGFloat(520).withText)
+                .scalesText()
         }
         .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)

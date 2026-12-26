@@ -49,7 +49,7 @@ struct ExportSetupView: View {
                             }
                         }
                         .buttonStyle(.glass)
-                        .controlSize(.small)
+                        .textControlSize(.small)
                     }
 
                     // jnl-feature: export.format
@@ -89,7 +89,7 @@ struct ExportSetupView: View {
                                 Text(store.exportRecipe.qualityText)
                                     .font(.system(.body, design: .rounded))
                                     .monospacedDigit()
-                                    .frame(width: 42, alignment: .trailing)
+                                    .frame(width: CGFloat(42).withText, alignment: .trailing)
                             }
                         }
                     }
@@ -139,7 +139,7 @@ struct ExportSetupView: View {
                         }
                     }
                     .buttonStyle(.glass)
-                    .controlSize(.small)
+                    .textControlSize(.small)
                     LabeledContent("示例") {
                         Text(store.exportFilenamePreview)
                             .font(.callout.monospaced())
@@ -235,7 +235,7 @@ struct ExportSetupView: View {
             }
             .padding(16)
         }
-        .frame(width: 600, height: store.exportRecipe.usesJPEGQuality ? 780 : 740)
+        .frame(width: CGFloat(600).withText, height: store.exportRecipe.usesJPEGQuality ? 780 : 740)
         .background(.ultraThinMaterial)
         .onChange(of: CheckInput(
             recipe: store.exportRecipe, plans: store.exportPlans, folder: store.exportDestinationFolder,
@@ -295,7 +295,7 @@ private struct ExportSkippedRow: View {
                 }
             }
             .buttonStyle(.glass)
-            .controlSize(.small)
+            .textControlSize(.small)
         }
         .padding(.vertical, 2)
     }
@@ -434,9 +434,9 @@ private struct ExportFrameSection: View {
                             Text(frame.margin, format: .percent.precision(.fractionLength(0)))
                                 .monospacedDigit()
                                 .foregroundStyle(.secondary)
-                                .frame(width: 38, alignment: .trailing)
+                                .frame(width: CGFloat(38).withText, alignment: .trailing)
                         }
-                        .controlSize(.small)
+                        .textControlSize(.small)
                         // jnl-feature: export.frame.caption
                         LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)],
                                   spacing: 6) {
@@ -619,7 +619,7 @@ struct ExportQueueView: View {
                         .foregroundStyle(.orange)
                     // jnl-feature: queue.move-waiting
                     Button(L10n.catalogueTitle("queue.move-waiting", fallback: "换个文件夹…")) { store.moveWaitingExports() }
-                        .controlSize(.small)
+                        .textControlSize(.small)
                 } else if store.isExportQueuePausedForSave {
                     Text("队列保存失败，已暂停。恢复可写后可继续导出。")
                         .font(.callout)
@@ -688,7 +688,7 @@ private struct ExportJobRow: View {
                 // jnl-feature: queue.reveal
                 Button("取消") { store.cancelExportJob(job.id) }
                     .buttonStyle(.glass)
-                    .controlSize(.small)
+                    .textControlSize(.small)
                     .disabled(!store.canCancelExport(job))
             case .failed, .cancelled:
                 Button {
@@ -698,14 +698,14 @@ private struct ExportJobRow: View {
                 }
                 .disabled(!store.canRetryExport(job))
                 .buttonStyle(.glass)
-                .controlSize(.small)
+                .textControlSize(.small)
                 Button {
                     store.revealExportJob(job.id)
                 } label: {
                     Image(systemName: "folder")
                 }
                 .buttonStyle(.glass)
-                .controlSize(.small)
+                .textControlSize(.small)
                 .help("打开输出文件夹")
                 .accessibilityLabel("打开输出文件夹")
             case .completed:
@@ -715,7 +715,7 @@ private struct ExportJobRow: View {
                     Label("显示", systemImage: "magnifyingglass")
                 }
                 .buttonStyle(.glass)
-                .controlSize(.small)
+                .textControlSize(.small)
             }
         }
         .padding(.horizontal, 13)

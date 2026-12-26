@@ -96,7 +96,7 @@ struct SelectivePasteView: View {
             }
         }
         .padding(20)
-        .frame(width: 460)
+        .frame(width: CGFloat(460).withText)
         .onAppear { groups = store.pasteGroups }
     }
 

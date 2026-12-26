@@ -34,7 +34,7 @@ struct ProcessingSection: View {
                     isOpen = true
                     store.repeatProcessing(for: roll.id)
                 }
-                .controlSize(.small)
+                .textControlSize(.small)
                 .disabled(source == nil)
                 .help(source.map {
                     L10n.catalogueTitle("processing.repeatHelp", fallback: "用“%@”的冲洗记录补上空着的项目，底片编号除外")
