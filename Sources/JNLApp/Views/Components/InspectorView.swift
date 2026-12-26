@@ -2821,6 +2821,9 @@ struct InspectorView: View {
 }
 
 // jnl-feature: inspector.info.words
+// jnl-feature: inspector.info.keyword-chips
+// jnl-feature: inspector.info.keyword-rename-delete
+// jnl-feature: inspector.info.sidecar
 private struct WordsSection: View {
     @Environment(LibraryStore.self) private var store
     let asset: FilmAsset
@@ -2833,7 +2836,7 @@ private struct WordsSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            Label(L10n.catalogueTitle("words.title", fallback: "标题与关键词"), systemImage: "text.badge.plus")
+            Label(L10n.catalogueTitle("words.group", fallback: "标题、说明和关键词"), systemImage: "text.badge.plus")
                 .font(.system(size: 13, weight: .semibold))
             input("words.title", value: asset.title ?? "", field: .title)
             input("words.caption", value: asset.caption ?? "", field: .caption, multiline: true)
@@ -2879,13 +2882,26 @@ private struct WordsSection: View {
         guard current != value else { return }
         let selected = store.effectiveSelectionIDs
         guard !selected.isEmpty else { return }
-        var nextTitle = asset.title ?? "", nextCaption = asset.caption ?? "", nextKeywords = asset.keywords ?? []
         switch field {
-        case .title: nextTitle = current
-        case .caption: nextCaption = current
-        case .keywords: nextKeywords = current.split(separator: ",").map(String.init)
+        case .title:
+            guard current != (asset.title ?? "") else { return }
+            store.setWords(title: current, for: selected)
+        case .caption:
+            guard current != (asset.caption ?? "") else { return }
+            store.setWords(caption: current, for: selected)
+        case .keywords:
+            let nextKeywords = current.split(separator: ",").map(String.init)
+            if selected.count == 1 {
+                guard nextKeywords != (asset.keywords ?? []) else { return }
+                store.setWords(keywords: nextKeywords, for: selected)
+            } else {
+                let old = asset.keywords ?? []
+                let add = nextKeywords.filter { !old.contains($0) }
+                let remove = old.filter { !nextKeywords.contains($0) }
+                guard !add.isEmpty || !remove.isEmpty else { return }
+                store.setWords(addKeywords: add, removeKeywords: remove, for: selected)
+            }
         }
-        store.setWords(title: nextTitle, caption: nextCaption, keywords: nextKeywords, for: selected)
         title = nil; caption = nil; keywords = nil
     }
 }

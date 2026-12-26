@@ -1119,7 +1119,7 @@ struct FrameLogCommand: Codable {
 }
 
 enum WordsAction: String, Codable {
-    case set, rename, delete, readSidecar
+    case set, rename, renamePrompt, delete, readSidecar
 }
 
 struct WordsCommand: Codable {
@@ -1128,6 +1128,8 @@ struct WordsCommand: Codable {
     let title: String?
     let caption: String?
     let keywords: [String]?
+    let addKeywords: [String]?
+    let removeKeywords: [String]?
     let old: String?
     let new: String?
 }

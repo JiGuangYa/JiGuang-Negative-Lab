@@ -302,6 +302,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         value={d.embedsMetadata ?? true}
         change={(embedsMetadata) => update({ embedsMetadata })}
       />
+      <small className="caption dim" data-feature="export.xmp.words">{t('export.xmpHint')}</small>
       {!settings && d.embedsMetadata !== false && state.exportDateNotice && (
         <span data-feature="export.exposure-date" className="caption dim">{studioText(state.exportDateNotice)}</span>
       )}
@@ -1102,6 +1103,11 @@ function Palette() {
                     aria-selected={i === index}
                     aria-disabled={!!refusal}
                     onClick={() => go(row)}
+                    data-feature="inspector.info.keyword-rename-delete" onContextMenu={(e) => {
+                      if (place?.target !== 'keyword') return
+                      e.preventDefault()
+                      void command({ type: 'words', action: 'renamePrompt', old: place.id })
+                    }}
                   >
                     {x ? <WindowConsole20Regular /> : paletteIcons[place!.target]}
                     <span className="cut">{x ? title(x) : place!.title}</span>

@@ -27,18 +27,37 @@ package extension LibraryStore {
         return unique.isEmpty ? nil : unique
     }
 
-    func setWords(title: String?, caption: String?, keywords: [String]?, for ids: some Sequence<UUID>) {
+    func setWords(title: String? = nil, caption: String? = nil, keywords: [String]? = nil,
+                  addKeywords: [String]? = nil, removeKeywords: [String]? = nil,
+                  for ids: some Sequence<UUID>) {
         let ids = Array(ids)
         guard !ids.isEmpty else { return }
-        guard registerUndo("编辑标题、说明和关键词", picture: false) else { return }
         let cleanTitle = title.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160)) }
         let cleanCaption = caption.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2_000)) }
-        let cleanKeywords = Self.cleanKeywords(keywords)
+        let cleanKeywords = keywords.flatMap(Self.cleanKeywords)
+        let adds = Self.cleanKeywords(addKeywords) ?? []
+        let removes = Set(Self.cleanKeywords(removeKeywords) ?? [])
+        let changes = ids.contains { id in
+            guard let asset = asset(withID: id) else { return false }
+            if let cleanTitle, (cleanTitle.isEmpty ? nil : cleanTitle) != asset.title { return true }
+            if let cleanCaption, (cleanCaption.isEmpty ? nil : cleanCaption) != asset.caption { return true }
+            if keywords != nil, cleanKeywords != asset.keywords { return true }
+            if !adds.isEmpty || !removes.isEmpty {
+                let current = asset.keywords ?? []
+                let next = Self.cleanKeywords(current.filter { !removes.contains($0) } + adds)
+                return next != asset.keywords
+            }
+            return false
+        }
+        guard changes, registerUndo("编辑标题、说明和关键词", picture: false) else { return }
         for id in ids {
             mutateAsset(id) { asset in
-                asset.title = cleanTitle?.isEmpty == false ? cleanTitle : nil
-                asset.caption = cleanCaption?.isEmpty == false ? cleanCaption : nil
-                asset.keywords = cleanKeywords
+                if let cleanTitle { asset.title = cleanTitle.isEmpty ? nil : cleanTitle }
+                if let cleanCaption { asset.caption = cleanCaption.isEmpty ? nil : cleanCaption }
+                if keywords != nil { asset.keywords = cleanKeywords }
+                if !adds.isEmpty || !removes.isEmpty {
+                    asset.keywords = Self.cleanKeywords((asset.keywords ?? []).filter { !removes.contains($0) } + adds)
+                }
             }
         }
         saveLibrary()
@@ -47,31 +66,43 @@ package extension LibraryStore {
     func renameKeyword(_ old: String, to new: String) {
         guard let old = Self.cleanKeyword(old), let new = Self.cleanKeyword(new), old != new else { return }
         let ids: [UUID] = allAssets.compactMap { asset in
-            guard asset.keywords?.contains(where: { $0.compare(old, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame }) == true else { return nil }
+            guard asset.keywords?.contains(where: { $0.compare(old, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame || $0.lowercased().hasPrefix(old.lowercased() + "/") }) == true else { return nil }
             return asset.id
         }
         guard !ids.isEmpty, registerUndo("重命名关键词", picture: false) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 asset.keywords = Self.cleanKeywords((asset.keywords ?? []).map {
-                    $0.compare(old, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame ? new : $0
+                    if $0.compare(old, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame { return new }
+                    if $0.lowercased().hasPrefix(old.lowercased() + "/") { return new + String($0.dropFirst(old.count)) }
+                    return $0
                 })
             }
         }
         saveLibrary()
     }
 
+    func renameKeywordWithPrompt(_ keyword: String) {
+        platform.prompt(StudioPrompt(kind: .renameKeyword,
+                                     title: StudioMessage("words.rename", "重命名关键词"),
+                                     accept: StudioMessage("studio.rename", "重命名"),
+                                     initialText: StudioMessage("words.renameInitial", keyword)), reply: { [weak self] value in
+            guard let self, let value, !value.isEmpty else { return }
+            self.renameKeyword(keyword, to: value)
+        })
+    }
+
     func deleteKeyword(_ keyword: String) {
         guard let keyword = Self.cleanKeyword(keyword) else { return }
         let ids: [UUID] = allAssets.compactMap { asset in
-            guard asset.keywords?.contains(where: { $0.compare(keyword, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame }) == true else { return nil }
+            guard asset.keywords?.contains(where: { $0.compare(keyword, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame || $0.lowercased().hasPrefix(keyword.lowercased() + "/") }) == true else { return nil }
             return asset.id
         }
         guard !ids.isEmpty, registerUndo("删除关键词", picture: false) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 asset.keywords = Self.cleanKeywords((asset.keywords ?? []).filter {
-                    $0.compare(keyword, options: [.caseInsensitive, .widthInsensitive]) != .orderedSame
+                    $0.compare(keyword, options: [.caseInsensitive, .widthInsensitive]) != .orderedSame && !$0.lowercased().hasPrefix(keyword.lowercased() + "/")
                 })
             }
         }
@@ -80,15 +111,25 @@ package extension LibraryStore {
 
     func readWordsFromSidecars(for ids: some Sequence<UUID>) {
         let ids = Array(ids)
-        var found = [(UUID, SidecarMetadata)]()
-        for id in ids {
-            guard let asset = asset(withID: id), let sidecar = XMPMetadata.read(for: asset.url) else { continue }
-            found.append((id, sidecar))
+        let sources = ids.compactMap { id -> (UUID, URL)? in asset(withID: id).map { (id, $0.url) } }
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let results = sources.map { ($0.0, XMPMetadata.read(for: $0.1)) }
+            await self?.applySidecarWords(results)
         }
-        guard !found.isEmpty, registerUndo("读取附属 XMP", picture: false) else { return }
-        for (id, sidecar) in found {
+    }
+
+    private func applySidecarWords(_ results: [(UUID, SidecarMetadata?)]) {
+        let sidecars = results.compactMap { id, value in value.map { (id, $0) } }
+        let changed = sidecars.filter { !$0.1.isEmpty }
+        let missing = results.count - sidecars.count
+        guard !changed.isEmpty else {
+            statusNotice = StudioMessage("words.sidecarNone", "没有附属 XMP（%@ 张）", results.count)
+            return
+        }
+        guard registerUndo("读取附属 XMP", picture: false) else { return }
+        for (id, sidecar) in changed {
             mutateAsset(id) { asset in
-                asset.rating = sidecar.rating ?? asset.rating
+                if let rating = sidecar.rating { asset.rating = rating }
                 if let label = sidecar.label { asset.colorLabel = Self.sidecarLabel(label) }
                 if !sidecar.keywords.isEmpty { asset.keywords = Self.cleanKeywords(sidecar.keywords) }
                 if let title = sidecar.title { asset.title = title }
@@ -101,6 +142,7 @@ package extension LibraryStore {
             }
         }
         saveLibrary()
+        statusNotice = StudioMessage("words.sidecarRead", "已读取附属 XMP：%@ 张，%@ 张没有附属文件", changed.count, missing)
     }
 
     private nonisolated static func sidecarLabel(_ value: String) -> Int {

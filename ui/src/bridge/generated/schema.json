@@ -2532,6 +2532,18 @@
             "type": "string"
           }
         },
+        "addKeywords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "removeKeywords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "old": {
           "type": "string"
         },
@@ -2547,6 +2559,7 @@
       "enum": [
         "set",
         "rename",
+        "renamePrompt",
         "delete",
         "readSidecar"
       ]
@@ -4786,6 +4799,18 @@
               "type": "string"
             },
             "keywords": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "addKeywords": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "removeKeywords": {
               "type": "array",
               "items": {
                 "type": "string"

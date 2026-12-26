@@ -738,6 +738,7 @@ struct FilmPreviewView: View {
             }
 
             // jnl-feature: shell.import-progress
+            // jnl-feature: shell.import.words-guide
             if let progress = store.importProgress, !store.isBatchRunning {
                 HStack(spacing: 8) {
                     ProgressView(value: progress.fractionCompleted)
@@ -758,6 +759,10 @@ struct FilmPreviewView: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
+                        Text(L10n.catalogueTitle("import.guide", fallback: "从 Lightroom 或 Negative Lab 导出 XMP 后，和原片放在同一文件夹；JNL 只读取，不改原片。"))
+                            .font(.system(size: 8.5))
+                            .foregroundStyle(AppTheme.tertiaryLabel)
+                            .lineLimit(2)
                     }
                     .frame(maxWidth: 150, alignment: .leading)
                     .accessibilityElement(children: .combine)

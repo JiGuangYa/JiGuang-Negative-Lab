@@ -598,10 +598,12 @@ export interface WordsCommand {
   title?: string
   caption?: string
   keywords?: string[]
+  addKeywords?: string[]
+  removeKeywords?: string[]
   old?: string
   new?: string
 }
-export type WordsAction = "set" | "rename" | "delete" | "readSidecar"
+export type WordsAction = "set" | "rename" | "renamePrompt" | "delete" | "readSidecar"
 export interface AlbumCommand {
   action: AlbumAction
   id?: string

@@ -337,3 +337,19 @@
   opacity: 0;
   visibility: hidden;
 }
+.words {
+  display: grid;
+  gap: 8px;
+}
+.words label {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.words label textarea {
+  resize: vertical;
+}
+.words > .wrap {
+  gap: 4px;
+}

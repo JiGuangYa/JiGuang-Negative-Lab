@@ -42,4 +42,52 @@ struct WordsTests {
             .write(to: original.appendingPathExtension("xmp"))
         #expect(XMPMetadata.read(for: original) == nil)
     }
+
+    @Test func commonSidecarPacketsReadNamespacesLanguagesAndHierarchy() throws {
+        let packets = [
+            """
+<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:foo="http://ns.adobe.com/xap/1.0/" foo:Rating="4" foo:Label="Green"><dc:title xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Alt><rdf:li xml:lang="fr">Titre</rdf:li><rdf:li xml:lang="x-default">Title</rdf:li></rdf:Alt></dc:title><dc:subject xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Bag><rdf:li>Kyoto</rdf:li></rdf:Bag></dc:subject><lr:hierarchicalSubject xmlns:lr="http://ns.adobe.com/lightroom/1.0/"><rdf:Bag><rdf:li>Place|Kyoto</rdf:li></rdf:Bag></lr:hierarchicalSubject></rdf:Description></rdf:RDF></x:xmpmeta>
+""",
+            """
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description><xmp:Rating xmlns:xmp="http://ns.adobe.com/xap/1.0/">3</xmp:Rating><xmp:Label xmlns:xmp="http://ns.adobe.com/xap/1.0/">Red</xmp:Label><dc:description xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Alt><rdf:li xml:lang="x-default">Caption</rdf:li></rdf:Alt></dc:description></rdf:Description></rdf:RDF>
+""",
+            """
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description><dc:subject xmlns:dc="http://purl.org/dc/elements/1.1/"><rdf:Bag><rdf:li>Street</rdf:li><rdf:li>Place|Kyoto</rdf:li></rdf:Bag></dc:subject><Iptc4xmpCore:Location xmlns:Iptc4xmpCore="http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/">Kyoto</Iptc4xmpCore:Location></rdf:Description></rdf:RDF>
+""",
+            """
+<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmp:Rating="-1" xmlns:xmp="http://ns.adobe.com/xap/1.0/"/></rdf:RDF></x:xmpmeta>
+""",
+        ]
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (index, packet) in packets.enumerated() {
+            let original = folder.appendingPathComponent("photo\(index).jpg")
+            try Data([0]).write(to: original)
+            try Data(packet.utf8).write(to: original.deletingPathExtension().appendingPathExtension("xmp"))
+            let value = try #require(XMPMetadata.read(for: original))
+            if index == 0 { #expect(value.rating == 4 && value.title == "Title" && value.keywords == ["Place/Kyoto"] && value.label == "Green") }
+            if index == 1 { #expect(value.rating == 3 && value.caption == "Caption" && value.label == "Red") }
+            if index == 2 { #expect(value.place == "Kyoto" && value.keywords.contains("Place/Kyoto")) }
+            if index == 3 { #expect(value.rating == nil) }
+        }
+    }
+}
+
+@Suite(.serialized)
+@MainActor
+struct WordsStoreTests {
+    @Test func partialWordEditLeavesOtherFieldsAndSupportsSelectionKeywords() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let ids = library.store.rolls[0].assets.map(\.id)
+        library.store.mutateAsset(ids[0]) { $0.caption = "one"; $0.keywords = ["Place/Kyoto"] }
+        library.store.mutateAsset(ids[1]) { $0.caption = "two"; $0.keywords = ["Street"] }
+        library.store.setWords(title: "Shared", for: ids)
+        #expect(library.store.asset(withID: ids[0])?.caption == "one")
+        #expect(library.store.asset(withID: ids[1])?.caption == "two")
+        library.store.setWords(addKeywords: ["Film"], removeKeywords: ["Street"], for: ids)
+        #expect(library.store.asset(withID: ids[0])?.keywords?.contains("Film") == true)
+        #expect(library.store.asset(withID: ids[1])?.keywords == ["Film"])
+    }
 }

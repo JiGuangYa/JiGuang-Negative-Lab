@@ -1332,8 +1332,14 @@ export function mock(q: URLSearchParams): Transport {
         } else if (c.action === 'set') {
           const ids = c.id ? [c.id] : s.selectedAssetIDs.length ? s.selectedAssetIDs : [s.selectedAssetID!]
           const words = (c.keywords ?? []).map(clean).filter((x): x is string => !!x)
+          const adds = (c.addKeywords ?? []).map(clean).filter((x): x is string => !!x)
+          const removes = new Set((c.removeKeywords ?? []).map(clean).filter((x): x is string => !!x).map((x) => x.toLowerCase()))
           s.rolls = s.rolls.map((r) => ({ ...r, assets: r.assets.map((a) => ids.includes(a.id) ? {
-            ...a, title: c.title?.trim() || undefined, caption: c.caption?.trim() || undefined, keywords: words.length ? [...new Set(words)] : undefined,
+            ...a,
+            ...(c.title !== undefined ? { title: c.title.trim() || undefined } : {}),
+            ...(c.caption !== undefined ? { caption: c.caption.trim() || undefined } : {}),
+            ...(c.keywords !== undefined ? { keywords: words.length ? [...new Set(words)] : undefined } : {}),
+            ...(c.addKeywords || c.removeKeywords ? { keywords: [...new Set((a.keywords ?? []).filter((x) => !removes.has(x.toLowerCase())).concat(adds))] } : {}),
           } : a) }))
         }
         refresh = true
