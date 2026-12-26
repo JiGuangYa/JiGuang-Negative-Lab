@@ -50,6 +50,18 @@ struct SecondDisplayTests {
         #expect(store.perform(.secondDisplay) && library.platform.secondDisplay == nil && store.secondDisplayPhotos.isEmpty)
     }
 
+    @Test func lockingUsesTheCurrentSelectionWithoutAnOptionalChainCrash() async throws {
+        let library = try await library()
+        defer { library.close() }
+        let store = library.store
+        store.selectAssetWithoutWaiting(store.filteredAssets[0].id)
+        #expect(store.perform(.secondDisplay))
+        #expect(store.perform(.secondDisplayLock))
+        #expect(store.secondDisplayLock?.id == store.selectedAssetID)
+        #expect(store.perform(.secondDisplayLock))
+        #expect(store.secondDisplayLock == nil)
+    }
+
     @Test func theLightboxShowsSeveralPhotosAndTheWorkspaceDecidesTheSides() async throws {
         let library = try await library()
         defer { library.close() }
