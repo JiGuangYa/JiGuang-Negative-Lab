@@ -151,3 +151,28 @@
 - **整卷导出**从 11.70 秒降至 8.05 秒，单张中位 325.36 ms，最慢 432.11 ms。结束减开始从 +4683.85 MB 变为 −122.31 MB。前、后 12 张中位数分别为 311.75 和 329.89 ms，相差 5.82%，原来相差 61.63%。另一次完整运行只改写入和回收、尚未加预读时，内存增量已降到 −124.11 MB，前后半卷仍为 295.93 和 570.33 ms。文件缓存状态和系统负载都会影响计时。
 - **单次大图**在返回瞬间只有 9600 万像素密集除尘低于本次峰值的一半。相同尺寸的分散点、远距离仿制和细节预览分别为 51.3%、51.6% 和 64.3%。保留管线并空闲 2 秒后，8 项中有 7 项低于一半，6000×4000 细节图仍为 53.9%。这些读数包含约 193 MB 的进程起始占用和仍需显示的预览。没有为等系统回收而延迟交付图像。
 - **导出后的预览**首尾相差 +19.96 MB，斜率 +16.10 MB/100 次。峰值 footprint 下降了 83.0%，峰值 RSS 却增加了 37.9%，两种指标不能互换。此次大图库加载慢了 26.0%，连续编辑的主线程最大间隔为 60.46 ms。各项只作同机单次比较。
+
+## 0.33 round 5 speed changes
+
+2026-12-26, `JiGuangYa/jnl-r5-speed`. This entry records machine-independent
+measurements and the conditions of the attempted wall-clock run. The portable
+encoder now writes each output row directly into the final `Data` buffer. A
+128-row tile therefore no longer retains its temporary SIMD array or performs a
+second full-tile copy. The removed temporary is exactly 0.9216 MB for an
+1800-pixel-wide 8-bit tile and 1.8432 MB for a 16-bit tile. Pixel bytes remain
+identical, as checked by the existing byte-equality render tests.
+
+The bridge keeps the asset and roll maps when a delta changes one or more
+photos. It updates only the affected rolls, so a one-photo edit in a 50,000
+photo catalog touches one roll's entries instead of rebuilding 50,000 map
+entries. Shared-buffer thumbnail requests use the same six-request lane as URL
+fallback requests, which bounds decode and canvas work while scrolling.
+
+Checks on this branch were 21/21 `RenderingTests`, 44/44 UI Vitest tests, and a
+clean `pnpm typecheck`. A same-load quick benchmark was started on a clean
+pre-change worktree through `/tmp/jnl-rounds/slot.sh`, but its diagnostic Swift
+compile remained in uninterruptible sleep for more than six minutes while other
+round builds occupied the machine. It produced no results file, so no wall-time
+or peak-memory claim is made here. Re-run
+`./scripts/perf-benchmark.sh --quick --output .build/perf-speed-after --compare
+.build/perf-speed-before/results.json` after the shared build queue clears.
