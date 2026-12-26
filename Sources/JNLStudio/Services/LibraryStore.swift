@@ -480,6 +480,16 @@ package final class LibraryStore {
     @ObservationIgnored var contactPreviewTask: Task<Void, Never>?
     @ObservationIgnored var contactPreviewKey: Set<String>?
     @ObservationIgnored var contactSheetTask: Task<Void, Never>? { didSet { updateActivity() } }
+    /// See `LibraryStore+Printing.swift`.
+    package internal(set) var photoPrint: PhotoPrintSession?
+    package var photoPrintSettings: PhotoPrintSettings {
+        didSet {
+            guard oldValue != photoPrintSettings else { return }
+            platform.defaults.set(try? JSONEncoder().encode(photoPrintSettings), forKey: Self.photoPrintDefaultsKey)
+        }
+    }
+    @ObservationIgnored var photoPrintPicture: (id: UUID, edge: Int, raster: PrintRaster)?
+    @ObservationIgnored var photoPrintTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+PrintMap.swift`.
     package internal(set) var printMap: PrintMapSession?
     package internal(set) var printMapSettings: PrintMapSettings {
@@ -825,6 +835,7 @@ package final class LibraryStore {
         healBrushRadius = Self.storedHealBrushRadius(platform.defaults)
         dustDetectionSensitivity = Self.storedDustSensitivity(platform.defaults)
         contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
+        photoPrintSettings = Self.storedPhotoPrintSettings(platform.defaults)
         printMapSettings = Self.storedPrintMapSettings(platform.defaults)
         webAlbumRecipe = Self.storedWebAlbumRecipe(platform.defaults)
         exportPlans = Self.storedExportPlans(platform.defaults)
@@ -1001,7 +1012,7 @@ package final class LibraryStore {
     private func updateActivity() {
         renderPagesAhead()
         let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil
-            || webAlbumTask != nil || tetherTask != nil || isImporting
+            || photoPrintTask != nil || webAlbumTask != nil || tetherTask != nil || isImporting
         guard active != keepingAwake else { return }
         keepingAwake = active
         platform.keepAwake(active)
@@ -1014,6 +1025,7 @@ package final class LibraryStore {
             || isImporting
             || pendingExportCount > 0
             || contactSheet?.isPrinting == true
+            || photoPrint?.isPrinting == true
             || webAlbum?.isWriting == true
             || tether != nil
             || (isLibraryWriteProtected && hasUnsavedReadOnlyChanges)

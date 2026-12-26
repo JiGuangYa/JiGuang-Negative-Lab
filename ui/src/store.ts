@@ -45,6 +45,7 @@ export type Sheet =
   | 'help'
   | 'export'
   | 'contact'
+  | 'photoPrint'
   | 'recipe'
   | 'printMap'
   | 'log'
@@ -226,6 +227,9 @@ export function receive(state: StudioState, delta?: StateDelta) {
   }
   if (state.exportDraftIDs?.length && !prev.state.exportDraftIDs) patch.sheet = 'export'
   if (state.contactSheet && !prev.state.contactSheet) patch.sheet = 'contact'
+  if (state.photoPrint && !prev.state.photoPrint) patch.sheet = 'photoPrint'
+  // Pages that reached the printer close their panel.
+  if (!state.photoPrint && prev.state.photoPrint && prev.sheet === 'photoPrint') patch.sheet = undefined
   if (state.recipe && !prev.state.recipe) patch.sheet = 'recipe'
   if (state.printMap && !prev.state.printMap) patch.sheet = 'printMap'
   if (state.frameLog && !prev.state.frameLog) patch.sheet = 'log'

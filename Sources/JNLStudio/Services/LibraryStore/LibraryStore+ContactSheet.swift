@@ -12,6 +12,8 @@ package struct ContactSheetSession: Equatable, Sendable {
     /// Pictures developed for the file so far. nil unless it is being written.
     package fileprivate(set) var printed: Int?
     package fileprivate(set) var files: [URL] = []
+    /// What became of the sheet that was sent to a printer last.
+    package fileprivate(set) var sent: StudioMessage?
 
     package var isPrinting: Bool { printed != nil }
     package var fraction: Double { Double(printed ?? 0) / Double(max(1, assetIDs.count)) }
@@ -205,6 +207,7 @@ package extension LibraryStore {
         contactPreviewTask = nil
         contactSheet?.printed = 0
         contactSheet?.files = []
+        contactSheet?.sent = nil
         let recipe = contactSheetRecipe.normalized
         let task = Task { [weak self] in
             guard let self else { return }
@@ -231,39 +234,93 @@ package extension LibraryStore {
         return task
     }
 
+    /// Develops the pictures of one page and counts them as printed.
+    private func contactPage(_ session: ContactSheetSession, _ recipe: ContactSheetRecipe, page: Int, unit: Double) async throws -> PrintRaster {
+        let geometry = ContactSheetGeometry(recipe), count = session.assetIDs.count
+        var frames = [ContactSheetFrame]()
+        for (place, index) in recipe.frames(onPage: page, of: count).enumerated() {
+            try Task.checkCancellation()
+            guard let asset = asset(withID: session.assetIDs[index]) else { throw CancellationError() }
+            var picture: PrintRaster?
+            if !isSourceMissing(asset), let render = contactRender(asset, recipe) {
+                let size = await comparisonPixelSize(render)
+                let box = geometry.picture(place, includesFilmEdge: !asset.isConverted).scaled(by: unit)
+                    .fitting(Double(size.width), Double(size.height))
+                picture = try await contactPicture(render, maxDimension: CGFloat(max(box.width, box.height).rounded(.up)))
+            }
+            frames.append(contactFrame(asset, picture: picture))
+            contactSheet?.printed = index + 1
+        }
+        try Task.checkCancellation()
+        let header = contactHeader(session, page: page, of: recipe.pageCount(for: count))
+        let content = frames, engine = exportPipeline
+        return await Task.detached(priority: .userInitiated) {
+            ContactSheet.page(recipe, frames: content, header: header, pixelsPerMillimetre: unit, text: engine.typesetter)
+        }.value
+    }
+
+    // MARK: Printer
+
+    /// The same pages on the paper of a printer.
+    @discardableResult
+    func sendContactSheetToPrinter() -> Task<Void, Never>? {
+        guard let session = contactSheet, !session.isPrinting else { return nil }
+        let recipe = contactSheetRecipe.normalized, pages = recipe.pageCount(for: session.assetIDs.count)
+        guard let printer = choosePrinter(pages: pages) else { return nil }
+        guard let session = contactSheet, !session.isPrinting else {
+            printer.cancel()
+            return nil
+        }
+        contactPreviewTask?.cancel()
+        contactPreviewTask = nil
+        contactSheet?.printed = 0
+        contactSheet?.files = []
+        contactSheet?.sent = nil
+        let task = Task { [weak self] in
+            guard let self else { return printer.cancel() }
+            do {
+                let (placement, scale) = PrintPlacement.sheet(width: recipe.size.width, height: recipe.size.height, on: printer.paper)
+                for page in 0..<pages {
+                    let raster = try await contactPage(session, recipe, page: page, unit: PrintJob.pixelsPerInch / 25.4)
+                    let picture = await Task.detached(priority: .userInitiated) { placement.picture(raster) }.value
+                    try Task.checkCancellation()
+                    try await printer.print(picture, in: placement.rect)
+                }
+                try Task.checkCancellation()
+                try await printer.finish()
+                let percent = Int((scale * 100).rounded())
+                let done = percent >= 100 ? StudioMessage("studio.photosPrinted", "已送到打印机：%@ 页", pages)
+                    : StudioMessage("studio.sheetPrintedSmaller", "已送到打印机：%@ 页，缩小到 %@% 以适合纸张", pages, percent)
+                contactSheet?.printed = nil
+                contactSheet?.sent = done
+                statusNotice = done
+            } catch {
+                printer.cancel()
+                contactSheet?.printed = nil
+                if error is CancellationError || Task.isCancelled {
+                    statusNotice = StudioMessage("studio.printCancelled", "已取消打印")
+                } else {
+                    alert = StudioMessage("studio.printFailed", "打印已中止：") + .failure(error)
+                }
+            }
+            contactSheetTask = nil
+        }
+        contactSheetTask = task
+        return task
+    }
+
     private func writeContactSheet(_ session: ContactSheetSession, _ recipe: ContactSheetRecipe, to url: URL,
                                    written: inout [URL]) async throws {
         let count = session.assetIDs.count
         let pages = recipe.pageCount(for: count)
-        let geometry = ContactSheetGeometry(recipe)
         let unit = Double(recipe.pixelsPerInch) / 25.4
         let resolution = recipe.pixelsPerInch
         let engine = exportPipeline
         let destinations = recipe.format == .pdf ? [url] : Self.pageFiles(url, pages: pages)
         var document = [Data]()
-        var printed = 0
         for page in 0..<pages {
-            var frames = [ContactSheetFrame]()
-            for (place, index) in recipe.frames(onPage: page, of: count).enumerated() {
-                try Task.checkCancellation()
-                guard let asset = asset(withID: session.assetIDs[index]) else { throw CancellationError() }
-                var picture: PrintRaster?
-                if !isSourceMissing(asset), let render = contactRender(asset, recipe) {
-                    let size = await comparisonPixelSize(render)
-                    let box = geometry.picture(place, includesFilmEdge: !asset.isConverted).scaled(by: unit)
-                        .fitting(Double(size.width), Double(size.height))
-                    picture = try await contactPicture(render, maxDimension: CGFloat(max(box.width, box.height).rounded(.up)))
-                }
-                frames.append(contactFrame(asset, picture: picture))
-                printed += 1
-                contactSheet?.printed = printed
-            }
-            try Task.checkCancellation()
-            let header = contactHeader(session, page: page, of: pages)
-            let content = frames
+            let raster = try await contactPage(session, recipe, page: page, unit: unit)
             let data = try await Task.detached(priority: .userInitiated) {
-                let raster = ContactSheet.page(recipe, frames: content, header: header, pixelsPerMillimetre: unit,
-                                               text: engine.typesetter)
                 if recipe.format == .tiff { return try PrintFile.tiff(raster, pixelsPerInch: resolution) }
                 return try PrintFile.jpeg(engine.jpeg(raster, quality: 0.94), pixelsPerInch: resolution)
             }.value

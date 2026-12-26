@@ -147,6 +147,8 @@ package struct PixelRequest: Codable, Sendable {
     /// A page of the contact sheet being prepared. The asset is ignored.
     package let contactSheet: ContactSheetRecipe?
     package let page: Int?
+    /// A page of the photos being printed. The asset is ignored.
+    package let photoPrint: PhotoPrintSettings?
     /// A picture of the recipe panel, instead of the photo itself.
     package let recipe: RecipePicture?
     /// A cell of the open test strip.
@@ -304,6 +306,19 @@ struct ContactSheetState: Codable {
     let revision: Int
     let printed: Int?
     let files: [String]
+    /// What became of the sheet that went to a printer last.
+    let sent: [StudioPhrase]?
+}
+
+struct PhotoPrintState: Codable {
+    let count: Int
+    let offline: [String]
+    let undeveloped: [String]
+    let printed: Int?
+    /// Name, width and height in millimetres of the paper in the preview.
+    let paper: String
+    let width: Double
+    let height: Double
 }
 
 struct WebAlbumState: Codable {
@@ -592,6 +607,8 @@ struct StudioState: Codable {
     let exportJobs: [JobSummary]
     let contactSheet: ContactSheetState?
     let contactSheetRecipe: ContactSheetRecipe
+    let photoPrint: PhotoPrintState?
+    let photoPrintSettings: PhotoPrintSettings
     let webAlbum: WebAlbumState?
     let webAlbumRecipe: WebAlbumRecipe
     let recipe: RecipeState?
@@ -656,7 +673,7 @@ enum CommandName: String, Codable {
     case copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, externalEdit, chooseEditor, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, photoPrint, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
     case castView, negative, printMap, burnEdges, movePhotos, filmStock, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
 }
 
@@ -855,7 +872,16 @@ enum SkippedExportAction: String, Codable {
 }
 
 enum ContactSheetAction: String, Codable {
-    case open, print, cancel, reveal, close
+    case open, print, send, cancel, reveal, close
+}
+
+enum PhotoPrintAction: String, Codable {
+    case open, print, cancel, close
+}
+
+struct PhotoPrintCommand: Codable {
+    let action: PhotoPrintAction
+    let settings: PhotoPrintSettings?
 }
 
 struct ContactSheetCommand: Codable {

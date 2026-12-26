@@ -104,6 +104,8 @@ package final class WebPlatform: StudioPlatformServices {
     package func open(_ files: [URL], with application: URL, failed: @escaping @MainActor @Sendable (String) -> Void) {
         do { try startProgram(files, application) } catch { failed(error.localizedDescription) }
     }
+    package var startPrinting: (Int) throws -> (any PagePrinter)? = { _ in throw StudioError.invalid }
+    package func beginPrinting(pages: Int) throws -> (any PagePrinter)? { try startPrinting(pages) }
     package var activity: (Bool) -> Void = { _ in }
     package func keepAwake(_ active: Bool) { activity(active) }
     package func setExportBadge(_ label: String?) { badge(label) }

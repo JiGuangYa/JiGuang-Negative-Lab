@@ -5027,6 +5027,136 @@
     ]
   },
   {
+    "id": "print.send",
+    "area": "print",
+    "titleZh": "打印接触印样",
+    "titleEn": "Print the contact sheet",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoPrintTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "print.sent",
+    "area": "print",
+    "titleZh": "印样打印结果",
+    "titleEn": "Contact sheet print result",
+    "mac": "Sources/JNLApp/Views/PrintSheetView.swift#PrintSheetView",
+    "windows": "ui/src/ContactSheet.tsx#ContactSheet",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoPrintTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.show",
+    "area": "photoprint",
+    "titleZh": "打印照片",
+    "titleEn": "Print photos",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoPrintTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.preview",
+    "area": "photoprint",
+    "titleZh": "打印预览",
+    "titleEn": "Print preview",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoPrintTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.page",
+    "area": "photoprint",
+    "titleZh": "打印预览翻页",
+    "titleEn": "Print preview pages",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.fit",
+    "area": "photoprint",
+    "titleZh": "打印照片大小",
+    "titleEn": "Printed photo size",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLCoreTests/PrintPlacementTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.margin",
+    "area": "photoprint",
+    "titleZh": "打印边距",
+    "titleEn": "Print margin",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLCoreTests/PrintPlacementTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.left",
+    "area": "photoprint",
+    "titleZh": "不会打印的照片",
+    "titleEn": "Photos left out of the print",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoPrintTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.progress",
+    "area": "photoprint",
+    "titleZh": "打印进度",
+    "titleEn": "Print progress",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.cancel",
+    "area": "photoprint",
+    "titleZh": "取消打印",
+    "titleEn": "Cancel printing",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoPrintTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
+    "id": "photoprint.print",
+    "area": "photoprint",
+    "titleZh": "选择打印机并打印",
+    "titleEn": "Choose a printer and print",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoPrintTests.swift",
+      "ui/e2e/photo-print.spec.ts"
+    ]
+  },
+  {
     "id": "print.progress",
     "area": "print",
     "titleZh": "印样进度",

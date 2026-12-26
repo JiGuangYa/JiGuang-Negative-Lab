@@ -20,6 +20,7 @@ package enum StudioOptions {
     package static let frameCaptions = FrameCaptionField.allCases
     package static let frameMargin = ExportFrame.marginRange
     package static let frameMarginStep = 0.01
+    package static let printFits = PrintFit.allCases
     package static let contactSheetLayouts = ContactSheetLayout.allCases
     package static let contactSheetSizes = ContactSheetSize.allCases
     package static let contactSheetPapers = ContactSheetPaper.allCases
@@ -194,6 +195,17 @@ package extension ExportPrintSize {
     static func text(_ side: Double) -> String {
         let value = (side * 100).rounded() / 100
         return value == value.rounded() ? "\(Int(value))" : "\(value)"
+    }
+}
+
+package extension PrinterPaper {
+    /// "A4", or the size of a paper without a common name.
+    var title: String {
+        let named: [(String, Double, Double)] = [("A3", 297, 420), ("A4", 210, 297), ("A5", 148, 210), ("A6", 105, 148),
+                                                 ("Letter", 215.9, 279.4), ("Legal", 215.9, 355.6), ("Tabloid", 279.4, 431.8)]
+        let short = min(width, height), long = max(width, height)
+        return named.first { abs($0.1 - short) < 1.5 && abs($0.2 - long) < 1.5 }?.0
+            ?? "\(Int(width.rounded())) × \(Int(height.rounded())) mm"
     }
 }
 

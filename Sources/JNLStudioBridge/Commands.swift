@@ -58,9 +58,19 @@ extension StudioBridge {
             switch c.action {
             case .open: try run(.contactSheet, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
             case .print: s.printContactSheetWithPanel()
+            case .send: s.sendContactSheetToPrinter()
             case .cancel: s.cancelContactSheet()
             case .reveal: s.revealContactSheet()
             case .close: s.endContactSheet()
+            }
+        case .photoPrint:
+            let c = try read(PhotoPrintCommand.self)
+            if let settings = c.settings { s.photoPrintSettings = settings.normalized }
+            switch c.action {
+            case .open: try run(.printPhotos)
+            case .print: s.printPhotos()
+            case .cancel: s.cancelPhotoPrint()
+            case .close: s.endPhotoPrint()
             }
         case .recipe:
             let c = try read(RecipeCommand.self)

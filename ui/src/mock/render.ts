@@ -1,5 +1,5 @@
 import type {
-  RadialLocalAdjustment, ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, HealSpot, MonochromeSettings, NormalizedPoint, NormalizedRect, PixelRequest,
+  RadialLocalAdjustment, ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, HealSpot, MonochromeSettings, NormalizedPoint, NormalizedRect, PhotoPrintSettings, PixelRequest,
 } from '../bridge/generated/studio'
 import { curveValues } from '../bridge/curve'
 import { around, flipY } from '../bridge/picture'
@@ -54,6 +54,8 @@ async function drain() {
       ? contactSheet(job, job.contact)
       : job.request.frame
         ? framed(render(job), job.request.frame, job.caption!)
+        : job.request.photoPrint
+          ? printed(render(job), job.request.photoPrint, job.request.maxDimension)
         : job.map
           ? mapPage(job, job.map)
         : job.card
@@ -548,6 +550,29 @@ function recipeCard(image: ImageData, { name, film, note, hint, link, rows }: No
   return ctx.getImageData(0, 0, canvas.width, canvas.height)
 }
 
+// JNLCore's PrintPlacement on an A4 printer that cannot reach the outer 4.2 mm.
+function printed(photo: ImageData, { fit, margin }: PhotoPrintSettings, edge: number) {
+  const unit = edge / 297,
+    canvas = new OffscreenCanvas(Math.round(210 * unit), edge),
+    c = canvas.getContext('2d')!,
+    source = new OffscreenCanvas(photo.width, photo.height),
+    inset = Math.max(4.2, margin) * unit,
+    w = canvas.width - 2 * inset,
+    h = canvas.height - 2 * inset
+  source.getContext('2d')!.putImageData(photo, 0, 0)
+  c.fillStyle = '#fff'
+  c.fillRect(0, 0, canvas.width, canvas.height)
+  const turned = photo.width > photo.height,
+    [pw, ph] = turned ? [photo.height, photo.width] : [photo.width, photo.height],
+    scale = (fit === 'fill' ? Math.max : Math.min)(w / pw, h / ph)
+  c.beginPath()
+  c.rect(inset, inset, w, h)
+  c.clip()
+  c.translate(canvas.width / 2, canvas.height / 2)
+  if (turned) c.rotate(Math.PI / 2)
+  c.drawImage(source, (-photo.width * scale) / 2, (-photo.height * scale) / 2, photo.width * scale, photo.height * scale)
+  return c.getImageData(0, 0, canvas.width, canvas.height)
+}
 // The film and the page of JNLCore's ContactSheetGeometry, in millimetres.
 function contactSheet(job: Work, { recipe, cells, title, details, page }: NonNullable<Work['contact']>) {
   const [w, h] = contactPage[recipe.size],

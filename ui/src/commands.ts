@@ -43,6 +43,7 @@ const features: Record<string, string> = {
   reexportChanged: 'export.changed',
   exportQueue: 'queue.show',
   contactSheet: 'print.sheet',
+  printPhotos: 'photoprint.show',
   webAlbum: 'webalbum.show',
   frameLog: 'record.open',
   newAlbum: 'album.new',
@@ -566,6 +567,7 @@ export function can(name: string) {
     case 'edit.copy':
       return !!a && !trash
     case 'edit.copy-photos':
+    case 'photoprint.show':
       return !!a && !trash && !busy
     case 'edit.external':
       return !!a && !trash && !busy && !state.protection
@@ -1090,6 +1092,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'prepareExport', changed: true })
     case 'print.sheet':
       return void command({ type: 'contactSheet', action: 'open' })
+    case 'photoprint.show':
+      return void command({ type: 'photoPrint', action: 'open' })
     case 'webalbum.show':
       return void command({ type: 'webAlbum', action: 'open' })
     case 'level.show':

@@ -26,7 +26,7 @@ import type {
   PaletteQuery,
   SmartAlbum,
 } from '../bridge/generated/studio'
-import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, stocks } from '../bridge/generated/spec'
+import { shortcutSpecs, archiveLimits, contactGrid, contactPage, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -186,6 +186,7 @@ export function mock(q: URLSearchParams): Transport {
   let negativeOpen = false, measuring: number | undefined, measureTimer = 0
   const measured = new Set<string>()
   let contactPhotos: string[] = []
+  let printPhotos: string[] = []
   let moving = new Set<string>()
   const kinds: Record<string, FilmStockFamily> = {}
   /** The last photo of every roll, album and section. */
@@ -845,17 +846,59 @@ export function mock(q: URLSearchParams): Transport {
           patch({ contactSheet: c.action === 'cancel' && session ? { ...session, printed: undefined } : undefined })
         } else if (c.action === 'reveal') notice(t('mockPath', session?.files[0] ?? ''))
         else if (session && session.printed === undefined) {
-          patch({ contactSheet: { ...session, printed: 0, files: [] } })
+          patch({ contactSheet: { ...session, printed: 0, files: [], sent: undefined } })
           printing = window.setInterval(() => {
             const now = state.contactSheet
             if (!now) return clearInterval(printing)
             const printed = (now.printed ?? 0) + 1
             if (printed < now.count) return patch({ contactSheet: { ...now, printed } })
             clearInterval(printing)
+            if (c.action === 'send') {
+              // An A4 printer that cannot reach the outer 4.2 mm.
+              const [columns, rows] = contactGrid[state.contactSheetRecipe.layout],
+                [w, h] = contactPage[state.contactSheetRecipe.size],
+                pages = Math.ceil(now.count / (columns * rows)),
+                percent = Math.round(100 * Math.min(1, 201.6 / w, 288.6 / h)),
+                sent = percent < 100 ? { key: 'studio.sheetPrintedSmaller', arguments: [String(pages), String(percent)] } : { key: 'studio.photosPrinted', arguments: [String(pages)] }
+              patch({ contactSheet: { ...now, printed: undefined, sent: [sent] } })
+              return notice(t(sent.key, ...sent.arguments))
+            }
             const name = t('contact.file', now.title) + '.' + { pdf: 'pdf', jpeg: 'jpg', tiff: 'tif' }[state.contactSheetRecipe.format]
             patch({ contactSheet: { ...now, printed: undefined, files: ['D:/Exports/' + name] } })
             notice(t('studio.contactSheetDone', name))
           }, 40)
+        }
+        return
+      }
+      case 'photoPrint': {
+        if (c.settings) patch({ photoPrintSettings: c.settings })
+        const session = s.photoPrint
+        if (c.action === 'open') {
+          const picked = s.filteredAssets.filter((x) => s.selectedAssetIDs.includes(x)).map((x) => s.rolls.flatMap((r) => r.assets).find((y) => y.id === x)!),
+            present = picked.filter((x) => !s.missingOriginals.includes(x.id)),
+            ready = present.filter(developed),
+            raw = present.filter((x) => !developed(x)).map((x) => x.filename),
+            offline = picked.filter((x) => !present.includes(x)).map((x) => x.filename)
+          if (!picked.length || s.batch) return
+          if (!ready.length)
+            return notice(offline.length ? t('studio.shareOffline', offline.join(', ')) : t('studio.shareUndeveloped', raw.join(', ')))
+          printPhotos = ready.map((x) => x.id)
+          patch({ photoPrint: { count: ready.length, offline, undeveloped: raw, paper: 'A4', width: 210, height: 297 } })
+        } else if (c.action === 'close' || c.action === 'cancel') {
+          clearInterval(printing)
+          patch({ photoPrint: c.action === 'cancel' && session ? { ...session, printed: undefined } : undefined })
+          if (session?.printed !== undefined) notice(t('studio.printCancelled'))
+        } else if (session && session.printed === undefined) {
+          patch({ photoPrint: { ...session, printed: 0 } })
+          printing = window.setInterval(() => {
+            const now = state.photoPrint
+            if (!now) return clearInterval(printing)
+            const printed = (now.printed ?? 0) + 1
+            if (printed <= now.count) return patch({ photoPrint: { ...now, printed } })
+            clearInterval(printing)
+            patch({ photoPrint: undefined })
+            notice(t('studio.photosPrinted', now.count))
+          }, 500)
         }
         return
       }
@@ -2741,8 +2784,9 @@ export function mock(q: URLSearchParams): Transport {
       rendering.add(key)
       return
     }
-    const r = state.rolls.find((r) => r.assets.some((a) => a.id === request.assetID))!,
-      a = r.assets.find((a) => a.id === request.assetID)!
+    const shown = request.photoPrint ? printPhotos[request.page ?? 0] : request.assetID
+    const r = state.rolls.find((r) => r.assets.some((a) => a.id === shown))!,
+      a = r.assets.find((a) => a.id === shown)!
     const asset = request.match ? matched(a, request.match, state.match)
       : request.strip ? { ...a, adjustments: { ...a.adjustments, ...request.strip } }
       : request.recipe === 'after' && opened

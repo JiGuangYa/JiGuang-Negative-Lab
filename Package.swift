@@ -117,6 +117,7 @@ targets.append(
         publicHeadersPath: "include",
         linkerSettings: [
             .linkedLibrary("advapi32"),
+            .linkedLibrary("comdlg32"),
             .linkedLibrary("ole32"),
             .linkedLibrary("oleaut32"),
             .linkedLibrary("shell32"),

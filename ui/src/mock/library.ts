@@ -3,7 +3,7 @@ import { exposures, order, rows } from './frameLog'
 import { exportState, matcher, searchQuery } from './albums'
 import { t } from '../i18n'
 import { developed } from '../film'
-import { contactSheet, webAlbum, defaults, lightboxSettings, recipe, frame, stocks, standard } from '../bridge/generated/spec'
+import { contactSheet, photoPrint, webAlbum, defaults, lightboxSettings, recipe, frame, stocks, standard } from '../bridge/generated/spec'
 import type {
   StudioState,
   FilmRoll,
@@ -236,6 +236,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
       usesSubfolders: true,
     },
     contactSheetRecipe: contactSheet,
+    photoPrintSettings: photoPrint,
     printMapSettings: { seconds: 10, format: 'png' },
     webAlbumRecipe: webAlbum,
     lightboxSettings,

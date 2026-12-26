@@ -301,6 +301,16 @@ final class AppKitPlatformServices: StudioPlatformServices {
         guard NSPasteboard.general.writeObjects(items) else { throw CocoaError(.fileWriteUnknown) }
     }
 
+    private var printInfo: NSPrintInfo?
+
+    func beginPrinting(pages: Int) throws -> (any PagePrinter)? {
+        // Printer and paper stay as they were chosen until JNL quits.
+        let info = printInfo ?? NSPrintInfo.shared
+        let printer = SystemPrinter(asking: info)
+        if printer != nil { printInfo = info }
+        return printer
+    }
+
     private var memoryPressure: (any DispatchSourceMemoryPressure)?
     private(set) var isShortOfMemory = false
 

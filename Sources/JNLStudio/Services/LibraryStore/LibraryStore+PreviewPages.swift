@@ -91,7 +91,7 @@ package extension LibraryStore {
     /// Nothing else that needs the scan or the processor is going on.
     private var canRenderAhead: Bool {
         guard pagePauses == 0, previewTask == nil, !isRendering, previewShowsSelectedPhoto, reportedPreviewFailure == nil,
-              batchTask == nil, exportQueueTask == nil, contactSheetTask == nil, webAlbumTask == nil, !isImporting
+              batchTask == nil, exportQueueTask == nil, contactSheetTask == nil, photoPrintTask == nil, webAlbumTask == nil, !isImporting
         else { return false }
         if let lightbox { return !lightbox.isSurvey }
         return comparison == nil && testStrip == nil && !isSpatialEditing && !isEditingFilmAperture && !isShowingOriginal

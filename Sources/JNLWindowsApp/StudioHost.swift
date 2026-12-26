@@ -2,6 +2,7 @@ import CJNLWindowsShare
 import CJNLWindowsShell
 import Dispatch
 import Foundation
+import JNLCore
 import JNLRender
 import JNLStudio
 import JNLStudioBridge
@@ -80,6 +81,18 @@ final class WindowsStudio {
                 let paths = files.flatMap { $0.path.wide } + [0]
                 try window.onWindow { _ in try check(jnl_open_with(program.path.wide, paths), "Open in another program") }
             }
+            platform.startPrinting = { _ in
+                let page: WindowsPrinter.Device? = try window.onWindow { _ in
+                    var printer = JNLPrinter()
+                    let result = jnl_print_begin(PrintJob.title.wide, &printer)
+                    try check(result, "Print")
+                    guard result == 0, let dc = printer.dc else { return nil }
+                    return .init(dc: UInt(bitPattern: dc), paper: PrinterPaper(
+                        width: printer.width, height: printer.height, left: printer.left, top: printer.top,
+                        right: printer.right, bottom: printer.bottom))
+                }
+                return page.map(WindowsPrinter.init)
+            }
             platform.dragFiles = { files, done in
                 let paths = files.flatMap { $0.path.wide } + [0], drag = PhotoDrag(done: done)
                 window.submit { _ in
@@ -135,5 +148,37 @@ private final class PhotoDrag: Sendable {
         default: .cancelled
         }
         Task { @MainActor [done] in done(result) }
+    }
+}
+
+/// Pages go to the spooler as they are made, away from the window thread.
+@MainActor
+private final class WindowsPrinter: PagePrinter {
+    struct Device: Sendable {
+        let dc: UInt
+        let paper: PrinterPaper
+    }
+
+    private let device: Device
+    private var isOpen = true
+    var paper: PrinterPaper { device.paper }
+
+    init(_ device: Device) { self.device = device }
+
+    func print(_ picture: PrintRaster, in rect: PrintRect) async throws {
+        let dc = device.dc
+        try await Task.detached(priority: .userInitiated) {
+            try check(jnl_print_page(UnsafeMutableRawPointer(bitPattern: dc), picture.rgba, Int32(picture.width), Int32(picture.height),
+                                     rect.x, rect.y, rect.width, rect.height), "Print page")
+        }.value
+    }
+
+    func finish() async throws { try end(complete: true) }
+    func cancel() { try? end(complete: false) }
+
+    private func end(complete: Bool) throws {
+        guard isOpen else { return }
+        isOpen = false
+        try check(jnl_print_end(UnsafeMutableRawPointer(bitPattern: device.dc), complete ? 1 : 0), "Finish printing")
     }
 }

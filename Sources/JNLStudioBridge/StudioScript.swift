@@ -107,7 +107,7 @@ package final class StudioScript {
             if input["wait"] as? Bool == true {
                 let deadline = ContinuousClock.now + .seconds(60)
                 while store.isBatchRunning || store.pendingExportCount > 0 || store.webAlbum?.isWriting == true
-                        || store.contactSheet?.isPrinting == true {
+                        || store.contactSheet?.isPrinting == true || store.photoPrint?.isPrinting == true {
                     guard ContinuousClock.now < deadline else { throw CocoaError(.userCancelled) }
                     try await Task.sleep(for: .milliseconds(20))
                 }

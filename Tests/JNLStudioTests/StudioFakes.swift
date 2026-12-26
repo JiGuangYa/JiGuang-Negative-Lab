@@ -4,6 +4,25 @@ import JNLCore
 
 /// Isolate each store by injecting its own JNL_* namespace. No process-wide
 /// environment mutations, even when Swift Testing runs suites concurrently.
+/// Collects the pages instead of printing them.
+@MainActor
+final class TestPrinter: PagePrinter {
+    let paper: PrinterPaper
+    var pages: [(picture: PrintRaster, rect: PrintRect)] = []
+    var isFinished = false
+    var cancels = 0
+    /// Runs before every page; an error is a jam.
+    var beforePage: @MainActor (Int) throws -> Void = { _ in }
+    init(_ paper: PrinterPaper = .a4) { self.paper = paper }
+
+    func print(_ picture: PrintRaster, in rect: PrintRect) async throws {
+        try beforePage(pages.count)
+        pages.append((picture, rect))
+    }
+    func finish() async throws { isFinished = true }
+    func cancel() { cancels += 1 }
+}
+
 @MainActor
 final class TestPlatform: StudioPlatformServices {
     let storage: LibraryStorageLocations
@@ -61,6 +80,13 @@ final class TestPlatform: StudioPlatformServices {
         guard !refusesPhotos else { throw CocoaError(.fileWriteUnknown) }
         clipboardRevision += 1
         copied.append(files)
+    }
+    /// nil is a dialog that was cancelled.
+    var printer: TestPrinter?
+    var printerDialogs: [Int] = []
+    func beginPrinting(pages: Int) throws -> (any PagePrinter)? {
+        printerDialogs.append(pages)
+        return printer
     }
     var dragged: [[URL]] = []
     var dragOutcome = DragOutcome.cancelled

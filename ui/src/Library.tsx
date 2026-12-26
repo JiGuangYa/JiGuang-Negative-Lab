@@ -366,6 +366,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="match.show" {...target('matchReference')} />
           <SubMenu name="output">
             <Action menu data-feature="edit.external" label={rowLabel({ command: 'externalEdit' })} {...target('externalEdit')} />
+            <Action menu data-feature="photoprint.show" {...target('printPhotos')} />
           </SubMenu>
           {offline && <Action data-feature="library.relink" {...target('relinkPhoto')} />}
           <Action data-feature="inspector.frame.split" {...target('split')} />

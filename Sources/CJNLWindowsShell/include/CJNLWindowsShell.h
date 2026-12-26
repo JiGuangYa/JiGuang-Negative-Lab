@@ -27,6 +27,18 @@ int32_t jnl_reveal(const uint16_t *path);
 int32_t jnl_external(const uint16_t *url);
 // Opens a double-NUL-terminated list of files in a program (.exe).
 int32_t jnl_open_with(const uint16_t *program, const uint16_t *files);
+// A printer with its paper in millimetres and the edges it cannot reach.
+typedef struct {
+    void *dc;
+    double width, height, left, top, right, bottom;
+} JNLPrinter;
+// Shows the print dialog and opens a document. S_FALSE when cancelled.
+int32_t jnl_print_begin(const uint16_t *title, JNLPrinter *printer);
+// These two may run on any thread, one at a time. The place is in
+// millimetres from the corner of the paper. The end closes the printer.
+int32_t jnl_print_page(void *dc, const uint8_t *rgba, int32_t width, int32_t height,
+                       double left, double top, double wide, double high);
+int32_t jnl_print_end(void *dc, int32_t complete);
 int32_t jnl_clipboard_write(const uint16_t *text);
 // The following return owned strings. Free with jnl_free. Dialog results
 // are double-NUL-terminated lists, NULL on cancellation.

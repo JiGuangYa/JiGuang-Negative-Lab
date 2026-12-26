@@ -32,6 +32,7 @@ import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
 import { PrintSize, printTitle } from './PrintSize'
 import { ContactSheet } from './ContactSheet'
+import { PhotoPrint } from './PhotoPrint'
 import { PrintMap } from './PrintMap'
 import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
@@ -1064,6 +1065,8 @@ export function Sheets() {
       return <Recipe />
     case 'contact':
       return <ContactSheet />
+    case 'photoPrint':
+      return <PhotoPrint />
     case 'recipe':
       return <Recipes />
     case 'printMap':

@@ -184,9 +184,15 @@ extension StudioBridge {
             exportJobs: s.exportJobs.map(JobSummary.init),
             contactSheet: s.contactSheet.map {
                 .init(count: $0.assetIDs.count, title: $0.title, revision: $0.previewRevision, printed: $0.printed,
-                      files: $0.files.map(\.path))
+                      files: $0.files.map(\.path), sent: $0.sent?.parts)
             },
             contactSheetRecipe: s.contactSheetRecipe,
+            photoPrint: s.photoPrint.map {
+                let paper = s.printerPaper
+                return .init(count: $0.assetIDs.count, offline: $0.offline, undeveloped: $0.undeveloped, printed: $0.printed,
+                             paper: paper.title, width: paper.width, height: paper.height)
+            },
+            photoPrintSettings: s.photoPrintSettings,
             webAlbum: s.webAlbum.map {
                 .init(photos: Array($0.assetIDs.prefix(24)), count: $0.assetIDs.count, leftOut: $0.leftOut, title: $0.title,
                       details: $0.details, note: $0.note, written: $0.written, file: $0.file?.path)
