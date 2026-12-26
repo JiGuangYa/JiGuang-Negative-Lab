@@ -108,7 +108,7 @@ package extension LibraryStore {
         let key = key.map { control in activeDragID.map { "\($0)|\(control)" } ?? control }
         if let key,
            key == lastUndoCoalescingKey,
-           activeDragID != nil || now.timeIntervalSince(lastUndoRegistration) < 1.2 {
+           activeDragID != nil || key.hasPrefix("speedEdit:") || now.timeIntervalSince(lastUndoRegistration) < 1.2 {
             lastUndoRegistration = now
             return true
         }

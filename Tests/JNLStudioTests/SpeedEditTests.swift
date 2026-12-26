@@ -199,4 +199,35 @@ struct SpeedEditTests {
         #expect(store.speedEditControl(for: "u") == .exposure && store.shortcutOverrides.count == 2)
         try await library.settle()
     }
+
+    @Test func aSecondHeldLetterCannotReplaceTheFirstAndFocusLossEndsIt() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store
+        #expect(!store.pressSpeedEdit("e", repeating: true))
+        #expect(store.pressSpeedEdit("e"))
+        #expect(store.pressSpeedEdit("e", repeating: true))
+        #expect(store.pressSpeedEdit("x"))
+        #expect(store.speedEditHold?.key == "e")
+        #expect(store.releaseSpeedEdit("x"))
+        store.turnSpeedEdit(bySteps: 1, fine: true)
+        store.turnSpeedEdit(bySteps: 1)
+        store.endSpeedEdit()
+        #expect(store.speedEditHold == nil && store.speedEditReadout == nil)
+        #expect(store.selectedAsset!.adjustments.exposure > 0)
+        #expect(!store.releaseSpeedEdit("e"))
+        try await library.settle()
+    }
+
+    @Test func undevelopedFramesAreSkippedWithTheConversionNotice() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"]) { $0[1].isConverted = false }
+        defer { library.close() }
+        let store = library.store
+        store.selectAllVisible()
+        store.speedEdit(.saturation, by: 0.1, hold: UUID())
+        #expect(store.filteredAssets[0].adjustments.saturation == 0.1)
+        #expect(store.filteredAssets[1].adjustments.saturation == 0)
+        #expect(store.statusNotice.parts.first?.key == "studio.convertFirst")
+        try await library.settle()
+    }
 }

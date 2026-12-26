@@ -105,6 +105,8 @@ package extension LibraryStore {
 
     /// Back to where a new photo starts, as a double click on the slider does.
     func resetSpeedEdit(_ control: SpeedEditControl, hold: UUID) {
+        // A double tap has no movement session yet. Starting one here makes
+        // the reset a real, undoable edit instead of a no-op.
         guard let session = speedEditSession(control, hold: hold) else { return }
         apply(session, isReset: true) { $0 }
         // What follows in the same hold starts from here.
@@ -118,6 +120,14 @@ package extension LibraryStore {
            session.selection == selection { return session }
         let spec = self.control(control.id)
         var free = changeable(selection, orSay: true)
+        // Adjustments only exist for developed positives. Keep the selection
+        // intact so the next photo can join the same hold, while leaving the
+        // undeveloped frames alone with the usual conversion notice.
+        let developed = free.filter { asset(withID: $0)?.isDeveloped == true }
+        if developed.count != free.count {
+            statusNotice = StudioMessage("studio.convertFirst", "先为未显影的底片去色罩")
+        }
+        free = developed
         if control == .saturation, !free.isEmpty {
             free.removeAll { asset(withID: $0)?.adjustments.monochrome?.isEnabled == true }
             if free.isEmpty {
@@ -145,7 +155,9 @@ package extension LibraryStore {
         guard !changes.isEmpty else { return }
         activeDragID = session.hold
         defer { activeDragID = nil }
-        guard registerUndo(spec.title, coalescing: "speedEdit", changing: changes.map(\.id)) else { return }
+        // A held key is one gesture even when a busy render takes longer than
+        // the normal slider coalescing window.
+        guard registerUndo(spec.title, coalescing: "speedEdit:\(session.hold.uuidString)", changing: changes.map(\.id)) else { return }
         isShowingOriginal = false
         let adoptsLevels = session.control == .blacks || session.control == .whites
         for change in changes {
@@ -172,7 +184,11 @@ package extension LibraryStore {
 
     /// True when the key now waits for a movement or its release.
     func pressSpeedEdit(_ key: String, repeating: Bool = false) -> Bool {
-        if speedEditHold?.key == key { return true }
+        if let held = speedEditHold {
+            // A second speed-edit letter never replaces the first one. The
+            // host consumes it so its tap command cannot fire accidentally.
+            return held.key == key || speedEditControl(for: key) != nil
+        }
         guard !repeating, canSpeedEdit, let control = speedEditControl(for: key) else { return false }
         speedEditHold = SpeedEditHold(control: control, key: key)
         guard let id = speedEditHold?.id else { return false }
@@ -209,7 +225,10 @@ package extension LibraryStore {
     /// True when the key was held for speed edit. A tap does what the key
     /// does otherwise; where it does nothing, two of them reset the value.
     func releaseSpeedEdit(_ key: String) -> Bool {
-        guard let hold = speedEditHold, hold.key == key else { return false }
+        guard let hold = speedEditHold else { return false }
+        // A key-up for another speed-edit letter belongs to the ignored
+        // second key, not to this hold.
+        guard hold.key == key else { return speedEditControl(for: key) != nil }
         let now = ContinuousClock.now
         let isTap = !hold.hasMoved && hold.since.duration(to: now) < Self.holdDuration
         if isTap {
@@ -257,5 +276,11 @@ package extension LibraryStore {
     }
 
     /// How many photos the held key changes.
-    var speedEditCount: Int { changeable(effectiveSelectionIDs).count }
+    var speedEditCount: Int {
+        let free = changeable(effectiveSelectionIDs)
+        return free.count { id in
+            guard let asset = asset(withID: id), asset.isDeveloped else { return false }
+            return speedEditReadout != .saturation || asset.adjustments.monochrome?.isEnabled != true
+        }
+    }
 }

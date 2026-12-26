@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { speedEditSteps, speedEditPoints } from './bridge/generated/spec'
 import type { SpeedEditControl } from './bridge/generated/studio'
 import { t } from './i18n'
-import { shownValue } from './film'
+import { developed, shownValue } from './film'
 import { command, current, get, held, ui, useUI, type UI } from './store'
 import { execute, holdMilliseconds, shortcuts, showsPrinter, speedEditKeys } from './commands'
 import s from './SpeedEdit.module.css'
@@ -78,10 +78,16 @@ function listen() {
     e.stopImmediatePropagation()
   }
   const onPhoto = (e: Event) => e.target instanceof Element && !!e.target.closest('main') && !e.target.closest('[role=menu],dialog')
+  const isEditor = (target: EventTarget | null) => target instanceof HTMLElement &&
+    !!target.closest('textarea,select,input:not([type=range],[type=checkbox]),[contenteditable=true],dialog,[role=menu]')
 
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return
-    if (hold && !canSpeedEdit(get())) end()
+    if (e.isComposing || isEditor(e.target)) {
+      if (hold) end()
+      return
+    }
+    if (hold && (!canSpeedEdit(get()) || get().sheet || get().prompt || get().error)) end()
     if (hold) {
       if (e.code === hold.code) return take(e)
       const way = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key]
@@ -94,12 +100,14 @@ function listen() {
         if (!e.repeat) reset()
         return
       }
+      // Keep the first held key in charge. A second speed-edit letter must
+      // not replace it or fire the command bound to its tap.
+      if (speedEditKeys[letterOf(e) ?? '']) return take(e)
     }
-    if (e.repeat || e.shiftKey || e.isComposing || get().sheet || get().prompt || get().error) return
+    if (e.repeat || e.shiftKey || get().sheet || get().prompt || get().error) return
     const key = letterOf(e), control = key && speedEditKeys[key]
     if (!control || !canSpeedEdit(get())) return
-    if (e.target instanceof HTMLElement &&
-      e.target.closest('textarea,select,input:not([type=range],[type=checkbox]),[contenteditable=true],dialog,[role=menu]')) return
+    if (isEditor(e.target)) return
     take(e)
     flush()
     show()
@@ -131,6 +139,18 @@ function listen() {
   window.addEventListener('blur', () => {
     dragged = undefined
     end()
+  }, { signal: controller.signal })
+  window.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') {
+      dragged = undefined
+      end()
+    }
+  }, { signal: controller.signal })
+  window.addEventListener('focusin', (e) => {
+    if (isEditor(e.target)) {
+      dragged = undefined
+      end()
+    }
   }, { signal: controller.signal })
 
   window.addEventListener('wheel', (e) => {
@@ -183,7 +203,11 @@ export function SpeedEdit() {
   const control = useUI((s) => s.speedEdit),
     d = useUI((s) => current(s)?.adjustments),
     // Locked photos stay as they are.
-    count = useUI((s) => s.state.selectedAssetIDs.filter((id) => !held(s, id)).length)
+    count = useUI((s) => s.state.selectedAssetIDs.filter((id) => {
+      const asset = s.state.rolls.flatMap((r) => r.assets).find((x) => x.id === id)
+      return !!asset && developed(asset) && !held(s, id) &&
+        (control !== 'saturation' || !asset.adjustments.monochrome?.isEnabled)
+    }).length)
   if (!control || !d) return null
   const places = digits[control] ?? 2,
     value = +shownValue(control, d[control]).toFixed(places)

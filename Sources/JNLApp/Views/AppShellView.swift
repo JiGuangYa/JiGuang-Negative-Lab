@@ -142,6 +142,12 @@ struct AppShellView: View {
                 store.endSpeedEdit()
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            // App deactivation does not always make the workspace window resign
+            // key first. End the gesture here so a missing key-up cannot leave
+            // speed edit active when the user returns.
+            store.endSpeedEdit()
+        }
         .background(WindowReader(window: $hostWindow))
         .onChange(of: hostWindow) { _, window in
             // Keep the isolated window below the desktop, without activating
@@ -438,6 +444,9 @@ struct LibraryKeyboardShortcuts: ViewModifier {
             key = String(character)
         }
         if event.type == .keyUp { return store.releaseSpeedEdit(key) || store.routeShortcutRelease(key) }
+        // A second held letter is consumed by speed edit even when a modifier
+        // changed between key events. It must not trigger its tap command.
+        if store.speedEditHold != nil, store.speedEditControl(for: key) != nil { return true }
         guard flags.isEmpty || flags == .shift else { return false }
         // While a letter is held down the arrows change its value.
         if store.speedEditHold != nil, eventWindow.attachedSheet == nil {

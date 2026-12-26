@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { feature, load } from './helpers'
+import { feature, load, submenu } from './helpers'
 
 test('completes fields and combines text, values and exclusions', async ({ page }) => {
   await load(page)
@@ -104,6 +104,7 @@ test('previews a rename, rejects a collision and undoes the batch', async ({ pag
   await load(page, 'lang=en')
   await page.keyboard.press('Control+a')
   await page.locator('nav button').nth(4).click()
+  await submenu(page, 'move').click()
   await page.getByRole('menuitem', { name: /Rename files/ }).click()
   const dialog = feature(page, 'photo.rename')
   const template = dialog.getByRole('textbox')

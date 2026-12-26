@@ -2076,7 +2076,7 @@ export function mock(q: URLSearchParams): Transport {
         if (c.action === 'choose')
           return open(link({
             name: t('recipe.named', stocks[1]), note: '', filmStock: stocks[1], look: 'Teal.cube',
-            adjustments: { ...defaults, exposure: 0.4, contrast: 0.18, temperature: -420, tint: 6,
+            adjustments: { ...defaults, exposure: 0.4, contrast: 0.18, temperature: 420, tint: -6,
               colorGrading: { shadows: { hueDegrees: 205, amount: 0.24 }, midtones: { hueDegrees: 0, amount: 0 }, highlights: { hueDegrees: 42, amount: 0.14 } } },
           }))
         if (c.action === 'copied') return notice(t('studio.recipeCopied'))
@@ -2609,7 +2609,10 @@ export function mock(q: URLSearchParams): Transport {
         const { control, group } = c, ids = [...selected].sort().join()
         if (!a || s.protection || s.selectedSection === 'trash') return
         const free = s.rolls.flatMap((r) => r.assets).filter((x) => selected.has(x.id) && !held(s, x.id)),
-          photos = free.filter((x) => control !== 'saturation' || !x.adjustments.monochrome?.isEnabled)
+          developedPhotos = free.filter((x) => developed(x)),
+          photos = developedPhotos.filter((x) => control !== 'saturation' || !x.adjustments.monochrome?.isEnabled)
+        if (developedPhotos.length !== free.length)
+          notice(t('studio.convertFirst'))
         if (free.length && !photos.length) return notice(t('studio.speedEditMono'))
         if (pressed?.group !== group || pressed.control !== control || pressed.ids !== ids)
           pressed = { group, control, ids, offset: 0, starts: new Map(photos.map((x) => [x.id, shownValue(control, x.adjustments[control])])) }
@@ -2918,7 +2921,7 @@ export function mock(q: URLSearchParams): Transport {
           [0, 0, 0.08, -0.18],
         ][n]
         edit(
-          () => ({ temperature, tint, contrast, highlights, saturation: [12, 13, 15].includes(n) ? -1 : 0 }),
+          () => ({ temperature: 0 - temperature, tint: 0 - tint, contrast, highlights, saturation: [12, 13, 15].includes(n) ? -1 : 0 }),
           selected,
           true,
         )
