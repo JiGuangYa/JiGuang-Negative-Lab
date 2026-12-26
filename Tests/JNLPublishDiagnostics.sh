@@ -16,6 +16,10 @@ grep -q '^if .*check_only' scripts/check-local-update.sh
 chmod +x scripts/check-local-update.sh
 cp -R "$project_dir/Sources/JNLApp/Kernels" Sources/JNLApp/
 cp "$project_dir/Support/Info.plist" Support/
+# The app build puts the four languages into the bundle with Node.
+cp -R "$project_dir/scripts/lib" "$project_dir/scripts/localize-mac.mjs" scripts/
+cp -R "$project_dir/Support/Localization" Support/
+ln -s "$(command -v node)" bin/node
 plutil -replace CFBundleShortVersionString -string 0.2.0 Support/Info.plist
 touch Support/ThirdPartyNotices.md
 print '0.2.0' > VERSION
@@ -111,6 +115,12 @@ if [[ "$(plutil -extract JNLSourceCommit raw -expect string -o - "$app_plist")" 
   print -u2 "干净构建必须记录完整提交且不带 JNLSourceDirty"
   failed=1
 fi
+for language in en ja zh-Hant; do
+  if ! grep -q 'added by scripts/localize-mac.mjs' "$app/Contents/Resources/$language.lproj/Localizable.strings"; then
+    print -u2 "成品缺少 $language 的界面文案"
+    failed=1
+  fi
+done
 pack_with_plist
 check_publish 1 "没有标签 v0.2.0"
 check_result 0 "本地候选构建未要求标签" scripts/release-preflight.sh --metadata-only
