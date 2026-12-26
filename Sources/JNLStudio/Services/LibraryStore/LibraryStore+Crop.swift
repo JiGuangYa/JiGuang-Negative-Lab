@@ -106,7 +106,7 @@ package extension LibraryStore {
     }
 
     func resetCrop() {
-        guard selectedAsset?.adjustments.crop != nil, !refuseHeld(framing: true) else { return }
+        guard selectedSection != .trash, selectedAsset?.adjustments.crop != nil, !refuseHeld(framing: true) else { return }
         applyCrop(nil, actionName: "清除裁剪")
         statusNotice = StudioMessage("studio.clearedCrop", "已清除裁剪")
     }
