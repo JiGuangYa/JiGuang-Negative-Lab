@@ -77,8 +77,7 @@ func hostCall(_ method: String, _ params: Object) throws -> Any {
         return paths
     case "host.reveal":
         let input = try string(params["path"] == nil ? "url" : "path")
-        let path = input.hasPrefix("file:") ? URL(string: input)?.path : input
-        guard let path, !path.isEmpty, !path.utf16.contains(0) else { throw invalid }
+        guard let path = WindowsPath.revealPath(from: input), !path.isEmpty else { throw invalid }
         try check(jnl_reveal(path.wide), method)
     case "host.openURL":
         let text = try string("url")
