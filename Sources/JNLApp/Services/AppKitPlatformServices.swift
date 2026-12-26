@@ -374,6 +374,15 @@ final class AppKitPlatformServices: StudioPlatformServices {
     }
 }
 
+extension NSScreen {
+    /// The same when the display is connected again, unlike its number.
+    var displayUUID: String? {
+        guard let number = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
+              let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value)?.takeRetainedValue() else { return nil }
+        return CFUUIDCreateString(nil, uuid) as String?
+    }
+}
+
 extension UndoManager: StudioUndoManaging {
     package var continuesGroup: Bool { groupingLevel > 0 }
 
