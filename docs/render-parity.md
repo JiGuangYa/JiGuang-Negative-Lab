@@ -1056,6 +1056,45 @@ Windows UI on target hardware, including decoding and presentation.
 | split-grade | JPEG adobeRGB1998 | 480×320 | 0.0099 | 0.3318 | — | pass |
 | split-grade | TIFF8 adobeRGB1998 | 480×320 | 0.0099 | 0.3318 | — | pass |
 | split-grade | TIFF16 adobeRGB1998 | 480×320 | 0.0128 | 0.0696 | — | pass |
+| chroma-noise | preview | 480×320 | 0.0171 | 0.5296 | 0.1392 | pass |
+| chroma-noise | preview thumb | 240×160 | 0.1239 | 0.9792 | — | pass |
+| chroma-noise | detail | 279×164 | 0.0170 | 0.4074 | — | pass |
+| chroma-noise | thumb | 240×160 | 0.1504 | 1.0858 | — | pass |
+| chroma-noise | JPEG sRGB | 480×320 | 0.0120 | 0.4158 | — | pass |
+| chroma-noise | TIFF8 sRGB | 480×320 | 0.0120 | 0.4158 | — | pass |
+| chroma-noise | TIFF16 sRGB | 480×320 | 0.0076 | 0.0576 | — | pass |
+| chroma-noise | JPEG displayP3 | 480×320 | 0.0171 | 0.5296 | — | pass |
+| chroma-noise | TIFF8 displayP3 | 480×320 | 0.0171 | 0.5296 | — | pass |
+| chroma-noise | TIFF16 displayP3 | 480×320 | 0.0093 | 0.0620 | — | pass |
+| chroma-noise | JPEG adobeRGB1998 | 480×320 | 0.0204 | 0.6001 | — | pass |
+| chroma-noise | TIFF8 adobeRGB1998 | 480×320 | 0.0204 | 0.6001 | — | pass |
+| chroma-noise | TIFF16 adobeRGB1998 | 480×320 | 0.0143 | 0.0678 | — | pass |
+| paper-soft | preview | 480×320 | 0.0170 | 0.4918 | 0.2075 | pass |
+| paper-soft | preview thumb | 240×160 | 0.1190 | 0.9642 | — | pass |
+| paper-soft | detail | 279×164 | 0.0205 | 0.4375 | — | pass |
+| paper-soft | thumb | 240×160 | 0.0166 | 0.4803 | — | pass |
+| paper-soft | JPEG sRGB | 480×320 | 0.0120 | 0.4172 | — | pass |
+| paper-soft | TIFF8 sRGB | 480×320 | 0.0120 | 0.4172 | — | pass |
+| paper-soft | TIFF16 sRGB | 480×320 | 0.0095 | 0.0690 | — | pass |
+| paper-soft | JPEG displayP3 | 480×320 | 0.0170 | 0.4918 | — | pass |
+| paper-soft | TIFF8 displayP3 | 480×320 | 0.0170 | 0.4918 | — | pass |
+| paper-soft | TIFF16 displayP3 | 480×320 | 0.0112 | 0.0719 | — | pass |
+| paper-soft | JPEG adobeRGB1998 | 480×320 | 0.0199 | 0.5590 | — | pass |
+| paper-soft | TIFF8 adobeRGB1998 | 480×320 | 0.0199 | 0.5590 | — | pass |
+| paper-soft | TIFF16 adobeRGB1998 | 480×320 | 0.0163 | 0.0777 | — | pass |
+| paper-contrasty | preview | 480×320 | 0.0175 | 0.5416 | 0.1880 | pass |
+| paper-contrasty | preview thumb | 240×160 | 0.1210 | 0.9759 | — | pass |
+| paper-contrasty | detail | 279×164 | 0.0201 | 0.4463 | — | pass |
+| paper-contrasty | thumb | 240×160 | 0.0159 | 0.4606 | — | pass |
+| paper-contrasty | JPEG sRGB | 480×320 | 0.0119 | 0.4296 | — | pass |
+| paper-contrasty | TIFF8 sRGB | 480×320 | 0.0119 | 0.4296 | — | pass |
+| paper-contrasty | TIFF16 sRGB | 480×320 | 0.0090 | 0.0658 | — | pass |
+| paper-contrasty | JPEG displayP3 | 480×320 | 0.0175 | 0.5416 | — | pass |
+| paper-contrasty | TIFF8 displayP3 | 480×320 | 0.0175 | 0.5416 | — | pass |
+| paper-contrasty | TIFF16 displayP3 | 480×320 | 0.0114 | 0.0729 | — | pass |
+| paper-contrasty | JPEG adobeRGB1998 | 480×320 | 0.0209 | 0.5743 | — | pass |
+| paper-contrasty | TIFF8 adobeRGB1998 | 480×320 | 0.0209 | 0.5743 | — | pass |
+| paper-contrasty | TIFF16 adobeRGB1998 | 480×320 | 0.0166 | 0.0804 | — | pass |
 | roll-off | preview | 480×320 | 0.0186 | 0.5957 | 0.3076 | pass |
 | roll-off | preview thumb | 240×160 | 0.1617 | 0.9862 | — | pass |
 | roll-off | detail | 279×164 | 0.0244 | 0.5516 | — | pass |
