@@ -116,6 +116,7 @@ struct CommandPalette: View {
         case .album: LibrarySection.smartAlbum.symbol
         case .preset: "slider.horizontal.3"
         case .stock: "film"
+        case .keyword: "tag"
         }
     }
 }

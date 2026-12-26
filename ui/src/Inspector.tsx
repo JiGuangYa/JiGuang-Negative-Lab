@@ -1647,7 +1647,7 @@ function Words({ a, group: Group }: { a: FilmAsset; group: (props: { title: stri
         <label>{t('words.caption')}<textarea aria-label={t('words.caption')} rows={2} value={caption} onChange={(e) => setCaption(e.target.value)} onBlur={() => save('caption')} /></label>
         <label>{t('words.keywords')}<input aria-label={t('words.keywords')} value={keywords} onChange={(e) => setKeywords(e.target.value)} onBlur={() => save('keywords')} /></label>
         <small className="dim">{t('words.hint')}</small>
-        <B data-feature="inspector.info.words-sidecar" onClick={() => void command({ type: 'words', action: 'readSidecar', id: count > 1 ? undefined : a.id })} />
+        <B data-feature="inspector.info.words" onClick={() => void command({ type: 'words', action: 'readSidecar', id: count > 1 ? undefined : a.id })} />
       </div>
     </Group>
   )
