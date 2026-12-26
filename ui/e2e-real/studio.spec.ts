@@ -259,7 +259,7 @@ test('roll actions, culling, sampling, flat field, LUT and batch development', a
   const flat = readFileSync(files[0])
   for (let y = 0; y < 800; ++y)
     for (let x = 0; x < 1200; ++x) {
-      const value = 185 - 28 * ((x / 600 - 1) ** 2 + (y / 400 - 1) ** 2)
+      const value = 185 - 18 * ((x / 600 - 1) ** 2 + (y / 400 - 1) ** 2)
       const offset = 54 + 3 * (1200 * y + x)
       flat[offset] = flat[offset + 1] = flat[offset + 2] = value
     }
@@ -281,6 +281,7 @@ test('roll actions, culling, sampling, flat field, LUT and batch development', a
     await expect(feature(page, 'library.roll')).toContainText('Studio roll')
     await tab(page, 'frame')
     await click(page, 'inspector.frame.flat')
+    // This light falls off by about half a stop: no fault, no report.
     const enabled = feature(page, 'inspector.frame.enable').locator('input')
     await expect(enabled).toBeChecked()
     // The film base is measured again. The switch has to stay under the pointer.

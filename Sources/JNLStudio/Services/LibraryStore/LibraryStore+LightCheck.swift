@@ -48,6 +48,8 @@ package struct LightCheck: Codable, Sendable {
         ]
     }
 
+    package var hasFault: Bool { rows.contains { $0.result == "light.poor" } }
+
     package func report(_ text: (String) -> String) -> String {
         var lines = [text("light.title"), name]
         for row in rows { lines += [text(row.title) + " · " + text(row.result) + " · " + row.value, text(row.advice)] }
@@ -57,10 +59,13 @@ package struct LightCheck: Codable, Sendable {
 }
 
 package extension LibraryStore {
-    func showLightCheck(_ profile: FlatFieldProfile) {
+    /// A new flat field only opens its report by itself when it shows a fault.
+    func showLightCheck(_ profile: FlatFieldProfile, onlyFaults: Bool = false) {
         guard let health = FlatFieldHealth(profile) else { return }
+        let check = LightCheck(name: profile.sourceFilename, health: health)
+        guard !onlyFaults || check.hasFault else { return }
         lightProfile = profile
-        lightCheck = LightCheck(name: profile.sourceFilename, health: health)
+        lightCheck = check
     }
 
     func closeLightCheck() {
