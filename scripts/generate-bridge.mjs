@@ -142,5 +142,9 @@ for (const [key,value] of Object.entries(stable({...specs,ranges,frame:{x:.035,y
   spec += 'export const '+key+(annotations[key] ? ': '+annotations[key] : '')+' = '+JSON.stringify(value,null,2)+
     (['ranges','mixerHues','formats','spaces','depths','tokens','curveChannels','cropGuides','filters','tonings','sharpeningTargets','sharpeningStrengths','sameNamePolicies','shapes','mattes','captions','contactLayouts','contactSizes','contactPapers','contactFormats','printMapFormats','contactTexts','webStyles','webPackagings','webCaptions','consistencyIssues','recordFields','processingFields','lightboxBackdrops','photoScopes','maskKinds'].includes(key)?' as const':'')+'\n'
 }
+// The manual reads the same catalogue as both native hosts. Keeping this JSON
+// beside the generated TypeScript gives the documentation generator a stable,
+// machine-readable input without duplicating Swift option lists in JavaScript.
+output('spec.json', JSON.stringify(stable({...specs,ranges,frame:{x:.035,y:.115,width:.93,height:.77}, full:{x:0,y:0,width:1,height:1}}), null, 2)+'\n')
 output('spec.ts',spec)
 console.log(specs.controls.length+' controls, '+specs.commands.length+' menu entries, '+commands.length+' wire commands')
