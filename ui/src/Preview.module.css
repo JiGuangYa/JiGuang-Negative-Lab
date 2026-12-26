@@ -350,7 +350,7 @@
   border-radius: 16px;
 }
 .hud fieldset button:has(svg) {
-  width: 22px;
+  width: 24px;
 }
 .hud fieldset > button:last-child {
   width: 32px;
