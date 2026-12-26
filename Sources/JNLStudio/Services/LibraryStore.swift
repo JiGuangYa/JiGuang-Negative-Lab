@@ -314,6 +314,7 @@ package final class LibraryStore {
                 isCalibratingColorChecker = false
             }
             if oldValue == .greyPair, spatialEditingMode != .greyPair { closeGreyPair() }
+            if oldValue == .fade, spatialEditingMode != .fade { closeFade() }
             if oldValue == .healSpots, spatialEditingMode != .healSpots {
                 showsDustView = false
                 selectedHealSpotID = nil
@@ -531,6 +532,9 @@ package final class LibraryStore {
     package internal(set) var greyPair: GreyPairSession?
     @ObservationIgnored var greyPairInput: GreyPairInput?
     @ObservationIgnored var greyPairTask: Task<Void, Never>?
+    /// See `LibraryStore+Fade.swift`.
+    package internal(set) var fade: FadeSession?
+    @ObservationIgnored var fadeTask: Task<Void, Never>?
     @ObservationIgnored var matchPictures: [UUID: [LookMatch.Values: StudioImage]] = [:]
     /// Width / height of the scans that were looked at.
     @ObservationIgnored var levelAspects: [UUID: Double] = [:]

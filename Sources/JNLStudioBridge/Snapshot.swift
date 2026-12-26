@@ -255,6 +255,10 @@ extension StudioBridge {
             },
             defaultRigName: s.scanRigs.current?.name,
             match: matchState(),
+            fade: s.fade.map {
+                .init(phase: $0.phase, summary: s.fadeSummary, strength: $0.strength, isBusy: $0.isBusy, group: s.fadeGroup.count,
+                      isSelection: s.selectedAssets.count > 1, targets: s.fadeTargets.count)
+            },
             greyPair: s.greyPair.map {
                 .init(points: $0.points, dark: $0.darkIndex, summary: s.greyPairSummary, isRefused: $0.refusal != nil, targets: s.greyPairTargets.count)
             },

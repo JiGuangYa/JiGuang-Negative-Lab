@@ -379,6 +379,20 @@ struct MatchFrameState: Codable {
     let picture: String?
 }
 
+/// The open tool against faded dyes.
+struct FadeState: Codable {
+    let phase: FadePhase
+    let summary: String
+    let strength: Double
+    let isBusy: Bool
+    /// Photos that can be measured together, 0 if there is only this one.
+    let group: Int
+    /// They are the selected ones, not the roll.
+    let isSelection: Bool
+    /// Photos that would take the values of the group once it is measured.
+    let targets: Int
+}
+
 /// The open two-point grey tool.
 struct GreyPairState: Codable {
     /// On the scan. At most two.
@@ -664,6 +678,7 @@ struct StudioState: Codable {
     let scanRigs: ScanRigState?
     let defaultRigName: String?
     let match: MatchState?
+    let fade: FadeState?
     let greyPair: GreyPairState?
     let tether: TetherState?
     let frameLog: FrameLogState?
@@ -771,7 +786,7 @@ enum CommandName: String, Codable {
     case retakes
     case scanRigs
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
-    case select, browse, mark, lock, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo
+    case select, browse, mark, lock, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, fade, reset, undo, redo
     case archive
     case findOriginals, copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
@@ -1042,6 +1057,16 @@ struct FixedDustCommand: Codable {
     let rollID: UUID?
     let id: Int?
     let value: Bool?
+}
+
+enum FadeAction: String, Codable {
+    /// `group` measures several photos, `apply` writes the result to them.
+    case open, strength, group, apply, keep, discard
+}
+
+struct FadeCommand: Codable {
+    let action: FadeAction
+    let value: Double?
 }
 
 enum GreyPairAction: String, Codable {

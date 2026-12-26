@@ -188,6 +188,19 @@
   width: min(390px, calc(100% - 20px));
   padding: 14px;
 }
+.strength {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.strength input {
+  width: 110px;
+}
+.strength output {
+  min-width: 36px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
 /* The name stays at its edge while the count runs. */
 .batch > :global(.row) {
   width: 100%;

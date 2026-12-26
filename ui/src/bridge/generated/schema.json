@@ -1525,6 +1525,30 @@
         "apply"
       ]
     },
+    "FadeCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/FadeAction"
+        },
+        "value": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "FadeAction": {
+      "enum": [
+        "open",
+        "strength",
+        "group",
+        "apply",
+        "keep",
+        "discard"
+      ]
+    },
     "ArchiveCommand": {
       "type": "object",
       "properties": {
@@ -1591,6 +1615,7 @@
         "none",
         "neutralWhiteBalance",
         "greyPair",
+        "fade",
         "radialMask",
         "densityFilmBase",
         "densityMaximum",
@@ -3864,6 +3889,24 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "fade"
+            },
+            "action": {
+              "$ref": "#/$defs/FadeAction"
+            },
+            "value": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "reset"
             }
           },
@@ -5958,6 +6001,9 @@
         },
         "match": {
           "$ref": "#/$defs/MatchState"
+        },
+        "fade": {
+          "$ref": "#/$defs/FadeState"
         },
         "greyPair": {
           "$ref": "#/$defs/GreyPairState"
@@ -9455,6 +9501,49 @@
         "light",
         "same",
         "failed"
+      ]
+    },
+    "FadeState": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "$ref": "#/$defs/FadePhase"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "strength": {
+          "type": "number"
+        },
+        "isBusy": {
+          "type": "boolean"
+        },
+        "group": {
+          "type": "integer"
+        },
+        "isSelection": {
+          "type": "boolean"
+        },
+        "targets": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "phase",
+        "summary",
+        "strength",
+        "isBusy",
+        "group",
+        "isSelection",
+        "targets"
+      ]
+    },
+    "FadePhase": {
+      "enum": [
+        "measuring",
+        "ready",
+        "even",
+        "unclear"
       ]
     },
     "GreyPairState": {

@@ -100,7 +100,7 @@ struct FilmPreviewView: View {
         }
         .onChange(of: store.spatialEditingMode) { _, mode in
             // Dust is hunted and grey is picked zoomed in; keep the zoom.
-            if ![.none, .healSpots, .neutralWhiteBalance, .greyPair].contains(mode) { resetViewport() }
+            if ![.none, .healSpots, .neutralWhiteBalance, .greyPair, .fade].contains(mode) { resetViewport() }
         }
         .task(id: DetailRequest(
             viewport: viewport, displayScale: displayScale,
@@ -140,6 +140,8 @@ struct FilmPreviewView: View {
                 store.cancelCropEditing()
             } else if store.spatialEditingMode == .greyPair {
                 store.discardGreyPair()
+            } else if store.spatialEditingMode == .fade {
+                store.discardFade()
             } else if store.isSpatialEditing {
                 store.finishSpatialEditing()
             } else if store.isEditingFilmAperture {
@@ -683,6 +685,8 @@ struct FilmPreviewView: View {
                                 cropControls
                             } else if store.spatialEditingMode == .greyPair {
                                 greyPairControls
+                            } else if store.spatialEditingMode == .fade {
+                                fadeControls
                             } else {
                                 Button(
                                     store.isEditingFilmAperture
@@ -861,6 +865,52 @@ struct FilmPreviewView: View {
             .buttonStyle(.glass)
             .controlSize(.small)
             .help(store.title(for: .cancelCrop) + "（Esc）")
+        Button("完成") { store.perform(.finishEditing) }
+            .buttonStyle(.glassProminent)
+            .controlSize(.small)
+            .keyboardShortcut(.defaultAction)
+    }
+
+    @ViewBuilder
+    private var fadeControls: some View {
+        // jnl-feature: canvas.fade-summary
+        if let session = store.fade {
+            if session.isBusy { ProgressView().controlSize(.mini) }
+            if session.phase == .ready, !session.isBusy {
+                // jnl-feature: canvas.fade-strength
+                let title = L10n.catalogueTitle("windows.canvas.fade-strength", fallback: "强度")
+                Slider(value: Binding(get: { session.strength }, set: { store.setFadeStrength($0) }), in: 0...1)
+                    .controlSize(.mini)
+                    .frame(width: 110)
+                    .accessibilityLabel(title)
+                    .accessibilityValue(session.strength.formatted(.percent.precision(.fractionLength(0))))
+                    .help(title)
+                Text(session.strength.formatted(.percent.precision(.fractionLength(0))))
+                    .font(.system(size: 11).monospacedDigit())
+                    .frame(width: 36, alignment: .trailing)
+            }
+            // jnl-feature: canvas.fade-group
+            if !store.fadeGroup.isEmpty, store.fadeTargets.isEmpty {
+                Button(store.selectedAssets.count > 1
+                    ? L10n.catalogueTitle("fade.group.selection", fallback: "按所选照片估算")
+                    : L10n.catalogueTitle("windows.canvas.fade-group", fallback: "按整卷估算")) { store.estimateFadeOfGroup() }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+                    .disabled(session.isBusy)
+                    .help(L10n.catalogueTitle("fade.group.help", fallback: "取多张照片的中间值，适合一起保存、褪色相同的照片"))
+            }
+            // jnl-feature: canvas.fade-apply
+            if !store.fadeTargets.isEmpty {
+                Button(StudioMessage("fade.apply", "应用到 %@ 张", store.fadeTargets.count).text) { store.applyFadeToGroup() }
+                    .buttonStyle(.glass)
+                    .controlSize(.small)
+            }
+        }
+        // jnl-feature: canvas.fade-discard
+        Button("取消") { store.discardFade() }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .help(L10n.catalogueTitle("windows.canvas.fade-discard", fallback: "放弃还原褪色") + "（Esc）")
         Button("完成") { store.perform(.finishEditing) }
             .buttonStyle(.glassProminent)
             .controlSize(.small)

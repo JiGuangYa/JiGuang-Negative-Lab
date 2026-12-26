@@ -68,7 +68,7 @@ package enum StudioCommand: Hashable, Sendable {
     case reset
     case neutralBalance
     /// Against the cast of the roll; white by the density range of the roll.
-    case autoBalance, rollHeadroom, matchReference, greyPair
+    case autoBalance, rollHeadroom, matchReference, greyPair, restoreFade
     case addMask
     case heal
     case detectDust
@@ -246,6 +246,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .rollHeadroom: "rollHeadroom"
         case .matchReference: "matchReference"
         case .greyPair: "greyPair"
+        case .restoreFade: "restoreFade"
         case .addMask: "addMask"
         case .heal: "heal"
         case .detectDust: "detectDust"
@@ -388,7 +389,7 @@ package extension LibraryStore {
             .importPhotos, .cancelImport, .tether, .exportSelection, .exportPrevious, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .lock, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
-            .emptyTrash, .trash, .convert, .treatAsNegative, .treatAsBlackAndWhite, .treatAsSlide, .reset, .neutralBalance, .autoBalance, .rollHeadroom, .matchReference, .greyPair, .addMask,
+            .emptyTrash, .trash, .convert, .treatAsNegative, .treatAsBlackAndWhite, .treatAsSlide, .reset, .neutralBalance, .autoBalance, .rollHeadroom, .matchReference, .greyPair, .restoreFade, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .rollWhites, .sharedRange, .ownRange, .fixedDust, .level, .fitFrame,
@@ -463,6 +464,7 @@ package extension LibraryStore {
         case .rollHeadroom: return balanceRefusal
         case .matchReference: return matchRefusal(targets: matchTargets)
         case .greyPair: return greyPairRefusal
+        case .restoreFade: return fadeRefusal
         case .sharedRange: return sharedRangeRefusal(ofRoll: nil)
         case .ownRange: return ownRangeRefusal
         case .fixedDust: return fixedDustRefusal(fixedDustPhotos())
@@ -620,6 +622,7 @@ package extension LibraryStore {
         case .rollHeadroom: L10n.catalogueTitle("command.rollHeadroom", fallback: "按本卷设白点余量")
         case .matchReference: L10n.catalogueTitle("command.matchReference", fallback: "按参考照片统一…")
         case .greyPair: L10n.catalogueTitle("command.greyPair", fallback: "两点校灰")
+        case .restoreFade: L10n.catalogueTitle("command.restoreFade", fallback: "还原褪色")
         case .addMask: "添加径向蒙版"
         case .heal: spatialEditingMode == .healSpots ? "完成除尘" : "除尘画笔"
         case .detectDust: metadata.mayHaveInfraredChannel ? "红外除尘" : "自动检测灰尘"
@@ -845,6 +848,7 @@ package extension LibraryStore {
         case .rollHeadroom: balanceRefusal == nil
         case .matchReference: matchRefusal(targets: matchTargets) == nil
         case .greyPair: greyPairRefusal == nil
+        case .restoreFade: fadeRefusal == nil
         case .addMask:
             selectedAsset?.isDeveloped == true && !isAwaitingRelinkPreview && canDevelopSelection
                 && !isPhotoHeld()
@@ -1063,6 +1067,7 @@ package extension LibraryStore {
         case .rollHeadroom: takeRollHeadroom()
         case .matchReference: beginMatch()
         case .greyPair: beginGreyPair()
+        case .restoreFade: beginFade()
         case .addMask: addRadialLocalAdjustment()
         case .heal: toggleHealSpotEditing()
         case .detectDust: detectDust()

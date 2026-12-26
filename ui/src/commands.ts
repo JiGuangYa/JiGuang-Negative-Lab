@@ -111,6 +111,7 @@ const features: Record<string, string> = {
   rollHeadroom: 'inspector.develop.roll-headroom',
   matchReference: 'match.show',
   greyPair: 'inspector.local.grey-pair',
+  restoreFade: 'inspector.curve.fade',
   addMask: 'inspector.local.add',
   burnEdges: 'inspector.local.edges',
   printMap: 'inspector.local.print-map',
@@ -449,6 +450,10 @@ export function shortcut(e: KeyboardEvent) {
     if (key === 'Escape') return 'canvas.grey-discard'
     if (key === 'Enter') return 'edit.finish'
   }
+  if (get().tool === 'fade') {
+    if (key === 'Escape') return 'canvas.fade-discard'
+    if (key === 'Enter') return 'edit.finish'
+  }
   const name = (get().tool === 'crop' && cropKeys[key]) || shortcuts[key]
   if (e.repeat && !key.includes('Arrow') && !['[', ']'].includes(key)) return
   if (['smaller', 'larger'].includes(name) && get().tool !== 'healSpots') return
@@ -682,6 +687,13 @@ export function can(name: string) {
       return s.tool === 'greyPair'
     case 'canvas.grey-apply':
       return s.tool === 'greyPair' && !!state.greyPair?.targets
+    case 'canvas.fade-discard':
+      return s.tool === 'fade'
+    case 'canvas.fade-group':
+      return s.tool === 'fade' && !!state.fade?.group && !state.fade.isBusy
+    case 'canvas.fade-apply':
+      return s.tool === 'fade' && !!state.fade?.targets
+    case 'inspector.curve.fade':
     case 'inspector.local.grey-pair':
     case 'inspector.curve.grey-pair':
       return editable && developed(a!) && (!a!.adjustments.monochrome?.isEnabled || !!a!.adjustments.pausedSections?.includes('monochrome')) &&
@@ -1155,6 +1167,16 @@ export function execute(name: string, keyboard = false) {
       if (s.tool === 'none' && !comparing(s) && state.densitometer)
         return void command({ type: 'densitometer', action: 'toggle' })
       return ui(s.tool === 'none' ? { comparison: undefined } : { tool: 'none' })
+    case 'inspector.curve.fade':
+      if (s.tool === 'fade') return ui({ tool: 'none' })
+      ui({ compare: false, tool: 'none', curveTool: undefined })
+      return void command({ type: 'fade', action: 'open' })
+    case 'canvas.fade-group':
+      return void command({ type: 'fade', action: 'group' })
+    case 'canvas.fade-apply':
+      return void command({ type: 'fade', action: 'apply' })
+    case 'canvas.fade-discard':
+      return void command({ type: 'fade', action: 'discard' })
     case 'inspector.local.grey-pair':
     case 'inspector.curve.grey-pair':
       if (s.tool === 'greyPair') return ui({ tool: 'none' })

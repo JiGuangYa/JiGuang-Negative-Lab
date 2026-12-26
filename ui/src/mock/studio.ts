@@ -58,6 +58,7 @@ import { canShareRange, consistency, lightGroups, rangeRole, shareRange, without
 import { densitometer, reading } from './densitometer'
 import { negative } from './negative'
 import { changeGreyPair, openGreyPair, type GreyPair } from './greyPair'
+import { measureNext, measureOne, openFade, restored, type Fade } from './fade'
 import { changeMatch, changes, compareNext, matched, openMatch } from './match'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import * as fixedDust from './fixedDust'
@@ -802,7 +803,7 @@ export function mock(q: URLSearchParams): Transport {
       refresh = true
     }
     function choose(ids: string[], primary = ids.at(-1)) {
-      if (primary !== focus) s.greyPair = undefined
+      if (primary !== focus) s.greyPair = s.fade = undefined
       s.selectedAssetIDs = ids
       s.selectedAssetID = primary
       if (primary !== focus) {
@@ -950,6 +951,81 @@ export function mock(q: URLSearchParams): Transport {
           }, 40)
         }
         return
+      }
+      case 'fade': {
+        const session = s.fade as Fade | undefined,
+          channels = a?.adjustments.toneCurve,
+          roll = s.rolls.find((r) => r.assets.some((x) => x.id === focus)),
+          group = (selected.size > 1 ? s.rolls.flatMap((r) => r.assets).filter((x) => selected.has(x.id)) : roll?.assets ?? [])
+            .filter((x) => !x.trashedAt && developed(x) && !monochrome(x))
+        /** Everything the tool does to the photo is one step. */
+        const show = (next: Fade) => {
+          const curve = restored(next)
+          if (JSON.stringify(curve) === JSON.stringify(a!.adjustments.toneCurve)) return patch({ fade: next })
+          record = session?.step === undefined || session.step !== undo.length
+          s.fade = { ...next, step: undo.length + (record ? 1 : 0) } as Fade
+          edit(() => ({ toneCurve: curve }), new Set([focus!]))
+          bends = true
+        }
+        let bends = false
+        if (c.action === 'open') {
+          if (!a || !developed(a)) return
+          if (!checked && channels && [channels.red, channels.green, channels.blue].some((points) => !isLine(points))) {
+            promptReply = (accepted) => {
+              if (accepted) run(c, true)
+            }
+            receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+              id: id(),
+              title: [{ key: 'studio.greyReplace', arguments: [] }],
+              message: [{ key: 'studio.fadeReplaceText', arguments: [] }],
+              accept: [{ key: 'studio.greyReplaceAccept', arguments: [] }],
+              cancel: [{ key: 'studio.cancel', arguments: [] }],
+              warning: false,
+            } })
+            return
+          }
+          setTimeout(() => state.fade?.phase === 'measuring' && run({ type: 'fade', action: 'strength', value: 1 }), 150)
+          return patch({ fade: openFade(a, group.length > 1 ? group.length : 0, selected.size > 1) })
+        }
+        if (!session || !a) return
+        if (c.action === 'keep') {
+          notice(t(session.step !== undefined && session.phase === 'ready' ? 'studio.fadeKept' : 'studio.fadeNothing'))
+          return patch({ fade: undefined })
+        }
+        if (c.action === 'discard') {
+          if (session.step === undo.length) run({ type: 'undo' })
+          notice(t('studio.fadeDiscarded'))
+          return patch({ fade: undefined })
+        }
+        if (c.action === 'group') {
+          if (session.isBusy) return
+          const next = () => {
+            const now = state.fade as Fade | undefined
+            if (!now?.isBusy) return
+            const after = measureNext(now)
+            patch({ fade: after })
+            if (after.isBusy) setTimeout(next, 60)
+            else run({ type: 'fade', action: 'strength', value: after.strength })
+          }
+          setTimeout(next, 60)
+          return patch({ fade: { ...session, isBusy: true, summary: t('fade.group.measuring', 1, group.length) } as Fade })
+        }
+        if (c.action === 'apply') {
+          if (session.step === undo.length) {
+            run({ type: 'undo' })
+            patch({ fade: { ...session, step: undefined } as Fade })
+            return run({ type: 'fade', action: 'apply' })
+          }
+          const bent = (x: FilmAsset) => !!x.adjustments.toneCurve && [x.adjustments.toneCurve.red, x.adjustments.toneCurve.green, x.adjustments.toneCurve.blue].some((p) => !isLine(p))
+          const targets = group.filter((x) => x.id === focus || !bent(x)), { red, green, blue } = restored(session)!
+          s.fade = undefined
+          edit((v) => ({ toneCurve: { master: v.toneCurve?.master ?? line, red, green, blue } }), new Set(targets.map((x) => x.id)))
+          notice(targets.length === group.length ? t('studio.fadeApplied', targets.length) : t('studio.fadeAppliedSome', targets.length, group.length - targets.length))
+          break
+        }
+        show(session.phase === 'measuring' ? measureOne(session, roll!.assets.findIndex((x) => x.id === focus)) : { ...session, strength: c.value ?? 1 })
+        if (!bends) return
+        break
       }
       case 'greyPair': {
         const session = s.greyPair as GreyPair | undefined,
@@ -1973,7 +2049,7 @@ export function mock(q: URLSearchParams): Transport {
         if (copied && c.type === 'undo' && !s.rolls.some((r) => r.assets.some((a) => a.url.startsWith(cardFolder + '/')))) {
           notice(t('card.undo', cardFolder))
         }
-        s.greyPair = undefined
+        s.greyPair = s.fade = undefined
         refresh = true
         record = false
         break

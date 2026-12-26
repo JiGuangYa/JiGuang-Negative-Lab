@@ -141,6 +141,16 @@ extension StudioBridge {
             case .reveal: s.revealWebAlbum()
             case .close: s.endWebAlbum()
             }
+        case .fade:
+            let c = try read(FadeCommand.self)
+            switch c.action {
+            case .open: try run(.restoreFade)
+            case .strength: s.setFadeStrength(c.value ?? 1)
+            case .group: s.estimateFadeOfGroup()
+            case .apply: s.applyFadeToGroup()
+            case .keep: if s.spatialEditingMode == .fade { s.finishSpatialEditing() }
+            case .discard: s.discardFade()
+            }
         case .greyPair:
             let c = try read(GreyPairCommand.self)
             switch c.action {

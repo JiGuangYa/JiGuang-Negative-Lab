@@ -367,6 +367,11 @@ export interface GreyPairCommand {
   dy?: number
 }
 export type GreyPairAction = "open" | "place" | "move" | "nudge" | "keep" | "discard" | "apply"
+export interface FadeCommand {
+  action: FadeAction
+  value?: number
+}
+export type FadeAction = "open" | "strength" | "group" | "apply" | "keep" | "discard"
 export interface ArchiveCommand {
   action: ArchiveAction
 }
@@ -381,7 +386,7 @@ export interface SampleCommand {
   mode: SpatialEditingMode
   points: NormalizedPoint[]
 }
-export type SpatialEditingMode = "none" | "neutralWhiteBalance" | "greyPair" | "radialMask" | "densityFilmBase" | "densityMaximum" | "straightenLine" | "colorChecker" | "healSpots" | "crop"
+export type SpatialEditingMode = "none" | "neutralWhiteBalance" | "greyPair" | "fade" | "radialMask" | "densityFilmBase" | "densityMaximum" | "straightenLine" | "colorChecker" | "healSpots" | "crop"
 export interface HealCommand {
   values?: HealProperties
   assetID: string
@@ -932,6 +937,7 @@ export interface StudioState {
   scanRigs?: ScanRigState
   defaultRigName?: string
   match?: MatchState
+  fade?: FadeState
   greyPair?: GreyPairState
   tether?: TetherState
   frameLog?: FrameLogState
@@ -1802,6 +1808,16 @@ export interface MatchFrameState {
   picture?: string
 }
 export type MatchStatus = "waiting" | "matched" | "light" | "same" | "failed"
+export interface FadeState {
+  phase: FadePhase
+  summary: string
+  strength: number
+  isBusy: boolean
+  group: number
+  isSelection: boolean
+  targets: number
+}
+export type FadePhase = "measuring" | "ready" | "even" | "unclear"
 export interface GreyPairState {
   points: NormalizedPoint[]
   dark?: number
@@ -2013,6 +2029,7 @@ export type StudioCommand =
   | ({ type: "rollHeadroom" })
   | ({ type: "match" } & MatchCommand)
   | ({ type: "greyPair" } & GreyPairCommand)
+  | ({ type: "fade" } & FadeCommand)
   | ({ type: "reset" })
   | ({ type: "undo" })
   | ({ type: "redo" })

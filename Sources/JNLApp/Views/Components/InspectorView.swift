@@ -148,7 +148,7 @@ struct InspectorView: View {
         // A tool brings the panel with its own controls, as on Windows.
         .onChange(of: store.spatialEditingMode) { _, tool in
             switch tool {
-            case .none, .greyPair: break
+            case .none, .greyPair, .fade: break
             case .crop, .straightenLine: tab = .frame
             case .radialMask, .healSpots, .neutralWhiteBalance: tab = .local
             case .densityFilmBase, .densityMaximum, .colorChecker: tab = .develop

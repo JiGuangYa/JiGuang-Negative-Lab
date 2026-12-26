@@ -111,7 +111,7 @@ package struct StudioMenu: Identifiable, Sendable {
                     [.command(.testStrip), .command(.printerKeys)],
                     StudioCommand.fineTuning.prefix(4).map(Item.command), StudioCommand.fineTuning.suffix(4).map(Item.command),
                 ]),
-                .submenu(.correction, [[.command(.autoBalance), .command(.neutralBalance), .command(.greyPair)], [.command(.rollHeadroom), .command(.matchReference)]]),
+                .submenu(.correction, [[.command(.autoBalance), .command(.neutralBalance), .command(.greyPair), .command(.restoreFade)], [.command(.rollHeadroom), .command(.matchReference)]]),
             ],
             [.submenu(.masks, [[.command(.addMask), .command(.burnEdges)], [.command(.printMap)]]), .command(.heal), .command(.detectDust)],
         ]),

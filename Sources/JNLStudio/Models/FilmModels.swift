@@ -142,6 +142,7 @@ package enum SpatialEditingMode: String, Sendable, Codable {
     case none
     case neutralWhiteBalance
     case greyPair
+    case fade
     case radialMask
     case densityFilmBase
     case densityMaximum

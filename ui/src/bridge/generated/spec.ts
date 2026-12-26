@@ -587,6 +587,10 @@ export const commands = [
     "title": "command.greyPair"
   },
   {
+    "id": "restoreFade",
+    "title": "command.restoreFade"
+  },
+  {
     "id": "addMask",
     "title": "command.addMask"
   },
@@ -3132,6 +3136,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "command": "greyPair"
+              },
+              {
+                "command": "restoreFade"
               }
             ],
             [

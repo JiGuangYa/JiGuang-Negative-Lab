@@ -5734,6 +5734,84 @@
     ]
   },
   {
+    "id": "inspector.curve.fade",
+    "area": "inspector.curve",
+    "titleZh": "还原褪色",
+    "titleEn": "Restore faded colour",
+    "mac": "Sources/JNLApp/Views/Components/ToneCurveSection.swift#ToneCurveSection",
+    "windows": "ui/src/ToneCurve.tsx#inspector.curve.fade",
+    "tests": [
+      "Tests/JNLCoreTests/FadeRestorationTests.swift",
+      "Tests/JNLStudioTests/FadeStoreTests.swift",
+      "ui/e2e/fade.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.fade-summary",
+    "area": "canvas",
+    "titleZh": "还原褪色的结果或原因",
+    "titleEn": "What was restored, or why not",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#fadeControls",
+    "windows": "ui/src/Preview.tsx#canvas.fade-summary",
+    "tests": [
+      "Tests/JNLCoreTests/FadeRestorationTests.swift",
+      "Tests/JNLStudioTests/FadeStoreTests.swift",
+      "ui/e2e/fade.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.fade-strength",
+    "area": "canvas",
+    "titleZh": "还原褪色的强度",
+    "titleEn": "Strength of restoring",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#fadeControls",
+    "windows": "ui/src/Preview.tsx#canvas.fade-strength",
+    "tests": [
+      "Tests/JNLCoreTests/FadeRestorationTests.swift",
+      "Tests/JNLStudioTests/FadeStoreTests.swift",
+      "ui/e2e/fade.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.fade-group",
+    "area": "canvas",
+    "titleZh": "按整卷或所选照片估算",
+    "titleEn": "Estimate from the roll or selection",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#fadeControls",
+    "windows": "ui/src/Preview.tsx#canvas.fade-group",
+    "tests": [
+      "Tests/JNLCoreTests/FadeRestorationTests.swift",
+      "Tests/JNLStudioTests/FadeStoreTests.swift",
+      "ui/e2e/fade.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.fade-apply",
+    "area": "canvas",
+    "titleZh": "还原褪色应用到这些照片",
+    "titleEn": "Apply to these photos",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#fadeControls",
+    "windows": "ui/src/Preview.tsx#canvas.fade-apply",
+    "tests": [
+      "Tests/JNLCoreTests/FadeRestorationTests.swift",
+      "Tests/JNLStudioTests/FadeStoreTests.swift",
+      "ui/e2e/fade.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.fade-discard",
+    "area": "canvas",
+    "titleZh": "放弃还原褪色",
+    "titleEn": "Discard restoring",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#fadeControls",
+    "windows": "ui/src/Preview.tsx#canvas.fade-discard",
+    "tests": [
+      "Tests/JNLCoreTests/FadeRestorationTests.swift",
+      "Tests/JNLStudioTests/FadeStoreTests.swift",
+      "ui/e2e/fade.spec.ts"
+    ]
+  },
+  {
     "id": "canvas.grey-pair",
     "area": "canvas",
     "titleZh": "可拖动的灰点",
