@@ -26,7 +26,7 @@
 "Dmax 片头取样" = "Sample Dmax Leader";
 "Dmin 片基" = "Dmin base";
 "Dmin 片基取样" = "Sample Dmin Base";
-"Dmin 自动" = "Dmin automatic";
+"Dmin 自动" = "Dmin auto";
 "JNL 自然暖调" = "JNL Natural Warmth";
 "JPEG 品质" = "JPEG quality";
 "LUT 不可用" = "LUT unavailable";
@@ -620,3 +620,4 @@
 "正在处理文件" = "Working on files";
 "打包胶卷" = "Package Roll";
 "导入胶卷包" = "Import Roll Package";
+"存储当前" = "Save";

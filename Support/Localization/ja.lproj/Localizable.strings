@@ -87,15 +87,15 @@
 "inspector.colorWheel" = "カラーグレーディング";
 "inspector.lut" = "3D LUT";
 "inspector.maskEnabled" = "現在のマスクを使う";
-"inspector.brushMode" = "新しいゴミ取りスポット";
+"inspector.brushMode" = "新しいスポット";
 "inspector.spotMode" = "方式";
 "inspector.spotEnabled" = "このスポットを適用";
 "inspector.ratio" = "トリミング比率";
 "inspector.sprockets" = "パーフォレーションを残す";
 "inspector.border" = "フチの色";
 "inspector.flatField" = "ロールの全コマに適用";
-"inspector.rating" = "レーティング";
-"inspector.label" = "カラーラベル";
+"inspector.rating" = "評価";
+"inspector.label" = "ラベル";
 "inspector.favorite" = "お気に入り";
 "inspector.localExposureLegacy" = "露出（旧方式）";
 "command.importPhotos" = "フィルムを読み込む…";
@@ -2486,7 +2486,7 @@
 "command.burnEdges" = "周辺を焼き込む";
 "command.printMap" = "覆い焼き・焼き込みの指示図…";
 "windows.inspector.local.edges" = "周辺を焼き込む";
-"windows.inspector.local.print-map" = "覆い焼き・焼き込みの指示図…";
+"windows.inspector.local.print-map" = "焼き込み指示図…";
 "windows.studio.maskLimit" = "マスクは 1 枚につき %@ 個までです";
 "windows.studio.edgesBurned" = "周辺を −0.3 EV 焼き込みました。部分マスクで調整できます";
 "windows.studio.printMapNothing" = "先に部分マスクを追加し、その露出を変えてください";
