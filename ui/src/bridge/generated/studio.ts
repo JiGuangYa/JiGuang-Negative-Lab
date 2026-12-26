@@ -210,6 +210,7 @@ export interface AdjustmentPatch {
   shadows?: number
   whites?: number
   blacks?: number
+  saturation?: number
   temperature?: number
   tint?: number
   preserveSprockets?: boolean
@@ -808,6 +809,13 @@ export interface FineTuneCommand {
   group?: string
 }
 export type FineTuneControl = "exposure" | "contrast" | "tint" | "temperature"
+export interface SpeedEditCommand {
+  control: SpeedEditControl
+  by?: number
+  reset?: boolean
+  group: string
+}
+export type SpeedEditControl = "exposure" | "contrast" | "temperature" | "tint" | "blacks" | "whites" | "saturation"
 export interface TestStripCommand {
   action: TestStripAction
   index?: number
@@ -2257,6 +2265,7 @@ export type StudioCommand =
   | ({ type: "reuse" })
   | ({ type: "printerKeys" })
   | ({ type: "fineTune" } & FineTuneCommand)
+  | ({ type: "speedEdit" } & SpeedEditCommand)
   | ({ type: "testStrip" } & TestStripCommand)
   | ({ type: "jumpToStep" } & JumpToStepCommand)
   | ({ type: "renameFiles" } & RenameFilesCommand)

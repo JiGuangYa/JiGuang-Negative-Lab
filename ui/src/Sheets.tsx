@@ -672,7 +672,7 @@ function Help({ edit = false }: { edit?: boolean }) {
       <div className={s.help}>{Object.entries(shortcuts).map((item) => row(item))}
         {edit && Object.entries(keyless).map(([slot, id]) => row(['', id], '', slot))}
       </div>
-      <h2>{t('shortcut.speedEdit')}</h2>
+      <h2>{t('edit.speed-edit')}</h2>
       <p className="dim">{t('speedEdit.help')}</p>
       <div className={s.help}>
         {Object.entries(speedEditKeys).map(([key, id]) => row([key, 'inspector.' + id], 'hold:'))}

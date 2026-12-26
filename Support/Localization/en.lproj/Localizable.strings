@@ -2309,7 +2309,7 @@
 "shortcut.resetAll" = "Reset all";
 "shortcut.menu" = "Menus";
 "shortcut.workspace" = "Browsing";
-"shortcut.speedEdit" = "Speed edit";
+"windows.edit.speed-edit" = "Speed edit";
 "studio.speedEditMono" = "Black-and-white photos have no saturation to change";
 "windows.speedEdit.count" = "%@ photos";
 "windows.speedEdit.help" = "Hold a letter and turn the wheel, drag on the photo or press the arrow keys to change every selected photo. Add ⇧ for finer steps. Tap the letter twice, or double-click the photo while holding it, to go back to the default.";

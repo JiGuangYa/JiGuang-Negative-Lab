@@ -28,13 +28,11 @@ private func generate() throws {
         return spec
     }
     let shortcuts: [[String: Any]] = (ShortcutSpec.menu + ShortcutSpec.workspace + ShortcutSpec.speedEdit).map {
-        var value: [String: Any] = [
+        [
             "id": $0.speedEdit.map { "speedEdit.\($0.rawValue)" } ?? $0.command.id,
             "slot": $0.slot ?? "", "key": $0.key, "modifiers": $0.modifiers.rawValue,
-            "scope": String(describing: $0.scope)
+            "scope": String(describing: $0.scope),
         ]
-        if let speedEdit = $0.speedEdit { value["speedEdit"] = speedEdit.rawValue }
-        return value
     }
     func row(_ item: StudioMenu.Item) -> [String: Any] {
         switch item {
