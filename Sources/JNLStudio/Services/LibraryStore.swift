@@ -128,7 +128,6 @@ package final class LibraryStore {
             filmAnalysis = selectedAsset?.filmAnalysis?.upgradedFromMirroredCoreImageRows()
             setNeedsConsistency()
             lightboxDidShowPhoto()
-            secondDisplayDidChangeSelection()
             placeDidChange()
         }
     }
@@ -608,9 +607,9 @@ package final class LibraryStore {
     package var lightboxSettings: LightboxSettings {
         didSet { lightboxSettingsDidChange(from: oldValue) }
     }
-    /// The optional full-screen presentation on another display.  It follows
-    /// selection by default, or keeps the photo that was shown when locked.
-    package internal(set) var secondDisplay: SecondDisplayState? = nil
+    /// See `LibraryStore+SecondDisplay.swift`.
+    package internal(set) var displays: [ConnectedDisplay] = []
+    package internal(set) var secondDisplay: SecondDisplaySession?
     package var secondDisplaySettings: SecondDisplaySettings {
         didSet { secondDisplaySettingsDidChange(from: oldValue) }
     }
@@ -955,6 +954,8 @@ package final class LibraryStore {
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()
         }
+        displays = platform.displays
+        platform.observeDisplays { [weak self] in self?.displaysDidChange() }
         platform.observeSourceChanges { [weak self] in
             self?.checkSources()
             self?.backupIfDue()
@@ -2171,7 +2172,6 @@ package final class LibraryStore {
             isEditingFilmAperture = false
         }
         isShowingOriginal.toggle()
-        secondDisplayDidChangeContext()
         statusNotice = isShowingOriginal ? StudioMessage("studio.showing", "正在显示未调整原片…") : StudioMessage("studio.returning", "正在返回显影效果…")
         Task { [weak self] in
             await self?.renderSelectedPreview()

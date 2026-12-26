@@ -129,17 +129,6 @@ struct JiGuangNegativeLabApp: App {
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
 
-        Window(L10n.catalogueTitle("windows.secondDisplay.title", fallback: "第二显示器"), id: "second-display") {
-            SecondDisplayView()
-                .environment(store)
-                .environment(store.thumbnailCache)
-                .defaultAppStorage(AppDefaults.store)
-                .frame(minWidth: 640, minHeight: 480)
-        }
-        .defaultSize(width: 1_440, height: 900)
-        .windowResizability(.contentSize)
-        .restorationBehavior(.disabled)
-
         Settings {
             SettingsView()
                 .environment(store)
@@ -182,6 +171,7 @@ private struct UpdateCommands: Commands {
 // jnl-feature: album.last
 // jnl-feature: yearbook.show
 // jnl-feature: lightbox.open
+// jnl-feature: second-display.window
 // jnl-feature: edit.copy
 // jnl-feature: edit.copy-photos
 // jnl-feature: edit.external
@@ -269,7 +259,6 @@ private struct MenuRow: View {
     let command: StudioCommand
     let source: StudioCommand.Source
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         Group {
@@ -307,10 +296,6 @@ private struct MenuRow: View {
         case .inspector: layout?.showsInspector.wrappedValue.toggle()
         case .filmstrip: layout?.showsFilmstrip.wrappedValue.toggle()
         case .shortcuts: openWindow(id: "shortcuts")
-        case .secondDisplay:
-            store.perform(command, source: source)
-            if store.secondDisplay != nil { openWindow(id: "second-display") }
-            else { dismissWindow(id: "second-display") }
         default: store.perform(command, source: source)
         }
     }

@@ -845,6 +845,13 @@ export interface OpenPlaceCommand {
   id: string
 }
 export type PaletteTarget = "roll" | "album" | "preset" | "stock" | "keyword"
+export interface SecondDisplayCommand {
+  action: SecondDisplayAction
+  display?: string
+  content?: SecondDisplayContent
+}
+export type SecondDisplayAction = "toggle" | "close" | "display" | "content" | "lock"
+export type SecondDisplayContent = "photo" | "comparison" | "lightbox"
 export interface Hello {
   version: string
   build: number
@@ -1014,6 +1021,7 @@ export interface StudioState {
   record?: RecordState
   lightbox?: LightboxState
   lightboxSettings: LightboxSettings
+  secondDisplay: SecondDisplayState
   queuePaused: boolean
   queueProblem?: StudioPhrase[]
   batch?: BatchOperationState
@@ -2038,6 +2046,20 @@ export interface LightboxMark {
   colorLabel: number
   isFavorite: boolean
 }
+export interface SecondDisplayState {
+  displays: ConnectedDisplay[]
+  content: SecondDisplayContent
+  displayID?: string
+  isOpen: boolean
+  isLocked: boolean
+  photos: string[]
+  details?: string[]
+}
+export interface ConnectedDisplay {
+  id: string
+  name: string
+  hasWorkspace: boolean
+}
 export interface BatchOperationState {
   kind?: BatchOperationKind
   total: number
@@ -2267,3 +2289,4 @@ export type StudioCommand =
   | ({ type: "failures" } & FailuresCommand)
   | ({ type: "openPlace" } & OpenPlaceCommand)
   | ({ type: "goToRoll" })
+  | ({ type: "secondDisplay" } & SecondDisplayCommand)

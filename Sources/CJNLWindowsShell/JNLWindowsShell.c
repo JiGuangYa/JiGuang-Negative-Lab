@@ -299,7 +299,13 @@ static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (LOWORD(wp) != WA_INACTIVE) withdraw_notice();
         break;
     case NOTICE_MESSAGE: notice_event(lp); return 0;
-    case WM_EXITSIZEMOVE: save_placement(); break;
+    case WM_EXITSIZEMOVE:
+        save_placement();
+        shell.notify(shell.context, "displays", NULL, NULL);
+        break;
+    case WM_DISPLAYCHANGE:
+        shell.notify(shell.context, "displays", NULL, NULL);
+        break;
     case WM_SETTINGCHANGE:
     case WM_THEMECHANGED:
     case WM_SYSCOLORCHANGE:

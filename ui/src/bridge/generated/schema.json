@@ -3634,6 +3634,39 @@
         "keyword"
       ]
     },
+    "SecondDisplayCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/SecondDisplayAction"
+        },
+        "display": {
+          "type": "string"
+        },
+        "content": {
+          "$ref": "#/$defs/SecondDisplayContent"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "SecondDisplayAction": {
+      "enum": [
+        "toggle",
+        "close",
+        "display",
+        "content",
+        "lock"
+      ]
+    },
+    "SecondDisplayContent": {
+      "enum": [
+        "photo",
+        "comparison",
+        "lightbox"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -5817,6 +5850,27 @@
           "required": [
             "type"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "secondDisplay"
+            },
+            "action": {
+              "$ref": "#/$defs/SecondDisplayAction"
+            },
+            "display": {
+              "type": "string"
+            },
+            "content": {
+              "$ref": "#/$defs/SecondDisplayContent"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
         }
       ]
     },
@@ -6495,6 +6549,9 @@
         "lightboxSettings": {
           "$ref": "#/$defs/LightboxSettings"
         },
+        "secondDisplay": {
+          "$ref": "#/$defs/SecondDisplayState"
+        },
         "queuePaused": {
           "type": "boolean"
         },
@@ -6597,6 +6654,7 @@
         "webAlbumRecipe",
         "printMapSettings",
         "lightboxSettings",
+        "secondDisplay",
         "queuePaused",
         "libraryFolderURL",
         "archive",
@@ -10635,6 +10693,67 @@
         "rating",
         "colorLabel",
         "isFavorite"
+      ]
+    },
+    "SecondDisplayState": {
+      "type": "object",
+      "properties": {
+        "displays": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConnectedDisplay"
+          }
+        },
+        "content": {
+          "$ref": "#/$defs/SecondDisplayContent"
+        },
+        "displayID": {
+          "type": "string"
+        },
+        "isOpen": {
+          "type": "boolean"
+        },
+        "isLocked": {
+          "type": "boolean"
+        },
+        "photos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "displays",
+        "content",
+        "isOpen",
+        "isLocked",
+        "photos"
+      ]
+    },
+    "ConnectedDisplay": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "hasWorkspace": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "hasWorkspace"
       ]
     },
     "BatchOperationState": {

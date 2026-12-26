@@ -52,6 +52,7 @@ void apply_theme(void);
 void refresh_taskbar(void);
 void withdraw_notice(void);
 void notice_event(LPARAM event);
+void close_second_window(void);
 
 static inline HRESULT last_error(void) {
     DWORD error = GetLastError();

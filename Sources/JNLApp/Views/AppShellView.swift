@@ -155,6 +155,7 @@ struct AppShellView: View {
         }
         .modifier(LibraryKeyboardShortcuts(window: hostWindow))
         .modifier(LightboxPresenter(parent: hostWindow))
+        .modifier(SecondDisplayPresenter(workspace: hostWindow))
         .onAppear { store.undoManager = undoManager }
         // jnl-feature: edit.undo
         // jnl-feature: edit.redo

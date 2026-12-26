@@ -50,6 +50,13 @@ package final class WebPlatform: StudioPlatformServices {
     package func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) { dragFiles(files, done) }
     package var pointerOutside: () -> Bool = { false }
     package var isPointerOutside: Bool { pointerOutside() }
+    package var listDisplays: () -> [ConnectedDisplay] = { [] }
+    package var displays: [ConnectedDisplay] { listDisplays() }
+    package var placeSecondDisplay: (String?) -> Void = { _ in }
+    package func showSecondDisplay(on id: String?) { placeSecondDisplay(id) }
+    private var displaysChanged: (@MainActor @Sendable () -> Void)?
+    package func observeDisplays(_ changed: @escaping @MainActor @Sendable () -> Void) { displaysChanged = changed }
+    package func displaysDidChange() { displaysChanged?() }
     var report: ((Error) -> Void)?
     var present: ((Prompt) -> Void)?
     var scriptReply: ((StudioPrompt) -> String?)?

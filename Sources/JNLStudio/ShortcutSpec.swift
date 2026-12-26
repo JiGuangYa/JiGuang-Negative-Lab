@@ -72,6 +72,7 @@ package struct ShortcutSpec: Sendable {
         .init(.shortcuts, "/", [.command]),
         .init(.histogram, "h", [.command, .shift]),
         .init(.consistency, "k", [.command, .shift]),
+        .init(.secondDisplay, "d", [.command, .shift]),
         .init(.undo, "z", [.command]),
         .init(.redo, "z", [.command, .shift]),
         .init(.sidebar, "s", [.command, .control]),

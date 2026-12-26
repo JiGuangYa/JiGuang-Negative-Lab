@@ -1,0 +1,93 @@
+.root {
+  position: fixed;
+  inset: 0;
+  color: var(--text);
+  background: #000;
+  font: var(--body);
+  overflow: hidden;
+  user-select: none;
+}
+/* Middle grey, L* 50. */
+.root[data-backdrop='gray'] {
+  background: #777;
+}
+.root[data-idle='true'] {
+  cursor: none;
+}
+.grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+}
+.grid:not(:has(figure + figure)) figure:not(:has(figcaption)) {
+  padding: 0;
+}
+.grid figure {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 24px;
+  gap: 12px;
+}
+.grid[data-several='true'] figure {
+  padding: 12px;
+}
+.grid canvas {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
+.grid figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-width: 0;
+  height: 20px;
+  color: var(--dim);
+  white-space: nowrap;
+}
+.grid figcaption strong {
+  color: var(--text);
+}
+.root[data-backdrop='gray'] figcaption {
+  color: var(--text);
+}
+.empty {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  margin: 0;
+  color: var(--dim);
+}
+.root > .empty {
+  position: absolute;
+  inset: 0;
+}
+.bar {
+  position: absolute;
+  left: 50%;
+  bottom: 56px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 4px;
+  white-space: nowrap;
+  transition: opacity var(--fast) linear;
+}
+.bar i {
+  width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--divider);
+}
+.root[data-idle='true'] .bar:not(:focus-within) {
+  opacity: 0;
+  pointer-events: none;
+}

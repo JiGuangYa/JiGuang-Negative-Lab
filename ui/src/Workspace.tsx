@@ -36,6 +36,7 @@ import { Lightbox } from './Lightbox'
 import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
 import { B, Menu, Sheet, below, clamp } from './design/Controls'
+import { SecondDisplay } from './SecondDisplay'
 import { execute, stripKey, fineTune, printerKeys, printerStep, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can, convertTitle } from './commands'
 import { searchFields } from './bridge/generated/spec'
 import s from './Workspace.module.css'
@@ -509,6 +510,7 @@ export function Workspace() {
       )}
     </div>
     {lightbox && <Lightbox />}
+      <SecondDisplay />
       <Sheets />
       {prompt && <Prompt />}
       {error && !prompt && (

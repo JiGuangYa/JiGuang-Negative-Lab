@@ -297,6 +297,32 @@ final class AppKitPlatformServices: StudioPlatformServices {
         }
     }
 
+    /// The window with the grid and the controls.
+    static weak var workspace: NSWindow?
+    static let workspaceMoved = Notification.Name("JNLWorkspaceMoved")
+    private var displayObservers: [any NSObjectProtocol] = []
+
+    // jnl-feature: second-display.display
+    var displays: [ConnectedDisplay] {
+        let own = Self.workspace?.screen ?? NSScreen.main
+        return NSScreen.screens.compactMap { screen in
+            screen.displayUUID.map { ConnectedDisplay(id: $0, name: screen.localizedName, hasWorkspace: screen == own) }
+        }
+    }
+
+    func observeDisplays(_ changed: @escaping @MainActor @Sendable () -> Void) {
+        let center = NotificationCenter.default
+        displayObservers = [NSApplication.didChangeScreenParametersNotification, Self.workspaceMoved].map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { _ in Task { @MainActor in changed() } }
+        }
+        displayObservers.append(center.addObserver(forName: NSWindow.didChangeScreenNotification, object: nil, queue: .main) { note in
+            let window = (note.object as? NSWindow).map(ObjectIdentifier.init)
+            Task { @MainActor in
+                if let window, window == Self.workspace.map(ObjectIdentifier.init) { changed() }
+            }
+        })
+    }
+
     var clipboardRevision: Int { NSPasteboard.general.changeCount }
 
     func copyPhotos(_ files: [URL]) throws {

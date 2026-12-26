@@ -80,7 +80,8 @@ extension StudioCommand {
         case .lightbox, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
              .previous, .next, .first, .last, .rate, .label, .favorite, .trash,
              .compare, .clipping, .convert, .copyPhotos, .cancelShare, .copy, .paste, .reuse, .rotateLeft, .rotateRight, .flip,
-             .cancelBatch, .cancelImport, .undo, .redo: true
+             .cancelBatch, .cancelImport, .undo, .redo,
+             .secondDisplay, .secondDisplayOn, .secondDisplayContent, .secondDisplayLock: true
         default: false
         }
     }
@@ -148,7 +149,6 @@ package extension LibraryStore {
         // Marks are for the photo on screen, not for the others selected.
         if selectedAssetID != start || several != nil { selectAssetWithoutWaiting(start) }
         lightboxDidShowPhoto()
-        secondDisplayDidChangeContext()
     }
 
     func closeLightbox() {
@@ -167,7 +167,6 @@ package extension LibraryStore {
             selectAssetWithoutWaiting(next)
         }
         resumeRetakes()
-        secondDisplayDidChangeContext()
     }
 
     // MARK: Going through the photos
@@ -262,7 +261,6 @@ package extension LibraryStore {
             showLightboxBoundary(last: false)
         }
         runSlideshow()
-        secondDisplayDidChangeContext()
     }
 
     /// Every photo gets its full time from the moment it is on screen, also

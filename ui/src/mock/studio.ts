@@ -473,7 +473,26 @@ export function mock(q: URLSearchParams): Transport {
       if (previous.selectedAssetID !== selected || before?.isPlaying !== state.lightbox?.isPlaying ||
           previous.lightboxSettings.interval !== state.lightboxSettings.interval) play()
     }
+    followSecond()
     receive({ v: 1, kind: 'event', event: 'studio.state', payload: state })
+  }
+  /** As LibraryStore+SecondDisplay decides it. */
+  let secondLock: string | undefined
+  function followSecond() {
+    const second = state.secondDisplay,
+      photos = state.rolls.flatMap((r) => r.assets)
+    if (!second.isOpen || !photos.some((x) => x.id === secondLock && !x.trashedAt)) secondLock = undefined
+    const several = state.selectedAssetIDs.length > 1 && state.selectedAssetIDs.length < 10
+      ? state.filteredAssets.filter((x) => state.selectedAssetIDs.includes(x)) : [],
+      one = state.selectedAssetID ? [state.selectedAssetID] : []
+    const shown = !second.isOpen ? [] : secondLock ? [secondLock]
+      : second.content !== 'lightbox' ? one : state.lightbox ? state.lightbox.survey ?? one : several.length > 1 ? several : one
+    const roll = state.rolls.find((r) => r.assets.some((x) => x.id === shown[0]))
+    state.secondDisplay = {
+      ...second, photos: shown, isLocked: !!secondLock,
+      details: second.content === 'lightbox' && shown.length === 1
+        ? [roll?.name, roll?.filmStock, roll?.filmCamera, roll?.filmLens].filter((x): x is string => !!x) : undefined,
+    }
   }
   function lightboxPhotos(s: StudioState) {
     const assets = new Map(s.rolls.flatMap((r) => r.assets.map((x) => [x.id, x])))
@@ -1975,6 +1994,14 @@ export function mock(q: URLSearchParams): Transport {
         if (roll.assets.some((x) => x.id === s.selectedAssetID)) return patch({ consistency: session })
         return publish({ ...s, consistency: session, selectedSection: 'roll', selectedRollID: roll.id, searchText: '',
           selectedAssetID: first, selectedAssetIDs: [first] }, true)
+      }
+      case 'secondDisplay': {
+        const second = s.secondDisplay
+        if (c.action === 'lock') secondLock = second.isLocked ? undefined : focus
+        const open = c.action === 'toggle' ? !second.isOpen : c.action !== 'close'
+        return patch({ secondDisplay: {
+          ...second, isOpen: open, content: c.content ?? second.content, displayID: c.display ?? second.displayID ?? second.displays[0]?.id,
+        } })
       }
       case 'lightbox': {
         const ids = s.lightbox ? lightboxPhotos(s) : [],
