@@ -3024,17 +3024,7 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "split"
         },
         {
-          "menu": "output",
-          "sections": [
-            [
-              {
-                "command": "externalEdit"
-              },
-              {
-                "command": "renameFiles"
-              }
-            ]
-          ]
+          "command": "externalEdit"
         },
         {
           "command": "reveal"
@@ -3053,6 +3043,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "command": "splitRoll"
+              }
+            ],
+            [
+              {
+                "command": "renameFiles"
               }
             ]
           ]
