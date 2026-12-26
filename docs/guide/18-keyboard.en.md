@@ -20,10 +20,10 @@ Press `H` to see only the photo, and again to bring the panels back.
 | Next photo | `→` | `→` |
 | Previous photo (extend the selection) | `⇧←` | `Shift+←` |
 | Next photo (extend the selection) | `⇧→` | `Shift+→` |
-| First photo | `HOME` | `Home` |
-| Last photo | `END` | `End` |
-| First photo (extend the selection) | `⇧HOME` | `Shift+Home` |
-| Last photo (extend the selection) | `⇧END` | `Shift+End` |
+| First photo | `Home` | `Home` |
+| Last photo | `End` | `End` |
+| First photo (extend the selection) | `⇧Home` | `Shift+Home` |
+| Last photo (extend the selection) | `⇧End` | `Shift+End` |
 | Favorite | `.` | `.` |
 | Favorite | `P` | `P` |
 | Compare with original | `\` | `\` |
@@ -84,8 +84,8 @@ Press `H` to see only the photo, and again to bring the panels back.
 | Next photo | `D` | `D` |
 | Previous photo | `↑` | `↑` |
 | Next photo | `↓` | `↓` |
-| Previous photo | `PAGEUP` | `Page Up` |
-| Next photo | `PAGEDOWN` | `Page Down` |
+| Previous photo | `Page Up` | `Page Up` |
+| Next photo | `Page Down` | `Page Down` |
 | Favorite | `W` | `W` |
 | Slideshow | `S` | `S` |
 | Change backdrop | `B` | `B` |

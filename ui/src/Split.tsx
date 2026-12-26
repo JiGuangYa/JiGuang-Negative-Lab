@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { GuideLink } from './Guide'
 import { Delete20Regular } from '@fluentui/react-icons'
 import { can, execute } from './commands'
 import type { EditStripCommand, NormalizedPoint } from './bridge/generated/studio'
@@ -65,6 +66,7 @@ function Strip() {
   return (
     <Sheet
       width={1080}
+      extra={<GuideLink topic="strips" />}
       title={t('inspector.frame.split')}
       close={cancel}
       onEnter={submit}

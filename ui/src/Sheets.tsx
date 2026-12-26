@@ -30,6 +30,7 @@ import { cropChoices, cropTitle } from './cropFormats'
 import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
+import { GuideLink } from './Guide'
 import { FrameSettings } from './ExportFrame'
 import { PrintSize, printTitle } from './PrintSize'
 import { ContactSheet } from './ContactSheet'
@@ -423,6 +424,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   return (
     <Sheet
       data-feature="export.setup"
+      extra={<GuideLink topic="export" />}
       title={t('export.setup')}
       width={580}
       close={close}
@@ -1002,7 +1004,7 @@ const groupOrder: PaletteGroup[] = ['recentPlaces', 'recentCommands', 'commands'
 const forgets = (name: string) => /trash|delete|remove|empty/.test(name)
 
 function Palette() {
-  const [query, search] = useState(''),
+  const [query, search] = useState(get().paletteText ?? ''),
     [index, select] = useState(0),
     [found, setFound] = useState<PaletteResults & { text?: string }>({ places: [], recentCommands: [] }),
     waits = useRef(false),
@@ -1014,6 +1016,7 @@ function Palette() {
     void client.invoke('studio.palette', { text: text.slice(0, 200) }).then((r) => live && setFound({ ...r, text }), () => {})
     return () => { live = false }
   }, [text])
+  useEffect(() => ui({ paletteText: undefined }), [])
   const possible = allCommands.filter((x) => x.name !== 'palette' && can(x.name))
   const near = useUI((s) => s.state.nearCropFormat)
   const albums = useUI((s) => s.state.photoAlbums)

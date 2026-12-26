@@ -189,7 +189,7 @@ package final class LibraryStore {
     /// The manual: where to open it, and what it wants to have shown.
     package var guideTopic: String?
     package internal(set) var guideRequest = 0
-    package internal(set) var guideReveal: GuideReveal?
+    package var guideReveal: GuideReveal?
     package var searchText = "" {
         didSet {
             guard oldValue != searchText else { return }

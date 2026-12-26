@@ -36,7 +36,7 @@ package enum Guide {
     }
 
     /// Sections that hold every word, those with one in the title first. The
-    /// web interface searches in the same way, in `guide.ts`.
+    /// web interface searches in the same way, in `manual.ts`.
     package static func search(_ query: String, in chapters: [GuideChapter]) -> [Match] {
         let words = folded(query).split(whereSeparator: \.isWhitespace).map(String.init)
         guard !words.isEmpty else { return [] }
@@ -148,11 +148,11 @@ package enum Guide {
     }
 }
 
-/// The inspector group the manual asked for. The number tells two requests
-/// for the same one apart.
+/// The inspector group the manual asked for. The inspector takes it, opened
+/// for it if need be. The identifier tells two requests for one group apart.
 package struct GuideReveal: Equatable, Sendable {
     package let panel: GuidePanel
-    package let request: Int
+    let id = UUID()
 }
 
 package extension LibraryStore {
@@ -171,15 +171,16 @@ package extension LibraryStore {
         case .panel(let panel):
             closeForGuide()
             if let name = panel.section, let section = DevelopmentSection(rawValue: name) { foldedSections.remove(section) }
-            guideReveal = GuideReveal(panel: panel, request: (guideReveal?.request ?? 0) + 1)
+            guideReveal = GuideReveal(panel: panel)
         case .command(let id):
             closeForGuide()
-            if let row = menuActions(matching: "").first(where: { $0.command.id == id }) {
+            if id == StudioCommand.palette.id {
+                showsCommandPalette = true
+            } else if let row = menuActions(matching: "").first(where: { $0.command.id == id }) {
                 paletteText = row.title
                 showsCommandPalette = true
             } else if let command = commands.first(where: { $0.id == id }) {
-                // Of a roll there may be none in view, which has no words of its own.
-                statusNotice = refusal(of: command) ?? StudioMessage("studio.guideUnavailable", "现在不能使用“%@”，先打开胶卷或选择照片", title(for: command))
+                statusNotice = refusal(of: command) ?? StudioMessage("studio.guideUnavailable", "“%@”现在还不能使用", title(for: command))
             }
         }
     }

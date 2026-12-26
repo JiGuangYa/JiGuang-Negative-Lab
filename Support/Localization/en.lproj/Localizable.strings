@@ -3085,4 +3085,5 @@
 "windows.guide.help" = "Read about this in the guide";
 "windows.guide.results" = "Results";
 "windows.guide.showNamed" = "Show in the app: %@";
-"studio.guideUnavailable" = "“%@” is not available now. Open a roll or select a photo first.";
+"studio.guideUnavailable" = "“%@” is not available right now";
+"windows.guide.sheetFirst" = "Close the open dialog first, then click again";

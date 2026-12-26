@@ -359,3 +359,13 @@
   max-width: 100%;
   gap: 4px;
 }
+/* The manual led here. */
+.group[data-panel] {
+  transition: box-shadow var(--slow) var(--travel);
+}
+.group[data-panel]:focus {
+  outline: none;
+}
+.group[data-shown='true'] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}

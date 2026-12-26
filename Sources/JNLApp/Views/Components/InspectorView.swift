@@ -149,9 +149,9 @@ struct InspectorView: View {
             }
         }
         .onChange(of: store.guideReveal, initial: true) { _, reveal in
-            // The inspector may only now open for it.
-            guard let reveal, reveal != revealed, !store.guideRevealDone else { return }
-            store.guideRevealDone = true
+            // The inspector may have opened just for it.
+            guard let reveal else { return }
+            store.guideReveal = nil
             tab = reveal.panel.tab
             revealed = reveal
         }
@@ -407,8 +407,8 @@ struct InspectorView: View {
                     ProcessingSection(roll: roll).id(roll.id)
                 }
 
-                FrameRecordSection(asset: asset)
-                WordsSection()
+                FrameRecordSection(asset: asset).guidePanel(.record, revealed)
+                WordsSection().guidePanel(.words, revealed)
 
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(store.metadataLines(for: asset)) { line in
@@ -540,6 +540,7 @@ struct InspectorView: View {
             HStack {
                 Text("翻拍平场")
                     .font(.system(size: 13, weight: .semibold))
+                    GuideButton("flat-field")
                 Spacer()
                 if let profile = store.activeFlatFieldProfile {
                     Label(
@@ -699,6 +700,7 @@ struct InspectorView: View {
             HStack {
                 Text("转换")
                     .font(.system(size: 13, weight: .semibold))
+                    GuideButton("base")
                 Spacer()
                 Text(store.selectedAsset?.isConverted == true ? "正片" : "负片")
                     .font(.system(size: 11, weight: .medium))
@@ -1098,6 +1100,7 @@ struct InspectorView: View {
             HStack {
                 Text("方向与预览")
                     .font(.system(size: 13, weight: .semibold))
+                    GuideButton("straighten")
                 Spacer()
                 Text(store.rotationDescription)
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -1541,6 +1544,7 @@ struct InspectorView: View {
             HStack {
                 Text("片基与画幅")
                     .font(.system(size: 13, weight: .semibold))
+                    GuideButton("frame")
                 Spacer()
                 if let analysis = store.shownFilmAnalysis {
                     Label(
@@ -1780,6 +1784,7 @@ struct InspectorView: View {
             }
             HStack {
                 SectionEye(section: .whiteBalance, heading: Text("白平衡"), size: 12.5)
+                GuideButton("grey")
                 Spacer()
                 Button(store.title(for: .testStrip)) { store.perform(.testStrip) }
                     .buttonStyle(.glass)
@@ -1790,6 +1795,7 @@ struct InspectorView: View {
                                                fallback: "点选更好的一格，它会移到中间。方向键移动，⏎ 选用，Esc 放弃。"))
             }
             .padding(.top, 10)
+            .guidePanel(.whiteBalance, revealed)
 
             if !store.foldedSections.contains(.whiteBalance), let adjustments = store.selectedAsset?.adjustments {
                 AdjustmentSlider(
@@ -1923,6 +1929,7 @@ struct InspectorView: View {
             HStack {
                 // jnl-feature: inspector.color.lut
                 SectionEye(section: .lut, heading: Text(store.control(.lut).title), size: 12)
+                    .guidePanel(.lut, revealed)
                 Spacer()
                 Text(look.map { "\($0.cube.size)³" } ?? (unavailable ? "不可用" : "关闭"))
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
@@ -2035,6 +2042,7 @@ struct InspectorView: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 SectionEye(section: .local, heading: Text("局部校正"))
+                GuideButton("burning")
                 Spacer()
                 if store.spatialEditingMode == .neutralWhiteBalance || store.spatialEditingMode == .radialMask {
                     Button("完成") { store.finishSpatialEditing() }
@@ -2429,6 +2437,7 @@ struct InspectorView: View {
         return VStack(alignment: .leading, spacing: 9) {
             HStack {
                 SectionEye(section: .dust, heading: Text("除尘"))
+                GuideButton("dust")
                 Spacer()
                 if !spots.isEmpty {
                     Label("\(spots.count) 处", systemImage: "bandage")
@@ -2660,6 +2669,7 @@ struct InspectorView: View {
             HStack {
                 // jnl-feature: inspector.color.mono
                 SectionEye(section: .monochrome, heading: Text(store.control(.monochrome).title))
+                GuideButton("grades")
                 Spacer()
                 Toggle(
                     store.control(.monochrome).title,

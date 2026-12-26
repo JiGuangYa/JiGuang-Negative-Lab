@@ -85,6 +85,11 @@ export interface UI {
   tool: SpatialEditingMode
   perspective?: { x: number; y: number }[]
   sheet?: Sheet
+  /** What the palette starts with, when the manual names a command. */
+  paletteText?: string
+  /** The manual lies over everything, also over a sheet. */
+  guide?: boolean
+  guideTopic?: string
   sidebar: boolean
   inspector: boolean
   /** Only the photo and its tools. Never stored; the panes keep their own state. */

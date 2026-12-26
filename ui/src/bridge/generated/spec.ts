@@ -2520,11 +2520,6 @@ export const guidePanels: Record<string, { tab: string; section: string; topic: 
     "tab": "color",
     "topic": ""
   },
-  "marks": {
-    "section": "",
-    "tab": "info",
-    "topic": ""
-  },
   "mixer": {
     "section": "mixer",
     "tab": "color",

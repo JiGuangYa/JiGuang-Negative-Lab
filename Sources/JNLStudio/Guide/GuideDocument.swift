@@ -201,7 +201,7 @@ package enum GuidePanel: String, Codable, CaseIterable, Sendable {
     case mixer, grading, lut, monochrome, skin
     case local, dust
     case aperture, geometry, crop, sprockets, flatField
-    case marks, words, record
+    case words, record
 
     package var tab: InspectorTab {
         switch self {
@@ -209,7 +209,7 @@ package enum GuidePanel: String, Codable, CaseIterable, Sendable {
         case .mixer, .grading, .lut, .monochrome, .skin: .color
         case .local, .dust: .local
         case .aperture, .geometry, .crop, .sprockets, .flatField: .frame
-        case .marks, .words, .record: .info
+        case .words, .record: .info
         }
     }
 

@@ -1,4 +1,6 @@
 import { ScrollViewer } from './design/ScrollViewer'
+import { GuideLink } from './Guide'
+import { guidePanels } from './bridge/generated/spec'
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
 import {
   Add12Regular,
@@ -221,12 +223,15 @@ function SectionEye({ section }: { section: DevelopmentSection }) {
     />
   )
 }
-export function Group({ title, extra, children, section }: {
+export function Group({ title, extra, children, section, panel = section }: {
   title: ReactNode; extra?: ReactNode; children: ReactNode; section?: DevelopmentSection
+  /** What the manual calls it, see GuidePanel in Swift. */
+  panel?: string
 }) {
+  const topic = panel && guidePanels[panel].topic
   const folded = useUI((s) => !!section && !!s.state.preferences.foldedSections?.includes(section))
   return (
-    <section className={s.group} data-folded={section && folded}>
+    <section className={s.group} data-panel={panel} data-folded={section && folded}>
       <div className="row">
         {section && <SectionEye section={section} />}
         <h2 className="grow">
@@ -238,6 +243,7 @@ export function Group({ title, extra, children, section }: {
             </button>
           ) : typeof title === 'string' ? t(title) : title}
         </h2>
+        {topic && <GuideLink topic={topic} />}
         {extra}
       </div>
       {section ? <div className={s.body} inert={folded}>{children}</div> : children}
@@ -379,12 +385,12 @@ function Develop({ a }: Photo) {
     <div data-feature="inspector.develop">
       <fieldset className={s.part} disabled={!!a.isLocked}>
       {a.isSlide ? (
-        <Group title="conversion" extra={<Badge>{t(a.retouchedFrom ? 'retouched' : 'slide')}</Badge>}>
+        <Group panel="conversion" title="conversion" extra={<Badge>{t(a.retouchedFrom ? 'retouched' : 'slide')}</Badge>}>
           <p>{t(a.retouchedFrom ? 'retouched.hint' : 'slide.hint')}</p>
           {!a.retouchedFrom && <Action data-feature="edit.negative" />}
         </Group>
       ) : (
-      <Group title="conversion" extra={<Badge>{t(a.isConverted ? 'positive' : 'contact.negative')}</Badge>}>
+      <Group panel="conversion" title="conversion" extra={<Badge>{t(a.isConverted ? 'positive' : 'contact.negative')}</Badge>}>
         <div className={s.two}>
           <Action
             primary={!a.isConverted}
@@ -543,7 +549,7 @@ function Develop({ a }: Photo) {
         )}
       </Group>
       )}
-      <Group title="inspector.develop.stock">
+      <Group panel="stock" title="inspector.develop.stock">
         <Pick
           compact
           disabled={batch}
@@ -566,7 +572,7 @@ function Develop({ a }: Photo) {
           onClick={() => command({ type: 'recommend' })}
         />
       </Group>
-      <Group title="preset.choose">
+      <Group panel="preset" title="preset.choose">
         <PresetPicker />
         {amount !== undefined && (
           <Slider data-feature="inspector.preset-amount" value={amount} range={ranges.presetAmount} reset={100}
@@ -740,7 +746,7 @@ function Snapshots({ a }: Photo) {
   const run = (action: 'apply' | 'update' | 'delete', item: Snapshot) =>
     void command({ type: 'snapshot', action, id: item.id })
   return (
-    <Group title="snapshot.title" extra={<Action data-feature="snapshot.save" icon={<Add20Regular />} />}>
+    <Group panel="snapshots" title="snapshot.title" extra={<Action data-feature="snapshot.save" icon={<Add20Regular />} />}>
       <div data-feature="snapshot.list" className={s.snapshots}>
         {!items.length && <small className="dim">{t('snapshot.empty')}</small>}
         {items.map((item) => (
@@ -910,7 +916,7 @@ function Color({ a }: Photo) {
         </div>
       </Group>
       <Monochrome a={a} />
-      <Group title="inspector.color.skin">
+      <Group panel="skin" title="inspector.color.skin">
         <Slider
           data-feature="inspector.color.skin"
           value={d.skinProtection ?? 0}
@@ -1335,11 +1341,11 @@ function Frame({ a }: Photo) {
   return (
     <div data-feature="inspector.frame">
       {a.isSlide ? (
-        <Group title="inspector.frame.analysis"><p>{t('slide.frame')}</p></Group>
+        <Group panel="aperture" title="inspector.frame.analysis"><p>{t('slide.frame')}</p></Group>
       ) : (
       <div data-feature="inspector.frame.analysis">
         <Group
-          title="inspector.frame.analysis"
+          panel="aperture" title="inspector.frame.analysis"
           extra={
             analysis && (
               <span className={analysis.confidence > 0 ? 'dim' : 'warn'} data-feature="inspector.frame.confidence">
@@ -1382,7 +1388,7 @@ function Frame({ a }: Photo) {
       </div>
       )}
       <Group
-        title="geometry"
+        panel="geometry" title="geometry"
         extra={
           <B
             data-feature="inspector.frame.reset"
@@ -1420,7 +1426,7 @@ function Frame({ a }: Photo) {
         <Action data-feature="inspector.frame.split" />
       </Group>
       <div data-section="crop">
-        <Group title="inspector.frame.crop" extra={can('inspector.frame.crop') && <Ratio a={a} />}>
+        <Group panel="crop" title="inspector.frame.crop" extra={can('inspector.frame.crop') && <Ratio a={a} />}>
           <div className="wrap">
             <Action
               data-feature="inspector.frame.crop"
@@ -1431,7 +1437,7 @@ function Frame({ a }: Photo) {
             <Action data-feature="inspector.frame.clear" />
           </div>
           {!a.isSlide && (
-            <>
+            <div className="stack" data-panel="sprockets">
               <Check
                 data-feature="inspector.frame.sprockets"
                 value={d.preserveSprockets}
@@ -1443,14 +1449,14 @@ function Frame({ a }: Photo) {
                 options={['warmWhite', 'charcoal', 'transparent'] as const}
                 change={(borderTone) => adjust({ borderTone })}
               />
-            </>
+            </div>
           )}
           {!a.isSlide && <p>{t('cropHint')}</p>}
         </Group>
       </div>
       {/* The whole roll changes with it. */}
       <fieldset disabled={batch}>
-      <Group title="flat">
+      <Group panel="flatField" title="flat">
         {p ? (
           <>
             <small data-feature="inspector.frame.profile">
@@ -1660,7 +1666,7 @@ function Info({ a }: Photo) {
 export const splitKeywords = (text: string) => text.split(/[,，、;；\n]/).map((x) => x.trim()).filter(Boolean)
 const sameKeyword = (a: string, b: string) => a.normalize('NFKC').toLowerCase() === b.normalize('NFKC').toLowerCase()
 
-function Words({ a, group: Group }: { a: FilmAsset; group: (props: { title: string; extra?: ReactNode; children: ReactNode }) => ReactNode }) {
+function Words({ a, group: Group }: { a: FilmAsset; group: (props: { title: string; panel?: string; extra?: ReactNode; children: ReactNode }) => ReactNode }) {
   const selection = useUI((s) => s.state.selectedAssetIDs),
     assets = useAssets(),
     disabled = useUI(recordsHeld)
@@ -1707,7 +1713,7 @@ function Words({ a, group: Group }: { a: FilmAsset; group: (props: { title: stri
     </B>
   )
   return (
-    <Group title="words.group">
+    <Group panel="words" title="words.group">
       <fieldset disabled={disabled} data-feature="inspector.info.words" className={s.words} key={photos.map((x) => x.id).join()}>
         <WordInput name="words.title" {...title} save={(title) => set({ title })} />
         <WordInput name="words.caption" {...caption} lines={2} save={(caption) => set({ caption })} />
