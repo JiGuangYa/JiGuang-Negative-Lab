@@ -2525,7 +2525,7 @@
 "command.rollHistory" = "Restore earlier version…";
 "windows.library.history" = "Restore earlier version…";
 "windows.history.keep" = "Daily for a week, then weekly for eight weeks, space permitting. The last three copies are kept. Originals are excluded.";
-"windows.history.help" = "Restore edits, ratings and roll notes. New photos, file locations and export records stay as they are. Deleted photos return to Trash.";
+"windows.history.help" = "Restore edits, ratings, favorites, labels and roll notes. New photos, file locations and export records stay as they are. Deleted photos return to Trash.";
 "windows.history.date" = "Backup date";
 "windows.history.choose" = "Choose a date";
 "windows.history.reading" = "Reading backup…";
