@@ -469,6 +469,15 @@
 "windows.export.setup" = "Export";
 "windows.export.share" = "Share JPEG";
 "windows.export.archive" = "Archive 16-bit TIFF";
+"export.flatMaster" = "Flat master TIFF";
+"export.finished" = "Finished print";
+"export.flat-master" = "Flat master TIFF";
+"windows.export.flat-master" = "Flat master TIFF";
+"studio.rollPackageImported" = "Imported roll package “%@” with %@ photos";
+"roll.package" = "Export roll package…";
+"windows.roll.package" = "Export roll package…";
+"library.package" = "Export roll package…";
+"windows.library.package" = "Export roll package…";
 "windows.export.format" = "Format";
 "windows.export.depth" = "Bit depth";
 "windows.export.colorspace" = "Color space";
@@ -2066,6 +2075,8 @@
 "windows.tether.carry" = "Develop like the previous photo";
 "windows.tether.follow" = "Show the newest photo";
 "windows.tether.sound" = "Play a sound";
+"windows.tether.export" = "Export each new photo";
+"tether.export" = "Export each new photo";
 "windows.tether.start" = "Start";
 "windows.tether.status" = "Tethered capture status";
 "windows.tether.failures" = "Photos not imported";

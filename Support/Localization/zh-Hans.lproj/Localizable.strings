@@ -469,6 +469,15 @@
 "windows.export.setup" = "导出正片";
 "windows.export.share" = "分享JPEG";
 "windows.export.archive" = "归档16位TIFF";
+"export.flatMaster" = "平光母片 TIFF";
+"export.finished" = "成品";
+"export.flat-master" = "平光母片 TIFF";
+"windows.export.flat-master" = "平光母片 TIFF";
+"studio.rollPackageImported" = "已导入胶卷档案“%@”，共 %@ 张";
+"roll.package" = "导出胶卷档案…";
+"windows.roll.package" = "导出胶卷档案…";
+"library.package" = "导出胶卷档案…";
+"windows.library.package" = "导出胶卷档案…";
 "windows.export.format" = "格式";
 "windows.export.depth" = "位深";
 "windows.export.colorspace" = "输出色域";
@@ -2066,6 +2075,8 @@
 "windows.tether.carry" = "沿用上一张的显影设置";
 "windows.tether.follow" = "显示最新的照片";
 "windows.tether.sound" = "播放提示音";
+"windows.tether.export" = "自动导出新照片";
+"tether.export" = "自动导出新照片";
 "windows.tether.start" = "开始";
 "windows.tether.status" = "联机翻拍状态";
 "windows.tether.failures" = "没有导入的照片";

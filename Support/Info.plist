@@ -38,6 +38,27 @@
 				<string>public.folder</string>
 			</array>
 		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>JNL 胶卷档案</string>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>LSHandlerRank</key>
+			<string>Owner</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.jiguang.jnlroll</string>
+			</array>
+		</dict>
+	</array>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key><string>com.jiguang.jnlroll</string>
+			<key>UTTypeDescription</key><string>JiGuang Negative Lab roll package</string>
+			<key>UTTypeConformsTo</key><array><string>public.zip-archive</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>jnlroll</string></array><key>public.mime-type</key><string>application/vnd.jiguang.jnlroll</string></dict>
+		</dict>
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>JiGuangNegativeLab</string>

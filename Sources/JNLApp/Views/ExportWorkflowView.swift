@@ -47,6 +47,10 @@ struct ExportSetupView: View {
                             Button("归档 16-bit TIFF") {
                                 store.exportRecipe = store.exportRecipe.adoptingEncoding(of: .archivalTIFF)
                             }
+                    // jnl-feature: export.flat-master
+                    Button("平光母片 TIFF") {
+                        store.exportRecipe = store.exportRecipe.adoptingEncoding(of: .flatMasterTIFF)
+                    }
                         }
                         .buttonStyle(.glass)
                         .controlSize(.small)
@@ -70,6 +74,26 @@ struct ExportSetupView: View {
                         }
                     }
                     .disabled(!store.exportRecipe.allowsDepthSelection)
+
+                    // jnl-feature: export.flat-master
+                    Picker("画面", selection: Binding(
+                        get: { store.exportRecipe.renderMode ?? .finished },
+                        set: { mode in
+                            store.exportRecipe.renderMode = mode == .finished ? nil : mode
+                            if mode == .flatMaster { store.exportRecipe = store.exportRecipe.adoptingEncoding(of: .flatMasterTIFF) }
+                        }
+                    )) {
+                        Text("成品").tag(ExportRenderMode.finished)
+                        Text("平光母片").tag(ExportRenderMode.flatMaster)
+                    }
+                    .onChange(of: store.exportRecipe.renderMode) { _, mode in
+                        if mode == .flatMaster { store.exportRecipe = store.exportRecipe.normalized }
+                    }
+                    if store.exportRecipe.renderMode == .flatMaster {
+                        Text("16 位 TIFF，保留密度范围，不包含白平衡、曲线、调色、LUT 和锐化。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
 
                     Picker("输出色域", selection: $store.exportRecipe.colorSpace) {
                         // jnl-feature: export.colorspace

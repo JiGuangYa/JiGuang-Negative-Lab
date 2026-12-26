@@ -4,6 +4,16 @@ import Testing
 
 @Suite("JNLCore export recipes")
 struct ExportRecipeTests {
+    @Test func flatMasterRecipeForcesArchivalTIFF() {
+        let recipe = ExportRecipe(format: .jpeg, bitDepth: .eight, colorSpace: .sRGB,
+                                  filenameSuffix: "-JNL", renderMode: .flatMaster).normalized
+        #expect(recipe.renderMode == .flatMaster)
+        #expect(recipe.format == .tiff && recipe.bitDepth == .sixteen)
+        #expect(recipe.colorSpace == .sRGB)
+        #expect(recipe.filenameSuffix == "-flat")
+        #expect(recipe.sharpening == nil)
+    }
+
     @Test func grayOnlyForNeutralPrints() throws {
         var recipe = ExportRecipe(colorSpace: .displayP3, grayscale: true)
         var edits = FilmAdjustments(preserveSprockets: false)

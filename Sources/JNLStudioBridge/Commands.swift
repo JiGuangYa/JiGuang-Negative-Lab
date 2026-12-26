@@ -679,6 +679,7 @@ extension StudioBridge {
         case .slide: try run(.treatAsSlide, .roll(c.id))
         case .negative: try run(.treatAsNegative, .roll(c.id))
         case .blackAndWhite: try run(.treatAsBlackAndWhite, .roll(c.id))
+        case .exportPackage: s.exportRollPackage(c.id)
         case .camera, .ignore: try run(.rawPolicy(c.action == .camera ? .camera : .ignore), .roll(c.id))
         default:
             guard c.id == s.selectedAssetRoll?.id else { throw StudioError.invalid }

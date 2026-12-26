@@ -105,6 +105,7 @@ export interface ExportRecipe {
   filenameTemplate?: string
   frame?: ExportFrame
   sharpening?: ExportSharpening
+  renderMode?: ExportRenderMode
 }
 export type ExportFileFormat = "jpeg" | "tiff"
 export type ExportBitDepth = 8 | 16
@@ -124,6 +125,7 @@ export interface ExportSharpening {
 }
 export type SharpeningTarget = "screen" | "glossy" | "matte"
 export type SharpeningStrength = "low" | "standard" | "high"
+export type ExportRenderMode = "finished" | "flatMaster"
 export type SameNamePolicy = "rename" | "skip" | "replace"
 export interface SelectCommand {
   id?: string
@@ -427,7 +429,7 @@ export interface RollCommand {
   action: RollAction
   value?: string
 }
-export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite"
+export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite" | "exportPackage"
 export interface CatalogCommand {
   action: CatalogAction
   id?: string
@@ -676,6 +678,7 @@ export interface TetherSettings {
   carriesSettings: boolean
   followsNewest: boolean
   playsSound: boolean
+  exports: boolean
 }
 export interface CastViewCommand {
   on?: boolean

@@ -193,12 +193,13 @@ const rollFeatures: Record<string, string> = {
   relinkRoll: 'library.relink',
   revealRoll: 'library.folder',
   removeRoll: 'library.remove',
+  exportPackage: 'library.package',
 }
 const rollRows = new Map(Object.entries(rollFeatures).map(([roll, name]) => [name, { roll }]))
 /** A command for one roll, worded as in the menus. */
 export const rollCommand = (name: string, r?: FilmRoll) => {
   const row = rollRows.get(name)
-  return { label: t(row ? rowTitle(row) : name), disabled: !canRoll(name, r), onClick: () => rollAction(name, r!) }
+      return { label: t(row ? rowTitle(row) : name), disabled: !canRoll(name, r), onClick: () => rollAction(name, r!) }
 }
 const fineTuning = (id: string) => id.startsWith('fineTune.')
 /** What a menu row or a key stands for here. */
@@ -509,6 +510,8 @@ export function canRoll(name: string, any = rollInView(get())) {
     case 'library.export-changed':
       return !batch && photos.some((a) => get().state.changedExports.includes(a.id))
     case 'library.export':
+      return !batch && photos.length > 0
+    case 'library.package':
       return !batch && photos.length > 0
     case 'library.web-album':
       return !batch && photos.some(developed)
@@ -895,6 +898,9 @@ export function rollAction(name: string, r: FilmRoll) {
       // Nothing is lost with an empty roll, so there is nothing to ask.
       if (r.assets.some((a) => !a.trashedAt)) studioPrompt(t(name), () => update('remove'), t('removeRoll', r.name))
       else void update('remove')
+      break
+    case 'library.package':
+      void update('exportPackage')
       break
     case 'inspector.frame.flat':
     case 'inspector.frame.replace':

@@ -277,7 +277,7 @@ struct Pipeline: Sendable {
             } else {
                 strip = try scaled(first, count)
             }
-            var tile = try Renderer.encode(w, count, space, depth) { x, y in
+            var tile = try Renderer.encode(w, count, space, depth, flatMaster: plan.recipe?.renderMode == .flatMaster) { x, y in
                 if let strip {
                     let v = strip[y * w + x]
                     return RGB(v.x, v.y, v.z)
@@ -370,6 +370,7 @@ extension Renderer {
 
     static func encode(
         _ w: Int, _ h: Int, _ space: ExportColorSpace, _ depth: ExportBitDepth,
+        flatMaster: Bool = false,
         read: @Sendable (Int, Int) -> RGB
     ) throws -> RenderedPixels {
         let curve = space == .adobeRGB1998 ? Curve.adobe : Curve.encoding
@@ -378,7 +379,9 @@ extension Renderer {
             return curve.at(x)
         }
         @Sendable func encoded(_ x: Int, _ y: Int) -> RGB {
-            let c = RGBColor.fromLinearSRGB(read(x, y), to: space).bounded
+            let source = read(x, y).bounded
+            if flatMaster { return source }
+            let c = RGBColor.fromLinearSRGB(source, to: space).bounded
             return RGB(channel(c.x), channel(c.y), channel(c.z))
         }
         let data: Data

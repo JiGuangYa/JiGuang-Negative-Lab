@@ -1,6 +1,6 @@
 import type { TetherCommand, TetherState } from '../bridge/generated/studio'
 
-const settings = { converts: true, carriesSettings: true, followsNewest: true, playsSound: true }
+const settings = { converts: true, carriesSettings: true, followsNewest: true, playsSound: true, exports: false }
 
 /** The panel and the session, without the photos that come in. */
 export function changeTether(now: TetherState | undefined, c: TetherCommand, roll?: string): TetherState | undefined {

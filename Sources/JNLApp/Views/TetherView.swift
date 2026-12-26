@@ -128,6 +128,8 @@ private struct TetherOptions: View {
         Toggle(text("windows.tether.follow", "显示最新的照片"), isOn: $settings.followsNewest)
         // jnl-feature: tether.sound
         Toggle(text("windows.tether.sound", "播放提示音"), isOn: $settings.playsSound)
+        // jnl-feature: tether.export
+        Toggle(text("windows.tether.export", "自动导出新照片"), isOn: $settings.exports)
     }
 }
 

@@ -175,8 +175,9 @@ package extension ExportRecipe {
         let sheet = frame.map { " · \($0.shape.title)\($0.matte.title)" } ?? ""
         let sharp = sharpening.map { " · \($0.target.title)锐化" } ?? ""
         let gray = grayscale == true ? " · " + L10n.catalogueTitle("export.grayAuto", fallback: "自动灰度") : ""
+        let mode = renderMode == .flatMaster ? " · " + L10n.catalogueTitle("export.flatMaster", fallback: "平光母片") : ""
         let profile = resolved && grayscale == true ? L10n.catalogueTitle("export.gray", fallback: "灰度") : colorSpace.title + gray
-        return "\(format.title)\(depth) · \(profile)\(size)\(sharp)\(sheet)"
+        return "\(format.title)\(depth) · \(profile)\(size)\(sharp)\(mode)\(sheet)"
     }
 }
 

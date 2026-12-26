@@ -7812,5 +7812,38 @@
     "tests": [
       "ui/e2e/safety.spec.ts"
     ]
+  },
+  {
+    "id": "library.package",
+    "area": "library",
+    "titleZh": "胶卷打包",
+    "titleEn": "Package a roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#library.package",
+    "windows": "ui/src/Library.tsx#library.package",
+    "tests": [
+      "Tests/JNLStudioTests/RollPackageTests.swift"
+    ]
+  },
+  {
+    "id": "export.flat-master",
+    "area": "export",
+    "titleZh": "平光母片",
+    "titleEn": "Flat master export",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#export.flat-master",
+    "windows": "ui/src/Sheets.tsx#export.flat-master",
+    "tests": [
+      "Tests/JNLCoreTests/ExportRecipeTests.swift"
+    ]
+  },
+  {
+    "id": "tether.export",
+    "area": "tether",
+    "titleZh": "自动导出新照片",
+    "titleEn": "Export new tethered photos",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#tether.export",
+    "windows": "ui/src/Tether.tsx#tether.export",
+    "tests": [
+      "Tests/JNLStudioTests/TetheringTests.swift"
+    ]
   }
 ]

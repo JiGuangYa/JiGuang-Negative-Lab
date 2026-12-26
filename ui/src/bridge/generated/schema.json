@@ -452,6 +452,9 @@
         },
         "sharpening": {
           "$ref": "#/$defs/ExportSharpening"
+        },
+        "renderMode": {
+          "$ref": "#/$defs/ExportRenderMode"
         }
       },
       "required": [
@@ -559,6 +562,12 @@
         "low",
         "standard",
         "high"
+      ]
+    },
+    "ExportRenderMode": {
+      "enum": [
+        "finished",
+        "flatMaster"
       ]
     },
     "SameNamePolicy": {
@@ -1790,7 +1799,8 @@
         "clear",
         "slide",
         "negative",
-        "blackAndWhite"
+        "blackAndWhite",
+        "exportPackage"
       ]
     },
     "CatalogCommand": {
@@ -2906,13 +2916,17 @@
         },
         "playsSound": {
           "type": "boolean"
+        },
+        "exports": {
+          "type": "boolean"
         }
       },
       "required": [
         "converts",
         "carriesSettings",
         "followsNewest",
-        "playsSound"
+        "playsSound",
+        "exports"
       ]
     },
     "CastViewCommand": {
