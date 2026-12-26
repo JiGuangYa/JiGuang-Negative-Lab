@@ -204,3 +204,20 @@ store measured 606.77 ms load, 444.32 MB peak footprint, 1,071.07 ms full save,
 and a 43,929.68 ms checkpoint edit with a 78.42 ms longest main-actor interval.
 The 50,000-photo, 45 MP and 100 MP runs were paused before results. The report
 file records the exact partial results and next steps.
+
+## Renderer and large-library measurements
+
+On the M4, one cold process per renderer size with one archival TIFF sample and
+125 interactive thumbnail frames measured 24 MP at **121,399.47 ms export /
+365.78 ms median slider / 422.38 ms p95 slider**, 45 MP at **226,197.07 ms /
+347.57 ms / 397.38 ms**, and 100 MP at **513,463.51 ms / 437.21 ms /
+734.93 ms**. External `/usr/bin/time -l` peak RSS was **727,334,912 bytes** at
+45 MP and **838,565,888 bytes** at 100 MP. Peak footprint at 100 MP was
+**1,630,783,072 bytes**. The 24 MP and 100 MP in-process RSS deltas were zero
+because source construction established the high-water mark before timed work.
+
+The shared-store run on the same M4 measured 10,000 photos at 606.77 ms load,
+1,071.07 ms save and 43,929.68 ms checkpoint with 444.32 MB peak footprint.
+The 50,000-photo run measured **4,065.37 ms load**, **4,758.67 ms save**,
+and **34,900.22 ms checkpoint** with **1,248.05 MB peak footprint** and a
+**647.70 ms** longest main-actor interval. Its library file was **185.54 MB**.
