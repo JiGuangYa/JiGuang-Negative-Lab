@@ -1,78 +1,84 @@
 #!/usr/bin/env node
-/**
- * Validate every Localizable.strings table before the bridge or web catalog is
- * generated. The report is deliberately copyable: a missing key is printed as
- * a complete strings-table line that can be pasted into a translator's work.
- */
-import { readFileSync, readdirSync } from 'node:fs'
+// Checks that every interface table is complete and really translated, and that
+// the Mac app has a translation for every Chinese text in its code.
+// What is missing is printed as lines that can be translated and pasted in one go.
+import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { han, languages, macTable, macTexts, quote, root, shape, source, table } from './lib/localization.mjs'
 
-const root = new URL('../', import.meta.url).pathname
-const languages = ['en', 'zh-Hans', 'zh-Hant', 'ja']
-const sourcePath = (language) => join(root, 'Support', 'Localization', language + '.lproj', 'Localizable.strings')
-const entryPattern = /^"((?:\\.|[^"\\])*)"\s*=\s*"((?:\\.|[^"\\])*)"\s*;\s*$/gm
-const parse = (language) => {
-  const path = sourcePath(language)
-  let text
-  try { text = readFileSync(path, 'utf8') } catch { return { path, entries: new Map(), errors: [`missing file ${path}`] } }
-  const entries = new Map(), errors = []
-  let match, end = 0
-  while ((match = entryPattern.exec(text))) {
-    if (text.slice(end, match.index).trim() && !/^\/\*/.test(text.slice(end, match.index).trim()))
-      errors.push(`${language}: invalid strings syntax near ${text.slice(end, match.index).trim().slice(0, 80)}`)
-    end = entryPattern.lastIndex
-    const key = JSON.parse('"' + match[1] + '"')
-    const value = JSON.parse('"' + match[2] + '"')
-    if (entries.has(key)) errors.push(`${language}: duplicate key ${key}`)
-    entries.set(key, value)
+const problems = [], missing = new Map()
+const add = (file, line) => missing.set(file, [...(missing.get(file) ?? []), line])
+const tables = Object.fromEntries(languages.map((language) => [language, table(language)]))
+const chinese = tables[source].entries, english = tables.en.entries
+
+const placeholders = (text) => {
+  let next = 0
+  return [...text.matchAll(/%(?:(\d+)\$)?(@|lld|[+]?[\d.]*[df]|%)|\{\w+\}/g)]
+    .map((match) => match[2] && match[2] !== '%' ? `${match[1] ?? ++next}${match[2]}` : match[0]).sort().join(' ')
+}
+// Characters that exist only in Simplified Chinese, not in Traditional Chinese or Japanese.
+const simplified = /[们这个为从对时没选择导图库预设显胶复删转换调节详细关闭开启应该请轻输权边样纸级华产业务东车马鸟鱼页顶项须题颜风飞饭馆驱验骤网线组织终经结给统维绿缩编罗职联肤节荐营虚补装见观规视览觉订认议记讲许论评识词译试话询误说读谁课调谈谱贝负责败账货质购贴费赛赞赶跃轨软载较辅辆达迁过运还进远违连迟适递邮释里针钟钮钢铁铅银锁错键镜长门问间闻阅队阶际陆险随隐难韩响顺顾领频额]/u
+const notTraditional = new Set([...'个里制只后面台松干系准范向困斗谷沖'])
+const notJapanese = new Set([...'个里制只后面台松干系准范向困谷与写点来数当学会体国真将'])
+const untranslated = (language, text, zh, en) => {
+  if (language === 'zh-Hant') return [...text].find((char) => simplified.test(char) && !notTraditional.has(char))
+  if (language === 'ja') {
+    const wrong = [...text].find((char) => simplified.test(char) && !notJapanese.has(char))
+    if (wrong) return wrong
+    if (text === zh && [...zh].filter((char) => han.test(char)).length > 4) return 'Chinese text'
   }
-  if (text.slice(end).trim()) errors.push(`${language}: invalid strings syntax near ${text.slice(end).trim().slice(0, 80)}`)
-  return { path, entries, errors }
+  if (language === 'en' && han.test(text)) return 'Chinese text'
+  // Names and units stay as they are; a sentence does not.
+  if (language !== 'en' && en !== undefined && text === en && han.test(zh) && (text.match(/\p{L}{3,}/gu) ?? []).length > 1) return 'English text'
 }
 
-const tables = Object.fromEntries(languages.map((language) => [language, parse(language)]))
-const base = tables.en.entries
-const issues = languages.flatMap((language) => tables[language].errors)
-const placeholderPattern = /%@|%\d+\$[@d]|%[a-zA-Z]|\{[^}]+\}/g
-const placeholders = (value) => [...value.matchAll(placeholderPattern)].map((match) => match[0]).sort().join('|')
-// Product names and file-format labels are intentionally identical everywhere.
-const stable = /^(?:JiGuang Negative Lab|Cube LUT|JSON files?|RAW|JPEG|TIFF|PNG|HEIC|WebP|XMP|EXIF|LUT|Mica|Liquid Glass|WebView2|Microsoft Edge|Evergreen|[A-Z][A-Z0-9 .+/_-]*)$/
 for (const language of languages) {
-  const table = tables[language].entries
-  for (const key of base.keys()) {
-    if (!table.has(key)) {
-      issues.push(`${language}: missing ${key}`)
-      continue
-    }
-    if (table.get(key) === '') issues.push(`${language}: empty ${key}`)
-    if (placeholders(table.get(key)) !== placeholders(base.get(key)))
-      issues.push(`${language}: placeholders differ for ${key} (expected ${placeholders(base.get(key)) || 'none'}, got ${placeholders(table.get(key)) || 'none'})`)
-    if (language !== 'en' && table.get(key) === base.get(key) && /\p{L}/u.test(base.get(key)) && !stable.test(base.get(key)))
-      issues.push(`${language}: still in English for ${key}`)
+  const { entries, errors } = tables[language], file = `${language}.lproj/Localizable.strings`
+  problems.push(...errors.map((error) => `${file}: ${error}`))
+  for (const [key, zh] of chinese) {
+    const text = entries.get(key)
+    if (!text) { add(file, `${quote(key)} = ""; /* ${zh.replaceAll('*/', '* /')} | ${english.get(key) ?? ''} */`); continue }
+    if (placeholders(text) !== placeholders(zh)) problems.push(`${file}: ${key} has placeholders "${placeholders(text)}" instead of "${placeholders(zh)}"`)
+    if (language === source || key.startsWith('language.') || key.startsWith('windows.language.')) continue
+    const reason = untranslated(language, text, zh, english.get(key))
+    if (reason) problems.push(`${file}: ${key} is not translated (${reason}): ${text}`)
   }
-  for (const key of table.keys()) if (!base.has(key)) issues.push(`${language}: unknown key ${key}`)
+  for (const key of entries.keys()) if (!chinese.has(key)) {
+    if (language === 'en') add(`${source}.lproj/Localizable.strings`, `${quote(key)} = ""; /* ${entries.get(key)} */`)
+    else problems.push(`${file}: ${key} is not in the ${source} table`)
+  }
 }
 
-if (issues.length) {
-  console.error(issues.join('\n'))
-  const missing = []
-  for (const language of languages.filter((value) => value !== 'en')) {
-    for (const key of base.keys()) if (!tables[language].entries.has(key)) missing.push(`"${key}" = ""; // ${language}`)
+// The Mac app looks its own text up by the Chinese in the code.
+const texts = macTexts()
+for (const language of languages.filter((language) => language !== source)) {
+  const file = `${language}.lproj/Source.strings`
+  const own = table(language, 'Source')
+  problems.push(...own.errors.map((error) => `${file}: ${error}`))
+  for (const [zh, text] of own.entries) {
+    if (placeholders(text) !== placeholders(zh)) problems.push(`${file}: "${zh}" has other placeholders than "${text}"`)
+    const reason = text ? untranslated(language, text, zh) : 'empty'
+    if (reason) problems.push(`${file}: "${zh}" is not translated (${reason}): ${text}`)
   }
-  if (missing.length) {
-    console.error('\nCopy these lines into the missing language tables:\n' + missing.join('\n'))
+  const { entries, conflicts } = macTable(language)
+  const known = new Set([...entries.keys()].map(shape)), seen = new Set()
+  for (const { text: key, place } of texts) {
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (!known.has(key)) add(file, `${quote(key)} = ""; /* ${place} */`)
+    else if (conflicts.has(key)) add(file, `${quote(key)} = ""; /* ${place}, one of: ${[...new Set(conflicts.get(key))].join(' | ')} */`)
   }
-  process.exitCode = 1
-} else {
-  console.log(`Localization OK: ${languages.map((language) => `${language} (${tables[language].entries.size})`).join(', ')}`)
+  const used = new Set(seen)
+  for (const zh of own.entries.keys()) if (!used.has(shape(zh))) problems.push(`${file}: "${zh}" is not used any more`)
 }
 
-// Keep this check useful when a new .lproj folder is added without updating the
-// explicit supported-language list above.
-const folders = readdirSync(join(root, 'Support', 'Localization'), { withFileTypes: true })
-  .filter((entry) => entry.isDirectory() && entry.name.endsWith('.lproj'))
-  .map((entry) => entry.name.replace(/\.lproj$/, ''))
-if (folders.some((language) => !languages.includes(language))) {
-  console.error('Unsupported localization folders: ' + folders.filter((language) => !languages.includes(language)).join(', '))
+const folders = readdirSync(join(root, 'Support/Localization')).filter((name) => name.endsWith('.lproj')).map((name) => name.slice(0, -6))
+for (const language of folders.filter((name) => !languages.includes(name))) problems.push(`${language}.lproj is not listed in scripts/lib/localization.mjs`)
+
+if (problems.length) console.error(problems.join('\n') + '\n')
+for (const [file, lines] of missing) console.error(`Missing in Support/Localization/${file}:\n${lines.join('\n')}\n`)
+if (problems.length || missing.size) {
+  if ([...missing.keys()].some((file) => file.endsWith('Source.strings')))
+    console.error('In Source.strings a number is %lld when the text is a SwiftUI literal, and %@ inside L10n.text.')
   process.exitCode = 1
-}
+} else console.log(`Localization OK: ${languages.map((language) => `${language} ${tables[language].entries.size}`).join(', ')}; ${new Set(texts.map(({ text }) => text)).size} Mac texts`)

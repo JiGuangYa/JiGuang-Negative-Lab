@@ -1,5 +1,6 @@
 import CJNLWindowsShell
 import Foundation
+import JNLCore
 import JNLWindowsBridge
 
 func check(_ code: Int32, _ operation: String) throws {
@@ -96,6 +97,10 @@ func hostCall(_ method: String, _ params: Object) throws -> Any {
         guard let index = modes.firstIndex(of: try string("mode")) else { throw invalid }
         try check(jnl_set_theme(Int32(index)), method)
         return themeInfo()
+    case "host.setLanguage":
+        guard let language = InterfaceLanguage(rawValue: try string("language")),
+              let index = InterfaceLanguage.allCases.firstIndex(of: language) else { throw invalid }
+        try check(jnl_set_language(Int32(index)), method)
     case "host.readClipboard": return try nativeText { jnl_clipboard_read($0) }
     case "host.writeClipboard":
         try check(jnl_clipboard_write(try string("text").wide), method)

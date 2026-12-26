@@ -43,7 +43,7 @@ import {
   LockClosed20Regular,
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
-import { language, presetText, studioText, t } from './i18n'
+import { locale, presetText, studioText, t } from './i18n'
 import { ui, useUI, useAssets, waiting, locked, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
 import { cropChoices, cropPreset, cropTitle } from './cropFormats'
@@ -670,7 +670,7 @@ function EditHistory() {
               data-future={step.position > position} onClick={() => command({ type: 'jumpToStep', id: step.id })}>
               {step.position === position && <CheckmarkCircle20Filled />}
               <span className="grow">{step.name}</span>
-              <time>{new Date((step.date + 978307200) * 1000).toLocaleTimeString(language)}</time>
+              <time>{new Date((step.date + 978307200) * 1000).toLocaleTimeString(locale)}</time>
             </button>
           ))}
         </div>
@@ -754,7 +754,7 @@ function Snapshots({ a }: Photo) {
               {item.id === active ? <CheckmarkCircle20Filled className="accent" /> : <History20Regular />}
               <span className="cut">
                 {item.name}
-                <small className="dim">{new Date((item.updatedAt ?? item.createdAt) * 1000 + 978307200000).toLocaleString(language, { dateStyle: 'medium', timeStyle: 'short' })}</small>
+                <small className="dim">{new Date((item.updatedAt ?? item.createdAt) * 1000 + 978307200000).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}</small>
               </span>
             </B>
             <B
@@ -1485,7 +1485,7 @@ function Frame({ a }: Photo) {
   )
 }
 export const date = (seconds: number) =>
-  new Date((seconds + 978307200) * 1000).toLocaleString(language === 'en' ? 'en-GB' : 'zh-CN', {
+  new Date((seconds + 978307200) * 1000).toLocaleString(locale, {
     dateStyle: 'medium',
     timeStyle: 'short',
     timeZone: 'UTC',

@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from 'react'
 import { useUI, current, command, get, client, confirmAction, fail } from './store'
-import { language, presetText, t } from './i18n'
+import { locale, presetText, t } from './i18n'
 import { menuSpecs, labels, cropGuides, type MenuRow } from './bridge/generated/spec'
 import { cropChoices, cropPreset, cropTitle } from './cropFormats'
 import { arrangeRefusal, can, checked, cropTo, execute, keyOf, mark, menus, pickers, rollInView, rowFeature, rowLabel } from './commands'
@@ -221,7 +221,7 @@ function Choices({ of }: { of: string }) {
       const active = a && activeSnapshot(a)
       return (a?.snapshots ?? []).map((x) =>
         choice(x.id, x.name, x.id === active, () => command({ type: 'snapshot', action: 'apply', id: x.id }), undefined,
-          new Date((x.updatedAt ?? x.createdAt) * 1000 + 978307200000).toLocaleDateString(language, { dateStyle: 'medium' })),
+          new Date((x.updatedAt ?? x.createdAt) * 1000 + 978307200000).toLocaleDateString(locale, { dateStyle: 'medium' })),
       )
     }
   }

@@ -155,7 +155,7 @@ struct ExportSetupView: View {
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "folder")
-                                Text(store.exportDestinationFolder?.path(percentEncoded: false) ?? "选择文件夹")
+                                Text(store.exportDestinationFolder?.path(percentEncoded: false) ?? L10n.text("选择文件夹"))
                                     .lineLimit(1)
                                     .truncationMode(.middle)
                             }

@@ -21,7 +21,7 @@ import {
 import { ScrollViewer } from './design/ScrollViewer'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position } from './design/Controls'
-import { language, t, studioText } from './i18n'
+import { locale, t, studioText } from './i18n'
 import { displayPath } from './design/paths'
 import { client, sheet, command, useUI, get, ui, confirmAction, current, textScale } from './store'
 import { rank } from './palette'
@@ -52,7 +52,7 @@ import { MoveRoll } from './MoveRoll'
 import { Yearbook } from './Yearbook'
 import { Recipes } from './Recipes'
 import { filename, appendToken } from './bridge/helpers'
-import type { ExportPreflight, ExportRecipe, PaletteGroup, PalettePlace, PaletteResults, Preferences, SameNamePolicy } from './bridge/generated/studio'
+import type { ExportPreflight, ExportRecipe, InterfaceLanguage, PaletteGroup, PalettePlace, PaletteResults, Preferences, SameNamePolicy } from './bridge/generated/studio'
 import { Failures } from './Failures'
 import s from './Sheets.module.css'
 const close = () => sheet()
@@ -153,7 +153,7 @@ function size(bytes: number) {
     value /= 1000
     unit++
   }
-  return new Intl.NumberFormat(language === 'en' ? 'en' : 'zh-Hans', {
+  return new Intl.NumberFormat(locale, {
     style: 'unit', unit: units[unit], unitDisplay: 'short', maximumFractionDigits: unit > 1 ? 1 : 0,
   }).format(value)
 }
@@ -706,6 +706,7 @@ function Signature() {
   const p = useUI((s) => s.state.preferences)
   const [author, setAuthor] = useState(p.exportAuthor ?? ''),
     [copyright, setCopyright] = useState(p.exportCopyright ?? '')
+  languageAtStart ??= p.language ?? 'system'
   const set = (values: Partial<Preferences>) => void command({ type: 'preferences', values })
   return (
     <section className={s.signature} aria-label={t('settings.signature')}>
@@ -811,6 +812,9 @@ function ArchiveSettings() {
   )
 }
 
+/** The choice this window started with; another one waits for a restart. */
+let languageAtStart: InterfaceLanguage | undefined
+
 function Settings() {
   const [tab, select] = useState('settings.general'),
     state = useUI((s) => s.state),
@@ -844,6 +848,14 @@ function Settings() {
             change={(textSize) => set({ textSize })}
           />
           {systemText && <small>{t('text.system')}</small>}
+          <Pick
+            data-feature="settings.language"
+            value={p.language ?? 'system'}
+            options={['system', 'zh-Hans', 'zh-Hant', 'en', 'ja'] as const}
+            format={(k) => t('language.' + k)}
+            change={(language) => set({ language })}
+          />
+          {(p.language ?? 'system') !== languageAtStart && <small role="status">{t('language.restart')}</small>}
           <Check
             data-feature="settings.advance"
             value={p.autoAdvance}

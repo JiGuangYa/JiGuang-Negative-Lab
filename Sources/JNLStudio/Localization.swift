@@ -1,4 +1,5 @@
 import Foundation
+import JNLCore
 
 /// Update keys in Support/Localization/<language>.lproj/Localizable.strings.
 /// Inspector and command keys are derived from their respective catalogues.
@@ -38,6 +39,22 @@ package enum L10n {
     /// look up the localized base label before adding dynamic values.
     package static func catalogueTitle(_ key: String, fallback: String, in bundle: Bundle = .main) -> String {
         bundle.localizedString(forKey: key, value: fallback, table: nil)
+    }
+
+    /// Interface text written in Chinese, in the chosen language. See `InterfaceText`.
+    package static func text(_ source: String) -> String { InterfaceText.localized(source) }
+
+    package static func text(_ source: String, _ values: Any...) -> String {
+        InterfaceText.fill(InterfaceText.localized(source), with: values.map { String(describing: $0) })
+    }
+
+    /// The sentence for a key of a `StudioMessage`; nil where the host brings no tables.
+    static func message(_ key: String, in bundle: Bundle = .main) -> String? {
+        for key in ["windows." + key, key] {
+            let text = bundle.localizedString(forKey: key, value: "", table: nil)
+            if !text.isEmpty, text != key { return text }
+        }
+        return nil
     }
 
     package static func string(_ key: LocalizationKey) -> String {

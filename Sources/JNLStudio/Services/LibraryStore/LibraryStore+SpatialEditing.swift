@@ -26,7 +26,7 @@ package extension LibraryStore {
         let current = asset.adjustments.resolvedLocalAdjustments
         let adjustment = RadialLocalAdjustment(
             id: id,
-            name: "局部 \(current.count + 1)",
+            name: L10n.text("局部 %@", current.count + 1),
             mask: RadialMask(
                 center: center,
                 radiusX: onScan.x,
@@ -417,7 +417,7 @@ package extension LibraryStore {
         // A click on a mask handle without movement is not an edit.
         guard !proposed.clamped.isApproximatelyEqual(to: current.clamped) else { return }
         guard registerUndo(
-            "调整径向蒙版",
+            L10n.text("调整径向蒙版"),
             coalescing: "local|\(selectedAssetID)|\(selectedLocalAdjustmentID)|\(control)", changing: photoInView
         ) else { return }
         isShowingOriginal = false

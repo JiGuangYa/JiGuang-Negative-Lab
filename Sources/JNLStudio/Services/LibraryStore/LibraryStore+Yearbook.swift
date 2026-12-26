@@ -8,12 +8,12 @@ package enum YearbookKind: String, CaseIterable, Codable, Sendable, Identifiable
 
     package var title: String {
         let fallback = switch self {
-        case .stock: "胶片型号"
-        case .camera: "机身"
-        case .lens: "镜头"
-        case .aperture: "光圈"
-        case .shutter: "快门"
-        case .rating: "评分"
+        case .stock: L10n.text("胶片型号")
+        case .camera: L10n.text("机身")
+        case .lens: L10n.text("镜头")
+        case .aperture: L10n.text("光圈")
+        case .shutter: L10n.text("快门")
+        case .rating: L10n.text("评分")
         }
         return L10n.catalogueTitle("yearbook." + rawValue, fallback: fallback)
     }

@@ -61,9 +61,9 @@ package enum ExportState: String, CaseIterable, Codable, Identifiable, Sendable 
 
     package var title: String {
         let fallback = switch self {
-        case .never: "未导出"
-        case .current: "导出后未改"
-        case .changed: "导出后改过"
+        case .never: L10n.text("未导出")
+        case .current: L10n.text("导出后未改")
+        case .changed: L10n.text("导出后改过")
         }
         return L10n.catalogueTitle("export.state." + rawValue, fallback: fallback)
     }

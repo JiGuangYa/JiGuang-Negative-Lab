@@ -1,3 +1,5 @@
 "CFBundleDisplayName" = "JiGuang Negative Lab";
 "CFBundleName" = "JNL";
-"CFBundleTypeName" = "胶片翻拍图像";
+"NSHumanReadableCopyright" = "JiGuang Negative Lab · 只链接原片，从不修改原片";
+"翻拍图像" = "翻拍图像";
+"翻拍文件夹" = "翻拍文件夹";

@@ -59,7 +59,7 @@ async function start() {
         if (
           demo &&
           m.kind === 'request' &&
-          !['studio.hello', 'host.badge', 'host.setTheme', 'host.close'].includes(m.method)
+          !['studio.hello', 'host.badge', 'host.setTheme', 'host.setLanguage', 'host.close'].includes(m.method)
         ) {
           studio ??= startDemo()
           studio.send(m)
@@ -153,6 +153,11 @@ function App() {
     if (host) void client.invoke('host.setTheme', { mode: mode === 'contrast' ? 'dark' : mode }).catch(fail)
     return () => mq.removeEventListener('change', update)
   }, [mode])
+  const chosen = useUI((s) => s.state.preferences.language)
+  useEffect(() => {
+    // The host words its dialogs and starts this page in the same language.
+    if (host && chosen) void client.invoke('host.setLanguage', { language: chosen }).catch(fail)
+  }, [chosen])
   useEffect(() => {
     requestAnimationFrame(() => requestAnimationFrame(() => client.emit('ui.ready', {})))
   }, [])

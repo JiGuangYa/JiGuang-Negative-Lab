@@ -501,7 +501,7 @@ package extension LibraryStore {
                     warnings.append(ImagePipelineError.metadataWriteFailed.localizedDescription)
                 }
                 if needsNewSamples {
-                    warnings.append("平场方向已更正，部分 Dmin/Dmax 或区域白平衡取样需要重新取样，本次导出未使用它们")
+                    warnings.append(L10n.text("平场方向已更正，部分 Dmin/Dmax 或区域白平衡取样需要重新取样，本次导出未使用它们"))
                 }
                 if !warnings.isEmpty {
                     exportJobs[current].failureMessage = warnings.joined(separator: "；")
@@ -871,8 +871,8 @@ package extension LibraryStore {
     var exportQueueSummary: String {
         let failed = failedExportCount
         return failed == 0
-            ? "共 \(exportJobs.count) 项"
-            : "共 \(exportJobs.count) 项，\(failed) 项失败"
+            ? L10n.text("共 %@ 项", exportJobs.count)
+            : L10n.text("共 %@ 项，%@ 项失败", exportJobs.count, failed)
     }
 
     func isExportSnapshot(_ job: ExportJob) -> Bool {
@@ -880,14 +880,14 @@ package extension LibraryStore {
     }
 
     func exportStatusTitle(_ job: ExportJob) -> String {
-        if isExportSnapshot(job) { return job.status == .running ? "只读快照 · 导出中" : "只读快照 · 排队中" }
-        if job.cancellationRequested { return "正在取消" }
+        if isExportSnapshot(job) { return job.status == .running ? L10n.text("只读快照 · 导出中") : L10n.text("只读快照 · 排队中") }
+        if job.cancellationRequested { return L10n.text("正在取消") }
         return switch job.status {
-        case .queued: "等待中"
-        case .running: "正在导出"
-        case .completed: job.skipped == true ? L10n.catalogueTitle("windows.queue.skipped", fallback: "已跳过，文件已存在") : "已完成"
-        case .failed: "失败"
-        case .cancelled: "已取消"
+        case .queued: L10n.text("等待中")
+        case .running: L10n.text("正在导出")
+        case .completed: job.skipped == true ? L10n.catalogueTitle("windows.queue.skipped", fallback: "已跳过，文件已存在") : L10n.text("已完成")
+        case .failed: L10n.text("失败")
+        case .cancelled: L10n.text("已取消")
         }
     }
 

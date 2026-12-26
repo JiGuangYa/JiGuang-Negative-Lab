@@ -9,9 +9,9 @@ package enum SameNamePolicy: String, CaseIterable, Codable, Identifiable, Sendab
 
     package var title: String {
         let fallback = switch self {
-        case .rename: "另取名"
-        case .skip: "跳过"
-        case .replace: "替换"
+        case .rename: L10n.text("另取名")
+        case .skip: L10n.text("跳过")
+        case .replace: L10n.text("替换")
         }
         return L10n.catalogueTitle("windows.sameName." + rawValue, fallback: fallback)
     }

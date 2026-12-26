@@ -60,6 +60,6 @@ struct ImportGroup: Equatable {
         for same in clashes() {
             for (number, index) in same.sorted().enumerated().dropFirst() { names[index] += " \(number + 1)" }
         }
-        return names.map { $0.isEmpty ? "新胶卷" : $0 }
+        return names.map { $0.isEmpty ? L10n.text("新胶卷") : $0 }
     }
 }

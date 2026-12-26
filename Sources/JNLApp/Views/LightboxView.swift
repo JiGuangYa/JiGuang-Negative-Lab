@@ -362,7 +362,7 @@ struct LightboxView: View {
                     .buttonStyle(.plain)
                     .help(backdrop)
                     .accessibilityLabel(backdrop)
-                    button(settings.showsDetails ? "info.circle.fill" : "info.circle", help: "照片信息（I）") {
+                    button(settings.showsDetails ? "info.circle.fill" : "info.circle", help: L10n.text("照片信息（I）")) {
                         store.perform(.lightboxDetails)
                     }
                     button("circle.lefthalf.filled", help: "对比未调整原片（\\）") { store.perform(.compare) }
@@ -397,7 +397,7 @@ struct LightboxView: View {
             .fixedSize()
             .help("色标：\(current.title)")
             .accessibilityLabel("色标：\(current.title)")
-            button(store.selectionIsFavorite ? "heart.fill" : "heart", help: (store.selectionIsFavorite ? "取消收藏" : "收藏") + "（W）") {
+            button(store.selectionIsFavorite ? "heart.fill" : "heart", help: (store.selectionIsFavorite ? L10n.text("取消收藏") : L10n.text("收藏")) + "（W）") {
                 store.mark(with: [.favorite])
             }
             .foregroundStyle(store.selectionIsFavorite ? Color.red : .primary)
@@ -445,8 +445,8 @@ struct LightboxView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
+        .help(L10n.text(help))
+        .accessibilityLabel(L10n.text(help))
     }
 }
 

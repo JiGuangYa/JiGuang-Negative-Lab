@@ -41,13 +41,13 @@ package extension LibraryStore {
 package extension CropGuide {
     var title: String {
         let fallback = switch self {
-        case .thirds: "三分线"
-        case .golden: "黄金比例"
-        case .diagonal: "对角线"
-        case .triangle: "三角"
-        case .grid: "方格"
-        case .center: "中心十字"
-        case .none: "不显示"
+        case .thirds: L10n.text("三分线")
+        case .golden: L10n.text("黄金比例")
+        case .diagonal: L10n.text("对角线")
+        case .triangle: L10n.text("三角")
+        case .grid: L10n.text("方格")
+        case .center: L10n.text("中心十字")
+        case .none: L10n.text("不显示")
         }
         return L10n.catalogueTitle("crop.guide." + rawValue, fallback: fallback)
     }
@@ -56,10 +56,10 @@ package extension CropGuide {
 package extension PhotoScope {
     var title: String {
         let fallback = switch self {
-        case .histogram: "直方图"
-        case .waveform: "波形图"
-        case .parade: "RGB 分量图"
-        case .vectorscope: "矢量图"
+        case .histogram: L10n.text("直方图")
+        case .waveform: L10n.text("波形图")
+        case .parade: L10n.text("RGB 分量图")
+        case .vectorscope: L10n.text("矢量图")
         }
         return L10n.catalogueTitle("windows.scope." + rawValue, fallback: fallback)
     }

@@ -2841,7 +2841,7 @@
 "windows.shell.card-import" = "Import from a memory card";
 
 /* Interface language */
-"settings.language" = "Language";
+"windows.settings.language" = "Language";
 "language.system" = "System language";
 "language.zh-Hans" = "简体中文";
 "language.en" = "English";

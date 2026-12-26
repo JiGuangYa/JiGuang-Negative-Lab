@@ -121,7 +121,7 @@ private struct GeneralSettingsView: View {
                     }
                 }
                 LabeledContent("最近备份") {
-                    Text(store.backupStatus.date?.formatted(date: .abbreviated, time: .shortened) ?? "尚无备份")
+                    Text(store.backupStatus.date?.formatted(date: .abbreviated, time: .shortened) ?? L10n.text("尚无备份"))
                         .foregroundStyle(AppTheme.secondaryLabel)
                 }
                 .onAppear { store.backupStatus.refresh() }

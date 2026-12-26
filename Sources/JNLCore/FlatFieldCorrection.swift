@@ -665,15 +665,15 @@ public enum FlatFieldCalibrationError: LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .invalidRaster:
-            "平场图像数据无效或尺寸过小"
+            InterfaceText.localized("平场图像数据无效或尺寸过小")
         case .insufficientSignal:
-            "平场图过暗，请提高曝光但避免高光剪切"
+            InterfaceText.localized("平场图过暗，请提高曝光但避免高光剪切")
         case .clippedReference:
-            "平场图存在明显高光剪切，请降低曝光后重拍"
+            InterfaceText.localized("平场图存在明显高光剪切，请降低曝光后重拍")
         case .sceneTexture:
-            "参考图包含明显纹理，请在无胶片时拍摄均匀灯面"
+            InterfaceText.localized("参考图包含明显纹理，请在无胶片时拍摄均匀灯面")
         case .excessiveCompensation:
-            "灯箱或镜头不均匀超过 2 EV，请先检查翻拍装置"
+            InterfaceText.localized("灯箱或镜头不均匀超过 2 EV，请先检查翻拍装置")
         }
     }
 }

@@ -477,6 +477,7 @@ export interface PreferencesCommand {
   values: PreferencePatch
 }
 export interface PreferencePatch {
+  language?: InterfaceLanguage
   layout?: WorkspaceLayout
   appearance?: Appearance
   autoAdvance?: boolean
@@ -500,6 +501,7 @@ export interface PreferencePatch {
   textSize?: InterfaceTextSize
   notifies?: boolean
 }
+export type InterfaceLanguage = "system" | "zh-Hans" | "en" | "zh-Hant" | "ja"
 export interface WorkspaceLayout {
   sidebar: boolean
   inspector: boolean
@@ -1493,6 +1495,7 @@ export interface ReleaseNotes {
   lines: string[]
 }
 export interface Preferences {
+  language?: InterfaceLanguage
   appearance: Appearance
   autoAdvance: boolean
   previewQuality: PreviewQuality

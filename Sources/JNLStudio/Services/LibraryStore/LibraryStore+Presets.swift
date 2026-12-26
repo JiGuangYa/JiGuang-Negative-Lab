@@ -432,7 +432,7 @@ package extension LibraryStore {
             version: existing?.version ?? DevelopmentPreset.currentVersion,
             id: existing?.id ?? UUID(),
             name: name,
-            summary: summary.isEmpty ? "用户自定义显影参数" : summary,
+            summary: summary.isEmpty ? L10n.text("用户自定义显影参数") : summary,
             adjustments: reusableAdjustments(from: adjustments),
             createdAt: existing?.createdAt ?? now,
             updatedAt: now
@@ -458,7 +458,7 @@ package extension LibraryStore {
             if builtInDevelopmentPresets.contains(where: {
                 $0.name.compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
             }) {
-                name = uniqueCustomPresetName(base: "\(name)（自定义）", in: staged)
+                name = uniqueCustomPresetName(base: L10n.text("%@（自定义）", name), in: staged)
             }
 
             var reusable = reusableAdjustments(from: source.adjustments)
@@ -472,13 +472,13 @@ package extension LibraryStore {
                 staged[index].adjustments = reusable
                 staged[index].colorLookSourceFilename = nil
                 staged[index].summary = source.summary.isEmpty
-                    ? "导入的显影预设"
+                    ? L10n.text("导入的显影预设")
                     : source.summary
                 staged[index].updatedAt = now
             } else {
                 let preset = DevelopmentPreset(
                     name: name,
-                    summary: source.summary.isEmpty ? "导入的显影预设" : source.summary,
+                    summary: source.summary.isEmpty ? L10n.text("导入的显影预设") : source.summary,
                     adjustments: reusable,
                     createdAt: source.createdAt,
                     updatedAt: now

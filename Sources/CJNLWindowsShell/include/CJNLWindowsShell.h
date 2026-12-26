@@ -22,6 +22,8 @@ typedef struct {
 } JNLTheme;
 JNLTheme jnl_theme(void);
 int32_t jnl_set_theme(int32_t mode);
+// 0 follows Windows, then zh-Hans, en, zh-Hant and ja. Used from the next start.
+int32_t jnl_set_language(int32_t language);
 int32_t jnl_window(int32_t action);
 int32_t jnl_taskbar(int32_t state, int32_t percent, int32_t count);
 int32_t jnl_reveal(const uint16_t *path);

@@ -3588,6 +3588,7 @@ export function mock(q: URLSearchParams): Transport {
             result = { dark: document.documentElement.dataset.theme === 'dark' }
             break
           case 'host.setTheme':
+          case 'host.setLanguage':
             break
           case 'studio.respond': {
             const reply = promptReply

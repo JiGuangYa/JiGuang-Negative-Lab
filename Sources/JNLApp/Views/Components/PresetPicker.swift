@@ -17,13 +17,13 @@ struct PresetPicker: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(AppTheme.accent)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(store.activeDevelopmentPreset?.name ?? "选择显影外观")
+                    Text(store.activeDevelopmentPreset.map { L10n.text($0.name) } ?? L10n.text("选择显影外观"))
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(AppTheme.label)
                         .lineLimit(1)
                     Text(store.partiallyAppliedPresetID != nil
-                         ? "LUT 不可用，已按无 LUT 套用"
-                         : store.activeDevelopmentPreset?.summary ?? "调整后可存为个人预设")
+                         ? L10n.text("LUT 不可用，已按无 LUT 套用")
+                         : store.activeDevelopmentPreset.map { L10n.text($0.summary) } ?? L10n.text("调整后可存为个人预设"))
                         .font(.system(size: 10))
                         .foregroundStyle(AppTheme.tertiaryLabel)
                         .lineLimit(1)
@@ -40,7 +40,7 @@ struct PresetPicker: View {
         }
         .buttonStyle(.plain)
         .disabled(!store.control(.preset).isEnabled(in: store))
-        .accessibilityLabel("显影预设：\(store.activeDevelopmentPreset?.name ?? "未选择")")
+        .accessibilityLabel("显影预设：\(store.activeDevelopmentPreset.map { L10n.text($0.name) } ?? "未选择")")
         // Below the button, so that the photo stays in view.
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             PresetList { isOpen = false }
@@ -109,8 +109,8 @@ private struct PresetList: View {
             HStack(spacing: 9) {
                 PresetThumbnail(id: preset.id)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(preset.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                    Text(preset.summary).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(L10n.text(preset.name)).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                    Text(L10n.text(preset.summary)).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 4)
                 if store.activeDevelopmentPresetID == preset.id {
@@ -125,7 +125,7 @@ private struct PresetList: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .help(preset.summary)
+        .help(L10n.text(preset.summary))
         .id(preset.id)
         .onHover { inside in
             if inside {
@@ -137,8 +137,8 @@ private struct PresetList: View {
                 store.previewPreset(nil)
             }
         }
-        .accessibilityLabel(preset.name)
-        .accessibilityHint(preset.summary)
+        .accessibilityLabel(L10n.text(preset.name))
+        .accessibilityHint(L10n.text(preset.summary))
         .accessibilityAddTraits(store.activeDevelopmentPresetID == preset.id ? .isSelected : [])
     }
 

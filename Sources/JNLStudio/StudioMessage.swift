@@ -44,9 +44,35 @@ package struct StudioMessage: Equatable, Sendable {
         var arguments = values.map { String(describing: $0) }
         let segments = format.components(separatedBy: "%@")
         precondition(segments.count == arguments.count + 1)
-        text = segments[0] + zip(arguments, segments.dropFirst()).map(+).joined()
+        let shown = arguments.indices.map { keys?[String($0)] == nil ? arguments[$0] : L10n.text(arguments[$0]) }
+        let sentence = Self.sentence(key, shown)
+        if let localized = L10n.message(sentence.key) {
+            text = InterfaceText.fill(localized, with: sentence.values)
+        } else {
+            text = segments[0] + zip(shown, segments.dropFirst()).map(+).joined()
+        }
         for i in arguments.indices where keys?[String(i)] != nil { arguments[i] = "" }
         parts = [StudioPhrase(key: key, arguments: arguments, argumentKeys: keys)]
+    }
+
+    /// English has its own sentences for one photo and one preset, the same
+    /// ones as `studioText` in ui/src/i18n.ts.
+    static func sentence(_ key: String, _ values: [String], language: String? = Bundle.main.preferredLocalizations.first)
+        -> (key: String, values: [String]) {
+        guard language == "en", let first = values.first else { return (key, values) }
+        if key == "studio.removeLUTText", values.count == 2 {
+            switch (first == "1", values[1]) {
+            case (true, "0"): return ("studio.oneFrameOnly", [])
+            case (true, "1"): return ("studio.oneLut", [])
+            case (true, _): return ("studio.oneLutFrame", [values[1]])
+            case (false, "1"): return ("studio.oneLutPreset", [first])
+            default: return (key, values)
+            }
+        }
+        let singular = ["studio.emptyText": "studio.oneTrash", "studio.removeRollText": "studio.oneRoll",
+                        "studio.infrared": "studio.oneRepair", "studio.visible": "studio.oneProposal"]
+        guard first == "1", let one = singular[key] else { return (key, values) }
+        return (one, [])
     }
 
     package static let empty = StudioMessage(text: "", parts: [])
@@ -63,7 +89,7 @@ package struct StudioMessage: Equatable, Sendable {
     /// The native action name comes from UndoManager and may itself contain
     /// user data. Do not try to infer a command by parsing it.
     static func history(_ undo: Bool, _ action: String) -> StudioMessage {
-        Self(native: (undo ? "已撤销：" : "已重做：") + action, key: undo ? "studio.undone" : "studio.redone")
+        Self(native: L10n.text(undo ? "已撤销：" : "已重做：") + L10n.text(action), key: undo ? "studio.undone" : "studio.redone")
     }
 
     init(native: String, key: String) {

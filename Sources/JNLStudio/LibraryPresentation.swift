@@ -6,38 +6,38 @@ package extension LibraryStore {
     var collectionSubtitle: String {
         let visible = filteredAssets.count
         let total = unfilteredCollectionCount
-        if visible != total { return "\(visible) / \(total) 张" }
-        return "\(visible) 张"
+        if visible != total { return L10n.text("%@ / %@ 张", visible, total) }
+        return L10n.text("%@ 张", visible)
     }
 
     var selectionSummary: String {
         let count = selectedAssetCount
-        if count > 1 { return "已选择 \(count) 张" }
+        if count > 1 { return L10n.text("已选择 %@ 张", count) }
         if let asset = selectedAsset { return asset.filename }
-        return "未选择"
+        return L10n.text("未选择")
     }
 
     var emptyStateTitle: String {
         switch selectedSection {
-        case .trash: "回收站为空"
-        case .missingOriginals: "所有原片都在线"
-        case .unconverted: "所有负片都已校正"
-        case .favorites: "还没有收藏"
-        case .recentlyEdited: "最近没有编辑"
-        case .smartAlbum: selectedPhotoAlbum == nil ? "没有符合条件的照片" : L10n.catalogueTitle("windows.album.empty", fallback: "相簿还是空的")
-        default: activeRolls.isEmpty ? "欢迎使用 JiGuang Negative Lab" : "没有胶片"
+        case .trash: L10n.text("回收站为空")
+        case .missingOriginals: L10n.text("所有原片都在线")
+        case .unconverted: L10n.text("所有负片都已校正")
+        case .favorites: L10n.text("还没有收藏")
+        case .recentlyEdited: L10n.text("最近没有编辑")
+        case .smartAlbum: selectedPhotoAlbum == nil ? L10n.text("没有符合条件的照片") : L10n.catalogueTitle("windows.album.empty", fallback: "相簿还是空的")
+        default: activeRolls.isEmpty ? L10n.text("欢迎使用 JiGuang Negative Lab") : L10n.text("没有胶片")
         }
     }
 
     var emptyStateDescription: String {
         switch selectedSection {
-        case .trash: "移到回收站的照片会显示在这里，原片不会被删除。"
-        case .missingOriginals: "当前图库没有需要重新定位的文件。"
-        case .unconverted: "当前图库没有待去色罩的负片。"
-        case .favorites: "选中照片后按 . 或 P 即可收藏。"
-        case .smartAlbum: selectedPhotoAlbum == nil ? "照片符合这个相簿的条件后，会自动出现在这里。"
+        case .trash: L10n.text("移到回收站的照片会显示在这里，原片不会被删除。")
+        case .missingOriginals: L10n.text("当前图库没有需要重新定位的文件。")
+        case .unconverted: L10n.text("当前图库没有待去色罩的负片。")
+        case .favorites: L10n.text("选中照片后按 . 或 P 即可收藏。")
+        case .smartAlbum: selectedPhotoAlbum == nil ? L10n.text("照片符合这个相簿的条件后，会自动出现在这里。")
             : L10n.catalogueTitle("windows.album.empty-text", fallback: "把照片拖到边栏里的这个相簿上，或选中照片后从“照片”菜单的“相簿”里选择它。")
-        default: "把 RAW、TIFF、JPEG 或整个翻拍文件夹拖到窗口中，或点按“导入胶片”。JNL 只链接原片，不复制也不修改它们。"
+        default: L10n.text("把 RAW、TIFF、JPEG 或整个翻拍文件夹拖到窗口中，或点按“导入胶片”。JNL 只链接原片，不复制也不修改它们。")
         }
     }
 
@@ -70,10 +70,10 @@ package extension LibraryStore {
     }
 
     var analysisGuideLabel: String {
-        guard let analysis = filmAnalysis else { return "画幅" }
-        if isEditingFilmAperture { return "拖动四边微调" }
-        if analysis.isManuallyAdjusted { return "手动画幅" }
-        return "自动画幅 \(Int((analysis.confidence * 100).rounded()))%"
+        guard let analysis = filmAnalysis else { return L10n.text("画幅") }
+        if isEditingFilmAperture { return L10n.text("拖动四边微调") }
+        if analysis.isManuallyAdjusted { return L10n.text("手动画幅") }
+        return L10n.text("自动画幅 %@%", Int((analysis.confidence * 100).rounded()))
     }
 
     var canCompareSelected: Bool { selectedAsset != nil && !isRendering }
@@ -94,23 +94,23 @@ package extension LibraryStore {
     }
 
     var spatialEditingTitle: String {
-        if isEditingFilmAperture { return "拖动四边微调画幅" }
+        if isEditingFilmAperture { return L10n.text("拖动四边微调画幅") }
         switch spatialEditingMode {
-        case .densityFilmBase: return "点选 Dmin · 透明橙色片基"
-        case .densityMaximum: return "点选 Dmax · 充分曝光的最深区域"
-        case .neutralWhiteBalance: return "点选中性灰或白色区域"
+        case .densityFilmBase: return L10n.text("点选 Dmin · 透明橙色片基")
+        case .densityMaximum: return L10n.text("点选 Dmax · 充分曝光的最深区域")
+        case .neutralWhiteBalance: return L10n.text("点选中性灰或白色区域")
         case .greyPair: return greyPairSummary
         case .fade: return fadeSummary
         case .radialMask:
             return switch selectedPart?.kind {
             case .luminance, .color: L10n.catalogueTitle("windows.mask.pick", fallback: "点按照片取样")
             case .linear: L10n.catalogueTitle("windows.canvas.gradient", fallback: "拖动渐变")
-            default: "拖动蒙版中心与右下控制点"
+            default: L10n.text("拖动蒙版中心与右下控制点")
             }
-        case .straightenLine: return "沿地平线或垂直边缘拖一条线"
-        case .colorChecker: return "四个角对准色卡 1·6·24·19 号色块"
-        case .healSpots: return "点按灰尘 · 拖动涂抹划痕"
-        case .crop: return "裁剪"
+        case .straightenLine: return L10n.text("沿地平线或垂直边缘拖一条线")
+        case .colorChecker: return L10n.text("四个角对准色卡 1·6·24·19 号色块")
+        case .healSpots: return L10n.text("点按灰尘 · 拖动涂抹划痕")
+        case .crop: return L10n.text("裁剪")
         case .none: return ""
         }
     }
@@ -137,7 +137,7 @@ package extension LibraryStore {
     /// Says so when a film of one's own gets the general starting point.
     var filmStockSummary: String? {
         guard let profile = recommendedFilmStockProfile else { return nil }
-        if let selectedFilmStockProfile, !selectedFilmStockProfile.isNameOnly { return profile.summary }
+        if let selectedFilmStockProfile, !selectedFilmStockProfile.isNameOnly { return L10n.text(profile.summary) }
         return L10n.catalogueTitle(
             profile.family == .colorNegative ? "windows.film.genericColor" : "windows.film.genericBW",
             fallback: profile.family == .colorNegative ? "没有专门的建议，按通用彩色负片起步" : "没有专门的建议，按通用黑白负片起步"
@@ -145,9 +145,9 @@ package extension LibraryStore {
     }
 
     var filmStockTitle: String {
-        selectedFilmStockProfile?.name
+        selectedFilmStockProfile.map { L10n.text($0.name) }
             ?? selectedAssetRoll.flatMap { $0.filmStock.isEmpty ? nil : $0.filmStock }
-            ?? "选择胶片型号"
+            ?? L10n.text("选择胶片型号")
     }
 
     var canToggleCropOrientation: Bool {

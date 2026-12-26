@@ -4,14 +4,14 @@ import JNLCore
 package extension ProcessingField {
     var title: String {
         let fallback = switch self {
-        case .sleeve: "底片编号"
-        case .date: "冲洗日期"
-        case .process: "冲洗工艺"
-        case .developer: "显影液与稀释"
-        case .time: "时间"
-        case .temperature: "温度"
-        case .push: "迫冲"
-        case .lab: "冲洗店"
+        case .sleeve: L10n.text("底片编号")
+        case .date: L10n.text("冲洗日期")
+        case .process: L10n.text("冲洗工艺")
+        case .developer: L10n.text("显影液与稀释")
+        case .time: L10n.text("时间")
+        case .temperature: L10n.text("温度")
+        case .push: L10n.text("迫冲")
+        case .lab: L10n.text("冲洗店")
         }
         return L10n.catalogueTitle("processing." + rawValue, fallback: fallback)
     }
@@ -25,7 +25,7 @@ package extension ProcessingField {
         case .time: "9:30"
         case .temperature: "20"
         case .push: "+1 2/3"
-        case .lab: "店名或自己冲洗"
+        case .lab: L10n.text("店名或自己冲洗")
         }
         return L10n.catalogueTitle("processing.\(rawValue).example", fallback: fallback)
     }

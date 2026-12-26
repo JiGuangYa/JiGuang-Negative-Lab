@@ -360,7 +360,7 @@ struct ContactSheetView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("图库只读")
                     .font(.callout.weight(.semibold))
-                Text(store.libraryLockMessage ?? "原图库文件无法读取，本次修改不会保存。")
+                Text(store.libraryLockMessage ?? L10n.text("原图库文件无法读取，本次修改不会保存。"))
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)

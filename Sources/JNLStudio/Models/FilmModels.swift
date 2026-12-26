@@ -17,15 +17,15 @@ package enum LibrarySection: String, CaseIterable, Identifiable, Codable {
 
     package var title: String {
         switch self {
-        case .roll: "当前胶卷"
-        case .allPhotos: "全部照片"
-        case .recentImports: "最近导入"
-        case .recentlyEdited: "最近编辑"
-        case .trash: "回收站"
-        case .favorites: "收藏"
-        case .unconverted: "未校正负片"
-        case .missingOriginals: "离线原片"
-        case .smartAlbum: "智能相簿"
+        case .roll: L10n.text("当前胶卷")
+        case .allPhotos: L10n.text("全部照片")
+        case .recentImports: L10n.text("最近导入")
+        case .recentlyEdited: L10n.text("最近编辑")
+        case .trash: L10n.text("回收站")
+        case .favorites: L10n.text("收藏")
+        case .unconverted: L10n.text("未校正负片")
+        case .missingOriginals: L10n.text("离线原片")
+        case .smartAlbum: L10n.text("智能相簿")
         }
     }
 
@@ -47,9 +47,9 @@ package enum LibrarySection: String, CaseIterable, Identifiable, Codable {
 package extension BorderTone {
     var title: String {
         switch self {
-        case .warmWhite: "暖白"
-        case .charcoal: "炭黑"
-        case .transparent: "透明"
+        case .warmWhite: L10n.text("暖白")
+        case .charcoal: L10n.text("炭黑")
+        case .transparent: L10n.text("透明")
         }
     }
 }
@@ -72,8 +72,8 @@ package extension CropAspectPreset {
 package extension NegativeConversionMethod {
     var title: String {
         switch self {
-        case .densityV1: "JNL 密度"
-        case .adaptiveLegacy: "0.14 兼容"
+        case .densityV1: L10n.text("JNL 密度")
+        case .adaptiveLegacy: L10n.text("0.14 兼容")
         }
     }
 }
@@ -127,9 +127,9 @@ package enum PreviewQuality: String, CaseIterable, Identifiable, Sendable, Codab
 
     package var title: String {
         switch self {
-        case .standard: "标准（1800 px）"
-        case .high: "高（2600 px）"
-        case .maximum: "极高（3600 px）"
+        case .standard: L10n.text("标准（1800 px）")
+        case .high: L10n.text("高（2600 px）")
+        case .maximum: L10n.text("极高（3600 px）")
         }
     }
 
@@ -175,13 +175,13 @@ package enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable, Codab
 
     package var title: String {
         switch self {
-        case .filenameAscending: "文件名（A–Z）"
-        case .filenameDescending: "文件名（Z–A）"
-        case .importNewest: "最新导入"
-        case .importOldest: "最早导入"
-        case .ratingDescending: "评分优先"
-        case .colorLabel: "按色标"
-        case .frameNumber: "按胶卷与帧号"
+        case .filenameAscending: L10n.text("文件名（A–Z）")
+        case .filenameDescending: L10n.text("文件名（Z–A）")
+        case .importNewest: L10n.text("最新导入")
+        case .importOldest: L10n.text("最早导入")
+        case .ratingDescending: L10n.text("评分优先")
+        case .colorLabel: L10n.text("按色标")
+        case .frameNumber: L10n.text("按胶卷与帧号")
         }
     }
 }
@@ -205,13 +205,13 @@ package enum FilmColorLabel: Int, CaseIterable, Identifiable, Sendable, Codable 
 
     package var title: String {
         switch self {
-        case .none: "无色标"
-        case .red: "红色"
-        case .orange: "橙色"
-        case .yellow: "黄色"
-        case .green: "绿色"
-        case .blue: "蓝色"
-        case .purple: "紫色"
+        case .none: L10n.text("无色标")
+        case .red: L10n.text("红色")
+        case .orange: L10n.text("橙色")
+        case .yellow: L10n.text("黄色")
+        case .green: L10n.text("绿色")
+        case .blue: L10n.text("蓝色")
+        case .purple: L10n.text("紫色")
         }
     }
 
@@ -238,9 +238,9 @@ package enum DevelopmentStateFilter: String, CaseIterable, Identifiable, Sendabl
 
     package var title: String {
         switch self {
-        case .any: "全部状态"
-        case .converted: "已去色罩"
-        case .unconverted: "原始负片"
+        case .any: L10n.text("全部状态")
+        case .converted: L10n.text("已去色罩")
+        case .unconverted: L10n.text("原始负片")
         }
     }
 }
@@ -302,8 +302,8 @@ package enum BatchOperationKind: String, Sendable, Codable {
 
     package var title: String {
         switch self {
-        case .conversion: "批量去色罩"
-        case .dust: "批量自动除尘"
+        case .conversion: L10n.text("批量去色罩")
+        case .dust: L10n.text("批量自动除尘")
         }
     }
 }
@@ -330,7 +330,7 @@ package struct BatchOperationState: Equatable, Sendable, Codable {
 
     package var progressLabel: String {
         guard let kind else { return "" }
-        if isCancelling { return "正在取消…" }
+        if isCancelling { return L10n.text("正在取消…") }
         let current = min(total, completed + 1)
         return "\(kind.title) \(current)/\(total)"
     }
@@ -423,7 +423,7 @@ package extension Array where Element == DevelopmentPreset {
 package extension ExportJob {
     /// A queued job renders its own snapshot even if the catalog later changes.
     var missingColorLookWarning: String? {
-        asset.adjustments.rendered.colorLookID != nil && colorLook == nil ? "LUT 不可用，本次按无 LUT 导出" : nil
+        asset.adjustments.rendered.colorLookID != nil && colorLook == nil ? L10n.text("LUT 不可用，本次按无 LUT 导出") : nil
     }
 }
 
@@ -433,8 +433,8 @@ package enum RAWOrientationPolicy: String, Codable, CaseIterable, Sendable {
 
     package var title: String {
         switch self {
-        case .camera: "按相机方向标记"
-        case .ignore: "忽略方向标记（翻拍台）"
+        case .camera: L10n.text("按相机方向标记")
+        case .ignore: L10n.text("忽略方向标记（翻拍台）")
         }
     }
 

@@ -325,7 +325,7 @@ package extension LibraryStore {
             rolls = []
             guard libraryLockMessage == nil else { return }
             libraryRecoveryInfo = LibraryLoadFailure(
-                message: "“\(url.lastPathComponent)”可能已损坏、由更新版本的 JNL 写入，或磁盘暂时无法读取。原文件保持原样，未做任何修改；在你选择之前，JNL 不会保存图库。原片不受影响。\n\n（\(error.localizedDescription)）",
+                message: L10n.text("“%@”可能已损坏、由更新版本的 JNL 写入，或磁盘暂时无法读取。原文件保持原样，未做任何修改；在你选择之前，JNL 不会保存图库。原片不受影响。\n\n（%@）", url.lastPathComponent, error.localizedDescription),
                 backupDate: decodableBackup()?.date
             )
             libraryLoadFailure = libraryRecoveryInfo

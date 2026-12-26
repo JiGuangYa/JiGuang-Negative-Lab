@@ -171,9 +171,8 @@ enum Appearance: String, Codable {
 }
 
 struct Preferences: Codable {
-    /// The interface language is optional so a state produced by an older host
-    /// still decodes and continues to follow the system language.
-    var language: InterfaceLanguage? = nil
+    /// Absent means the system language.
+    var language: InterfaceLanguage?
     var appearance: Appearance
     var autoAdvance: Bool
     var previewQuality: PreviewQuality

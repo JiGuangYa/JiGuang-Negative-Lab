@@ -1248,9 +1248,9 @@ package final class LibraryStore {
     }
 
     package var collectionTitle: String {
-        if activeRolls.isEmpty, selectedSection == .roll { return "图库" }
+        if activeRolls.isEmpty, selectedSection == .roll { return L10n.text("图库") }
         if let name = selectedAlbum?.name ?? selectedPhotoAlbum?.name { return name }
-        return selectedSection == .roll ? (selectedRoll?.name ?? "未选择胶卷") : selectedSection.title
+        return selectedSection == .roll ? (selectedRoll?.name ?? L10n.text("未选择胶卷")) : selectedSection.title
     }
 
     package var allAssets: [FilmAsset] {
@@ -1420,7 +1420,7 @@ package final class LibraryStore {
     /// or dialog is filled in only to be discarded.
     package func refuseDuringBatch(_ action: String) -> Bool {
         guard isBatchRunning else { return false }
-        alert = StudioMessage(native: "批量去色罩进行中，请在完成或取消后再\(action)。", key: "studio.busy")
+        alert = StudioMessage(native: L10n.text("批量去色罩进行中，请在完成或取消后再%@。", L10n.text(action)), key: "studio.busy")
         return true
     }
 
@@ -1467,7 +1467,7 @@ package final class LibraryStore {
         }
 
         let sourceFolder = intake.folder ?? urls.first.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
-        let rollName = sourceFolder?.deletingPathExtension().lastPathComponent ?? "新胶卷"
+        let rollName = sourceFolder?.deletingPathExtension().lastPathComponent ?? L10n.text("新胶卷")
         var incoming = files
         let count = files.count { duplicates.contains($0) || inTrash.contains($0) }
         var restoring = Set<UUID>()
@@ -1651,7 +1651,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        guard registerUndo(ids.count > 1 ? "重置 \(ids.count) 张" : "重置调整", changing: ids) else { return }
+        guard registerUndo(ids.count > 1 ? L10n.text("重置 %@ 张", ids.count) : "重置调整", changing: ids) else { return }
 
         for id in ids {
             guard let index = location(of: id)?.roll else { continue }
@@ -2468,7 +2468,7 @@ package final class LibraryStore {
                 // A temporary editing variant or a changed input must never
                 // label the wrong pixels with the current fingerprint.
                 if let step = frame.missingStep {
-                    statusNotice = StudioMessage("studio.missingStep", "预览未应用%@，请恢复后重试", step)
+                    statusNotice = StudioMessage("studio.missingStep", "预览未应用%@，请恢复后重试", L10n.text(step))
                     return
                 }
                 if renderAsset == asset, let current = self.asset(withID: asset.id),

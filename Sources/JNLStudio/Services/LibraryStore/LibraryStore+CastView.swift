@@ -67,12 +67,12 @@ package extension LibraryStore {
 package extension CastHue {
     var title: String {
         let fallback = switch self {
-        case .red: "红"
-        case .yellow: "黄"
-        case .green: "绿"
-        case .cyan: "青"
-        case .blue: "蓝"
-        case .magenta: "洋红"
+        case .red: L10n.text("红")
+        case .yellow: L10n.text("黄")
+        case .green: L10n.text("绿")
+        case .cyan: L10n.text("青")
+        case .blue: L10n.text("蓝")
+        case .magenta: L10n.text("洋红")
         }
         return L10n.catalogueTitle("windows.cast." + rawValue, fallback: fallback)
     }
@@ -82,7 +82,7 @@ package extension CastReading {
     /// "暗 绿 5 · 中 0 · 亮 洋红 3"
     var text: String {
         guard hasGray else { return L10n.catalogueTitle("windows.cast.noGray", fallback: "没有足够的灰色") }
-        let parts = [("shadows", "暗", shadows), ("midtones", "中", midtones), ("highlights", "亮", highlights)]
+        let parts = [("shadows", L10n.text("暗"), shadows), ("midtones", L10n.text("中"), midtones), ("highlights", L10n.text("亮"), highlights)]
         return parts.map { key, fallback, cast in
             let value = cast.map { cast in [cast.hue?.title, String(cast.amount)].compactMap(\.self).joined(separator: " ") } ?? "—"
             return L10n.catalogueTitle("windows.cast." + key, fallback: fallback) + " " + value

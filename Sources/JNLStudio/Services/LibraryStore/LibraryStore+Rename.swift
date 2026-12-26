@@ -213,7 +213,7 @@ package extension LibraryStore {
                 store.clearEditHistory()
             }
         }
-        undoManager?.setActionName(title)
+        undoManager?.setActionName(L10n.text(title))
         lastUndoCoalescingKey = nil
         Task { [weak self] in await self?.renderSelectedPreview() }
         return true

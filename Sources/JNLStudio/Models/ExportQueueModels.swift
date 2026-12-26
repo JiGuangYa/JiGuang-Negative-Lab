@@ -343,14 +343,14 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
             if references.contains(.flatFieldKey) {
                 let key = try? references.decode(String.self, forKey: .flatFieldKey)
                 job.flatFieldProfile = key.flatMap { profiles[$0] }
-                if job.flatFieldProfile == nil { missing.append("平场") }
+                if job.flatFieldProfile == nil { missing.append(L10n.text("平场")) }
             }
             if !missing.isEmpty {
                 job.status = .failed
                 job.finishedAt = .now
                 job.cancellationRequested = false
                 job.hasMissingSnapshot = true
-                job.failureMessage = "找不到入队时的\(missing.joined(separator: "和"))快照，请重新加入导出队列。"
+                job.failureMessage = L10n.text("找不到入队时的%@快照，请重新加入导出队列。", missing.joined(separator: L10n.text("和")))
             }
             jobs.append(job)
         }

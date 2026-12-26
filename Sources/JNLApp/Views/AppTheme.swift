@@ -62,9 +62,9 @@ enum AppAppearance: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .dark: "深色"
-        case .light: "浅色"
-        case .system: "跟随系统"
+        case .dark: L10n.text("深色")
+        case .light: L10n.text("浅色")
+        case .system: L10n.text("跟随系统")
         }
     }
 
