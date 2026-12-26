@@ -1046,7 +1046,7 @@
 "windows.studio.damagedLooks" = "Skipped %@ damaged LUTs. The others are available.";
 "windows.studio.readLUT" = "Could not read the LUT catalog. ";
 "windows.studio.damagedFile" = "Could not fully read or preserve “%@”. Changes to this file will not be saved.";
-"windows.studio.preserved" = "\\nSaved the original as “%@”. Future saves will leave it intact.";
+"windows.studio.preserved" = "\nSaved the original as “%@”. Future saves will leave it intact.";
 "windows.studio.saveLibrary" = "Could not save the library. %@";
 "windows.studio.noRecovery" = "Unable to preserve the original library. Recovery was cancelled to protect it.";
 "windows.studio.recovered" = "Restored the library from the %@ backup";
@@ -2843,10 +2843,10 @@
 /* Interface language */
 "settings.language" = "Language";
 "language.system" = "System language";
-"language.zh-Hans" = "Simplified Chinese";
+"language.zh-Hans" = "简体中文";
 "language.en" = "English";
-"language.zh-Hant" = "Traditional Chinese";
-"language.ja" = "Japanese";
+"language.zh-Hant" = "繁體中文";
+"language.ja" = "日本語";
 "language.restart" = "Restart JiGuang Negative Lab to apply the language change.";
 "windows.export.print.option" = "Print size";
 "windows.export.print.paper" = "Paper";

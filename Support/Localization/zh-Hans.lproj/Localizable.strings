@@ -2840,13 +2840,13 @@
 "windows.card.verifying" = "正在拷入并核对";
 "windows.shell.card-import" = "从存储卡拷入";
 
-/* 界面语言 */
+/* Interface language */
 "settings.language" = "界面语言";
 "language.system" = "跟随系统";
 "language.zh-Hans" = "简体中文";
 "language.en" = "English";
-"language.zh-Hant" = "繁体中文";
-"language.ja" = "日语";
+"language.zh-Hant" = "繁體中文";
+"language.ja" = "日本語";
 "language.restart" = "重新启动 JiGuang Negative Lab 后，语言设置才会生效。";
 "windows.export.print.option" = "冲印尺寸";
 "windows.export.print.paper" = "纸张";
