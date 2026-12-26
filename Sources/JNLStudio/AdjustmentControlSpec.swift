@@ -173,6 +173,7 @@ package struct AdjustmentControlSpec: Identifiable {
         case .ratio: store.canEditCrop
         case .flatField: store.activeFlatFieldProfile?.isValid == true && !store.isBatchRunning
         case .filter, .toning, .paperWarmth, .splitGrade: store.monochromeSettings.isEnabled
+        case .saturation: !store.monochromeSettings.isEnabled
         case .filterStrength: store.monochromeSettings.isEnabled && store.monochromeSettings.filter != .none
         case .paperGrade: store.monochromeSettings.isEnabled && !store.monochromeSettings.isSplitGrade
         case .highlightGrade, .shadowGrade: store.monochromeSettings.isEnabled && store.monochromeSettings.isSplitGrade
@@ -203,6 +204,7 @@ package struct AdjustmentControlSpec: Identifiable {
         case .shadows: store.setShadows(value)
         case .whites: store.setWhites(value)
         case .blacks: store.setBlacks(value)
+        case .saturation: store.setSaturation(value)
         case .highlightRollOff: store.updateAdjustment(\.highlightRollOff, value == 0 ? nil : value, actionName: title)
         case .shadowRollOff: store.updateAdjustment(\.shadowRollOff, value == 0 ? nil : value, actionName: title)
         case .temperature: store.setTemperature(shown(value))

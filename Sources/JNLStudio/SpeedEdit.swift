@@ -1,14 +1,13 @@
-import Observation
 import Foundation
 import JNLCore
 
-/// A control that can be adjusted directly over the preview. The keyboard
-/// binding only becomes an edit after movement, so a tap keeps its ordinary
-/// shortcut meaning.
+// MARK: - Developing with a key held down: wheel, drag or arrows change the value
+
+/// What a held key changes. A tap of the same key keeps its other meaning.
 package enum SpeedEditControl: String, Codable, CaseIterable, Sendable {
     case exposure, contrast, temperature, tint, blacks, whites, saturation
 
-    package var adjustmentID: AdjustmentControlSpec.ID {
+    package var id: AdjustmentControlSpec.ID {
         switch self {
         case .exposure: .exposure
         case .contrast: .contrast
@@ -20,196 +19,243 @@ package enum SpeedEditControl: String, Codable, CaseIterable, Sendable {
         }
     }
 
-    /// The amount changed by one horizontal screen point.
-    package var dragStep: Double {
-        switch self {
-        case .exposure: 0.005
-        case .contrast, .blacks, .whites, .saturation: 0.0025
-        case .temperature: 5
-        case .tint: 0.5
-        }
-    }
-
-    /// Arrow-key movement while the binding is held.
-    package var arrowStep: Double {
+    /// One arrow key or one notch of the wheel. Shift takes a quarter.
+    package var step: Double {
         switch self {
         case .exposure: 0.05
-        case .contrast, .blacks, .whites, .saturation: 0.025
+        case .contrast, .blacks, .whites, .saturation: 0.02
         case .temperature: 50
-        case .tint: 5
+        case .tint: 2
         }
     }
-}
 
-extension AdjustmentControlSpec.ID {
-    /// The seven global controls exposed by speed edit.
-    fileprivate var speedEditControl: SpeedEditControl? {
+    /// The last digit the slider shows, so that the values stay round.
+    fileprivate var grain: Double {
         switch self {
-        case .exposure: .exposure
-        case .contrast: .contrast
-        case .temperature: .temperature
-        case .tint: .tint
-        case .blacks: .blacks
-        case .whites: .whites
-        case .saturation: .saturation
-        default: nil
+        case .exposure, .contrast, .blacks, .whites, .saturation: 0.01
+        case .temperature: 10
+        case .tint: 1
         }
     }
+
+    fileprivate var path: WritableKeyPath<FilmAdjustments, Double> {
+        switch self {
+        case .exposure: \.exposure
+        case .contrast: \.contrast
+        case .temperature: \.temperature
+        case .tint: \.tint
+        case .blacks: \.blacks
+        case .whites: \.whites
+        case .saturation: \.saturation
+        }
+    }
+
+    /// So many points of a drag, or of a trackpad, are one step.
+    package static let pointsPerStep = 8.0
 }
 
-package struct SpeedEditReadout: Equatable, Sendable {
-    package let control: SpeedEditControl
-    package let value: Double
-    package let point: NormalizedPoint?
-
-    package init(control: SpeedEditControl, value: Double, point: NormalizedPoint? = nil) {
-        self.control = control
-        self.value = value
-        self.point = point
-    }
+/// One hold of a key. Every photo keeps its distance to the others: all of
+/// them move by the same amount from where they were.
+struct SpeedEditSession {
+    let control: SpeedEditControl
+    /// One hold is one undo step.
+    let hold: UUID
+    let selection: Set<UUID>
+    /// As shown, not as stored: a warmer picture has the larger number.
+    let starts: [UUID: Double]
+    var offset = 0.0
 }
 
-package struct SpeedEditSession: Sendable {
+/// The key that is down, for a host that passes on its keyboard.
+package struct SpeedEditHold {
     package let control: SpeedEditControl
-    package let group: UUID
-    package let starts: [UUID: Double]
-
-    package init(control: SpeedEditControl, group: UUID, starts: [UUID: Double]) {
-        self.control = control
-        self.group = group
-        self.starts = starts
-    }
+    package let key: String
+    package let id = UUID()
+    let since = ContinuousClock.now
+    var hasMoved = false
 }
 
 package extension LibraryStore {
-    /// The binding currently held by a native host. It is intentionally not
-    /// persisted and ends when the key or pointer is released.
-    @ObservationIgnored var speedEditSession: SpeedEditSession?
-    @ObservationIgnored var speedEditPending: (control: SpeedEditControl, key: String)?
-    package var speedEditReadout: SpeedEditReadout?
-
-    package var speedEditControlHeld: SpeedEditControl? { speedEditSession?.control }
-
-    package var speedEditPendingControl: SpeedEditControl? { speedEditPending?.control }
-
-    package func beginSpeedEditHold(_ control: SpeedEditControl, key: String) {
-        guard canDevelopSelection else { return }
-        speedEditPending = (control, key)
+    /// Tools, the lightbox, the test strip and the printer keys need the
+    /// letters for themselves.
+    var canSpeedEdit: Bool {
+        canDevelopSelection && !isLibraryWriteProtected && lightbox == nil && testStrip == nil && !showsPrinterKeys
+            && !isSpatialEditing && !isEditingFilmAperture
     }
 
-    package func beginSpeedEdit(_ control: SpeedEditControl, point: NormalizedPoint? = nil) -> UUID? {
-        guard canDevelopSelection, !isSpatialEditing, !isEditingFilmAperture else { return nil }
-        let ids = changeable(effectiveSelectionIDs, orSay: true)
-        guard !ids.isEmpty else { return nil }
-        let starts = Dictionary(uniqueKeysWithValues: ids.compactMap { id in
-            asset(withID: id).map { (id, speedEditValue(control, in: $0)) }
-        })
-        guard !starts.isEmpty else { return nil }
-        let group = UUID()
-        speedEditSession = SpeedEditSession(control: control, group: group, starts: starts)
-        speedEditReadout = SpeedEditReadout(control: control, value: starts[selectedAssetID ?? ids[0]] ?? 0, point: point)
-        return group
+    /// Moves the value of every selected photo that may change. All calls
+    /// with the same `hold` are one undo step.
+    func speedEdit(_ control: SpeedEditControl, by delta: Double, hold: UUID) {
+        guard delta.isFinite, var session = speedEditSession(control, hold: hold) else { return }
+        let range = self.control(control.id).sliderRange
+        // Past the end the way back starts at once. Of several photos the
+        // last one to arrive decides.
+        let least = range.lowerBound - (session.starts.values.max() ?? 0)
+        let most = range.upperBound - (session.starts.values.min() ?? 0)
+        session.offset = min(max(most, 0), max(min(least, 0), session.offset + delta))
+        speedEditSession = session
+        let offset = (session.offset / control.grain).rounded() * control.grain
+        apply(session) { start in
+            // Photos that begin outside the range only move towards it.
+            guard offset != 0 else { return start }
+            let value = ((start + offset) * 1e6).rounded() / 1e6
+            return min(max(range.upperBound, start), max(min(range.lowerBound, start), value))
+        }
     }
 
-    /// Applies an offset from the values at the beginning of the hold to every
-    /// editable selected photo. One held gesture shares one undo step.
-    @discardableResult
-    package func speedEdit(_ control: SpeedEditControl, offset: Double, group: UUID? = nil,
-                           reset: Bool = false, point: NormalizedPoint? = nil) -> Bool {
-        let session: SpeedEditSession
-        if let current = speedEditSession, current.control == control {
-            session = current
-        } else if let newGroup = beginSpeedEdit(control, point: point), let current = speedEditSession {
-            session = current
-            if group != nil, group != newGroup { /* the shared host owns the gesture id */ }
-        } else { return false }
-        let changed = session.starts.compactMap { id, start -> (UUID, Double)? in
+    /// Back to where a new photo starts, as a double click on the slider does.
+    func resetSpeedEdit(_ control: SpeedEditControl, hold: UUID) {
+        guard let session = speedEditSession(control, hold: hold) else { return }
+        apply(session, isReset: true) { $0 }
+        // What follows in the same hold starts from here.
+        speedEditSession = nil
+    }
+
+    private func speedEditSession(_ control: SpeedEditControl, hold: UUID) -> SpeedEditSession? {
+        guard canSpeedEdit else { return nil }
+        let selection = effectiveSelectionIDs
+        if let session = speedEditSession, session.control == control, session.hold == hold,
+           session.selection == selection { return session }
+        let spec = self.control(control.id)
+        var free = changeable(selection, orSay: true)
+        if control == .saturation, !free.isEmpty {
+            free.removeAll { asset(withID: $0)?.adjustments.monochrome?.isEnabled == true }
+            if free.isEmpty {
+                statusNotice = StudioMessage("studio.speedEditMono", "黑白照片没有饱和度可调")
+            }
+        }
+        guard !free.isEmpty else { return nil }
+        let starts = free.compactMap { id in
+            asset(withID: id).map { (id, spec.shown($0.adjustments[keyPath: control.path])) }
+        }
+        let session = SpeedEditSession(control: control, hold: hold, selection: selection,
+                                       starts: Dictionary(uniqueKeysWithValues: starts))
+        speedEditSession = session
+        return session
+    }
+
+    private func apply(_ session: SpeedEditSession, isReset: Bool = false, _ value: (Double) -> Double) {
+        let spec = self.control(session.control.id), path = session.control.path
+        let changes = session.starts.compactMap { id, start -> (id: UUID, value: Double)? in
             guard let asset = asset(withID: id) else { return nil }
-            let value = reset ? speedEditDefault(control, for: asset) : start + offset
-            let spec = control.adjustmentID
-            let clamped = min(spec.sliderRange.upperBound, max(spec.sliderRange.lowerBound, value))
-            guard abs(speedEditValue(control, in: asset) - clamped) > 0.000_000_5 else { return nil }
-            return (id, clamped)
+            let fresh: FilmAdjustments = asset.isSlide == true ? .neutral : FilmAdjustments()
+            let target = isReset ? fresh[keyPath: path] : spec.shown(value(start))
+            return asset.adjustments[keyPath: path] == target ? nil : (id, target)
         }
-        guard !changed.isEmpty,
-              registerUndo(speedEditTitle(control), coalescing: "speedEdit.\(control.rawValue)", changing: changed.map(\.0)) else {
-            speedEditReadout = speedEditReadout.map { SpeedEditReadout(control: control, value: $0.value, point: point ?? $0.point) }
-            return false
-        }
+        guard !changes.isEmpty else { return }
+        activeDragID = session.hold
+        defer { activeDragID = nil }
+        guard registerUndo(spec.title, coalescing: "speedEdit", changing: changes.map(\.id)) else { return }
         isShowingOriginal = false
-        for (id, value) in changed {
-            mutateAsset(id) { asset in
-                setSpeedEditValue(control, value: value, in: &asset)
-                asset.isEdited = true
+        let adoptsLevels = session.control == .blacks || session.control == .whites
+        for change in changes {
+            mutateAsset(change.id) {
+                $0.adjustments[keyPath: path] = change.value
+                if adoptsLevels { $0.adjustments.toneModel = .levelsV1 }
+                $0.isEdited = true
             }
         }
         syncActiveDevelopmentPreset()
         schedulePreviewRender()
-        let selected = selectedAssetID.flatMap { asset(withID: $0) }.map { speedEditValue(control, in: $0) } ?? changed[0].1
-        speedEditReadout = SpeedEditReadout(control: control, value: selected, point: point ?? speedEditReadout?.point)
+    }
+}
+
+// MARK: - The key itself, for the native keyboard
+
+package extension LibraryStore {
+    /// The second tap within this time puts the value back.
+    nonisolated static let doubleTap = Duration.milliseconds(400)
+
+    func speedEditControl(for key: String) -> SpeedEditControl? {
+        speedEditShortcuts.first { $0.hasKey && $0.key == key }?.speedEdit
+    }
+
+    /// True when the key now waits for a movement or its release.
+    func pressSpeedEdit(_ key: String, repeating: Bool = false) -> Bool {
+        if speedEditHold?.key == key { return true }
+        guard !repeating, canSpeedEdit, let control = speedEditControl(for: key) else { return false }
+        speedEditHold = SpeedEditHold(control: control, key: key)
+        guard let id = speedEditHold?.id else { return false }
+        // Held a little longer it shows where the value is.
+        speedEditTask?.cancel()
+        speedEditReadout = nil
+        speedEditTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.holdDuration)
+            guard !Task.isCancelled, let self, self.speedEditHold?.id == id else { return }
+            self.speedEditReadout = control
+        }
         return true
     }
 
-    package func endSpeedEdit() {
+    /// A drag or trackpad in points, the wheel and arrows in steps.
+    func turnSpeedEdit(bySteps steps: Double, fine: Bool = false) {
+        guard let hold = speedEditHold else { return }
+        noteSpeedEdit()
+        speedEdit(hold.control, by: steps * hold.control.step * (fine ? 0.25 : 1), hold: hold.id)
+    }
+
+    func resetHeldSpeedEdit() {
+        guard let hold = speedEditHold else { return }
+        noteSpeedEdit()
+        resetSpeedEdit(hold.control, hold: hold.id)
+    }
+
+    private func noteSpeedEdit() {
+        speedEditHold?.hasMoved = true
+        speedEditTap = nil
+        speedEditReadout = speedEditHold?.control
+    }
+
+    /// True when the key was held for speed edit. A tap does what the key
+    /// does otherwise; where it does nothing, two of them reset the value.
+    func releaseSpeedEdit(_ key: String) -> Bool {
+        guard let hold = speedEditHold, hold.key == key else { return false }
+        let now = ContinuousClock.now
+        let isTap = !hold.hasMoved && hold.since.duration(to: now) < Self.holdDuration
+        if isTap {
+            endSpeedEdit()
+            if workspaceShortcuts.contains(where: { $0.scope == .workspace && $0.key == key && $0.modifiers.isEmpty }) {
+                routeShortcut(key)
+            } else if let last = speedEditTap, last.key == key, last.at.duration(to: now) < Self.doubleTap {
+                speedEditTap = nil
+                resetSpeedEdit(hold.control, hold: hold.id)
+                speedEditReadout = hold.control
+                fadeSpeedEdit()
+            } else {
+                speedEditTap = (key, now)
+            }
+        } else {
+            speedEditHold = nil
+            speedEditSession = nil
+            fadeSpeedEdit()
+        }
+        return true
+    }
+
+    /// The key is released in another window then, or the photo is another.
+    func endSpeedEdit() {
+        speedEditTask?.cancel()
+        speedEditHold = nil
         speedEditSession = nil
         speedEditReadout = nil
+        speedEditTap = nil
     }
 
-    package func endSpeedEditHold() {
-        speedEditPending = nil
-        endSpeedEdit()
-    }
-
-    package func speedEditValue(_ control: SpeedEditControl, in asset: FilmAsset) -> Double {
-        switch control {
-        case .exposure: asset.adjustments.exposure
-        case .contrast: asset.adjustments.contrast
-        case .temperature: asset.adjustments.temperature
-        case .tint: asset.adjustments.tint
-        case .blacks: asset.adjustments.blacks
-        case .whites: asset.adjustments.whites
-        case .saturation: asset.adjustments.saturation
+    private func fadeSpeedEdit() {
+        speedEditTask?.cancel()
+        speedEditTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(700))
+            if !Task.isCancelled { self?.speedEditReadout = nil }
         }
     }
 
-    private func speedEditDefault(_ control: SpeedEditControl, for asset: FilmAsset) -> Double {
-        speedEditValue(control, in: asset.startingAdjustments)
+    /// What stands next to the picture.
+    var speedEditText: (title: String, value: String)? {
+        guard let control = speedEditReadout, let adjustments = selectedAsset?.adjustments else { return nil }
+        let spec = self.control(control.id)
+        return (spec.title, spec.format.display(spec.shown(adjustments[keyPath: control.path])))
     }
 
-    private func speedEditValue(_ control: SpeedEditControl, in adjustments: FilmAdjustments) -> Double {
-        switch control {
-        case .exposure: adjustments.exposure
-        case .contrast: adjustments.contrast
-        case .temperature: adjustments.temperature
-        case .tint: adjustments.tint
-        case .blacks: adjustments.blacks
-        case .whites: adjustments.whites
-        case .saturation: adjustments.saturation
-        }
-    }
-
-    private func setSpeedEditValue(_ control: SpeedEditControl, value: Double, in asset: inout FilmAsset) {
-        switch control {
-        case .exposure: asset.adjustments.exposure = value
-        case .contrast: asset.adjustments.contrast = value
-        case .temperature: asset.adjustments.temperature = value
-        case .tint: asset.adjustments.tint = value
-        case .blacks: asset.adjustments.blacks = value
-        case .whites: asset.adjustments.whites = value
-        case .saturation: asset.adjustments.saturation = value
-        }
-        if control == .blacks || control == .whites { asset.adjustments.toneModel = .levelsV1 }
-    }
-
-    private func speedEditTitle(_ control: SpeedEditControl) -> String {
-        switch control {
-        case .exposure: "曝光"
-        case .contrast: "对比度"
-        case .temperature: "色温"
-        case .tint: "色调"
-        case .blacks: "黑色色阶"
-        case .whites: "白色色阶"
-        case .saturation: "饱和度"
-        }
-    }
+    /// How many photos the held key changes.
+    var speedEditCount: Int { speedEditSession?.starts.count ?? effectiveSelectionIDs.count }
 }

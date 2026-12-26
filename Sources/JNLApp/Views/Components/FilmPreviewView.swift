@@ -92,13 +92,13 @@ struct FilmPreviewView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .transition(.opacity)
             }
-            // jnl-feature: speed.adjust
-            if let readout = store.speedEditReadout {
-                SpeedEditReadoutView(readout: readout)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            if let text = store.speedEditText {
+                SpeedEditReadout(title: text.title, value: text.value, count: store.speedEditCount)
+                    .transition(.opacity)
             }
         }
         .animation(.snappy(duration: 0.2), value: store.showsPrinterKeys)
+        .animation(.easeOut(duration: 0.18), value: store.speedEditReadout)
         .clipped()
         .onChange(of: store.isEditingFilmAperture) { _, isEditing in
             if isEditing { resetViewport() }
@@ -346,7 +346,6 @@ struct FilmPreviewView: View {
                         .contentShape(Path(stage))
                         .gesture(magnifyGesture)
                         .simultaneousGesture(panGesture)
-                        .simultaneousGesture(speedEditGesture)
                         .onTapGesture { location in
                             guard !store.isHandHeld else { return }
                             // The photo is drawn zoomed and moved inside this frame.
@@ -355,11 +354,7 @@ struct FilmPreviewView: View {
                             store.handlePreviewTap(point, canvas: fittedSize)
                         }
                         .gesture(SpatialTapGesture(count: 2).onEnded { value in
-                            if let control = store.speedEditPendingControl {
-                                _ = store.speedEdit(control, offset: 0, group: store.speedEditSession?.group, reset: true)
-                            } else if !store.isSpatialEditing, !store.isDensitometerReady {
-                                toggleZoom(at: value.location)
-                            }
+                            if !store.isSpatialEditing, !store.isDensitometerReady { toggleZoom(at: value.location) }
                         })
                         .pointerStyle(store.isHandHeld ? .grabIdle : store.isDensitometerReady ? .rectSelection : nil)
                         // jnl-feature: preview.menu
@@ -407,6 +402,7 @@ struct FilmPreviewView: View {
                 }
             }
             .background(PreviewScrollMonitor(handler: handleScroll))
+            .background(SpeedEditPointer(store: store))
         // jnl-feature: preview.offline
         } else if let asset = store.selectedAsset, store.isSourceMissing(asset) {
             ContentUnavailableView {
@@ -1296,8 +1292,7 @@ struct FilmPreviewView: View {
     private var panGesture: some Gesture {
         DragGesture(minimumDistance: 3)
             .updating($panStart) { value, start, _ in
-                guard store.speedEditPendingControl == nil,
-                      viewport.zoomScale > 1, start != nil || store.isHandHeld
+                guard viewport.zoomScale > 1, start != nil || store.isHandHeld
                         || (!store.isEditingFilmAperture && !store.isSpatialEditing) else { return }
                 if start == nil { start = viewport.panOffset }
                 guard let start else { return }
@@ -1305,15 +1300,6 @@ struct FilmPreviewView: View {
                     width: start.width + value.translation.width,
                     height: start.height + value.translation.height
                 ))
-            }
-    }
-
-    private var speedEditGesture: some Gesture {
-        DragGesture(minimumDistance: 1)
-            .onChanged { value in
-                guard let control = store.speedEditPendingControl else { return }
-                _ = store.speedEdit(control, offset: Double(value.translation.width) * control.dragStep,
-                                    group: store.speedEditSession?.group)
             }
     }
 
@@ -1353,15 +1339,10 @@ struct FilmPreviewView: View {
     /// left to the system.
     private func handleScroll(_ event: NSEvent, at anchor: CGSize) -> Bool {
         guard store.previewImage != nil,
+              // The wheel belongs to the key that is held down.
+              store.speedEditHold == nil,
               !store.isEditingFilmAperture,
               store.spatialEditingMode != .radialMask else { return false }
-        if let control = store.speedEditPendingControl {
-            let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY : event.scrollingDeltaY / 12
-            guard delta != 0 else { return true }
-            _ = store.speedEdit(control, offset: -delta * control.dragStep * 12,
-                                group: store.speedEditSession?.group)
-            return true
-        }
         let commandHeld = event.modifierFlags.contains(.command)
         if commandHeld || !event.hasPreciseScrollingDeltas {
             let delta = event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / 120 : event.scrollingDeltaY / 12
@@ -1388,47 +1369,6 @@ private struct DetailRequest: Equatable {
     var displayScale: CGFloat
     var preview: ObjectIdentifier?
     var enabled: Bool
-}
-
-private struct SpeedEditReadoutView: View {
-    let readout: SpeedEditReadout
-
-    private var title: String {
-        switch readout.control {
-        case .exposure: "曝光"
-        case .contrast: "对比度"
-        case .temperature: "色温"
-        case .tint: "色调"
-        case .blacks: "黑色色阶"
-        case .whites: "白色色阶"
-        case .saturation: "饱和度"
-        }
-    }
-
-    private var value: String {
-        switch readout.control {
-        case .exposure: String(format: "%+.2f EV", readout.value)
-        case .temperature: String(format: "%+.0f K", readout.value)
-        case .tint: String(format: "%+.0f", readout.value)
-        case .contrast, .blacks, .whites, .saturation: String(format: "%+.0f", readout.value * 100)
-        }
-    }
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(title).font(.system(size: 12, weight: .semibold))
-            Text(value).font(.system(size: 30, weight: .medium, design: .rounded)).monospacedDigit()
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 18)
-        .padding(.vertical, 11)
-        .glassEffect(.regular.tint(.black.opacity(0.18)), in: .rect(cornerRadius: 14))
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-        .allowsHitTesting(false)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("按键调整\(title)")
-        .accessibilityValue(value)
-    }
 }
 
 /// Delivers scroll-wheel and trackpad scroll events that land on the preview.

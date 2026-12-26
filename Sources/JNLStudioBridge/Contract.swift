@@ -892,13 +892,14 @@ struct FineTuneCommand: Codable {
     let group: UUID?
 }
 
+/// A held key and a wheel, a drag or the arrows.
 struct SpeedEditCommand: Codable {
-    let id: UUID
     let control: SpeedEditControl
-    /// Offset from the value at the start of this hold, in the control's unit.
-    let offset: Double
-    let group: UUID?
+    /// So much further than the last one, in the unit the control shows.
+    let by: Double?
     let reset: Bool?
+    /// The hold: all it changes is one undo step.
+    let group: UUID
 }
 
 /// The selection either way, or this photo unlocked.

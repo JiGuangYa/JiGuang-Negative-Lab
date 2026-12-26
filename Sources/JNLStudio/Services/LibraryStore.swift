@@ -95,7 +95,7 @@ package final class LibraryStore {
     package var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
-            endSpeedEdit()
+            speedEditSession = nil
             presetBlend = nil
             if printer?.changed != nil { printer = PrinterKeys() }
             pageDirection = travelDirection(from: oldValue)
@@ -235,6 +235,13 @@ package final class LibraryStore {
     @ObservationIgnored var testStripPage = TestStripPage.color
     @ObservationIgnored var testStripStep = TestStripStep.medium
     @ObservationIgnored var testStripImages: [(key: ThumbnailRenderFingerprint, image: StudioImage)] = []
+    /// The key held down to change a value, see SpeedEdit.
+    package internal(set) var speedEditHold: SpeedEditHold?
+    /// The value that stands next to the picture for a moment.
+    package internal(set) var speedEditReadout: SpeedEditControl?
+    @ObservationIgnored var speedEditSession: SpeedEditSession?
+    @ObservationIgnored var speedEditTap: (key: String, at: ContinuousClock.Instant)?
+    @ObservationIgnored var speedEditTask: Task<Void, Never>?
     @ObservationIgnored package var printerHold: (key: String, id: UUID, last: ContinuousClock.Instant)?
     @ObservationIgnored var isReusingDevelopment = false
     package var libraryLoadFailure: LibraryLoadFailure?

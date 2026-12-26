@@ -10,7 +10,9 @@ package struct ShortcutSpec: Sendable {
         package static let control = Self(rawValue: 8)
     }
     package enum Scope: Sendable { 
-        case menu, workspace, crop, heal, speedEdit
+        case menu, workspace, crop, heal
+        /// While the key is held down.
+        case speedEdit
         /// While the keys of a lab printer are on. Shift takes a third of the step.
         case printer
         /// While the lightbox is open, before the workspace keys.
@@ -20,6 +22,7 @@ package struct ShortcutSpec: Sendable {
     package let key: String
     package let modifiers: Modifiers
     package let scope: Scope
+    /// What a held key changes. The command stands for nothing then.
     package let speedEdit: SpeedEditControl?
 
     init(_ command: StudioCommand, _ key: String, _ modifiers: Modifiers = [], scope: Scope = .menu,
@@ -130,15 +133,16 @@ package struct ShortcutSpec: Sendable {
         return keys
     }()
 
+    /// Held down, not pressed: a tap keeps the meaning of the letter, so
+    /// these may share one with a command. The defaults are free letters.
     package static let speedEdit: [Self] = [
-        .init(.finishEditing, "e", [.option], scope: .speedEdit, speedEdit: .exposure),
-        .init(.finishEditing, "c", [.option], scope: .speedEdit, speedEdit: .contrast),
-        .init(.finishEditing, "t", [.option], scope: .speedEdit, speedEdit: .temperature),
-        .init(.finishEditing, "n", [.option], scope: .speedEdit, speedEdit: .tint),
-        .init(.finishEditing, "b", [.option], scope: .speedEdit, speedEdit: .blacks),
-        .init(.finishEditing, "w", [.option], scope: .speedEdit, speedEdit: .whites),
-        .init(.finishEditing, "s", [.option], scope: .speedEdit, speedEdit: .saturation),
+        hold(.exposure, "e"), hold(.contrast, "x"), hold(.temperature, "m"), hold(.tint, "n"),
+        hold(.blacks, "b"), hold(.whites, "w"), hold(.saturation, "s"),
     ]
+
+    private static func hold(_ control: SpeedEditControl, _ key: String) -> Self {
+        .init(.finishEditing, key, scope: .speedEdit, speedEdit: control)
+    }
 }
 
 package extension AssetSelectionMode {
@@ -197,7 +201,7 @@ package extension LibraryStore {
             case .crop: return spatialEditingMode == .crop
             case .heal: return spatialEditingMode == .healSpots
             case .workspace: return true
-            case .menu, .lightbox, .printer: return false
+            case .menu, .lightbox, .printer, .speedEdit: return false
             }
         }) else { return false }
         switch spec.command {

@@ -616,6 +616,7 @@ function Develop({ a }: Photo) {
         <Slider data-feature="inspector.develop.shadows" {...tone('shadows')} />
         <Slider data-feature="inspector.develop.whites" {...tone('whites')} />
         <Slider data-feature="inspector.develop.blacks" {...tone('blacks')} />
+        <Slider data-feature="inspector.develop.saturation" {...tone('saturation')} disabled={!!d.monochrome?.isEnabled} />
         <Slider data-feature="inspector.highlight-roll-off" {...tone('highlightRollOff')} />
         <Slider data-feature="inspector.shadow-roll-off" {...tone('shadowRollOff')} />
       </Group>

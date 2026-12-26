@@ -144,6 +144,7 @@ package extension LibraryStore {
 
     private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String, step: Int, undoNotice: StudioMessage?) {
         cancelTestStrip()
+        speedEditSession = nil
         var current = makeUndoSnapshot()
         if let policy = snapshot.lastRAWPolicy {
             current.lastRAWPolicy = lastRAWPolicy

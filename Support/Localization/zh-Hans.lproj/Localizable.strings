@@ -56,6 +56,7 @@
 "inspector.shadows" = "阴影";
 "inspector.whites" = "白色色阶";
 "inspector.blacks" = "黑色色阶";
+"inspector.saturation" = "饱和度";
 "inspector.temperature" = "色温";
 "inspector.tint" = "色调";
 "inspector.gradeHue" = "色相";
@@ -332,6 +333,7 @@
 "windows.inspector.develop.shadows" = "阴影";
 "windows.inspector.develop.whites" = "白色色阶";
 "windows.inspector.develop.blacks" = "黑色色阶";
+"windows.inspector.develop.saturation" = "饱和度";
 "windows.inspector.develop.temperature" = "色温";
 "windows.inspector.develop.tint" = "色调";
 "windows.preset.choose" = "显影预设";
@@ -2307,6 +2309,10 @@
 "shortcut.resetAll" = "全部还原";
 "shortcut.menu" = "菜单";
 "shortcut.workspace" = "浏览";
+"shortcut.speedEdit" = "按键调整";
+"studio.speedEditMono" = "黑白照片没有饱和度可调";
+"windows.speedEdit.count" = "%@ 张";
+"windows.speedEdit.help" = "按住字母，滚动滚轮、在照片上拖动或按方向键，所选照片一起改。加按 ⇧ 更细；连按两下字母，或按住时双击照片，恢复默认。";
 "shortcut.record" = "请按键…";
 "shortcut.taken" = "此快捷键已用于“%@”。";
 "shortcut.reserved" = "此按键不可用。菜单命令请用组合键，浏览请用单键。";

@@ -99,6 +99,8 @@ private func generate() throws {
         "tokens": options.namingTokens.map(\.key), "groups": pasteOptions.map { $0.0 },
         "archiveLimits": ["equipment": FilmRollArchive.equipmentLimit, "notes": FilmRollArchive.notesLimit,
                           "minISO": FilmRollArchive.isoRange.lowerBound, "maxISO": FilmRollArchive.isoRange.upperBound],
+        "speedEditSteps": Dictionary(uniqueKeysWithValues: SpeedEditControl.allCases.map { ($0.rawValue, $0.step) }),
+        "speedEditPoints": SpeedEditControl.pointsPerStep,
         "fineTuneSteps": Dictionary(uniqueKeysWithValues: FineTuneControl.allCases.map { ($0.rawValue, $0.step) }),
         "standard": pasteOptions.compactMap { AdjustmentSyncGroups.standard.contains($0.1) ? $0.0 : nil },
         "clipping": ["highlightThreshold": Int(ClippingAnalysis.highlightThreshold), "shadowThreshold": Int(ClippingAnalysis.shadowThreshold),

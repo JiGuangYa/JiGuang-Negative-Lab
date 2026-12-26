@@ -550,12 +550,10 @@ extension StudioBridge {
             guard s.canFineTune else { throw StudioError.invalid }
             s.fineTune(c.control, up: c.up, fine: c.fine == true, hold: c.group)
         case .speedEdit:
+            // A key can still be down when the photo has gone. That is no error.
             let c = try read(SpeedEditCommand.self)
-            guard c.id == s.selectedAssetID, s.canDevelopSelection else { throw StudioError.invalid }
-            s.withBridgeGesture(c.group?.uuidString) {
-                _ = s.speedEdit(c.control, offset: c.offset, group: c.group,
-                                reset: c.reset == true)
-            }
+            if c.reset == true { s.resetSpeedEdit(c.control, hold: c.group) }
+            else { s.speedEdit(c.control, by: c.by ?? 0, hold: c.group) }
         case .trash: try run(.trash)
         case .restore: try run(.restore)
         case .restoreRoll: try run(.restoreRoll)

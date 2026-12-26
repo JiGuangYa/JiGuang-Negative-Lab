@@ -43,14 +43,17 @@ package extension ShortcutSpec {
         return Self(command, binding.key, Modifiers(rawValue: binding.modifiers), scope: scope, speedEdit: speedEdit)
     }
 
+    /// Whether the two may not have the same key. A held key shares it with
+    /// the command of a tap, but not with one that is held down as well.
+    func excludes(_ other: Self) -> Bool {
+        if (scope == .speedEdit) == (other.scope == .speedEdit) { return true }
+        return command == .castView || other.command == .castView
+    }
+
     func accepts(_ value: ShortcutBinding) -> Bool {
         guard value.key.count == 1, let c = value.key.first, c.isASCII, c.isLowercase || c.isNumber else { return false }
         // No bare Alt (menu access), system switching, clipboard or quit keys.
-        if scope == .speedEdit {
-            // A speed-edit binding must retain a modified chord so a tap keeps
-            // its existing meaning in the workspace.
-            return value.modifiers != 0
-        }
+        if scope == .speedEdit { return value.modifiers == 0 && c.isLetter }
         if scope != .menu { return value.modifiers == 0 }
         guard [1, 3, 5, 7, 9, 11].contains(value.modifiers) else { return false }
         if value.modifiers == 1 && "qwhmxcvz".contains(c) { return false }
@@ -68,29 +71,34 @@ package extension LibraryStore {
     var workspaceShortcuts: [ShortcutSpec] { ShortcutSpec.workspace.map { $0.resolved(shortcutOverrides) } }
     var speedEditShortcuts: [ShortcutSpec] { ShortcutSpec.speedEdit.map { $0.resolved(shortcutOverrides) } }
 
-    package func speedEditControl(for key: String, modifiers: ShortcutSpec.Modifiers) -> SpeedEditControl? {
-        speedEditShortcuts.first { $0.key == key && $0.modifiers == modifiers }?.speedEdit
-    }
-
     internal func restoreShortcuts() {
         guard let data = platform.defaults.data(forKey: Self.shortcutKey),
               let saved = try? JSONDecoder().decode([String: ShortcutBinding].self, from: data) else { return }
-        let specs = ShortcutSpec.menu + ShortcutSpec.workspace + ShortcutSpec.speedEdit
+        let specs = Self.shortcutSpecs
         for (slot, value) in saved.sorted(by: { $0.key < $1.key }) {
-            guard specs.contains(where: { $0.slot == slot && $0.accepts(value) }),
-                  !shortcutOverrides.values.contains(where: { $0.isSameKey(as: value) }) else { continue }
+            guard let spec = specs.first(where: { $0.slot == slot && $0.accepts(value) }), !isChosen(value, before: spec)
+            else { continue }
             shortcutOverrides[slot] = value
         }
         releaseTakenKeys()
+    }
+
+    private static var shortcutSpecs: [ShortcutSpec] { ShortcutSpec.menu + ShortcutSpec.workspace + ShortcutSpec.speedEdit }
+
+    /// Another command that cannot share it was given this key.
+    private func isChosen(_ value: ShortcutBinding, before spec: ShortcutSpec) -> Bool {
+        Self.shortcutSpecs.contains { other in
+            guard let slot = other.slot, slot != spec.slot, other.excludes(spec) else { return false }
+            return shortcutOverrides[slot]?.isSameKey(as: value) == true
+        }
     }
 
     /// A key someone chose stays theirs when a new version gives it to a new
     /// command, which then starts without one.
     private func releaseTakenKeys() {
         shortcutOverrides = shortcutOverrides.filter { !$0.value.key.isEmpty }
-        for spec in ShortcutSpec.menu + ShortcutSpec.workspace + ShortcutSpec.speedEdit where spec.hasKey {
-            guard let slot = spec.slot, shortcutOverrides[slot] == nil,
-                  shortcutOverrides.values.contains(where: { $0.isSameKey(as: spec.binding) }) else { continue }
+        for spec in Self.shortcutSpecs where spec.hasKey {
+            guard let slot = spec.slot, shortcutOverrides[slot] == nil, isChosen(spec.binding, before: spec) else { continue }
             shortcutOverrides[slot] = ShortcutBinding.none
         }
     }
@@ -101,6 +109,12 @@ package extension LibraryStore {
         platform.defaults.removeObject(forKey: Self.shortcutKey)
     }
 
+    private func takenIssue(_ spec: ShortcutSpec) -> StudioMessage {
+        let held = spec.speedEdit.map { control($0.id) }
+        return StudioMessage("shortcut.taken", "此快捷键已用于“%@”。", held?.title ?? title(for: spec.command),
+                             keys: ["0": held?.titleKey ?? spec.command.titleKey])
+    }
+
     func setShortcut(_ slot: String, binding: ShortcutBinding?) {
         // The printer keys are a mode of their own and take nothing away.
         let specs = ShortcutSpec.menu + ShortcutSpec.workspace.filter { $0.scope != .printer } + ShortcutSpec.speedEdit
@@ -109,15 +123,19 @@ package extension LibraryStore {
         if let binding, binding != original.binding || !original.hasKey {
             // Keep defaults available for individual resets.
             let taken = specs.first { other in
-                guard other.slot != slot else { return false }
+                guard other.slot != slot, other.excludes(original) else { return false }
                 return [other.binding, other.resolved(shortcutOverrides).binding].contains {
                     $0.isSameKey(as: binding)
                 }
             }
             let redoAlias: StudioCommand? = binding == ShortcutBinding(key: "y", modifiers: 1) ? .redo : nil
-            if let conflict = taken?.command ?? redoAlias {
-                shortcutIssue = StudioMessage("shortcut.taken", "此快捷键已用于“%@”。", title(for: conflict),
-                                              keys: ["0": conflict.titleKey])
+            if let taken {
+                shortcutIssue = takenIssue(taken)
+                return
+            }
+            if let redoAlias {
+                shortcutIssue = StudioMessage("shortcut.taken", "此快捷键已用于“%@”。", title(for: redoAlias),
+                                              keys: ["0": redoAlias.titleKey])
                 return
             }
             guard original.accepts(binding) else {
@@ -127,10 +145,10 @@ package extension LibraryStore {
             shortcutOverrides[slot] = binding
         } else {
             let taken = specs.first {
-                $0.slot != slot && original.hasKey && $0.slot.flatMap { shortcutOverrides[$0] }?.isSameKey(as: original.binding) == true
+                $0.slot != slot && $0.excludes(original) && original.hasKey && $0.slot.flatMap { shortcutOverrides[$0] }?.isSameKey(as: original.binding) == true
             }
-            if let command = taken?.command {
-                shortcutIssue = StudioMessage("shortcut.taken", "此快捷键已用于“%@”。", title(for: command), keys: ["0": command.titleKey])
+            if let taken {
+                shortcutIssue = takenIssue(taken)
                 return
             }
             shortcutOverrides[slot] = nil
