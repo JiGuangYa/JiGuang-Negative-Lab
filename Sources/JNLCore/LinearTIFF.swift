@@ -71,11 +71,16 @@ public final class LinearTIFF {
         text(270, info.description)
         text(271, info.make)
         text(272, info.model)
-        number(273, 8)
+        // A reader that wants a few rows should not have to load all of them.
+        let strip = 64, strips = (height + strip - 1) / strip, row = width * 6
+        func table(_ values: [Int]) -> Data {
+            values.count == 1 ? bytes(values[0], 4) : bytes(place(values.reduce(into: Data()) { $0 += bytes($1, 4) }), 4)
+        }
+        entries.append((273, 4, strips, table((0..<strips).map { 8 + $0 * strip * row })))
         number(274, 1, long: false)
         number(277, 3, long: false)
-        number(278, height)
-        number(279, width * height * 6)
+        number(278, strip)
+        entries.append((279, 4, strips, table((0..<strips).map { min(strip, height - $0 * strip) * row })))
         number(284, 1, long: false)
         text(305, info.software)
         text(306, info.date)

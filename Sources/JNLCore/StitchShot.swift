@@ -36,9 +36,11 @@ enum StitchColor {
     static let sRGB: [[Double]] = [
         [0.436075, 0.222505, 0.013932], [0.385065, 0.716879, 0.097104], [0.143080, 0.060617, 0.714173]
     ]
-    /// Columns of the matrix from linear sRGB.
-    static let fromSRGB: [SIMD3<Float>] = {
-        let a = columns
+    /// Columns of the matrices from and to linear sRGB.
+    static let fromSRGB = matrix(from: sRGB, to: columns)
+    static let toSRGB = matrix(from: columns, to: sRGB)
+
+    private static func matrix(from source: [[Double]], to a: [[Double]]) -> [SIMD3<Float>] {
         func minor(_ r: Int, _ c: Int) -> Double {
             let rows = [0, 1, 2].filter { $0 != r }, cols = [0, 1, 2].filter { $0 != c }
             let first = a[cols[0]][rows[0]] * a[cols[1]][rows[1]]
@@ -47,7 +49,7 @@ enum StitchColor {
         }
         var determinant = 0.0
         for c in 0..<3 { determinant += a[c][0] * minor(0, c) }
-        return sRGB.map { column in
+        return source.map { column in
             var out = SIMD3<Float>()
             for c in 0..<3 {
                 var sum = 0.0
@@ -56,7 +58,7 @@ enum StitchColor {
             }
             return out
         }
-    }()
+    }
 }
 
 /// One decoded shot on disk. The system pages it in and out, so nine large

@@ -201,6 +201,19 @@ struct StitchingTests {
         #expect(errors[errors.count * 95 / 100] < 0.01)
     }
 
+    /// The Windows decoder ends at the white of sRGB. Bright orange film base
+    /// must not lose its red there.
+    @Test(.enabled(if: isThorough)) func nothingIsBrighterThanTheWhiteOfSRGB() throws {
+        let scene = StitchScene(geometry: .init(shots: [.init(), .init(x: 1.2)]), falloff: 0.6, exposure: [1, 1.1])
+        let picture = try stitch(scene), r = picture.result
+        var brightest = 0.0
+        for y in stride(from: 0, to: r.height, by: 3) {
+            for x in stride(from: 0, to: r.width, by: 3) { brightest = max(brightest, picture.color(x, y).max() * r.brightness) }
+        }
+        print("STITCH white", brightest, r.brightness)
+        #expect(r.brightness < 1 && brightest > 0.8 && brightest < 1.05)
+    }
+
     @Test(.enabled(if: isThorough)) func shotsThatDoNotFitAreRefused() throws {
         let apart = StitchScene(geometry: .init(shots: [.init(), .init(x: 1.3), .init(x: 6)]), exposure: [0, 0, 0], noise: 0.01)
         #expect(throws: StitchProblem.noOverlap([2])) { try stitch(apart) }

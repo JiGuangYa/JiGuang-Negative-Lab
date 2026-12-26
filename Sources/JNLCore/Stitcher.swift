@@ -59,7 +59,12 @@ public struct Stitcher: Sendable {
             for n in stride(from: 0, to: colors[shot].count, by: 3) {
                 let u = (SIMD2(Double(n % w) + 0.5, Double(n / w) + 0.5) * Double(step) - size / 2) / half
                 let light = shading.light(shot, u)
-                for c in 0..<3 { brightest = max(brightest, colors[shot][n][c] * Float(exp2(-light[c]))) }
+                let gain = SIMD3<Float>(Float(exp2(-light.x)), Float(exp2(-light.y)), Float(exp2(-light.z)))
+                let color = colors[shot][n] * gain, m = StitchColor.toSRGB
+                // Some decoders end at the white of sRGB, where orange film
+                // base gets brighter than in the wide primaries.
+                let narrow = m[0] * color.x + m[1] * color.y + m[2] * color.z
+                brightest = max(brightest, color.max(), narrow.max())
             }
         }
         let brightness = Double(min(1, 1 / max(0.01, brightest)))

@@ -174,6 +174,45 @@ struct LinearCodecTests {
 }
 
 extension LinearCodecTests {
+    /// Originals that JNL joined are linear with wide primaries. WIC has to
+    /// see the light the shots had, down to the dense parts of a negative.
+    @Test func aJoinedOriginalKeepsItsLight() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("拼接-\(UUID().uuidString).tif")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let width = 96, height = 150
+        let lights: [Double] = [0.75, 0.4, 0.12, 0.03, 0.008, 0.6]
+        let tints: [SIMD3<Double>] = [SIMD3(1, 1, 1), SIMD3(1, 0.6, 0.35), SIMD3(0.5, 0.8, 1), SIMD3(0.7, 1, 0.6)]
+        func wide(_ x: Int, _ y: Int) -> SIMD3<Double> { tints[y / 38] * lights[x / 16] }
+        let file = try LinearTIFF(width: width, height: height, file: url, info: .init(model: "Camera", date: "2026:12:26 10:11:12"))
+        for y in 0..<height {
+            var row: [UInt16] = []
+            for x in 0..<width {
+                let color = wide(x, y)
+                for c in 0..<3 { row.append(UInt16((color[c] * 65535).rounded())) }
+            }
+            try file.append(row)
+        }
+        try file.finish()
+        let (image, tags) = try WindowsImageDecoder.decode(url: url, maxDimension: nil)
+        #expect(image.width == width && image.height == height && tags.pixelWidth == width)
+        // From the primaries of the profile to XYZ (D50), then to linear sRGB.
+        let toXYZ = [SIMD3(0.673492, 0.279033, -0.001939), SIMD3(0.165665, 0.675354, 0.029984), SIMD3(0.125046, 0.045613, 0.796857)]
+        let toRGB = [SIMD3(3.1338561, -0.9787684, 0.0719453), SIMD3(-1.6168667, 1.9161415, -0.2289914), SIMD3(-0.4906146, 0.0334540, 1.4052427)]
+        for y in stride(from: 10, to: height, by: 38) {
+            for x in stride(from: 8, to: width, by: 16) {
+                let color = wide(x, y)
+                let first = toXYZ[0] * color.x, second = toXYZ[1] * color.y, third = toXYZ[2] * color.z
+                let xyz = first + second + third
+                let red = toRGB[0] * xyz.x, green = toRGB[1] * xyz.y, blue = toRGB[2] * xyz.z
+                let want = red + green + blue, got = image.pixels[y * width + x]
+                for c in 0..<3 {
+                    let error = abs(Double(got[c]) - want[c])
+                    #expect(error < max(0.0004, want[c] * 0.01), "\(x) \(y) \(c): \(got[c]) \(want[c])")
+                }
+            }
+        }
+    }
+
     @Test func untaggedCurveMatchesDirectColorManagement() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
