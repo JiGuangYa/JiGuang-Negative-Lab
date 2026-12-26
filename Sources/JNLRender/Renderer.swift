@@ -82,7 +82,8 @@ struct Pipeline: Sendable {
     }
 
     @inline(__always) func process(_ x: Int, _ y: Int) -> RGB {
-        processed(upright.canvas == nil ? repairs.read(x, y) : upright.read(x, y), Float(x), Float(y))
+        let raw = upright.canvas == nil ? repairs.read(x, y) : upright.read(x, y)
+        return processing.chromaNoise > 0 ? processed(raw, Float(x), Float(y)) : processing.apply(raw, Float(x), Float(y))
     }
 
     @inline(__always) func processed(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {
@@ -119,8 +120,9 @@ struct Pipeline: Sendable {
         if g.correction.isIdentity { return process(Int(u), Int(v)) }
         let sx = min(g.source.maxX - 1, max(g.source.x, u))
         let sy = min(g.source.maxY - 1, max(g.source.y, v))
-        if processing.window != nil { return masked(sx, sy) }
-        return processed(bilinear(sx, sy, repairs.read), Float(sx), Float(sy))
+        if processing.window != nil, processing.chromaNoise == 0 { return masked(sx, sy) }
+        let raw = bilinear(sx, sy, repairs.read)
+        return processing.chromaNoise > 0 ? processed(raw, Float(sx), Float(sy)) : processing.apply(raw, Float(sx), Float(sy))
     }
 
     func preview(_ x: Int, _ y: Int, draft: Bool = false) -> RGB {
@@ -130,7 +132,10 @@ struct Pipeline: Sendable {
         // continuous image coordinate, including fractional crop origins.
         let factor = draft ? 1 : samplingFactor(1 / plan.scale)
         let (u, v) = geometry.inverse((Double(x) + 0.5 + plan.shiftX) / plan.scale, (Double(y) + 0.5 + plan.shiftY) / plan.scale)
-        if factor == 1 { return processed(upright.sample(u, v), Float(u), Float(v)) }
+        if factor == 1 {
+            let raw = upright.sample(u, v)
+            return processing.chromaNoise > 0 ? processed(raw, Float(u), Float(v)) : sampled(raw, u, v)
+        }
         // The halved copies belong to the upright scan and start at its
         // corner, whatever is cut from it.
         return bilinear((u + 0.5) / Double(factor) - 0.5, (v + 0.5) / Double(factor) - 0.5) { i, j in mip(i, j, factor) }
@@ -148,8 +153,9 @@ struct Pipeline: Sendable {
 
     func sampled(_ raw: RGB, _ u: Double, _ v: Double) -> RGB {
         let p = processing
+        if p.chromaNoise > 0 { return processed(raw, Float(u), Float(v)) }
         if p.window != nil { return masked(u, v) }
-        if p.look == nil { return processed(raw, Float(u), Float(v)) }
+        if p.look == nil { return p.apply(raw, Float(u), Float(v)) }
         let uv = SIMD2((Float(u) + 0.5) / p.width, (Float(v) + 0.5) / p.height)
         let inside =
             uv.x >= p.apertureMin.x && uv.y >= p.apertureMin.y && uv.x <= p.apertureMax.x

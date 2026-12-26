@@ -39,6 +39,10 @@ struct Developer: Sendable {
                 let grade = min(8, max(0.001, Float(a.gamma)))
                 return Curve(4096, upper: sqrt(anchor)) { x in
                     let d = min(1, max(0, log10(anchor / max(0.000001, x * x)) / span))
+                    if a.paperResponse == nil || response == .neutral {
+                        let denominator = pow(10, grade) - 1
+                        return (pow(10, d * grade) - 1) / denominator
+                    }
                     return Float(response.applying(to: Double(d), baseGrade: Double(grade)))
                 }
             }
@@ -57,7 +61,9 @@ struct Developer: Sendable {
         if let density {
             let d = density.normalizedDensity(forLinearRGB: raw.value)
             func paper(_ value: Double) -> Float {
-                Float(paperResponse.applying(to: value, baseGrade: grade))
+                paperResponse == .neutral
+                    ? Float(DensityDevelopmentProfile.paperCurve(value, grade: grade))
+                    : Float(paperResponse.applying(to: value, baseGrade: grade))
             }
             return RGB(paper(d.red), paper(d.green), paper(d.blue))
         }
@@ -285,11 +291,20 @@ struct Processing: Sendable {
         let inside =
             uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
         if !inside && finalMatte { return matte(raw) }
-        return creative(postChroma(preChroma(raw, x, y), x, y), inside)
+        return creative(base(raw, x, y), inside)
     }
 
     func base(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {
-        return postChroma(preChroma(raw, x, y), x, y)
+        let uv = SIMD2((Float(x) + 0.5) / width, (Float(y) + 0.5) / height)
+        let inside =
+            uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
+        var c = !inside && edge && development?.legacy == true ? matte(raw) : development?.apply(raw) ?? raw
+        if inside, let wb { c = Curve.decode((Curve.encode(c) * wb).bounded) }
+        c = tone.apply(c)
+        if inside { for mask in masks { c = mask.apply(c, at: uv, protection: protection) } }
+        if let mixer, inside || !edge { c = mixer.apply(c) }
+        if let monochrome, inside || !edge { c = monochrome.filter(c) }
+        return c
     }
 
     func creative(_ input: RGB, _ inside: Bool, graded: RGB? = nil) -> RGB {
