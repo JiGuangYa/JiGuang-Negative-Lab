@@ -22,6 +22,7 @@ export interface Events extends HostEvents {
   "studio.importing": Importing
   "studio.startup": StartupProgress
   "studio.notice": Notice
+  "studio.opened": Opened
   "studio.prompt": Prompt
   "studio.error": StudioError
 }
@@ -472,6 +473,7 @@ export interface PreferencePatch {
   exportCopyright?: string
   recentCommand?: string
   dragOut?: DragOutFormat
+  notifies?: boolean
 }
 export interface WorkspaceLayout {
   sidebar: boolean
@@ -1403,6 +1405,7 @@ export interface Preferences {
   exportCopyright?: string
   dragOut?: DragOutFormat
   editor?: string
+  notifies?: boolean
 }
 export interface DevelopmentPreset {
   version: number
@@ -1962,6 +1965,9 @@ export interface Notice {
   action?: NoticeAction
 }
 export type NoticeAction = "reveal" | "queue" | "failures" | "undo" | "convertRoll" | "convertAll" | "reanalyze" | "blackAndWhite" | "unlock" | "locked"
+export interface Opened {
+  queue: boolean
+}
 export interface Prompt {
   id: string
   title: StudioPhrase[]

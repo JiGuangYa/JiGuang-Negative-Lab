@@ -4145,6 +4145,19 @@
     ]
   },
   {
+    "id": "settings.notify",
+    "area": "settings",
+    "titleZh": "后台完成时通知",
+    "titleEn": "Notify when done in the background",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioTests/FinishedNoticeTests.swift",
+      "Tests/JNLStudioBridgeTests/FinishedNoticeBridgeTests.swift",
+      "ui/e2e/notify.spec.ts"
+    ]
+  },
+  {
     "id": "settings.preset-preview",
     "area": "settings",
     "titleZh": "指向预设时预览",

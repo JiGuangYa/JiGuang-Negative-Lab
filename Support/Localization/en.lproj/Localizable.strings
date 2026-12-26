@@ -2815,3 +2815,17 @@
 "windows.studio.printPhotoFailed" = "Printing stopped at %@: ";
 "windows.studio.printRefused" = "The print system did not accept the document.";
 "windows.photoprint.left" = "Photos left out";
+"windows.shell.exported" = "%@ exported";
+"windows.shell.exportfailed" = "%@ not exported";
+"windows.shell.exportpaused" = "Export paused, %@ to go";
+"windows.shell.converted" = "%@ converted";
+"windows.shell.convertfailed" = "%@ not converted";
+"windows.shell.alsofailed" = ", %@ failed";
+"windows.shell.sheet" = "Contact sheet saved";
+"windows.shell.sheetfailed" = "Contact sheet not saved";
+"windows.shell.album" = "Web album saved";
+"windows.shell.albumfailed" = "Web album not saved";
+"windows.shell.printed" = "Pages sent to the printer: %@";
+"windows.shell.printfailed" = "Printing stopped";
+"windows.settings.notify" = "Notify when done in the background";
+"windows.settings.notify.hint" = "If converting, exporting, printing, a contact sheet or a web album takes over 20 seconds while you use another app, the system tells you. No sound, and no names of photos or rolls.";

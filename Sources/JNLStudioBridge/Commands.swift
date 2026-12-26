@@ -639,6 +639,7 @@ extension StudioBridge {
             if let value = v.exportAuthor { s.exportAuthor = String(value.prefix(LibraryStore.signatureLimit)) }
             if let value = v.exportCopyright { s.exportCopyright = String(value.prefix(LibraryStore.signatureLimit)) }
             if let value = v.dragOut { s.dragOutFormat = value }
+            if let value = v.notifies { s.notifiesWhenFinished = value }
             if let value = v.previewQuality {
                 d.set(value.rawValue, forKey: PreviewQuality.defaultsKey)
                 s.previewQualityDidChange()

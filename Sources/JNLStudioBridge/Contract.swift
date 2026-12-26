@@ -32,6 +32,8 @@ enum Event: String, Codable {
     case importing = "studio.importing"
     case startup = "studio.startup"
     case notice = "studio.notice"
+    /// The user came back by a click on a system notification.
+    case opened = "studio.opened"
     case prompt = "studio.prompt"
     case error = "studio.error"
 }
@@ -100,6 +102,11 @@ struct Notice: Codable {
     let message: [StudioPhrase]
     /// Offered inside the notice of a finished export or batch.
     let action: NoticeAction?
+}
+
+struct Opened: Codable {
+    /// Something in the export queue wants attention.
+    let queue: Bool
 }
 
 struct Answer: Codable {
@@ -185,6 +192,8 @@ struct Preferences: Codable {
     var dragOut: DragOutFormat?
     /// Name of the program photos are retouched in.
     var editor: String?
+    /// Absent means on.
+    var notifies: Bool?
 }
 
 /// How the window was left: which panes show and how wide they are.
@@ -219,6 +228,7 @@ struct PreferencePatch: Codable {
     /// A command chosen in the palette.
     let recentCommand: String?
     let dragOut: DragOutFormat?
+    let notifies: Bool?
 }
 
 enum Maximum: String, Codable {

@@ -112,6 +112,22 @@ package final class WebPlatform: StudioPlatformServices {
     package func setExportBadge(_ label: String?) { badge(label) }
     package func requestAttentionIfInactive() { attention() }
 
+    package var isActive: () -> Bool = { true }
+    package var isInFront: Bool { isActive() }
+    /// Whether the system took the notification.
+    package var showNotice: (StudioMessage) -> Bool = { _ in false }
+    private var openNotice: (@MainActor @Sendable () -> Void)?
+    package func notify(_ message: StudioMessage, opened: @escaping @MainActor @Sendable () -> Void, refused: @escaping @MainActor @Sendable () -> Void) {
+        openNotice = showNotice(message) ? opened : nil
+        if openNotice == nil { refused() }
+    }
+
+    func noticeOpened() {
+        let open = openNotice
+        openNotice = nil
+        open?()
+    }
+
     package func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void) {
         refreshTask?.cancel()
         refreshTask = Task { [weak self] in

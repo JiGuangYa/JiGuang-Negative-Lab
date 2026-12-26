@@ -212,13 +212,16 @@ package extension LibraryStore {
         let task = Task { [weak self] in
             guard let self else { return }
             var written = [URL]()
+            let start = uptime()
             do {
                 try await writeContactSheet(session, recipe, to: url, written: &written)
                 contactSheet?.printed = nil
                 contactSheet?.files = written
                 statusNotice = StudioMessage("studio.contactSheetDone", "接触印样已保存：%@",
                                              written.first?.lastPathComponent ?? url.lastPathComponent)
-                platform.requestAttentionIfInactive()
+                finished(since: start, StudioMessage("shell.sheet", "接触印样已保存")) { [first = written.first] store in
+                    if let first { store.revealExport(first) }
+                }
             } catch {
                 for file in written { try? FileManager.default.removeItem(at: file) }
                 contactSheet?.printed = nil
@@ -226,6 +229,7 @@ package extension LibraryStore {
                     statusNotice = StudioMessage("studio.contactSheetCancelled", "已取消接触印样")
                 } else {
                     alert = StudioMessage("studio.contactSheetFailed", "接触印样没有保存：") + .failure(error)
+                    finished(since: start, StudioMessage("shell.sheetfailed", "接触印样没有保存"))
                 }
             }
             contactSheetTask = nil

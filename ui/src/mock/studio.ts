@@ -551,6 +551,8 @@ export function mock(q: URLSearchParams): Transport {
               action: bad ? 'queue' : 'reveal',
             },
           })
+          // As if a click on the notification of the system had led back here.
+          if (q.has('noticed')) receive({ v: 1, kind: 'event', event: 'studio.opened', payload: { queue: bad } })
           exported.completed = exported.failed = 0
         }
         pump()

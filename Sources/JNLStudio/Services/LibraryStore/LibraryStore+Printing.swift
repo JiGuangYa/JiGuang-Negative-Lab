@@ -107,6 +107,7 @@ package extension LibraryStore {
         let task = Task { [weak self] in
             guard let self else { return printer.cancel() }
             var name = ""
+            let start = uptime()
             do {
                 for (index, id) in session.assetIDs.enumerated() {
                     try Task.checkCancellation()
@@ -134,6 +135,7 @@ package extension LibraryStore {
                 photoPrint = nil
                 photoPrintPicture = nil
                 statusNotice = StudioMessage("studio.photosPrinted", "已送到打印机：%@ 页", session.assetIDs.count)
+                finished(since: start, StudioMessage("shell.printed", "%@ 页已送到打印机", session.assetIDs.count))
             } catch {
                 printer.cancel()
                 photoPrint?.printed = nil
@@ -142,6 +144,7 @@ package extension LibraryStore {
                 } else {
                     alert = (name.isEmpty ? StudioMessage("studio.printFailed", "打印已中止：")
                         : StudioMessage("studio.printPhotoFailed", "打印已中止，出错的照片是 %@：", name)) + .failure(error)
+                    finished(since: start, StudioMessage("shell.printfailed", "打印已中止"))
                 }
             }
             photoPrintTask = nil

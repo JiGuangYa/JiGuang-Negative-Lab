@@ -2815,3 +2815,17 @@
 "windows.studio.printPhotoFailed" = "打印已中止，出错的照片是 %@：";
 "windows.studio.printRefused" = "打印系统没有接受这份文档。";
 "windows.photoprint.left" = "不会打印的照片";
+"windows.shell.exported" = "%@ 张已导出";
+"windows.shell.exportfailed" = "%@ 张导出失败";
+"windows.shell.exportpaused" = "导出已暂停，还剩 %@ 张";
+"windows.shell.converted" = "%@ 张已去色罩";
+"windows.shell.convertfailed" = "%@ 张去色罩失败";
+"windows.shell.alsofailed" = "，%@ 张失败";
+"windows.shell.sheet" = "接触印样已保存";
+"windows.shell.sheetfailed" = "接触印样没有保存";
+"windows.shell.album" = "网页相册已保存";
+"windows.shell.albumfailed" = "网页相册没有保存";
+"windows.shell.printed" = "%@ 页已送到打印机";
+"windows.shell.printfailed" = "打印已中止";
+"windows.settings.notify" = "后台完成时通知";
+"windows.settings.notify.hint" = "去色罩、导出、印样、网页相册或打印超过 20 秒，而你在用其他软件时，系统会通知你。通知没有声音，也不显示照片和胶卷的名称。";

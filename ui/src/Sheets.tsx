@@ -869,6 +869,10 @@ function Settings() {
             change={(keepsQuietScenes) => set({ keepsQuietScenes })}
           />
           <small>{t('settings.development.hint')}</small>
+          <hr />
+          <Check data-feature="settings.notify" value={p.notifies !== false} change={(notifies) => set({ notifies })} />
+          <small>{t('settings.notify.hint')}</small>
+          <hr />
           <div className="row">
             <strong>{t('settings.library')}</strong>
             <span style={{ userSelect: 'text' }} className="grow">

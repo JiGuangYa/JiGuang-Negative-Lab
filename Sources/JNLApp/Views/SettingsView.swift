@@ -40,6 +40,8 @@ private struct GeneralSettingsView: View {
     @AppStorage(AutomaticBalance.colourKey) private var balancesColour = true
     // jnl-feature: settings.auto-headroom
     @AppStorage(AutomaticBalance.toneKey) private var keepsQuietScenes = true
+    // jnl-feature: settings.notify
+    @AppStorage(LibraryStore.notifiesDefaultsKey) private var notifies = true
 
     var body: some View {
         Form {
@@ -81,6 +83,13 @@ private struct GeneralSettingsView: View {
                 Toggle(L10n.catalogueTitle("windows.settings.auto-balance", fallback: "自动校正整卷共有的偏色"), isOn: $balancesColour)
                 Toggle(L10n.catalogueTitle("windows.settings.auto-headroom", fallback: "不把灰蒙蒙的画面提到全白"), isOn: $keepsQuietScenes)
                 Text(L10n.catalogueTitle("windows.settings.development.hint", fallback: "去色罩和重新分析时生效，结果可在检查器里调整或移除。以前处理过的照片不变。"))
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryLabel)
+            }
+
+            Section {
+                Toggle(L10n.catalogueTitle("windows.settings.notify", fallback: "后台完成时通知"), isOn: $notifies)
+                Text(L10n.catalogueTitle("windows.settings.notify.hint", fallback: "去色罩、导出、印样、网页相册或打印超过 20 秒，而你在用其他软件时，系统会通知你。通知没有声音，也不显示照片和胶卷的名称。"))
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }

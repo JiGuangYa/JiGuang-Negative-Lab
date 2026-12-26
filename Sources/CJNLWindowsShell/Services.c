@@ -280,7 +280,7 @@ int32_t jnl_version(WCHAR **version) {
 
 LPCWSTR localized(UINT id) {
     // LoadString uses the current UI language and the resource fallback chain.
-    static WCHAR strings[IDS_APPS - IDS_IMAGES + 1][512];
+    static WCHAR strings[IDS_PRINTFAILED - IDS_IMAGES + 1][512];
     WCHAR *value = strings[id - IDS_IMAGES];
     if (!*value && !LoadStringW(GetModuleHandleW(NULL), id, value, 512)) return APP;
     return value;

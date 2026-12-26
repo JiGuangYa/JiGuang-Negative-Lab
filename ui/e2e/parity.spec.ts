@@ -578,6 +578,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await esc()
   await next('editor=Paint')
   await use('shell.settings')
+  await expect(feature(page, 'settings.notify')).toBeVisible()
   await page.getByRole('dialog').getByRole('tab').nth(1).click()
   await expect(feature(page, 'settings.editor')).toBeVisible()
   await esc()

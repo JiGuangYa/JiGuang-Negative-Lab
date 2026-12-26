@@ -52,6 +52,12 @@ package protocol StudioPlatformServices: AnyObject {
     func keepAwake(_ active: Bool)
     func setExportBadge(_ label: String?)
     func requestAttentionIfInactive()
+    /// Whether the user is working in JNL right now.
+    var isInFront: Bool { get }
+    /// Shows a system notification without a sound, in place of an earlier
+    /// one. `opened` follows a click, once JNL is in front again; `refused`
+    /// tells that the user or the system does not allow it.
+    func notify(_ message: StudioMessage, opened: @escaping @MainActor @Sendable () -> Void, refused: @escaping @MainActor @Sendable () -> Void)
     /// Reads a finished answer to a screen reader.
     func announce(_ text: String)
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void)
@@ -74,6 +80,8 @@ package protocol StudioPlatformServices: AnyObject {
 
 package extension StudioPlatformServices {
     var sourceProbe: SourceProbe { SourceProbe() }
+    var isInFront: Bool { true }
+    func notify(_ message: StudioMessage, opened: @escaping @MainActor @Sendable () -> Void, refused: @escaping @MainActor @Sendable () -> Void) { refused() }
     func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) { done(.cancelled) }
     func beginPrinting(pages: Int) throws -> (any PagePrinter)? { throw PrintJob.Failure() }
     /// The web UI has a live region.

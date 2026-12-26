@@ -112,6 +112,9 @@
     "studio.notice": {
       "$ref": "#/$defs/Notice"
     },
+    "studio.opened": {
+      "$ref": "#/$defs/Opened"
+    },
     "studio.prompt": {
       "$ref": "#/$defs/Prompt"
     },
@@ -1952,6 +1955,9 @@
         },
         "dragOut": {
           "$ref": "#/$defs/DragOutFormat"
+        },
+        "notifies": {
+          "type": "boolean"
         }
       },
       "required": []
@@ -7820,6 +7826,9 @@
         },
         "editor": {
           "type": "string"
+        },
+        "notifies": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -10117,6 +10126,17 @@
         "blackAndWhite",
         "unlock",
         "locked"
+      ]
+    },
+    "Opened": {
+      "type": "object",
+      "properties": {
+        "queue": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "queue"
       ]
     },
     "Prompt": {

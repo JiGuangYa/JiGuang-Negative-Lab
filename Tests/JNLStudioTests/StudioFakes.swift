@@ -69,6 +69,12 @@ final class TestPlatform: StudioPlatformServices {
     func keepAwake(_ active: Bool) { activity.append(active) }
     func setExportBadge(_ label: String?) { badge = label }
     func requestAttentionIfInactive() { attentionCount += 1 }
+    var isInFront = true
+    var notices: [(text: String, open: @MainActor @Sendable () -> Void)] = []
+    var refusesNotices = false
+    func notify(_ message: StudioMessage, opened: @escaping @MainActor @Sendable () -> Void, refused: @escaping @MainActor @Sendable () -> Void) {
+        if refusesNotices { refused() } else { notices.append((message.systemText, opened)) }
+    }
     var sourceProbe = SourceProbe()
     var announced: [String] = []
     func announce(_ text: String) { announced.append(text) }

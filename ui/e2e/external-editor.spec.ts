@@ -33,7 +33,7 @@ test('the program is chosen once and a finished photo joins the roll', async ({ 
   // It is a positive for good.
   await added.click({ button: 'right' })
   await page.locator('[data-menu="filmKind"]').click()
-  await expect(page.getByRole('menuitemradio', { name: /按负片处理|Treat as negative/i })).toBeDisabled()
+  await expect(page.getByRole('menuitemradio', { name: /按彩色负片处理|Treat as color negative/i })).toBeDisabled()
   await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await page.keyboard.press('Control+z')

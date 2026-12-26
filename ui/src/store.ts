@@ -349,6 +349,10 @@ export function connect(c: Client) {
       },
     })
   })
+  // Work somebody left open stays open.
+  c.on('studio.opened', (e) => {
+    if (e.queue && !get().sheet && !get().prompt) sheet('queue')
+  })
   c.on('studio.notice', (e) => notice(studioText(e.message), e.action))
 }
 // Foundation returns the key when the host has no localized app bundle.

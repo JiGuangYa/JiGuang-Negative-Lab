@@ -56,6 +56,13 @@ int32_t jnl_version(uint16_t **version);
 // Thread-safe signal. No application data is embedded in the window message.
 void jnl_wake(void);
 void jnl_attention(void);
+// Any thread. Whether a window of this process is in the foreground.
+int32_t jnl_in_front(void);
+// The words of a notification, by the key of their message ("shell.exported").
+int32_t jnl_notice_text(const uint16_t *key, uint16_t **text);
+// Shows a silent notification in place of the last one. It goes when the
+// window comes to the front; a click brings it there and sends "noticeOpened".
+int32_t jnl_notify(const uint16_t *text);
 void jnl_keep_awake(int32_t active);
 // Thread-safe. Whether Windows is about to run out of physical memory.
 int32_t jnl_memory_is_short(void);

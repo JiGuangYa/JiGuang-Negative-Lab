@@ -119,6 +119,15 @@ package final class StudioBridge {
         platform.report = { [weak self] in self?.emit(.error, Self.failure($0)) }
     }
 
+    /// The window is in front again after a click on the notification.
+    package func noticeOpened() {
+        platform.noticeOpened()
+        let queue = store.isShowingExportQueue
+        store.isShowingExportQueue = false
+        if subscribed { emit(.opened, Opened(queue: queue)) }
+        invalidate()
+    }
+
     package func disconnect() {
         generation &+= 1
         subscribed = false

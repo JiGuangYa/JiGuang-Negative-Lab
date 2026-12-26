@@ -19,6 +19,7 @@ final class WindowsStudio {
     nonisolated init() {}
 
     func disconnect() { bridge?.disconnect() }
+    func noticeOpened() { bridge?.noticeOpened() }
 
     func flush(terminating: Bool) -> Bool {
         guard let bridge else { return true }
@@ -79,14 +80,29 @@ final class WindowsStudio {
                 window.submit { _ in _ = try hostCall("host.badge", ["count": Int(label ?? "") ?? 0]) }
             }, attention: { window.submit { _ in jnl_attention() } })
             platform.memoryIsShort = { jnl_memory_is_short() != 0 }
+            platform.isActive = { jnl_in_front() != 0 }
+            platform.showNotice = { message in
+                let shown: Bool? = try? window.onWindow { _ in
+                    var text = ""
+                    for part in message.parts {
+                        var words: String = try nativeText { jnl_notice_text(part.key.wide, $0) }
+                        for value in part.arguments {
+                            if let place = words.range(of: "%@") { words.replaceSubrange(place, with: value) }
+                        }
+                        text += words
+                    }
+                    return jnl_notify(text.wide) == 0
+                }
+                return shown == true
+            }
             platform.clipboardCount = { Int(jnl_share_revision()) }
             platform.writePhotos = { files in
                 let paths = Self.pathList(files)
                 try window.onWindow { _ in try check(jnl_share_copy(paths), "Copy photos") }
             }
             platform.startProgram = { files, program in
-                let paths = files.flatMap { $0.path.wide } + [0]
-                try window.onWindow { _ in try check(jnl_open_with(program.path.wide, paths), "Open in another program") }
+                let paths = Self.pathList(files), program = program.path.wide
+                try window.onWindow { _ in try check(jnl_open_with(program, paths), "Open in another program") }
             }
             platform.startPrinting = { _ in
                 let page: WindowsPrinter.Device? = try window.onWindow { _ in

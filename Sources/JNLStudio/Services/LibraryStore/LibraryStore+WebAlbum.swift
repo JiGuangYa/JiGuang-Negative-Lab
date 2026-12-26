@@ -108,6 +108,7 @@ package extension LibraryStore {
             guard let self else { return }
             // Nothing is left behind by an album that was not finished.
             var unfinished: URL?
+            let start = uptime()
             do {
                 let page = try await writeWebAlbum(session, recipe, to: url, unfinished: &unfinished)
                 webAlbum?.written = nil
@@ -115,7 +116,7 @@ package extension LibraryStore {
                 statusNotice = StudioMessage("studio.webAlbumDone", "网页相册已保存：%@",
                                              recipe.packaging == .file ? page.lastPathComponent
                                                  : page.deletingLastPathComponent().lastPathComponent)
-                platform.requestAttentionIfInactive()
+                finished(since: start, StudioMessage("shell.album", "网页相册已保存")) { $0.revealExport(page) }
             } catch {
                 if let unfinished { try? FileManager.default.removeItem(at: unfinished) }
                 webAlbum?.written = nil
@@ -123,6 +124,7 @@ package extension LibraryStore {
                     statusNotice = StudioMessage("studio.webAlbumCancelled", "已取消网页相册")
                 } else {
                     alert = StudioMessage("studio.webAlbumFailed", "网页相册没有保存：") + .failure(error)
+                    finished(since: start, StudioMessage("shell.albumfailed", "网页相册没有保存"))
                 }
             }
             webAlbumTask = nil
