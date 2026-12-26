@@ -1,0 +1,7 @@
+# STITCH worker report
+
+## Postponed
+
+Finished the shared `JNLCore` data contract and CPU implementation in `Sources/JNLCore/Stitching.swift`. It includes validated linear RGB rasters, affine registration with coarse correlation and subpixel refinement, flat-field correction, exposure equalisation, tiled feathered compositing, progress and cancellation, bracket merging with clipping/noise weights, and proposal-only capture grouping. Added `Tests/JNLCoreTests/StitchingTests.swift` with synthetic registration, seam, bracket and grouping coverage, but the current registration implementation still misses the required subpixel accuracy and the seam/HDR assertions were failing in the last completed run, so this is deliberately a `wip:` commit.
+
+The design keeps all image math in Foundation-only shared code, keeps parts untouched, and writes a metadata note containing the part identifiers. The next steps are to replace the correlation scorer with a robust patch/phase implementation and verify the synthetic quality numbers, then wire the operation into `JNLStudio`/`JNLStudioBridge` and both native interfaces with localization and parity entries, and finally add `docs/stitching.md` plus the browser parity test. Findings not yet encoded include the current coarse scorer's tendency to trade translation against scale on smooth gradients and the need to make cancellation throwing at every tile boundary.
