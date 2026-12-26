@@ -310,16 +310,22 @@ export function mock(q: URLSearchParams): Transport {
     redo: Snapshot[] = []
   /** Studio renders the photos one after the other; `?sharing=ms` for each. */
   let sharing = 0,
+    sharingStitching: number | undefined,
     dragging = false
   const share = (total: number, done: () => void, stitching?: number) => {
     clearInterval(sharing)
+    sharingStitching = stitching
     const each = Number(q.get('sharing') ?? 0)
-    if (!each) return done()
+    if (!each) {
+      sharingStitching = undefined
+      return done()
+    }
     let completed = 0
     patch({ sharing: { completed, total, stitching } })
     sharing = window.setInterval(() => {
       if (++completed < total) return patch({ sharing: { completed, total, stitching } })
       clearInterval(sharing)
+      sharingStitching = undefined
       patch({ sharing: undefined })
       done()
     }, each)
@@ -2277,8 +2283,10 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'cancelShare':
         clearInterval(sharing)
+        const wasStitching = sharingStitching != null
+        sharingStitching = undefined
         patch({ sharing: undefined })
-        return notice(t('studio.shareCancelled'))
+        return notice(t(wasStitching ? 'studio.stitchCancelled' : 'studio.shareCancelled'))
       case 'copy':
         if (a) {
           patch({

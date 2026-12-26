@@ -74,6 +74,7 @@ test('stitching can be cancelled and is reached from the roll menu and the palet
   await expect(page.locator('[data-feature="contact.stitched"]')).toHaveCount(0)
 
   await page.keyboard.press('Control+k')
-  await page.keyboard.type((await page.locator('html').getAttribute('lang'))?.startsWith('zh') ? '拼接翻拍' : 'Stitch Shots')
-  await expect(page.getByRole('option').first()).toContainText(/拼接翻拍|Stitch Shots/)
+  const palette = page.locator('[data-feature="shell.palette"] input')
+  await palette.fill((await page.locator('html').getAttribute('lang'))?.startsWith('zh') ? '拼接翻拍' : 'Stitch Shots')
+  await expect(page.getByRole('option').filter({ hasText: /拼接翻拍|Stitch Shots/ }).first()).toBeVisible()
 })

@@ -37,6 +37,7 @@ swift test --filter 'StitchingTests/twoTurnedShadedNoisyShotsFitTogether|Stitchi
 | --- | --- | --- |
 | Registration, two shots, 1.1 degrees, noise | < 0.3 px | 0.0097 px worst |
 | Registration, 2 × 2 shots with tilt and lens distortion, noise | < 0.3 px | 0.0177 px worst |
+| Linearity of 16 px blocks, two shots, no noise | < 0.5 % | 0.037 % median, 0.112 % worst |
 
 The generated rejection corpus contains 40 fitting pairs and 40 pairs from unrelated,
 repeated or featureless frames. The corpus command is
