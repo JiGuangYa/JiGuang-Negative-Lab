@@ -72,7 +72,7 @@ import * as film from './processing'
 import { yearbook } from './yearbook'
 import { dayOf, rollList } from './rollList'
 import { rank } from '../palette'
-import { balanceable, developed, filmKind, monochrome, fixedDustPhotos, neutralTones, sharesRange, shownValue, type FilmKind } from '../film'
+import { balanceable, developed, filmKind, monochrome, fixedDustPhotos, neutralTones, sharesRange, shownValue, stitchable, type FilmKind } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 /** What the batch wrote after a snapshot; undo of an edit keeps it. */
@@ -311,14 +311,14 @@ export function mock(q: URLSearchParams): Transport {
   /** Studio renders the photos one after the other; `?sharing=ms` for each. */
   let sharing = 0,
     dragging = false
-  const share = (total: number, done: () => void) => {
+  const share = (total: number, done: () => void, stitching?: number) => {
     clearInterval(sharing)
     const each = Number(q.get('sharing') ?? 0)
     if (!each) return done()
     let completed = 0
-    patch({ sharing: { completed, total } })
+    patch({ sharing: { completed, total, stitching } })
     sharing = window.setInterval(() => {
-      if (++completed < total) return patch({ sharing: { completed, total } })
+      if (++completed < total) return patch({ sharing: { completed, total, stitching } })
       clearInterval(sharing)
       patch({ sharing: undefined })
       done()
@@ -362,6 +362,35 @@ export function mock(q: URLSearchParams): Transport {
       }
       notice(t('studio.retouchOpened', editor, created.length + others.length) + left)
     })
+  }
+  /** The selected shots as one new original behind the first. */
+  function stitch(ids: string[]) {
+    const step = Math.max(1, Number(q.get('sharing') ?? 0) ? 5 : 1)
+    share(100 / step, () => {
+      const first = state.rolls.flatMap((r) => r.assets).find((x) => x.id === ids[0])
+      if (!first) return
+      undo.push(snapshot(state))
+      redo.length = 0
+      const key = id(), filename = first.filename.replace(/\.[^.]+$/, '') + '-' + t('stitch.suffix') + '.tif'
+      const whole: FilmAsset = {
+        ...first, id: key, filename, url: first.url.replace(/[^/\\]+$/, filename), stitchedFrom: ids, stitchedInto: undefined,
+        isConverted: false, isEdited: false, adjustments: { ...defaults }, filmAnalysis: undefined, otherDevelopment: undefined,
+        snapshots: undefined, isLocked: undefined, copyOf: undefined, copyIndex: undefined, lastExport: undefined,
+      }
+      const rolls = state.rolls.map((r) => {
+        if (!r.assets.some((x) => ids.includes(x.id))) return r
+        const assets = r.assets.map((x) => (ids.includes(x.id) ? { ...x, stitchedInto: key } : x)),
+          at = assets.findIndex((x) => x.id === ids[0])
+        return { ...r, assets: at < 0 ? assets : assets.toSpliced(at + 1, 0, whole) }
+      })
+      patch({
+        rolls, canUndo: true, canRedo: false,
+        metadata: { ...state.metadata, [key]: state.metadata[ids[0]] }, density: { ...state.density, [key]: state.density[ids[0]] },
+        filteredAssets: state.filteredAssets.flatMap((x) => (x === ids[0] ? [x, key] : [x])),
+        selectedAssetID: key, selectedAssetIDs: [key],
+      })
+      notice(t('studio.stitched', ids.length, filename, 11040, 7328))
+    }, ids.length)
   }
   function readNegative() {
     const owner = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID)),
@@ -2228,6 +2257,9 @@ export function mock(q: URLSearchParams): Transport {
           warning: false,
         } })
       }
+      case 'stitch':
+        if (stitchable(s)) stitch(s.filteredAssets.filter((x) => s.selectedAssetIDs.includes(x)))
+        return
       case 'dragOut': {
         if (c.place === 'inside') return
         dragging = !!c.id

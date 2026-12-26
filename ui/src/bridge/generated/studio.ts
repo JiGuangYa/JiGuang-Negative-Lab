@@ -1218,6 +1218,8 @@ export interface FilmAsset {
   isLocked?: boolean
   lastExport?: ExportRecord
   retouchedFrom?: string
+  stitchedFrom?: string[]
+  stitchedInto?: string
 }
 export interface FilmAdjustments {
   highlightRollOff?: number
@@ -2051,6 +2053,7 @@ export type BatchOperationKind = "conversion" | "dust"
 export interface SharePreparation {
   completed: number
   total: number
+  stitching?: number
 }
 export interface ArchiveStatus {
   folder?: string
@@ -2195,6 +2198,7 @@ export type StudioCommand =
   | ({ type: "cancelShare" })
   | ({ type: "copyPhotos" })
   | ({ type: "externalEdit" })
+  | ({ type: "stitch" })
   | ({ type: "chooseEditor" })
   | ({ type: "dragOut" } & DragOutCommand)
   | ({ type: "syncDensity" })

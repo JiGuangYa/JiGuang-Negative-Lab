@@ -5,6 +5,8 @@ import JNLCore
 package struct SharePreparation: Codable, Sendable, Equatable {
     package var completed = 0
     package let total: Int
+    /// Shots that are being joined. The rest is then in hundredths.
+    package var stitching: Int?
 }
 
 /// A file made for another program. It is good as long as the photo would
@@ -165,7 +167,7 @@ package extension LibraryStore {
     }
 
     /// Runs `make` with progress and a way to cancel.
-    internal func prepareFiles(_ total: Int, failed: @escaping @MainActor () -> Void = {},
+    internal func prepareFiles(_ total: Int, stitching: Int? = nil, failed: @escaping @MainActor () -> Void = {},
                                make: @escaping @MainActor (LibraryStore, @escaping @MainActor (Int) -> Void) async throws -> [URL],
                                done: @escaping @MainActor ([URL]) -> Void) {
         shareTask?.cancel()
@@ -173,12 +175,13 @@ package extension LibraryStore {
         let number = shareNumber
         shareCompleted = 0
         sharePreparation = nil
-        statusNotice = StudioMessage("studio.sharePreparing", "正在准备 %@ 张照片…", total)
+        statusNotice = stitching.map { StudioMessage("studio.stitching", "正在拼接 %@ 张…", $0) }
+            ?? StudioMessage("studio.sharePreparing", "正在准备 %@ 张照片…", total)
         shareTask = Task { [weak self, sharePreparationDelay] in
             // A quick one is over before the panel could be read.
             let shows = Task { [weak self] in
                 try await Task.sleep(for: sharePreparationDelay)
-                if let self, shareNumber == number, !Task.isCancelled { sharePreparation = SharePreparation(completed: shareCompleted, total: total) }
+                if let self, shareNumber == number, !Task.isCancelled { sharePreparation = SharePreparation(completed: shareCompleted, total: total, stitching: stitching) }
             }
             var succeeded = false
             defer {
@@ -201,7 +204,13 @@ package extension LibraryStore {
                 done(files)
             } catch {
                 guard let self, shareNumber == number else { return }
-                statusNotice = Task.isCancelled || error is CancellationError ? StudioMessage("studio.shareCancelled", "已取消准备")
+                if let stitching, !Task.isCancelled, !(error is CancellationError) {
+                    statusNotice = StudioMessage("studio.stitchFailed", "%@ 张没有拼接", stitching)
+                    alert = (error as? StudioMessageError)?.notice ?? StudioMessage("studio.stitchError", "没能拼接：%@", error.localizedDescription)
+                    return
+                }
+                statusNotice = Task.isCancelled || error is CancellationError
+                    ? stitching == nil ? StudioMessage("studio.shareCancelled", "已取消准备") : StudioMessage("studio.stitchCancelled", "已取消拼接")
                     : StudioMessage("studio.shareFailed", "没能准备好照片：%@", error.localizedDescription)
             }
         }

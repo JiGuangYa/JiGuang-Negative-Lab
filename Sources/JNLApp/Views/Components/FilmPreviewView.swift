@@ -794,7 +794,11 @@ struct FilmPreviewView: View {
                     ProgressView(value: Double(progress.completed), total: Double(max(1, progress.total)))
                         .progressViewStyle(.linear)
                         .frame(width: 90)
-                    Text(L10n.catalogueTitle("windows.share.preparing", fallback: "正在准备照片") + "  \(progress.completed) / \(progress.total)")
+                    // jnl-feature: stitch.progress
+                    Text(progress.stitching.map {
+                        L10n.catalogueTitle("windows.stitch.progress", fallback: "正在拼接 %@ 张").replacingOccurrences(of: "%@", with: "\($0)")
+                            + "  \(progress.completed)%"
+                    } ?? L10n.catalogueTitle("windows.share.preparing", fallback: "正在准备照片") + "  \(progress.completed) / \(progress.total)")
                         .font(.system(size: 10.5, weight: .semibold))
                         .monospacedDigit()
                     // jnl-feature: share.cancel

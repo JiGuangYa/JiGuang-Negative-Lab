@@ -8723,5 +8723,41 @@
       "Tests/JNLCoreTests/NegativeDeveloperTests.swift",
       "ui/e2e/development.spec.ts"
     ]
+  },
+  {
+    "id": "photo.stitch",
+    "area": "photo",
+    "titleZh": "拼接翻拍",
+    "titleEn": "Stitch overlapping shots",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/StitchStoreTests.swift",
+      "ui/e2e/stitch.spec.ts"
+    ]
+  },
+  {
+    "id": "stitch.progress",
+    "area": "photo",
+    "titleZh": "拼接进度",
+    "titleEn": "Stitching progress",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Sharing",
+    "tests": [
+      "Tests/JNLStudioTests/StitchStoreTests.swift",
+      "ui/e2e/stitch.spec.ts"
+    ]
+  },
+  {
+    "id": "contact.stitched",
+    "area": "contact",
+    "titleZh": "拼接照片和原片的标记",
+    "titleEn": "Badge of a stitched photo and its shots",
+    "mac": "Sources/JNLApp/Views/Components/ThumbnailImageView.swift#ThumbnailImageView",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "Tests/JNLStudioTests/StitchStoreTests.swift",
+      "ui/e2e/stitch.spec.ts"
+    ]
   }
 ]

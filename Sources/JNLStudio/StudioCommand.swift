@@ -44,6 +44,8 @@ package enum StudioCommand: Hashable, Sendable {
     /// The finished photos, for other programs.
     case copyPhotos
     case externalEdit
+    /// Joins overlapping shots of one frame.
+    case stitch
     case paste
     case selectivePaste
     /// The settings of the photo that was developed last.
@@ -230,6 +232,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .copy: "copy"
         case .copyPhotos: "copyPhotos"
         case .externalEdit: "externalEdit"
+        case .stitch: "stitch"
         case .paste: "paste"
         case .selectivePaste: "selectivePaste"
         case .reuse: "reuse"
@@ -409,7 +412,7 @@ package extension LibraryStore {
         var result: [StudioCommand] = [
             .lightCheck, .retakes, .scanRigs, .backupNow, .restoreArchive, .cancelArchive,
             .importPhotos, .cancelImport, .tether, .exportSelection, .exportPrevious, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .printPhotos, .frameLog, .newAlbum, .editAlbum, .deleteAlbum,
-            .newPhotoAlbum, .albumFromSelection, .renameAlbum, .removeFromAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .externalEdit, .cancelShare, .copy, .paste,
+            .newPhotoAlbum, .albumFromSelection, .renameAlbum, .removeFromAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .externalEdit, .stitch, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .lock, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
             .emptyTrash, .trash, .convert, .treatAsNegative, .treatAsBlackAndWhite, .treatAsSlide, .reset, .neutralBalance, .autoBalance, .rollHeadroom, .matchReference, .greyPair, .restoreFade, .addMask,
@@ -501,6 +504,7 @@ package extension LibraryStore {
         case .ownRange: return ownRangeRefusal
         case .whiteSource: return whiteSourceRefusal(ofRoll: nil)
         case .fixedDust: return fixedDustRefusal(fixedDustPhotos())
+        case .stitch: return stitchRefusal
         case .testStrip:
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
                 "windows.studio.testStripPaused", fallback: "这张照片的基础调整和白平衡都已暂停，先恢复其中一组"))
@@ -631,6 +635,7 @@ package extension LibraryStore {
         case .copy: "拷贝显影设置"
         case .copyPhotos: L10n.catalogueTitle("command.copyPhotos", fallback: "拷贝照片")
         case .externalEdit: externalEditTitle
+        case .stitch: L10n.catalogueTitle("command.stitch", fallback: "拼接翻拍")
         case .paste: pasteTitle
         case .selectivePaste: "选择性粘贴显影设置…"
         case .reuse: reuseTitle
@@ -834,6 +839,7 @@ package extension LibraryStore {
             case .arrange: return showsAlbumOrder && canEditPhotoAlbums
             case .reveal: return !isSourceMissing(asset)
             case .copyPhotos, .printPhotos: return !isBatchRunning
+            case .stitch: return selectedAssetIDs.contains(id) && stitchRefusal == nil
             case .externalEdit: return !isBatchRunning && !isLibraryWriteProtected && !isSourceMissing(asset)
             case .exportSelection, .exportPrevious:
                 return !exportWaits(for: selectedAssetIDs.contains(id) ? selectedAssets : [asset]) && exportQueueWriteProtection == nil
@@ -865,6 +871,7 @@ package extension LibraryStore {
         case .copy: canCopyAdjustments
         case .copyPhotos: selectedAsset != nil && selectedSection != .trash && !isBatchRunning
         case .externalEdit: canEditExternally
+        case .stitch: stitchRefusal == nil
         case .printPhotos: canPrintPhotos
         case .paste: canPasteAdjustments
         case .selectivePaste: canPasteAdjustments
@@ -1100,6 +1107,7 @@ package extension LibraryStore {
         case .copy: copyAdjustments()
         case .copyPhotos: copyPhotos()
         case .externalEdit: editExternally()
+        case .stitch: stitchSelection()
         case .printPhotos: beginPhotoPrint()
         case .paste: pasteAdjustments()
         case .selectivePaste: pasteAdjustmentsSelectively()

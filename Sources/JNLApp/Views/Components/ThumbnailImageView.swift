@@ -42,6 +42,20 @@ struct ThumbnailImageView: View {
                     .help(L10n.catalogueTitle("windows.contact.retouched", fallback: "已在外部修图"))
                     .accessibilityHidden(true)
             }
+            // jnl-feature: contact.stitched
+            if image != nil, asset.isStitched || store.isStitchPart(asset) {
+                let isPart = !asset.isStitched
+                Image(systemName: isPart ? "square.dashed" : "square.grid.2x2.fill")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 18, height: 15)
+                    .background(.black.opacity(0.62), in: Capsule())
+                    .padding(5)
+                    .offset(x: badgeNegative ? 32 : 0)
+                    .help(isPart ? L10n.catalogueTitle("windows.contact.stitch-part", fallback: "已拼入另一张照片")
+                        : L10n.catalogueTitle("windows.contact.stitched", fallback: "拼接而成"))
+                    .accessibilityHidden(true)
+            }
             if badgeNegative && image != nil {
                 Text("负片")
                     .font(.system(size: 8.5, weight: .semibold))

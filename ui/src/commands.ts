@@ -35,7 +35,7 @@ import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeSc
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
-import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange } from './film'
+import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange, stitchable, stitchPart } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const kinds = {
@@ -84,6 +84,7 @@ const features: Record<string, string> = {
   copy: 'edit.copy',
   copyPhotos: 'edit.copy-photos',
   externalEdit: 'edit.external',
+  stitch: 'photo.stitch',
   cancelShare: 'share.cancel',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
@@ -328,7 +329,8 @@ export function convertTitle(s: UI, prefix = 'edit.') {
 }
 /** Everything on screen: the whole roll unless something hides part of it. */
 function batchTitle(s: UI) {
-  const count = s.state.selectedSection === 'trash' ? 0 : pending(s, s.state.filteredAssets),
+  const loose = s.state.filteredAssets.filter((id) => !stitchPart(s.assets.get(id), s.assets)),
+    count = s.state.selectedSection === 'trash' ? 0 : pending(s, loose),
     key = 'command.batch' + (s.state.selectedSection === 'roll' && plain(s) ? 'Roll' : '')
   return count ? t(key + 'Count', count) : t(key)
 }
@@ -702,6 +704,8 @@ export function can(name: string) {
       return !!a && !trash && !busy
     case 'edit.external':
       return !!a && !trash && !busy && !state.protection
+    case 'photo.stitch':
+      return !trash && !busy && !state.protection && stitchable(state)
     case 'share.cancel':
       return !!state.sharing
     case 'edit.paste':
@@ -1082,6 +1086,7 @@ export function execute(name: string, keyboard = false) {
       | 'cancelShare'
       | 'copyPhotos'
       | 'externalEdit'
+      | 'stitch'
       | 'checkUpdates'
       | 'reanalyze',
   ) => void command({ type })
@@ -1301,6 +1306,8 @@ export function execute(name: string, keyboard = false) {
       return simple('copyPhotos')
     case 'edit.external':
       return simple('externalEdit')
+    case 'photo.stitch':
+      return simple('stitch')
     case 'share.cancel':
       return simple('cancelShare')
     case 'edit.paste':

@@ -4375,6 +4375,17 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "stitch"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "chooseEditor"
             }
           },
@@ -7312,6 +7323,15 @@
           "$ref": "#/$defs/ExportRecord"
         },
         "retouchedFrom": {
+          "type": "string"
+        },
+        "stitchedFrom": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "stitchedInto": {
           "type": "string"
         }
       },
@@ -10687,6 +10707,9 @@
           "type": "integer"
         },
         "total": {
+          "type": "integer"
+        },
+        "stitching": {
           "type": "integer"
         }
       },

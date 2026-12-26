@@ -229,6 +229,10 @@ struct ContactSheetView: View {
                 if store.canPerform(.split, source: .photo(asset.id)) {
                     photoCommand(.split, asset)
                 }
+                // jnl-feature: photo.stitch
+                if store.canPerform(.stitch, source: .photo(asset.id)) {
+                    photoCommand(.stitch, asset)
+                }
                 photoCommand(.virtualCopy, asset)
                 // jnl-feature: contact.reveal
                 photoCommand(.reveal, asset)

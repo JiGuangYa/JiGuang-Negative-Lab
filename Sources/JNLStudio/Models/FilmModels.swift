@@ -599,6 +599,11 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     /// The photo this finished file was made from, to be retouched in another
     /// program. It is a positive for good. Stored only for such files.
     package var retouchedFrom: UUID?
+    /// The shots this original was joined from. Their flat field is in it.
+    package var stitchedFrom: [UUID]?
+    /// On a shot: the original it became a part of. Both are missing before
+    /// 0.35 and in photos that were never joined.
+    package var stitchedInto: UUID?
     /// Present only when reorienting a fractional crop would lose precision.
     private var cropBeforeRAWPolicyChange: FrameCrop?
 
@@ -767,6 +772,7 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         copy.caption = caption
         copy.isSlide = isSlide
         copy.retouchedFrom = retouchedFrom
+        copy.stitchedFrom = stitchedFrom
         copy.otherDevelopment = otherDevelopment
         copy.isBlackAndWhite = isBlackAndWhite
         copy.otherMonochrome = otherMonochrome

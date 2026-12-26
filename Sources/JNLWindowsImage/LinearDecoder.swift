@@ -28,6 +28,16 @@ extension WindowsImageDecoder {
         return try body(&scan, raw)
     }
 
+    // WIC can materialize an entire TIFF strip even for a thumbnail.
+    // LibRaw allocates the sensor plane before half-size processing.
+    // Bound the original as well as the destination, before allocating
+    // Swift buffers. Leave headroom for simultaneous preview, detail
+    // and export, especially on machines without a paging file.
+    private static var budget: UInt64 { min(ProcessInfo.processInfo.physicalMemory / 5, 1536 * 1024 * 1024) }
+
+    /// Pixels of a scan without an infrared plane.
+    package static var largestScan: Int { Int(budget / 16) }
+
     /// Header-only path for imports and relinking. Never demosaics or loads a full scan.
     package static func metadata(for url: URL) throws -> ImageMetadata {
         try withScan(url, limit: nil) { scan, _ in scan.metadata }
@@ -44,13 +54,7 @@ extension WindowsImageDecoder {
                 throw WindowsImageDecoderError.invalidDecodedBuffer
             }
             let count = width * height
-            // WIC can materialize an entire TIFF strip even for a thumbnail.
-            // LibRaw allocates the sensor plane before half-size processing.
-            // Bound the original as well as the destination, before allocating
-            // Swift buffers. Leave headroom for simultaneous preview, detail
-            // and export, especially on machines without a paging file.
             let native = UInt64(scan.nativeWidth) * UInt64(scan.nativeHeight)
-            let budget = min(ProcessInfo.processInfo.physicalMemory / 5, 1536 * 1024 * 1024)
             guard max(native, UInt64(count)) <= budget / (scan.infrared == 0 ? 16 : 20) else {
                 throw WindowsImageDecoderError.imageTooLarge
             }

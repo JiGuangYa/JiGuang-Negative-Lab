@@ -7,6 +7,12 @@ import JNLStudio
 /// A nil dimension requires native resolution. Metadata always describes the original.
 package protocol ScanDecoder: Sendable {
     func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan
+    /// The most pixels a scan may have, if there is a limit.
+    var largestScan: Int? { get }
+}
+
+package extension ScanDecoder {
+    var largestScan: Int? { nil }
 }
 
 /// A decoder with a header-only path can import a roll without demosaicing it.
@@ -226,9 +232,11 @@ package final class PortableEngine: StudioImageEngine {
     private let thumbnails: ScanCache
     private let encoder: any ScanExporter
     private let text: (any TextRasterizer)?
+    package let largestScan: Int?
 
     package init(decoder: any ScanDecoder, encoder: any ScanExporter, text: (any TextRasterizer)? = nil) {
         self.text = text
+        largestScan = decoder.largestScan
         cache = ScanCache(decoder)
         thumbnails = ScanCache(decoder)
         self.encoder = encoder
@@ -422,6 +430,11 @@ package final class PortableEngine: StudioImageEngine {
         input.frameLines = settings.captionLines(metadata)
         input.text = text
         return try encoder.export(input, to: destination, recipe: settings, metadata: metadata, sourceURL: asset.url)
+    }
+
+    package func stitchShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> StitchShot {
+        let input = try await cache.request(asset, flatFieldProfile, keeping: false)
+        return try Renderer.stitchShot(input, in: file)
     }
 
     package func suggestHealSource(for asset: FilmAsset, spot: HealSpot, otherSpots: [HealSpot],
