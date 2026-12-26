@@ -14,7 +14,10 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case backups, sources, albums, compare, copyStand, orientation, rollOutput, output, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, evenness, move, fineTune, masks, correction, trash, rollList, photoAlbums, secondDisplay
+        case backups, sources, albums, compare, copyStand, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, evenness, move, fineTune, masks, correction, trash, rollList, photoAlbums, secondDisplay
+=======
+        case backups, sources, albums, compare, copyStand, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, evenness, move, fineTune, masks, correction, trash, rollList, photoAlbums
+>>>>>>> origin/claude/round-5
     }
 
     /// Rows that come from a list of options or from the library.
@@ -86,8 +89,8 @@ package struct StudioMenu: Identifiable, Sendable {
                  [.command(.albumFromSelection)], [.choices(.photoAlbums)], [.command(.removeFromAlbum)],
                  AlbumStep.allCases.map { .command(.arrange($0)) },
              ])],
-            [.command(.virtualCopy), .command(.split), .submenu(.output, [[.command(.externalEdit), .command(.renameFiles)]]), .command(.reveal),
-             .submenu(.move, [[.command(.goToRoll)], [.command(.moveToRoll), .command(.splitRoll)]])],
+            [.command(.virtualCopy), .command(.split), .command(.externalEdit), .command(.reveal),
+             .submenu(.move, [[.command(.goToRoll)], [.command(.moveToRoll), .command(.splitRoll)], [.command(.renameFiles)]])],
             [.command(.trash), .submenu(.trash, [[.command(.restore), .command(.restoreRoll)], [.command(.emptyTrash)]])],
         ]),
         .init(id: .develop, sections: [
@@ -153,7 +156,6 @@ package extension StudioMenu.Family {
         case .copyStand: L10n.catalogueTitle("windows.menu.copyStand", fallback: "翻拍台")
         case .orientation: L10n.catalogueTitle("windows.menu.orientation", fallback: "RAW 方向")
         case .rollOutput: L10n.catalogueTitle("windows.menu.rollOutput", fallback: "整卷输出")
-        case .output: L10n.catalogueTitle("windows.menu.output", fallback: "修图与打印")
         case .rating: L10n.catalogueTitle("windows.menu.rating", fallback: "评分")
         case .label: L10n.catalogueTitle("windows.menu.label", fallback: "色标")
         case .presets: L10n.catalogueTitle("windows.menu.presets", fallback: "预设与配方")

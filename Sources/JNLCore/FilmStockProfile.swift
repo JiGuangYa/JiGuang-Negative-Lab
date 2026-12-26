@@ -101,12 +101,13 @@ public enum FilmStockProfileCatalog {
         builtIn.first { $0.id == id }
     }
 
+    /// `warmth` and `magenta` read like the sliders, see WhiteBalanceScale.
     private static func profile(
         _ id: String,
         _ name: String,
         _ summary: String,
-        _ temperature: Double,
-        _ tint: Double,
+        _ warmth: Double,
+        _ magenta: Double,
         _ contrast: Double,
         _ highlights: Double,
         _ grading: ThreeWayColorGrading
@@ -123,8 +124,8 @@ public enum FilmStockProfileCatalog {
                 shadows: 0.14,
                 whites: 0.06,
                 blacks: -0.06,
-                temperature: temperature,
-                tint: tint,
+                temperature: WhiteBalanceScale.flipped(warmth),
+                tint: WhiteBalanceScale.flipped(magenta),
                 saturation: 0,
                 gamma: 0.90,
                 colorGrading: grading

@@ -212,8 +212,10 @@ package extension LibraryStore {
 
     private var importedPaths: Set<String> { Set(allAssets.map(\.url.standardizedFileURL.path)) }
 
+    /// Somebody at the copy stand waits for the photo: a running export or
+    /// analysis must not keep the look at the folder waiting.
     private nonisolated static func look(in folder: URL, leavingOut exports: URL?) async -> [WatchedFile]? {
-        await Task.detached(priority: .utility) { FolderWatch.files(in: folder, leavingOut: exports) }.value
+        await Task.detached(priority: .userInitiated) { FolderWatch.files(in: folder, leavingOut: exports) }.value
     }
 
     private func watchTetherFolder(_ id: UUID, takingAll: Bool, seen: [URL]) async {
