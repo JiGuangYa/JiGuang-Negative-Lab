@@ -130,10 +130,12 @@ export function strips(assets: FilmAsset[]): StudioState['stripAnalyses'] {
   )
 }
 export function makeLibrary(q: URLSearchParams): StudioState {
+  const requestedCount = Number(q.get('count'))
+  const largeCount = Number.isSafeInteger(requestedCount) && requestedCount > 0 ? requestedCount : 5000
   const rolls = q.has('empty')
     ? []
     : [
-        makeRoll(t('coast'), 0, q.has('large') ? 5000 : 18),
+        makeRoll(t('coast'), 0, q.has('large') ? largeCount : 18),
         makeRoll(t('alps'), 1, 12),
         makeRoll(t('silver'), 2, 10),
         makeRoll(t('lab'), 3, 8),
