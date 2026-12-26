@@ -653,7 +653,8 @@ struct FilmPreviewView: View {
         HStack(alignment: .top, spacing: 8) {
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
-                    if let asset = store.selectedAsset, !store.isComparing {
+                    // The fade bar needs the room.
+                    if let asset = store.selectedAsset, !store.isComparing, store.spatialEditingMode != .fade {
                         Label(
                             // jnl-feature: preview.compare
                             store.isShowingOriginal ? "未调整原片" : (asset.isSlide == true ? asset.positiveTitle : asset.isConverted ? "JNL 正片" : "原始负片"),
@@ -670,7 +671,12 @@ struct FilmPreviewView: View {
                         CastBadge(reading: store.testStrip == nil ? castReading : nil)
                     }
 
-                    if store.spatialEditingMode != .none || store.isEditingFilmAperture {
+                    if store.spatialEditingMode == .fade {
+                        ViewThatFits(in: .horizontal) {
+                            fadeBar(showsTitle: true)
+                            fadeBar(showsTitle: false)
+                        }
+                    } else if store.spatialEditingMode != .none || store.isEditingFilmAperture {
                         HStack(spacing: 8) {
                             // jnl-feature: canvas.grey-summary
                             Label(store.spatialEditingTitle, systemImage: "scope")
@@ -684,8 +690,6 @@ struct FilmPreviewView: View {
                                 cropControls
                             } else if store.spatialEditingMode == .greyPair {
                                 greyPairControls
-                            } else if store.spatialEditingMode == .fade {
-                                fadeControls
                             } else {
                                 Button(
                                     store.isEditingFilmAperture
@@ -875,6 +879,27 @@ struct FilmPreviewView: View {
             .keyboardShortcut(.defaultAction)
     }
 
+    /// In a narrow window only the symbol stands for the title, so that the
+    /// buttons keep their names.
+    private func fadeBar(showsTitle: Bool) -> some View {
+        HStack(spacing: 8) {
+            Group {
+                if showsTitle {
+                    Label(store.spatialEditingTitle, systemImage: "scope").lineLimit(1).fixedSize()
+                } else {
+                    Label(store.spatialEditingTitle, systemImage: "scope").labelStyle(.iconOnly).help(store.spatialEditingTitle)
+                }
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(AppTheme.accent)
+            fadeControls
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 4)
+        .frame(height: 30)
+        .glassEffect(.regular.tint(AppTheme.accent.opacity(0.10)), in: .capsule)
+    }
+
     @ViewBuilder
     private var fadeControls: some View {
         // jnl-feature: canvas.fade-summary
@@ -899,7 +924,7 @@ struct FilmPreviewView: View {
                     ? L10n.catalogueTitle("fade.group.selection", fallback: "按所选照片估算")
                     : L10n.catalogueTitle("windows.canvas.fade-group", fallback: "按整卷估算")) { store.estimateFadeOfGroup() }
                     .buttonStyle(.glass)
-                    .controlSize(.small)
+                    .textControlSize(.small)
                     .disabled(session.isBusy)
                     .help(L10n.catalogueTitle("fade.group.help", fallback: "取多张照片的中间值，适合一起保存、褪色相同的照片"))
             }
@@ -907,17 +932,17 @@ struct FilmPreviewView: View {
             if !store.fadeTargets.isEmpty {
                 Button(StudioMessage("fade.apply", "应用到 %@ 张", store.fadeTargets.count).text) { store.applyFadeToGroup() }
                     .buttonStyle(.glass)
-                    .controlSize(.small)
+                    .textControlSize(.small)
             }
         }
         // jnl-feature: canvas.fade-discard
         Button("取消") { store.discardFade() }
             .buttonStyle(.glass)
-            .controlSize(.small)
+            .textControlSize(.small)
             .help(L10n.catalogueTitle("windows.canvas.fade-discard", fallback: "放弃还原褪色") + "（Esc）")
         Button("完成") { store.perform(.finishEditing) }
             .buttonStyle(.glassProminent)
-            .controlSize(.small)
+            .textControlSize(.small)
             .keyboardShortcut(.defaultAction)
     }
 

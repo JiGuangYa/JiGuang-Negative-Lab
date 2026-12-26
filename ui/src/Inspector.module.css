@@ -352,6 +352,10 @@
 .words label textarea {
   resize: vertical;
 }
-.words > .wrap {
+.words > :global(.wrap) {
+  gap: 4px;
+}
+.words > :global(.wrap) > button {
+  max-width: 100%;
   gap: 4px;
 }

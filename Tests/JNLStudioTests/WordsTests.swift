@@ -90,4 +90,39 @@ struct WordsStoreTests {
         #expect(library.store.asset(withID: ids[0])?.keywords?.contains("Film") == true)
         #expect(library.store.asset(withID: ids[1])?.keywords == ["Film"])
     }
+
+    @Test func typedKeywordsSplitAtEveryUsualSeparator() {
+        #expect(LibraryStore.splitKeywords("地点/京都，夜景、鸭川; 人像；胶片,\n, 展览") == ["地点/京都", "夜景", "鸭川", "人像", "胶片", "展览"])
+        #expect(LibraryStore.splitKeywords(" ， ") == [])
+    }
+
+    @Test func aSelectionEditsOnlyWhatItsPhotosShare() async throws {
+        let library = try await DarkroomLibrary(["A.png", "B.png"])
+        defer { library.close() }
+        let store = library.store, ids = store.rolls[0].assets.map(\.id)
+        store.setSharedKeywords(from: "Kyoto，夜景", for: [ids[0]])
+        store.setSharedKeywords(from: "人像、kyoto", for: [ids[1]])
+        store.setWords(title: "春", for: [ids[0]])
+        let words = store.words(of: ids)
+        #expect(words.keywords == ["Kyoto"] && words.mixesKeywords && words.mixesTitles && words.title.isEmpty && !words.mixesCaptions)
+        // The unchanged field changes nothing, and leaves no undo step.
+        let position = store.editPosition
+        store.setSharedKeywords(from: "Kyoto", for: ids)
+        #expect(store.editPosition == position)
+        store.setSharedKeywords(from: "展览", for: ids)
+        #expect(ids.map { store.asset(withID: $0)?.keywords } == [["夜景", "展览"], ["人像", "展览"]])
+        store.deleteKeyword("展览")
+        #expect(ids.map { store.asset(withID: $0)?.keywords } == [["夜景"], ["人像"]])
+    }
+
+    @Test func renamingStartsWithTheKeyword() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store, id = library.asset.id
+        store.setWords(keywords: ["地点/京都"], for: [id])
+        library.platform.answers = ["地点/大阪"]
+        store.renameKeywordWithPrompt("地点/京都")
+        #expect(library.platform.lastPrompt?.initialText == .literal("地点/京都"))
+        #expect(store.asset(withID: id)?.keywords == ["地点/大阪"])
+    }
 }

@@ -17,14 +17,51 @@ package extension LibraryStore {
         return String(parts.joined(separator: "/").prefix(120))
     }
 
+    /// What somebody typed: Chinese and Western commas, semicolons and new lines all separate.
+    nonisolated static func splitKeywords(_ text: String) -> [String] {
+        text.split { ",，、;；".contains($0) || $0.isNewline }.compactMap { cleanKeyword(String($0)) }
+    }
+
+    nonisolated static func isSameKeyword(_ one: String, _ other: String) -> Bool {
+        one.compare(other, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame
+    }
+
     nonisolated static func cleanKeywords(_ values: [String]?) -> [String]? {
         let result = (values ?? []).compactMap(cleanKeyword)
         let unique = result.reduce(into: [String]()) { output, value in
-            if !output.contains(where: { $0.compare(value, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame }) {
-                output.append(value)
-            }
+            if !output.contains(where: { isSameKeyword($0, value) }) { output.append(value) }
         }
         return unique.isEmpty ? nil : unique
+    }
+
+    /// What all these photos have in common, and where they differ.
+    struct SharedWords: Equatable, Sendable {
+        package var title = "", caption = "", keywords: [String] = []
+        package var mixesTitles = false, mixesCaptions = false, mixesKeywords = false
+    }
+
+    func words(of ids: some Sequence<UUID>) -> SharedWords {
+        let photos = ids.compactMap(asset(withID:))
+        guard let first = photos.first else { return SharedWords() }
+        var words = SharedWords()
+        words.mixesTitles = photos.contains { ($0.title ?? "") != (first.title ?? "") }
+        words.mixesCaptions = photos.contains { ($0.caption ?? "") != (first.caption ?? "") }
+        words.mixesKeywords = photos.contains { ($0.keywords ?? []) != (first.keywords ?? []) }
+        words.title = words.mixesTitles ? "" : first.title ?? ""
+        words.caption = words.mixesCaptions ? "" : first.caption ?? ""
+        words.keywords = (first.keywords ?? []).filter { keyword in
+            photos.allSatisfy { photo in (photo.keywords ?? []).contains { Self.isSameKeyword($0, keyword) } }
+        }
+        return words
+    }
+
+    /// The field holds the keywords these photos share. Each photo keeps its others.
+    func setSharedKeywords(from text: String, for ids: some Sequence<UUID>) {
+        let ids = Array(ids), typed = Self.splitKeywords(text)
+        guard ids.count > 1 else { return setWords(keywords: typed, for: ids) }
+        let shared = words(of: ids).keywords
+        setWords(addKeywords: typed.filter { one in !shared.contains { Self.isSameKeyword($0, one) } },
+                 removeKeywords: shared.filter { one in !typed.contains { Self.isSameKeyword($0, one) } }, for: ids)
     }
 
     func setWords(title: String? = nil, caption: String? = nil, keywords: [String]? = nil,
@@ -36,7 +73,8 @@ package extension LibraryStore {
         let cleanCaption = caption.map { String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2_000)) }
         let cleanKeywords = keywords.flatMap(Self.cleanKeywords)
         let adds = Self.cleanKeywords(addKeywords) ?? []
-        let removes = Set(Self.cleanKeywords(removeKeywords) ?? [])
+        let removes = Self.cleanKeywords(removeKeywords) ?? []
+        func isRemoved(_ keyword: String) -> Bool { removes.contains { Self.isSameKeyword($0, keyword) } }
         let changes = ids.contains { id in
             guard let asset = asset(withID: id) else { return false }
             if let cleanTitle, (cleanTitle.isEmpty ? nil : cleanTitle) != asset.title { return true }
@@ -44,7 +82,7 @@ package extension LibraryStore {
             if keywords != nil, cleanKeywords != asset.keywords { return true }
             if !adds.isEmpty || !removes.isEmpty {
                 let current = asset.keywords ?? []
-                let next = Self.cleanKeywords(current.filter { !removes.contains($0) } + adds)
+                let next = Self.cleanKeywords(current.filter { !isRemoved($0) } + adds)
                 return next != asset.keywords
             }
             return false
@@ -56,7 +94,7 @@ package extension LibraryStore {
                 if let cleanCaption { asset.caption = cleanCaption.isEmpty ? nil : cleanCaption }
                 if keywords != nil { asset.keywords = cleanKeywords }
                 if !adds.isEmpty || !removes.isEmpty {
-                    asset.keywords = Self.cleanKeywords((asset.keywords ?? []).filter { !removes.contains($0) } + adds)
+                    asset.keywords = Self.cleanKeywords((asset.keywords ?? []).filter { !isRemoved($0) } + adds)
                 }
             }
         }
@@ -86,7 +124,7 @@ package extension LibraryStore {
         platform.prompt(StudioPrompt(kind: .renameKeyword,
                                      title: StudioMessage("words.rename", "重命名关键词"),
                                      accept: StudioMessage("studio.rename", "重命名"),
-                                     initialText: StudioMessage("words.renameInitial", keyword)), reply: { [weak self] value in
+                                     initialText: .literal(keyword)), reply: { [weak self] value in
             guard let self, let value, !value.isEmpty else { return }
             self.renameKeyword(keyword, to: value)
         })

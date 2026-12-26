@@ -31,6 +31,7 @@ final class TestPlatform: StudioPlatformServices {
     let defaultExportFolder: URL?
     var answers: [String?] = []
     var prompts: [StudioPrompt.Kind] = []
+    var lastPrompt: StudioPrompt?
     var urls: [URL] = []
     var revealed: URL?
     var opened: URL?
@@ -47,6 +48,7 @@ final class TestPlatform: StudioPlatformServices {
 
     func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void) {
         prompts.append(request.kind)
+        lastPrompt = request
         reply(answers.isEmpty ? nil : answers.removeFirst())
     }
 

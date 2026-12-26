@@ -8658,7 +8658,7 @@
     "titleZh": "全局重命名和删除关键词",
     "titleEn": "Rename and delete keywords everywhere",
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#WordsSection",
-    "windows": "ui/src/Sheets.tsx#Palette",
+    "windows": "ui/src/Inspector.tsx#Words",
     "tests": [
       "Tests/JNLStudioTests/WordsTests.swift",
       "ui/e2e/words.spec.ts"

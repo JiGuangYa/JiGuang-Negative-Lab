@@ -50,7 +50,7 @@ struct PhotoPrintView: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.glass)
-        .controlSize(.small)
+        .textControlSize(.small)
     }
 
     private func text(_ key: String, _ fallback: String) -> String { L10n.catalogueTitle("windows.photoprint." + key, fallback: fallback) }

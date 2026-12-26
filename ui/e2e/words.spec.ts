@@ -46,3 +46,45 @@ test('words screenshots', async ({ page }) => {
     await page.screenshot({ path: `${process.env.JNL_SHOTS}/words-export-${theme}.png`, animations: 'disabled' })
   }
 })
+
+test('keywords take Chinese commas, keep what differs and follow the selection', async ({ page }) => {
+  await load(page)
+  await tab(page, 'info')
+  const words = feature(page, 'inspector.info.words'),
+    field = words.locator('input[aria-label="关键词"]'),
+    chips = words.locator('[data-feature="inspector.info.keyword-chips"]'),
+    cells = page.locator('[data-feature="contact.select"]')
+  await cells.nth(0).click()
+  await field.fill('地点/京都，夜景、鸭川')
+  // Going straight on to the next photo keeps what was typed.
+  await cells.nth(1).click()
+  await expect(field).toHaveValue('')
+  await field.fill('夜景; 人像')
+  await field.blur()
+  await cells.nth(0).click()
+  await expect(field).toHaveValue('地点/京都, 夜景, 鸭川')
+
+  // Together the field shows what both share, and leaving it changes nothing.
+  await cells.nth(1).click({ modifiers: ['Shift'] })
+  await expect(field).toHaveValue('夜景')
+  await field.focus()
+  await field.blur()
+  await field.fill('夜景，展览')
+  await field.press('Enter')
+  await cells.nth(0).click()
+  await expect(field).toHaveValue('地点/京都, 夜景, 鸭川, 展览')
+  await cells.nth(1).click()
+  await expect(field).toHaveValue('夜景, 人像, 展览')
+
+  // Chips add and remove, and the field follows.
+  await chips.filter({ hasText: '鸭川' }).click()
+  await expect(field).toHaveValue('夜景, 人像, 展览, 鸭川')
+  await chips.filter({ hasText: '夜景' }).click()
+  await expect(field).toHaveValue('人像, 展览, 鸭川')
+
+  await chips.filter({ hasText: '展览' }).click({ button: 'right' })
+  await page.getByRole('button', { name: '从整个图库中删除' }).click()
+  await expect(field).toHaveValue('人像, 鸭川')
+  await cells.nth(0).click()
+  await expect(field).toHaveValue('地点/京都, 夜景, 鸭川')
+})

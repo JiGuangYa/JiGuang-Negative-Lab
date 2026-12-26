@@ -1136,7 +1136,7 @@ function Palette() {
                     aria-selected={i === index}
                     aria-disabled={!!refusal}
                     onClick={() => go(row)}
-                    data-feature="inspector.info.keyword-rename-delete" onContextMenu={(e) => {
+                    onContextMenu={(e) => {
                       if (place?.target !== 'keyword') return
                       e.preventDefault()
                       void command({ type: 'words', action: 'renamePrompt', old: place.id })

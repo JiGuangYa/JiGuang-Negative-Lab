@@ -391,7 +391,7 @@ struct InspectorView: View {
                 }
 
                 FrameRecordSection(asset: asset)
-                WordsSection(asset: asset)
+                WordsSection()
 
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(store.metadataLines(for: asset)) { line in
@@ -2864,83 +2864,140 @@ struct InspectorView: View {
 // jnl-feature: inspector.info.sidecar
 private struct WordsSection: View {
     @Environment(LibraryStore.self) private var store
-    let asset: FilmAsset
-    @State private var title: String?
-    @State private var caption: String?
-    @State private var keywords: String?
-    @FocusState private var focused: Field?
-
-    private enum Field { case title, caption, keywords }
 
     var body: some View {
+        let ids = store.effectiveSelectionIDs, words = store.words(of: ids)
         VStack(alignment: .leading, spacing: 9) {
             Label(L10n.catalogueTitle("words.group", fallback: "标题、说明和关键词"), systemImage: "text.badge.plus")
                 .font(.system(size: 13, weight: .semibold))
-            input("words.title", value: asset.title ?? "", field: .title)
-            input("words.caption", value: asset.caption ?? "", field: .caption, multiline: true)
-            input("words.keywords", value: (asset.keywords ?? []).joined(separator: ", "), field: .keywords)
-            if !store.usedKeywords.isEmpty {
-                Text(L10n.catalogueTitle("words.suggestions", fallback: "已用关键词：") + store.usedKeywords.prefix(8).joined(separator: " · "))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+            Group {
+                WordInput(key: "words.title", title: "标题", value: words.title, isMixed: words.mixesTitles) {
+                    store.setWords(title: $0, for: ids)
+                }
+                WordInput(key: "words.caption", title: "说明", value: words.caption, isMixed: words.mixesCaptions, lines: 4) {
+                    store.setWords(caption: $0, for: ids)
+                }
+                WordInput(key: "words.keywords", title: "关键词", value: words.keywords.joined(separator: ", "), isMixed: words.mixesKeywords) {
+                    store.setSharedKeywords(from: $0, for: ids)
+                }
             }
+            // A new selection starts with fields of its own.
+            .id(ids)
+            keywordChips(words.keywords, of: ids)
+            Text(L10n.catalogueTitle("words.hint", fallback: "多个关键词用逗号分开，可用 地点/京都 这样的层级。"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             Button(L10n.catalogueTitle("words.readSidecar", fallback: "读取旁边的 XMP")) {
-                store.readWordsFromSidecars(for: store.effectiveSelectionIDs)
+                store.readWordsFromSidecars(for: ids)
             }
-            .controlSize(.small)
+            .buttonStyle(.glass)
+            .textControlSize(.small)
         }
-        .id(asset.id)
         .padding(11)
         .jnlGlass(cornerRadius: 11)
     }
 
+    /// The keywords of the photos, then others of the library to add.
     @ViewBuilder
-    private func input(_ key: String, value: String, field: Field, multiline: Bool = false) -> some View {
-        let label = L10n.catalogueTitle(key, fallback: key == "words.title" ? "标题" : key == "words.caption" ? "说明" : "关键词")
-        VStack(alignment: .leading, spacing: 3) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
-            TextField(label, text: Binding(get: { draft(for: field, fallback: value) }, set: { setDraft($0, for: field) }), axis: multiline ? .vertical : .horizontal)
-                .textFieldStyle(.roundedBorder)
-                .lineLimit(multiline ? 4 : 1)
-                .focused($focused, equals: field)
-                .onSubmit { commit(field, value: value); focused = nil }
-                .onChange(of: focused) { _, active in if active == nil { commit(field, value: value) } }
+    private func keywordChips(_ keywords: [String], of ids: some Sequence<UUID>) -> some View {
+        let ids = Array(ids)
+        let others = store.usedKeywords.filter { used in !keywords.contains { LibraryStore.isSameKeyword($0, used) } }.prefix(8)
+        if !keywords.isEmpty || !others.isEmpty {
+            ChipRows(spacing: 5) {
+                ForEach(keywords, id: \.self) { keyword in
+                    chip(keyword, symbol: "xmark", tip: L10n.catalogueTitle("words.removeOne", fallback: "移除这个关键词")) {
+                        store.setWords(removeKeywords: [keyword], for: ids)
+                    }
+                }
+                ForEach(others, id: \.self) { keyword in
+                    chip(keyword, symbol: "plus", tip: L10n.catalogueTitle("words.addOne", fallback: "加入这个关键词")) {
+                        store.setWords(addKeywords: [keyword], for: ids)
+                    }
+                    .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 
-    private func draft(for field: Field, fallback: String) -> String {
-        switch field { case .title: title ?? fallback; case .caption: caption ?? fallback; case .keywords: keywords ?? fallback }
-    }
-    private func setDraft(_ value: String, for field: Field) {
-        switch field { case .title: title = value; case .caption: caption = value; case .keywords: keywords = value }
-    }
-    private func commit(_ field: Field, value: String) {
-        let current = draft(for: field, fallback: value)
-        guard current != value else { return }
-        let selected = store.effectiveSelectionIDs
-        guard !selected.isEmpty else { return }
-        switch field {
-        case .title:
-            guard current != (asset.title ?? "") else { return }
-            store.setWords(title: current, for: selected)
-        case .caption:
-            guard current != (asset.caption ?? "") else { return }
-            store.setWords(caption: current, for: selected)
-        case .keywords:
-            let nextKeywords = current.split(separator: ",").map(String.init)
-            if selected.count == 1 {
-                guard nextKeywords != (asset.keywords ?? []) else { return }
-                store.setWords(keywords: nextKeywords, for: selected)
-            } else {
-                let old = asset.keywords ?? []
-                let add = nextKeywords.filter { !old.contains($0) }
-                let remove = old.filter { !nextKeywords.contains($0) }
-                guard !add.isEmpty || !remove.isEmpty else { return }
-                store.setWords(addKeywords: add, removeKeywords: remove, for: selected)
+    private func chip(_ keyword: String, symbol: String, tip: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Text(keyword).lineLimit(1)
+                Image(systemName: symbol).imageScale(.small)
             }
+            .font(.system(size: 11))
         }
-        title = nil; caption = nil; keywords = nil
+        .buttonStyle(.bordered)
+        .buttonBorderShape(.capsule)
+        .textControlSize(.small)
+        .help(tip)
+        .accessibilityLabel(keyword + "，" + tip)
+        .contextMenu {
+            Button(L10n.catalogueTitle("words.renameEverywhere", fallback: "在整个图库中重命名…")) { store.renameKeywordWithPrompt(keyword) }
+            Button(L10n.catalogueTitle("words.deleteEverywhere", fallback: "从整个图库中删除"), role: .destructive) { store.deleteKeyword(keyword) }
+        }
+    }
+}
+
+/// Keeps what is typed until the field is left, also by choosing another photo.
+private struct WordInput: View {
+    let key: String
+    let title: String
+    let value: String
+    let isMixed: Bool
+    var lines = 1
+    let save: (String) -> Void
+    @State private var draft: String?
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        let label = L10n.catalogueTitle(key, fallback: title)
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            TextField(label, text: Binding(get: { draft ?? value }, set: { draft = $0 }),
+                      prompt: Text(isMixed ? L10n.catalogueTitle("words.mixed", fallback: "所选照片不一致") : ""),
+                      axis: lines > 1 ? .vertical : .horizontal)
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(lines)
+                .focused($focused)
+                .onSubmit { commit(); focused = false }
+                .onChange(of: focused) { _, active in if !active { commit() } }
+                .onDisappear { commit() }
+        }
+    }
+
+    private func commit() {
+        guard let text = draft else { return }
+        draft = nil
+        if text != value { save(text) }
+    }
+}
+
+/// Lets small buttons run on to the next line.
+private struct ChipRows: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let frames = place(subviews, in: proposal.width ?? .infinity)
+        return CGSize(width: proposal.width ?? frames.map(\.maxX).max() ?? 0, height: frames.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (view, frame) in zip(subviews, place(subviews, in: bounds.width)) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .init(frame.size))
+        }
+    }
+
+    private func place(_ subviews: Subviews, in width: CGFloat) -> [CGRect] {
+        var x: CGFloat = 0, y: CGFloat = 0, height: CGFloat = 0
+        return subviews.map { view in
+            var size = view.sizeThatFits(.unspecified)
+            size.width = min(size.width, width)
+            if x > 0, x + size.width > width { x = 0; y += height + spacing; height = 0 }
+            defer { x += size.width + spacing; height = max(height, size.height) }
+            return CGRect(origin: CGPoint(x: x, y: y), size: size)
+        }
     }
 }
 
