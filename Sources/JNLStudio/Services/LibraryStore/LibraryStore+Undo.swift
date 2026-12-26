@@ -204,7 +204,7 @@ package extension LibraryStore {
             retrySideFiles()
         }
         let displayedURL = previewAssetID.flatMap { asset(withID: $0)?.url }
-        let retouched = isUndoing ? allAssets.filter(\.isRetouched) : []
+        let retouched = isUndoing ? allAssets.filter { $0.isRetouched || $0.isStitched } : []
         rolls = keepingExports(keepingArrivals(batchLog.replaying(on: snapshot.rolls, since: snapshot.batch), since: snapshot.takenAt))
         if let previewAssetID, asset(withID: previewAssetID)?.url != displayedURL {
             clearPreview(message: .init(native: L10n.text(actionName), key: isUndoing ? "studio.undone" : "studio.redone"))

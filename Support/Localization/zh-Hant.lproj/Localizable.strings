@@ -3159,3 +3159,26 @@
 "shell.package" = "膠卷包已儲存";
 "shell.packagefailed" = "膠卷包沒有儲存";
 "shell.import-package" = "開啟膠卷包";
+
+"command.stitch" = "拼接翻拍";
+"stitch.suffix" = "拼接";
+"windows.photo.stitch" = "拼接翻拍";
+"windows.stitch.progress" = "正在拼接 %@ 張";
+"windows.contact.stitched" = "拼接而成";
+"windows.contact.stitch-part" = "已拼入另一張照片";
+"windows.studio.stitching" = "正在拼接 %@ 張…";
+"windows.studio.stitched" = "已把 %@ 張拼成「%@」，%@ × %@ 像素";
+"windows.studio.stitchReduced" = "，已縮小到這台電腦能開啟的尺寸";
+"windows.studio.stitchCancelled" = "已取消拼接";
+"windows.studio.stitchFailed" = "%@ 張沒有拼接";
+"windows.studio.stitchError" = "沒能拼接：%@";
+"windows.studio.stitchCount" = "選擇 2 到 9 張有重疊的翻拍，再把它們拼成一張";
+"windows.studio.stitchWhole" = "分割出的畫幅、虛擬副本和修圖檔案不能拼接，請選擇整張翻拍";
+"windows.studio.stitchSize" = "%@ 的尺寸與第一張不同。請用同一台相機、同樣的設定翻拍。";
+"windows.studio.stitchOverlap" = "%@ 與其他翻拍找不到足夠的重疊。請讓相鄰兩張至少重疊四分之一，重拍後再試。";
+"windows.studio.stitchMoved" = "這幾張對不齊，膠片在翻拍之間可能移動或翹起了。請壓平膠片、固定相機後重拍。";
+"windows.studio.stitchSame" = "這幾張拍的是膠片的同一部分，不需要拼接。";
+"windows.studio.stitchGaps" = "這幾張拼起來缺了一角。請補拍缺少的部分，再一起拼接。";
+"windows.studio.stitchLarge" = "拼接後的照片太大，這台電腦打不開。請減少張數。";
+"windows.studio.stitchUnreadable" = "沒能完整讀取這幾張原檔，請檢查後再試。";
+"windows.studio.stitchFolder" = "沒能在原檔資料夾「%@」中儲存拼接結果：%@";

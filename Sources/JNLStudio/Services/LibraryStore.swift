@@ -3139,11 +3139,11 @@ package final class LibraryStore {
 
     package func flatFieldProfile(for asset: FilmAsset) -> FlatFieldProfile? {
         // A file that was made for retouching has been evened out already.
-        asset.isRetouched ? nil : location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
+        asset.isEvenAlready ? nil : location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
     }
 
     func thumbnailFlatFieldRevision(for asset: FilmAsset) -> UUID? {
-        guard !asset.isRetouched, let index = location(of: asset.id)?.roll else { return nil }
+        guard !asset.isEvenAlready, let index = location(of: asset.id)?.roll else { return nil }
         if let cached = flatFieldRevisions[index] { return cached.revision }
         guard let profile = rolls[index].flatFieldProfile else { return nil }
         #if JNL_STORE_DIAGNOSTICS

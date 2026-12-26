@@ -63,6 +63,16 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 ## 存下翻拍台
 机位固定不变时，可以在[翻拍台设置](app:command/scanRigs)里把旋转、镜像、RAW 方向、平场和起始预设存成一套，新胶卷会自动套用。
 
+<!-- topic: stitch -->
+## 大画幅分几张拍
+120 或 4×5 的底片一张拍不下，或者想要更多细节时，可以分 2 到 9 张翻拍，再拼成一张。
+
+1. 相机固定不动，只移动底片。曝光、白平衡和对焦都不要变。
+2. 相邻两张至少重叠四分之一，底片压平。
+3. 导入后选中这几张，选[拼接翻拍](app:command/stitch)。
+
+拼好的照片是原片旁边的一张新 TIFF，原来的几张不会改动，批量去色罩时会跳过它们。JNL 只在细节确实对得上时才拼；重叠不够或胶片移动过，会告诉你该重拍哪一张。大片空白的天空没有细节可以对照，请让重叠的部分带上一些景物。
+
 <!-- topic: retakes -->
 ## 同一格拍了几次
 [查找重复翻拍](app:command/retakes)会把同一格的几次翻拍放在一起，按清晰度给出建议。选好要留的一张，其余的移到回收站。
@@ -894,6 +904,16 @@ Stripes usually come from a flickering light. Try a slower shutter speed or full
 <!-- topic: copy-stand -->
 ## Save your copy stand
 If your setup stays in place, save rotation, mirroring, RAW orientation, flat field and a first preset in [Copy stand settings](app:command/scanRigs). New rolls then use them.
+
+<!-- topic: stitch -->
+## Large film in several shots
+If a 120 or 4×5 negative does not fit into one shot, or you want more detail, copy it in 2 to 9 shots and join them.
+
+1. Keep the camera where it is and move only the film. Do not change exposure, white balance or focus.
+2. Let neighbours overlap by at least a quarter, and keep the film flat.
+3. After importing, select the shots and choose [Stitch Shots](app:command/stitch).
+
+The result is a new TIFF beside the originals. The shots stay as they are, and batch conversion leaves them out. JNL only joins shots whose details really match. If they overlap too little or the film has moved, it says which shot to take again. Empty sky has no detail to compare, so let the overlap include something else.
 
 <!-- topic: retakes -->
 ## Several shots of one frame

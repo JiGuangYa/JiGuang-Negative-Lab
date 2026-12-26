@@ -8,6 +8,8 @@ import {
   bundleIcon,
   ArrowSync16Regular,
   PaintBrush16Regular,
+  Grid16Filled,
+  SquareHintArrowBack16Regular,
   CheckmarkCircle16Filled,
   Star16Filled,
   LockClosed16Filled,
@@ -55,7 +57,7 @@ import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, R
 import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, RollGroup, LibraryFilter, PhotoAlbumState, SmartAlbum } from './bridge/generated/studio'
 import { albumAction, can, canRoll, execute, mark, ownAlbum, rollCommand, rowLabel } from './commands'
-import { developed, filmKind, spokenName } from './film'
+import { developed, filmKind, spokenName, stitchPart } from './film'
 import s from './Library.module.css'
 const ImageMultiple20 = bundleIcon(ImageMultiple20Filled, ImageMultiple20Regular)
 const History20 = bundleIcon(History20Filled, History20Regular)
@@ -531,6 +533,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           </SubMenu>
           {offline && <Action data-feature="library.relink" {...target('relinkPhoto')} />}
           <Action data-feature="inspector.frame.split" {...target('split')} />
+          {can('photo.stitch') && <Action menu data-feature="photo.stitch" {...target('stitch')} />}
           <Action menu data-feature="version.create" {...target('virtualCopy')} />
           <Action menu data-feature="contact.reveal" {...target('reveal')} />
           <SubMenu name="photoOutput">
@@ -681,12 +684,13 @@ export function Contact({ strip = false }: { strip?: boolean }) {
               i = from + n,
               missing = missingIn(get().state).has(id),
               changed = changedExports.has(id),
-              scan = scans?.[id]?.map((x) => t('scan.' + x))
+              scan = scans?.[id]?.map((x) => t('scan.' + x)),
+              part = stitchPart(a, assets)
             return (
               <button
                 type="button"
                 data-tip={[rolled ? a.filename + ' · ' + rollFor.get(id)?.name : a.filename, ...(strip ? (scan ?? []) : [])].join('\n')}
-                aria-label={spokenName(a, { index: i, count: ids.length, roll: rolled ? rollFor.get(id)?.name : undefined, offline: missing, changed, scan })}
+                aria-label={spokenName(a, { index: i, count: ids.length, roll: rolled ? rollFor.get(id)?.name : undefined, offline: missing, changed, scan, part })}
                 data-feature="contact.select"
                 key={id}
                 className={s.cell}
@@ -738,6 +742,11 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                   {a.retouchedFrom && !missing && (
                     <small className={s.retouched} data-feature="contact.retouched" title={t('contact.retouched')}>
                       <PaintBrush16Regular />
+                    </small>
+                  )}
+                  {(a.stitchedFrom || part) && !missing && (
+                    <small className={s.stitched} data-feature="contact.stitched" title={t(a.stitchedFrom ? 'contact.stitched' : 'contact.stitch-part')}>
+                      {a.stitchedFrom ? <Grid16Filled /> : <SquareHintArrowBack16Regular />}
                     </small>
                   )}
                   {a.copyIndex && (

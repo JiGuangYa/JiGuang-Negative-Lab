@@ -45,8 +45,10 @@ done
 portable_scratch=$(mktemp -d /tmp/jnl-portable-tests.XXXXXX)
 diagnostics_dir=$(mktemp -d /tmp/jnl-diagnostics.XXXXXX)
 portable_package=""
+stitch_package=$(mktemp -d /tmp/jnl-stitch-package.XXXXXX)
 
 cleanup() {
+  [[ ! -d "$stitch_package" ]] || find "$stitch_package" -depth -delete
   [[ ! -d "$portable_scratch" ]] || find "$portable_scratch" -depth -delete
   [[ ! -d "$diagnostics_dir" ]] || find "$diagnostics_dir" -depth -delete
   [[ -z "$portable_package" || ! -d "$portable_package" ]] || find "$portable_package" -depth -delete
@@ -86,13 +88,7 @@ if [[ -n "$deployment_target" ]]; then
   swiftpm_platform_args=(--triple "$machine_arch-apple-macosx$deployment_target")
 fi
 
-test_args=(
-  test
-  --package-path "$package_under_test"
-  --scratch-path "$portable_scratch"
-  --filter 'JNL(Core|Studio|StudioBridge)Tests'
-  "${swiftpm_platform_args[@]}"
-)
+toolchain_args=("${swiftpm_platform_args[@]}")
 
 # Apple Swift 6.4 Command Line Tools place Swift Testing outside the default
 # runtime search path. Apply the workaround only for that exact toolchain; a
@@ -102,7 +98,7 @@ testing_plugin="/Library/Developer/CommandLineTools/usr/lib/swift/host/plugins/t
 testing_frameworks="/Library/Developer/CommandLineTools/Library/Developer/Frameworks"
 testing_runtime="/Library/Developer/CommandLineTools/Library/Developer/usr/lib"
 if [[ "$swift_version" == *"Swift version 6.4"* && -d "$testing_plugin" ]]; then
-  test_args+=(
+  toolchain_args+=(
     -Xswiftc -plugin-path
     -Xswiftc "$testing_plugin"
     -Xlinker -rpath
@@ -112,7 +108,33 @@ if [[ "$swift_version" == *"Swift version 6.4"* && -d "$testing_plugin" ]]; then
   )
 fi
 
-$swift_driver "${test_args[@]}"
+# Joining shots compares many pairs of pictures: minutes in a debug build,
+# seconds in an optimised one. It needs nothing but JNLCore.
+mkdir -p "$stitch_package/Sources" "$stitch_package/Tests/JNLCoreTests"
+/usr/bin/ditto "$project_dir/Sources/JNLCore" "$stitch_package/Sources/JNLCore"
+cp "$project_dir/Tests/JNLCoreTests/StitchingTests.swift" "$stitch_package/Tests/JNLCoreTests/"
+cat > "$stitch_package/Package.swift" <<'EOF'
+// swift-tools-version: 6.3
+import PackageDescription
+let package = Package(name: "JNLStitching", platforms: [.macOS("15.0")], targets: [
+    .target(name: "JNLCore"), .testTarget(name: "JNLCoreTests", dependencies: ["JNLCore"]),
+])
+EOF
+JNL_STITCH_ALL=1 $swift_driver test -c release -Xswiftc -enable-testing \
+  --package-path "$stitch_package" "${toolchain_args[@]}" > "$stitch_package/log" 2>&1 &
+stitching=$!
+
+$swift_driver test \
+  --package-path "$package_under_test" \
+  --scratch-path "$portable_scratch" \
+  --filter 'JNL(Core|Studio|StudioBridge)Tests' \
+  "${toolchain_args[@]}"
+
+if ! wait $stitching; then
+  cat "$stitch_package/log"
+  exit 1
+fi
+grep -E '^STITCH|Test run with' "$stitch_package/log"
 
 $swift_driver run \
   --package-path "$package_under_test" \

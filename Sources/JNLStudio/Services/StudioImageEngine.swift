@@ -159,9 +159,16 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
         maxDimension: CGFloat
     ) async throws -> DustDetectionResult
     func mayHaveInfraredChannel(_ asset: FilmAsset) async -> Bool
+    /// The whole scan at full size in linear light, evened out by the flat
+    /// field and nothing else, for joining it with others. Kept in `file`.
+    func stitchShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> StitchShot
+    /// The most pixels a scan may have to be opened on this computer.
+    var largestScan: Int? { get }
 }
 
 package extension StudioImageEngine {
+    var largestScan: Int? { nil }
+
     func page(
         for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
         rollDensityReference: RollDensityReference?, maxDimension: CGFloat

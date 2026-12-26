@@ -446,8 +446,13 @@ button.more {
   background: var(--select);
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
-.image .retouched {
+.image .retouched,
+.image .stitched {
   display: flex;
+}
+/* The label of a negative keeps the corner. */
+.image small[data-feature='contact.negative'] ~ .stitched {
+  bottom: 24px;
 }
 .image small ~ .copy {
   left: 36px;

@@ -484,6 +484,10 @@ export const commands = [
     "title": "command.externalEdit"
   },
   {
+    "id": "stitch",
+    "title": "command.stitch"
+  },
+  {
     "id": "cancelShare",
     "title": "command.cancelShare"
   },
@@ -2957,6 +2961,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "command": "scanRigs"
+              }
+            ],
+            [
+              {
+                "command": "stitch"
               }
             ],
             [

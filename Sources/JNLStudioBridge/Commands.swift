@@ -585,6 +585,7 @@ extension StudioBridge {
         case .cancelShare: if s.canPerform(.cancelShare) { try run(.cancelShare) }
         case .copyPhotos: try run(.copyPhotos)
         case .externalEdit: try run(.externalEdit)
+        case .stitch: try run(.stitch)
         case .chooseEditor: s.chooseExternalEditor()
         case .dragOut:
             let c = try read(DragOutCommand.self)

@@ -65,7 +65,7 @@ package struct StudioMenu: Identifiable, Sendable {
         ]),
         .init(id: .roll, sections: [
             [.roll(.importRoll),
-             .submenu(.copyStand, [[.roll(.tether), .command(.scanRigs)], [.command(.retakes), .command(.lightCheck), .command(.fixedDust)]]),
+             .submenu(.copyStand, [[.roll(.tether), .command(.scanRigs)], [.command(.stitch)], [.command(.retakes), .command(.lightCheck), .command(.fixedDust)]]),
              .submenu(.orientation, [[.choices(.orientations)]]),
              .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsBlackAndWhite), .roll(.treatAsSlide)], [.roll(.filmStock)]])],
             [.roll(.convertRoll), .command(.levelRoll),

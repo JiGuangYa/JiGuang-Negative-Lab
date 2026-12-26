@@ -3159,3 +3159,26 @@
 "shell.package" = "ロールパッケージを保存しました";
 "shell.packagefailed" = "ロールパッケージを保存できませんでした";
 "shell.import-package" = "ロールパッケージを開く";
+
+"command.stitch" = "分割撮影をつなぐ";
+"stitch.suffix" = "合成";
+"windows.photo.stitch" = "分割撮影をつなぐ";
+"windows.stitch.progress" = "%@ 枚をつないでいます";
+"windows.contact.stitched" = "分割撮影をつないだ写真";
+"windows.contact.stitch-part" = "つないだ写真の一部";
+"windows.studio.stitching" = "%@ 枚をつないでいます…";
+"windows.studio.stitched" = "%@ 枚をつないで「%@」を作成しました（%@ × %@ ピクセル）";
+"windows.studio.stitchReduced" = "。このコンピュータで開ける大きさに縮小しました";
+"windows.studio.stitchCancelled" = "つなぎ合わせをキャンセルしました";
+"windows.studio.stitchFailed" = "%@ 枚はつなげませんでした";
+"windows.studio.stitchError" = "つなげませんでした：%@";
+"windows.studio.stitchCount" = "重なりのあるカットを 2〜9 枚選ぶと、1 枚につなげます";
+"windows.studio.stitchWhole" = "分割したコマ、仮想コピー、レタッチ済みのファイルはつなげません。撮影したままの写真を選んでください";
+"windows.studio.stitchSize" = "%@ は 1 枚目と大きさが違います。同じカメラ、同じ設定で撮影してください。";
+"windows.studio.stitchOverlap" = "%@ はほかのカットとの重なりが足りません。隣どうしを 4 分の 1 以上重ねて撮り直してください。";
+"windows.studio.stitchMoved" = "位置が合いません。撮影の間にフィルムが動いたか、反った可能性があります。フィルムを平らに押さえ、カメラを固定して撮り直してください。";
+"windows.studio.stitchSame" = "どれもフィルムの同じ部分を写しています。つなぐ必要はありません。";
+"windows.studio.stitchGaps" = "つなぐと欠ける部分があります。足りない部分を撮影して、まとめてつないでください。";
+"windows.studio.stitchLarge" = "つないだ写真が大きすぎて、このコンピュータでは開けません。枚数を減らしてください。";
+"windows.studio.stitchUnreadable" = "元画像を最後まで読み込めませんでした。確認してからもう一度試してください。";
+"windows.studio.stitchFolder" = "元画像のフォルダ「%@」に保存できませんでした：%@";
