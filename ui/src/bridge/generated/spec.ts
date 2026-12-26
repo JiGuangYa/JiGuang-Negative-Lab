@@ -1775,7 +1775,7 @@ export const controls = [
     "title": "inspector.brushRadius"
   },
   {
-    "defaultValue": 0.5,
+    "defaultValue": 0,
     "format": "scaled",
     "id": "dustSensitivity",
     "kind": "slider",
@@ -3024,7 +3024,17 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "split"
         },
         {
-          "command": "renameFiles"
+          "menu": "output",
+          "sections": [
+            [
+              {
+                "command": "externalEdit"
+              },
+              {
+                "command": "renameFiles"
+              }
+            ]
+          ]
         },
         {
           "command": "reveal"
@@ -3046,11 +3056,6 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               }
             ]
           ]
-        }
-      ],
-      [
-        {
-          "command": "externalEdit"
         }
       ],
       [
