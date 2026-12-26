@@ -3086,3 +3086,5 @@
 "windows.guide.results" = "搜索结果";
 "studio.guideUnavailable" = "“%@”现在还不能使用";
 "windows.guide.sheetFirst" = "先关闭打开的对话框，再点一次";
+"windows.guide.missing" = "找不到这一章";
+"windows.guide.missingHint" = "请从左侧选择章节。";

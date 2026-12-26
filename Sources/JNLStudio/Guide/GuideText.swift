@@ -49,7 +49,7 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 
 <!-- topic: flat-field -->
 ## 平场：四角发暗时
-灯箱不均匀，或者镜头有暗角，画面四角就会发暗或偏色。取下底片，用同样的机位、镜头、光圈和对焦拍一张空白灯箱，然后在[翻拍平场](app:panel/flatField)里选“导入空白灯箱图…”，再打开“应用于本卷”。
+灯箱不均匀，或者镜头有暗角，画面四角就会发暗或偏色。取下底片，用同样的机位、镜头、光圈和对焦拍一张空白灯箱，然后在[翻拍平场](app:panel/flatField)里选“导入空白灯箱图”，再打开“应用于本卷”。
 
 移动了相机、镜头或灯箱，就要重新拍一张。
 
@@ -72,7 +72,7 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 # 用扫描仪
 <!-- topic: scanner -->
 ## 扫描软件怎么设置
-- 按“正片”或“原始”方式扫描，不要让扫描软件去色罩。
+- 按正片或原始方式扫描，不要让扫描软件去色罩。
 - 关掉自动曝光、自动颜色和锐化。
 - 存为 16 位 TIFF。JPEG 只有 8 位，大幅调整时天空可能出现断层。
 - 画格四周留一点片边。
@@ -160,7 +160,7 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 ## 片基：颜色准不准的关键
 片基是没有曝光的透明胶片，在画格之间和片边上。JNL 会自己寻找。
 
-- 找不到时，[转换](app:panel/conversion)里会提示。点“Dmin 片基”，再点一下画格外面没有曝光的片边。
+- 找不到时，[转换](app:panel/conversion)里会提示。点“Dmin片基”，再点一下画格外面没有曝光的片边。
 - 不要点到齿孔或灯箱，那里没有胶片。
 - “同步到本卷”可以把取好的片基用到整卷。整卷要用同样的光源和曝光翻拍。
 - “恢复自动”撤掉手动取样。
@@ -358,9 +358,11 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 ## 胶片型号
 [胶片型号](app:command/filmStock)是一条记录，也可以在显影页应用它的建议。只填写型号不会改变画面。
 
+新照片默认使用“JNL 自然暖调”，色温为 +400、色调为 +5。“柔和人像”的色温为 +550、色调为 +8。胶片建议跟着型号名称走，选好型号后可在显影页查看并应用。
+
 <!-- topic: relink -->
 ## 找回原片
-原片移动了，或者硬盘没有接上，照片会显示“离线”。调整都还在，但不能继续显影和导出。
+原片移动了，或者硬盘没有接上，照片会显示“原片已离线”。调整都还在，但不能继续显影和导出。
 
 - 先把硬盘接上。
 - 换了文件夹，选[找回原片](app:command/findOriginals)，指给 JNL 新的位置。JNL 会逐张核对，对不上的跳过。
@@ -720,7 +722,7 @@ JNL 会先问你，不会直接覆盖。你可以从最近的备份恢复，也�
 
 <!-- topic: cast -->
 ## 整张偏色
-1. 确认片基取对了：在[转换](app:panel/conversion)里点“Dmin 片基”，再点画格外的片边。
+1. 确认片基取对了：在[转换](app:panel/conversion)里点“Dmin片基”，再点画格外的片边。
 2. 试[自动白平衡](app:command/autoBalance)，它需要同卷的其他照片。
 3. 在灰色的地方用[点选中性白平衡](app:command/neutralBalance)。
 4. 不确定偏什么颜色，打开[放大偏色](app:command/castView)。
@@ -1144,6 +1146,8 @@ That is dust on the camera, the lens or the light. [Dust in the same place](app:
 <!-- topic: stock -->
 ## Film stock
 [Film stock](app:command/filmStock) is a note about the roll. The Develop page can also apply suggestions for it. Choosing a stock does not change the picture by itself.
+
+New photos start with “JNL Warm”: Temperature +400 and Tint +5. “Soft portrait” uses Temperature +550 and Tint +8. Film recommendations follow the film name. Choose a stock, then review and apply its suggestion on the Develop page.
 
 <!-- topic: relink -->
 ## Finding originals

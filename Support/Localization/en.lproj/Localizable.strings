@@ -3086,3 +3086,5 @@
 "windows.guide.results" = "Results";
 "studio.guideUnavailable" = "“%@” is not available right now";
 "windows.guide.sheetFirst" = "Close the open dialog first, then click again";
+"windows.guide.missing" = "Chapter not found";
+"windows.guide.missingHint" = "Choose a chapter from the list.";

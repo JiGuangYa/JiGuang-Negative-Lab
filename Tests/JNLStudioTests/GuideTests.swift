@@ -19,6 +19,24 @@ struct GuideTests {
         return try String(contentsOf: folder.appendingPathComponent("\(language).lproj/Localizable.strings"), encoding: .utf8)
     }
 
+    private func localizedValues(_ language: String) throws -> Set<String> {
+        try titles(language).split(whereSeparator: \.isNewline).compactMap { line in
+            guard let start = line.range(of: " = \""), line.hasSuffix("\";") else { return nil }
+            return String(line[start.upperBound..<line.index(line.endIndex, offsetBy: -2)])
+        }.reduce(into: Set<String>()) { $0.insert($1) }
+    }
+
+    private func quoted(_ text: String) -> [String] {
+        let expression = try! NSRegularExpression(pattern: #"“([^”]+)”|"([^"\n]+)""#)
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        return expression.matches(in: text, range: range).compactMap { match in
+            for index in 1...2 where match.range(at: index).location != NSNotFound {
+                return (text as NSString).substring(with: match.range(at: index))
+            }
+            return nil
+        }
+    }
+
     @Test func markdownBecomesBlocksAndNothingElse() {
         let chapter = GuideParser.chapter("x", """
         # Title
@@ -63,6 +81,26 @@ struct GuideTests {
     }
 
     /// A link says the name of what it shows, as the menus do.
+    @Test func quotedControlsAreLocalizationValues() throws {
+        // These are example album names, not controls. Every other quoted
+        // name in the chapters must be a visible string from its catalogue.
+        let examples = Set(["Kyoto", "To print", "Place/Kyoto", "京都", "准备放大", "地点/京都"])
+        for (language, chapters) in [("zh-Hans", Guide.chinese), ("en", Guide.english)] {
+            let values = try localizedValues(language)
+            let names = chapters.flatMap { chapter in chapter.sections.flatMap { section in
+                section.blocks.flatMap { block in block.rows.flatMap { row in row.compactMap { cell in cell.map(\.text).joined() } } }
+            } }.flatMap(quoted).filter { !examples.contains($0) }
+            #expect(Set(names).subtracting(values).isEmpty, "\(language): \(Set(names).subtracting(values))")
+        }
+    }
+
+    @Test func languageFallbacksArePredictable() {
+        #expect(Guide.language(for: "zh-Hant") == "zh-Hans")
+        #expect(Guide.language(for: "en-GB") == "en")
+        #expect(Guide.language(for: "fr") == "en")
+        #expect(Guide.language(for: nil) == "en")
+    }
+
     @Test func linksLeadSomewhereAndUseTheNamesOfTheInterface() async throws {
         let library = try await DarkroomLibrary()
         defer { library.close() }

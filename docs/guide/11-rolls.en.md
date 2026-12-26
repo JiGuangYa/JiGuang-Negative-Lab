@@ -11,6 +11,8 @@
 ## Film stock
 [Film stock](app:command/filmStock) is a note about the roll. The Develop page can also apply suggestions for it. Choosing a stock does not change the picture by itself.
 
+New photos start with “JNL Warm”: Temperature +400 and Tint +5. “Soft portrait” uses Temperature +550 and Tint +8. Film recommendations follow the film name. Choose a stock, then review and apply its suggestion on the Develop page.
+
 <!-- topic: relink -->
 ## Finding originals
 If originals were moved or their disk is not connected, the photos are offline. Your adjustments are safe, but you cannot develop or export.

@@ -78,7 +78,7 @@ export function Guide() {
     void loadGuide().then((c) => live && setChapters(c))
     return () => { live = false }
   }, [])
-  const place = placeOf(topic, chapters) ?? placeOf('00-start-here', chapters)
+  const place = placeOf(topic, chapters) ?? (topic === '00-start-here' ? placeOf('00-start-here', chapters) : undefined)
   const matches = searchGuide(query, chapters), searching = !!query.trim()
   const open = (guideTopic: string) => ui({ guideTopic })
   const [jump, setJump] = useState(0)
@@ -149,6 +149,10 @@ export function Guide() {
                   {section.blocks.map((b, j) => <Block key={j} block={b} follow={follow} />)}
                 </section>
               ))}
+              {!place && <div role="status" className={s.none}>
+                <strong>{t('guide.missing')}</strong>
+                <p>{t('guide.missingHint')}</p>
+              </div>}
             </article>
           </ScrollViewer>
         </div>

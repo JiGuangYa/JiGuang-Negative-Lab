@@ -11,6 +11,61 @@ private struct NoSources: ScanDecoder {
     }
 }
 
+/// Foundation's NSString strings-file convenience is only available on
+/// Darwin. Keep the generator portable by reading the tiny OpenStep catalogue
+/// format directly. Localized values use the usual escaped quote, backslash,
+/// and control-character sequences.
+private func stringsTable(_ source: String) -> [String: String] {
+    var result: [String: String] = [:]
+    func unescape(_ value: Substring) -> String {
+        var output = "", escaped = false
+        for character in value {
+            if escaped {
+                switch character {
+                case "n": output.append("\n")
+                case "r": output.append("\r")
+                case "t": output.append("\t")
+                default: output.append(character)
+                }
+                escaped = false
+            } else if character == "\\" {
+                escaped = true
+            } else {
+                output.append(character)
+            }
+        }
+        if escaped { output.append("\\") }
+        return output
+    }
+    for line in source.split(whereSeparator: \.isNewline) {
+        let text = line.trimmingCharacters(in: .whitespaces)
+        guard text.first == "\"" else { continue }
+        var keyEnd: String.Index?
+        var escaped = false
+        for index in text.indices.dropFirst() {
+            let character = text[index]
+            if escaped { escaped = false; continue }
+            if character == "\\" { escaped = true; continue }
+            if character == "\"" { keyEnd = index; break }
+        }
+        guard let keyEnd,
+              let equals = text[keyEnd...].firstIndex(of: "="),
+              let valueStart = text[equals...].firstIndex(of: "\"") else { continue }
+        escaped = false
+        var valueEnd: String.Index?
+        for index in text[text.index(after: valueStart)...].indices {
+            let character = text[index]
+            if escaped { escaped = false; continue }
+            if character == "\\" { escaped = true; continue }
+            if character == "\"" { valueEnd = index; break }
+        }
+        guard let valueEnd else { continue }
+        result[unescape(text[text.index(after: text.startIndex)..<keyEnd])] =
+            unescape(text[text.index(after: valueStart)..<valueEnd])
+    }
+    return result
+}
+
 /// The manual: the Markdown with its tables filled in, the copy for the app
 /// and the parsed chapters for the web interface.
 @MainActor
@@ -21,7 +76,7 @@ private func guide(_ store: LibraryStore) throws -> [String: Any] {
     swift += "package enum GuideText {\n    package struct Chapter: Sendable {\n        package let id: String\n        package let text: String\n    }\n"
     for (language, name) in [("zh-Hans", "chinese"), ("en", "english")] {
         let table = try String(contentsOfFile: "Support/Localization/\(language).lproj/Localizable.strings", encoding: .utf8)
-        let titles = table.propertyListFromStringsFileFormat()
+        let titles = stringsTable(table)
         let tables = Guide.tables(store, language: language) { key in
             guard let title = titles[key] else { fatalError("Missing \(key)") }
             return title

@@ -20,7 +20,8 @@ struct GuideView: View {
 
     var body: some View {
         let matches = Guide.search(query, in: chapters)
-        let place = Guide.place(of: topic, in: chapters) ?? Guide.place(of: "00-start-here", in: chapters)
+        let place = Guide.place(of: topic, in: chapters)
+            ?? (topic == "00-start-here" ? Guide.place(of: "00-start-here", in: chapters) : nil)
         NavigationSplitView {
             // jnl-feature: guide.chapters
             List(selection: Binding(get: { query.isEmpty ? place?.chapter.id : topic }, set: { if let id = $0 { open(id) } })) {
@@ -58,6 +59,12 @@ struct GuideView: View {
                                 .padding(12)
                         }
                     }
+            } else {
+                ContentUnavailableView(
+                    L10n.catalogueTitle("windows.guide.missing", fallback: "找不到这一章"),
+                    systemImage: "book.closed",
+                    description: Text(L10n.catalogueTitle("windows.guide.missingHint", fallback: "请选择左侧的章节。"))
+                )
             }
         }
         .searchable(text: $query, placement: .sidebar, prompt: Text(L10n.catalogueTitle("windows.guide.search", fallback: "搜索手册")))
@@ -72,6 +79,7 @@ struct GuideView: View {
             query = ""
             open(wanted)
         }
+        .textControlSize(.regular)
     }
 
     private func open(_ id: String) {

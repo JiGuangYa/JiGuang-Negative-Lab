@@ -6,9 +6,14 @@ import JNLCore
 package enum Guide {
     package static let languages = ["zh-Hans", "en"]
 
-    /// The one the interface uses.
-    package static var language: String {
-        Bundle.main.preferredLocalizations.first?.hasPrefix("en") == true ? "en" : "zh-Hans"
+    /// The one the interface uses. Chinese variants use the Simplified copy.
+    /// An interface with another language falls back to English.
+    package static var language: String { language(for: Bundle.main.preferredLocalizations.first) }
+
+    package static func language(for preferred: String?) -> String {
+        guard let preferred else { return "en" }
+        if preferred.hasPrefix("zh") { return "zh-Hans" }
+        return "en"
     }
 
     package static let chinese = GuideText.chinese.map { GuideParser.chapter($0.id, $0.text) }

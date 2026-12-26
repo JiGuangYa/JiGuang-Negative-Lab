@@ -3,7 +3,7 @@
 
 <!-- topic: cast -->
 ## 整张偏色
-1. 确认片基取对了：在[转换](app:panel/conversion)里点“Dmin 片基”，再点画格外的片边。
+1. 确认片基取对了：在[转换](app:panel/conversion)里点“Dmin片基”，再点画格外的片边。
 2. 试[自动白平衡](app:command/autoBalance)，它需要同卷的其他照片。
 3. 在灰色的地方用[点选中性白平衡](app:command/neutralBalance)。
 4. 不确定偏什么颜色，打开[放大偏色](app:command/castView)。

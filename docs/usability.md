@@ -1,6 +1,6 @@
 # Usability: what the hand expects
 
-完整的离线章节见 [简体中文使用手册](guide/README.zh-Hans.md) 与 [English user guide](guide/README.en.md)。快捷键、格式和限制表由共享定义生成，见 [中文表格](guide/_generated.zh-Hans.md) 与 [English tables](guide/_generated.en.md)。
+完整的离线章节见 [简体中文使用手册](guide/README.zh-Hans.md) 与 [English user guide](guide/README.en.md)。快捷键、格式和限制表由共享定义生成并随应用提供。
 
 The question behind every row: would somebody who scans, culls and prints film
 expect this movement to do that, without reading a manual? Each habit was tried
