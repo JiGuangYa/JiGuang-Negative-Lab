@@ -220,6 +220,8 @@ final class WindowsHost {
                 let paths = text.components(separatedBy: "\n")
                 if ready { try send(event: "host.filesDropped", payload: ["paths": paths]) }
                 else { pending.append(contentsOf: paths) }
+            case "displays": Task { @MainActor [session] in session.displaysDidChange() }
+            case "secondClosed": Task { @MainActor [session] in session.closeSecondDisplay() }
             case "noticeOpened": Task { @MainActor [session] in session.noticeOpened() }
             case "close": try send(event: "host.closeRequested", payload: [:])
             case "theme": try send(event: "host.themeChanged", payload: themeInfo())

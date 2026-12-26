@@ -1,12 +1,8 @@
-#include "Shell.h"
-#include "../../Vendor/WebView2/include/WebView2.h"
+#include "Browser.h"
 
 #define ORIGIN L"https://app.jnl.local/"
 #define PIXELS L"https://pixels.jnl.local/"
 #define BOOTSTRAPPER L"https://go.microsoft.com/fwlink/p/?LinkId=2124703"
-#define QUERY(p, type, out) (p)->lpVtbl->QueryInterface(p, &IID_##type, (void **)&(out))
-#define RELEASE(p) do { if (p) { (p)->lpVtbl->Release(p); (p) = NULL; } } while (0)
-#define CHECK(call) do { HRESULT result_ = (call); if (FAILED(result_)) return result_; } while (0)
 
 static ICoreWebView2Environment *environment;
 static ICoreWebView2Controller *controller;
@@ -19,22 +15,6 @@ static BOOL workspace;
 static WCHAR folder[32768];
 static LPCWSTR page;
 
-// The process has one WebView. Its immutable callback objects have static
-// storage duration, so no COM release can outlive or invalidate a handler.
-#define HANDLER(name, type, ...) \
-    static HRESULT STDMETHODCALLTYPE name##Query(type *self, REFIID iid, void **out) { \
-        if (!out) return E_POINTER; \
-        *out = NULL; \
-        if (!IsEqualIID(iid, &IID_IUnknown) && !IsEqualIID(iid, &IID_##type)) return E_NOINTERFACE; \
-        *out = self; return S_OK; \
-    } \
-    static ULONG STDMETHODCALLTYPE name##Add(type *self) { return 2; } \
-    static ULONG STDMETHODCALLTYPE name##Release(type *self) { return 1; } \
-    static HRESULT STDMETHODCALLTYPE name##Invoke(type *self, __VA_ARGS__); \
-    static type##Vtbl name##Table = {name##Query, name##Add, name##Release, name##Invoke}; \
-    static type name = {&name##Table}; \
-    static HRESULT STDMETHODCALLTYPE name##Invoke(type *self, __VA_ARGS__)
-
 static BOOL trusted(LPCWSTR uri) {
     return uri && !wcsncmp(uri, ORIGIN, ARRAYSIZE(ORIGIN) - 1);
 }
@@ -46,6 +26,7 @@ HANDLER(navigation, ICoreWebView2NavigationStartingEventHandler,
     if (FAILED(hr) || !trusted(url)) args->lpVtbl->put_Cancel(args, TRUE);
     else {
         shell.ready = FALSE;
+        close_second_window();
         shell.notify(shell.context, "reset", NULL, NULL);
     }
     CoTaskMemFree(url);
@@ -54,6 +35,7 @@ HANDLER(navigation, ICoreWebView2NavigationStartingEventHandler,
 
 HANDLER(newWindow, ICoreWebView2NewWindowRequestedEventHandler,
         ICoreWebView2 *sender, ICoreWebView2NewWindowRequestedEventArgs *args) {
+    if (second_window_requested(environment, args)) return S_OK;
     return args->lpVtbl->put_Handled(args, TRUE);
 }
 
@@ -550,6 +532,7 @@ HRESULT start_browser(void) {
 }
 
 void close_browser(void) {
+    close_second_window();
     if (controller) controller->lpVtbl->Close(controller);
     RELEASE(capture);
     RELEASE(sharedWeb);

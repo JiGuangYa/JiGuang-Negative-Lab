@@ -411,6 +411,19 @@ extension StudioBridge {
         case .castView:
             let on = try read(CastViewCommand.self).on ?? !s.isCastViewOn
             if !on { s.endCastView() } else if !s.isCastViewOn { try run(.castView) }
+        case .secondDisplay:
+            let c = try read(SecondDisplayCommand.self)
+            switch c.action {
+            case .toggle: try run(.secondDisplay)
+            case .close: s.closeSecondDisplay()
+            case .lock: try run(.secondDisplayLock)
+            case .display:
+                guard let id = c.display else { throw StudioError.invalid }
+                try run(.secondDisplayOn(id))
+            case .content:
+                guard let content = c.content else { throw StudioError.invalid }
+                try run(.secondDisplayContent(content))
+            }
         case .lightbox:
             let c = try read(LightboxCommand.self)
             switch c.action {

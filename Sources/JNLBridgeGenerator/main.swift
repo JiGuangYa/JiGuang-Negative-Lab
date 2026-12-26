@@ -110,6 +110,7 @@ private func generate() throws {
                      "tones": CastView.tones, "shares": CastView.shares],
         "densitometer": ["zones": ToneZone.names, "limits": ToneZone.limits, "tint": ToneZone.tint.map(Int.init),
                          "opacity": Int(ToneZone.tintOpacity), "spots": LibraryStore.maximumDensitometerSpots] as [String: Any],
+        "secondDisplayContents": SecondDisplayContent.allCases.map(\.rawValue),
         "lightboxBackdrops": LightboxBackdrop.allCases.map(\.rawValue),
         "lightboxIntervals": LightboxSettings.intervals.map { Int($0) }, "loupeScales": LightboxSettings.loupeScales,
         "lightboxSettings": try JSONSerialization.jsonObject(with: JSONEncoder().encode(LightboxSettings())),

@@ -615,6 +615,12 @@ package final class LibraryStore {
     package var lightboxSettings: LightboxSettings {
         didSet { lightboxSettingsDidChange(from: oldValue) }
     }
+    /// See `LibraryStore+SecondDisplay.swift`.
+    package internal(set) var displays: [ConnectedDisplay] = []
+    package internal(set) var secondDisplay: SecondDisplaySession?
+    package var secondDisplaySettings: SecondDisplaySettings {
+        didSet { secondDisplaySettingsDidChange(from: oldValue) }
+    }
     /// See `LibraryStore+PreviewPages.swift`.
     var previewPages: [UUID: PreviewPage] = [:]
     @ObservationIgnored var pageTask: Task<Void, Never>?
@@ -925,6 +931,7 @@ package final class LibraryStore {
         externalEditor = platform.defaults.string(forKey: Self.externalEditorDefaultsKey).map { URL(fileURLWithPath: $0) }
         dragOutFormat = platform.defaults.string(forKey: Self.dragOutDefaultsKey).flatMap(DragOutFormat.init) ?? .share
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
+        secondDisplaySettings = Self.storedSecondDisplaySettings(platform.defaults)
         tetherSettings = Self.storedTetherSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)
         let defaults = platform.defaults
@@ -955,6 +962,8 @@ package final class LibraryStore {
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()
         }
+        displays = platform.displays
+        platform.observeDisplays { [weak self] in self?.displaysDidChange() }
         platform.observeSourceChanges { [weak self] in
             self?.checkSources()
             self?.backupIfDue()

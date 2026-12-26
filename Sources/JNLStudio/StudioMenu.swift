@@ -14,12 +14,12 @@ package struct StudioMenu: Identifiable, Sendable {
     }
 
     package enum Family: String, CaseIterable, Sendable {
-        case backups, sources, albums, compare, copyStand, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, evenness, move, fineTune, masks, correction, trash, rollList, photoAlbums
+        case backups, sources, albums, compare, copyStand, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, evenness, move, fineTune, masks, correction, trash, rollList, photoAlbums, secondDisplay
     }
 
     /// Rows that come from a list of options or from the library.
     package enum Choices: String, Sendable {
-        case ratings, labels, ratios, guides, orientations, presets, customPresets, snapshots, photoAlbums
+        case ratings, labels, ratios, guides, orientations, presets, customPresets, snapshots, photoAlbums, displays
     }
 
     package indirect enum Item: Hashable, Sendable {
@@ -54,8 +54,12 @@ package struct StudioMenu: Identifiable, Sendable {
         .init(id: .view, sections: [
             [.command(.photoOnly), .command(.sidebar), .command(.inspector), .command(.filmstrip)],
             [.command(.zoom), .command(.actualPixels)],
-            [.submenu(.compare, [[.command(.compare)], [.command(.compareWipe), .command(.compareSideBySide)]])],
-            [.command(.lightbox), .command(.survey), .command(.slideshow)],
+            [.submenu(.compare, [[.command(.compare)], [.command(.compareWipe), .command(.compareSideBySide)], [.command(.survey)]])],
+            [.command(.lightbox), .command(.slideshow),
+             .submenu(.secondDisplay, [
+                 [.command(.secondDisplay)], SecondDisplayContent.allCases.map { .command(.secondDisplayContent($0)) },
+                 [.command(.secondDisplayLock)], [.choices(.displays)],
+             ])],
             [.command(.histogram), .command(.clipping), .command(.castView)],
             [.command(.densitometer), .command(.negativeHealth), .submenu(.guide, [[.choices(.guides)]])],
         ]),
@@ -166,6 +170,7 @@ package extension StudioMenu.Family {
         case .correction: L10n.catalogueTitle("windows.menu.correction", fallback: "校正颜色与白点")
         case .trash: L10n.catalogueTitle("windows.menu.trash", fallback: "回收站")
         case .photoAlbums: L10n.catalogueTitle("windows.menu.photoAlbums", fallback: "相簿")
+        case .secondDisplay: L10n.catalogueTitle("windows.menu.secondDisplay", fallback: "第二显示器")
         case .rollList: L10n.catalogueTitle("windows.menu.rollList", fallback: "胶卷列表")
         }
     }
@@ -211,6 +216,8 @@ package extension LibraryStore {
         case .presets: builtInDevelopmentPresets.map { .command(.applyPreset($0.id)) }
         case .customPresets: customDevelopmentPresets.map { .command(.applyPreset($0.id)) }
         case .snapshots: selectedSnapshots.map { .command(.applySnapshot($0.id)) }
+        // With a single one there is nothing to choose.
+        case .displays: otherDisplays.count > 1 ? otherDisplays.map { .command(.secondDisplayOn($0.id)) } : []
         case .photoAlbums: photoAlbums.map { .command(.toggleAlbum($0.id)) }
         }
     }
@@ -225,6 +232,9 @@ package extension LibraryStore {
         case .castView: isCastViewOn
         case .negativeHealth: showsNegativeHealth && canShowNegativeHealth
         case .densitometer: showsDensitometer
+        case .secondDisplayOn(let id): (secondDisplay?.displayID ?? preferredDisplay?.id) == id
+        case .secondDisplayContent(let content): secondDisplaySettings.content == content
+        case .secondDisplayLock: secondDisplayLock != nil
         case .printerKeys: showsPrinterKeys
         case .testStrip: testStrip != nil
         case .consistency: showsConsistency

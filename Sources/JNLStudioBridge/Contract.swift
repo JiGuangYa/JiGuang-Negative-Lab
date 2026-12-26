@@ -751,6 +751,7 @@ struct StudioState: Codable {
     let record: RecordState?
     let lightbox: LightboxState?
     let lightboxSettings: LightboxSettings
+    let secondDisplay: SecondDisplayState
     let queuePaused: Bool
     let queueProblem: [StudioPhrase]?
     let batch: BatchOperationState?
@@ -858,7 +859,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, photoPrint, recipe, consistency, lightbox, frameLog, words, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, rollList, photoAlbum, reuse, printerKeys, fineTune, speedEdit, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
+    case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, rollList, photoAlbum, reuse, printerKeys, fineTune, speedEdit, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll, secondDisplay
 }
 
 enum ArchiveAction: String, Codable {
@@ -1015,6 +1016,29 @@ struct NegativeState: Codable {
     /// The lines to copy.
     let lines: [[StudioPhrase]]
     let isOpen: Bool
+}
+
+/// The full-screen photo on another display.
+struct SecondDisplayState: Codable, Equatable {
+    /// Where it can go.
+    let displays: [ConnectedDisplay]
+    let content: SecondDisplayContent
+    let displayID: String?
+    let isOpen: Bool
+    let isLocked: Bool
+    let photos: [UUID]
+    /// What the lightbox tells about a single photo.
+    let details: [String]?
+}
+
+enum SecondDisplayAction: String, Codable {
+    case toggle, close, display, content, lock
+}
+
+struct SecondDisplayCommand: Codable {
+    let action: SecondDisplayAction
+    let display: String?
+    let content: SecondDisplayContent?
 }
 
 struct CastViewCommand: Codable {

@@ -79,6 +79,11 @@ package protocol StudioPlatformServices: AnyObject {
     var isPointerOutside: Bool { get }
     /// Shows the print dialog of the system. nil when it was cancelled.
     func beginPrinting(pages: Int) throws -> (any PagePrinter)?
+    var displays: [ConnectedDisplay] { get }
+    /// Calls when a display comes, goes or changes, or the workspace moves to another one.
+    func observeDisplays(_ changed: @escaping @MainActor @Sendable () -> Void)
+    /// Where the window with the photo belongs. Nil closes it.
+    func showSecondDisplay(on id: String?)
 }
 
 package extension StudioPlatformServices {
@@ -88,6 +93,9 @@ package extension StudioPlatformServices {
     func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) { done(.cancelled) }
     var isPointerOutside: Bool { false }
     func beginPrinting(pages: Int) throws -> (any PagePrinter)? { throw PrintJob.Failure() }
+    var displays: [ConnectedDisplay] { [] }
+    func observeDisplays(_ changed: @escaping @MainActor @Sendable () -> Void) {}
+    func showSecondDisplay(on id: String?) {}
     /// The web UI has a live region.
     func announce(_ text: String) {}
     func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) {}

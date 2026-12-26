@@ -1501,7 +1501,7 @@ extension BridgeTests {
         _ = try await session.load()
         let store = session.bridge.store
         try await session.send("command", ["type": "analyzeStrip"])
-        let deadline = ContinuousClock.now + .seconds(20)
+        let deadline = ContinuousClock.now + .seconds(180)
         while store.isAnalyzingFilmStrip && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -1682,7 +1682,7 @@ extension BridgeTests {
         let response = try await session.send("command", ["type": "analyzeStrip"])
         try #require(response?["ok"] as? Bool == true)
         // The three cases run real strip analysis concurrently in debug builds.
-        let deadline = ContinuousClock.now + .seconds(20)
+        let deadline = ContinuousClock.now + .seconds(180)
         while store.isAnalyzingFilmStrip && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
         }

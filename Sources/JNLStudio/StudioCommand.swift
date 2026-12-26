@@ -134,6 +134,10 @@ package enum StudioCommand: Hashable, Sendable {
     case slideshow
     case lightboxBackdrop
     case lightboxDetails
+    case secondDisplay
+    case secondDisplayOn(String)
+    case secondDisplayContent(SecondDisplayContent)
+    case secondDisplayLock
     case loupeScale
     case compareWipe
     case compareSideBySide
@@ -320,6 +324,10 @@ package enum StudioCommand: Hashable, Sendable {
         case .slideshow: "slideshow"
         case .lightboxBackdrop: "lightboxBackdrop"
         case .lightboxDetails: "lightboxDetails"
+        case .secondDisplay: "secondDisplay"
+        case .secondDisplayOn: "secondDisplayOn"
+        case .secondDisplayContent(let content): "secondDisplayContent." + content.rawValue
+        case .secondDisplayLock: "secondDisplayLock"
         case .loupeScale: "loupeScale"
         case .compareWipe: "compareWipe"
         case .compareSideBySide: "compareSideBySide"
@@ -417,12 +425,13 @@ package extension LibraryStore {
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .rollWhites, .whiteSource, .sharedRange, .ownRange, .fixedDust, .level, .fitFrame,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .whatsNew, .revealLog, .revealLibrary,
-            .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightGroups, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
+            .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightGroups, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .secondDisplay, .secondDisplayLock, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .findOriginals, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .filmStock, .rollHistory, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
             .undo, .redo, .sidebar, .photoOnly, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys, .burnEdges, .printMap,
         ]
+        result += SecondDisplayContent.allCases.map { .secondDisplayContent($0) }
         result += [.filterRolls] + RollGrouping.allCases.map { .groupRolls($0) }
         result += AlbumStep.allCases.map { .arrange($0) } + photoAlbums.map { .toggleAlbum($0.id) }
         result += StudioCommand.fineTuning
@@ -482,6 +491,8 @@ package extension LibraryStore {
         case .reuse: return reuseRefusal
         case .filterRolls, .groupRolls: return canArrangeRolls ? nil : StudioMessage("studio.rollsTooFew", "图库里有两卷以上胶卷时才需要筛选和分组")
         case .arrange: return arrangeRefusal
+        case .secondDisplay, .secondDisplayOn, .secondDisplayContent: return secondDisplayRefusal
+        case .secondDisplayLock: return secondDisplay == nil ? StudioMessage("studio.secondDisplayClosed", "先在第二显示器显示照片") : StudioMessage("studio.selectFirst", "先选择一张照片")
         case .lock: return lockRefusal
         case .goToRoll:
             if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
@@ -730,6 +741,13 @@ package extension LibraryStore {
             : L10n.catalogueTitle("command.slideshow", fallback: "幻灯片放映")
         case .lightboxBackdrop: L10n.catalogueTitle("command.lightboxBackdrop", fallback: "切换灯箱底色")
         case .lightboxDetails: L10n.catalogueTitle("command.lightboxDetails", fallback: "显示照片信息")
+        case .secondDisplay:
+            secondDisplay == nil
+                ? L10n.catalogueTitle("command.secondDisplay", fallback: "在第二显示器显示照片")
+                : L10n.catalogueTitle("command.secondDisplayClose", fallback: "关闭第二显示器上的照片")
+        case .secondDisplayOn(let id): displays.first { $0.id == id }?.name ?? ""
+        case .secondDisplayContent(let content): content.title
+        case .secondDisplayLock: L10n.catalogueTitle("command.secondDisplayLock", fallback: "锁定这张照片")
         case .loupeScale: L10n.catalogueTitle("command.loupeScale", fallback: "切换放大镜倍率")
         case .compareWipe: L10n.catalogueTitle("command.compareWipe", fallback: "拉帘对比")
         case .compareSideBySide: L10n.catalogueTitle("command.compareSideBySide", fallback: "并排对比")
@@ -979,6 +997,9 @@ package extension LibraryStore {
         case .lightbox: lightbox != nil || canOpenLightbox
         case .slideshow: lightbox == nil ? canOpenLightbox : lightbox?.isSurvey != true && lightboxPhotos.count > 1
         case .lightboxBackdrop, .lightboxDetails: lightbox != nil
+        case .secondDisplay, .secondDisplayContent: secondDisplay != nil || secondDisplayRefusal == nil
+        case .secondDisplayOn(let id): otherDisplays.contains { $0.id == id } && (secondDisplay != nil || selectedAsset != nil)
+        case .secondDisplayLock: canLockSecondDisplay
         case .loupeScale: lightbox != nil && lightbox?.isSurvey != true
         case .compareWipe, .compareSideBySide: canCompare
         case .saveSnapshot: canSaveSnapshot
@@ -1209,6 +1230,10 @@ package extension LibraryStore {
             let all = LightboxBackdrop.allCases
             lightboxSettings.backdrop = all[(all.firstIndex(of: lightboxSettings.backdrop)! + 1) % all.count]
         case .lightboxDetails: lightboxSettings.showsDetails.toggle()
+        case .secondDisplay: toggleSecondDisplay()
+        case .secondDisplayOn(let id): openSecondDisplay(on: id)
+        case .secondDisplayContent(let content): showOnSecondDisplay(content)
+        case .secondDisplayLock: toggleSecondDisplayLock()
         case .loupeScale:
             let all = LightboxSettings.loupeScales
             lightboxSettings.loupeScale = all[((all.firstIndex(of: lightboxSettings.loupeScale) ?? -1) + 1) % all.count]

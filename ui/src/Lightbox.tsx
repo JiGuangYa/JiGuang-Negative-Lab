@@ -531,7 +531,7 @@ function SinglePhoto() {
   )
 }
 
-const Stars = ({ n }: { n: number }) => (
+export const Stars = ({ n }: { n: number }) => (
   <span className={s.stars} aria-label={t('stars', n)}>
     {Array.from({ length: n }, (_, i) => <Star20Filled key={i} />)}
   </span>

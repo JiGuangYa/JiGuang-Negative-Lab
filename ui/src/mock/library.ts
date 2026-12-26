@@ -246,6 +246,13 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     printMapSettings: { seconds: 10, format: 'png' },
     webAlbumRecipe: webAlbum,
     lightboxSettings,
+    secondDisplay: {
+      displays: q.has('onedisplay') ? [] : [
+        { id: 'studio', name: 'DELL U2723QE', hasWorkspace: false },
+        { id: 'wall', name: 'LG TV', hasWorkspace: false },
+      ],
+      content: 'photo', isOpen: false, isLocked: false, photos: [],
+    },
     exportDestinationFolder: 'D:/JNL Exports',
     exportSameName: 'rename',
     exportJobs: [],

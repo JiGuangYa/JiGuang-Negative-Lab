@@ -41,7 +41,7 @@ private struct Message<T: Encodable>: Encodable {
 @MainActor
 package final class StudioBridge {
     package let store: LibraryStore
-    let platform: WebPlatform
+    package let platform: WebPlatform
     let history = StudioUndoHistory()
     let hello: Hello
     var revision = 0

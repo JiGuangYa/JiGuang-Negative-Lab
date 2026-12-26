@@ -828,6 +828,14 @@ export const commands = [
     "title": "command.lightboxDetails"
   },
   {
+    "id": "secondDisplay",
+    "title": "command.secondDisplay"
+  },
+  {
+    "id": "secondDisplayLock",
+    "title": "command.secondDisplayLock"
+  },
+  {
     "id": "loupeScale",
     "title": "command.loupeScale"
   },
@@ -970,6 +978,18 @@ export const commands = [
   {
     "id": "printMap",
     "title": "command.printMap"
+  },
+  {
+    "id": "secondDisplayContent.photo",
+    "title": "command.secondDisplayContent.photo"
+  },
+  {
+    "id": "secondDisplayContent.comparison",
+    "title": "command.secondDisplayContent.comparison"
+  },
+  {
+    "id": "secondDisplayContent.lightbox",
+    "title": "command.secondDisplayContent.lightbox"
   },
   {
     "id": "filterRolls",
@@ -2727,6 +2747,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               {
                 "command": "compareSideBySide"
               }
+            ],
+            [
+              {
+                "command": "survey"
+              }
             ]
           ]
         }
@@ -2736,10 +2761,38 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "lightbox"
         },
         {
-          "command": "survey"
+          "command": "slideshow"
         },
         {
-          "command": "slideshow"
+          "menu": "secondDisplay",
+          "sections": [
+            [
+              {
+                "command": "secondDisplay"
+              }
+            ],
+            [
+              {
+                "command": "secondDisplayContent.photo"
+              },
+              {
+                "command": "secondDisplayContent.comparison"
+              },
+              {
+                "command": "secondDisplayContent.lightbox"
+              }
+            ],
+            [
+              {
+                "command": "secondDisplayLock"
+              }
+            ],
+            [
+              {
+                "choices": "displays"
+              }
+            ]
+          ]
         }
       ],
       [
@@ -3827,6 +3880,11 @@ export const searchFields = {
   "迫冲": "push",
   "镜头": "lens"
 }
+export const secondDisplayContents = [
+  "photo",
+  "comparison",
+  "lightbox"
+]
 export const shapes = [
   "border",
   "portrait",
@@ -4155,6 +4213,13 @@ export const shortcutSpecs = [
     "modifiers": 3,
     "scope": "menu",
     "slot": "menu.consistency.k"
+  },
+  {
+    "id": "secondDisplay",
+    "key": "d",
+    "modifiers": 3,
+    "scope": "menu",
+    "slot": "menu.secondDisplay.d"
   },
   {
     "id": "undo",

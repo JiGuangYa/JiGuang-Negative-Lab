@@ -66,6 +66,7 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        store?.endSecondDisplay()
         updater?.installReadyUpdateOnQuit()
     }
 
@@ -171,6 +172,7 @@ private struct UpdateCommands: Commands {
 // jnl-feature: album.last
 // jnl-feature: yearbook.show
 // jnl-feature: lightbox.open
+// jnl-feature: second-display.window
 // jnl-feature: edit.copy
 // jnl-feature: edit.copy-photos
 // jnl-feature: edit.external
@@ -270,8 +272,11 @@ private struct MenuRow: View {
             }
         }
         .keyboardShortcut(shortcut)
-        .disabled(!store.canPerform(command, source: source, hasLayout: layout != nil))
+        .disabled(!isEnabled)
+        .help(isEnabled ? "" : store.refusal(of: command)?.text ?? "")
     }
+
+    private var isEnabled: Bool { store.canPerform(command, source: source, hasLayout: layout != nil) }
 
     private var title: String {
         store.title(for: command, source: source, inspectorVisible: layout?.showsInspector.wrappedValue,
