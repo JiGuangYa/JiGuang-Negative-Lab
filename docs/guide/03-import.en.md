@@ -1,9 +1,25 @@
 # Import
+<!-- topic: import -->
+## Files and folders
+Choose [Import film](app:command/importPhotos), or drop a folder on the window.
 
-Choose **File › Import film…** for files or folders. With multiple folders, create one roll per folder or put everything in one roll. The folder name becomes the roll name. A duplicate name gets its parent folder as context.
+- With several folders you can make one roll of each, or put everything into one.
+- A RAW file and a JPEG of the same name count as one photo. JNL uses the RAW file.
+- JNL tells you about photos that are already in the library. Those in the trash can be restored at once.
+- You can cancel at any time. The library then stays as it was.
 
-Long imports show progress and the current file. You can cancel at any time. A cancelled import leaves the library unchanged. After import, the notice can start conversion. **Import › Convert after import** is off by default.
+JNL remembers where the originals are. It does not copy or move them, so please do not move or rename them later. If you did, see [Finding originals](topic:relink).
 
-Imported photos keep their original path. If you choose to copy files to a drive, verify every file before removing the card. A duplicate name receives a new name.
+<!-- topic: card -->
+## From a memory card
+JNL asks whether to copy the files to a disk first. If you do, every file is checked after copying, and JNL tells you when the card can be removed. You can save a second copy at the same time.
 
-If a photo is already in the trash, JNL offers to restore it instead of creating a second record.
+If you use the files on the card directly, the photos go offline when the card is removed.
+
+<!-- topic: import-convert -->
+## Develop right after importing
+Turn on “Remove the mask after importing” under Library in [Settings](app:settings). It is off at first.
+
+<!-- topic: new-photos -->
+## More photos in the same folder
+Choose [Find New Photos](app:command/findNewPhotos) in the Roll menu. Only photos that are not in the library are added.

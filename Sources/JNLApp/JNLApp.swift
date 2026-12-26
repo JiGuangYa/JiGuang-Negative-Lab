@@ -129,6 +129,16 @@ struct JiGuangNegativeLabApp: App {
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
 
+        Window(L10n.catalogueTitle("command.guide", fallback: "使用手册"), id: "guide") {
+            GuideView()
+                .environment(store)
+                .frame(minWidth: CGFloat(640).withText, minHeight: 420)
+                .scalesText()
+        }
+        .defaultSize(width: 860, height: 640)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+
         Settings {
             SettingsView()
                 .environment(store)

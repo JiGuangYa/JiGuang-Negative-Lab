@@ -80,6 +80,14 @@ definitions.StudioCommand = {oneOf:commands.map(({type,payload}) => ({type:'obje
   required:['type',...(payload ? definitions[payload].required : [])]}))}
 const swift = execFileSync('swift',['run','jnl-bridge-gen'],{encoding:'utf8',stdio:['ignore','pipe','inherit']})
 const specs = JSON.parse(swift)
+// The manual is written in docs/guide; its tables and both copies are not.
+for (const [path, text] of Object.entries({...specs.guide.files, 'Sources/JNLStudio/Guide/GuideText.swift': specs.guide.swift})) {
+  if (existsSync(path) && read(path) === text) continue
+  if (check) {
+    console.error(path + ' is stale. Run node scripts/generate-bridge.mjs')
+    process.exitCode = 1
+  } else writeFileSync(path, text)
+}
 let ts = generated + "import type { HostMethods, HostEvents } from '../host'\nexport type UUID = string\n"
 function ref(name) {
   if (name.startsWith('[')) return name.startsWith('[String: ') ? 'Record<string, '+ref(name.slice(9,-1))+'>' : ref(name.slice(1,-1))+'[]'
@@ -127,13 +135,17 @@ const range = (id, step) => {
   const values = c.format === 'logRadius' ? c.range.map(n=>+Math.exp(n).toFixed(7)) : c.range
   return [...values,c.step ?? step]
 }
+const guidePanels = Object.fromEntries(specs.guide.panels.map(({id, ...panel}) => [id, panel]))
+output('guide.json', JSON.stringify(specs.guide.chapters) + '\n')
+delete specs.guide
+specs.guidePanels = guidePanels
 const ranges = {...specs.stripRanges, size:[72,220,4]}
 for (const [id, step] of Object.entries({exposure:.05,contrast:.01,highlights:.01,shadows:.01,whites:.01,
   blacks:.01,highlightRollOff:.01,shadowRollOff:.01,temperature:10,tint:1,keystoneHorizontal:.01,keystoneVertical:.01})) ranges[id] = range(id,step)
 Object.assign(ranges, {straightenDegrees:range('straighten',.1),amount:range('gradeAmount',.01),hue:range('gradeHue',1),
   brush:range('brushRadius',.001),radius:range('spotRadius',.001),paper:range('paperWarmth',.01),localRadius:range('radiusX',.005),localEV:range('localExposure',.05),headroom:range('whiteHeadroom',.01)})
 delete specs.stripRanges
-const annotations = {printSize:'ExportPrintSize',printPapers:'Record<PrintLengthUnit, number[][]>',photoPrint:'PhotoPrintSettings',printMargin:'readonly [number, number, number]',cropOptions:'{ id: CropAspectPreset; size: string; extended: boolean }[]',menuSpecs:'{ id: string; sections: MenuRow[][] }[]',curveStyles:'{ id: string; points: CurvePoint[] }[]',defaults:'FilmAdjustments',recipe:'ExportRecipe',sheet:'ExportFrame',contactSheet:'ContactSheetRecipe',webAlbum:'WebAlbumRecipe',lightboxSettings:'LightboxSettings',paperGrades:'{ grade: number; label: string; slope: number }[]',ratios:'Record<CropAspectPreset, number>',albumFields:'{ id: SmartAlbumField; comparisons: SmartAlbumComparison[]; choices: string[]; isText: boolean }[]'}
+const annotations = {guidePanels:'Record<string, { tab: string; section: string; topic: string }>',printSize:'ExportPrintSize',printPapers:'Record<PrintLengthUnit, number[][]>',photoPrint:'PhotoPrintSettings',printMargin:'readonly [number, number, number]',cropOptions:'{ id: CropAspectPreset; size: string; extended: boolean }[]',menuSpecs:'{ id: string; sections: MenuRow[][] }[]',curveStyles:'{ id: string; points: CurvePoint[] }[]',defaults:'FilmAdjustments',recipe:'ExportRecipe',sheet:'ExportFrame',contactSheet:'ContactSheetRecipe',webAlbum:'WebAlbumRecipe',lightboxSettings:'LightboxSettings',paperGrades:'{ grade: number; label: string; slope: number }[]',ratios:'Record<CropAspectPreset, number>',albumFields:'{ id: SmartAlbumField; comparisons: SmartAlbumComparison[]; choices: string[]; isText: boolean }[]'}
 const stable = value => Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ?
   Object.fromEntries(Object.keys(value).sort().map(k=>[k,stable(value[k])])) : value
 let spec = generated+"import type { FilmAdjustments, CurvePoint, ContactSheetRecipe, PhotoPrintSettings, WebAlbumRecipe, ExportFrame, ExportRecipe, ExportPrintSize, PrintLengthUnit, CropAspectPreset, LightboxSettings, SmartAlbumField, SmartAlbumComparison } from './studio'\n"

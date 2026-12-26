@@ -1,26 +1,28 @@
-# User guide
+# JNL user guide
 
-This guide is offline. Chapter names match the application menus. Start with [Something looks wrong](./19-troubleshooting.en.md) when a result is unexpected.
+The same guide is in the app under Help › User guide. It works offline.
 
-- [00 Start here](./00-start-here.en.md)
-- [01 Copying film with a camera and light](./01-camera-light.en.md)
-- [02 Scanners and files](./02-scanner.en.md)
-- [03 Import](./03-import.en.md)
-- [04 Frame, straighten and crop](./04-frame-crop.en.md)
-- [05 Convert the negative and measure the film base](./05-negative.en.md)
-- [06 Colour and grey balance](./06-colour-balance.en.md)
-- [07 Printing tools](./07-printing-tools.en.md)
-- [08 Black and white](./08-black-and-white.en.md)
-- [09 Slides](./09-slides.en.md)
-- [10 Dust and scratches](./10-dust.en.md)
-- [11 Rolls](./11-rolls.en.md)
-- [12 Film records](./12-film-records.en.md)
-- [13 Albums and filters](./13-albums.en.md)
-- [14 Export recipes](./14-export-recipes.en.md)
-- [15 Contact sheets](./15-contact-sheets.en.md)
-- [16 Tethered capture](./16-tethering.en.md)
-- [17 Backup and moving to another computer](./17-backup-moving.en.md)
-- [18 Keyboard overview](./18-keyboard.en.md)
-- [19 Something looks wrong](./19-troubleshooting.en.md)
+- [A first positive in five minutes](00-start-here.en.md)
+- [Copying film with a camera](01-camera-light.en.md)
+- [Using a scanner](02-scanner.en.md)
+- [Import](03-import.en.md)
+- [Frame, straighten and crop](04-frame-crop.en.md)
+- [Developing and the film base](05-negative.en.md)
+- [Colour and grey balance](06-colour-balance.en.md)
+- [Darkroom tools](07-printing-tools.en.md)
+- [Black and white](08-black-and-white.en.md)
+- [Slides](09-slides.en.md)
+- [Dust and scratches](10-dust.en.md)
+- [Rolls](11-rolls.en.md)
+- [Shooting records](12-film-records.en.md)
+- [Albums, titles and keywords](13-albums.en.md)
+- [Export](14-export-recipes.en.md)
+- [Contact sheets and printing](15-contact-sheets.en.md)
+- [Tethered capture](16-tethering.en.md)
+- [Backup and a new computer](17-backup-moving.en.md)
+- [Keyboard and interface](18-keyboard.en.md)
+- [Something looks wrong](19-troubleshooting.en.md)
 
-[Generated shortcut, format and limit tables](./_generated.en.md)
+To change the guide, edit these files and run `node scripts/generate-bridge.mjs`. The tables are generated from shared definitions, so do not edit them by hand. Links that start with `app:` only work inside the app.
+
+[简体中文](README.zh-Hans.md)

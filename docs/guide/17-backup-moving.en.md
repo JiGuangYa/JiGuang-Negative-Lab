@@ -1,7 +1,23 @@
-# Backup and moving to another computer
+# Backup and a new computer
+<!-- topic: backup -->
+## What to back up
+- The originals: these are up to you. JNL does not include them. Keep at least one more copy on another disk.
+- The library: all adjustments, ratings, records and albums.
 
-In **Settings › Library**, choose a backup folder. JNL backs up the library, development presets, film-strip templates, LUTs, smart albums, copy-stand settings and export queue each day. Originals are not included. **Back up now** starts one immediately.
+Choose a backup folder under Library in [Settings](app:settings), best on another disk. Every day JNL backs up the library, presets, strip templates, LUTs, albums, copy stand settings and the export queue. To do it at once, choose [Back up now](app:command/backupNow).
 
-Copy the library folder and side files to the new computer, then choose that library in Settings. Keep originals where they are, or use **Roll › Relink originals** to choose a new folder. JNL checks names, size and capture information. Unverified files stay offline.
+<!-- topic: new-computer -->
+## Move to a new computer
+Libraries are the same on macOS and Windows and can move either way.
 
-Quit JNL before moving files and wait for the backup to finish. If the library is damaged, choose **Recover library…**. JNL keeps a copy of the current file before restoring. Recovery does not replace originals or remove exported files.
+1. On the old computer, choose [Back up now](app:command/backupNow) and wait until JNL says that the backup was checked.
+2. Copy the backup folder and the originals to the new computer.
+3. Install JNL there, choose [Restore from backup folder](app:command/restoreArchive) and pick the folder with the date.
+4. Quit JNL and open it again.
+5. Choose [Find originals](app:command/findOriginals) and show JNL where the originals are now.
+
+JNL keeps a copy of the current library before it restores one.
+
+<!-- topic: damaged -->
+## The library cannot be opened
+JNL asks first and does not overwrite anything. You can restore the latest backup, or open the library read-only and look. The damaged file is kept.

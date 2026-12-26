@@ -1,7 +1,19 @@
-# Scanners and files
+# Using a scanner
+<!-- topic: scanner -->
+## Settings in the scanning software
+- Scan as a positive or as raw data. Do not let the software convert the negative.
+- Turn off automatic exposure, automatic colour and sharpening.
+- Save 16-bit TIFF files. JPEG has only 8 bits, and skies can show steps after strong adjustments.
+- Leave a little film edge around each frame.
+- If the scanner has an infrared channel, save it in the TIFF. JNL uses it to [remove dust](10-dust.en.md).
 
-Turn off automatic sharpening, contrast and negative conversion in the scanner. Let JNL receive an uncorrected negative. Keep the full film edge so scanner software does not crop the frame first.
+If the software has already made a positive, choose [Treat as slide film](app:command/treatAsSlide). Do not develop it again.
 
-JNL imports JPEG, PNG, HEIF, TIFF and common camera RAW files. It exports JPEG, TIFF or PNG. TIFF can be 8-bit or 16-bit. JPEG is always 8-bit.
+<!-- topic: strips -->
+## Several frames in one scan
+Choose [Split film strip](app:command/split). JNL finds the frames; you can also use a template or drag the borders. Splitting only stores where the frames are. The file stays whole.
 
-RAW and JPEG files in one folder can be paired. Import checks names and duplicates and never overwrites an original. An offline original remains in the library, with its missing status shown in the preview and inspector.
+<!-- topic: formats -->
+## Files JNL opens
+- RAW: NEF, NRW, CR2, CR3, ARW, DNG, RAF, RW2, ORF, PEF.
+- Pictures: TIFF, JPEG, PNG, HEIC, HEIF, BMP.

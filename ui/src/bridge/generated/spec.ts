@@ -764,6 +764,10 @@ export const commands = [
     "title": "command.shortcuts"
   },
   {
+    "id": "guide",
+    "title": "command.guide"
+  },
+  {
     "id": "whatsNew",
     "title": "command.whatsNew"
   },
@@ -1775,7 +1779,7 @@ export const controls = [
     "title": "inspector.brushRadius"
   },
   {
-    "defaultValue": 0.5,
+    "defaultValue": 0,
     "format": "scaled",
     "id": "dustSensitivity",
     "kind": "slider",
@@ -2465,6 +2469,118 @@ export const groups = [
   "crop",
   "heal"
 ]
+export const guidePanels: Record<string, { tab: string; section: string; topic: string }> = {
+  "aperture": {
+    "section": "",
+    "tab": "frame",
+    "topic": "frame"
+  },
+  "conversion": {
+    "section": "",
+    "tab": "develop",
+    "topic": "base"
+  },
+  "crop": {
+    "section": "",
+    "tab": "frame",
+    "topic": ""
+  },
+  "curve": {
+    "section": "curve",
+    "tab": "develop",
+    "topic": ""
+  },
+  "dust": {
+    "section": "dust",
+    "tab": "local",
+    "topic": "dust"
+  },
+  "flatField": {
+    "section": "",
+    "tab": "frame",
+    "topic": "flat-field"
+  },
+  "geometry": {
+    "section": "",
+    "tab": "frame",
+    "topic": "straighten"
+  },
+  "grading": {
+    "section": "grading",
+    "tab": "color",
+    "topic": ""
+  },
+  "local": {
+    "section": "local",
+    "tab": "local",
+    "topic": "burning"
+  },
+  "lut": {
+    "section": "lut",
+    "tab": "color",
+    "topic": ""
+  },
+  "marks": {
+    "section": "",
+    "tab": "info",
+    "topic": ""
+  },
+  "mixer": {
+    "section": "mixer",
+    "tab": "color",
+    "topic": ""
+  },
+  "monochrome": {
+    "section": "monochrome",
+    "tab": "color",
+    "topic": "grades"
+  },
+  "preset": {
+    "section": "",
+    "tab": "develop",
+    "topic": ""
+  },
+  "record": {
+    "section": "",
+    "tab": "info",
+    "topic": ""
+  },
+  "skin": {
+    "section": "",
+    "tab": "color",
+    "topic": ""
+  },
+  "snapshots": {
+    "section": "",
+    "tab": "develop",
+    "topic": ""
+  },
+  "sprockets": {
+    "section": "",
+    "tab": "frame",
+    "topic": ""
+  },
+  "stock": {
+    "section": "",
+    "tab": "develop",
+    "topic": ""
+  },
+  "tone": {
+    "section": "tone",
+    "tab": "develop",
+    "topic": ""
+  },
+  "whiteBalance": {
+    "section": "whiteBalance",
+    "tab": "develop",
+    "topic": "grey"
+  },
+  "words": {
+    "section": "",
+    "tab": "info",
+    "topic": ""
+  }
+}
 export const labels = [
   "none",
   "red",
@@ -3024,7 +3140,17 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "split"
         },
         {
-          "command": "renameFiles"
+          "menu": "output",
+          "sections": [
+            [
+              {
+                "command": "externalEdit"
+              },
+              {
+                "command": "renameFiles"
+              }
+            ]
+          ]
         },
         {
           "command": "reveal"
@@ -3046,11 +3172,6 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               }
             ]
           ]
-        }
-      ],
-      [
-        {
-          "command": "externalEdit"
         }
       ],
       [
@@ -3342,6 +3463,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
     "id": "help",
     "sections": [
       [
+        {
+          "command": "guide"
+        },
         {
           "command": "shortcuts"
         },

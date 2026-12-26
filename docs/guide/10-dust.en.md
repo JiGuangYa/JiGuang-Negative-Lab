@@ -1,7 +1,31 @@
 # Dust and scratches
+The easiest way is to blow the film clean before copying. JNL takes care of the rest.
 
-Press **Q** for the dust brush. Click a dust spot to sample nearby pixels. Drag along hair or a scratch. Drag the source circle to choose another sample. Each repair has radius, feather and opacity, and can use Heal or Clone mode.
+<!-- topic: dust -->
+## The dust brush
+Press `Q` for the [Dust removal brush](app:command/heal).
 
-A scan with an infrared channel shows candidate spots first. Silver black-and-white film is usually unsuitable for infrared, so JNL rejects an untrusted channel. Without infrared, orange dashed candidates require confirmation.
+- Click a speck. JNL repairs it with a similar part nearby.
+- Drag along a scratch or a hair to repair it in one stroke.
+- If the source does not fit, drag the dashed circle somewhere else.
+- `[` and `]` change the brush size, and Delete removes the selected spot.
+- Heal blends light and colour with the surroundings. Clone copies exactly.
+- “Highlight dust and scratches” makes them easier to see.
 
-Repairs use the pre-straighten film coordinates and follow rotation, keystone and crop. A photo holds up to 800 dust spots and one stroke holds up to 256 points. A locked photo cannot receive dust edits.
+Repairs belong to the film, so they stay in place when you rotate or crop later.
+
+<!-- topic: detect-dust -->
+## Automatic dust removal
+Choose [Detect dust](app:command/detectDust). It works on several photos at once.
+
+- If the scan has an infrared channel, JNL uses it to find dust and repairs it at once.
+- Without infrared, dust and tiny highlights look alike. Orange dashed circles are proposals. Check them, delete the wrong ones and click “Apply proposals”.
+- Silver black-and-white film blocks infrared light, so JNL then uses the normal way.
+
+<!-- topic: fixed-dust -->
+## The same place in every photo
+That is dust on the camera, the lens or the light. [Dust in the same place](app:command/fixedDust) compares the photos of a roll and repairs it everywhere. It needs at least four different pictures.
+
+<!-- topic: chroma-noise -->
+## Coloured grain
+“Colour noise reduction” softens coloured grain and keeps the detail and the grain in light and dark.

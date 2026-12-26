@@ -181,7 +181,15 @@ package final class LibraryStore {
     package internal(set) var shortcutIssue: StudioMessage?
     package internal(set) var currentRelease: ReleaseNotes?
     package var releaseNotes: ReleaseNotes?
-    package var showsCommandPalette = false
+    package var showsCommandPalette = false {
+        didSet { if !showsCommandPalette { paletteText = "" } }
+    }
+    /// What the palette starts with, when the manual names a command.
+    package var paletteText = ""
+    /// The manual: where to open it, and what it wants to have shown.
+    package var guideTopic: String?
+    package internal(set) var guideRequest = 0
+    package internal(set) var guideReveal: GuideReveal?
     package var searchText = "" {
         didSet {
             guard oldValue != searchText else { return }

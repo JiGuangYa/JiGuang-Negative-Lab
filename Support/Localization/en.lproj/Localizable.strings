@@ -3074,3 +3074,15 @@
 
 "windows.inspector.paper-response" = "Print paper response";
 "inspector.dustSensitivity" = "Detection sensitivity (careful by default)";
+
+"command.guide" = "User guide";
+"windows.shell.guide" = "User guide";
+"windows.guide.search" = "Search the guide";
+"windows.guide.chapters" = "Chapters";
+"windows.guide.none" = "Nothing found";
+"windows.guide.noneHint" = "Try another word, or read “Something looks wrong”.";
+"windows.guide.show" = "Show in the app";
+"windows.guide.help" = "Read about this in the guide";
+"windows.guide.results" = "Results";
+"windows.guide.showNamed" = "Show in the app: %@";
+"studio.guideUnavailable" = "“%@” is not available now. Open a roll or select a photo first.";

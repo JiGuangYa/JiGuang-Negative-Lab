@@ -1,26 +1,28 @@
-# 使用手册
+# JNL 使用手册
 
-这是一份离线手册。章节中的菜单名称与应用相同。遇到问题先看[照片不对劲](./19-troubleshooting.zh-Hans.md)。
+同一份手册也在应用里：帮助 › 使用手册，不需要联网。
 
-- [00 先从这里开始](./00-start-here.zh-Hans.md)
-- [01 相机翻拍和光源](./01-camera-light.zh-Hans.md)
-- [02 扫描仪和导入文件](./02-scanner.zh-Hans.md)
-- [03 导入](./03-import.zh-Hans.md)
-- [04 画幅、拉直和裁剪](./04-frame-crop.zh-Hans.md)
-- [05 去色罩和片基](./05-negative.zh-Hans.md)
-- [06 颜色、灰平衡和整卷一致](./06-colour-balance.zh-Hans.md)
-- [07 冲印台、加减光和试条](./07-printing-tools.zh-Hans.md)
-- [08 黑白照片](./08-black-and-white.zh-Hans.md)
-- [09 反转片](./09-slides.zh-Hans.md)
-- [10 灰尘和划痕](./10-dust.zh-Hans.md)
-- [11 胶卷](./11-rolls.zh-Hans.md)
-- [12 拍摄记录](./12-film-records.zh-Hans.md)
-- [13 相簿和筛选](./13-albums.zh-Hans.md)
-- [14 导出方案](./14-export-recipes.zh-Hans.md)
-- [15 接触印样](./15-contact-sheets.zh-Hans.md)
-- [16 联机翻拍](./16-tethering.zh-Hans.md)
-- [17 备份和移动到另一台电脑](./17-backup-moving.zh-Hans.md)
-- [18 快捷键总览](./18-keyboard.zh-Hans.md)
-- [19 照片不对劲](./19-troubleshooting.zh-Hans.md)
+- [五分钟得到第一张正片](00-start-here.zh-Hans.md)
+- [用相机和灯箱翻拍](01-camera-light.zh-Hans.md)
+- [用扫描仪](02-scanner.zh-Hans.md)
+- [导入](03-import.zh-Hans.md)
+- [画幅、拉直和裁剪](04-frame-crop.zh-Hans.md)
+- [去色罩与片基](05-negative.zh-Hans.md)
+- [颜色和灰平衡](06-colour-balance.zh-Hans.md)
+- [暗房工具](07-printing-tools.zh-Hans.md)
+- [黑白](08-black-and-white.zh-Hans.md)
+- [反转片](09-slides.zh-Hans.md)
+- [灰尘和划痕](10-dust.zh-Hans.md)
+- [胶卷](11-rolls.zh-Hans.md)
+- [拍摄记录](12-film-records.zh-Hans.md)
+- [相簿、标题和关键词](13-albums.zh-Hans.md)
+- [导出](14-export-recipes.zh-Hans.md)
+- [接触印样和打印](15-contact-sheets.zh-Hans.md)
+- [联机翻拍](16-tethering.zh-Hans.md)
+- [备份和换电脑](17-backup-moving.zh-Hans.md)
+- [快捷键和界面](18-keyboard.zh-Hans.md)
+- [照片不对劲](19-troubleshooting.zh-Hans.md)
 
-[共享定义生成的快捷键、格式和限制表](./_generated.zh-Hans.md)
+修改手册：直接编辑这些文件，再运行 `node scripts/generate-bridge.mjs`。表格由共享定义生成，不要手工修改。`app:` 开头的链接只在应用里有效。
+
+[English](README.en.md)

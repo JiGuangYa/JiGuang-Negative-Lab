@@ -1,7 +1,19 @@
 # Black and white
+<!-- topic: black-and-white -->
+## Black-and-white negatives
+Choose [Treat as black-and-white negative](app:command/treatAsBlackAndWhite), and developing gives you a black-and-white picture. For a whole roll, use “Film type and stock of the roll” in the Roll menu. Photos added later follow it.
 
-Set a photo or roll to **Photo type › Black-and-white negative**. Conversion then produces a monochrome image. Temperature, Tint and colour-chart calibration are skipped. New photos in that roll inherit the type.
+<!-- topic: grades -->
+## Paper grades and filters
+You find them in [Black and White](app:panel/monochrome).
 
-**Black and white** offers yellow, orange, red and green filters, plus selenium, sepia and cool toning. Paper grades run from 00 to 5 in half-grade steps. Highlights and shadows can be adjusted separately. Grade 2 matches the older result. Existing photos do not change automatically.
+- Paper Grade runs from 00 to 5 in half steps. A higher grade has more contrast, and grade 2 is normal.
+- “Separate Highlights and Shadows” gives each its own grade.
+- Lens Filter makes some colours lighter or darker. Red, for example, darkens a blue sky. A scan of black-and-white film has hardly any colour, so filters do little there.
+- Darkroom Toning adds selenium, sepia or a cold tone.
 
-A black-and-white photo can export as single-channel grey JPEG or 8-bit/16-bit TIFF. A tone, colour border or sprocket edge keeps RGB output. The export sheet reports grey and RGB file counts.
+Colour photos can be turned into black and white here too.
+
+<!-- topic: black-and-white-export -->
+## Export as greyscale
+The export settings can save black-and-white photos as greyscale. Photos with toning, a coloured border or sprocket holes stay RGB.

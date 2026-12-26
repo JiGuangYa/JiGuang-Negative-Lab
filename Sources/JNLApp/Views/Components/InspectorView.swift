@@ -62,6 +62,7 @@ struct InspectorView: View {
     @State private var visibleBottom: CGFloat = 0
     @State private var amountDrag = UUID()
     @AppStorage("JNLInspectorTab") private var tab: InspectorTab = .develop
+    @State private var revealed: GuideReveal?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -122,6 +123,7 @@ struct InspectorView: View {
                 }
                 .frame(maxHeight: .infinity)
             } else {
+                ScrollViewReader { reader in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         tabContent
@@ -136,7 +138,22 @@ struct InspectorView: View {
                 }
                 .scrollEdgeEffectStyle(.soft, for: .vertical)
                 .id(tab)
+                // The page that was just opened has to be there first.
+                .task(id: revealed) {
+                    guard let panel = revealed?.panel, panel.tab == tab else { return }
+                    try? await Task.sleep(for: .milliseconds(120))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(reduceMotion ? nil : .snappy) { reader.scrollTo(panel, anchor: .top) }
+                }
+                }
             }
+        }
+        .onChange(of: store.guideReveal, initial: true) { _, reveal in
+            // The inspector may only now open for it.
+            guard let reveal, reveal != revealed, !store.guideRevealDone else { return }
+            store.guideRevealDone = true
+            tab = reveal.panel.tab
+            revealed = reveal
         }
         .onChange(of: store.spatialEditingMode) { _, mode in
             if mode == .radialMask || mode == .neutralWhiteBalance || mode == .healSpots { tab = .local }
@@ -162,51 +179,51 @@ struct InspectorView: View {
         // jnl-feature: inspector.develop
         case .develop:
             sourceBanner
-            conversionSection
+            conversionSection.guidePanel(.conversion, revealed)
             Divider()
-            filmStockSection.disabled(store.inspectorEditingDisabled)
+            filmStockSection.disabled(store.inspectorEditingDisabled).guidePanel(.stock, revealed)
             Divider()
-            developmentPresetSection.disabled(store.inspectorEditingDisabled)
+            developmentPresetSection.disabled(store.inspectorEditingDisabled).guidePanel(.preset, revealed)
             Divider()
             versionSection.disabled(store.snapshotEditingDisabled)
-            snapshotSection.disabled(store.snapshotEditingDisabled)
+            snapshotSection.disabled(store.snapshotEditingDisabled).guidePanel(.snapshots, revealed)
             Divider()
-            adjustmentSection.disabled(store.inspectorEditingDisabled)
+            adjustmentSection.disabled(store.inspectorEditingDisabled).guidePanel(.tone, revealed)
             Divider()
-            ToneCurveSection().disabled(store.inspectorEditingDisabled)
+            ToneCurveSection().disabled(store.inspectorEditingDisabled).guidePanel(.curve, revealed)
             Divider()
             // Last, because it grows with every edit.
             historySection
         // jnl-feature: inspector.color
         case .color:
             sourceBanner
-            MixerSection().disabled(store.inspectorEditingDisabled)
+            MixerSection().disabled(store.inspectorEditingDisabled).guidePanel(.mixer, revealed)
             Divider()
-            colorLabSection.disabled(store.inspectorEditingDisabled)
+            colorLabSection.disabled(store.inspectorEditingDisabled).guidePanel(.grading, revealed)
             Divider()
-            monochromeSection.disabled(store.inspectorEditingDisabled)
+            monochromeSection.disabled(store.inspectorEditingDisabled).guidePanel(.monochrome, revealed)
             Divider()
-            skinProtectionSection.disabled(store.inspectorEditingDisabled)
+            skinProtectionSection.disabled(store.inspectorEditingDisabled).guidePanel(.skin, revealed)
         // jnl-feature: inspector.local
         case .local:
             sourceBanner
-            localCorrectionSection.disabled(store.inspectorEditingDisabled)
+            localCorrectionSection.disabled(store.inspectorEditingDisabled).guidePanel(.local, revealed)
             Divider()
-            dustSection.disabled(store.framingEditingDisabled)
+            dustSection.disabled(store.framingEditingDisabled).guidePanel(.dust, revealed)
         // jnl-feature: inspector.frame
         case .frame:
             sourceBanner
-            filmAnalysisSection.disabled(store.framingEditingDisabled)
+            filmAnalysisSection.disabled(store.framingEditingDisabled).guidePanel(.aperture, revealed)
             Divider()
-            geometrySection.disabled(store.framingEditingDisabled)
+            geometrySection.disabled(store.framingEditingDisabled).guidePanel(.geometry, revealed)
             Divider()
-            cropSection.disabled(store.framingEditingDisabled)
+            cropSection.disabled(store.framingEditingDisabled).guidePanel(.crop, revealed)
             Divider()
             if store.selectedAsset?.isSlide != true {
-                sprocketSection.disabled(store.inspectorEditingDisabled)
+                sprocketSection.disabled(store.inspectorEditingDisabled).guidePanel(.sprockets, revealed)
                 Divider()
             }
-            flatFieldSection.disabled(store.inspectorEditingDisabled || store.isBatchRunning)
+            flatFieldSection.disabled(store.inspectorEditingDisabled || store.isBatchRunning).guidePanel(.flatField, revealed)
         // jnl-feature: inspector.info
         case .info:
             infoSection

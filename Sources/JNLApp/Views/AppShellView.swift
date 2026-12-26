@@ -130,6 +130,7 @@ struct AppShellView: View {
         // Return goes on with the photos it found.
         .onSubmit(of: .search) { searching = false }
         .onChange(of: store.searchRequest) { _, _ in searching = true }
+        .modifier(GuideLinks(window: hostWindow, inspector: inspectorShown))
         .onChange(of: store.wantsRollFilter) { _, wanted in
             if wanted, columnsShown.wrappedValue != .all { columnsShown.wrappedValue = .all }
         }
