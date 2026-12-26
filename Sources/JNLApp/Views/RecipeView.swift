@@ -55,7 +55,7 @@ struct RecipeView: View {
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .frame(width: 348)
+            .frame(width: CGFloat(348).withText)
         }
     }
 
@@ -106,7 +106,7 @@ struct RecipeView: View {
                     store.chooseRecipeFile()
                 }
             }
-            .controlSize(.large)
+            .textControlSize(.large)
             .disabled(session.isBusy)
             .padding(16)
             Divider()
@@ -149,7 +149,7 @@ struct RecipeView: View {
                     }
                     .formStyle(.grouped)
                     .scrollContentBackground(.hidden)
-                    .frame(width: 300)
+                    .frame(width: CGFloat(300).withText)
                 }
             } else {
                 ContentUnavailableView {

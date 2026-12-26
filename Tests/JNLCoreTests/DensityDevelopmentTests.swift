@@ -4,6 +4,14 @@ import JNLCore
 
 @Suite("JNLCore density-domain development")
 struct DensityDevelopmentTests {
+    @Test("Float analyzer rejects dimensions that overflow its buffer size")
+    func floatAnalyzerRejectsOverflowingDimensions() {
+        #expect(LinearDensityAnalyzer.analyze(
+            rgba: [], width: Int.max, height: Int.max,
+            aperture: NormalizedRect(x: 0, y: 0, width: 1, height: 1)
+        ) == nil)
+    }
+
     @Test("Optical-density anchors and geometric midpoint are exact")
     func densityAnchors() {
         let base = RGBValue(red: 0.80, green: 0.60, blue: 0.40)

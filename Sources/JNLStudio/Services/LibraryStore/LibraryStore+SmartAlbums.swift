@@ -88,6 +88,9 @@ package extension LibraryStore {
         case .smartAlbum:
             if let album = selectedAlbum {
                 if album.matchesAll || album.rules.count == 1 { rules += album.rules.filter(\.isComplete) } else { leftOut.append(album.name) }
+            } else if let album = selectedPhotoAlbum {
+                // No rule can name what was put there by hand.
+                leftOut.append(album.name)
             }
         case .allPhotos, .trash: break
         }

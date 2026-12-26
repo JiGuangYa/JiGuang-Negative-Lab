@@ -59,13 +59,13 @@ struct MatchView: View {
                 get: { store.match?.brightness ?? true }, set: { store.setMatch(brightness: $0) }
             ))
             .toggleStyle(.switch)
-            .controlSize(.small)
+            .textControlSize(.small)
             // jnl-feature: match.colour
             Toggle(text("match.colour", "冷暖"), isOn: Binding(
                 get: { store.match?.colour ?? true }, set: { store.setMatch(colour: $0) }
             ))
             .toggleStyle(.switch)
-            .controlSize(.small)
+            .textControlSize(.small)
             // jnl-feature: match.strength
             HStack(spacing: 8) {
                 Text(text("match.strength", "强度"))
@@ -76,7 +76,7 @@ struct MatchView: View {
                 Text(percent(session))
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                    .frame(width: 42, alignment: .trailing)
+                    .frame(width: CGFloat(42).withText, alignment: .trailing)
             }
         }
         .padding(EdgeInsets(top: 14, leading: 20, bottom: 14, trailing: 20))

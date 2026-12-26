@@ -40,7 +40,7 @@ package extension LibraryStore {
         guard canMakeWebAlbum else { return }
         let selection = selectedAssetCount > 1 ? selectedAssets : []
         let isSelection = selection.contains(where: \.isDeveloped)
-        beginWebAlbum(isSelection ? selection : filteredAssets, title: isSelection ? nil : selectedAlbum?.name)
+        beginWebAlbum(isSelection ? selection : filteredAssets, title: isSelection ? nil : selectedAlbum?.name ?? selectedPhotoAlbum?.name)
     }
 
     func beginWebAlbum(ofRoll id: UUID) {
@@ -108,6 +108,7 @@ package extension LibraryStore {
             guard let self else { return }
             // Nothing is left behind by an album that was not finished.
             var unfinished: URL?
+            let start = uptime()
             do {
                 let page = try await writeWebAlbum(session, recipe, to: url, unfinished: &unfinished)
                 webAlbum?.written = nil
@@ -115,7 +116,7 @@ package extension LibraryStore {
                 statusNotice = StudioMessage("studio.webAlbumDone", "网页相册已保存：%@",
                                              recipe.packaging == .file ? page.lastPathComponent
                                                  : page.deletingLastPathComponent().lastPathComponent)
-                platform.requestAttentionIfInactive()
+                finished(since: start, StudioMessage("shell.album", "网页相册已保存")) { $0.revealExport(page) }
             } catch {
                 if let unfinished { try? FileManager.default.removeItem(at: unfinished) }
                 webAlbum?.written = nil
@@ -123,6 +124,7 @@ package extension LibraryStore {
                     statusNotice = StudioMessage("studio.webAlbumCancelled", "已取消网页相册")
                 } else {
                     alert = StudioMessage("studio.webAlbumFailed", "网页相册没有保存：") + .failure(error)
+                    finished(since: start, StudioMessage("shell.albumfailed", "网页相册没有保存"))
                 }
             }
             webAlbumTask = nil
@@ -166,7 +168,7 @@ package extension LibraryStore {
                 let digits = String(count), name = String(repeating: "0", count: max(0, 3 - digits.count)) + digits + ".jpg"
                 var photo = WebAlbumPhoto(source: "", width: picture.width, height: picture.height,
                                           facts: webFacts(asset, recipe, namesFilm: stocks.count > 1))
-                if recipe.captions.contains(.note) { photo.note = asset.record?.note ?? "" }
+                if recipe.captions.contains(.note) { photo.note = [asset.caption, asset.record?.note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n") }
                 if isFolder {
                     let overview = try await webPicture(render, maxDimension: WebAlbumRecipe.overviewEdge, quality: 0.82)
                     photo.source = "photos/" + name
@@ -220,6 +222,7 @@ package extension LibraryStore {
             case .note: nil
             }
         }
+        if let title = asset.title, !title.isEmpty { facts.insert(title, at: 0) }
         if namesFilm, let stock = roll?.filmStock { facts.insert(stock, at: recipe.captions.first == .number && !facts.isEmpty ? 1 : 0) }
         return facts.filter { !$0.isEmpty }
     }

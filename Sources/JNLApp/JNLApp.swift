@@ -89,6 +89,7 @@ struct JiGuangNegativeLabApp: App {
                 .environment(updater)
                 .defaultAppStorage(AppDefaults.store)
                 .frame(minWidth: 1_080, minHeight: 680)
+                .scalesText()
                 // SwiftUI routes opened files to this scene. Without a handler it
                 // re-presents the single window for every file, closing and
                 // ordering it front once per file before it settles.
@@ -103,7 +104,10 @@ struct JiGuangNegativeLabApp: App {
                     }
                     appDelegate.updater = updater
                     updater.isBusy = { [weak store = store] in store?.blocksUpdateRestart ?? false }
-                    if !AppKitPlatformServices.isBackgroundDiagnostic { updater.start() }
+                    if !AppKitPlatformServices.isBackgroundDiagnostic {
+                        updater.start()
+                        store.startScanChecks()
+                    }
                 }
         }
         .defaultSize(width: 1_440, height: 900)
@@ -114,11 +118,14 @@ struct JiGuangNegativeLabApp: App {
             LibraryCommands(store: store)
         }
 
-        Window(L10n.catalogueTitle("windows.guide.title", fallback: "使用手册"), id: "shortcuts") {
-            GuideView()
+        Window("JiGuang Negative Lab 快捷键", id: "shortcuts") {
+            KeyboardShortcutsView()
                 .environment(store)
-                .frame(minWidth: 760, minHeight: 540)
+                .padding(20)
+                .frame(width: CGFloat(520).withText)
+                .scalesText()
         }
+        .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
 
@@ -154,10 +161,20 @@ private struct UpdateCommands: Commands {
 // jnl-feature: shell.histogram
 // jnl-feature: tether.setup
 // jnl-feature: album.new
+// jnl-feature: album.create
+// jnl-feature: album.collect
+// jnl-feature: album.toggle
+// jnl-feature: album.remove
+// jnl-feature: album.earlier
+// jnl-feature: album.later
+// jnl-feature: album.first
+// jnl-feature: album.last
 // jnl-feature: yearbook.show
 // jnl-feature: lightbox.open
 // jnl-feature: edit.copy
 // jnl-feature: edit.copy-photos
+// jnl-feature: edit.external
+// jnl-feature: photoprint.show
 // jnl-feature: edit.paste
 // jnl-feature: edit.selective
 // jnl-feature: edit.reuse
@@ -305,6 +322,8 @@ private extension ShortcutSpec {
         switch spec.key {
         case "delete": key = .delete
         case "escape": key = .escape
+        case "left": key = .leftArrow
+        case "right": key = .rightArrow
         default: key = KeyEquivalent(Character(spec.key))
         }
         var modifiers: EventModifiers = []

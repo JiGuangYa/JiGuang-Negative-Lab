@@ -35,6 +35,7 @@ package struct ShortcutSpec: Sendable {
         .init(.exportPrevious, "e", [.command, .shift, .option]),
         .init(.exportQueue, "j", [.command, .shift]),
         .init(.contactSheet, "p", [.command]),
+        .init(.printPhotos, "p", [.command, .option]),
         .init(.copyPhotos, "c", [.command, .option]),
         .init(.copy, "c", [.command, .shift]),
         .init(.paste, "v", [.command, .shift]),
@@ -47,6 +48,7 @@ package struct ShortcutSpec: Sendable {
         .init(.deselect, "a", [.command, .shift]),
         .init(.palette, "k", [.command]),
         .init(.search, "f", [.command]),
+        .init(.filterRolls, "r", [.command, .option]),
         .init(.reveal, "r", [.command, .shift]),
         .init(.trash, "delete", [.command]),
         .init(.convert, "n", [.command]),
@@ -56,6 +58,8 @@ package struct ShortcutSpec: Sendable {
         .init(.savePreset, "s", [.command, .shift]),
         .init(.saveSnapshot, "s", [.command]),
         .init(.virtualCopy, "'", [.command]),
+        .init(.arrange(.earlier), "left", [.command, .option]),
+        .init(.arrange(.later), "right", [.command, .option]),
         .init(.batch, "n", [.command, .shift]),
         .init(.cancelBatch, ".", [.command]),
         .init(.compare, "\\", [.command]),
@@ -143,6 +147,10 @@ package extension LibraryStore {
         if routePrinterKey(key, fine: modifiers == .shift, repeating: repeating) { return true }
         if spatialEditingMode == .greyPair, modifiers.isEmpty, key == "escape" || key == "return" {
             if !repeating { key == "escape" ? discardGreyPair() : finishSpatialEditing() }
+            return true
+        }
+        if spatialEditingMode == .fade, modifiers.isEmpty, key == "escape" || key == "return" {
+            if !repeating { key == "escape" ? discardFade() : finishSpatialEditing() }
             return true
         }
         if spatialEditingMode == .greyPair, greyPair?.points.isEmpty == false, !adjustable, modifiers.isEmpty || modifiers == .shift,

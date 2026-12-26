@@ -1,7 +1,9 @@
 import { ScrollViewer } from './design/ScrollViewer'
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
 import {
+  Add12Regular,
   ChevronRight12Regular,
+  Dismiss12Regular,
   Eye20Regular,
   EyeOff20Regular,
   Eyedropper20Regular,
@@ -42,7 +44,7 @@ import {
 } from '@fluentui/react-icons'
 import { displayPath } from './design/paths'
 import { language, presetText, studioText, t } from './i18n'
-import { ui, useUI, waiting, locked, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
+import { ui, useUI, useAssets, waiting, locked, adjust, revise, command, studioPrompt, current, currentRoll, get, type Tab } from './store'
 import { Action } from './Action'
 import { cropChoices, cropPreset, cropTitle } from './cropFormats'
 import { execute, can, convertTitle, cropTo, keyTitle, mark, pick, rollAction } from './commands'
@@ -68,9 +70,9 @@ import { ToneCurveGroup } from './ToneCurve'
 import { clippingOf, percentage } from './Clipping'
 import { DensitometerPanel } from './Densitometer'
 import { NegativePanel } from './NegativeHealth'
-import type { ClippingSummary } from './bridge/generated/studio'
+import type { ClippingSummary, StudioState } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
-import { balanceable, developed, filmKind, neutralTones } from './film'
+import { balanceable, developed, filmKind, neutralTones, shownValue } from './film'
 import { Processing } from './Processing'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
@@ -355,10 +357,10 @@ function Develop({ a }: Photo) {
   const missing = useUI((s) => !!d.colorLookID && !s.state.colorLooks.some((l) => l.id === d.colorLookID))
   function tone(k: keyof typeof ranges & keyof typeof d) {
     return {
-      value: d[k] ?? 0,
-      reset: (a.isSlide ? { ...defaults, ...neutralTones } : defaults)[k] ?? 0,
+      value: shownValue(k, d[k] ?? 0),
+      reset: shownValue(k, (a.isSlide ? { ...defaults, ...neutralTones } : defaults)[k] ?? 0),
       range: ranges[k],
-      change: (v: number, g?: string) => adjust({ [k]: v }, g),
+      change: (v: number, g?: string) => adjust({ [k]: shownValue(k, v) }, g),
     }
   }
   const legacy = d.negativeConversionMethod !== 'densityV1'
@@ -369,15 +371,17 @@ function Develop({ a }: Photo) {
     [cal?.filmBase, cal?.maximumDensity, d.neutralWhiteBalance].some(
       (ref) => ref && ref.sourceFlatFieldRevision !== revision,
     )
-  const base = cal?.filmBase && !stale ? 'manual' : status?.filmBaseOrigin
-  const max = cal?.maximumDensity && !stale ? (cal.maximumDensity.isRollWhite ? 'roll' : 'manual') : status?.maximumSource
+  const sharing = status?.sharedRange,
+    lender = useUI((s) => s.state.rolls.find((r) => r.assets.some((x) => x.id === a.id))?.borrowedWhite?.name)
+  const base = sharing === 'shared' ? 'shared' : cal?.filmBase && !stale ? 'manual' : status?.filmBaseOrigin
+  const max = sharing === 'shared' ? 'shared' : cal?.maximumDensity && !stale ? (cal.maximumDensity.isRollWhite ? 'roll' : 'manual') : status?.maximumSource
   return (
     <div data-feature="inspector.develop">
       <fieldset className={s.part} disabled={!!a.isLocked}>
       {a.isSlide ? (
-        <Group title="conversion" extra={<Badge>{t('slide')}</Badge>}>
-          <p>{t('slide.hint')}</p>
-          <Action data-feature="edit.negative" />
+        <Group title="conversion" extra={<Badge>{t(a.retouchedFrom ? 'retouched' : 'slide')}</Badge>}>
+          <p>{t(a.retouchedFrom ? 'retouched.hint' : 'slide.hint')}</p>
+          {!a.retouchedFrom && <Action data-feature="edit.negative" />}
         </Group>
       ) : (
       <Group title="conversion" extra={<Badge>{t(a.isConverted ? 'positive' : 'contact.negative')}</Badge>}>
@@ -438,7 +442,7 @@ function Develop({ a }: Photo) {
                         .join(' / ')
                     }
                   >
-                    {t('maximum.' + max)} · ΔD{' '}
+                    {max === 'roll' && lender ? t('maximum.borrowed', lender) : t('maximum.' + max)} · ΔD{' '}
                     {cal?.maximumDensity && !stale
                       ? Math.log10(
                           (cal.filmBase?.linearRGB.red ?? 0.78) / cal.maximumDensity.linearRGB.red,
@@ -463,7 +467,17 @@ function Develop({ a }: Photo) {
                 )}
               </>
             )}
-            {(cal?.filmBase || cal?.maximumDensity) && (
+            {sharing && (
+              <div className="row">
+                <small className="grow">{t('ownRange.' + sharing)}</small>
+                {sharing !== 'different' && (
+                  <Action data-feature="inspector.develop.own-range">
+                    {t(sharing === 'shared' ? 'inspector.develop.own-range' : 'ownRange.join')}
+                  </Action>
+                )}
+              </div>
+            )}
+            {((cal?.filmBase && !cal.filmBase.isRollWhite) || (cal?.maximumDensity && !cal.maximumDensity.isRollWhite)) && (
               <div className={s.two}>
                 <B data-feature="inspector.develop.sync" onClick={() => command({ type: 'syncDensity' })} />
                 <B
@@ -513,6 +527,18 @@ function Develop({ a }: Photo) {
                 </div>
               </>
             )}
+            <div data-feature="inspector.paper-response">
+              <small>{t('paperResponse.title')}</small>
+              <Pick
+                compact
+                data-feature="inspector.paper-response"
+                value={d.paperResponse ?? 'neutral'}
+                options={['neutral', 'soft', 'contrasty'] as const}
+                format={(value) => t('paperResponse.' + value)}
+                change={(paperResponse) => adjust({ paperResponse })}
+              />
+              <small className="dim">{t('paperResponse.hint')}</small>
+            </div>
           </>
         )}
       </Group>
@@ -1134,7 +1160,8 @@ function Local({ a }: Photo) {
   )
 }
 function Dust({ a }: Photo) {
-  const spots = a.adjustments.healSpots ?? [],
+  const d = a.adjustments,
+    spots = d.healSpots ?? [],
     id = useUI((s) => s.spot),
     h = spots.find((p) => p.id === id),
     brush = useUI((s) => s.brush),
@@ -1176,6 +1203,12 @@ function Dust({ a }: Photo) {
           value={sensitivity}
           reset={0.5}
           change={(sensitivity) => command({type: 'preferences', values: {sensitivity}})}
+        />
+        <Slider
+          data-feature="heal.chroma-noise"
+          value={d.chromaNoiseReduction ?? 0}
+          reset={0}
+          change={(chromaNoiseReduction, group) => adjust({ chromaNoiseReduction }, group)}
         />
         {editing && <Check data-feature="heal.contrast" value={dustView} change={(dustView) => ui({ dustView })} />}
         {spots.some((h) => h.isPendingReview) && (
@@ -1499,11 +1532,12 @@ function ArchiveInput({ roll, field }: { roll: FilmRoll; field: RollArchiveField
   )
 }
 
+/** Nobody writes records in the trash, during a batch or in a protected library. */
+const recordsHeld = ({ state }: { state: StudioState }) =>
+  !!state.batch || state.selectedSection === 'trash' || ['locked', 'damaged', 'readonly'].includes(state.protection ?? '')
+
 function RollArchive({ roll }: { roll: FilmRoll }) {
-  const disabled = useUI(
-    ({ state }) => !!state.batch || state.selectedSection === 'trash' ||
-      ['locked', 'damaged', 'readonly'].includes(state.protection ?? ''),
-  )
+  const disabled = useUI(recordsHeld)
   const shows = useUI(() => can('photo.show-roll')),
     trash = useUI((s) => s.state.selectedSection === 'trash')
   return (
@@ -1542,6 +1576,7 @@ function Info({ a }: Photo) {
       <RollArchive key={r.id} roll={r} />
       <Processing key={r.id + '.processing'} roll={r} group={Group} />
       <FrameRecord group={Group} />
+      <Words a={a} group={Group} />
       <Group
         title="inspector.info.metadata"
         extra={
@@ -1618,5 +1653,113 @@ function Info({ a }: Photo) {
         </div>
       </Group>
     </div>
+  )
+}
+
+/** What somebody typed: Chinese and Western commas, semicolons and new lines all separate. */
+export const splitKeywords = (text: string) => text.split(/[,，、;；\n]/).map((x) => x.trim()).filter(Boolean)
+const sameKeyword = (a: string, b: string) => a.normalize('NFKC').toLowerCase() === b.normalize('NFKC').toLowerCase()
+
+function Words({ a, group: Group }: { a: FilmAsset; group: (props: { title: string; extra?: ReactNode; children: ReactNode }) => ReactNode }) {
+  const selection = useUI((s) => s.state.selectedAssetIDs),
+    assets = useAssets(),
+    disabled = useUI(recordsHeld)
+  const [menu, open] = useState<{ keyword: string; point: Position }>()
+  const chosen = selection.map((id) => assets.get(id)).filter((x): x is FilmAsset => !!x)
+  // The photo in view stands alone while it is not part of a selection.
+  const photos = chosen.length > 1 && chosen.some((x) => x.id === a.id) ? chosen : [a],
+    id = photos.length > 1 ? undefined : a.id
+  const text = (field: 'title' | 'caption') => {
+    const mixed = photos.some((x) => (x[field] ?? '') !== (photos[0][field] ?? ''))
+    return { mixed, value: mixed ? '' : (photos[0][field] ?? '') }
+  }
+  const title = text('title'),
+    caption = text('caption')
+  // The field holds what the photos share. Each photo keeps its other keywords.
+  const shared = (photos[0].keywords ?? []).filter((k) => photos.every((x) => x.keywords?.some((other) => sameKeyword(other, k)))),
+    mixed = photos.some((x) => (x.keywords ?? []).join('\0') !== (photos[0].keywords ?? []).join('\0'))
+  const used = [...new Set(get().state.rolls.flatMap((r) => r.assets.flatMap((x) => x.keywords ?? [])))]
+    .sort((x, y) => x.localeCompare(y))
+    .filter((k) => !shared.some((x) => sameKeyword(x, k)))
+  const set = (values: { title?: string; caption?: string; keywords?: string[]; addKeywords?: string[]; removeKeywords?: string[] }) =>
+    void command({ type: 'words', action: 'set', ...values, id })
+  const saveKeywords = (typed: string) => {
+    const keywords = splitKeywords(typed)
+    if (id) return set({ keywords })
+    const addKeywords = keywords.filter((k) => !shared.some((x) => sameKeyword(x, k))),
+      removeKeywords = shared.filter((k) => !keywords.some((x) => sameKeyword(x, k)))
+    if (addKeywords.length || removeKeywords.length) set({ addKeywords, removeKeywords })
+  }
+  const chip = (keyword: string, tip: string, mark: ReactNode, act: () => void) => (
+    <B
+      key={keyword}
+      data-feature="inspector.info.keyword-chips"
+      title={t(tip)}
+      aria-label={keyword + ', ' + t(tip)}
+      onClick={act}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        open({ keyword, point: { x: e.clientX, y: e.clientY } })
+      }}
+    >
+      <span className="cut">{keyword}</span>
+      {mark}
+    </B>
+  )
+  return (
+    <Group title="words.group">
+      <fieldset disabled={disabled} data-feature="inspector.info.words" className={s.words} key={photos.map((x) => x.id).join()}>
+        <WordInput name="words.title" {...title} save={(title) => set({ title })} />
+        <WordInput name="words.caption" {...caption} lines={2} save={(caption) => set({ caption })} />
+        <WordInput name="words.keywords" value={shared.join(', ')} mixed={mixed} save={saveKeywords} />
+        {(shared.length > 0 || used.length > 0) && (
+          <div className="wrap" role="group" aria-label={t('words.keywords')}>
+            {shared.map((k) => chip(k, 'words.removeOne', <Dismiss12Regular />, () => set({ removeKeywords: [k] })))}
+            {used.slice(0, 8).map((k) => chip(k, 'words.addOne', <Add12Regular />, () => set({ addKeywords: [k] })))}
+          </div>
+        )}
+        <small className="dim">{t('words.hint')}</small>
+        <B data-feature="inspector.info.sidecar" onClick={() => void command({ type: 'words', action: 'readSidecar', id })}>{t('words.readSidecar')}</B>
+      </fieldset>
+      {menu && (
+        <Menu point={menu.point} close={() => open(undefined)}>
+          <B data-feature="inspector.info.keyword-rename-delete" label={t('words.renameEverywhere')} onClick={() => {
+            open(undefined)
+            void command({ type: 'words', action: 'renamePrompt', old: menu.keyword })
+          }} />
+          <B data-feature="inspector.info.keyword-rename-delete" label={t('words.deleteEverywhere')} onClick={() => {
+            open(undefined)
+            void command({ type: 'words', action: 'delete', old: menu.keyword })
+          }} />
+        </Menu>
+      )}
+    </Group>
+  )
+}
+
+/** Keeps what is typed until the field is left. Without a draft it follows undo and other edits. */
+function WordInput({ name, value, mixed, lines, save }: { name: string; value: string; mixed: boolean; lines?: number; save: (text: string) => void }) {
+  const [draft, setDraft] = useState<string>()
+  const props = {
+    'aria-label': t(name),
+    placeholder: mixed ? t('words.mixed') : undefined,
+    value: draft ?? value,
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value),
+    onBlur: () => {
+      setDraft(undefined)
+      if (draft !== undefined && draft !== value) save(draft)
+    },
+    onKeyDown: (e: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+        e.preventDefault()
+        e.currentTarget.blur()
+      }
+    },
+  }
+  return (
+    <label>
+      {t(name)}
+      {lines ? <textarea rows={lines} {...props} /> : <input type="text" {...props} />}
+    </label>
   )
 }

@@ -8,7 +8,7 @@ struct RollHistoryView: View {
         if let draft = store.rollHistory {
             VStack(alignment: .leading, spacing: 16) {
                 Text(draft.name).font(.title2.bold()).lineLimit(2)
-                Text(safetyText("history.help", "恢复照片调整、评分和胶卷备注。保留新照片、文件位置和导出记录。已删除的照片会放回回收站。"))
+                Text(safetyText("history.help", "恢复照片调整、评分、收藏、色标和胶卷备注。保留新照片、文件位置和导出记录。已删除的照片会放回回收站。"))
                     .foregroundStyle(.secondary)
                 if !draft.dates.isEmpty {
                     Picker(safetyText("history.date", "备份日期"), selection: Binding(get: { draft.selected }, set: {
@@ -47,7 +47,7 @@ struct RollHistoryView: View {
                         .disabled(!draft.canRestore)
                 }
             }
-            .padding(24).frame(width: 470)
+            .padding(24).frame(width: CGFloat(470).withText)
         }
     }
 }

@@ -122,7 +122,7 @@ package extension LibraryStore {
         ]
         for (id, value) in sliders where value != 0 {
             let control = control(id)
-            add(control.titleKey, control.title, .literal(control.format.display(value)))
+            add(control.titleKey, control.title, .literal(control.format.display(control.shown(value))))
         }
         if values.saturation != 0 {
             let control = control(.localSaturation)

@@ -4,6 +4,25 @@ import JNLCore
 
 /// Isolate each store by injecting its own JNL_* namespace. No process-wide
 /// environment mutations, even when Swift Testing runs suites concurrently.
+/// Collects the pages instead of printing them.
+@MainActor
+final class TestPrinter: PagePrinter {
+    let paper: PrinterPaper
+    var pages: [(picture: PrintRaster, rect: PrintRect)] = []
+    var isFinished = false
+    var cancels = 0
+    /// Runs before every page; an error is a jam.
+    var beforePage: @MainActor (Int) throws -> Void = { _ in }
+    init(_ paper: PrinterPaper = .a4) { self.paper = paper }
+
+    func print(_ picture: PrintRaster, in rect: PrintRect) async throws {
+        try beforePage(pages.count)
+        pages.append((picture, rect))
+    }
+    func finish() async throws { isFinished = true }
+    func cancel() { cancels += 1 }
+}
+
 @MainActor
 final class TestPlatform: StudioPlatformServices {
     let storage: LibraryStorageLocations
@@ -12,6 +31,7 @@ final class TestPlatform: StudioPlatformServices {
     let defaultExportFolder: URL?
     var answers: [String?] = []
     var prompts: [StudioPrompt.Kind] = []
+    var lastPrompt: StudioPrompt?
     var urls: [URL] = []
     var revealed: URL?
     var opened: URL?
@@ -28,6 +48,7 @@ final class TestPlatform: StudioPlatformServices {
 
     func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void) {
         prompts.append(request.kind)
+        lastPrompt = request
         reply(answers.isEmpty ? nil : answers.removeFirst())
     }
 
@@ -40,10 +61,22 @@ final class TestPlatform: StudioPlatformServices {
     func choose(_ panel: StudioPanel) -> [URL] { urls }
     func reveal(_ url: URL) { revealed = url }
     func open(_ url: URL) { opened = url }
+    var openedFiles: [(files: [URL], application: URL)] = []
+    var refusesToOpen: String?
+    func open(_ files: [URL], with application: URL, failed: @escaping @MainActor @Sendable (String) -> Void) {
+        if let refusesToOpen { return failed(refusesToOpen) }
+        openedFiles.append((files, application))
+    }
     var activity: [Bool] = []
     func keepAwake(_ active: Bool) { activity.append(active) }
     func setExportBadge(_ label: String?) { badge = label }
     func requestAttentionIfInactive() { attentionCount += 1 }
+    var isInFront = true
+    var notices: [(text: String, open: @MainActor @Sendable () -> Void)] = []
+    var refusesNotices = false
+    func notify(_ message: StudioMessage, opened: @escaping @MainActor @Sendable () -> Void, refused: @escaping @MainActor @Sendable () -> Void) {
+        if refusesNotices { refused() } else { notices.append((message.systemText, opened)) }
+    }
     var sourceProbe = SourceProbe()
     var announced: [String] = []
     func announce(_ text: String) { announced.append(text) }
@@ -56,8 +89,16 @@ final class TestPlatform: StudioPlatformServices {
         clipboardRevision += 1
         copied.append(files)
     }
+    /// nil is a dialog that was cancelled.
+    var printer: TestPrinter?
+    var printerDialogs: [Int] = []
+    func beginPrinting(pages: Int) throws -> (any PagePrinter)? {
+        printerDialogs.append(pages)
+        return printer
+    }
     var dragged: [[URL]] = []
     var dragOutcome = DragOutcome.cancelled
+    var isPointerOutside = false
     func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) {
         dragged.append(files)
         done(dragOutcome)
@@ -99,6 +140,8 @@ actor TestEngine: StudioImageEngine {
 
     var scans: [String: DensityStatistics] = [:]
     private(set) var scanMaps = 0
+    private var maps: [String: ScanMap] = [:]
+    func record(_ map: ScanMap, forFile name: String) { maps[name] = map }
     /// The frame that is found once the scan is upright.
     private var uprightFrame: NormalizedRect?
     func record(uprightFrame: NormalizedRect) { self.uprightFrame = uprightFrame }
@@ -327,6 +370,10 @@ actor TestEngine: StudioImageEngine {
     func tilt(_ degrees: Double?, forFile name: String) { tilts[name] = .some(degrees) }
     private var tilts: [String: Double?] = [:]
 
+    /// Exactly this scan.
+    func scan(_ map: ScanMap, forFile name: String) { scanFiles[name] = map }
+    private var scanFiles: [String: ScanMap] = [:]
+
     /// A frame with clear film around it, turned clockwise by so many degrees
     /// about the middle of the scan.
     func film(_ frame: NormalizedRect, tilt: Double, forFile name: String) { films[name] = (frame, tilt) }
@@ -353,6 +400,8 @@ actor TestEngine: StudioImageEngine {
     /// The film base in the lower half and a tenth of its light above.
     func scanMap(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, longEdge: Int) async throws -> ScanMap {
         scanMaps += 1
+        if let scan = scanFiles[asset.sourceFilename] { return scan }
+        if let map = maps[asset.sourceFilename] { return map }
         if let film = films[asset.sourceFilename] { return Self.filmMap(film.frame, tilt: film.tilt) }
         if let tilt = tilts[asset.sourceFilename] {
             let width = 300, height = 200

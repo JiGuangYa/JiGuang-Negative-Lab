@@ -149,6 +149,12 @@ public struct ExportFrameLayout: Hashable, Sendable {
         return Double(longEdge) / longest
     }
 
+    /// The sheet around a picture of this size, before rounding.
+    static func size(_ width: Double, _ height: Double, frame: ExportFrame, lines: Int) -> (Double, Double) {
+        let sheet = Sheet(width, height, frame.normalized, lines)
+        return (sheet.width, sheet.height)
+    }
+
     private struct Sheet {
         let width, height, top, fontSize: Double
 

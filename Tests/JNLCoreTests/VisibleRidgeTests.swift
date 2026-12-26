@@ -12,9 +12,9 @@ struct VisibleRidgeTests {
     }
 
     private func lines(_ plane: [Float], sensitivity: Double = 0.5,
-                       bounds: PixelRect? = nil, rgb: HealRaster? = nil) -> [DustDefect] {
+                       polarity: DustDetectionPolarity = .dark, bounds: PixelRect? = nil, rgb: HealRaster? = nil) -> [DustDefect] {
         DustDetector.detect(plane: plane, width: width, height: height,
-                            options: .init(channel: .visible, sensitivity: sensitivity, searchBounds: bounds), rgb: rgb)
+                            options: .init(channel: .visible, polarity: polarity, sensitivity: sensitivity, searchBounds: bounds), rgb: rgb)
             .filter { $0.path.count > 1 }
     }
 
@@ -45,7 +45,7 @@ struct VisibleRidgeTests {
                 for k in 0..<(vertical ? height : width) {
                     for v in 65...67 { plane[vertical ? k * width + v : v * width + k] *= scale }
                 }
-                let scratch = try #require(lines(plane).first)
+                let scratch = try #require(lines(plane, polarity: scale > 1 ? .light : .dark).first)
                 #expect(scratch.path.count >= 45)
                 #expect(scratch.path.allSatisfy { abs((vertical ? $0.x : $0.y) - 66.5) <= 0.5 })
                 #expect(scratch.radius > 1.5 && scratch.radius < 4)

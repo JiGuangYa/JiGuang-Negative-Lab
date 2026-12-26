@@ -1,0 +1,73 @@
+.dim {
+  margin: 0;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.columns {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 20px;
+  min-height: 390px;
+  margin-top: 12px;
+}
+.list {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  max-height: 420px;
+  overflow: hidden auto;
+}
+.choice {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: var(--control-radius, 4px);
+}
+.choice:hover,
+.choice[data-selected] {
+  background: var(--hover, color-mix(in srgb, currentColor 6%, transparent));
+}
+.choice > input {
+  flex: none;
+}
+.choice > span {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.choice small {
+  color: var(--dim);
+}
+.choice .warn {
+  display: flex;
+  gap: 4px;
+  align-items: flex-start;
+}
+.warn svg {
+  flex: none;
+}
+.samples {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  align-content: start;
+}
+.samples small {
+  color: var(--dim);
+}
+.mat {
+  position: relative;
+  height: 118px;
+  overflow: hidden;
+  background: var(--mat);
+  border-radius: var(--card-radius);
+  box-shadow: 0 0 0 1px var(--stroke);
+}
+.mat canvas {
+  position: absolute;
+  inset: 4px;
+  width: calc(100% - 8px);
+  height: calc(100% - 8px);
+  object-fit: contain;
+}

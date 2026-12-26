@@ -20,6 +20,7 @@ package extension StudioPanel {
         case .importFrameLog: ("log", "")
         case .exportFrameLog(let name): ("saveLog", name)
         case .importLooks: ("cube", "")
+        case .externalEditor: ("editor", "")
         case .exportFolder, .relink, .safetyFolder: ("folder", "")
         case .watchedFolder: ("watch", "")
         }
@@ -47,6 +48,8 @@ package final class WebPlatform: StudioPlatformServices {
     package func copyPhotos(_ files: [URL]) throws { try writePhotos(files) }
     package var dragFiles: ([URL], @escaping @MainActor @Sendable (DragOutcome) -> Void) -> Void = { $1(.cancelled) }
     package func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) { dragFiles(files, done) }
+    package var pointerOutside: () -> Bool = { false }
+    package var isPointerOutside: Bool { pointerOutside() }
     var report: ((Error) -> Void)?
     var present: ((Prompt) -> Void)?
     var scriptReply: ((StudioPrompt) -> String?)?
@@ -100,10 +103,32 @@ package final class WebPlatform: StudioPlatformServices {
     }
     package func reveal(_ url: URL) { revealFile(url) }
     package func open(_ url: URL) { openURL(url) }
+    package var startProgram: ([URL], URL) throws -> Void = { _, _ in throw StudioError.invalid }
+    package func open(_ files: [URL], with application: URL, failed: @escaping @MainActor @Sendable (String) -> Void) {
+        do { try startProgram(files, application) } catch { failed(error.localizedDescription) }
+    }
+    package var startPrinting: (Int) throws -> (any PagePrinter)? = { _ in throw StudioError.invalid }
+    package func beginPrinting(pages: Int) throws -> (any PagePrinter)? { try startPrinting(pages) }
     package var activity: (Bool) -> Void = { _ in }
     package func keepAwake(_ active: Bool) { activity(active) }
     package func setExportBadge(_ label: String?) { badge(label) }
     package func requestAttentionIfInactive() { attention() }
+
+    package var isActive: () -> Bool = { true }
+    package var isInFront: Bool { isActive() }
+    /// Whether the system took the notification.
+    package var showNotice: (StudioMessage) -> Bool = { _ in false }
+    private var openNotice: (@MainActor @Sendable () -> Void)?
+    package func notify(_ message: StudioMessage, opened: @escaping @MainActor @Sendable () -> Void, refused: @escaping @MainActor @Sendable () -> Void) {
+        openNotice = showNotice(message) ? opened : nil
+        if openNotice == nil { refused() }
+    }
+
+    func noticeOpened() {
+        let open = openNotice
+        openNotice = nil
+        open?()
+    }
 
     package func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void) {
         refreshTask?.cancel()

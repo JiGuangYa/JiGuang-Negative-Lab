@@ -59,22 +59,33 @@
 }
 .area button {
   position: absolute;
-  width: 9px;
-  height: 9px;
+  width: 24px;
+  height: 24px;
   min-width: 0;
   min-height: 0;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: var(--line);
-  box-shadow: 0 0 0 1px #000b;
+  background: transparent;
+  box-shadow: none;
   transform: translate(-50%, -50%);
   cursor: grab;
   transition: scale var(--fast, 120ms);
 }
+.area button::before {
+  content: '';
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--line);
+  box-shadow: 0 0 0 1px #000b;
+}
 .area button[aria-pressed='true'] {
-  background: #fff;
+  background: transparent;
   scale: 1.3;
+}
+.area button[aria-pressed='true']::before {
+  background: #fff;
 }
 .area button:focus-visible {
   outline: 2px solid var(--accent);
