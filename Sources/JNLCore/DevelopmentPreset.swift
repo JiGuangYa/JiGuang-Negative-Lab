@@ -84,6 +84,9 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     public var negativeConversionMethod: NegativeConversionMethod?
     /// Per-frame/roll physical references for density-domain inversion.
     public var densityCalibration: DensityCalibration?
+    /// Optional so presets written before colour paper response was added
+    /// continue to decode and render as before.
+    public var paperResponse: ColorPaperResponse?
     /// Fine rotation in degrees, clockwise positive, applied after quarter
     /// turns and flip. Optional so libraries before 0.17 decode unchanged.
     public var straightenDegrees: Double?
@@ -129,6 +132,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         skinProtection: Double? = nil,
         negativeConversionMethod: NegativeConversionMethod? = .densityV1,
         densityCalibration: DensityCalibration? = nil,
+        paperResponse: ColorPaperResponse? = nil,
         straightenDegrees: Double? = nil,
         keystoneVertical: Double? = nil,
         keystoneHorizontal: Double? = nil,
@@ -160,6 +164,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.skinProtection = skinProtection
         self.negativeConversionMethod = negativeConversionMethod
         self.densityCalibration = densityCalibration
+        self.paperResponse = paperResponse
         self.straightenDegrees = straightenDegrees
         self.keystoneVertical = keystoneVertical
         self.keystoneHorizontal = keystoneHorizontal
@@ -308,6 +313,14 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         if neutralWhiteBalance?.isAutomatic == true { neutralWhiteBalance = nil }
         let calibration = densityCalibration?.withoutAutomaticValues
         densityCalibration = calibration?.isEmpty == false ? calibration : nil
+    }
+
+    /// Seeds the conservative physical colour model when a negative is first
+    /// developed. Existing values, including a user's chart calibration or
+    /// paper choice, always win.
+    public mutating func enableAutomaticColourResponse() {
+        if densityCalibration == nil { densityCalibration = .automaticCrosstalk }
+        if paperResponse == nil { paperResponse = .neutral }
     }
 
     /// A newly created virtual frame has a different coordinate system from

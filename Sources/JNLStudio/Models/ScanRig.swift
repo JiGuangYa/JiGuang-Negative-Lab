@@ -32,7 +32,10 @@ package struct ScanRig: Codable, Identifiable, Equatable, Sendable {
         photo.adjustments.applyOrientation(change)
         if usePreset, let preset {
             photo.takeLook(photo.adjustments.applyingPreset(preset.adjustments))
-            if !photo.isDeveloped { photo.adjustments.negativeConversionMethod = .densityV1 }
+            if !photo.isDeveloped {
+                photo.adjustments.negativeConversionMethod = .densityV1
+                photo.adjustments.enableAutomaticColourResponse()
+            }
             photo.markDeveloped()
             photo.isEdited = true
         }

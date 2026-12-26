@@ -6,6 +6,7 @@ import JNLCore
 struct Developer: Sendable {
     let density: DensityDevelopmentProfile?
     let grade: Double
+    let paperResponse: ColorPaperResponse
     let denseLimit: RGB
     let legacy: Bool
     let r, g, b: Curve
@@ -16,11 +17,13 @@ struct Developer: Sendable {
             analysis: analysis, calibration: a.densityCalibration,
             sourceFlatFieldRevision: revision, rollReference: roll)
         let settings = NegativeDevelopmentSettings(
-            gammaScale: a.gamma, conversionMethod: a.resolvedNegativeConversionMethod)
+            gammaScale: a.gamma, conversionMethod: a.resolvedNegativeConversionMethod,
+            paperResponse: a.paperResponse)
         let useDensity = a.resolvedNegativeConversionMethod == .densityV1 && profile.isValid
         legacy = !useDensity
         denseLimit = useDensity ? RGB(profile.denseLinear) : .zero
         grade = a.gamma
+        paperResponse = a.paperResponse ?? .neutral
         saturation = Float(settings.saturation)
         density = useDensity && profile.crosstalkStrength != 0 ? profile : nil
         let base = RGB(profile.baseLinear)
@@ -54,7 +57,7 @@ struct Developer: Sendable {
         if let density {
             let d = density.normalizedDensity(forLinearRGB: raw.value)
             func paper(_ value: Double) -> Float {
-                Float(DensityDevelopmentProfile.paperCurve(value, grade: grade))
+                Float(paperResponse.applying(to: value, baseGrade: grade))
             }
             return RGB(paper(d.red), paper(d.green), paper(d.blue))
         }

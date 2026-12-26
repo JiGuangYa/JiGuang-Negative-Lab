@@ -117,9 +117,11 @@ package extension LibraryStore {
             defer { batchState.waiting.removeAll { $0 == id } }
 
             guard var asset = asset(withID: id) else { continue }
+            let newlyConverted = !asset.isConverted
             asset.isConverted = true
             asset.isEdited = true
             asset.adjustments.negativeConversionMethod = .densityV1
+            if newlyConverted { asset.adjustments.enableAutomaticColourResponse() }
             batchState.currentFilename = asset.filename
 
             do {
@@ -139,6 +141,7 @@ package extension LibraryStore {
                         storedAsset.isConverted = true
                         storedAsset.isEdited = true
                         storedAsset.adjustments.negativeConversionMethod = .densityV1
+                        if newlyConverted { storedAsset.adjustments.enableAutomaticColourResponse() }
                         storedAsset.filmAnalysis = frame.analysisToSave
                     }
                 }
@@ -228,6 +231,7 @@ private extension FilmAdjustments {
     /// Whether nobody has changed what the end of a batch sets.
     func hasSameColour(as other: FilmAdjustments) -> Bool {
         densityCalibration == other.densityCalibration && neutralWhiteBalance == other.neutralWhiteBalance
+            && paperResponse == other.paperResponse
             && temperature == other.temperature && tint == other.tint && exposure == other.exposure
             && contrast == other.contrast && toneCurve == other.toneCurve && colorGrading == other.colorGrading
     }

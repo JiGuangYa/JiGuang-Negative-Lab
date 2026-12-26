@@ -70,8 +70,8 @@ public struct DensityCrosstalkMatrix: Codable, Hashable, Sendable {
     )
 
     /// Rejects non-finite/singular matrices and normalizes every row so a
-    /// neutral density remains neutral. JNL does not ship speculative dye
-    /// matrices; this gate protects future measured profiles and imported JSON.
+    /// neutral density remains neutral. This gate protects measured profiles,
+    /// the conservative automatic model and imported JSON.
     public var validatedForDensity: DensityCrosstalkMatrix {
         let values = [
             row0.red, row0.green, row0.blue,
@@ -124,9 +124,12 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
     public var maximumDensity: DensityReference?
     public var crosstalkMatrix: DensityCrosstalkMatrix?
     public var crosstalkStrength: Double?
-    /// Per-channel density slopes relative to green, fitted from a
-    /// ColorChecker together with `crosstalkMatrix`. Present only for a chart
-    /// calibration, which switches to the white-anchored normalisation.
+    /// True when this correction came from JNL's conservative stock model at
+    /// first conversion. It is optional so chart calibrations and old files
+    /// keep their established meaning.
+    public var isCrosstalkAutomatic: Bool?
+    /// Per-channel density slopes relative to green. Chart fits and the
+    /// conservative automatic model use the white-anchored normalisation.
     public var channelSlope: RGBValue?
     /// How well the chart calibration fits; informational.
     public var colorChart: ColorChartFit?
@@ -145,6 +148,7 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
         maximumDensity: DensityReference? = nil,
         crosstalkMatrix: DensityCrosstalkMatrix? = nil,
         crosstalkStrength: Double? = nil,
+        isCrosstalkAutomatic: Bool? = nil,
         channelSlope: RGBValue? = nil,
         colorChart: ColorChartFit? = nil,
         whiteHeadroom: Double? = nil
@@ -154,13 +158,31 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
         self.maximumDensity = maximumDensity
         self.crosstalkMatrix = crosstalkMatrix
         self.crosstalkStrength = crosstalkStrength.map { min(1, max(0, $0.isFinite ? $0 : 0)) }
+        self.isCrosstalkAutomatic = isCrosstalkAutomatic
         self.channelSlope = channelSlope
         self.colorChart = colorChart
     }
 
     public var hasColorChartCalibration: Bool {
-        crosstalkMatrix != nil && channelSlope != nil
+        crosstalkMatrix != nil && channelSlope != nil && isCrosstalkAutomatic != true
     }
+
+    public var hasAutomaticCrosstalk: Bool {
+        isCrosstalkAutomatic == true && crosstalkMatrix != nil
+    }
+
+    /// Conservative inverse of the camera/dye overlap measured in the C-41
+    /// fixtures. It is attached only to a newly converted photo.
+    public static let automaticCrosstalk = DensityCalibration(
+        crosstalkMatrix: DensityCrosstalkMatrix(
+            row0: RGBValue(red: 1, green: -0.10, blue: -0.025),
+            row1: RGBValue(red: -0.08, green: 1, blue: -0.10),
+            row2: RGBValue(red: -0.02, green: -0.10, blue: 1)
+        ),
+        crosstalkStrength: 0.70,
+        isCrosstalkAutomatic: true,
+        channelSlope: RGBValue(red: 0.95, green: 1, blue: 0.90)
+    )
 
     /// The value to store, nil for no headroom.
     public static func headroom(_ value: Double) -> Double? {
@@ -183,7 +205,14 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
         copy.crosstalkMatrix = matrix
         copy.channelSlope = channelSlope
         copy.crosstalkStrength = strength.map { min(1, max(0, $0.isFinite ? $0 : 0)) }
+        copy.isCrosstalkAutomatic = false
         copy.colorChart = fit
+        return copy
+    }
+
+    public func settingCrosstalkStrength(_ strength: Double) -> DensityCalibration {
+        var copy = self
+        copy.crosstalkStrength = min(1, max(0, strength.isFinite ? strength : 0))
         return copy
     }
 
@@ -196,6 +225,13 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
     public var withoutAutomaticValues: DensityCalibration {
         var copy = withoutRollWhite
         if copy.isHeadroomAutomatic == true { copy.setHeadroom(nil) }
+        if copy.isCrosstalkAutomatic == true {
+            copy.crosstalkMatrix = nil
+            copy.channelSlope = nil
+            copy.crosstalkStrength = nil
+            copy.isCrosstalkAutomatic = nil
+            copy.colorChart = nil
+        }
         return copy
     }
 

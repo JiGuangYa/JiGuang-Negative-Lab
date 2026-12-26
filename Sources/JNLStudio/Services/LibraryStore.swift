@@ -1544,6 +1544,7 @@ package final class LibraryStore {
     package func convertSelected() {
         guard !hasMultipleSelection || selectedSection == .trash else { return convertSelection() }
         guard selectedSection != .trash, let selectedAsset, selectedAsset.isSlide != true else { return }
+        let newlyConverted = !selectedAsset.isConverted
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         isEditingFilmAperture = false
@@ -1553,6 +1554,7 @@ package final class LibraryStore {
             asset.filmAnalysis?.densityStatistics = nil
             asset.adjustments.negativeConversionMethod = .densityV1
             asset.adjustments.removeAutomaticBalance()
+            if newlyConverted { asset.adjustments.enableAutomaticColourResponse() }
             asset.isConverted = true
             asset.isEdited = true
         }
@@ -1658,6 +1660,10 @@ package final class LibraryStore {
     }
     package func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: "色温") }
     package func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: "色调") }
+
+    package func setPaperResponse(_ response: ColorPaperResponse) {
+        updateAdjustment(\.paperResponse, response, actionName: "相纸响应")
+    }
 
     package func setNegativeConversionMethod(_ method: NegativeConversionMethod) {
         guard selectedSection != .trash, let selectedAsset else { return }
