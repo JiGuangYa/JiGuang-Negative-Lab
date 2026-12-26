@@ -106,6 +106,8 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     public var monochrome: MonochromeSettings?
     /// Optional so libraries and presets before 0.27 keep a straight curve.
     public var toneCurve: ToneCurve?
+    /// Optional so older libraries keep their original grain and colour.
+    public var chromaNoiseReduction: Double?
 
     public init(
         exposure: Double = 0.25,
@@ -137,6 +139,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         toneModel: ToneModel? = .levelsV1,
         monochrome: MonochromeSettings? = nil,
         toneCurve: ToneCurve? = nil,
+        chromaNoiseReduction: Double? = nil,
         geometryOrder: GeometryOrder? = nil
     ) {
         self.exposure = exposure
@@ -168,6 +171,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.toneModel = toneModel
         self.monochrome = monochrome
         self.toneCurve = toneCurve
+        self.chromaNoiseReduction = chromaNoiseReduction.map { min(1, max(0, $0.isFinite ? $0 : 0)) }
         self.geometryOrder = geometryOrder
     }
 

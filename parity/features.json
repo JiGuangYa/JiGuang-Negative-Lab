@@ -7812,5 +7812,17 @@
     "tests": [
       "ui/e2e/safety.spec.ts"
     ]
+  },
+  {
+    "id": "heal.chroma-noise",
+    "area": "heal",
+    "titleZh": "彩噪抑制",
+    "titleEn": "Colour noise reduction",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#dustSection",
+    "windows": "ui/src/Inspector.tsx#Dust",
+    "tests": [
+      "Tests/JNLCoreTests/DustRemovalTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
   }
 ]

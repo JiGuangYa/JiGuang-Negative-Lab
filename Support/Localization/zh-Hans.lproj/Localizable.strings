@@ -2743,3 +2743,12 @@
 "windows.card.failed" = "拷入或核对失败，未导入照片。请检查存储卡、磁盘空间和权限，选择卡外的文件夹重试。已核对的副本会保留。";
 "windows.card.verifying" = "正在拷入并核对";
 "windows.shell.card-import" = "从存储卡拷入";
+"studio.noDustPhotos" = "当前范围没有可检测的照片";
+"studio.dustBatch" = "正在检测 %@ 张照片的灰尘…";
+"studio.dustBatchCancelled" = "已取消，已检测 %@ 张，找到 %@ 处";
+"studio.dustBatchDone" = "已检测 %@ 张，找到 %@ 处候选";
+"studio.dustBatchReview" = "，其中 %@ 处需要确认";
+"studio.dustBatchSkipped" = "，跳过 %@ 张";
+"studio.dustBatchFailed" = "，%@ 张读取失败";
+"inspector.chromaNoiseReduction" = "彩噪抑制";
+"windows.heal.chroma-noise" = "彩噪抑制";

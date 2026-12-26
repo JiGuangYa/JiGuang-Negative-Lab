@@ -1699,6 +1699,19 @@ export const controls = [
     "title": "inspector.dustSensitivity"
   },
   {
+    "defaultValue": 0,
+    "format": "scaled",
+    "id": "chromaNoiseReduction",
+    "kind": "slider",
+    "range": [
+      0,
+      1
+    ],
+    "section": "dust",
+    "tab": "local",
+    "title": "inspector.chromaNoiseReduction"
+  },
+  {
     "format": "logRadius",
     "id": "spotRadius",
     "kind": "slider",

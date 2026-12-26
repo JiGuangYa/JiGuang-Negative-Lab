@@ -195,6 +195,7 @@ export interface AdjustmentPatch {
   colorGrading?: ThreeWayColorGrading
   monochrome?: MonochromeSettings
   toneCurve?: ToneCurve
+  chromaNoiseReduction?: number
   neutralWhiteBalance?: NeutralWhiteBalance
   localAdjustments?: RadialLocalAdjustment[]
   skinProtection?: number
@@ -1145,6 +1146,7 @@ export interface FilmAdjustments {
   toneModel?: ToneModel
   monochrome?: MonochromeSettings
   toneCurve?: ToneCurve
+  chromaNoiseReduction?: number
 }
 export type GeometryOrder = "scanFirst" | "wholeScan"
 export type ToneModel = "offsetLegacy" | "levelsV1"
@@ -1839,7 +1841,7 @@ export interface BatchOperationState {
   isCancelling: boolean
   waiting: string[]
 }
-export type BatchOperationKind = "conversion"
+export type BatchOperationKind = "conversion" | "dust"
 export interface SharePreparation {
   completed: number
   total: number

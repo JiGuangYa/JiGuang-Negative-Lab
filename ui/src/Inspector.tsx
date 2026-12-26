@@ -1134,7 +1134,8 @@ function Local({ a }: Photo) {
   )
 }
 function Dust({ a }: Photo) {
-  const spots = a.adjustments.healSpots ?? [],
+  const d = a.adjustments,
+    spots = d.healSpots ?? [],
     id = useUI((s) => s.spot),
     h = spots.find((p) => p.id === id),
     brush = useUI((s) => s.brush),
@@ -1176,6 +1177,12 @@ function Dust({ a }: Photo) {
           value={sensitivity}
           reset={0.5}
           change={(sensitivity) => command({type: 'preferences', values: {sensitivity}})}
+        />
+        <Slider
+          data-feature="heal.chroma-noise"
+          value={d.chromaNoiseReduction ?? 0}
+          reset={0}
+          change={(chromaNoiseReduction, group) => adjust({ chromaNoiseReduction }, group)}
         />
         {editing && <Check data-feature="heal.contrast" value={dustView} change={(dustView) => ui({ dustView })} />}
         {spots.some((h) => h.isPendingReview) && (

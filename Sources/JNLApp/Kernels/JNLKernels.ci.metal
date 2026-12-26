@@ -529,6 +529,31 @@ inline float4 localTone(float4 pixel, float weight, float4 tone, float tint, flo
     return min(min(a.r, b.r), min(c.r, d.r)) > 0.5f ? repair : scan;
 }
 
+/// Chroma-only grain suppression. The host supplies four one-pixel shifted
+/// samples so the kernel stays compatible with Core Image's stitchable API.
+[[stitchable]] float4 jnlChromaNoise(
+    coreimage::sample_t pixel,
+    coreimage::sample_t left,
+    coreimage::sample_t right,
+    coreimage::sample_t up,
+    coreimage::sample_t down,
+    float strength
+) {
+    float amount = clamp(strength, 0.0, 1.0) * 0.72;
+    if (amount <= 0.0) return pixel;
+    const float3 weights = float3(0.2126, 0.7152, 0.0722);
+    float centreLuma = dot(pixel.rgb, weights);
+    float3 average = float3(0.0);
+    float4 samples[4] = { left, right, up, down };
+    for (uint i = 0; i < 4; ++i) {
+        float neighbourLuma = dot(samples[i].rgb, weights);
+        average += samples[i].rgb - neighbourLuma;
+    }
+    average *= 0.25;
+    float3 chroma = pixel.rgb - centreLuma;
+    return float4(centreLuma + mix(chroma, average, amount), pixel.a);
+}
+
 /// Output sharpening, part one: gamma 2 luminance of the finished pixels.
 /// `Sharpener` in JNLRender does the same steps on Windows.
 [[stitchable]] float4 jnlOutputLuma(coreimage::sample_t pixel) {

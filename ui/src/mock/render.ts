@@ -395,6 +395,22 @@ function render(job: Work) {
       dst[k + 1] = g
       dst[k + 2] = b
     }
+  if ((d.chromaNoiseReduction ?? 0) > 0) {
+    const source = dst.slice(), amount = Math.min(1, Math.max(0, d.chromaNoiseReduction ?? 0)) * 0.72
+    const luma = (offset: number) => 0.2126 * source[offset] + 0.7152 * source[offset + 1] + 0.0722 * source[offset + 2]
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const at = (Math.max(0, Math.min(width - 1, x)) + Math.max(0, Math.min(height - 1, y)) * width) * 4
+      const values = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].map(([nx, ny]) => {
+        const i = (Math.max(0, Math.min(width - 1, nx)) + Math.max(0, Math.min(height - 1, ny)) * width) * 4
+        const value = luma(i)
+        return [source[i] - value, source[i + 1] - value, source[i + 2] - value]
+      })
+      const center = luma(at), average = values.reduce((sum, value) => sum.map((x, i) => x + value[i]), [0, 0, 0]).map((x) => x / 4)
+      dst[at] = center + (source[at] - center) * (1 - amount) + average[0] * amount
+      dst[at + 1] = center + (source[at + 1] - center) * (1 - amount) + average[1] * amount
+      dst[at + 2] = center + (source[at + 2] - center) * (1 - amount) + average[2] * amount
+    }
+  }
   return out
 }
 /** The negative without its dust. */

@@ -189,6 +189,7 @@ struct Processing: Sendable {
     let curve: ToneTable?
     let look: ColorCube?
     let protection: Float
+    let chromaNoise: Float
     let apertureMin, apertureMax: SIMD2<Float>
     let border, paper: RGB
     let edge, finalMatte: Bool
@@ -225,6 +226,7 @@ struct Processing: Sendable {
             !developed
             ? [] : a.localAdjustments(on: upright.canvas).filter { $0.isEnabled && !$0.tone.isNeutral }.map { Local($0, aspect: maskAspect) }
         protection = !developed ? 0 : Float(a.resolvedSkinProtection)
+        chromaNoise = Float(a.chromaNoiseReduction ?? 0)
         mixer = a.activeMixer.map(ColorMixer.init)
         grade = Grade(a.resolvedColorGrading)
         monochrome = a.activeMonochrome.map(Monochrome.init)

@@ -455,6 +455,50 @@ struct DustRemovalTests {
         #expect(!defects.contains { hypot($0.path[0].x - 140.5, $0.path[0].y - 100.5) < 4 })
     }
 
+    @Test("Reversal detection uses the opposite polarity")
+    func reversalDetection() {
+        var raster = scene(width: 180, height: 140, seed: 37, grain: 0.004)
+        // A slide is already positive. Opaque dust therefore appears on the
+        // bright side of the untouched positive scan used by the detector.
+        for y in 0..<raster.height {
+            for x in 0..<raster.width where hypot(Double(x) + 0.5 - 93.5, Double(y) + 0.5 - 72.5) <= 3.5 {
+                let offset = (y * raster.width + x) * 4
+                raster.pixels[offset] *= 1.75
+                raster.pixels[offset + 1] *= 1.75
+                raster.pixels[offset + 2] *= 1.75
+            }
+        }
+        var luma = [Float](repeating: 0, count: raster.width * raster.height)
+        for index in luma.indices {
+            luma[index] = (raster.pixels[index * 4] + raster.pixels[index * 4 + 1] + raster.pixels[index * 4 + 2]) / 3
+        }
+        let defects = DustDetector.detect(
+            plane: luma,
+            width: raster.width,
+            height: raster.height,
+            options: DustDetectionOptions(channel: .visible, polarity: .light, sensitivity: 0.7),
+            rgb: raster
+        )
+        #expect(defects.contains { hypot($0.path[0].x - 93.5, $0.path[0].y - 72.5) < 3 })
+    }
+
+    @Test("Chroma suppression keeps luminance and is off at zero")
+    func chromaNoiseReduction() {
+        let centre = RGBValue(red: 0.24, green: 0.10, blue: 0.08)
+        let neighbours = [
+            RGBValue(red: 0.18, green: 0.14, blue: 0.10),
+            RGBValue(red: 0.20, green: 0.13, blue: 0.09),
+            RGBValue(red: 0.19, green: 0.14, blue: 0.10),
+            RGBValue(red: 0.19, green: 0.14, blue: 0.10)
+        ]
+        #expect(ChromaNoiseReducer.apply(center: centre, neighbours: neighbours, strength: 0) == centre)
+        let reduced = ChromaNoiseReducer.apply(center: centre, neighbours: neighbours, strength: 1)
+        let before = 0.2126 * centre.red + 0.7152 * centre.green + 0.0722 * centre.blue
+        let after = 0.2126 * reduced.red + 0.7152 * reduced.green + 0.0722 * reduced.blue
+        #expect(abs(before - after) < 0.000_001)
+        #expect(abs(reduced.red - centre.red) > 0.001)
+    }
+
     @Test("Heal spots are per-frame: presets drop them, paste is opt-in")
     func healSpotsArePerFrame() {
         var adjustments = FilmAdjustments()
