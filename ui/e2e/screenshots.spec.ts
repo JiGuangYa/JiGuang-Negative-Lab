@@ -61,6 +61,7 @@ for (const [width, height] of [
       await page.keyboard.press('Control+Shift+e')
       await save('export')
       await click(page, 'export.enqueue')
+      await click(page, 'queue.show')
       await feature(page, 'queue.reveal').waitFor()
       await save('queue')
       await page.keyboard.press('Escape')

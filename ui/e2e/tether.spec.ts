@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { click, feature, load, shot } from './helpers'
+import { click, feature, load, shot, submenu } from './helpers'
 
 test('photos from the camera join a new roll as they are taken', async ({ page }) => {
   await load(page)
@@ -40,6 +40,7 @@ test('photos from the camera join a new roll as they are taken', async ({ page }
 test('photos can go to the roll that is open', async ({ page }) => {
   await load(page, 'lang=en')
   await feature(page, 'library.roll').click({ button: 'right' })
+  await submenu(page, 'copyStand').click()
   await click(page, 'library.tether')
   const panel = page.getByRole('dialog')
   await expect(feature(panel, 'tether.target')).toHaveValue('roll')
@@ -56,6 +57,7 @@ test('photos can go to the roll that is open', async ({ page }) => {
   await expect(feature(page, 'preview.status')).toContainText('DSCF0123')
   // One session at a time.
   await feature(page, 'library.roll').click({ button: 'right' })
+  await submenu(page, 'copyStand').click()
   await expect(feature(page, 'library.tether')).toBeDisabled()
   await page.keyboard.press('Escape')
   await click(page, 'tether.stop')

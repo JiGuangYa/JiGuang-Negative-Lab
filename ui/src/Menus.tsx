@@ -1,8 +1,8 @@
 import { useRef, type ReactNode } from 'react'
 import { useUI, current, command, get, client, confirmAction, fail } from './store'
 import { language, presetText, t } from './i18n'
-import { menuSpecs, labels, ratios, cropGuides, type MenuRow } from './bridge/generated/spec'
-import type { CropAspectPreset } from './bridge/generated/studio'
+import { menuSpecs, labels, cropGuides, type MenuRow } from './bridge/generated/spec'
+import { cropChoices, cropPreset, cropTitle } from './cropFormats'
 import { can, checked, cropTo, execute, keyOf, mark, menus, pickers, rollInView, rowFeature, rowLabel } from './commands'
 import { activeSnapshot } from './Inspector'
 import { B, Dot, Menu, MenuItem, SubMenu, below, type Position } from './design/Controls'
@@ -141,12 +141,17 @@ function Command({ row }: { row: MenuRow }) {
       return <MenuItem {...props} data-feature="edit.batch" />
     case 'update.check':
       return <MenuItem {...props} data-feature="update.check" />
+    case 'edit.lock':
+      return <MenuItem {...props} data-feature="edit.lock" />
     case 'edit.slide':
       return <MenuItem {...props} radio data-feature="edit.slide" />
     case 'edit.negative':
       return <MenuItem {...props} radio data-feature="edit.negative" />
+    case 'edit.black-and-white':
+      return <MenuItem {...props} radio data-feature="edit.black-and-white" />
     case 'library.slides':
     case 'library.negatives':
+    case 'library.black-and-white':
       return <MenuItem {...props} radio data-feature={name} />
     default:
       return <MenuItem {...props} data-feature={name} />
@@ -157,6 +162,7 @@ function Choices({ of }: { of: string }) {
   const a = useUI(current),
     roll = useUI(rollInView),
     guide = useUI((s) => s.state.cropGuide),
+    near = useUI((s) => s.state.nearCropFormat),
     presets = useUI((s) => s.state.developmentPresets),
     preset = useUI((s) => s.state.activeDevelopmentPresetID)
   const picker = { ratings: 'contact.rating', labels: 'contact.label', ratios: 'inspector.frame.ratio', guides: 'canvas.guide', orientations: 'library.orientation' }[of] ?? 'preset.save'
@@ -176,8 +182,8 @@ function Choices({ of }: { of: string }) {
         choice(label, t(label), (a?.colorLabel ?? 0) === n && !!a, () => mark({ colorLabel: n }), <><Dot n={n} />{t(label)}</>, keyOf('label' + n)),
       )
     case 'ratios':
-      return (Object.keys(ratios) as CropAspectPreset[]).map((aspect) =>
-        choice(aspect, t(aspect), a?.adjustments.crop?.aspect === aspect, () => cropTo(aspect)),
+      return cropChoices(near).map(({ id }) =>
+        choice(id, cropTitle(id, near), cropPreset(a?.adjustments.crop) === id, () => cropTo(id)),
       )
     case 'guides':
       return cropGuides.map((cropGuide) =>

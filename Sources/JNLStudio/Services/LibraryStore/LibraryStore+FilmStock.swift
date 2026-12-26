@@ -80,7 +80,10 @@ package extension LibraryStore {
         rolls[index].filmStock = name
         saveLibrary()
         statusNotice = name.isEmpty ? StudioMessage("studio.unspecified", "胶片型号已设为未指定")
+            : filmFamily(named: name) == .blackAndWhiteNegative && rolls[index].kind == .negative
+                ? StudioMessage("studio.stockBlackAndWhite", "“%@”已标记为黑白胶片 %@", rolls[index].name, name)
             : StudioMessage("studio.stock", "“%@”已标记为 %@", rolls[index].name, name)
+        lastStockRoll = rollID
         return true
     }
 

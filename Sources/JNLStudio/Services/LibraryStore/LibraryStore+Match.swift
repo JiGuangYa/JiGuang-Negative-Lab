@@ -66,12 +66,12 @@ package extension LibraryStore {
     nonisolated static let matchDimension: CGFloat = 400
 
     private func isMatchable(_ asset: FilmAsset) -> Bool {
-        asset.isDeveloped && asset.trashedAt == nil && !isSourceMissing(asset)
+        asset.isDeveloped && asset.trashedAt == nil && !isSourceMissing(asset) && !isHeld(asset.id)
     }
 
     internal func matchRefusal(targets: [FilmAsset]) -> StudioMessage? {
         guard let reference = selectedAsset else { return StudioMessage("studio.selectFirst", "先选择一张照片") }
-        if isBatchRunning { return StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") }
+        if isPhotoWaiting { return waitingRefusal }
         if selectedSection == .trash { return StudioMessage("studio.restoreFirst", "先把这张照片恢复到图库") }
         if targets.isEmpty { return StudioMessage("studio.matchSelect", "先选中要统一的照片，正在预览的那张作为参考") }
         if isSourceMissing(reference) { return StudioMessage("studio.relinkFirst", "原片已离线，先重新定位原片") }
@@ -142,7 +142,7 @@ package extension LibraryStore {
         let changes = session.changes.filter { change in
             asset(withID: change.frame.id).map { $0.trashedAt == nil && LookMatch.Values($0.adjustments) == change.frame.start } == true
         }
-        guard !changes.isEmpty, registerUndo("按参考照片统一") else { return }
+        guard !changes.isEmpty, registerUndo("按参考照片统一", changing: changes.map(\.frame.id)) else { return }
         endMatch()
         for (frame, values) in changes {
             mutateAsset(frame.id) { asset in
@@ -153,7 +153,7 @@ package extension LibraryStore {
         syncActiveDevelopmentPreset()
         isShowingOriginal = false
         saveLibrary()
-        answer(StudioMessage("studio.matched", "已按参考照片统一 %@ 张", changes.count))
+        answer(StudioMessage("studio.matched", "已按参考照片统一 %@ 张", changes.count) + leftAlone(of: effectiveSelectionIDs.subtracting(photoInView)))
     }
 
     // MARK: Pictures

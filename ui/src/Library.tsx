@@ -1,3 +1,4 @@
+import { canFindRetakes } from './commands'
 import { ScrollViewer } from './design/ScrollViewer'
 import { dragOut } from './dragOut'
 import { upload } from './bridge/client'
@@ -7,6 +8,7 @@ import {
   ArrowSync16Regular,
   CheckmarkCircle16Filled,
   Star16Filled,
+  LockClosed16Filled,
   SquareMultiple16Regular,
   Settings20Regular,
   Keyboard20Regular,
@@ -26,6 +28,7 @@ import {
   Delete20Regular,
   Delete20Filled,
   Filter20Filled,
+  FolderSearch20Regular,
   FolderProhibited20Regular,
   FolderProhibited20Filled,
   VideoClip20Regular,
@@ -44,7 +47,7 @@ import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, R
 import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, LibraryFilter, SmartAlbum } from './bridge/generated/studio'
 import { albumAction, can, canRoll, execute, mark, rollCommand, rowLabel } from './commands'
-import { developed, spokenName } from './film'
+import { developed, filmKind, spokenName } from './film'
 import s from './Library.module.css'
 const ImageMultiple20 = bundleIcon(ImageMultiple20Filled, ImageMultiple20Regular)
 const History20 = bundleIcon(History20Filled, History20Regular)
@@ -183,7 +186,13 @@ export function Library() {
           {r ? (
             <>
               <B data-feature="library.add" {...of('library.add')} />
-              <B data-feature="library.tether" {...of('library.tether')} />
+              <SubMenu name="copyStand">
+                <MenuItem data-feature="library.tether" {...of('library.tether')} />
+                <MenuItem label={t('command.scanRigs')} onClick={() => command({ type: 'scanRigs', action: 'open', rollID: r.id })} />
+                <hr />
+                <MenuItem label={t('command.retakes')} disabled={!canFindRetakes(r)} title={!canFindRetakes(r) ? t('retake.need') : undefined}
+                  onClick={() => command({ type: 'retakes', action: 'open', rollID: r.id })} />
+              </SubMenu>
               <SubMenu name="orientation" data-feature="library.orientation">
                 {(['camera', 'ignore'] as const).map((policy) => (
                   <MenuItem
@@ -197,14 +206,20 @@ export function Library() {
                 ))}
               </SubMenu>
               <SubMenu name="rollFilmKind">
-                <MenuItem radio checked={!r.isSlide} data-feature="library.negatives" {...of('library.negatives')} />
-                <MenuItem radio checked={!!r.isSlide} data-feature="library.slides" {...of('library.slides')} />
+                <MenuItem radio checked={filmKind(r) === 'negative'} data-feature="library.negatives" {...of('library.negatives')} />
+                <MenuItem radio checked={filmKind(r) === 'blackAndWhite'} data-feature="library.black-and-white" {...of('library.black-and-white')} />
+                <MenuItem radio checked={filmKind(r) === 'slide'} data-feature="library.slides" {...of('library.slides')} />
+                <hr />
+                <MenuItem data-feature="library.stock" {...of('library.stock')} />
               </SubMenu>
               <hr />
               <B data-feature="library.batch" {...of('library.batch')} />
               <B data-feature="library.level" {...of('library.level')} />
-              <B data-feature="library.whites" {...of('library.whites')} />
-              <B data-feature="library.consistency" {...of('library.consistency')} />
+              <SubMenu name="evenness">
+                <MenuItem data-feature="library.consistency" {...of('library.consistency')} />
+                <hr />
+                <MenuItem data-feature="library.whites" {...of('library.whites')} />
+              </SubMenu>
               <hr />
               <SubMenu name="rollOutput">
                 <MenuItem data-feature="library.export" {...of('library.export')} />
@@ -216,10 +231,12 @@ export function Library() {
               <B data-feature="library.records" {...of('library.records')} />
               <hr />
               <B data-feature="library.rename" {...of('library.rename')} />
-              <B data-feature="library.stock" {...of('library.stock')} />
               <B data-feature="library.new-photos" {...of('library.new-photos')} />
-              <B data-feature="library.relink" {...of('library.relink')} />
-              <B data-feature="library.folder" {...of('library.folder')} />
+              <SubMenu name="sources">
+                <MenuItem data-feature="library.relink" {...of('library.relink')} />
+                <MenuItem data-feature="library.folder" {...of('library.folder')} />
+              </SubMenu>
+              <B data-feature="library.history" {...of('library.history')} />
               <hr />
               <B data-feature="library.remove" className="danger" {...of('library.remove')} />
             </>
@@ -345,19 +362,24 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="edit.copy" {...target('copy')} />
           <Action menu data-feature="edit.paste" {...target('paste')} />
           <SubMenu name="filmKind">
-            {(['treatAsNegative', 'treatAsSlide'] as const).map((action) => {
-              const slide = action === 'treatAsSlide', name = slide ? 'edit.slide' : 'edit.negative'
+            {([
+              ['treatAsNegative', 'edit.negative', 'negative'],
+              ['treatAsBlackAndWhite', 'edit.black-and-white', 'blackAndWhite'],
+              ['treatAsSlide', 'edit.slide', 'slide'],
+            ] as const).map(([action, name, kind]) => {
               return (
                 <MenuItem
                   key={action}
                   radio
                   label={t('command.' + action)}
-                  checked={!!a.isSlide === slide}
+                  checked={filmKind(a) === kind}
                   disabled={studio ? !enabled.includes(action) : !can(name)}
                   onClick={() => (studio ? perform(action) : execute(name))}
                 />
               )
             })}
+            <hr />
+            <Action menu data-feature="edit.lock" label={rowLabel({ command: 'lock' })} {...target('lock')} />
           </SubMenu>
           <Action menu data-feature="edit.reuse" label={rowLabel({ command: 'reuse' })} {...target('reuse')} />
           <Action menu data-feature="inspector.develop.auto-balance" {...target('autoBalance')} />
@@ -366,8 +388,11 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action data-feature="inspector.frame.split" {...target('split')} />
           <Action menu data-feature="version.create" {...target('virtualCopy')} />
           <Action menu data-feature="contact.reveal" {...target('reveal')} />
-          <Action menu data-feature="export.setup" {...target('exportSelection')} />
-          {changed && <Action menu data-feature="export.changed" {...target('reexportChanged')} />}
+          <SubMenu name="photoOutput">
+            <Action menu data-feature="export.setup" {...target('exportSelection')} />
+            <Action menu data-feature="export.previous" {...target('exportPrevious')} />
+            {changed && <Action menu data-feature="export.changed" {...target('reexportChanged')} />}
+          </SubMenu>
           <hr />
           <Action menu data-feature="photo.show-roll" label={t('command.goToRoll')} {...target('goToRoll')} />
           <Action menu data-feature="photo.move" label={t('command.moveToRoll')} {...target('moveToRoll')} />
@@ -438,7 +463,8 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     filter.minimumRating > 0 ||
     filter.colorLabel !== undefined ||
     filter.developmentState !== 'any' ||
-    filter.exportState !== undefined
+    filter.exportState !== undefined ||
+    !!filter.lockedOnly
   const changes = useUI((s) => s.state.changedExports),
     changedExports = useMemo(() => new Set(changes), [changes])
   const album = useUI((s) => s.state.smartAlbums.find((x) => x.id === s.state.selectedAlbumID))
@@ -460,6 +486,9 @@ export function Contact({ strip = false }: { strip?: boolean }) {
             <h1 className="cut" data-tip={title}>{title}</h1>
             <small>{t(ids.length === 1 ? 'frame' : 'frames', ids.length)}</small>
           </div>
+          {section === 'missingOriginals' && (
+            <Action data-feature="library.find-originals" icon={<FolderSearch20Regular />} />
+          )}
           <B
             data-feature="contact.filter"
             icon={<Filter20Regular />}
@@ -559,6 +588,11 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                       {a.copyIndex}
                     </small>
                   )}
+                  {a.isLocked && (
+                    <small className={s.lock} data-feature="contact.locked" title={t('contact.locked')}>
+                      <LockClosed16Filled />
+                    </small>
+                  )}
                   {a.isFavorite && <Heart16Filled className={s.heart} />}
                   {changed && (
                     <span className={s.outdated} data-feature="contact.changed" title={t('contact.changed')}>
@@ -649,6 +683,11 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                 data-feature="contact.favorites"
                 value={filter.favoritesOnly}
                 change={(favoritesOnly) => update({ favoritesOnly })}
+              />
+              <Check
+                data-feature="contact.locked-only"
+                value={!!filter.lockedOnly}
+                change={(on) => update({ lockedOnly: on || undefined })}
               />
               <B data-feature="contact.reset" onClick={reset} />
             </div>

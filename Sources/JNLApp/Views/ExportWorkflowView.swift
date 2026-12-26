@@ -2,6 +2,23 @@ import JNLStudio
 import JNLCore
 import SwiftUI
 
+struct GrayscaleExportToggle: View {
+    @Binding var recipe: ExportRecipe
+
+    var body: some View {
+        // jnl-feature: export.grayscale
+        Toggle(isOn: Binding(
+            get: { recipe.grayscale == true },
+            set: { recipe.grayscale = $0 ? true : nil }
+        )) {
+            Text(L10n.catalogueTitle("export.grayscale", fallback: "黑白照片存为灰度"))
+            if recipe.grayscale == true {
+                Text(L10n.catalogueTitle("export.grayHint", fallback: "有调色、彩色边框或保留齿孔的照片仍存为 RGB。"))
+            }
+        }
+    }
+}
+
 // jnl-feature: export.setup
 struct ExportSetupView: View {
     @Environment(LibraryStore.self) private var store
@@ -13,6 +30,10 @@ struct ExportSetupView: View {
             Divider()
 
             Form {
+                if let reason = store.exportSetupReason {
+                    Label(reason.text, systemImage: "info.circle")
+                        .foregroundStyle(.secondary)
+                }
                 ExportPlanSection()
 
                 Section("输出文件") {
@@ -57,6 +78,8 @@ struct ExportSetupView: View {
                         }
                     }
 
+                    GrayscaleExportToggle(recipe: $store.exportRecipe)
+
                     if store.exportRecipe.usesJPEGQuality {
                         LabeledContent("JPEG 品质") {
                             HStack(spacing: 10) {
@@ -92,6 +115,12 @@ struct ExportSetupView: View {
                         get: { store.exportRecipe.resolvedEmbedsMetadata },
                         set: { store.exportRecipe.embedsMetadata = $0 }
                     ))
+                    if store.exportRecipe.resolvedEmbedsMetadata {
+                        // jnl-feature: export.exposure-date
+                        Text(store.exportDateNotice.text)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
 
                 ExportFrameSection()
@@ -138,6 +167,15 @@ struct ExportSetupView: View {
                         .buttonStyle(.glass)
                         .accessibilityLabel("选择导出文件夹")
                     }
+                    // jnl-feature: export.roll-folders
+                    Toggle(isOn: $store.usesRollFolders) {
+                        Text(L10n.catalogueTitle("export.roll-folders", fallback: "每卷一个子文件夹"))
+                        if store.usesRollFolders, let path = store.exportPreflight?.folderExample {
+                            Text(path).lineLimit(1).truncationMode(.middle)
+                        } else if !store.usesRollFolders && store.exportRollCount > 1 {
+                            Text(L10n.catalogueTitle("export.roll-hint", fallback: "所选照片来自多卷，当前会存到一起。"))
+                        }
+                    }
                     // jnl-feature: export.same-name
                     Picker(L10n.catalogueTitle("windows.export.same-name", fallback: "同名文件"), selection: $store.exportSameName) {
                         ForEach(StudioOptions.sameNamePolicies) { Text($0.title).tag($0) }
@@ -160,6 +198,12 @@ struct ExportSetupView: View {
                             : "\(store.exportDraftAssetCount) 张 × \(outputs) 种规格 = \(store.exportDraftFileCount) 个文件")
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
+                    }
+                    if let check = store.exportPreflight, let gray = check.grayFiles {
+                        Text(String(format: L10n.catalogueTitle("export.grayCount", fallback: "%@ 张灰度，%@ 张 RGB"),
+                                    "\(gray)", "\(check.files - gray)"))
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
                     }
                     if !store.exportDraftSkipped.ids.isEmpty { ExportSkippedRow() }
                     if let check = store.exportPreflight, let space = check.space {
@@ -524,8 +568,13 @@ struct ExportQueueView: View {
                 // jnl-feature: queue.clear
                 Button("清除已结束项目") { store.clearFinishedExports() }
                     .disabled(!store.canClearFinishedExports)
+                if store.retryableFailureCount > 1 && store.exportQueueWriteProtection == nil {
+                    // jnl-feature: queue.retry-failed
+                    Button(String(format: L10n.catalogueTitle("queue.retry-failed", fallback: "全部重试（%@）"),
+                                  String(store.retryableFailureCount))) { store.retryFailedExports() }
+                }
                 if store.canManagePendingExports {
-                    if store.isExportQueuePausedForSave {
+                    if store.isExportQueuePaused {
                         // jnl-feature: queue.paused
                         // jnl-feature: queue.resume
                         Button("继续导出") { store.resumeExportQueue() }
@@ -564,6 +613,13 @@ struct ExportQueueView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                } else if let message = store.exportPauseNotice {
+                    Text(message.text)
+                        .font(.callout)
+                        .foregroundStyle(.orange)
+                    // jnl-feature: queue.move-waiting
+                    Button(L10n.catalogueTitle("queue.move-waiting", fallback: "换个文件夹…")) { store.moveWaitingExports() }
+                        .controlSize(.small)
                 } else if store.isExportQueuePausedForSave {
                     Text("队列保存失败，已暂停。恢复可写后可继续导出。")
                         .font(.callout)
@@ -611,7 +667,7 @@ private struct ExportJobRow: View {
                     Text(store.exportStatusTitle(job))
                         .foregroundStyle(statusColor)
                     Text("·")
-                    Text(job.recipe.summary)
+                    Text(job.recipe.summary(resolved: true))
                     if let failure = job.failureMessage, !failure.isEmpty {
                         Text("· \(failure)")
                             .foregroundStyle(job.status == .failed ? .red : .orange)

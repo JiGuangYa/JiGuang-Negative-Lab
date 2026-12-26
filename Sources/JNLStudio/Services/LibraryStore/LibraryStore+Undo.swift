@@ -14,6 +14,7 @@ package extension LibraryStore {
     func clearEditHistory() {
         presetBlend = nil
         editHistory = []
+        if !isBatchRunning { batchLog = BatchLog() }
         editPosition = 0
         lastUndoCoalescingKey = nil
     }
@@ -68,19 +69,34 @@ package extension LibraryStore {
     /// Records the library as it is *before* a user edit. Calls that share a
     /// coalescing key within a short window (one slider or handle drag) form
     /// a single undo step.
-    /// Returns false — and the caller must not mutate — while a batch is
-    /// running. Every undo step restores a whole-library snapshot, so an edit
-    /// recorded mid-batch would later roll back frames the batch converted.
+    /// `changing` names the photos a step changes, and `picture` whether they
+    /// look different afterwards, `framing` when it is in what the versions of a
+    /// photo share. A step that names none may change anything.
+    /// Returns false — and the caller must not mutate — when a running batch
+    /// still has one of them before it, one of them is locked, or when none are named. What the batch
+    /// writes after the step is kept when the step is undone, see `BatchLog`.
     @discardableResult
     func registerUndo(
         _ actionName: String,
         coalescing key: String? = nil,
         snapshotRolls: [FilmRoll]? = nil,
         remembersRAWPolicy: Bool = false,
-        keepsPreset: Bool = false
+        keepsPreset: Bool = false,
+        changing photos: [UUID]? = nil,
+        picture: Bool = true,
+        framing: Bool = false,
+        undoNotice: StudioMessage? = nil
     ) -> Bool {
-        if isBatchRunning {
-            let message = StudioMessage("studio.converting", "批量去色罩进行中，请在完成或取消后再修改。评分、色标和收藏不受影响。")
+        if let photos {
+            let reason = photos.lazy.compactMap { [self] in
+                picture ? hold(on: $0, framing: framing) : isWaiting($0) ? waitingRefusal : nil
+            }.first
+            if let reason {
+                statusNotice = reason
+                return false
+            }
+        } else if isBatchRunning {
+            let message = StudioMessage("studio.converting", "批量去色罩进行中，这一步要等它完成或取消。已完成的照片可以照常调整。")
             statusNotice = message
             if showingError == nil { alert = message }
             return false
@@ -103,7 +119,7 @@ package extension LibraryStore {
         if remembersRAWPolicy { snapshot.lastRAWPolicy = lastRAWPolicy }
         let step = recordStep(actionName)
         undoManager.record(self) { store in
-            store.applyUndoSnapshot(snapshot, actionName: actionName, step: step)
+            store.applyUndoSnapshot(snapshot, actionName: actionName, step: step, undoNotice: undoNotice)
         }
         undoManager.setActionName(actionName)
         return true
@@ -112,6 +128,7 @@ package extension LibraryStore {
     private func makeUndoSnapshot() -> LibraryUndoSnapshot {
         LibraryUndoSnapshot(
             takenAt: .now,
+            batch: batchLog.mark,
             presetBlend: presetBlend,
             rolls: rolls,
             colorLooks: customColorLooks,
@@ -124,7 +141,7 @@ package extension LibraryStore {
         )
     }
 
-    private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String, step: Int) {
+    private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String, step: Int, undoNotice: StudioMessage?) {
         cancelTestStrip()
         var current = makeUndoSnapshot()
         if let policy = snapshot.lastRAWPolicy {
@@ -134,14 +151,19 @@ package extension LibraryStore {
         let isUndoing = undoManager?.isUndoing == true
         editPosition = isUndoing ? step - 1 : step
         undoManager?.record(self) { store in
-            store.applyUndoSnapshot(current, actionName: actionName, step: step)
+            store.applyUndoSnapshot(current, actionName: actionName, step: step, undoNotice: undoNotice)
         }
         undoManager?.setActionName(actionName)
 
         isApplyingUndoSnapshot = true
         defer { isApplyingUndoSnapshot = false }
         lastUndoCoalescingKey = nil
-        if isBatchRunning { cancelBatchOperation() }
+        // Going back to before the batch began ends it. Going back over an
+        // edit made meanwhile does not.
+        if isBatchRunning, snapshot.batch?.batch != batchLog.current {
+            isBatchUndone = true
+            cancelBatchOperation()
+        }
         // A render started before the undo must not write its analysis back
         // over the restored state.
         invalidatePreviewRendering()
@@ -180,7 +202,7 @@ package extension LibraryStore {
             retrySideFiles()
         }
         let displayedURL = previewAssetID.flatMap { asset(withID: $0)?.url }
-        rolls = keepingExports(keepingArrivals(snapshot.rolls, since: snapshot.takenAt))
+        rolls = keepingExports(keepingArrivals(batchLog.replaying(on: snapshot.rolls, since: snapshot.batch), since: snapshot.takenAt))
         if let previewAssetID, asset(withID: previewAssetID)?.url != displayedURL {
             clearPreview(message: .init(native: actionName, key: isUndoing ? "studio.undone" : "studio.redone"))
             isAwaitingRelinkPreview = previewAssetID == selectedAssetID
@@ -223,7 +245,7 @@ package extension LibraryStore {
         syncActiveDevelopmentPreset()
         saveLibrary()
 
-        let message = StudioMessage.history(isUndoing, actionName)
+        let message = (isUndoing ? undoNotice : nil) ?? StudioMessage.history(isUndoing, actionName)
         statusNotice = message
         guard !isJumpingHistory else { return }
         Task { [weak self] in
@@ -243,6 +265,8 @@ package extension LibraryStore {
 /// unchanged rolls and assets share storage with the live library.
 private struct LibraryUndoSnapshot: Sendable {
     var takenAt: Date
+    /// What the batch does later is not part of the snapshot.
+    var batch: BatchLog.Mark?
     var presetBlend: PresetBlend?
     var lastRAWPolicy: RAWOrientationPolicy?
     var rolls: [FilmRoll]

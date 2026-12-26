@@ -52,6 +52,9 @@ struct TetherView: View {
                             }
                         }
                         if !draft.usesRoll {
+                            if let rig = store.scanRigs.current {
+                                Text(text("rig.default", "翻拍台 · %@", rig.name)).foregroundStyle(.secondary)
+                            }
                             // jnl-feature: tether.name
                             TextField(text("windows.tether.name", "胶卷名称"), text: Binding(
                                 get: { store.tetherDraft?.name ?? "" },

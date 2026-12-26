@@ -25,7 +25,31 @@ struct FrameCropTests {
         #expect(CropAspectPreset.free.pixelAspect(frameAspect: 1.5, orientation: .landscape) == nil)
         #expect(CropOrientation.matching(aspect: 1.5) == .landscape)
         #expect(CropOrientation.matching(aspect: 0.6) == .portrait)
-        #expect(Set(CropAspectPreset.allCases.compactMap(\.ratioLabel)) == ["3:2", "4:3", "5:4", "1:1", "16:9", "6:7"])
+        #expect(Set(CropAspectPreset.allCases.compactMap(\.ratioLabel)) == ["3:2", "4:3", "5:4", "1:1", "16:9", "7:6", "A", "6×4.5", "6×7", "6×9", "6×12", "6×17", "XPan", "56:24"])
+    }
+
+    @Test func filmFormatsKeepLegacyCropsAndDecodeInOlderReaders() throws {
+        let data = Data(#"{"aspect":"ratio6x7","orientation":"landscape","rect":{"x":0.1,"y":0.2,"width":0.7,"height":0.6}}"#.utf8)
+        let legacy = try JSONDecoder().decode(FrameCrop.self, from: data)
+        #expect(legacy.preset == .ratio6x7 && legacy.format == nil)
+        #expect(legacy.rect == NormalizedRect(x: 0.1, y: 0.2, width: 0.7, height: 0.6))
+        #expect(close(legacy.resolvedRect(frameAspect: 1).width, 0.7))
+        #expect(CropAspectPreset.nearestFilm(to: 56 / 69.5) == .film67)
+        #expect(CropAspectPreset.nearestFilm(to: 1) == nil)
+        #expect(close(CropAspectPreset.film67.longToShort!, 69.5 / 56))
+        #expect(close(CropAspectPreset.paperA.longToShort!, sqrt(2)))
+        for format in CropAspectPreset.allCases.filter(\.usesFormatField) {
+            let crop = legacy.changing(aspect: format, frameAspect: 1.5)
+            #expect(close(crop.rect.width * 1.5 / crop.rect.height, format.longToShort!))
+            let encoded = try JSONEncoder().encode(crop)
+            var object = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+            #expect(object["aspect"] as? String == "free")
+            #expect(try JSONDecoder().decode(FrameCrop.self, from: encoded) == crop)
+            object.removeValue(forKey: "format")
+            let old = try JSONDecoder().decode(FrameCrop.self, from: JSONSerialization.data(withJSONObject: object))
+            #expect(old.preset == .free && old.rect == crop.rect)
+            #expect(crop.changing(aspect: .square, frameAspect: 1.5).format == nil)
+        }
     }
 
     @Test("The maximal crop is as large as the ratio allows and centered")

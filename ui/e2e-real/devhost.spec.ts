@@ -143,6 +143,7 @@ test('show offline feed failures, stage a fixture and confirm restart in Glass',
       await page.keyboard.press('Control+Shift+e')
       await click(page, 'export.archive')
       await click(page, 'export.enqueue')
+      await click(page, 'queue.show')
       await expect(feature(page, 'queue.reveal')).toBeVisible()
       await page.keyboard.press('Escape')
       expect(await page.evaluate(() => window.observedFeatures.has('update.busy'))).toBeTruthy()

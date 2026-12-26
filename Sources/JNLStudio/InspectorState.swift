@@ -41,7 +41,15 @@ package extension TonalRange {
 
 package extension LibraryStore {
     var inspectorEditingDisabled: Bool {
-        isBatchRunning || selectedSection == .trash || selectedSourceMissing || testStrip != nil
+        isPhotoHeld() || selectedSection == .trash || selectedSourceMissing || testStrip != nil
+    }
+
+    /// The crop, the frame and the dust repairs belong to all versions.
+    var framingEditingDisabled: Bool { inspectorEditingDisabled || isPhotoHeld(framing: true) }
+
+    /// Snapshots are kept with a locked photo as well.
+    var snapshotEditingDisabled: Bool {
+        isPhotoWaiting || selectedSection == .trash || selectedSourceMissing || testStrip != nil
     }
 
     var cropSummary: String {
@@ -51,7 +59,7 @@ package extension LibraryStore {
 
     var cropNote: String {
         guard let asset = selectedAsset, asset.isDeveloped else {
-            return "一键去色罩后即可裁剪；裁剪框位于识别出的画幅内。"
+            return "去色罩后即可裁剪；裁剪框位于识别出的画幅内。"
         }
         if asset.isSlide == true {
             return "反转片的裁剪框位于整张扫描内，在拉直与梯形校正之后生效。按 R 进入裁剪，⏎ 完成，X 切换横竖。"
@@ -107,14 +115,32 @@ package extension LibraryStore {
 }
 
 package extension LibraryStore {
+    /// Follows the selection, with the number of photos that change.
+    var conversionTitle: String {
+        let count = selectionToConvert.count
+        return count == 0 ? L10n.catalogueTitle("command.convert", fallback: "去色罩")
+            : String(format: L10n.catalogueTitle("command.convertCount", fallback: "去色罩 %@ 张"), String(count))
+    }
+
+    /// A search or a filter hides photos, so it is not the whole roll.
+    private var showsWholeRoll: Bool {
+        selectedSection == .roll && !libraryFilter.isActive && searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var batchConversionTitle: String {
-        if hasMultipleSelection { return "批量去色罩所选 \(batchConversionCandidates.count) 张" }
-        return selectedSection == .roll
-            ? "批量去色罩本卷 \(batchConversionCandidates.count) 张"
-            : "批量去色罩当前相簿 \(batchConversionCandidates.count) 张"
+        let count = batchConversionCandidates.count
+        switch (showsWholeRoll, count == 0) {
+        case (true, true): return L10n.catalogueTitle("command.batchRoll", fallback: "整卷去色罩")
+        case (true, false):
+            return String(format: L10n.catalogueTitle("command.batchRollCount", fallback: "整卷去色罩 %@ 张"), String(count))
+        case (false, true): return L10n.catalogueTitle("command.batch", fallback: "全部去色罩")
+        case (false, false):
+            return String(format: L10n.catalogueTitle("command.batchCount", fallback: "全部去色罩 %@ 张"), String(count))
+        }
     }
 
     var exportQueueHelp: String {
+        if let exportPauseNotice { return exportPauseNotice.text }
         let pending = pendingExportCount
         let failed = failedExportCount
         if failed > 0 { return "导出队列：\(failed) 项失败（⇧⌘J）" }

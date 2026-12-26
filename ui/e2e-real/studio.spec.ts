@@ -87,6 +87,7 @@ test('film shooting archive survives a real restart and exports XMP and filename
     await expect(feature(page, 'export.example')).toContainText('Leica M6-ISO400-JNL.tif')
     await click(page, 'export.folder')
     await click(page, 'export.enqueue')
+    await click(page, 'queue.show')
     await expect(feature(page, 'queue.reveal')).toBeVisible({ timeout: 30000 })
     const xmp = readFileSync(join(root, 'exports', 'Leica M6-ISO400-JNL.tif')).toString('utf8')
     expect(xmp).toContain('<rdf:li>Leica / M6</rdf:li><rdf:li>Summicron 35mm f/2</rdf:li><rdf:li>ISO 400</rdf:li>')
@@ -164,6 +165,7 @@ test('real negatives, spatial edits, history, presets, export, virtual frames an
       await click(page, 'export.' + style)
       if (style === 'archive') await click(page, 'export.folder')
       await click(page, 'export.enqueue')
+      await click(page, 'queue.show')
       await expect(feature(page, 'queue.reveal')).toBeVisible({
         timeout: 30000,
       })
@@ -257,7 +259,7 @@ test('roll actions, culling, sampling, flat field, LUT and batch development', a
   const flat = readFileSync(files[0])
   for (let y = 0; y < 800; ++y)
     for (let x = 0; x < 1200; ++x) {
-      const value = 185 - 28 * ((x / 600 - 1) ** 2 + (y / 400 - 1) ** 2)
+      const value = 185 - 18 * ((x / 600 - 1) ** 2 + (y / 400 - 1) ** 2)
       const offset = 54 + 3 * (1200 * y + x)
       flat[offset] = flat[offset + 1] = flat[offset + 2] = value
     }
@@ -279,6 +281,7 @@ test('roll actions, culling, sampling, flat field, LUT and batch development', a
     await expect(feature(page, 'library.roll')).toContainText('Studio roll')
     await tab(page, 'frame')
     await click(page, 'inspector.frame.flat')
+    // This light falls off by about half a stop: no fault, no report.
     const enabled = feature(page, 'inspector.frame.enable').locator('input')
     await expect(enabled).toBeChecked()
     // The film base is measured again. The switch has to stay under the pointer.
@@ -448,6 +451,7 @@ test('retry a failed export, review legacy dust and unlink a missing LUT', async
     await page.keyboard.press('Control+Shift+e')
     await click(page, 'export.share')
     await click(page, 'export.enqueue')
+    await click(page, 'queue.show')
     await expect(feature(page, 'queue.reveal')).toBeVisible()
     await page.keyboard.press('Escape')
   })

@@ -1,5 +1,5 @@
-import { developed } from '../film'
-import type { FilmRoll, RollConsistencyFrame, ConsistencyState, StudioPhrase } from '../bridge/generated/studio'
+import { developed, filmKind } from '../film'
+import type { FilmAsset, FilmRoll, LightGroupsState, RollConsistencyIssue, RollConsistencyFrame, ConsistencyState, StudioPhrase } from '../bridge/generated/studio'
 
 const limits = { baseDensity: 0.04, exposure: 1.4, warmth: 60, tint: 15 }
 const wave = (i: number, step: number) => Math.sin(i * step) * 0.6 + Math.sin(i * step * 2.7) * 0.4
@@ -8,7 +8,34 @@ const encode = (ev: number) => Math.min(1, 1.055 * (0.34 * 2 ** ev) ** (1 / 2.4)
 /** A believable roll: a flicker, a thin and a dense frame, and one under a lamp. */
 /** Every fifth developed photo of the mock shows nothing white. */
 export const withoutWhite = (roll: FilmRoll) =>
-  roll.assets.filter((a, i) => i % 5 === 1 && !a.trashedAt && a.isConverted && !a.isSlide && !a.adjustments.densityCalibration?.maximumDensity)
+  roll.assets.filter((a, i) => i % 5 === 1 && !a.trashedAt && a.isConverted && filmKind(a) === 'negative' && !a.adjustments.densityCalibration?.maximumDensity)
+
+/** Three lights of the mock, one after another. The lamp of frame 6 is alone. */
+export function lightGroups(frames: RollConsistencyFrame[], selected: string[], reference?: FilmAsset): LightGroupsState {
+  const measured = frames.filter((f) => f.warmth !== undefined),
+    of = (i: number) => (i === 5 ? -1 : i >= 6 && i < 11 ? 1 : i >= 13 ? 2 : 0)
+  const kinds: [RollConsistencyIssue[], [number, number, number]][] = [[[], [0.62, 0.61, 0.6]], [['cool'], [0.54, 0.61, 0.7]], [['warm', 'green'], [0.7, 0.63, 0.5]]]
+  const groups = measured.length < 6 ? [] : kinds.flatMap(([tendencies, [red, green, blue]], g) => {
+    const members = frames.filter((f, i) => f.warmth !== undefined && of(i) === g)
+    if (members.length < 2) return []
+    const spans = members.reduce<[number, number][]>((all, f) => {
+      const last = all.at(-1)
+      if (last?.[1] === f.number - 1) last[1] = f.number
+      else all.push([f.number, f.number])
+      return all
+    }, [])
+    return [{ ids: members.map((f) => f.id), spans: spans.map(([a, b]) => (a === b ? `${a}` : `${a}–${b}`)), tendencies, cast: { red, green, blue } }]
+  })
+  const note = (key: string, ...values: string[]): StudioPhrase[] => [{ key, arguments: values }],
+    index = groups.findIndex((g) => g.ids.length === selected.length && g.ids.every((id) => selected.includes(id)))
+  return {
+    groups, ungrouped: frames.length - groups.reduce((n, g) => n + g.ids.length, 0),
+    note: measured.length < 6 ? note('consistency.groups.tooFew', '6') : groups.length === 1 ? note('consistency.groups.one')
+      : note('consistency.groups.found', String(groups.length)),
+    selected: index < 0 ? undefined : index,
+    matchRefusal: index < 0 ? note('studio.lightGroupFirst') : !reference || !developed(reference) ? note('studio.matchReference') : undefined,
+  }
+}
 
 export function consistency(roll: FilmRoll, selected: string | undefined, pending: number): ConsistencyState {
   const seen = new Set<string>(),
@@ -22,15 +49,15 @@ export function consistency(roll: FilmRoll, selected: string | undefined, pendin
       exposure = wave(i, 0.9) * 0.9 + (i === 3 ? -2.3 : i === 12 ? 2.1 : 0),
       warmth = wave(i, 2.3) * 32 + (i === 5 ? 118 : 0),
       tint = wave(i, 1.3) * 7
-    const issues: RollConsistencyFrame['issues'] = []
+    const issues: RollConsistencyFrame['issues'] = [], colour = !a.isBlackAndWhite
     if (Math.abs(baseDensity) > limits.baseDensity) issues.push(baseDensity > 0 ? 'dimBase' : 'brightBase')
     if (Math.abs(exposure) > limits.exposure) issues.push(exposure > 0 ? 'overexposed' : 'underexposed')
-    if (Math.abs(warmth) > limits.warmth) issues.push(warmth > 0 ? 'warm' : 'cool')
+    if (colour && Math.abs(warmth) > limits.warmth) issues.push(warmth > 0 ? 'warm' : 'cool')
     const red = warmth / 173 - tint / 90
     const blue = -warmth / 173 - tint / 90
     return {
-      id: a.id, number: i + 1, baseDensity, exposure, warmth, tint, issues,
-      cast: { red: encode(red), green: encode(tint / 45), blue: encode(blue) },
+      id: a.id, number: i + 1, baseDensity, exposure, issues,
+      ...(colour && { warmth, tint, cast: { red: encode(red), green: encode(tint / 45), blue: encode(blue) } }),
     }
   })
   const outliers = frames.filter((f) => f.issues.length),
@@ -41,6 +68,8 @@ export function consistency(roll: FilmRoll, selected: string | undefined, pendin
       ? [note('consistency.even')]
       : [outliers.length === 1 ? note('consistency.foundOne') : note('consistency.found', String(outliers.length))]
   if (outliers.some((f) => f.issues.some((i) => i.endsWith('Base')))) notes.push(note('consistency.flicker'))
+  const colourless = photos.filter((a) => a.isBlackAndWhite).length
+  if (colourless) notes.push(note('consistency.blackAndWhite', String(colourless)))
   const family = roll.assets.find((a) => a.id === selected)
   return {
     rollID: roll.id,

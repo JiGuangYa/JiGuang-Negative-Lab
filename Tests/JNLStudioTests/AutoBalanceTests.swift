@@ -192,7 +192,7 @@ struct AutoBalanceTests {
         defer { library.close() }
         let store = library.store
         #expect(store.perform(.rollHeadroom) && store.statusNotice.text.contains("不足 3 张"))
-        store.treatSelection(asSlide: true)
+        store.treatSelection(as: .slide)
         #expect(!store.canPerform(.rollHeadroom) && !store.canPerform(.autoBalance) && !store.control(.whiteHeadroom).isEnabled(in: store))
         #expect(store.refusal(of: .autoBalance)?.text.contains("反转片") == true)
     }

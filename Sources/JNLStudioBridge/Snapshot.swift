@@ -152,6 +152,7 @@ extension StudioBridge {
         return StudioState(bridgeVersion: bridgeVersion, revision: revision,
             picture: picture, wholePicture: s.pictureMap(whole: true),
             cropGuide: s.cropGuide, cropGuideLines: s.spatialEditingMode == .crop ? s.cropGuideLines : nil,
+            nearCropFormat: crop == nil ? nil : s.nearCropFormat,
             cropWidth: crop.map { Int($0.width) }, cropHeight: crop.map { Int($0.height) },
             histogram: picture != nil && s.previewAssetID == s.selectedAssetID && s.showHistogram ? s.histogram : nil,
             healProposals: s.selectedAsset?.adjustments.resolvedHealSpots.filter(\.needsReview).map(\.id),
@@ -167,7 +168,8 @@ extension StudioBridge {
                 .init(album: draft.album, isNew: draft.isNew, count: s.photos(in: draft.album).count, canSave: s.canSaveAlbumDraft,
                       suggestions: albumSuggestions(for: draft.album), leftOut: draft.leftOut)
             },
-            yearbook: s.yearbook, renameDraft: s.renameDraft, moveDraft: s.moveDraft, stockDraft: s.stockDraft, newPhotosDraft: s.newPhotosDraft, filmStocks: s.filmStockChoices,
+            yearbook: s.yearbook, renameDraft: s.renameDraft, moveDraft: s.moveDraft, stockDraft: s.stockDraft, newPhotosDraft: s.newPhotosDraft, rollHistory: s.rollHistory,
+            filmStocks: s.filmStockChoices,
             processingSource: s.selectedAssetRoll.flatMap { s.processingSource(for: $0.id)?.name }, releaseNotes: s.releaseNotes,
             libraryFilter: s.libraryFilter, sortOrder: s.sortOrder, filteredAssets: s.filteredAssets.map(\.id),
             counts: counts, preferences: prefs, developmentPresets: s.allDevelopmentPresets,
@@ -178,6 +180,9 @@ extension StudioBridge {
             canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
             lastDevelopedID: s.lastDevelopedPhoto?.id, printer: s.printer, testStrip: s.testStrip,
             exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,
+            exportDateNotice: s.isShowingExportSetup ? s.exportDateNotice.parts : nil,
+            exportSetupReason: s.isShowingExportSetup ? s.exportSetupReason?.parts : nil,
+            previousExportSummary: s.previousExportSummary,
             exportSkipped: s.isShowingExportSetup && !s.exportDraftSkipped.ids.isEmpty ? s.exportDraftSkipped : nil,
             exportSameName: s.exportSameName, exportPreflight: s.exportPreflight,
             exportRecipe: s.exportRecipe, exportPlans: s.exportPlans, exportDestinationFolder: (s.exportDestinationFolder ?? platform.defaultExportFolder)?.path ?? "",
@@ -194,7 +199,11 @@ extension StudioBridge {
             webAlbumRecipe: s.webAlbumRecipe, recipe: recipeState(),
             consistency: s.consistency.map {
                 .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, withoutWhite: $0.withoutWhite,
-                      matchRefusal: s.consistencyMatchRefusal?.parts, current: s.consistencyFrame)
+                      matchRefusal: s.consistencyMatchRefusal?.parts, current: s.consistencyFrame,
+                      lights: $0.lights.map {
+                          .init(groups: $0.groups, ungrouped: $0.ungrouped, note: s.lightNote?.parts ?? [],
+                                selected: s.selectedLightGroup, matchRefusal: s.lightMatchRefusal?.parts)
+                      })
             },
             failures: !s.isShowingBatchFailures ? nil : s.batchFailures.map { failures in
                 .init(work: failures.work, photos: s.openBatchFailures.map { .init(id: $0.id, filename: $0.filename, reason: $0.reason.parts) })
@@ -218,6 +227,17 @@ extension StudioBridge {
             },
             printMapSettings: s.printMapSettings,
             autoLevel: autoLevelState(),
+            lightCheck: s.lightCheck,
+            retakes: s.retakes,
+            scanRigs: s.scanRigPanel.map { panel in
+                ScanRigState(items: s.scanRigs.items.map {
+                    RigSummary(id: $0.id, name: $0.name, policy: $0.policy, turns: $0.turns, flipped: $0.flipped,
+                               flat: $0.profile?.sourceFilename, created: $0.profile?.createdAt, preset: $0.preset?.name,
+                               presetKey: $0.preset.flatMap { $0.isBuiltIn ? StudioOptions.presetKeys[$0.id] : nil })
+                }, defaultID: s.scanRigs.defaultID, target: s.rigTarget?.name, canSave: s.canSaveRig, canApply: s.canApplyRig,
+                canEdit: s.canManageRigs, full: s.scanRigs.items.count >= ScanRigCatalog.limit, progress: panel.progress)
+            },
+            defaultRigName: s.scanRigs.current?.name,
             match: matchState(),
             greyPair: s.greyPair.map {
                 .init(points: $0.points, dark: $0.darkIndex, summary: s.greyPairSummary, isRefused: $0.refusal != nil, targets: s.greyPairTargets.count)
@@ -237,9 +257,10 @@ extension StudioBridge {
                                  return .init(width: Int(size.width), height: Int(size.height))
                              } : nil, isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
                              details: s.lightboxDetails(for: asset), mark: session.mark)
-            }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePausedForSave,
+            }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePaused,
+            queueProblem: s.exportPauseNotice?.parts,
             batch: s.isBatchRunning ? s.batchState : nil, sharing: s.sharePreparation, draggingOut: s.isDraggingOut ? true : nil, maskHint: s.showsMaskHint ? true : nil, libraryFolderURL: s.libraryFolderURL,
-            recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, backupDate: s.backupStatus.date, protection: protection,
+            recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, archive: s.archive, backupDate: s.backupStatus.date, protection: protection,
             backupWarning: s.backupStatus.warning != nil,
             update: updater?.readyUpdate == nil || update == .checking ? update : .ready,
             updateFailure: updateFailure, restartBlocked: s.blocksUpdateRestart,

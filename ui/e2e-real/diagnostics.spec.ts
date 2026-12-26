@@ -111,6 +111,7 @@ test('resume after an unwritable queue, dismiss a failed backup and inspect the 
     await click(page, 'export.enqueue')
     await expect(feature(page, 'workspace.alert')).toBeVisible()
     await feature(page, 'workspace.alert').getByRole('button').last().click()
+    await click(page, 'queue.show')
     await expect(feature(page, 'queue.paused')).toBeVisible()
     await expect(feature(page, 'protection.readonly')).toBeVisible()
     expect(readdirSync(join(root, 'exports'))).toHaveLength(0)

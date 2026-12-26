@@ -5,32 +5,34 @@ import JNLCore
 
 package extension LibraryStore {
     func rotateSelection(clockwise: Bool) {
-        guard !effectiveSelectionIDs.isEmpty else { return }
-        guard registerUndo(clockwise ? "顺时针旋转" : "逆时针旋转") else { return }
-        updateSelectedAssets { asset in
+        let selected = effectiveSelectionIDs, ids = changeable(selected, framing: true, orSay: true)
+        guard !ids.isEmpty else { return }
+        guard registerUndo(clockwise ? "顺时针旋转" : "逆时针旋转", changing: ids, framing: true) else { return }
+        update(ids) { asset in
             asset.adjustments.applyOrientation(FrameOrientation(turns: clockwise ? 1 : -1))
             asset.isEdited = true
         }
         syncActiveDevelopmentPreset()
-        refreshEditedSelection(message: clockwise ? StudioMessage("studio.clockwise", "已顺时针旋转") : StudioMessage("studio.counterclockwise", "已逆时针旋转"))
+        refreshEditedSelection(message: (clockwise ? StudioMessage("studio.clockwise", "已顺时针旋转") : StudioMessage("studio.counterclockwise", "已逆时针旋转")), framing: true)
     }
 
     func flipSelectionHorizontally() {
-        guard !effectiveSelectionIDs.isEmpty else { return }
-        guard registerUndo("水平翻转") else { return }
-        updateSelectedAssets { asset in
+        let selected = effectiveSelectionIDs, ids = changeable(selected, framing: true, orSay: true)
+        guard !ids.isEmpty else { return }
+        guard registerUndo("水平翻转", changing: ids, framing: true) else { return }
+        update(ids) { asset in
             asset.adjustments.applyOrientation(FrameOrientation(flipped: true))
             asset.isEdited = true
         }
         syncActiveDevelopmentPreset()
-        refreshEditedSelection(message: StudioMessage("studio.flipped", "已水平翻转"))
+        refreshEditedSelection(message: StudioMessage("studio.flipped", "已水平翻转"), framing: true)
     }
 
-    private func updateSelectedAssets(_ mutation: (inout FilmAsset) -> Void) {
+    private func update(_ ids: [UUID], _ mutation: (inout FilmAsset) -> Void) {
         // Virtual copies follow the first of their family; turning each of
         // them as well would turn all of them twice.
         var families = Set<UUID>()
-        for id in effectiveSelectionIDs {
+        for id in ids {
             guard let family = asset(withID: id)?.familyID, families.insert(family).inserted else { continue }
             mutateAsset(id, mutation)
         }
@@ -49,7 +51,7 @@ package extension LibraryStore {
     /// Lets the user draw along a horizon or vertical edge on the preview.
     func beginStraightenLine() {
         guard selectedAsset != nil, selectedSection != .trash, previewImage != nil else { return }
-        guard !refuseDuringBatch("拉直") else { return }
+        guard !refuseHeld(framing: true) else { return }
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
         isShowingOriginal = false
@@ -214,7 +216,7 @@ package extension LibraryStore {
     /// Clears straightening and keystone together.
     func resetGeometryCorrection() {
         guard let asset = selectedAsset, asset.adjustments.hasGeometryCorrection else { return }
-        guard registerUndo("清除几何校正") else { return }
+        guard registerUndo("清除几何校正", changing: photoInView, framing: true) else { return }
         turn(asset) {
             $0.straightenDegrees = nil
             $0.keystoneVertical = nil
@@ -237,7 +239,7 @@ package struct TurnStart {
 private extension LibraryStore {
     func turnSelected(_ actionName: String, _ keyPath: WritableKeyPath<FilmAdjustments, Double?>, _ value: Double?) {
         guard let asset = selectedAsset, asset.adjustments[keyPath: keyPath] != value,
-              registerUndo(actionName, coalescing: "\(keyPath)|\(asset.id)") else { return }
+              registerUndo(actionName, coalescing: "\(keyPath)|\(asset.id)", changing: photoInView, framing: true) else { return }
         turn(asset) { $0[keyPath: keyPath] = value }
         syncActiveDevelopmentPreset()
     }
@@ -283,7 +285,7 @@ package extension LibraryStore {
         frameSearchTask = Task { [weak self] in
             guard let delay = self?.frameSearchDelay else { return }
             try? await Task.sleep(for: delay)
-            guard !Task.isCancelled, let self, !isBatchRunning, let asset = asset(withID: id),
+            guard !Task.isCancelled, let self, !isHeld(id, framing: true), let asset = asset(withID: id),
                   asset.isConverted, asset.filmAnalysis != nil else { return }
             mutateAsset(id) { $0.measureAgain() }
             if id == selectedAssetID {
@@ -304,7 +306,7 @@ package extension LibraryStore {
         var framed = asset
         framed.reframe(analysis, aspect: aspect)
         guard framed.adjustments.crop != asset.adjustments.crop else { return nil }
-        mutateAsset(asset.id) {
+        mutateAsset(asset.id, keepsLook: true) {
             $0.filmAnalysis = framed.filmAnalysis
             $0.adjustments.crop = framed.adjustments.crop
         }

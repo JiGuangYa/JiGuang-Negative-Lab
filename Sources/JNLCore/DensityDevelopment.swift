@@ -526,7 +526,9 @@ public enum LinearDensityAnalyzer {
         externalFilmBase: RGBValue?,
         film: FilmPerforations?
     ) -> DensityStatistics? {
-        guard width >= 16, height >= 12, rgba.count >= width * height * 4 else { return nil }
+        guard width >= 16, height >= 12, width <= Int.max / height / 4 else { return nil }
+        let requiredPixels = width * height * 4
+        guard rgba.count >= requiredPixels else { return nil }
         let memoryAperture = rowOrder == .topToBottom
             ? aperture.verticallyFlipped().clamped()
             : aperture.clamped()

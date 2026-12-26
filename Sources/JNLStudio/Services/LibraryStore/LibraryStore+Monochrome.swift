@@ -57,7 +57,7 @@ package extension LibraryStore {
         var settings = monochromeSettings
         change(&settings)
         guard settings != monochromeSettings else { return }
-        guard registerUndo(actionName, coalescing: key.map { "mono|\($0)|\(selectedAssetID)" }) else { return }
+        guard registerUndo(actionName, coalescing: key.map { "mono|\($0)|\(selectedAssetID)" }, changing: photoInView) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments.monochrome = settings == MonochromeSettings(isEnabled: false) ? nil : settings

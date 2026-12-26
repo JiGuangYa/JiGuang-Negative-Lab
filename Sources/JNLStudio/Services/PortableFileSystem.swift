@@ -825,3 +825,76 @@ struct OriginalIdentity: Codable, Equatable {
         #endif
     }
 }
+
+/// Both paths must be siblings. Never fall back to a copy over the live file.
+enum VerifiedStorage {
+    static func cardVolume(_ folder: URL) -> URL? {
+        #if os(Windows)
+        var buffer = [WCHAR](repeating: 0, count: 32_768)
+        guard WindowsFile.withPath(folder.path, { GetVolumePathNameW($0, &buffer, 32_768) }) else { return nil }
+        let removable = GetDriveTypeW(buffer) == DWORD(DRIVE_REMOVABLE)
+        let root = URL(fileURLWithPath: String(decoding: buffer.prefix { $0 != 0 }, as: UTF16.self), isDirectory: true)
+        #elseif canImport(Darwin)
+        guard let info = try? folder.resourceValues(forKeys: [.volumeURLKey, .volumeIsRemovableKey]),
+              let root = info.volume else { return nil }
+        let removable = info.volumeIsRemovable == true
+        #else
+        return nil
+        #endif
+        #if os(Windows) || canImport(Darwin)
+        let dcim = root.appendingPathComponent("DCIM", isDirectory: true)
+        let kind = try? FileManager.default.attributesOfItem(atPath: dcim.path)[.type] as? FileAttributeType
+        return removable || kind == .typeDirectory ? root : nil
+        #endif
+    }
+
+    static func volume(_ folder: URL) throws -> UInt64 {
+        #if os(Windows)
+        return UInt64(try FileIdentity(path: folder.path, directory: true).volume)
+        #else
+        var info = stat()
+        guard stat(folder.path, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        return UInt64(truncatingIfNeeded: info.st_dev)
+        #endif
+    }
+
+    static func publish(_ stage: URL, to url: URL, replace: Bool) throws {
+        guard stage.deletingLastPathComponent().standardizedFileURL == url.deletingLastPathComponent().standardizedFileURL
+        else { throw CocoaError(.fileWriteInvalidFileName) }
+        #if os(Windows)
+        let flags = DWORD(MOVEFILE_WRITE_THROUGH) | (replace ? DWORD(MOVEFILE_REPLACE_EXISTING) : 0)
+        let result = WindowsFile.withPath(stage.path) { from in
+            WindowsFile.withPath(url.path) { to in
+                MoveFileExW(from, to, flags) ? DWORD(0) : GetLastError()
+            }
+        }
+        guard result == 0 else { throw WindowsFile.error(result) }
+        #else
+        if replace {
+            guard rename(stage.path, url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        } else {
+            #if canImport(Darwin)
+            guard renamex_np(stage.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+            #else
+            try FileManager.default.moveItem(at: stage, to: url)
+            #endif
+        }
+        #endif
+    }
+
+    /// A failed write, flush, readback or lock check leaves the previous file in place.
+    static func write(_ data: Data, to url: URL, replace: Bool = true,
+                      beforeVerify: (URL) throws -> Void = { _ in }, allowed: () -> Bool = { true }) throws {
+        let stage = url.deletingLastPathComponent().appendingPathComponent(".jnl-\(UUID().uuidString).part")
+        defer { try? FileManager.default.removeItem(at: stage) }
+        try data.write(to: stage, options: .withoutOverwriting)
+        let file = try FileHandle(forWritingTo: stage)
+        do { try file.synchronize(); try file.close() } catch { try? file.close(); throw error }
+        try beforeVerify(stage)
+        guard try Data(contentsOf: stage) == data else { throw CocoaError(.fileReadCorruptFile) }
+        guard allowed() else { throw CocoaError(.fileWriteNoPermission) }
+        try publish(stage, to: url, replace: replace)
+    }
+}

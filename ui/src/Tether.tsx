@@ -32,6 +32,7 @@ function Toggles({ settings }: { settings: TetherSettings }) {
 
 /** Where the camera's software saves to, and what happens to each photo. */
 export function Tether() {
+  const rig = useUI((u) => u.state.defaultRigName)
   const tether = useUI((u) => u.state.tether),
     // Typing stays local; an input method must not lose its text to a reply.
     [name, rename] = useState<string>()
@@ -83,6 +84,7 @@ export function Tether() {
         </section>
         <small className={s.hint}>{t('tether.hint')}</small>
         <section>
+          {!draft.usesRoll && rig && <small>{t('rig.default', rig)}</small>}
           {draft.roll !== undefined && (
             <Pick
               data-feature="tether.target"

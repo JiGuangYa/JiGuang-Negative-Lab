@@ -116,14 +116,18 @@ test('what cannot be done now keeps its place, dimmed', async ({ page }) => {
   await load(page, 'lang=en')
   const names = await menuRows(page)
   await load(page, 'lang=en&empty')
-  expect(await menuRows(page)).toEqual(names)
+  // An empty library has no photos to count.
+  const plain = (all: (string | null)[]) => all.map((name) => name?.replace(/ \(\d+\)$/, ''))
+  expect(plain(await menuRows(page))).toEqual(plain(names))
   await expect(feature(menu(page), 'shell.about')).toBeEnabled()
   await title(page, 3).hover()
-  for (const id of ['library.add', 'library.tether', 'library.batch', 'library.rename', 'library.remove'])
+  for (const id of ['library.add', 'library.batch', 'library.rename', 'library.remove'])
     await expect(feature(menu(page), id)).toBeDisabled()
   // A submenu still shows what it holds.
   await submenu(page, 'rollOutput').click()
   await expect(feature(flyout(page), 'library.export')).toBeDisabled()
+  await submenu(page, 'copyStand').click()
+  await expect(feature(flyout(page), 'library.tether')).toBeDisabled()
 })
 
 test('the command palette tells where a command lives', async ({ page }) => {

@@ -24,7 +24,7 @@ package extension LibraryStore {
 
     func beginColorCheckerCalibration() {
         guard canCalibrateColorChecker else { return }
-        guard !refuseDuringBatch("色卡校准") else { return }
+        guard !refuseHeld() else { return }
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
         isShowingOriginal = false
@@ -160,7 +160,7 @@ package extension LibraryStore {
     }
 
     private func storeColorChart(_ result: ColorCheckerCalibrator.Result, for id: FilmAsset.ID) {
-        guard registerUndo("色卡校准") else { return }
+        guard registerUndo("色卡校准", changing: [id]) else { return }
         mutateAsset(id) { stored in
             stored.adjustments.negativeConversionMethod = .densityV1
             // The chart settles the colour better than the roll can.
@@ -202,7 +202,7 @@ package extension LibraryStore {
         guard let asset = selectedAsset,
               let calibration = asset.adjustments.densityCalibration,
               calibration.hasColorChartCalibration else { return }
-        guard registerUndo("清除色卡校准") else { return }
+        guard registerUndo("清除色卡校准", changing: photoInView) else { return }
         let cleared = calibration.settingColorChart(matrix: nil, channelSlope: nil, strength: nil, fit: nil)
         mutateSelectedAsset { stored in
             stored.adjustments.densityCalibration = cleared.isEmpty ? nil : cleared
@@ -221,8 +221,8 @@ package extension LibraryStore {
               calibration.hasColorChartCalibration,
               let rollIndex = rolls.firstIndex(where: { $0.assets.contains(where: { $0.id == source.id }) })
         else { return }
-        let ids = rolls[rollIndex].assets.map(\.id).filter { $0 != source.id }
-        guard !ids.isEmpty, registerUndo("同步色卡校准到整卷") else { return }
+        let ids = changeable(rolls[rollIndex].assets.map(\.id).filter { $0 != source.id })
+        guard !ids.isEmpty, registerUndo("同步色卡校准到整卷", changing: ids) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 asset.adjustments.negativeConversionMethod = .densityV1
@@ -238,7 +238,7 @@ package extension LibraryStore {
         }
         saveLibrary()
         Task { [weak self] in await self?.loadThumbnails() }
-        statusNotice = StudioMessage("studio.syncedChart", "已将色卡校准同步到本卷 %@ 张（同一胶片、灯源与相机）", ids.count + 1)
+        statusNotice = StudioMessage("studio.syncedChart", "已将色卡校准同步到本卷 %@ 张（同一胶片、灯源与相机）", ids.count + 1) + leftAlone(of: rolls[rollIndex].assets.map(\.id))
     }
 
     static func colorCheckerMessage(for error: Error) -> StudioMessage {

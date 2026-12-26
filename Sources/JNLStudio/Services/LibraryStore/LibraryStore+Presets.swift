@@ -15,12 +15,13 @@ package extension LibraryStore {
     func setPresetAmount(_ value: Double) {
         let amount = min(FilmAdjustments.presetAmounts.upperBound, max(0, value))
         guard value.isFinite, var blend = presetBlend, blend.amount != amount,
-              registerUndo("预设强度", coalescing: "presetAmount", keepsPreset: true) else { return }
+              registerUndo("预设强度", coalescing: "presetAmount", keepsPreset: true, changing: Array(blend.originals.keys)) else { return }
         blend.amount = amount
         presetBlend = blend
         for (id, original) in blend.originals {
             mutateAsset(id) { asset in
-                asset.adjustments = original.adjustments.applyingPreset(blend.preset, amount: amount)
+                asset.adjustments = original.adjustments
+                asset.takeLook(original.adjustments.applyingPreset(blend.preset, amount: amount))
                 asset.isConverted = original.converted
                 if amount > 0 { asset.markDeveloped() }
                 asset.isEdited = amount > 0 || original.edited
@@ -81,9 +82,9 @@ package extension LibraryStore {
     func applyColorLook(_ id: UUID?) {
         guard selectedSection != .trash else { return }
         if let id, !customColorLooks.contains(where: { $0.id == id }) { return }
-        let ids = effectiveSelectionIDs
+        let selected = effectiveSelectionIDs, ids = changeable(selected, orSay: true)
         guard !ids.isEmpty else { return }
-        guard registerUndo(id == nil ? "移除 LUT" : "应用 LUT") else { return }
+        guard registerUndo(id == nil ? "移除 LUT" : "应用 LUT", changing: ids) else { return }
         for assetID in ids {
             mutateAsset(assetID) { asset in
                 asset.adjustments.colorLookID = id
@@ -95,9 +96,9 @@ package extension LibraryStore {
         let lookName = id.flatMap { selectedID in
             customColorLooks.first { $0.id == selectedID }?.name
         }
-        answer(ids.count > 1
+        answer((selected.count > 1
             ? StudioMessage("studio.applied", "已对 %@ 张应用 %@", ids.count, lookName ?? "无 LUT", keys: lookName == nil ? ["1": "studio.noLUT"] : nil)
-            : StudioMessage("studio.loaded", "已应用 %@", lookName ?? "无 LUT", keys: lookName == nil ? ["0": "studio.noLUT"] : nil))
+            : StudioMessage("studio.loaded", "已应用 %@", lookName ?? "无 LUT", keys: lookName == nil ? ["0": "studio.noLUT"] : nil)) + leftAlone(of: selected))
     }
 
     func importColorLookWithPanel() {
@@ -142,9 +143,13 @@ package extension LibraryStore {
         }
     }
 
+    private func photos(using look: ColorLook) -> [FilmAsset] {
+        allAssets.filter { $0.adjustments.colorLookID == look.id }
+    }
+
     func deleteColorLook(_ look: ColorLook) {
         guard canEditSideFile(.looks), customColorLooks.contains(where: { $0.id == look.id }),
-              !refuseDuringBatch("删除 LUT") else { return }
+              !refuseDuringBatch("删除 LUT"), !refuseLocked(photos(using: look)) else { return }
         var presets = customDevelopmentPresets
         let affectsPresets = presets.reconcileColorLooks(deleting: [look.id])
         guard !affectsPresets || canEditSideFile(.presets) else { return }
@@ -188,19 +193,19 @@ package extension LibraryStore {
             let preset = developmentPreset(withID: id)
         else { return }
 
-        let ids = effectiveSelectionIDs
+        let selected = effectiveSelectionIDs, ids = changeable(selected, orSay: true)
         guard !ids.isEmpty else { return }
 
         isShowingOriginal = false
         isEditingFilmAperture = false
-        guard registerUndo("应用显影预设") else { return }
+        guard registerUndo("应用显影预设", changing: ids) else { return }
         var adjustments = preset.adjustments
         let missingLook = adjustments.removeUnavailableColorLook(in: customColorLooks)
         var blend = PresetBlend(preset: adjustments)
         for assetID in ids {
             mutateAsset(assetID) { asset in
                 blend.originals[assetID] = (asset.adjustments, asset.isConverted, asset.isEdited)
-                asset.adjustments = asset.adjustments.applyingPreset(adjustments)
+                asset.takeLook(asset.adjustments.applyingPreset(adjustments))
                 asset.markDeveloped()
                 asset.isEdited = true
             }
@@ -214,13 +219,13 @@ package extension LibraryStore {
         let presetKey = preset.isBuiltIn ? StudioOptions.presetKeys[preset.id] : nil
         let message = missingLook
             ? StudioMessage("studio.missingLUT", "预设“%@”引用的 LUT%@ 不在此图库中，已按无 LUT 套用", preset.name, filename)
-            : ids.count > 1
+            : selected.count > 1
                 ? StudioMessage("studio.batchPreset", "已对 %@ 张应用“%@”", ids.count, preset.name,
                                 keys: presetKey.map { ["1": $0] })
                 : StudioMessage("studio.appliedPreset", "已应用“%@”", preset.name, keys: presetKey.map { ["0": $0] })
         if missingLook { alert = message }
 
-        answer(message)
+        answer(message + leftAlone(of: selected))
     }
 
     func saveCurrentDevelopmentPresetWithPrompt() {
@@ -376,23 +381,30 @@ package extension LibraryStore {
     }
 
     func syncActiveDevelopmentPreset() {
-        guard let adjustments = selectedAsset?.adjustments else {
+        guard let asset = selectedAsset else {
             activeDevelopmentPresetID = nil
             return
+        }
+        func matches(_ preset: FilmAdjustments) -> Bool {
+            var shown = asset
+            shown.takeLook(asset.adjustments.applyingPreset(preset))
+            var preset = preset
+            preset.monochrome = shown.adjustments.monochrome
+            return asset.adjustments.matchesPreset(preset)
         }
 
         if let current = activeDevelopmentPreset {
             var applied = current.adjustments
             if partiallyAppliedPresetID != nil {
                 if applied.removeUnavailableColorLook(in: customColorLooks),
-                   adjustments.matchesPreset(applied) { return }
-            } else if adjustments.matchesPreset(applied) {
+                   matches(applied) { return }
+            } else if matches(applied) {
                 return
             }
         }
 
         activeDevelopmentPresetID = (customDevelopmentPresets + builtInDevelopmentPresets)
-            .first { adjustments.matchesPreset($0.adjustments) }?.id
+            .first { matches($0.adjustments) }?.id
     }
 
     @discardableResult
