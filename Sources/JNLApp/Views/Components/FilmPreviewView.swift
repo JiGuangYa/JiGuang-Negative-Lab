@@ -19,9 +19,15 @@ struct FilmPreviewView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(\.displayScale) private var displayScale
     @State private var viewport = PreviewViewport()
+    @State private var castReading: CastReading?
     @GestureState private var maskDrag: JNLStudio.DragSession<RadialMask>?
     @GestureState private var panStart: CGSize?
     @GestureState private var zoomStart: (scale: CGFloat, offset: CGSize)?
+
+    private func menuCommand(_ command: StudioCommand) -> some View {
+        Button(store.title(for: command)) { store.perform(command) }
+            .disabled(!store.canPerform(command))
+    }
 
     var body: some View {
         ZStack {
@@ -50,7 +56,7 @@ struct FilmPreviewView: View {
                         .padding(.top, 6)
                         .allowsHitTesting(false)
                 }
-                if viewport.zoomScale > 1, !store.isComparing, store.testStrip == nil, let image = store.previewImage {
+                if viewport.zoomScale > 1, !store.isComparing, store.testStrip == nil, let image = store.stagePicture {
                     GeometryReader { proxy in
                         navigator(image, available: proxy.size)
                             .frame(maxWidth: .infinity, alignment: .trailing)
@@ -61,7 +67,7 @@ struct FilmPreviewView: View {
                 }
                 if store.testStrip != nil {
                     TestStripBar()
-                } else if store.previewImage != nil, !store.isComparing {
+                } else if store.stagePicture != nil, !store.isComparing {
                     previewControls
                 }
             }
@@ -94,7 +100,7 @@ struct FilmPreviewView: View {
         }
         .onChange(of: store.spatialEditingMode) { _, mode in
             // Dust is hunted and grey is picked zoomed in; keep the zoom.
-            if ![.none, .healSpots, .neutralWhiteBalance].contains(mode) { resetViewport() }
+            if ![.none, .healSpots, .neutralWhiteBalance, .greyPair].contains(mode) { resetViewport() }
         }
         .task(id: DetailRequest(
             viewport: viewport, displayScale: displayScale,
@@ -132,6 +138,8 @@ struct FilmPreviewView: View {
                 store.cancelTestStrip()
             } else if store.spatialEditingMode == .crop {
                 store.cancelCropEditing()
+            } else if store.spatialEditingMode == .greyPair {
+                store.discardGreyPair()
             } else if store.isSpatialEditing {
                 store.finishSpatialEditing()
             } else if store.isEditingFilmAperture {
@@ -149,7 +157,11 @@ struct FilmPreviewView: View {
     // jnl-feature: preview.degraded
     private var previewContent: some View {
         @Bindable var store = store
-        if let image = store.previewImage {
+        // jnl-feature: preview.ahead
+        // A photo rendered ahead stands in until its preview is there. Its
+        // details and measurements are still those of the photo before.
+        let isAhead = store.pictureInAdvance != nil
+        if let image = store.stagePicture {
             GeometryReader { proxy in
                 let horizontalPadding = max(14, proxy.size.width * 0.035)
                 // Edges and corners must not lie under the floating bars,
@@ -172,16 +184,20 @@ struct FilmPreviewView: View {
 
                     ZStack {
                         ZStack {
-                            Image(nsImage: (store.detailPreviewImage ?? image).nsImage)
+                            Image(nsImage: ((isAhead ? nil : store.detailPreviewImage) ?? image).nsImage)
                                 .resizable()
                                 .interpolation(.high)
                                 .frame(width: fittedSize.width, height: fittedSize.height)
 
-                            if store.showsDustView {
+                            if store.showsDustView, !isAhead {
                                 DustOverlayImage(image: store.detailPreviewImage ?? image, sensitivity: store.dustDetectionSensitivity)
                                     .frame(width: fittedSize.width, height: fittedSize.height)
                             }
-                            if let region = store.detailRegion {
+                            if store.isCastViewOn && !store.showsDustView {
+                                CastOverlayImage(image: (isAhead ? nil : store.detailPreviewImage) ?? image) { castReading = $0 }
+                                    .frame(width: fittedSize.width, height: fittedSize.height)
+                            }
+                            if !isAhead, let region = store.detailRegion {
                                 let rect = region.rect
                                 Image(decorative: region.image.cgImage, scale: 1)
                                     .resizable()
@@ -189,6 +205,8 @@ struct FilmPreviewView: View {
                                     .overlay {
                                         if store.showsDustView {
                                             DustOverlayImage(image: region.image, sensitivity: store.dustDetectionSensitivity)
+                                        } else if store.isCastViewOn {
+                                            CastOverlayImage(image: region.image)
                                         }
                                     }
                                     .frame(width: rect.width * fittedSize.width, height: rect.height * fittedSize.height)
@@ -200,25 +218,26 @@ struct FilmPreviewView: View {
                             }
 
                             if store.showsClippingOverlay && !store.showsDustView {
-                                ClippingOverlayImage(image: store.detailPreviewImage ?? image)
+                                ClippingOverlayImage(image: (isAhead ? nil : store.detailPreviewImage) ?? image)
                                     .frame(width: fittedSize.width, height: fittedSize.height)
                             }
-                            if store.showsDensitometer { DensitometerTint() }
+                            if store.showsDensitometer, !isAhead { DensitometerTint() }
                         }
                         // Beside a tilted scan there is no photo.
-                        .clipShape(ScanShape(corners: store.scanOutline))
+                        .clipShape(ScanShape(corners: isAhead ? nil : store.scanOutline))
 
                         if let preset = store.shownPresetPreview {
                             Image(nsImage: preset.image.nsImage)
                                 .resizable()
                                 .interpolation(.high)
+                                .overlay { if store.isCastViewOn { CastOverlayImage(image: preset.image) } }
                                 .aspectRatio(contentMode: .fit)
                                 .frame(width: fittedSize.width, height: fittedSize.height)
                                 .background(AppTheme.canvas)
                                 .allowsHitTesting(false)
                         }
 
-                        if let guide = store.analysisGuideRect {
+                        if !isAhead, let guide = store.analysisGuideRect {
                             // Straightening and keystone push the frame edge
                             // past the crop; keep the guide on the photo.
                             // Editing waits for the whole, upright scan.
@@ -242,6 +261,10 @@ struct FilmPreviewView: View {
                         if store.previewShowsSelectedPhoto {
                             if store.spatialEditingMode == .colorChecker {
                                 ColorCheckerOverlay(canvas: fittedSize, corners: $store.colorCheckerCorners)
+                            }
+
+                            if let session = store.greyPair {
+                                GreyPairOverlay(session: session, canvas: fittedSize, zoom: viewport.zoomScale)
                             }
 
                             if store.spatialEditingMode == .straightenLine {
@@ -279,6 +302,7 @@ struct FilmPreviewView: View {
                         }
 
                         if let correction = store.selectedAsset?.adjustments.neutralWhiteBalance,
+                           correction.isAutomatic != true,
                            store.previewShowsSelectedPhoto,
                            !store.isEditingFilmAperture,
                            store.spatialEditingMode != .radialMask,
@@ -326,6 +350,18 @@ struct FilmPreviewView: View {
                             if !store.isSpatialEditing, !store.isDensitometerReady { toggleZoom(at: value.location) }
                         })
                         .pointerStyle(store.isHandHeld ? .grabIdle : store.isDensitometerReady ? .rectSelection : nil)
+                        // jnl-feature: preview.menu
+                        .contextMenu {
+                            // The tools have the photo to themselves.
+                            if !store.isSpatialEditing, !store.isEditingFilmAperture, !store.showsDensitometer {
+                                menuCommand(.copyPhotos)
+                                menuCommand(.copy)
+                                menuCommand(.paste)
+                                Divider()
+                                menuCommand(.exportSelection)
+                                menuCommand(.reveal)
+                            }
+                        }
 
                     if let channel = store.curveTool, !store.isHandHeld, !store.isSpatialEditing,
                        !store.isEditingFilmAperture, !store.isShowingOriginal, !store.showsDensitometer {
@@ -373,7 +409,7 @@ struct FilmPreviewView: View {
             }
         } else if store.selectedAsset == nil {
             // jnl-feature: preview.welcome
-            if store.rolls.isEmpty {
+            if store.activeRolls.isEmpty, store.selectedSection != .trash {
                 ContentUnavailableView {
                     Label("导入一卷翻拍底片", systemImage: "film.stack")
                 } description: {
@@ -381,6 +417,7 @@ struct FilmPreviewView: View {
                 } actions: {
                     Button("导入胶片…") { store.importWithPanel() }
                         .buttonStyle(.glassProminent)
+                        .disabled(store.isImporting)
                 }
             } else {
                 ContentUnavailableView {
@@ -628,8 +665,13 @@ struct FilmPreviewView: View {
                         .glassEffect(.regular, in: .capsule)
                     }
 
+                    if store.isCastViewOn {
+                        CastBadge(reading: store.testStrip == nil ? castReading : nil)
+                    }
+
                     if store.spatialEditingMode != .none || store.isEditingFilmAperture {
                         HStack(spacing: 8) {
+                            // jnl-feature: canvas.grey-summary
                             Label(store.spatialEditingTitle, systemImage: "scope")
                                 .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(AppTheme.accent)
@@ -639,6 +681,8 @@ struct FilmPreviewView: View {
                                 colorCheckerControls
                             } else if store.spatialEditingMode == .crop {
                                 cropControls
+                            } else if store.spatialEditingMode == .greyPair {
+                                greyPairControls
                             } else {
                                 Button(
                                     store.isEditingFilmAperture
@@ -693,12 +737,72 @@ struct FilmPreviewView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
 
+            // jnl-feature: shell.import-progress
+            if let progress = store.importProgress, !store.isBatchRunning {
+                HStack(spacing: 8) {
+                    ProgressView(value: progress.fractionCompleted)
+                        .progressViewStyle(.linear)
+                        .frame(width: 90)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(progress.total.map { "\(progress.completed) / \($0)" }
+                            ?? L10n.catalogueTitle("windows.import.searching", fallback: "正在查找照片…"))
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .monospacedDigit()
+                        if progress.total != nil {
+                            Text(progress.filename)
+                                .font(.system(size: 9.5))
+                                .foregroundStyle(AppTheme.secondaryLabel)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                    }
+                    .frame(maxWidth: 150, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    // jnl-feature: shell.cancel-import
+                    Button("取消") { store.perform(.cancelImport) }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .disabled(!store.canPerform(.cancelImport))
+                        .accessibilityLabel(store.title(for: .cancelImport))
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .glassEffect(.regular, in: .capsule)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(L10n.catalogueTitle("windows.importing", fallback: "正在导入底片…"))
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+
+            // jnl-feature: share.progress
+            if let progress = store.sharePreparation, !store.isBatchRunning, store.importProgress == nil {
+                HStack(spacing: 8) {
+                    ProgressView(value: Double(progress.completed), total: Double(max(1, progress.total)))
+                        .progressViewStyle(.linear)
+                        .frame(width: 90)
+                    Text(L10n.catalogueTitle("windows.share.preparing", fallback: "正在准备照片") + "  \(progress.completed) / \(progress.total)")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .monospacedDigit()
+                    // jnl-feature: share.cancel
+                    Button("取消") { store.perform(.cancelShare) }
+                        .buttonStyle(.glass)
+                        .controlSize(.small)
+                        .accessibilityLabel(store.title(for: .cancelShare))
+                }
+                .padding(.horizontal, 10)
+                .frame(height: 36)
+                .glassEffect(.regular, in: .capsule)
+                .accessibilityElement(children: .contain)
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+
             // While a tool is active its chip already carries the instruction.
             if store.spatialEditingMode == .none && !store.isEditingFilmAperture {
                 statusChip
             }
         }
         .animation(.snappy(duration: 0.2), value: store.isBatchRunning)
+        .animation(.snappy(duration: 0.2), value: store.importProgress != nil)
+        .animation(.snappy(duration: 0.2), value: store.sharePreparation != nil)
         .animation(.snappy(duration: 0.2), value: store.spatialEditingMode)
     }
 
@@ -754,6 +858,26 @@ struct FilmPreviewView: View {
             .buttonStyle(.glass)
             .controlSize(.small)
             .help(store.title(for: .cancelCrop) + "（Esc）")
+        Button("完成") { store.perform(.finishEditing) }
+            .buttonStyle(.glassProminent)
+            .controlSize(.small)
+            .keyboardShortcut(.defaultAction)
+    }
+
+    @ViewBuilder
+    private var greyPairControls: some View {
+        // jnl-feature: canvas.grey-apply
+        if !store.greyPairTargets.isEmpty {
+            Button(L10n.catalogueTitle("windows.canvas.grey-apply", fallback: "应用到所选照片")) { store.applyGreyPairToSelection() }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .help(L10n.catalogueTitle("grey.applyHelp", fallback: "把同样的红、绿、蓝曲线写到其他所选照片，适合同一光线下拍的照片"))
+        }
+        // jnl-feature: canvas.grey-discard
+        Button("取消") { store.discardGreyPair() }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .help(L10n.catalogueTitle("windows.canvas.grey-discard", fallback: "放弃两点校灰") + "（Esc）")
         Button("完成") { store.perform(.finishEditing) }
             .buttonStyle(.glassProminent)
             .controlSize(.small)
@@ -835,6 +959,7 @@ struct FilmPreviewView: View {
             if let notice = store.exportNotice, !store.isRendering {
                 // jnl-feature: export.notice
                 // jnl-feature: failures.open
+                // jnl-feature: shell.convert-import
                 Button(notice.title) { store.followExportNotice() }
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.accentColor)
@@ -1519,6 +1644,56 @@ private struct ColorCheckerOverlay: View {
         )
         .help("拖到色卡第 \(number) 号色块（\(name)）的中心")
         .accessibilityLabel("色卡角点 \(number) 号 \(name)")
+    }
+}
+
+/// The two places that should be grey. A click on the photo sets them, and
+/// each can be dragged. The arrow keys move the last one.
+// jnl-feature: canvas.grey-pair
+private struct GreyPairOverlay: View {
+    @Environment(LibraryStore.self) private var store
+    let session: GreyPairSession
+    let canvas: CGSize
+    let zoom: CGFloat
+    private static let space = "greyPairOverlay"
+
+    var body: some View {
+        ZStack {
+            Color.clear.allowsHitTesting(false)
+            ForEach(session.points.indices, id: \.self) { index in marker(index) }
+        }
+        .frame(width: canvas.width, height: canvas.height)
+        .coordinateSpace(.named(Self.space))
+    }
+
+    private func marker(_ index: Int) -> some View {
+        let mapper = store.previewCoordinateMapper
+        let point = mapper.displayPoint(forSourcePoint: session.points[index])
+        let isDark = session.darkIndex.map { $0 == index }
+        let name = isDark.map {
+            $0 ? L10n.catalogueTitle("grey.markDark", fallback: "暗部灰点") : L10n.catalogueTitle("grey.markLight", fallback: "亮部灰点")
+        } ?? L10n.catalogueTitle("grey.mark", fallback: "灰点")
+        return ZStack {
+            Circle().fill(isDark == true ? Color.black.opacity(0.55) : .white.opacity(isDark == false ? 0.55 : 0.15))
+            Circle().strokeBorder(session.refusal == nil ? .white : .orange, lineWidth: 2)
+            Circle().fill(isDark == false ? .black : .white).frame(width: 3, height: 3)
+        }
+        .frame(width: 20, height: 20)
+        .shadow(color: .black.opacity(0.75), radius: 2)
+        .contentShape(Circle().inset(by: -8))
+        // The same size on screen at every zoom.
+        .scaleEffect(1 / max(zoom, 0.01))
+        .position(x: point.x * canvas.width, y: point.y * canvas.height)
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 0, coordinateSpace: .named(Self.space)).onChanged { value in
+                let display = NormalizedPoint(x: Double(value.location.x / max(canvas.width, 1)), y: Double(value.location.y / max(canvas.height, 1)))
+                store.moveGreyPoint(index, to: mapper.sourcePoint(forDisplayPoint: display.clamped()))
+            }
+        )
+        .help(name)
+        .accessibilityElement()
+        .accessibilityLabel(name)
+        .accessibilityValue(store.greyPairSummary)
     }
 }
 

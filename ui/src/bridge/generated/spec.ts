@@ -297,6 +297,28 @@ export const captions = [
   "date",
   "number"
 ] as const
+export const castView = {
+  "fade": [
+    0.16,
+    0.32
+  ],
+  "gain": [
+    4
+  ],
+  "grayLimit": [
+    0.12
+  ],
+  "shares": [
+    0.02,
+    0.004
+  ],
+  "tones": [
+    0.05,
+    0.35,
+    0.65,
+    0.97
+  ]
+}
 export const clipping = {
   "channelOpacity": 118,
   "fullOpacity": 230,
@@ -313,10 +335,19 @@ export const clipping = {
   ],
   "shadowThreshold": 1
 }
+export const colourProcesses = [
+  "C-41",
+  "ECN-2",
+  "E-6"
+]
 export const commands = [
   {
     "id": "importPhotos",
     "title": "command.importPhotos"
+  },
+  {
+    "id": "cancelImport",
+    "title": "command.cancelImport"
   },
   {
     "id": "tether",
@@ -375,8 +406,20 @@ export const commands = [
     "title": "command.splitRoll"
   },
   {
+    "id": "goToRoll",
+    "title": "command.goToRoll"
+  },
+  {
     "id": "recoverLibrary",
     "title": "command.recoverLibrary"
+  },
+  {
+    "id": "copyPhotos",
+    "title": "command.copyPhotos"
+  },
+  {
+    "id": "cancelShare",
+    "title": "command.cancelShare"
   },
   {
     "id": "copy",
@@ -459,6 +502,10 @@ export const commands = [
     "title": "command.restore"
   },
   {
+    "id": "restoreRoll",
+    "title": "command.restoreRoll"
+  },
+  {
     "id": "emptyTrash",
     "title": "command.emptyTrash"
   },
@@ -485,6 +532,22 @@ export const commands = [
   {
     "id": "neutralBalance",
     "title": "command.neutralBalance"
+  },
+  {
+    "id": "autoBalance",
+    "title": "command.autoBalance"
+  },
+  {
+    "id": "rollHeadroom",
+    "title": "command.rollHeadroom"
+  },
+  {
+    "id": "matchReference",
+    "title": "command.matchReference"
+  },
+  {
+    "id": "greyPair",
+    "title": "command.greyPair"
   },
   {
     "id": "addMask",
@@ -631,8 +694,16 @@ export const commands = [
     "title": "command.clipping"
   },
   {
+    "id": "castView",
+    "title": "command.castView"
+  },
+  {
     "id": "densitometer",
     "title": "command.densitometer"
+  },
+  {
+    "id": "negativeHealth",
+    "title": "command.negativeHealth"
   },
   {
     "id": "consistency",
@@ -763,6 +834,10 @@ export const commands = [
     "title": "command.sidebar"
   },
   {
+    "id": "photoOnly",
+    "title": "command.photoOnly"
+  },
+  {
     "id": "settings",
     "title": "command.settings"
   },
@@ -781,6 +856,14 @@ export const commands = [
   {
     "id": "printerKeys",
     "title": "command.printerKeys"
+  },
+  {
+    "id": "burnEdges",
+    "title": "command.burnEdges"
+  },
+  {
+    "id": "printMap",
+    "title": "command.printMap"
   },
   {
     "id": "fineTune.exposure.up",
@@ -1028,6 +1111,22 @@ export const commands = [
   },
   {
     "id": "chooseStock.cinestill-800t",
+    "title": "command.chooseStock"
+  },
+  {
+    "id": "chooseStock.kodak-vision3-50d",
+    "title": "command.chooseStock"
+  },
+  {
+    "id": "chooseStock.kodak-vision3-250d",
+    "title": "command.chooseStock"
+  },
+  {
+    "id": "chooseStock.kodak-vision3-200t",
+    "title": "command.chooseStock"
+  },
+  {
+    "id": "chooseStock.kodak-vision3-500t",
     "title": "command.chooseStock"
   },
   {
@@ -1817,12 +1916,75 @@ export const controls = [
     "title": "inspector.paperWarmth"
   },
   {
+    "defaultValue": 5,
+    "format": "paperGrade",
+    "id": "paperGrade",
+    "kind": "slider",
+    "range": [
+      0,
+      11
+    ],
+    "section": "monochrome",
+    "step": 1,
+    "tab": "color",
+    "title": "inspector.paperGrade"
+  },
+  {
+    "format": "none",
+    "id": "splitGrade",
+    "kind": "toggle",
+    "section": "monochrome",
+    "tab": "color",
+    "title": "inspector.splitGrade"
+  },
+  {
+    "defaultValue": 5,
+    "format": "paperGrade",
+    "id": "highlightGrade",
+    "kind": "slider",
+    "range": [
+      0,
+      11
+    ],
+    "section": "monochrome",
+    "step": 1,
+    "tab": "color",
+    "title": "inspector.highlightGrade"
+  },
+  {
+    "defaultValue": 5,
+    "format": "paperGrade",
+    "id": "shadowGrade",
+    "kind": "slider",
+    "range": [
+      0,
+      11
+    ],
+    "section": "monochrome",
+    "step": 1,
+    "tab": "color",
+    "title": "inspector.shadowGrade"
+  },
+  {
     "format": "none",
     "id": "toneCurve",
     "kind": "curve",
     "section": "curve",
     "tab": "develop",
     "title": "inspector.toneCurve"
+  },
+  {
+    "defaultValue": 1,
+    "format": "factor",
+    "id": "whiteHeadroom",
+    "kind": "slider",
+    "range": [
+      1,
+      3
+    ],
+    "section": "calibration",
+    "tab": "develop",
+    "title": "inspector.whiteHeadroom"
   }
 ]
 export const cropGuides = [
@@ -2093,6 +2255,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "importPhotos"
         },
         {
+          "command": "cancelImport"
+        },
+        {
           "command": "tether"
         }
       ],
@@ -2161,6 +2326,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       ],
       [
         {
+          "command": "copyPhotos"
+        }
+      ],
+      [
+        {
           "command": "copy"
         },
         {
@@ -2184,6 +2354,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
     "id": "view",
     "sections": [
       [
+        {
+          "command": "photoOnly"
+        },
         {
           "command": "sidebar"
         },
@@ -2241,7 +2414,15 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "clipping"
         },
         {
+          "command": "castView"
+        }
+      ],
+      [
+        {
           "command": "densitometer"
+        },
+        {
+          "command": "negativeHealth"
         },
         {
           "menu": "guide",
@@ -2436,6 +2617,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "sections": [
             [
               {
+                "command": "goToRoll"
+              }
+            ],
+            [
+              {
                 "command": "moveToRoll"
               },
               {
@@ -2450,10 +2636,22 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "trash"
         },
         {
-          "command": "restore"
-        },
-        {
-          "command": "emptyTrash"
+          "menu": "trash",
+          "sections": [
+            [
+              {
+                "command": "restore"
+              },
+              {
+                "command": "restoreRoll"
+              }
+            ],
+            [
+              {
+                "command": "emptyTrash"
+              }
+            ]
+          ]
         }
       ]
     ]
@@ -2660,12 +2858,48 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           ]
         },
         {
-          "command": "neutralBalance"
+          "menu": "correction",
+          "sections": [
+            [
+              {
+                "command": "autoBalance"
+              },
+              {
+                "command": "neutralBalance"
+              },
+              {
+                "command": "greyPair"
+              }
+            ],
+            [
+              {
+                "command": "rollHeadroom"
+              },
+              {
+                "command": "matchReference"
+              }
+            ]
+          ]
         }
       ],
       [
         {
-          "command": "addMask"
+          "menu": "masks",
+          "sections": [
+            [
+              {
+                "command": "addMask"
+              },
+              {
+                "command": "burnEdges"
+              }
+            ],
+            [
+              {
+                "command": "printMap"
+              }
+            ]
+          ]
         },
         {
           "command": "heal"
@@ -2713,6 +2947,74 @@ export const mixerHues = [
   "purple",
   "magenta"
 ] as const
+export const namedStocks = [
+  "Kodak Vision3 50D 5203",
+  "Kodak Vision3 250D 5207",
+  "Kodak Vision3 200T 5213",
+  "Kodak Vision3 500T 5219"
+]
+export const paperGrades: { grade: number; label: string; slope: number }[] = [
+  {
+    "grade": -1,
+    "label": "00",
+    "slope": 0.6111111111111112
+  },
+  {
+    "grade": 0,
+    "label": "0",
+    "slope": 0.6875
+  },
+  {
+    "grade": 0.5,
+    "label": "½",
+    "slope": 0.7586206896551724
+  },
+  {
+    "grade": 1,
+    "label": "1",
+    "slope": 0.8461538461538461
+  },
+  {
+    "grade": 1.5,
+    "label": "1½",
+    "slope": 0.9166666666666666
+  },
+  {
+    "grade": 2,
+    "label": "2",
+    "slope": 1
+  },
+  {
+    "grade": 2.5,
+    "label": "2½",
+    "slope": 1.1
+  },
+  {
+    "grade": 3,
+    "label": "3",
+    "slope": 1.2222222222222223
+  },
+  {
+    "grade": 3.5,
+    "label": "3½",
+    "slope": 1.4666666666666666
+  },
+  {
+    "grade": 4,
+    "label": "4",
+    "slope": 1.8333333333333333
+  },
+  {
+    "grade": 4.5,
+    "label": "4½",
+    "slope": 2.2
+  },
+  {
+    "grade": 5,
+    "label": "5",
+    "slope": 2.75
+  }
+]
 export const photoScopes = [
   "histogram",
   "waveform",
@@ -2726,9 +3028,18 @@ export const presetKeys = {
   "9A000004-4A4E-4C42-9000-000000000004": "studio.street",
   "9A000005-4A4E-4C42-9000-000000000005": "studio.scan"
 }
+export const printMapFormats = [
+  "png",
+  "pdf"
+] as const
+export const printMapSeconds = [
+  1,
+  600
+]
 export const processingFields = [
   "sleeve",
   "date",
+  "process",
   "developer",
   "time",
   "temperature",
@@ -2775,6 +3086,11 @@ export const ranges = {
     0,
     0.08,
     0.001
+  ],
+  "headroom": [
+    1,
+    3,
+    0.01
   ],
   "highlightRollOff": [
     0,
@@ -3019,6 +3335,13 @@ export const shortcutSpecs = [
     "modifiers": 1,
     "scope": "menu",
     "slot": "menu.contactSheet.p"
+  },
+  {
+    "id": "copyPhotos",
+    "key": "c",
+    "modifiers": 5,
+    "scope": "menu",
+    "slot": "menu.copyPhotos.c"
   },
   {
     "id": "copy",
@@ -3518,6 +3841,13 @@ export const shortcutSpecs = [
     "slot": "workspace.densitometer.d"
   },
   {
+    "id": "castView",
+    "key": "g",
+    "modifiers": 0,
+    "scope": "workspace",
+    "slot": "workspace.castView.g"
+  },
+  {
     "id": "compareWipe",
     "key": "y",
     "modifiers": 0,
@@ -3572,6 +3902,13 @@ export const shortcutSpecs = [
     "modifiers": 0,
     "scope": "workspace",
     "slot": "workspace.testStrip.t"
+  },
+  {
+    "id": "photoOnly",
+    "key": "h",
+    "modifiers": 0,
+    "scope": "workspace",
+    "slot": "workspace.photoOnly.h"
   },
   {
     "id": "cropOrientation",
@@ -3871,6 +4208,10 @@ export const stocks = [
   "Fujicolor C200",
   "Fujifilm Superia 400",
   "CineStill 800T",
+  "Kodak Vision3 50D 5203",
+  "Kodak Vision3 250D 5207",
+  "Kodak Vision3 200T 5213",
+  "Kodak Vision3 500T 5219",
   "Ilford HP5 Plus",
   "Kodak Tri-X 400",
   "通用彩色负片",

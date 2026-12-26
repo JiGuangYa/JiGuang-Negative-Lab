@@ -95,7 +95,7 @@ package extension LibraryStore {
         guard let first = chosen.first, let last = chosen.last else { return }
         let sources = rolls.filter { roll in roll.assets.contains { ids.contains($0.id) } }
         // The roll that holds all of them already is no target.
-        let targets = rolls.map(\.id).filter { sources.count > 1 || $0 != sources.first?.id }
+        let targets = activeRolls.map(\.id).filter { sources.count > 1 || $0 != sources.first?.id }
         moveIDs = ids
         var draft = MoveDraft(
             isSplit: isSplit, count: chosen.count, first: first.filename, last: last.filename,
@@ -140,7 +140,7 @@ package extension LibraryStore {
         guard let first = sources.first else { return nil }
         let target: UUID
         if let id = draft.rollID {
-            guard result.contains(where: { $0.id == id }) else { return nil }
+            guard activeRoll(id) != nil else { return nil }
             target = id
         } else {
             // What all the photos had in common still holds for them.

@@ -1,0 +1,79 @@
+.panel {
+  margin: 0 12px 10px;
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--hair);
+  font: var(--caption);
+}
+.head {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 8px;
+  width: 100%;
+  height: auto;
+  min-height: 32px;
+  padding: 7px 10px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  font: inherit;
+  text-align: left;
+}
+.head strong {
+  font-weight: 600;
+}
+.head span {
+  overflow: hidden;
+  color: var(--dim);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.head svg {
+  align-self: center;
+}
+.head[aria-expanded='true'] span {
+  white-space: normal;
+}
+.head[aria-expanded='true'] svg {
+  transform: rotate(90deg);
+}
+.body {
+  display: grid;
+  gap: 8px;
+  padding: 2px 10px 10px;
+}
+.body p {
+  margin: 0;
+  color: var(--dim);
+}
+.body dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 16px;
+  margin: 0;
+}
+.body dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.body dt {
+  color: var(--dim);
+}
+.body dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.actions progress {
+  width: 40px;
+}
+.actions:empty {
+  display: none;
+}

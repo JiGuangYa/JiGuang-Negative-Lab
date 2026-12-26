@@ -136,6 +136,27 @@ extension StudioBridge {
             case .reveal: s.revealWebAlbum()
             case .close: s.endWebAlbum()
             }
+        case .greyPair:
+            let c = try read(GreyPairCommand.self)
+            switch c.action {
+            case .open: try run(.greyPair)
+            case .place, .move:
+                guard let point = c.point else { throw StudioError.invalid }
+                if c.action == .place { s.placeGreyPoint(point) } else { s.moveGreyPoint(c.index ?? 0, to: point) }
+            case .nudge: s.nudgeGreyPoint(dx: c.dx ?? 0, dy: c.dy ?? 0)
+            case .keep: if s.spatialEditingMode == .greyPair { s.finishSpatialEditing() }
+            case .discard: s.discardGreyPair()
+            case .apply: s.applyGreyPairToSelection()
+            }
+        case .match:
+            let c = try read(MatchCommand.self)
+            switch c.action {
+            case .open: try run(.matchReference)
+            case .outliers: s.matchConsistencyOutliers()
+            case .settings: s.setMatch(brightness: c.brightness, colour: c.colour, strength: c.strength)
+            case .apply: s.applyMatch()
+            case .close: s.endMatch()
+            }
         case .autoLevel:
             let c = try read(AutoLevelCommand.self)
             switch c.action {
@@ -252,6 +273,29 @@ extension StudioBridge {
             case .clear: s.clearDensitometerSpots()
             case .zone: s.highlightDensitometerZone(c.zone)
             }
+        case .negative:
+            switch try read(NegativeCommand.self).action {
+            case .toggle: try run(.negativeHealth)
+            case .measure: s.measureNegative()
+            case .measureRoll: s.measureNegative(roll: true)
+            case .stop: s.stopMeasuringNegatives()
+            }
+        case .printMap:
+            let c = try read(PrintMapCommand.self)
+            if let settings = c.settings { s.setPrintMap(settings) }
+            switch c.action {
+            case .open: try run(.printMap)
+            case .edit: break
+            case .save: s.savePrintMapWithPanel()
+            case .reveal: s.revealPrintMap()
+            case .close: s.endPrintMap()
+            }
+        case .burnEdges:
+            guard s.canBurnEdges else { throw StudioError.unavailable }
+            s.burnEdges(id: try read(BurnEdgesCommand.self).id ?? UUID())
+        case .castView:
+            let on = try read(CastViewCommand.self).on ?? !s.isCastViewOn
+            if !on { s.endCastView() } else if !s.isCastViewOn { try run(.castView) }
         case .lightbox:
             let c = try read(LightboxCommand.self)
             switch c.action {
@@ -290,6 +334,10 @@ extension StudioBridge {
             if let album = v.selectedAlbumID { await s.selectAlbum(album) }
             else if let roll = v.selectedRollID { await s.selectRoll(roll) }
             else if let section = v.selectedSection { await s.selectSection(section) }
+        case .goToRoll: try run(.goToRoll)
+        case .openPlace:
+            let c = try read(OpenPlaceCommand.self)
+            await s.openPlace(c.target, id: c.id)
         case .mark:
             let c = try read(MarkCommand.self)
             if let value = c.value.colorLabel, FilmColorLabel(rawValue: value) == nil { throw StudioError.invalid }
@@ -327,6 +375,8 @@ extension StudioBridge {
         case .redo: try run(.redo)
         case .copy: try run(.copy)
         case .reuse: try run(.reuse)
+        case .autoBalance: try run(.autoBalance)
+        case .rollHeadroom: try run(.rollHeadroom)
         case .printerKeys: try run(.printerKeys)
         case .testStrip:
             let c = try read(TestStripCommand.self)
@@ -345,8 +395,14 @@ extension StudioBridge {
             s.fineTune(c.control, up: c.up, fine: c.fine == true, hold: c.group)
         case .trash: try run(.trash)
         case .restore: try run(.restore)
+        case .restoreRoll: try run(.restoreRoll)
         case .empty: try run(.emptyTrash)
         case .cancelBatch: try run(.cancelBatch)
+        case .cancelImport: try run(.cancelImport)
+        case .cancelShare: if s.canPerform(.cancelShare) { try run(.cancelShare) }
+        case .copyPhotos: try run(.copyPhotos)
+        case .dragOut:
+            if let id = try read(DragOutCommand.self).id { s.dragOut(id) } else { s.releaseDragOut() }
         case .syncDensity: s.synchronizeDensityCalibrationToCurrentRoll()
         case .syncChart: s.synchronizeColorChartToCurrentRoll()
         case .recommend: s.applySelectedFilmStockRecommendation()
@@ -439,16 +495,17 @@ extension StudioBridge {
         case .import:
             let c = try read(ImportCommand.self)
             guard !c.paths.isEmpty, !s.isBatchRunning else { throw StudioError.invalid }
+            guard c.rollID == nil || s.activeRoll(c.rollID) != nil else { throw StudioError.invalid }
             try await s.importURLs(c.paths.map(path), into: c.rollID)
         case .roll: try await roll(read(RollCommand.self))
         case .rollArchive:
             let c = try read(RollArchiveCommand.self)
-            guard s.rolls.contains(where: { $0.id == c.rollID }) else { throw StudioError.invalid }
+            guard s.activeRoll(c.rollID) != nil else { throw StudioError.invalid }
             s.updateRollArchive(for: c.rollID, filmCamera: c.filmCamera, filmLens: c.filmLens,
                                 ratedISO: c.ratedISO, rollNotes: c.rollNotes, field: c.field)
         case .processing:
             let c = try read(ProcessingCommand.self)
-            guard s.rolls.contains(where: { $0.id == c.rollID }) else { throw StudioError.invalid }
+            guard s.activeRoll(c.rollID) != nil else { throw StudioError.invalid }
             switch c.action {
             case .set:
                 guard let field = c.field else { throw StudioError.invalid }
@@ -487,12 +544,16 @@ extension StudioBridge {
         case .preferences:
             let v = try read(PreferencesCommand.self).values
             let d = platform.defaults
+            if let id = v.recentCommand { return s.rememberCommand(id) }
             if let layout = v.layout { d.set(try JSONEncoder().encode(layout), forKey: Self.layoutKey) }
             if let brush = v.brush { s.healBrushRadius = brush }
             if let sensitivity = v.sensitivity { s.dustDetectionSensitivity = min(1, max(0, sensitivity)) }
             if let value = v.appearance { d.set(value.rawValue, forKey: "JNLAppearance") }
             if let value = v.autoAdvance { d.set(value, forKey: AutoAdvance.defaultsKey) }
             if let value = v.presetPreview { d.set(value, forKey: PresetHoverPreview.defaultsKey) }
+            if let value = v.convertsImports { s.convertsImports = value }
+            if let value = v.balancesColour { s.balancesColour = value }
+            if let value = v.keepsQuietScenes { s.keepsQuietScenes = value }
             if let value = v.showsFilmstrip { d.set(value, forKey: "JNLShowsFilmstrip") }
             if let value = v.showHistogram { d.set(value, forKey: "JNLShowHistogram"); s.showHistogram = value }
             if let scope = v.photoScope { s.photoScope = scope }
@@ -501,6 +562,7 @@ extension StudioBridge {
             if let value = v.cropGuide { s.setCropGuide(value) }
             if let value = v.exportAuthor { s.exportAuthor = String(value.prefix(LibraryStore.signatureLimit)) }
             if let value = v.exportCopyright { s.exportCopyright = String(value.prefix(LibraryStore.signatureLimit)) }
+            if let value = v.dragOut { s.dragOutFormat = value }
             if let value = v.previewQuality {
                 d.set(value.rawValue, forKey: PreviewQuality.defaultsKey)
                 s.previewQualityDidChange()
@@ -546,7 +608,7 @@ extension StudioBridge {
 
     private func roll(_ c: RollCommand) async throws {
         let s = store
-        guard s.rolls.contains(where: { $0.id == c.id }) else { throw StudioError.invalid }
+        guard s.activeRoll(c.id) != nil else { throw StudioError.invalid }
         switch c.action {
         case .rename: try run(.renameRoll, .roll(c.id))
         case .remove: try run(.removeRoll, .roll(c.id))

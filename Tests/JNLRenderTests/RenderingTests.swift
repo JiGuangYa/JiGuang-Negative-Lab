@@ -28,6 +28,27 @@ func testAnalysis() -> FilmAnalysis {
 }
 
 @Suite struct RenderingTests {
+    @Test func twoPlacesComeOutGrey() throws {
+        let scan = try LinearImage(width: 120, height: 80, pixels: (0..<(120 * 80)).map {
+            $0 % 120 < 60 ? Pixel(0.5, 0.36, 0.25, 1) : Pixel(0.2, 0.16, 0.095, 1)
+        })
+        func picture(_ curve: ToneCurve?) throws -> [TwoPointNeutral.Patch] {
+            var a = FilmAdjustments.neutral
+            a.toneCurve = curve
+            let bytes = [UInt8](try Renderer.render(RenderRequest(source: scan, adjustments: a, analysis: testAnalysis(),
+                                                                  target: .export(.init(format: .tiff)))).image.data)
+            return [30, 90].map { x in
+                let i = (40 * 120 + x) * 4
+                return .init(RGBValue(red: Double(bytes[i]) / 255, green: Double(bytes[i + 1]) / 255, blue: Double(bytes[i + 2]) / 255))
+            }
+        }
+        let before = try picture(nil), after = try picture(TwoPointNeutral(before[0], before[1]).applied(to: ToneCurve()))
+        for (then, now) in zip(before, after) {
+            #expect(then.chroma > 2 && now.chroma < 1, "\(then) \(now)")
+            #expect(abs(then.lightness - now.lightness) < 1)
+        }
+    }
+
     @Test func bottomLeftAndOrientation() throws {
         let input = try LinearImage(
             width: 2, height: 2, rgba: [0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0, 1, 0, 1], rowOrder: .bottomToTop)
@@ -300,6 +321,25 @@ func testAnalysis() -> FilmAnalysis {
         // A channel curve leaves black and white neutral.
         let grey = try picture(ToneCurve(blue: [CurvePoint(0, 0), CurvePoint(1, 0.5)]), mono: true)
         #expect(grey[center] == grey[center + 1] && grey[center] == grey[center + 2])
+
+        // A paper grade goes through the same table: none on grade 2, and
+        // the published ratio of contrast in the middle on the others.
+        func print(_ mono: MonochromeSettings, _ curve: ToneCurve? = nil) throws -> [UInt8] {
+            var a = FilmAdjustments.neutral
+            a.monochrome = mono
+            a.toneCurve = curve
+            return [UInt8](try Renderer.render(RenderRequest(source: try testScan(120, 80), adjustments: a, analysis: analysis,
+                                                            target: .export(.init(format: .tiff)))).image.data)
+        }
+        let two = try print(.init())
+        #expect(try print(.init(paperGrade: 2)) == two && print(.init(paperGrade: 2, highlightGrade: 2)) == two)
+        let bent = ToneCurve(master: CurveStyle.strong.points)
+        #expect(try print(.init(paperGrade: 2), bent) == print(.init(), bent))
+        let hard = try print(.init(paperGrade: 5)), soft = try print(.init(paperGrade: -1))
+        #expect(hard != two && soft != two)
+        for i in stride(from: 0, to: two.count, by: 4) where hard[i] != two[i] {
+            #expect((hard[i] > two[i]) == (two[i] > 127) && hard[i] == hard[i + 1])
+        }
     }
 
     @Test func sharpenedExportReadsAcrossBands() throws {

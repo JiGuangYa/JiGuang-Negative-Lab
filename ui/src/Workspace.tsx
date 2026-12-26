@@ -18,17 +18,18 @@ import {
   ArrowExport20Regular,
   DarkTheme20Regular,
   Search16Regular,
+  BookmarkAdd20Regular,
   ChevronDown20Regular,
   Layer20Regular,
   Dismiss20Regular,
 } from '@fluentui/react-icons'
-import { get, useUI, ui, command, client, fail, defaultLayout, rememberLayout, sheet } from './store'
+import { get, useUI, ui, isEmpty, command, client, fail, defaultLayout, rememberLayout, sheet } from './store'
 import { useTooltips } from './design/Tooltips'
 import { t } from './i18n'
 import { Library, Contact } from './Library'
 import { Inspector } from './Inspector'
 import { MenuBar, type OpenMenu } from './Menus'
-import { Preview } from './Preview'
+import { MaskHint, Preview } from './Preview'
 import { Consistency } from './Consistency'
 import { TetherBar } from './Tether'
 import { Lightbox } from './Lightbox'
@@ -45,9 +46,9 @@ function Toolbar() {
     paused = useUI((s) => s.state.queuePaused),
     protection = useUI((s) => s.state.protection),
     search = useUI((s) => s.state.searchText),
-    strip = useUI((s) => s.state.preferences.showsFilmstrip),
-    sidebar = useUI((s) => s.sidebar),
-    inspector = useUI((s) => s.inspector && s.state.rolls.length > 0),
+    strip = useUI((s) => s.state.preferences.showsFilmstrip && !s.photoOnly),
+    sidebar = useUI((s) => s.sidebar && !s.photoOnly),
+    inspector = useUI((s) => s.inspector && !s.photoOnly && !isEmpty(s)),
     compare = useUI((s) => s.compare)
   const [suggest, show] = useState(false)
   const [choice, choose] = useState(-1)
@@ -130,6 +131,15 @@ function Toolbar() {
             }}
           />
           <span aria-hidden="true">{t('search')}</span>
+          {!!search.trim() && (
+            <Action
+              data-feature="album.save-search"
+              label={t('album.save-search')}
+              disabled={!can('album.new')}
+              icon={<BookmarkAdd20Regular />}
+              onClick={() => execute('album.new')}
+            />
+          )}
           {!!options.length && (
             <div className={'acrylic ' + s.fields} role="listbox" data-feature="workspace.search-fields" aria-label={t('workspace.search-fields')}>
               {options.map((field, i) => (
@@ -341,13 +351,17 @@ export function Workspace() {
     if (first.current) first.current = false
     else rememberLayout({ sidebar: side, inspector, sidebarWidth: left, contactWidth: middle, inspectorWidth: right })
   }, [side, inspector, left, middle, right])
-  const empty = useUI((s) => !s.state.rolls.length),
+  const empty = useUI(isEmpty),
+    // The panes keep their own state and widths meanwhile.
+    alone = useUI((s) => s.photoOnly && !isEmpty(s)),
     lightbox = useUI((s) => !!s.state.lightbox),
     error = useUI((s) => s.error),
     prompt = useUI((s) => s.prompt)
   useEffect(() => {
     // The original's key shows it while it is held; a tap switches.
     let held: number | undefined
+    // The magnified cast does the same with its own key.
+    let cast: { key: string; since: number; before: boolean } | undefined
     // All one press of a printer key changes is one undo step.
     let press: { key: string; group: string; last: number } | undefined
     function keydown(e: KeyboardEvent) {
@@ -370,15 +384,24 @@ export function Workspace() {
       const key = shortcut(e)
       if (key) {
         e.preventDefault()
+        if (key === 'preview.cast' && can(key)) cast = { key: e.key.toLowerCase(), since: performance.now(), before: !!get().state.castView }
         if (key === 'preview.compare') held = e.ctrlKey ? undefined : performance.now()
         execute(key, true)
       }
+    }
+    function endCastHold() {
+      if (cast && !!get().state.castView !== cast.before) void command({ type: 'castView', on: cast.before })
+      cast = undefined
     }
     function keyup(e: KeyboardEvent) {
       if (press && printerKeys[e.key.toLowerCase()] === press.key) press = undefined
       if (e.key === ' ' && get().hand) {
         e.preventDefault()
         ui({ hand: false })
+      }
+      if (cast?.key === e.key.toLowerCase()) {
+        if (performance.now() - cast.since >= holdMilliseconds) endCastHold()
+        cast = undefined
       }
       if (e.key !== '\\' || held === undefined) return
       if (performance.now() - held >= holdMilliseconds) execute('preview.compare')
@@ -387,6 +410,7 @@ export function Workspace() {
     // The key is released in another window then.
     const blur = () => {
       press = undefined
+      endCastHold()
       ui({ hand: false })
     }
     document.addEventListener('keydown', keydown)
@@ -412,7 +436,8 @@ export function Workspace() {
       }}
       onDragOver={(e) => {
         e.preventDefault()
-        if (e.dataTransfer.types.includes('Files')) {
+        if (get().state.draggingOut) e.dataTransfer.dropEffect = 'none'
+        else if (e.dataTransfer.types.includes('Files')) {
           e.dataTransfer.dropEffect = 'copy'
           drop(true)
         }
@@ -430,27 +455,28 @@ export function Workspace() {
       <Toolbar />
       <Notices />
       <div className={s.content} data-feature="shell.drop">
-        {side && (
+        {side && !alone && (
           <Pane label="shell.sidebar" width={left} min={162} max={324} change={L}>
             <Library />
           </Pane>
         )}
-        {!empty && <Pane label="contact.grid" width={middle} min={154} max={640} change={M}>
+        {!empty && !alone && <Pane label="contact.grid" width={middle} min={154} max={640} change={M}>
           <Contact />
         </Pane>}
         <div className={s.center}>
           <TetherBar />
           {/* The lightbox shows the same photo; one canvas of it is enough. */}
           {!lightbox && <Preview dropping={dropping} />}
+          {!lightbox && <MaskHint />}
           <Consistency />
         </div>
-        {!empty && inspector && (
+        {!empty && !alone && inspector && (
           <Pane label="shell.inspector" width={right} min={312} max={458} right change={R}>
             <Inspector />
           </Pane>
         )}
       </div>
-      {strip && !empty && <Contact strip />}
+      {strip && !empty && !alone && <Contact strip />}
       {dropping && (
         <div className={s.drop} data-drop-overlay="">
           {!empty && (

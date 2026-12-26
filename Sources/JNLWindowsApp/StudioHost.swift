@@ -1,3 +1,4 @@
+import CJNLWindowsShare
 import CJNLWindowsShell
 import Dispatch
 import Foundation
@@ -54,6 +55,13 @@ final class WindowsStudio {
         return (host, controller)
     }
 
+    /// Absolute paths, each ended by a NUL and the list by another one.
+    private nonisolated static func pathList(_ files: [URL]) -> [UInt16] {
+        var list: [UInt16] = []
+        for file in files { list += file.path.wide }
+        return list + [0]
+    }
+
     func receive(_ input: Data, version: String, runtime: String, shared: Bool, root: String) async {
         if bridge == nil {
             let window = window
@@ -69,6 +77,25 @@ final class WindowsStudio {
             badge: { label in
                 window.submit { _ in _ = try hostCall("host.badge", ["count": Int(label ?? "") ?? 0]) }
             }, attention: { window.submit { _ in jnl_attention() } })
+            platform.memoryIsShort = { jnl_memory_is_short() != 0 }
+            platform.clipboardCount = { Int(jnl_share_revision()) }
+            platform.writePhotos = { files in
+                let paths = Self.pathList(files)
+                try window.onWindow { _ in try check(jnl_share_copy(paths), "Copy photos") }
+            }
+            platform.dragFiles = { files, done in
+                let paths = Self.pathList(files), drag = PhotoDrag(done: done)
+                window.submit { _ in
+                    let context = Unmanaged.passRetained(drag)
+                    let started = jnl_share_drag(paths, { context, outcome in
+                        guard let context else { return }
+                        Unmanaged<PhotoDrag>.fromOpaque(context).takeRetainedValue().finish(outcome)
+                    }, context.toOpaque())
+                    guard started < 0 else { return }
+                    context.release()
+                    drag.finish(started)
+                }
+            }
             // Both calls must run on the same thread.
             platform.activity = { active in window.submit { _ in jnl_keep_awake(active ? 1 : 0) } }
             if updates == nil { updates = makeUpdates(version: version, root: directory, env: env) }
@@ -95,5 +122,21 @@ final class WindowsStudio {
             updates?.controller.start()
         }
         await bridge?.receive(input)
+    }
+}
+
+/// Carries the end of a drag from the window thread back to Studio.
+private final class PhotoDrag: Sendable {
+    private let done: @MainActor @Sendable (DragOutcome) -> Void
+    init(done: @escaping @MainActor @Sendable (DragOutcome) -> Void) { self.done = done }
+
+    func finish(_ outcome: Int32) {
+        let result: DragOutcome = switch outcome {
+        case 0: .dropped
+        case 2: .released
+        case ..<0: .failed("HRESULT 0x" + String(UInt32(bitPattern: outcome), radix: 16))
+        default: .cancelled
+        }
+        Task { @MainActor [done] in done(result) }
     }
 }

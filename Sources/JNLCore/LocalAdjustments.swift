@@ -326,6 +326,9 @@ public struct NeutralWhiteBalance: Codable, Hashable, Sendable {
     public var strength: Double
     public var sampleRadius: Double
     public var sourceFlatFieldRevision: UUID?
+    /// Worked out from the roll while developing, see `RollCast`, instead of
+    /// being sampled by hand: `point` then means nothing. Absent otherwise.
+    public var isAutomatic: Bool?
 
     public init(
         point: NormalizedPoint,

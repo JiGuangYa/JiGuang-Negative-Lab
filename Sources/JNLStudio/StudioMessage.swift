@@ -11,15 +11,18 @@ package struct StudioPhrase: Codable, Equatable, Sendable {
 
 /// Keep the native wording for SwiftUI and AppKit. Only the structured parts
 /// cross the bridge, so each host can format them in its own language.
-/// Where the notice of a finished export leads.
+/// Where the notice of finished work leads.
 package enum ExportNotice: String, Codable, Sendable {
-    case reveal, queue, failures
+    case reveal, queue, failures, undo, convertRoll, convertAll
 
     package var title: String {
         switch self {
         case .reveal: L10n.catalogueTitle("export.notice.reveal", fallback: "显示文件")
         case .queue: L10n.catalogueTitle("export.notice.queue", fallback: "查看原因")
         case .failures: L10n.catalogueTitle("export.notice.failures", fallback: "查看")
+        case .undo: L10n.catalogueTitle("export.notice.undo", fallback: "撤销")
+        case .convertRoll: L10n.catalogueTitle("export.notice.convertRoll", fallback: "去色罩整卷")
+        case .convertAll: L10n.catalogueTitle("export.notice.convertAll", fallback: "全部去色罩")
         }
     }
 }

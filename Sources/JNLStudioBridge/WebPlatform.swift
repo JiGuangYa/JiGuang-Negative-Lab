@@ -12,6 +12,7 @@ package extension StudioPanel {
         case .importTemplates: ("template", "")
         case .exportTemplate(let name): ("saveTemplate", name)
         case .contactSheet(let name): ("saveSheet", name)
+        case .printMap(let name): ("saveSheet", name)
         case .webAlbum(let name): ("saveAlbum", name)
         case .recipeCard(let name): ("saveCard", name)
         case .importRecipe: ("recipe", "")
@@ -35,6 +36,16 @@ package final class WebPlatform: StudioPlatformServices {
     package var badge: (String?) -> Void
     package var attention: () -> Void
     private var refreshTask: Task<Void, Never>?
+    package var memoryIsShort: () -> Bool = { false }
+    package var isShortOfMemory: Bool { memoryIsShort() }
+    private var release: (@MainActor @Sendable () -> Void)?
+    package func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) { self.release = release }
+    package var clipboardCount: () -> Int = { 0 }
+    package var clipboardRevision: Int { clipboardCount() }
+    package var writePhotos: ([URL]) throws -> Void = { _ in throw StudioError.invalid }
+    package func copyPhotos(_ files: [URL]) throws { try writePhotos(files) }
+    package var dragFiles: ([URL], @escaping @MainActor @Sendable (DragOutcome) -> Void) -> Void = { $1(.cancelled) }
+    package func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) { dragFiles(files, done) }
     var report: ((Error) -> Void)?
     var present: ((Prompt) -> Void)?
     var scriptReply: ((StudioPrompt) -> String?)?
@@ -61,7 +72,7 @@ package final class WebPlatform: StudioPlatformServices {
     package func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void) {
         if let scriptReply { reply(scriptReply(request)); return }
         let dto = Prompt(id: UUID(), title: request.title.parts, message: request.message.parts, accept: request.accept.parts,
-                         cancel: request.cancel.parts, initialText: request.initialText?.parts, warning: request.warning)
+                         alternative: request.alternative?.parts, cancel: request.cancel.parts, initialText: request.initialText?.parts, warning: request.warning)
         prompts.append((dto, reply))
         if prompts.count == 1 { present?(dto) }
     }
@@ -72,7 +83,7 @@ package final class WebPlatform: StudioPlatformServices {
         // A reply may enqueue its own confirmation. Only present an existing
         // successor here, as prompt() already presents a new first item.
         let next = prompts.first
-        first.1(answer.text)
+        first.1(answer.alternative == true ? StudioPrompt.alternativeAnswer : answer.text)
         if let next { present?(next.0) }
     }
 
@@ -98,8 +109,9 @@ package final class WebPlatform: StudioPlatformServices {
         refreshTask = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
-                guard self != nil, !Task.isCancelled else { return }
+                guard let self, !Task.isCancelled else { return }
                 refresh()
+                if isShortOfMemory { release?() }
             }
         }
     }

@@ -178,9 +178,9 @@ package extension LibraryStore {
     /// The finished photo, or all of its upright scan as the frame tool and
     /// the film samples show it.
     func pictureMap(whole: Bool) -> PictureMap? {
-        guard var asset = selectedAsset, asset.id == previewAssetID, metadata.orientedPixelWidth > 0 else { return nil }
+        guard var asset = selectedAsset, let metadata = knownMetadata(of: asset) else { return nil }
         if asset.isConverted { asset.filmAnalysis = filmAnalysis }
-        let aspect = scanAspect(of: asset)
+        let aspect = metadata.scanAspect(of: asset) ?? scanAspect(of: asset)
         if whole { asset = variant(.wholeScan, of: asset) }
         let mapper = asset.displayMapper(aspect: aspect), framing = asset.framing(aspect: aspect)
         let matrices = mapper.matrices

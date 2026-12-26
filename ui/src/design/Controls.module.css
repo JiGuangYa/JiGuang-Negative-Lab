@@ -62,6 +62,11 @@
   position: relative;
   display: flex;
 }
+.named {
+  padding-right: 6px;
+  text-align: right;
+  font: var(--caption);
+}
 .number input[type='number'] {
   width: 100%;
   appearance: textfield;

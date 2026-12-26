@@ -144,6 +144,7 @@ package enum AssetSelectionMode: String, Sendable, Codable {
 package enum SpatialEditingMode: String, Sendable, Codable {
     case none
     case neutralWhiteBalance
+    case greyPair
     case radialMask
     case densityFilmBase
     case densityMaximum
@@ -172,7 +173,7 @@ package enum AssetSortOrder: String, CaseIterable, Identifiable, Sendable, Codab
         case .importOldest: "最早导入"
         case .ratingDescending: "评分优先"
         case .colorLabel: "按色标"
-        case .frameNumber: "按帧号"
+        case .frameNumber: "按胶卷与帧号"
         }
     }
 }
@@ -949,6 +950,9 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     /// Photos added to a roll of reversal film are slides from the start.
     /// Stored only when true.
     package var isSlide: Bool?
+    /// When the roll went to the trash, together with all of its photos. The
+    /// ones that lay there before keep a date of their own. Stored only then.
+    package var removedAt: Date?
     package var assets: [FilmAsset]
 
     package init(

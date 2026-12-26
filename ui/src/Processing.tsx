@@ -1,18 +1,19 @@
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { ArrowRepeatAll20Regular, ChevronRight12Regular } from '@fluentui/react-icons'
 import { B, EditableCombo } from './design/Controls'
-import { processingFields } from './bridge/generated/spec'
+import { colourProcesses, processingFields } from './bridge/generated/spec'
 import type { FilmRoll, ProcessingField } from './bridge/generated/studio'
 import { t } from './i18n'
-import { command, useUI } from './store'
+import { command, isActive, useUI } from './store'
 import { locked } from './FrameLog'
 import s from './Processing.module.css'
 
 /** Earlier entries, the most frequent first. */
 function entries(rolls: FilmRoll[], field: ProcessingField) {
-  if (field !== 'developer' && field !== 'lab') return []
-  const uses = new Map<string, number>()
-  for (const { processing } of rolls) {
+  if (field !== 'process' && field !== 'developer' && field !== 'lab') return []
+  const usual = field === 'process' ? [...colourProcesses, t('processing.process.blackAndWhite')] : []
+  const uses = new Map<string, number>(usual.map((entry) => [entry, 1]))
+  for (const { processing } of rolls.filter(isActive)) {
     const entry = processing?.[field]
     if (entry) uses.set(entry, (uses.get(entry) ?? 0) + 1)
   }

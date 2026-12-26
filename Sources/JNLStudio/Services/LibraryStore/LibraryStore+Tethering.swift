@@ -94,7 +94,7 @@ package extension LibraryStore {
     /// Opens the panel, with the photos going to `rollID` when it is given.
     func beginTether(into rollID: UUID? = nil) {
         guard tether == nil else { return }
-        let roll = rolls.first { $0.id == rollID ?? selectedRollID }.map { TetherDraft.Target(id: $0.id, name: $0.name) }
+        let roll = activeRoll(rollID ?? selectedRollID).map { TetherDraft.Target(id: $0.id, name: $0.name) }
         tetherDraft = TetherDraft(roll: roll, usesRoll: rollID != nil && roll != nil)
         if let path = platform.defaults.string(forKey: Self.tetherFolderDefaultsKey) {
             let folder = URL(fileURLWithPath: path, isDirectory: true)
@@ -205,7 +205,7 @@ package extension LibraryStore {
     /// Panels that work on the selection.
     internal var hasOpenPanel: Bool {
         isShowingExportSetup || isShowingSelectivePaste || filmStripSplitDraft != nil || contactSheet != nil || webAlbum != nil
-            || level != nil || recipe != nil || frameLog != nil || albumDraft != nil || yearbook != nil || moveDraft != nil || stockDraft != nil || newPhotosDraft != nil
+            || level != nil || match != nil || recipe != nil || printMap != nil || frameLog != nil || albumDraft != nil || yearbook != nil || moveDraft != nil || stockDraft != nil || newPhotosDraft != nil
     }
 
     private var importedPaths: Set<String> { Set(allAssets.map(\.url.standardizedFileURL.path)) }
@@ -234,7 +234,7 @@ package extension LibraryStore {
             }
             if session.isOffline {
                 tether?.isOffline = false
-                refreshSourceAvailability()
+                checkSources()
             }
             let ready = tetherWatch.ready(files, at: .now)
             countPending()
@@ -279,7 +279,7 @@ package extension LibraryStore {
 
         var roll: FilmRoll
         if let rollID = session.rollID {
-            guard let target = rolls.first(where: { $0.id == rollID }) else {
+            guard let target = activeRoll(rollID) else {
                 stopTether()
                 alert = StudioMessage("studio.tetherRollGone", "接收照片的胶卷已被移除，联机翻拍已结束。照片仍在监视的文件夹里。")
                 return
@@ -289,6 +289,7 @@ package extension LibraryStore {
             roll = FilmRoll(name: session.rollName, sourceFolder: session.folder, rawOrientationPolicy: lastRAWPolicy)
         }
         let count = roll.assets.count, before = roll.assets
+        renderPagesAhead()
         roll.appendImportedSources(arrivals)
         if tetherSettings.converts {
             for index in count..<roll.assets.count {
@@ -334,6 +335,8 @@ package extension LibraryStore {
             guard !arrivals.isEmpty else { continue }
             if let index = result.firstIndex(where: { $0.id == roll.id }) {
                 result[index].assets += arrivals
+                // They are in the library, so their roll is as well.
+                if arrivals.contains(where: { $0.trashedAt == nil }) { result[index].removedAt = nil }
             } else {
                 var kept = roll
                 kept.assets = arrivals

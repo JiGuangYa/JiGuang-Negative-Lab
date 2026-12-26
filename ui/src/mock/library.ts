@@ -66,7 +66,7 @@ export function makeRoll(name: string, index: number, count: number, paths?: str
     sourceFolder,
     assets,
     createdAt: now(),
-    filmStock: stocks[[2, 7, 8, 0][index]],
+    filmStock: stocks[[2, 7, 12, 0][index]],
     rawOrientationPolicy: 'camera',
   }
 }
@@ -213,6 +213,8 @@ export function makeLibrary(q: URLSearchParams): StudioState {
       showsFilmstrip: q.has('strip'),
       showHistogram: true,
       presetPreview: true,
+      balancesColour: true,
+      keepsQuietScenes: true,
       foldedSections: JSON.parse(globalThis.sessionStorage?.getItem('jnl.mock.folded') ?? '[]'),
       photoScope: JSON.parse(globalThis.sessionStorage?.getItem('jnl.mock.scope') ?? '"histogram"'),
       layout: JSON.parse(globalThis.sessionStorage?.getItem(layoutKey) ?? 'null') ?? undefined,
@@ -234,6 +236,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
       usesSubfolders: true,
     },
     contactSheetRecipe: contactSheet,
+    printMapSettings: { seconds: 10, format: 'png' },
     webAlbumRecipe: webAlbum,
     lightboxSettings,
     exportDestinationFolder: 'D:/JNL Exports',

@@ -6,6 +6,7 @@ package extension ProcessingField {
         let fallback = switch self {
         case .sleeve: "底片编号"
         case .date: "冲洗日期"
+        case .process: "冲洗工艺"
         case .developer: "显影液与稀释"
         case .time: "时间"
         case .temperature: "温度"
@@ -19,6 +20,7 @@ package extension ProcessingField {
         let fallback = switch self {
         case .sleeve: "2026-014"
         case .date: "2026-10-03"
+        case .process: "C-41"
         case .developer: "Rodinal 1+50"
         case .time: "9:30"
         case .temperature: "20"
@@ -29,7 +31,7 @@ package extension ProcessingField {
     }
 
     /// Shops and developers repeat from roll to roll.
-    var offersEarlierEntries: Bool { self == .developer || self == .lab }
+    var offersEarlierEntries: Bool { self == .process || self == .developer || self == .lab }
 
     fileprivate func unreadable(_ text: String) -> StudioMessage {
         switch self {
@@ -61,7 +63,7 @@ package extension LibraryStore {
         guard let index = rolls.firstIndex(where: { $0.id == rollID }) else { return nil }
         let roll = rolls[index], record = roll.processing ?? ProcessingRecord()
         // Rolls may have been moved about since they were imported.
-        let earlier = rolls.enumerated().filter { ($1.createdAt, $0) < (roll.createdAt, index) }
+        let earlier = rolls.enumerated().filter { $1.removedAt == nil && ($1.createdAt, $0) < (roll.createdAt, index) }
             .sorted { ($0.element.createdAt, $0.offset) > ($1.element.createdAt, $1.offset) }.map(\.element)
         guard let source = earlier.first(where: { $0.processing.map { ProcessingRecord().filled(from: $0).isEmpty } == false }),
               let known = source.processing, record.filled(from: known) != record else { return nil }
@@ -78,7 +80,8 @@ package extension LibraryStore {
     /// Earlier entries, the most frequent first.
     func processingEntries(_ field: ProcessingField) -> [String] {
         guard field.offersEarlierEntries else { return [] }
-        return Dictionary(grouping: rolls.compactMap { $0.processing?[field] }, by: { $0 })
+        let usual = field == .process ? ProcessingRecord.colourProcesses + [L10n.catalogueTitle("processing.process.blackAndWhite", fallback: "黑白")] : []
+        return Dictionary(grouping: activeRolls.compactMap { $0.processing?[field] } + usual, by: { $0 })
             .sorted { $0.value.count != $1.value.count ? $0.value.count > $1.value.count : $0.key.localizedStandardCompare($1.key) == .orderedAscending }
             .map(\.key)
     }

@@ -34,6 +34,12 @@ private struct GeneralSettingsView: View {
     @AppStorage(AutoAdvance.defaultsKey) private var autoAdvance = false
     // jnl-feature: settings.preset-preview
     @AppStorage(PresetHoverPreview.defaultsKey) private var presetPreview = true
+    // jnl-feature: settings.convert-imports
+    @AppStorage(ImportConversion.defaultsKey) private var convertsImports = false
+    // jnl-feature: settings.auto-balance
+    @AppStorage(AutomaticBalance.colourKey) private var balancesColour = true
+    // jnl-feature: settings.auto-headroom
+    @AppStorage(AutomaticBalance.toneKey) private var keepsQuietScenes = true
 
     var body: some View {
         Form {
@@ -71,7 +77,16 @@ private struct GeneralSettingsView: View {
                 Toggle(L10n.catalogueTitle("windows.settings.preset-preview", fallback: "指向预设时在照片上预览"), isOn: $presetPreview)
             }
 
+            Section(L10n.catalogueTitle("windows.settings.development", fallback: "去色罩")) {
+                Toggle(L10n.catalogueTitle("windows.settings.auto-balance", fallback: "自动校正整卷共有的偏色"), isOn: $balancesColour)
+                Toggle(L10n.catalogueTitle("windows.settings.auto-headroom", fallback: "不把灰蒙蒙的画面提到全白"), isOn: $keepsQuietScenes)
+                Text(L10n.catalogueTitle("windows.settings.development.hint", fallback: "去色罩和重新分析时生效，结果可在检查器里调整或移除。以前处理过的照片不变。"))
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryLabel)
+            }
+
             Section("图库") {
+                Toggle(L10n.catalogueTitle("windows.settings.convert-imports", fallback: "导入后自动去色罩"), isOn: $convertsImports)
                 LabeledContent("图库位置") {
                     HStack {
                         Text(store.libraryFolderURL.path)
@@ -165,6 +180,20 @@ private struct ExportSettingsView: View {
                 .font(.caption)
                 .foregroundStyle(AppTheme.secondaryLabel)
             }
+            Section {
+                // jnl-feature: settings.drag-out
+                Picker(L10n.catalogueTitle("windows.settings.drag-out", fallback: "拖出的照片"), selection: $store.dragOutFormat) {
+                    ForEach(DragOutFormat.allCases) { format in
+                        Text(format.title).tag(format)
+                    }
+                }
+            } footer: {
+                Text(L10n.catalogueTitle(
+                    "windows.settings.dragOutHint", fallback: "把缩略图拖到其他程序，得到成片的副本；一次最多 20 张，原片不会移动。"
+                ))
+                .font(.caption)
+                .foregroundStyle(AppTheme.secondaryLabel)
+            }
             Section("默认导出文件夹") {
                 LabeledContent("文件夹") {
                     HStack {
@@ -213,6 +242,8 @@ struct KeyboardShortcutsView: View {
                         ShortcutSpec.workspace.filter { $0.scope == .printer })
                 Text(L10n.catalogueTitle("help.space", fallback: "按住空格") + " · " + L10n.catalogueTitle("help.hand", fallback: "拖动画面"))
                 Text(L10n.catalogueTitle("help.cropDrag", fallback: "裁剪保持形状或从中心缩放"))
+                Text(L10n.catalogueTitle("help.surveyKeys", fallback: "放大后 ⌥ 拖动") + " · " + L10n.catalogueTitle("help.survey", fallback: "并排选片时单独移动一张"))
+                Text(L10n.catalogueTitle("windows.help.dragOutKeys", fallback: "拖动缩略图") + " · " + L10n.catalogueTitle("windows.share.drag-out", fallback: "把成片拖到其他程序"))
             }
         }
         .frame(minHeight: 420, maxHeight: 540)

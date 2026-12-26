@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 import { curveValues, isLine, line, movePoint, removePoint, takePoint } from './bridge/curve'
 import { curveChannels, curveStyles } from './bridge/generated/spec'
 import type { CurveTarget, NormalizedPoint, CurvePoint, FilmAsset, ToneCurve } from './bridge/generated/studio'
+import { Action } from './Action'
 import { B, Menu, below, type Position } from './design/Controls'
 import { t } from './i18n'
 import { Group, histogram, histogramBins } from './Inspector'
@@ -29,6 +30,7 @@ export function ToneCurveGroup({ a }: { a: FilmAsset }) {
     // Channel curves would tint a black-and-white picture.
     channels = a.adjustments.monochrome?.isEnabled && !a.adjustments.pausedSections?.includes('monochrome') ? (['master'] as const) : curveChannels
   const targeting = useUI((s) => !!s.curveTool)
+  const pairing = useUI((s) => s.tool === 'greyPair')
   const [picked, pick] = useState<Channel>('master')
   const [selected, select] = useState<number>()
   const [menu, openMenu] = useState<Position>()
@@ -119,6 +121,7 @@ export function ToneCurveGroup({ a }: { a: FilmAsset }) {
         <small data-feature="inspector.curve.value" className={point ? '' : 'dim'}>
           {point ? t('curve.value', level(point.x), level(point.y)) : t('curve.hint')}
         </small>
+        {channels.length > 1 && <Action data-feature="inspector.curve.grey-pair" active={pairing} />}
       </Group>
     </div>
   )

@@ -17,7 +17,10 @@ struct ProcessingSection: View {
                     input(.sleeve)
                     input(.date)
                 }
-                input(.developer)
+                HStack(spacing: 8) {
+                    input(.process)
+                    input(.developer)
+                }
                 HStack(spacing: 8) {
                     input(.time)
                     input(.temperature)

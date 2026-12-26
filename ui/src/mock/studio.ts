@@ -1,11 +1,14 @@
 import { changeStrip, openStrip, valuesOf } from './testStrip'
-import { line, takePoint } from '../bridge/curve'
+import { edges, mapLines, mapText } from './printMap'
+import { isLine, line, takePoint } from '../bridge/curve'
 import type {
   CurvePress,
   StudioCommand,
   StudioState,
   FilmAsset,
+  Preferences,
   FailedPhoto,
+  ImportProgress,
   NoticeAction,
   FilmRoll,
   ExportJob,
@@ -18,8 +21,12 @@ import type {
   FrameRecord,
   UpdatePhase,
   FilmStockFamily,
+  PaletteGroup,
+  PalettePlace,
+  PaletteQuery,
+  SmartAlbum,
 } from '../bridge/generated/studio'
-import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, ranges, ratios, stocks } from '../bridge/generated/spec'
+import { shortcutSpecs, archiveLimits, contactGrid, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -47,12 +54,16 @@ import { presetText, studioText, t } from '../i18n'
 import { filename, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
 import { consistency, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
+import { negative } from './negative'
+import { changeGreyPair, openGreyPair, type GreyPair } from './greyPair'
+import { changeMatch, changes, compareNext, matched, openMatch } from './match'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import { changeTether } from './tether'
-import { adapt, complete, draftState, newRule, picture } from './albums'
+import { adapt, complete, draftState, newRule, picture, searchRules } from './albums'
 import * as film from './processing'
 import { yearbook } from './yearbook'
-import { developed, neutralTones } from '../film'
+import { rank } from '../palette'
+import { balanceable, developed, monochrome, neutralTones } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 type Snapshot = Pick<
@@ -104,6 +115,18 @@ const framing = (a: FilmAsset) => {
   const { rotationQuarterTurns, isHorizontallyFlipped, straightenDegrees, keystoneVertical, keystoneHorizontal, crop, healSpots } =
     a.adjustments
   return { rotationQuarterTurns, isHorizontallyFlipped, straightenDegrees, keystoneVertical, keystoneHorizontal, crop, healSpots }
+}
+/** The simulated roll leans to blue; every fifth frame is a hazy one. */
+function balanced(a: FilmAsset, roll: FilmRoll, { balancesColour, keepsQuietScenes }: Preferences) {
+  const d = a.adjustments,
+    cal = d.densityCalibration
+  if (cal?.channelSlope) return d
+  const neutralWhiteBalance = !balancesColour || (d.neutralWhiteBalance && !d.neutralWhiteBalance.isAutomatic) ? d.neutralWhiteBalance : {
+    point: { x: 0.5, y: 0.5 }, sampledColor: rgb(0.47, 0.49, 0.55), gains: rgb(1.05, 1, 0.88), strength: 0.75, sampleRadius: 0.012, isAutomatic: true,
+    sourceFlatFieldRevision: roll.flatFieldProfile?.isEnabled ? roll.flatFieldProfile.renderRevision : undefined,
+  }
+  const quiet = keepsQuietScenes && roll.assets.indexOf(a) % 5 === 4 && (cal?.whiteHeadroom === undefined || cal.isHeadroomAutomatic)
+  return { ...d, neutralWhiteBalance, ...(quiet && { densityCalibration: { ...cal, whiteHeadroom: 1.3, isHeadroomAutomatic: true } }) }
 }
 /** As FilmAsset.treatAsSlide: each kind of film keeps its own settings. */
 function treated(a: FilmAsset, slide: boolean): FilmAsset {
@@ -158,22 +181,61 @@ export function mock(q: URLSearchParams): Transport {
   const release = { version: '0.29.0', lines: [t('windows.inspector.frame.fit'), t('windows.canvas.guide')] }
   if (q.has('updated')) state.releaseNotes = release
   const rendering = new Set<string>()
+  let negativeOpen = false, measuring: number | undefined, measureTimer = 0
+  const measured = new Set<string>()
   let contactPhotos: string[] = []
   let moving = new Set<string>()
   const kinds: Record<string, FilmStockFamily> = {}
   /** The last photo of every roll, album and section. */
   const places = new Map<string, string>()
+  let recentCommands: string[] = []
+  const rollShown = (s: StudioState) =>
+    s.rolls.find((r) => r.assets.some((a) => a.id === s.selectedAssetID)) ??
+    (s.selectedSection === 'roll' ? s.rolls.find((r) => r.id === s.selectedRollID) : undefined)
+  /** What PaletteSearch finds in the library. */
+  function palette(text: string): PalettePlace[] {
+    const rolls = state.rolls.filter((r) => !r.removedAt)
+    const roll = (r: FilmRoll, group: PaletteGroup, rank: number): PalettePlace => {
+      const photos = r.assets.filter((a) => !a.trashedAt)
+      return { group, target: 'roll', id: r.id, title: r.name, rank,
+        detail: [r.filmStock, dayOf(r), t('frames', photos.length)].filter(Boolean).join(' · ') }
+    }
+    const album = (x: SmartAlbum, group: PaletteGroup, rank: number): PalettePlace =>
+      ({ group, target: 'album', id: x.id, title: x.name, rank, detail: t('frames', state.counts[x.id] ?? 0) })
+    if (!text.trim()) {
+      return [...places.keys()].reverse().filter((k) => k !== collection(state)).flatMap((key) => {
+        const r = rolls.find((r) => key === 'roll' + r.id), x = state.smartAlbums.find((x) => key === 'smartAlbum' + x.id)
+        return r ? [roll(r, 'recentPlaces', 0)] : x ? [album(x, 'recentPlaces', 0)] : []
+      }).slice(0, 5)
+    }
+    const phrase = (key: string) => [{ key: 'studio.' + key, arguments: [] }]
+    const refusal = !state.selectedAssetID ? phrase('selectFirst') : state.selectedSection === 'trash' ? phrase('restoreFirst') : undefined
+    const best = <T,>(list: T[], name: (x: T) => string, details: (x: T) => string[], row: (x: T, rank: number) => PalettePlace) =>
+      list.flatMap((x) => { const value = rank(text, name(x), details(x)); return value === undefined ? [] : [row(x, value)] })
+        .sort((a, b) => a.rank - b.rank).slice(0, 20)
+    return [
+      ...best(rolls, (r) => r.name, (r) => [r.filmStock, r.processing?.sleeve ?? '', dayOf(r)], (r, n) => roll(r, 'rolls', n)),
+      ...best(state.smartAlbums, (x) => x.name, () => [], (x, n) => album(x, 'albums', n)),
+      ...best(state.developmentPresets, (x) => presetText(x), () => [], (x, n) =>
+        ({ group: 'presets', target: 'preset', id: x.id, title: presetText(x), detail: '', rank: n, refusal })),
+      ...best(state.filmStocks, (x) => x.name, () => [], (x, n) => ({ group: 'stocks', target: 'stock', id: x.name, title: x.name,
+        detail: rollShown(state) ? t('palette.stockFor', rollShown(state)!.name) : '', rank: n, refusal: rollShown(state) ? undefined : phrase('openRollFirst') })),
+    ]
+  }
+  const dayOf = (r: FilmRoll) =>
+    r.assets.flatMap((a) => (!a.trashedAt && a.record?.exposedAt) || []).sort()[0]?.slice(0, 10) ??
+    r.processing?.date ?? new Date((r.createdAt + 978307200) * 1000).toISOString().slice(0, 10)
   const collection = (s: StudioState) =>
     s.selectedSection + (s.selectedSection === 'roll' ? s.selectedRollID : s.selectedSection === 'smartAlbum' ? s.selectedAlbumID : '')
   /** The owner's films, most used first, then the built-in ones. */
   function films(rolls: FilmRoll[]): StudioState['filmStocks'] {
     const uses = new Map<string, number>()
-    for (const { filmStock } of rolls) if (filmStock && !stocks.includes(filmStock)) uses.set(filmStock, (uses.get(filmStock) ?? 0) + 1)
+    for (const { filmStock, removedAt } of rolls) if (!removedAt && filmStock && !stocks.includes(filmStock)) uses.set(filmStock, (uses.get(filmStock) ?? 0) + 1)
     return [
       ...[...uses].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
         .map(([name]) => ({ name, family: kinds[name.toLowerCase()], isBuiltIn: false })),
       ...stocks.map((name, i) => ({
-        name, isBuiltIn: true, family: [8, 9, 11].includes(i) ? 'blackAndWhiteNegative' as const : 'colorNegative' as const,
+        name, isBuiltIn: true, family: [12, 13, 15].includes(i) ? 'blackAndWhiteNegative' as const : 'colorNegative' as const,
       })),
     ]
   }
@@ -191,10 +253,43 @@ export function mock(q: URLSearchParams): Transport {
     group: string | undefined,
     worker: Worker | undefined
   let blend: { before: FilmRoll[]; preset: FilmAdjustments } | undefined
+  /** The step that removed a roll last. */
+  let removal = 0
   const undo: Snapshot[] = [],
     redo: Snapshot[] = []
-  const notice = (message: string, action?: NoticeAction) =>
+  /** Studio renders the photos one after the other; `?sharing=ms` for each. */
+  let sharing = 0,
+    dragging = false
+  const share = (total: number, done: () => void) => {
+    clearInterval(sharing)
+    const each = Number(q.get('sharing') ?? 0)
+    if (!each) return done()
+    let completed = 0
+    patch({ sharing: { completed, total } })
+    sharing = window.setInterval(() => {
+      if (++completed < total) return patch({ sharing: { completed, total } })
+      clearInterval(sharing)
+      patch({ sharing: undefined })
+      done()
+    }, each)
+  }
+  function readNegative() {
+    const owner = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID)),
+      seen = owner?.assets.find((x) => x.id === state.selectedAssetID),
+      bw = films(state.rolls).find((f) => f.name === owner?.filmStock)?.family === 'blackAndWhiteNegative',
+      shown = seen?.isConverted && !seen.isSlide && state.selectedSection !== 'trash' && !state.missingOriginals.includes(seen.id)
+    state.negative = shown ? negative(owner!, seen, bw, measured, negativeOpen, measuring) : undefined
+    // The density range is measured by the engine.
+    state.paperAdvice = shown && bw && seen.adjustments.monochrome?.isEnabled
+      ? [{ key: 'mono.paperAdvice', arguments: ['1', '1.32', '130'] }] : undefined
+  }
+  readNegative()
+  /** What the button of the import notice converts, while it is shown. */
+  let imported: string[] = []
+  const notice = (message: string, action?: NoticeAction) => {
+    if (!action?.startsWith('convert')) imported = []
     receive({ v: 1, kind: 'event', event: 'studio.notice', payload: { message: [{ key: 'studio.literal', arguments: [message] }], action } })
+  }
   /** How far the simulated film lies askew, clockwise. */
   const tilt = Number(q.get('tilt') ?? 0)
   /** Where the photo in view lies on its scan, as StudioBridge+Snapshot tells. */
@@ -216,6 +311,7 @@ export function mock(q: URLSearchParams): Transport {
     }
   }
   state = { ...state, ...shown(state), filmStocks: films(state.rolls) }
+  if (state.selectedAssetID) places.set(collection(state), state.selectedAssetID)
   function publish(next: StudioState, refresh = false) {
     const previous = state
     const renderRevisions = { ...state.renderRevisions }
@@ -229,11 +325,18 @@ export function mock(q: URLSearchParams): Transport {
     }
     state = { ...(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
     const owner = state.rolls.find((r) => r.assets.some((a) => a.id === state.selectedAssetID))
-    if (state.selectedAssetID) places.set(collection(state), state.selectedAssetID)
+    if (state.selectedAssetID) {
+      // The newest goes to the end.
+      places.delete(collection(state))
+      places.set(collection(state), state.selectedAssetID)
+    }
     state.filmStocks = films(state.rolls)
     state.processingSource = film.source(state.rolls, owner?.id)?.name
     state.record = owner && recordState(owner.assets.find((a) => a.id === state.selectedAssetID)!.record, owner.ratedISO)
     Object.assign(state, shown(state))
+    const active = state.rolls.filter((r) => !r.removedAt), photos = state.rolls.flatMap((r) => r.assets)
+    state.maskHint = (active.length === 1 && !state.batch && state.selectedSection !== 'trash' && !photos.some((x) => x.isConverted) &&
+      photos.some((x) => x.id === state.selectedAssetID && !x.isSlide)) || undefined
     if (state.consistency) {
       const roll = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID))
         ?? state.rolls.find((r) => r.id === state.consistency!.rollID)
@@ -243,13 +346,22 @@ export function mock(q: URLSearchParams): Transport {
       const moved = previous.selectedAssetID !== state.selectedAssetID
       state.densitometer = densitometer(moved ? { ...state, densitometer: { ...state.densitometer, spots: [] } } : state)
     }
+    const seen = photos.find((x) => x.id === state.selectedAssetID)
+    if (state.lightbox || state.exportDraftIDs || !seen || !(seen.isConverted || seen.isSlide) || monochrome(seen)) state.castView = undefined
+    readNegative()
     if (state.lightbox) {
       const selected = state.selectedAssetID,
         ids = lightboxPhotos(state),
         roll = state.rolls.find((r) => r.assets.some((x) => x.id === selected)),
         before = previous.lightbox
       state.lightbox = !selected || !ids.includes(selected) || (state.lightbox.survey && ids.length < 2) ? undefined : {
-        ...state.lightbox, survey: state.lightbox.survey ? ids : undefined, position: ids.indexOf(selected) + 1, count: ids.length,
+        ...state.lightbox, survey: state.lightbox.survey ? ids : undefined,
+        surveySizes: state.lightbox.survey && ids.map((id) => {
+          const a = state.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!,
+            { width, height } = pictureOf(a, { width: state.metadata[id].pixelWidth, height: state.metadata[id].pixelHeight }, 'finished')
+          return { width, height }
+        }),
+        position: ids.indexOf(selected) + 1, count: ids.length,
         showsOriginal: state.lightbox.showsOriginal && previous.selectedAssetID === selected,
         details: [roll?.name, [roll?.filmStock, roll?.ratedISO].filter(Boolean).join(' @ '), roll?.filmCamera, roll?.filmLens]
           .filter((x): x is string => !!x),
@@ -272,6 +384,11 @@ export function mock(q: URLSearchParams): Transport {
       if (next) patch({ selectedAssetID: next, selectedAssetIDs: [next] })
       else patch({ lightbox: { ...state.lightbox!, isPlaying: false } })
     }, state.lightboxSettings.interval * 1000)
+  }
+  /** Out of the trash. The first photo brings its removed roll back. */
+  function recover(s: StudioState, ids: Set<string>) {
+    s.rolls = s.rolls.map((r) => r.assets.some((x) => ids.has(x.id))
+      ? { ...r, removedAt: undefined, assets: r.assets.map((x) => (ids.has(x.id) ? { ...x, trashedAt: undefined } : x)) } : r)
   }
   const patch = (p: Partial<StudioState>) => publish({ ...state, ...p })
   let failedOnce = false,
@@ -467,7 +584,7 @@ export function mock(q: URLSearchParams): Transport {
                   ...r,
                   assets: r.assets.map((a) =>
                     a.id === asset.id
-                      ? { ...a, isConverted: true, isEdited: true, filmAnalysis: analysis() }
+                      ? { ...a, isConverted: true, isEdited: true, filmAnalysis: analysis(), adjustments: balanced(a, r, state.preferences) }
                       : a,
                   ),
                 })),
@@ -485,8 +602,42 @@ export function mock(q: URLSearchParams): Transport {
     const { negativeConversionMethod, densityCalibration, skinProtection } = d
     return { ...paste(d, preset), negativeConversionMethod, densityCalibration, skinProtection }
   }
-  let promptReply: ((include: boolean) => void) | undefined
-  function run(c: StudioCommand, checked = false) {
+  let promptReply: ((include: boolean, alternative?: boolean) => void) | undefined
+  /** The photos of a new roll by folder, in the order of their paths. */
+  function folders(paths: string[]) {
+    const found = new Map<string, string[]>()
+    for (const path of paths) {
+      const folder = path.split(/[\\/]/).slice(0, -1).join('/')
+      found.set(folder, [...(found.get(folder) ?? []), path])
+    }
+    return [...found].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+  }
+  let intake: ImportProgress | undefined
+  /** Reads the files one after another, as a slow disk would. */
+  function readSlowly(paths: string[], done: () => void) {
+    const show = (progress?: ImportProgress) => {
+      intake = progress
+      receive({ v: 1, kind: 'event', event: 'studio.importing', payload: { progress } })
+    }
+    let completed = -1
+    const tick = () => {
+      if (intake?.isCancelling) {
+        show()
+        return notice(t('studio.importCancelled'))
+      }
+      if (completed >= paths.length) {
+        show()
+        return done()
+      }
+      show(completed < 0 ? { completed: 0, filename: '', isCancelling: false } : {
+        completed, total: paths.length, filename: paths[Math.min(completed, paths.length - 1)].split(/[\\/]/).pop()!, isCancelling: false,
+      })
+      completed++
+      setTimeout(tick, Number(q.get('slow')) || 400)
+    }
+    tick()
+  }
+  function run(c: StudioCommand, checked = false, split?: boolean, detail = '', ready = !q.has('slow')) {
     const s = { ...state }
     const selected = new Set(s.selectedAssetIDs),
       focus = s.selectedAssetID
@@ -521,6 +672,7 @@ export function mock(q: URLSearchParams): Transport {
       refresh = true
     }
     function choose(ids: string[], primary = ids.at(-1)) {
+      if (primary !== focus) s.greyPair = undefined
       s.selectedAssetIDs = ids
       s.selectedAssetID = primary
       if (primary !== focus) {
@@ -543,6 +695,19 @@ export function mock(q: URLSearchParams): Transport {
         }
         return publish(next)
       }
+      case 'goToRoll': {
+        const r = rollShown(s)!, hides = !browse({ ...s, selectedSection: 'roll', selectedRollID: r.id, searchText: '' }).filteredAssets.includes(a!.id)
+        if (hides) notice(t('studio.filterCleared'))
+        places.set('roll' + r.id, a!.id)
+        return run({ type: 'browse', values: { selectedSection: 'roll', selectedRollID: r.id, searchText: '',
+          ...(hides && { libraryFilter: { minimumRating: 0, favoritesOnly: false, developmentState: 'any' as const } }) } })
+      }
+      case 'openPlace':
+        if (c.target === 'roll') return run({ type: 'browse', values: { selectedSection: 'roll', selectedRollID: c.id } })
+        if (c.target === 'album') return run({ type: 'browse', values: { selectedSection: 'smartAlbum', selectedAlbumID: c.id } })
+        if (c.target === 'preset') return run({ type: 'preset', action: 'apply', id: c.id })
+        run({ type: 'filmStock', action: 'open', rollID: rollShown(s)!.id })
+        return run({ type: 'filmStock', action: 'apply', name: c.id })
       case 'explain':
         return
       case 'select': {
@@ -651,6 +816,77 @@ export function mock(q: URLSearchParams): Transport {
             notice(t('studio.contactSheetDone', name))
           }, 40)
         }
+        return
+      }
+      case 'greyPair': {
+        const session = s.greyPair as GreyPair | undefined,
+          channels = a?.adjustments.toneCurve,
+          others = new Set(s.rolls.flatMap((r) => r.assets).filter((x) => x.id !== focus && selected.has(x.id) && developed(x)).map((x) => x.id))
+        if (c.action === 'open') {
+          if (!a || !developed(a)) return
+          if (!checked && channels && [channels.red, channels.green, channels.blue].some((points) => !isLine(points))) {
+            promptReply = (accepted) => {
+              if (accepted) run(c, true)
+            }
+            receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+              id: id(),
+              title: [{ key: 'studio.greyReplace', arguments: [] }],
+              message: [{ key: 'studio.greyReplaceText', arguments: [] }],
+              accept: [{ key: 'studio.greyReplaceAccept', arguments: [] }],
+              cancel: [{ key: 'studio.cancel', arguments: [] }],
+              warning: false,
+            } })
+            return
+          }
+          return patch({ greyPair: openGreyPair(a) })
+        }
+        if (!session) return
+        if (c.action === 'keep') {
+          notice(t(session.isRefused || session.points.length < 2 ? 'studio.greyNothing' : 'studio.greyKept'))
+          return patch({ greyPair: undefined })
+        }
+        if (c.action === 'discard') {
+          if (session.step === undo.length) run({ type: 'undo' })
+          notice(t('studio.greyDiscarded'))
+          return patch({ greyPair: undefined })
+        }
+        if (c.action === 'apply') {
+          const { red, green, blue } = channels!
+          s.greyPair = undefined
+          edit((v) => ({ toneCurve: { master: v.toneCurve?.master ?? line, red, green, blue } }), others)
+          notice(t('studio.greyApplied', others.size))
+          break
+        }
+        const { next, curve } = changeGreyPair(session, c, others.size)
+        if (!curve && session.step === undefined) return patch({ greyPair: next })
+        // All moves of the points are one step.
+        record = session.step !== undo.length
+        s.greyPair = { ...next, step: undo.length + (record ? 1 : 0) } as GreyPair
+        edit(() => ({ toneCurve: curve ?? session.original }), new Set([focus!]))
+        break
+      }
+      case 'match': {
+        clearInterval(printing)
+        const photos = s.rolls.flatMap((r) => r.assets),
+          outliers = s.consistency?.report.frames.filter((f) => f.issues.length).map((f) => f.id)
+        if (c.action === 'apply' && s.match) {
+          const values = new Map(changes(s.match))
+          s.match = undefined
+          change((item) => ({ isEdited: true, adjustments: { ...item.adjustments, ...values.get(item.id) } }), new Set(values.keys()))
+          notice(t('studio.matched', values.size))
+          break
+        }
+        if (c.action === 'open' || c.action === 'outliers') {
+          const targets = photos.filter((x) => x.id !== focus && (c.action === 'open' ? s.selectedAssetIDs : outliers)?.includes(x.id))
+          if (!a || !developed(a) || !targets.some(developed)) return
+          patch({ match: openMatch(a, targets.filter(developed)) })
+        } else patch({ match: s.match && changeMatch(s.match, c) })
+        if (state.match?.frames.some((f) => f.status === 'waiting'))
+          printing = window.setInterval(() => {
+            const next = state.match && compareNext(state.match)
+            if (next) patch({ match: next })
+            else clearInterval(printing)
+          }, 60)
         return
       }
       case 'autoLevel': {
@@ -956,7 +1192,7 @@ export function mock(q: URLSearchParams): Transport {
           return patch({ moveDraft: {
             isSplit: c.action === 'split', count: chosen.length, first: chosen[0].filename, last: chosen.at(-1)!.filename,
             companions: moving.size - chosen.length,
-            targets: s.rolls.filter((r) => sources.length > 1 || r !== sources[0]).map((r) => r.id),
+            targets: s.rolls.filter((r) => !r.removedAt).filter((r) => sources.length > 1 || r !== sources[0]).map((r) => r.id),
             name: sources[0].name + ' 2', warnings: [], isMoving: false,
           } })
         }
@@ -1006,17 +1242,19 @@ export function mock(q: URLSearchParams): Transport {
         if (c.action === 'cancel') return open(undefined)
         if (c.action === 'new') {
           const f = s.libraryFilter, rules = []
-          if (f.minimumRating) rules.push({ ...newRule('rating'), value: String(f.minimumRating) })
+          const search = searchRules(s)
+          rules.push(...search.rules)
+          if (f.minimumRating && !rules.some((r) => r.field === 'rating' && r.comparison === 'atLeast' && r.value === String(f.minimumRating))) rules.push({ ...newRule('rating'), value: String(f.minimumRating) })
           if (f.colorLabel !== undefined) rules.push({ ...newRule('colorLabel'), value: String(f.colorLabel) })
           if (f.favoritesOnly) rules.push(newRule('favorite'))
           if (f.developmentState !== 'any')
             rules.push({ ...newRule('state'), comparison: f.developmentState === 'converted' ? 'equals' as const : 'differs' as const })
-          return open(draftState(s, { id: crypto.randomUUID().toUpperCase(), name: '', matchesAll: true, rules: rules.length ? rules : [newRule('rating')] }, true))
+          return open(draftState(s, { id: crypto.randomUUID().toUpperCase(), name: '', matchesAll: true, rules: rules.length ? rules : [newRule('rating')] }, true, search.leftOut))
         }
         if (c.action === 'edit') return open(draftState(s, s.smartAlbums.find((x) => x.id === c.id)!, false))
         if (c.action === 'change') {
-          const { album, isNew } = s.albumDraft!
-          return open(draftState(s, { ...c.album!, rules: c.album!.rules.map((r) => adapt(r, album.rules.find((x) => x.id === r.id))) }, isNew))
+          const { album, isNew, leftOut } = s.albumDraft!
+          return open(draftState(s, { ...c.album!, rules: c.album!.rules.map((r) => adapt(r, album.rules.find((x) => x.id === r.id))) }, isNew, leftOut))
         }
         const rest = s.smartAlbums.filter((x) => x.id !== (c.action === 'save' ? s.albumDraft!.album.id : c.id))
         if (c.action === 'delete')
@@ -1026,6 +1264,26 @@ export function mock(q: URLSearchParams): Transport {
         show({ smartAlbums: [...rest, saved].sort((x, y) => x.name.localeCompare(y.name)), selectedSection: 'smartAlbum', selectedAlbumID: saved.id })
         return notice(t('studio.albumSaved', saved.name))
       }
+      case 'negative': {
+        clearTimeout(measureTimer)
+        measuring = undefined
+        const roll = s.rolls.find((r) => r.assets.some((x) => x.id === s.selectedAssetID))
+        const waiting = roll?.assets.filter((x) => c.action === 'measureRoll' || x.id === s.selectedAssetID).map((x) => x.id) ?? []
+        const step = () => {
+          measured.add(waiting.shift()!)
+          measuring = waiting.length || undefined
+          if (measuring) measureTimer = window.setTimeout(step, 120)
+          patch({})
+        }
+        if (c.action === 'toggle') negativeOpen = !negativeOpen
+        else if (c.action !== 'stop') {
+          measuring = waiting.length
+          measureTimer = window.setTimeout(step, 400)
+        }
+        return patch({})
+      }
+      case 'castView':
+        return patch({ castView: (c.on ?? !s.castView) || undefined })
       case 'densitometer':
         return patch({ densitometer: densitometer(s, c) })
       case 'consistency': {
@@ -1264,9 +1522,36 @@ export function mock(q: URLSearchParams): Transport {
         if (c.values.foldedSections) globalThis.sessionStorage?.setItem('jnl.mock.folded', JSON.stringify(c.values.foldedSections))
         if (c.values.photoScope) globalThis.sessionStorage?.setItem('jnl.mock.scope', JSON.stringify(c.values.photoScope))
         if (c.values.layout) globalThis.sessionStorage?.setItem(layoutKey, JSON.stringify(c.values.layout))
-        const { cropGuide = s.cropGuide, ...values } = c.values
+        const { cropGuide = s.cropGuide, recentCommand, ...values } = c.values
+        if (recentCommand) {
+          recentCommands = [recentCommand, ...recentCommands.filter((x) => x !== recentCommand)].slice(0, 20)
+          return
+        }
         return patch({ cropGuide, preferences: { ...s.preferences, ...values } })
       }
+      case 'copyPhotos': {
+        const picked = s.filteredAssets.filter((id) => s.selectedAssetIDs.includes(id)).map((id) => s.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!)
+        const photos = picked.filter((x) => !s.missingOriginals.includes(x.id) && developed(x)),
+          raw = picked.filter((x) => !s.missingOriginals.includes(x.id) && !developed(x)).map((x) => x.filename)
+        if (picked.length > 20) return notice(t('studio.shareLimit', 20))
+        if (!photos.length) return notice(t('studio.shareUndeveloped', raw.join(', ')))
+        return share(photos.length, () =>
+          notice(t('studio.copiedPhotos', photos.length, 2048) + (raw.length ? t('studio.shareSkippedUndeveloped', raw.join(', ')) : '')))
+      }
+      case 'dragOut': {
+        dragging = !!c.id
+        if (!c.id) return
+        const taken = s.selectedAssetIDs.includes(c.id) ? s.filteredAssets.filter((id) => s.selectedAssetIDs.includes(id)) : [c.id]
+        const n = taken.filter((id) => !s.missingOriginals.includes(id) && developed(s.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!)).length
+        if (taken.length > 20) return notice(t('studio.shareLimit', 20))
+        // A browser cannot drag files out; the message tells how far it came.
+        if (n) share(n, () => notice(dragging ? t('studio.draggedOut', n) : t('studio.dragOutReady')))
+        return
+      }
+      case 'cancelShare':
+        clearInterval(sharing)
+        patch({ sharing: undefined })
+        return notice(t('studio.shareCancelled'))
       case 'copy':
         if (a) {
           patch({
@@ -1328,35 +1613,69 @@ export function mock(q: URLSearchParams): Transport {
         if (!entry) return
         to.push(snapshot(state))
         restore(s, entry)
+        s.greyPair = undefined
         refresh = true
         record = false
         break
       }
       case 'import': {
         if (!c.paths.length) return
+        if (intake && !ready) throw Error(t('studio.importBusy'))
         if (!checked) {
           const known = new Set(s.rolls.flatMap((r) => r.assets.map((a) => a.url)))
           const fresh = c.paths.filter((path) => !known.has(path))
           const count = c.paths.length - fresh.length
+          const lost = s.rolls.flatMap((r) => r.assets).filter((x) => x.trashedAt && c.paths.includes(x.url))
           if (count) {
-            promptReply = (include) => {
+            promptReply = (include, alternative) => {
+              if (alternative) {
+                const n = { ...state }
+                undo.push(snapshot(state))
+                recover(n, new Set(lost.map((x) => x.id)))
+                n.selectedSection = 'roll'
+                n.selectedRollID = n.rolls.find((r) => r.assets.some((x) => x.id === lost[0].id))!.id
+                n.selectedAssetID = lost[0].id
+                n.selectedAssetIDs = [lost[0].id]
+                publish({ ...n, canUndo: true }, true)
+                if (fresh.length) return run({ ...c, paths: fresh }, true, undefined, t('studio.restoredDuplicates', lost.length))
+                return notice(t('studio.restored', lost.length))
+              }
               const paths = include ? c.paths : fresh
-              run({ ...c, paths }, true)
-              notice(t('studio.import', paths.length) + t(include ? 'studio.includingDuplicates' : 'studio.skippedDuplicates', count))
+              const detail = t(include ? 'studio.includingDuplicates' : 'studio.skippedDuplicates', count)
+              if (!paths.length) return notice(t('studio.import', 0) + detail)
+              run({ ...c, paths }, true, undefined, detail)
             }
             receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
-              id: id(), title: [{ key: 'studio.duplicates', arguments: [String(count)] }], message: [],
+              id: id(), title: [{ key: 'studio.duplicates', arguments: [String(count)] }],
+              message: lost.length ? [{ key: 'studio.duplicatesInTrash', arguments: [String(lost.length)] }] : [],
+              alternative: lost.length ? [{ key: 'studio.restoreDuplicates', arguments: [String(lost.length)] }] : undefined,
               accept: [{ key: 'studio.importAnyway', arguments: [] }], cancel: [{ key: 'studio.skipDuplicates', arguments: [] }], warning: false,
             } })
             return
           }
         }
-        const r = makeRoll(t('imported', s.rolls.length + 1), 0, c.paths.length, c.paths)
+        const parts = c.rollID ? [] : folders(c.paths)
+        if (parts.length > 1 && split === undefined) {
+          promptReply = (accepted, alternative) => {
+            if (!accepted && !alternative) return
+            run(c, true, !alternative, detail + (alternative ? '' : t('studio.intoRolls', parts.length)))
+          }
+          receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+            id: id(), title: [{ key: 'studio.folders', arguments: [String(parts.length), String(c.paths.length)] }], message: [],
+            accept: [{ key: 'studio.rollPerFolder', arguments: [] }], alternative: [{ key: 'studio.singleRoll', arguments: [] }],
+            cancel: [{ key: 'studio.cancel', arguments: [] }], warning: false,
+          } })
+          return
+        }
+        if (!ready) return readSlowly(c.paths, () => run(c, true, split ?? false, detail, true))
+        const added = (split ? parts : [['', c.paths] as const]).map(([folder, paths]) =>
+          makeRoll(folder.split('/').pop() || t('imported', s.rolls.length + 1), 0, paths.length, paths as string[]))
+        const r = { ...added[0], assets: added.flatMap((x) => x.assets) }
         s.rolls = c.rollID
           ? s.rolls.map((item) =>
               item.id === c.rollID ? { ...item, assets: [...item.assets, ...(item.isSlide ? r.assets.map((x) => treated(x, true)) : r.assets)] } : item,
             )
-          : [r, ...s.rolls]
+          : [...added, ...s.rolls]
         s.metadata = { ...s.metadata, ...metadata(r.assets) }
         s.density = { ...s.density, ...density(r.assets) }
         s.stripAnalyses = { ...s.stripAnalyses, ...strips(r.assets) }
@@ -1364,7 +1683,12 @@ export function mock(q: URLSearchParams): Transport {
         s.selectedSection = 'roll'
         s.searchText = ''
         s.libraryFilter = { minimumRating: 0, developmentState: 'any', favoritesOnly: false }
-        choose([r.assets[0].id])
+        choose([added[0].assets[0].id])
+        const negatives = s.rolls.find((x) => x.id === c.rollID)?.isSlide ? [] : r.assets.map((x) => x.id)
+        imported = negatives
+        notice(t('studio.import', c.paths.length) + detail,
+          !negatives.length ? undefined : added.length > 1 || c.rollID ? 'convertAll' : 'convertRoll')
+        if (s.preferences.convertsImports && negatives.length) setTimeout(() => batch(undefined, negatives))
         refresh = true
         break
       }
@@ -1394,9 +1718,24 @@ export function mock(q: URLSearchParams): Transport {
         if (a?.isSlide) return
         s.degraded = { ...s.degraded }
         delete s.degraded[focus!]
-        change(() => ({ isConverted: true, isEdited: true, filmAnalysis: analysis() }), current)
+        change((item) => ({ isConverted: true, isEdited: true, filmAnalysis: analysis(), adjustments: balanced(item, roll!, s.preferences) }), current)
         refresh = true
         break
+      case 'autoBalance':
+      case 'rollHeadroom': {
+        const photos = s.rolls.flatMap((r) => r.assets.map((x) => ({ x, r }))).filter(({ x }) => selected.has(x.id) && balanceable(x)),
+          white = c.type === 'autoBalance'
+        if (!photos.length || s.batch) return
+        if (white ? photos.every(({ x }) => x.adjustments.neutralWhiteBalance?.isAutomatic) : photos.every(({ x }) => x.adjustments.densityCalibration?.whiteHeadroom === 1.2))
+          return notice(t(white ? 'studio.balanceSame' : 'studio.headroomEven'))
+        const rolls = new Map(photos.map(({ x, r }) => [x.id, r]))
+        change((item) => ({ isEdited: true, adjustments: white
+          ? balanced({ ...item, adjustments: { ...item.adjustments, neutralWhiteBalance: undefined } }, rolls.get(item.id)!, { ...s.preferences, balancesColour: true, keepsQuietScenes: false })
+          : { ...item.adjustments, densityCalibration: { ...item.adjustments.densityCalibration, whiteHeadroom: 1.2, isHeadroomAutomatic: undefined } },
+        }), new Set(rolls.keys()))
+        notice(t(white ? 'studio.balanced' : 'studio.headroomTaken', photos.length))
+        break
+      }
       case 'reset':
         change((item) => {
           const policy = s.rolls.find((r) => r.assets.includes(item))?.rawOrientationPolicy
@@ -1449,6 +1788,34 @@ export function mock(q: URLSearchParams): Transport {
         edit(() => values, linked ? selected : new Set([c.id]))
         refresh = !a?.isEdited
         break
+      }
+      case 'burnEdges': {
+        const targets = new Set([...selected].filter((x) => {
+          const item = s.rolls.flatMap((r) => r.assets).find((y) => y.id === x)
+          return item && developed(item) && (item.adjustments.localAdjustments?.length ?? 0) < maskLimit
+        }))
+        change((x) => ({
+          isEdited: true,
+          adjustments: { ...x.adjustments, localAdjustments: [...(x.adjustments.localAdjustments ?? []), edges(x, x.id === focus && c.id ? c.id : id())] },
+        }), targets)
+        notice(t('studio.edgesBurned'))
+        refresh = true
+        break
+      }
+      case 'printMap': {
+        const settings = c.settings ? { ...c.settings, seconds: Math.round(clamp(c.settings.seconds, 1, 600) * 10) / 10 } : s.printMapSettings,
+          photo = s.rolls.flatMap((r) => r.assets).find((x) => x.id === (s.printMap?.assetID ?? focus))
+        if (!photo) return
+        const lines = mapLines(photo, settings.seconds)
+        if (c.action === 'open') return patch({ printMap: { assetID: photo.id, lines, revision: 0, isBusy: false } })
+        if (c.action === 'close') return patch({ printMap: undefined })
+        if (!s.printMap) return
+        const page = c.settings ? { ...s.printMap, lines, revision: s.printMap.revision + 1, file: undefined } : s.printMap
+        if (c.action === 'edit') return patch({ printMapSettings: settings, printMap: page })
+        if (c.action === 'reveal') return notice(t('mockPath', page.file ?? ''))
+        const file = t('printmap.file', photo.filename.replace(/\.[^.]+$/, '')) + '.' + settings.format
+        patch({ printMapSettings: settings, printMap: { ...page, file: 'D:/Exports/' + file } })
+        return notice(t('studio.printMapSaved', file))
       }
       case 'testStrip': {
         if (!a) return
@@ -1534,9 +1901,24 @@ export function mock(q: URLSearchParams): Transport {
           : t('studio.virtualCopies', created.length))
         break
       }
+      case 'restoreRoll': {
+        const back = s.rolls.filter((r) => r.removedAt && r.assets.some((x) => selected.has(x.id))),
+          photos = back.flatMap((r) => r.assets.filter((x) => x.trashedAt === r.removedAt))
+        if (!back.length) return
+        recover(s, new Set(photos.map((x) => x.id)))
+        choose([])
+        notice(back.length === 1 ? t('studio.restoredRoll', back[0].name, photos.length) : t('studio.restoredRolls', back.length, photos.length))
+        refresh = true
+        break
+      }
       case 'trash':
-      case 'restore':
-        change(() => ({ trashedAt: c.type === 'trash' ? now() : undefined }))
+      case 'restore': {
+        const moment = now(), back = s.rolls.filter((r) => r.removedAt && r.assets.some((x) => selected.has(x.id)))
+        if (c.type === 'trash') change(() => ({ trashedAt: moment }))
+        else {
+          recover(s, selected)
+          notice(t('studio.restored', selected.size) + (!back.length ? '' : back.length === 1 ? t('studio.rollBack', back[0].name) : t('studio.rollsBack', back.length)))
+        }
         if (s.lightbox) {
           const ids = lightboxPhotos(state),
             index = ids.indexOf(focus!),
@@ -1545,12 +1927,20 @@ export function mock(q: URLSearchParams): Transport {
         } else choose([])
         refresh = true
         break
-      case 'empty':
-        s.rolls = s.rolls.map((r) => ({ ...r, assets: r.assets.filter((a) => !a.trashedAt) }))
+      }
+      case 'empty': {
+        const gone = s.rolls.filter((r) => r.removedAt).length
+        notice(gone ? t('studio.emptiedRolls', gone) : t('studio.emptied'))
+        s.rolls = s.rolls.filter((r) => !r.removedAt).map((r) => ({ ...r, assets: r.assets.filter((a) => !a.trashedAt) }))
         refresh = true
         break
+      }
       case 'batch':
         return batch(c.rollID)
+      case 'cancelImport':
+        if (!intake) return
+        intake = { ...intake, isCancelling: true }
+        return receive({ v: 1, kind: 'event', event: 'studio.importing', payload: { progress: intake } })
       case 'cancelBatch':
         if (s.batch) patch({ batch: { ...s.batch, isCancelling: true } })
         return
@@ -1598,8 +1988,18 @@ export function mock(q: URLSearchParams): Transport {
         const result: FilmRoll = { ...r }
         switch (c.action) {
           case 'remove':
-            s.rolls = s.rolls.filter((item) => item.id !== c.id)
-            if (s.selectedRollID === r.id) s.selectedSection = 'allPhotos'
+            {
+              const active = s.rolls.filter((x) => !x.removedAt), place = active.indexOf(r), moment = now(),
+                next = active[place + 1] ?? active[place - 1], open = s.selectedSection === 'roll' && s.selectedRollID === r.id
+              if (r.assets.length) {
+                result.removedAt = moment
+                result.assets = r.assets.map((x) => (x.trashedAt ? x : { ...x, trashedAt: moment }))
+              } else s.rolls = s.rolls.filter((x) => x !== r)
+              if (s.selectedRollID === r.id) s.selectedRollID = next?.id
+              if (open) choose(next ? next.assets.filter((x) => !x.trashedAt).slice(0, 1).map((x) => x.id) : [])
+              removal = undo.length + 1
+              notice(r.assets.length ? t('studio.removedRoll', r.name) : t('studio.removedEmptyRoll', r.name), 'undo')
+            }
             break
           case 'rename':
             result.name = c.value!
@@ -1680,7 +2080,7 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'recommend': {
         const film = s.filmStocks.find((x) => x.name === roll!.filmStock)
-        const n = film?.isBuiltIn ? stocks.indexOf(film.name) : film?.family === 'blackAndWhiteNegative' ? 11 : 10
+        const n = film?.isBuiltIn ? stocks.indexOf(film.name) : film?.family === 'blackAndWhiteNegative' ? 15 : 14
         const [temperature, tint, contrast, highlights] = [
           [220, 5, 0.06, -0.18],
           [120, 7, -0.02, -0.28],
@@ -1690,13 +2090,14 @@ export function mock(q: URLSearchParams): Transport {
           [-80, -2, 0.04, -0.17],
           [-100, -3, 0.12, -0.15],
           [-420, 6, 0.1, -0.22],
+          ...Array.from({ length: 4 }, () => [0, 0, 0.04, -0.18]),
           [0, 0, 0.07, -0.2],
           [0, 0, 0.18, -0.12],
           [0, 0, 0.04, -0.18],
           [0, 0, 0.08, -0.18],
         ][n]
         edit(
-          () => ({ temperature, tint, contrast, highlights, saturation: [8, 9, 11].includes(n) ? -1 : 0 }),
+          () => ({ temperature, tint, contrast, highlights, saturation: [12, 13, 15].includes(n) ? -1 : 0 }),
           selected,
           true,
         )
@@ -2101,6 +2502,11 @@ export function mock(q: URLSearchParams): Transport {
         return
       }
       case 'queue': {
+        if (c.action === 'follow' && removal === undo.length && undo.length) {
+          removal = 0
+          return run({ type: 'undo' })
+        }
+        if (c.action === 'follow' && imported.length) return batch(undefined, imported)
         if (c.action === 'follow') return notice(t('mockPath', exported.file))
         const jobs = s.exportJobs.map((j): ExportJob => {
           if (c.id && c.id !== j.id) return j
@@ -2208,7 +2614,7 @@ export function mock(q: URLSearchParams): Transport {
       asset,
       tilt,
       index: scene(source.url.split('/').pop()!),
-      mono: [stocks[8], stocks[9], stocks[11]].includes(r.filmStock),
+      mono: [stocks[12], stocks[13], stocks[15]].includes(r.filmStock),
       flat: r.flatFieldProfile?.isEnabled,
       revision: r.flatFieldProfile?.isEnabled ? r.flatFieldProfile.renderRevision : undefined,
       look: state.colorLooks.findIndex((l) => l.id === asset.adjustments.colorLookID),
@@ -2271,7 +2677,8 @@ export function mock(q: URLSearchParams): Transport {
     }
     const r = state.rolls.find((r) => r.assets.some((a) => a.id === request.assetID))!,
       a = r.assets.find((a) => a.id === request.assetID)!
-    const asset = request.strip ? { ...a, adjustments: { ...a.adjustments, ...request.strip } }
+    const asset = request.match ? matched(a, request.match, state.match)
+      : request.strip ? { ...a, adjustments: { ...a.adjustments, ...request.strip } }
       : request.recipe === 'after' && opened
       ? { ...a, isConverted: !a.isSlide, adjustments: applied(a.adjustments, opened.adjustments) }
       : compared(a, request.reference)
@@ -2281,6 +2688,7 @@ export function mock(q: URLSearchParams): Transport {
       request,
       key,
       ...payload(asset, r),
+      map: request.printMap && mapText(asset, r, state.printMapSettings.seconds),
       card: request.recipe === 'card' && state.recipe && {
         name: state.recipe.name, film: state.recipe.filmStock, note: state.recipe.note, link: state.recipe.link, hint: t('recipe.hint'),
         rows: state.recipe.values.map((v) => [studioText(v.title), studioText(v.value)]),
@@ -2314,6 +2722,7 @@ export function mock(q: URLSearchParams): Transport {
         let result: unknown
         switch (method) {
           case 'studio.photoMenu': result = { commands: [] }; break
+          case 'studio.palette': result = { places: palette((params as PaletteQuery).text), recentCommands }; break
           case 'studio.curveTarget': {
             const { x, y, channel, id } = params as CurvePress
             const a = state.rolls.flatMap((r) => r.assets).find((v) => v.id === id)
@@ -2338,7 +2747,7 @@ export function mock(q: URLSearchParams): Transport {
           case 'host.setTheme':
             break
           case 'studio.respond':
-            promptReply?.((params as { text?: string }).text !== undefined)
+            promptReply?.((params as { text?: string }).text !== undefined, !!(params as { alternative?: boolean }).alternative)
             promptReply = undefined
             break
           case 'studio.close': result = true; break
@@ -2354,8 +2763,12 @@ export function mock(q: URLSearchParams): Transport {
           case 'studio.command':
             run(params as StudioCommand)
             break
-          case 'studio.preview':
-            return render(params as PixelRequest, key)
+          case 'studio.preview': {
+            const p = params as PixelRequest,
+              wait = (p.purpose === 'preview' && !p.draft) || p.purpose.startsWith('surveyDetail') ? Number(q.get('decoding') ?? 0) : 0
+            if (wait) return void setTimeout(() => render(p, key), wait)
+            return render(p, key)
+          }
           case 'studio.cancel': {
             const { id } = params as { id: string }
             rendering.delete(id)
@@ -2366,7 +2779,9 @@ export function mock(q: URLSearchParams): Transport {
             if (q.has('pickerError')) throw Error(t('pickError'))
             result = (
               {
-                import: ['Scan_001.tif', 'Scan_002.tif', 'Scan_007.tif'],
+                import: q.has('folders')
+                  ? ['D:/Scans/Roll 10/01.tif', 'D:/Scans/Roll 2/01.tif', 'D:/Scans/Roll 2/02.tif', 'D:/Scans/京都/01.tif']
+                  : ['Scan_001.tif', 'Scan_002.tif', 'Scan_007.tif'],
                 folder: ['D:/Studio'],
                 flat: ['Lightbox.tif'],
                 template: ['Rig 01'],
