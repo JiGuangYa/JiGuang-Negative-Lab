@@ -74,6 +74,7 @@ package extension LibraryStore {
             onStartupProgress?(.init(phase: .preview))
             await selectAsset(firstID)
         }
+        if secondDisplaySettings.enabled { openSecondDisplay() }
         await loadThumbnails()
         // Before queued exports run: they adopt the re-measured samples.
         let rowFix = await remeasureSamplesAfterFlatFieldRowFix()
