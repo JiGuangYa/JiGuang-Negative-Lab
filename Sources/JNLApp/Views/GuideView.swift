@@ -13,6 +13,8 @@ struct GuideView: View {
     @SceneStorage("JNLGuideTopic") private var topic = "00-start-here"
     @State private var query = ""
     @State private var jump = 0
+    /// Why the link just used shows nothing
+    @State private var notice: String?
 
     private let chapters = Guide.chapters(Guide.language)
 
@@ -46,7 +48,17 @@ struct GuideView: View {
             .sidebarText()
             .navigationSplitViewColumnWidth(min: CGFloat(200).withText, ideal: CGFloat(230).withText, max: CGFloat(320).withText)
         } detail: {
-            if let place { page(place.chapter, at: place.section.id) }
+            if let place {
+                page(place.chapter, at: place.section.id)
+                    .safeAreaInset(edge: .bottom) {
+                        if let notice {
+                            Label(notice, systemImage: "info.circle")
+                                .padding(EdgeInsets(top: 9, leading: 14, bottom: 9, trailing: 14))
+                                .glassEffect(.regular, in: .capsule)
+                                .padding(12)
+                        }
+                    }
+            }
         }
         .searchable(text: $query, placement: .sidebar, prompt: Text(L10n.catalogueTitle("windows.guide.search", fallback: "搜索手册")))
         .navigationTitle(place?.chapter.title ?? "")
@@ -63,18 +75,32 @@ struct GuideView: View {
     }
 
     private func open(_ id: String) {
+        notice = nil
         topic = id
         jump += 1
     }
 
     // jnl-feature: guide.show
     private func follow(_ target: GuideTarget) {
+        notice = nil
         switch target {
         case .topic(let id): open(id)
         case .settings: openSettings()
         case .command("shortcuts"): openWindow(id: "shortcuts")
-        default: store.showFromGuide(target)
+        // What the link means lies under an open sheet, whose settings stay.
+        case _ where NSApp.windows.contains { $0.attachedSheet != nil }:
+            say(L10n.catalogueTitle("windows.guide.sheetFirst", fallback: "先关闭打开的对话框，再点一次"))
+        case .command:
+            store.showFromGuide(target)
+            // The main window, which says why, may be covered by this one.
+            if !store.showsCommandPalette { say(store.statusNotice.text) }
+        case .panel: store.showFromGuide(target)
         }
+    }
+
+    private func say(_ text: String) {
+        notice = text
+        AccessibilityNotification.Announcement(text).post()
     }
 
     private func page(_ chapter: GuideChapter, at section: String) -> some View {

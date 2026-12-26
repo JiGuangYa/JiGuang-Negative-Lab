@@ -93,7 +93,7 @@ struct GuideTests {
             }
         }
         // Every group of the inspector the manual can show is mentioned.
-        #expect(links(Guide.chinese).map(\.target) .filter { if case .panel = $0 { true } else { false } }.count > 15)
+        #expect(links(Guide.chinese).map(\.target).filter { if case .panel = $0 { true } else { false } }.count > 15)
         #expect(links(Guide.chinese).map(\.target.link).sorted() == links(Guide.english).map(\.target.link).sorted())
         for panel in GuidePanel.allCases {
             if let topic = panel.topic { #expect(Guide.place(of: topic, in: Guide.chinese) != nil, "\(panel)") }
@@ -156,7 +156,7 @@ struct GuideTests {
         #expect(store.paletteText.isEmpty)
 
         // What cannot run now says why and opens nothing.
-        store.showFromGuide(.command("lightGroups"))
+        #expect(!store.canPerform(.undo))
         store.showFromGuide(.command("undo"))
         #expect(!store.showsCommandPalette && !store.statusNotice.text.isEmpty)
         store.showFromGuide(.command("palette"))

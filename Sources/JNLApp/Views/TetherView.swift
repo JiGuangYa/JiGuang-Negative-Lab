@@ -22,6 +22,7 @@ struct TetherView: View {
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .topTrailing) { GuideButton("tether") }
                 .padding(EdgeInsets(top: 16, leading: 20, bottom: 4, trailing: 20))
 
                 Form {

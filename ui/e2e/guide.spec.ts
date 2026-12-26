@@ -20,7 +20,7 @@ test('the guide opens from the menu, is searched and brings a control into view'
   await guide.getByRole('button', { name: 'Dust and scratches' }).click()
   await text.getByRole('button', { name: 'Dust removal brush' }).click()
   await expect(guide).toHaveCount(0)
-  const palette = feature(page, 'shell.palette')
+  const palette = page.locator('dialog[data-feature="shell.palette"]')
   await expect(palette.locator('[aria-selected=true]')).toContainText('Dust removal brush')
   await page.keyboard.press('Escape')
   // It opens again where it was left.
@@ -69,7 +69,7 @@ test('question marks open their section, also in a sheet and in a locked group',
   await expect(guide.getByRole('navigation').locator('[aria-current=true]')).toHaveText('Copying film with a camera')
   await load(page, 'lang=en')
   await page.keyboard.press('Control+Shift+e')
-  const sheet = feature(page, 'export.setup')
+  const sheet = page.locator('dialog[data-feature="export.setup"]')
   await feature(sheet, 'guide.help').focus()
   await page.keyboard.press('Enter')
   await expect(guide.getByRole('heading', { name: 'Export photos' })).toBeVisible()

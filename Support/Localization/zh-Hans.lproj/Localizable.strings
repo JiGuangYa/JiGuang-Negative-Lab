@@ -3084,6 +3084,5 @@
 "windows.guide.show" = "在应用中显示";
 "windows.guide.help" = "在手册中查看";
 "windows.guide.results" = "搜索结果";
-"windows.guide.showNamed" = "在应用中显示：%@";
 "studio.guideUnavailable" = "“%@”现在还不能使用";
 "windows.guide.sheetFirst" = "先关闭打开的对话框，再点一次";
