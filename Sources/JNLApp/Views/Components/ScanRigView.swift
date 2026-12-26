@@ -43,7 +43,7 @@ struct ScanRigView: View {
                             if let target = store.rigTarget { Text(text("rig.changed", target.name)) }
                             Text([text("rig.raw", rig.policy.title), text("rig.rotation", String(rig.turns * 90)),
                                   text(rig.flipped ? "rig.flip" : "rig.normal")].joined(separator: " · "))
-                            if let preset = rig.preset { LabeledContent(text("rig.preset"), value: preset.name) }
+                            if let preset = rig.preset { LabeledContent(text("rig.preset"), value: L10n.text(preset.name)) }
                             if let flat = rig.profile {
                                 Text(text("rig.flat", flat.sourceFilename)).lineLimit(1)
                                 Text(text("rig.saved", flat.createdAt.formatted(date: .abbreviated, time: .omitted)))

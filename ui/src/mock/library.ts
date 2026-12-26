@@ -214,6 +214,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     counts: {},
     preferences: {
       appearance: q.get('theme') === 'light' ? 'light' : 'dark',
+      ...(q.has('text') && { textSize: q.get('text') as 'large' | 'larger' }),
       autoAdvance: false,
       previewQuality: 'standard',
       showsFilmstrip: q.has('strip'),

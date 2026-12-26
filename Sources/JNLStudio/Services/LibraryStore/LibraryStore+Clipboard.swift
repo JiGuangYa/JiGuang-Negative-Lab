@@ -36,7 +36,7 @@ package extension LibraryStore {
         let ids = effectiveSelectionIDs
         let count = changeable(ids).count
         paste(clipboard, groups: groups, to: ids,
-              actionName: count > 1 ? "粘贴显影设置到 \(count) 张" : "粘贴显影设置",
+              actionName: count > 1 ? L10n.text("粘贴显影设置到 %@ 张", count) : "粘贴显影设置",
               message: count == ids.count ? StudioMessage("studio.paste", "已粘贴“%@”的显影设置", clipboard.sourceFilename)
                   : StudioMessage("studio.pastedSome", "已粘贴到 %@ 张", count))
     }

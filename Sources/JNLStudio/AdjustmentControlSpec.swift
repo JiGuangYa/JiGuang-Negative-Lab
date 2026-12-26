@@ -130,7 +130,7 @@ package struct AdjustmentControlSpec: Identifiable {
         self.id = id
         self.tab = tab
         self.section = section
-        self.title = title
+        self.title = L10n.text(title)
         self.kind = kind
         self.keyPath = keyPath
         self.range = range

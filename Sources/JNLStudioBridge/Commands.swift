@@ -733,6 +733,7 @@ extension StudioBridge {
             let v = try read(PreferencesCommand.self).values
             let d = platform.defaults
             if let id = v.recentCommand { return s.rememberCommand(id) }
+            if let value = v.language { d.set(value.rawValue, forKey: "JNLLanguage") }
             if let layout = v.layout { d.set(try JSONEncoder().encode(layout), forKey: Self.layoutKey) }
             if let brush = v.brush { s.healBrushRadius = brush }
             if let sensitivity = v.sensitivity { s.dustDetectionSensitivity = min(1, max(0, sensitivity)) }

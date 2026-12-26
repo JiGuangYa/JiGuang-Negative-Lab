@@ -2002,6 +2002,9 @@
     "PreferencePatch": {
       "type": "object",
       "properties": {
+        "language": {
+          "$ref": "#/$defs/InterfaceLanguage"
+        },
         "layout": {
           "$ref": "#/$defs/WorkspaceLayout"
         },
@@ -2073,6 +2076,15 @@
         }
       },
       "required": []
+    },
+    "InterfaceLanguage": {
+      "enum": [
+        "system",
+        "zh-Hans",
+        "en",
+        "zh-Hant",
+        "ja"
+      ]
     },
     "WorkspaceLayout": {
       "type": "object",
@@ -8519,6 +8531,9 @@
     "Preferences": {
       "type": "object",
       "properties": {
+        "language": {
+          "$ref": "#/$defs/InterfaceLanguage"
+        },
         "appearance": {
           "$ref": "#/$defs/Appearance"
         },

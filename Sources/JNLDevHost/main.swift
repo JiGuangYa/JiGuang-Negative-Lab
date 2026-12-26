@@ -156,11 +156,12 @@ final class DevHost {
         case "host.pick": result = pick(params["kind"] as? String ?? "")
         case "host.openFiles": result = pick("import")
         case "host.pickFolder", "host.saveFile": result = pick(method == "host.pickFolder" ? "folder" : "savePreset").first as Any? ?? NSNull()
+        case "host.setLanguage": result = [String: Any]()
         case "host.theme", "host.setTheme": result = ["dark": true, "accent": "#ff4580"]
         case "host.readClipboard": result = clipboard
         case "host.writeClipboard": clipboard = params["text"] as? String ?? ""
         case "host.paths": result = ["appData": root.path, "pictures": root.path, "temp": root.path]
-        case "host.close": _ = bridge.store.flushPendingSave()
+        case "host.close", "host.restart": _ = bridge.store.flushPendingSave()
         case "host.badge", "host.taskbar", "host.window", "host.openURL", "host.reveal": break
         default:
             response["ok"] = false

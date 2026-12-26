@@ -3,6 +3,7 @@ set -euo pipefail
 
 project_dir="${0:A:h:h}"
 node "$project_dir/scripts/check-parity.mjs" --strict
+node "$project_dir/scripts/check-localization.mjs"
 shared_only=false
 deployment_target=""
 

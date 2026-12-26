@@ -65,7 +65,7 @@ package extension LibraryStore {
     }
 
     private func suggestedRecipeName(for asset: FilmAsset) -> String {
-        if let preset = activeDevelopmentPreset { return preset.name }
+        if let preset = activeDevelopmentPreset { return L10n.text(preset.name) }
         if let snapshot = asset.snapshots?.last(where: { $0.matches(asset) }) { return snapshot.name }
         let stock = location(of: asset.id).map { rolls[$0.roll].filmStock } ?? ""
         return stock.isEmpty ? L10n.catalogueTitle("recipe.untitled", fallback: "我的配方")
@@ -129,7 +129,7 @@ package extension LibraryStore {
             add(control.titleKey, control.title, .literal(control.format.display(values.saturation)))
         }
         func strength(_ value: Double) -> String { AdjustmentControlSpec.Format.scaled.display(value) }
-        for (range, title) in [(TonalRange.shadows, "阴影着色"), (.midtones, "中间调着色"), (.highlights, "高光着色")] {
+        for (range, title) in [(TonalRange.shadows, L10n.text("阴影着色")), (.midtones, L10n.text("中间调着色")), (.highlights, L10n.text("高光着色"))] {
             let wheel = values.resolvedColorGrading[range]
             if wheel.amount > 0 {
                 add("recipe.grade." + range.rawValue, title,

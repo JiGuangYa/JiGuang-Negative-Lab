@@ -49,7 +49,7 @@ final class WindowsStudio {
             quit: { relaunch in
                 // Inno waits for this process and relaunches after an upgrade.
                 // Only an already superseding installation is reopened here.
-                if relaunch { _ = try Process.run(executable, arguments: []) }
+                if relaunch { try check(jnl_restart(), "Restart after update") }
                 window.submit { _ in try check(jnl_window(3), "Quit to update") }
             })
         guard host.canUpdate else { return nil }

@@ -35,7 +35,7 @@ package final class LibraryBackupStatus {
         }
         guard !didWarn else { return }
         didWarn = true
-        warning = "图库每日备份失败：\(failure) 图库仍可保存，下次保存时会重试。"
+        warning = L10n.text("图库每日备份失败：%@ 图库仍可保存，下次保存时会重试。", failure)
     }
 }
 

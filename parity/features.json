@@ -4234,7 +4234,7 @@
     "area": "settings",
     "titleZh": "导入后自动去色罩",
     "titleEn": "Convert after importing",
-    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#settings.language",
     "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "Tests/JNLStudioTests/ImportProgressTests.swift",
@@ -8907,6 +8907,19 @@
     "tests": [
       "Tests/JNLStudioTests/GuideTests.swift",
       "ui/e2e/guide.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.language",
+    "area": "settings",
+    "titleZh": "界面语言",
+    "titleEn": "Interface language",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "windows": "ui/src/Sheets.tsx#settings.language",
+    "tests": [
+      "Tests/JNLCoreTests/InterfaceLanguageTests.swift",
+      "ui/e2e/languages.spec.ts",
       "ui/e2e/parity.spec.ts"
     ]
   }

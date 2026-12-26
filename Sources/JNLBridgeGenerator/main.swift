@@ -85,6 +85,7 @@ private func guide(_ store: LibraryStore) throws -> [String: Any] {
         for file in try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
             where file.hasSuffix(".\(language).md") && !file.hasPrefix("README") {
             let source = try String(contentsOf: folder.appendingPathComponent(file), encoding: .utf8)
+                .replacingOccurrences(of: "\r\n", with: "\n")
             let text = try Guide.filled(source, with: tables), id = String(file.dropLast(language.count + 4))
             files["docs/guide/" + file] = text
             chapters.append(GuideParser.chapter(id, text))

@@ -256,6 +256,11 @@ private enum JNLWindowsApplication {
         devtools = true
         #endif
         arguments.removeAll { $0 == "--devtools" }
+        if arguments.first == "--after" {
+            // Restarted for another language: the first process still saves.
+            if arguments.count > 1, let process = UInt32(arguments[1]) { jnl_wait_for_exit(process) }
+            arguments.removeFirst(min(2, arguments.count))
+        }
         let mode: Int32 = arguments.first == "--self-test" ? 1 : arguments.first == "--smoke-screenshot" ? 2 : 0
         let host = WindowsHost(mode: mode)
         let isTest = ProcessInfo.processInfo.environment["JNL_E2E"] == "1"

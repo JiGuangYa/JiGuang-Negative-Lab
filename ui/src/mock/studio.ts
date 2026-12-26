@@ -3696,6 +3696,7 @@ export function mock(q: URLSearchParams): Transport {
             result = { dark: document.documentElement.dataset.theme === 'dark' }
             break
           case 'host.setTheme':
+          case 'host.setLanguage':
             break
           case 'studio.respond': {
             const reply = promptReply
@@ -3759,6 +3760,7 @@ export function mock(q: URLSearchParams): Transport {
             document.documentElement.dataset.fullscreen = String(document.documentElement.dataset.fullscreen !== 'true')
             break
           case 'host.close':
+          case 'host.restart':
             notice(t('mockClose'))
             break
           default: {

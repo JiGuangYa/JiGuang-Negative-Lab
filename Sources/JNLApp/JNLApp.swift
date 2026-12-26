@@ -13,6 +13,7 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
     private var isOpenedURLImportScheduled = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        _ = AppLanguage.atLaunch
         AppAppearance.apply(
             AppDefaults.store.string(forKey: AppAppearance.defaultsKey) ?? AppAppearance.dark.rawValue
         )

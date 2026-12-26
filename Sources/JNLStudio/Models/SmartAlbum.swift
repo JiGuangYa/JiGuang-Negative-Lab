@@ -34,26 +34,26 @@ package enum SmartAlbumField: String, CaseIterable, Codable, Sendable, Identifia
 
     package var title: String {
         let fallback = switch self {
-        case .rating: "评分"
-        case .colorLabel: "色标"
-        case .favorite: "收藏"
-        case .state: "状态"
-        case .stock: "胶片型号"
-        case .camera: "机身"
-        case .lens: "镜头"
-        case .iso: "设定感光度"
-        case .roll: "胶卷名称"
-        case .date: "拍摄日期"
-        case .place: "地点"
-        case .note: "备注"
-        case .keyword: "关键词"
-        case .filename: "文件名"
-        case .imported: "导入日期"
-        case .sleeve: "底片编号"
-        case .developed: "冲洗日期"
-        case .developer: "显影液与稀释"
-        case .push: "迫冲"
-        case .lab: "冲洗店"
+        case .rating: L10n.text("评分")
+        case .colorLabel: L10n.text("色标")
+        case .favorite: L10n.text("收藏")
+        case .state: L10n.text("状态")
+        case .stock: L10n.text("胶片型号")
+        case .camera: L10n.text("机身")
+        case .lens: L10n.text("镜头")
+        case .iso: L10n.text("设定感光度")
+        case .roll: L10n.text("胶卷名称")
+        case .date: L10n.text("拍摄日期")
+        case .place: L10n.text("地点")
+        case .note: L10n.text("备注")
+        case .keyword: L10n.text("关键词")
+        case .filename: L10n.text("文件名")
+        case .imported: L10n.text("导入日期")
+        case .sleeve: L10n.text("底片编号")
+        case .developed: L10n.text("冲洗日期")
+        case .developer: L10n.text("显影液与稀释")
+        case .push: L10n.text("迫冲")
+        case .lab: L10n.text("冲洗店")
         }
         return L10n.catalogueTitle("album.field." + rawValue, fallback: fallback)
     }
@@ -66,14 +66,14 @@ package enum SmartAlbumState: String, CaseIterable, Codable, Sendable {
 
     package var title: String {
         let fallback = switch self {
-        case .converted: "已去色罩"
-        case .edited: "已编辑"
-        case .monochrome: "黑白"
-        case .offline: "原片离线"
+        case .converted: L10n.text("已去色罩")
+        case .edited: L10n.text("已编辑")
+        case .monochrome: L10n.text("黑白")
+        case .offline: L10n.text("原片离线")
         case .unexported: ExportState.never.title
         case .exported: ExportState.current.title
         case .outdated: ExportState.changed.title
-        case .locked: "已锁定"
+        case .locked: L10n.text("已锁定")
         }
         return L10n.catalogueTitle("album.state." + rawValue, fallback: fallback)
     }
@@ -85,18 +85,18 @@ package enum SmartAlbumComparison: String, CaseIterable, Codable, Sendable {
     package func title(for field: SmartAlbumField) -> String {
         let key = field.isDay ? (self == .equals ? "on" : rawValue) : rawValue
         let fallback = switch key {
-        case "on": "在"
-        case "equals": "是"
-        case "differs": "不是"
-        case "atLeast": "至少"
-        case "atMost": "至多"
-        case "contains": "包含"
-        case "excludes": "不包含"
-        case "isEmpty": "未填写"
-        case "isFilled": "已填写"
-        case "since": "不早于"
-        case "until": "不晚于"
-        default: "最近"
+        case "on": L10n.text("在")
+        case "equals": L10n.text("是")
+        case "differs": L10n.text("不是")
+        case "atLeast": L10n.text("至少")
+        case "atMost": L10n.text("至多")
+        case "contains": L10n.text("包含")
+        case "excludes": L10n.text("不包含")
+        case "isEmpty": L10n.text("未填写")
+        case "isFilled": L10n.text("已填写")
+        case "since": L10n.text("不早于")
+        case "until": L10n.text("不晚于")
+        default: L10n.text("最近")
         }
         return L10n.catalogueTitle("album.is." + key, fallback: fallback)
     }

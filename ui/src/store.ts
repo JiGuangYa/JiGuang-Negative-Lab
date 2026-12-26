@@ -14,7 +14,7 @@ import type {
 } from './bridge/generated/studio'
 import { applyDelta } from './bridge/delta'
 import type { Client } from './bridge/client'
-import type { ImportProgress, NoticeAction, StudioPhrase, UpdateProgress } from './bridge/generated/studio'
+import type { ImportProgress, InterfaceLanguage, NoticeAction, StudioPhrase, UpdateProgress } from './bridge/generated/studio'
 import { studioText, t } from './i18n'
 import type { Comparison } from './comparison'
 export function createStore<T extends object>(initial: T) {
@@ -82,6 +82,8 @@ export interface UI {
   tab: Tab
   /** The text size of the system, 1 being its standard. */
   systemText?: number
+  /** The language chosen when this window opened; another one needs a restart. */
+  startLanguage?: InterfaceLanguage
   curveTool?: CurveChannel
   tool: SpatialEditingMode
   perspective?: { x: number; y: number }[]

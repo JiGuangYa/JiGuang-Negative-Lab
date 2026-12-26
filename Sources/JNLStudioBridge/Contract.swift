@@ -171,6 +171,8 @@ enum Appearance: String, Codable {
 }
 
 struct Preferences: Codable {
+    /// Absent means the system language.
+    var language: InterfaceLanguage?
     var appearance: Appearance
     var autoAdvance: Bool
     var previewQuality: PreviewQuality
@@ -209,6 +211,7 @@ struct WorkspaceLayout: Codable {
 }
 
 struct PreferencePatch: Codable {
+    var language: InterfaceLanguage?
     let layout: WorkspaceLayout?
     let appearance: Appearance?
     let autoAdvance: Bool?

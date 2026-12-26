@@ -72,10 +72,10 @@ public enum FilmStockProfileCatalog {
             midtones: .init(hueDegrees: 205, amount: 0.04),
             highlights: .init(hueDegrees: 25, amount: 0.12)
         )),
-        cinema("kodak-vision3-50d", "Kodak Vision3 50D 5203", "日光型电影负片"),
-        cinema("kodak-vision3-250d", "Kodak Vision3 250D 5207", "日光型电影负片"),
-        cinema("kodak-vision3-200t", "Kodak Vision3 200T 5213", "灯光型电影负片"),
-        cinema("kodak-vision3-500t", "Kodak Vision3 500T 5219", "灯光型电影负片"),
+        cinema("kodak-vision3-50d", "Kodak Vision3 50D 5203", "日光型电影负片，用 ECN-2 冲洗"),
+        cinema("kodak-vision3-250d", "Kodak Vision3 250D 5207", "日光型电影负片，用 ECN-2 冲洗"),
+        cinema("kodak-vision3-200t", "Kodak Vision3 200T 5213", "灯光型电影负片，用 ECN-2 冲洗"),
+        cinema("kodak-vision3-500t", "Kodak Vision3 500T 5219", "灯光型电影负片，用 ECN-2 冲洗"),
         monochrome("ilford-hp5-plus", "Ilford HP5 Plus", "柔和颗粒感取向与开放阴影", 0.07, -0.20),
         monochrome("kodak-tri-x-400", "Kodak Tri-X 400", "经典深黑与强劲中间调反差", 0.18, -0.12),
         generic,
@@ -86,7 +86,7 @@ public enum FilmStockProfileCatalog {
 
     private static func cinema(_ id: String, _ name: String, _ kind: String) -> FilmStockProfile {
         var profile = FilmStockProfile(
-            id: id, name: name, family: .colorNegative, summary: kind + "，用 ECN-2 冲洗",
+            id: id, name: name, family: .colorNegative, summary: kind,
             recommendedAdjustments: generic.recommendedAdjustments
         )
         profile.isNameOnly = true

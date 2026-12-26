@@ -283,14 +283,14 @@ package extension LibraryStore {
 package extension RollConsistencyIssue {
     var title: String {
         let fallback = switch self {
-        case .dimBase: "片基偏暗"
-        case .brightBase: "片基偏亮"
-        case .underexposed: "曝光不足"
-        case .overexposed: "曝光过度"
-        case .warm: "偏暖"
-        case .cool: "偏冷"
-        case .green: "偏绿"
-        case .magenta: "偏品红"
+        case .dimBase: L10n.text("片基偏暗")
+        case .brightBase: L10n.text("片基偏亮")
+        case .underexposed: L10n.text("曝光不足")
+        case .overexposed: L10n.text("曝光过度")
+        case .warm: L10n.text("偏暖")
+        case .cool: L10n.text("偏冷")
+        case .green: L10n.text("偏绿")
+        case .magenta: L10n.text("偏品红")
         }
         return L10n.catalogueTitle("windows.consistencyIssue." + rawValue, fallback: fallback)
     }

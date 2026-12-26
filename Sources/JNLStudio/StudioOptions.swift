@@ -109,40 +109,40 @@ package extension LibraryStore {
 package extension AdjustmentSyncGroups {
     var title: String {
         switch self {
-        case .negativeConversion: "负片转换"
-        case .tone: "影调"
-        case .toneCurve: "色调曲线"
-        case .chromaNoiseReduction: "彩噪抑制"
-        case .whiteBalance: "白平衡"
-        case .monochrome: "黑白与暗房调色"
-        case .colorGrading: "三向调色"
+        case .negativeConversion: L10n.text("负片转换")
+        case .tone: L10n.text("影调")
+        case .toneCurve: L10n.text("色调曲线")
+        case .chromaNoiseReduction: L10n.text("彩噪抑制")
+        case .whiteBalance: L10n.text("白平衡")
+        case .monochrome: L10n.text("黑白与暗房调色")
+        case .colorGrading: L10n.text("三向调色")
         case .colorLook: "3D LUT"
-        case .skinProtection: "肤色保护"
-        case .sprocketBorder: "齿孔与边框"
-        case .localAdjustments: "径向蒙版"
-        case .orientation: "方向、拉直与梯形"
-        case .crop: "裁剪"
-        case .healSpots: "除尘点"
-        default: "显影设置"
+        case .skinProtection: L10n.text("肤色保护")
+        case .sprocketBorder: L10n.text("齿孔与边框")
+        case .localAdjustments: L10n.text("径向蒙版")
+        case .orientation: L10n.text("方向、拉直与梯形")
+        case .crop: L10n.text("裁剪")
+        case .healSpots: L10n.text("除尘点")
+        default: L10n.text("显影设置")
         }
     }
 
     var detail: String {
         switch self {
-        case .negativeConversion: "显影方法、伽马、饱和度、相纸响应与 Dmin/Dmax 参考值（不含取样点位置）"
-        case .tone: "曝光、对比度、高光、阴影、白色与黑色色阶"
-        case .toneCurve: "RGB 曲线与红、绿、蓝单色曲线"
-        case .chromaNoiseReduction: "在保持明暗不变的情况下抑制薄部彩色颗粒"
-        case .whiteBalance: "色温与色调滑杆"
-        case .monochrome: "黑白开关、镜头滤镜、相纸号数、暗房调色与纸基色温"
-        case .colorGrading: "阴影、中间调与高光色轮"
-        case .colorLook: "所引用的 Cube LUT，或无 LUT"
-        case .skinProtection: "自动肤色保护强度"
-        case .sprocketBorder: "是否保留齿孔及边框底色"
-        case .localAdjustments: "按相对位置复制；仅适合构图一致的画格"
-        case .orientation: "90° 旋转、水平翻转、拉直角度与梯形校正"
-        case .crop: "裁剪比例与裁剪框；按相同画面内容对应方向"
-        case .healSpots: "同一位置的除尘点；只适合传感器或灯箱上固定不动的灰尘"
+        case .negativeConversion: L10n.text("显影方法、伽马、饱和度、相纸响应与 Dmin/Dmax 参考值（不含取样点位置）")
+        case .tone: L10n.text("曝光、对比度、高光、阴影、白色与黑色色阶")
+        case .toneCurve: L10n.text("RGB 曲线与红、绿、蓝单色曲线")
+        case .chromaNoiseReduction: L10n.text("在保持明暗不变的情况下抑制薄部彩色颗粒")
+        case .whiteBalance: L10n.text("色温与色调滑杆")
+        case .monochrome: L10n.text("黑白开关、镜头滤镜、相纸号数、暗房调色与纸基色温")
+        case .colorGrading: L10n.text("阴影、中间调与高光色轮")
+        case .colorLook: L10n.text("所引用的 Cube LUT，或无 LUT")
+        case .skinProtection: L10n.text("自动肤色保护强度")
+        case .sprocketBorder: L10n.text("是否保留齿孔及边框底色")
+        case .localAdjustments: L10n.text("按相对位置复制；仅适合构图一致的画格")
+        case .orientation: L10n.text("90° 旋转、水平翻转、拉直角度与梯形校正")
+        case .crop: L10n.text("裁剪比例与裁剪框；按相同画面内容对应方向")
+        case .healSpots: L10n.text("同一位置的除尘点；只适合传感器或灯箱上固定不动的灰尘")
         default: ""
         }
     }
@@ -176,9 +176,9 @@ package extension ExportRecipe {
 
     func summary(resolved: Bool) -> String {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
-        let size = normalized.printSize.map { " · " + $0.title } ?? normalized.maxLongEdge.map { " · 长边 \($0) px" } ?? ""
+        let size = normalized.printSize.map { " · " + $0.title } ?? normalized.maxLongEdge.map { L10n.text(" · 长边 %@ px", $0) } ?? ""
         let sheet = frame.map { " · \($0.shape.title)\($0.matte.title)" } ?? ""
-        let sharp = sharpening.map { " · \($0.target.title)锐化" } ?? ""
+        let sharp = sharpening.map { L10n.text(" · %@锐化", $0.target.title) } ?? ""
         let gray = grayscale == true ? " · " + L10n.catalogueTitle("export.grayAuto", fallback: "自动灰度") : ""
         let profile = resolved && grayscale == true ? L10n.catalogueTitle("export.gray", fallback: "灰度") : colorSpace.title + gray
         return "\(format.title)\(depth) · \(profile)\(size)\(sharp)\(sheet)"
@@ -237,9 +237,9 @@ package extension ExportPrintCheck {
 package extension SharpeningTarget {
     var title: String {
         switch self {
-        case .screen: "屏幕"
-        case .glossy: "光面相纸"
-        case .matte: "绒面相纸"
+        case .screen: L10n.text("屏幕")
+        case .glossy: L10n.text("光面相纸")
+        case .matte: L10n.text("绒面相纸")
         }
     }
 }
@@ -247,9 +247,9 @@ package extension SharpeningTarget {
 package extension SharpeningStrength {
     var title: String {
         switch self {
-        case .low: "轻"
-        case .standard: "标准"
-        case .high: "强"
+        case .low: L10n.text("轻")
+        case .standard: L10n.text("标准")
+        case .high: L10n.text("强")
         }
     }
 }
@@ -257,9 +257,9 @@ package extension SharpeningStrength {
 package extension FrameMatte {
     var title: String {
         switch self {
-        case .white: "纯白"
-        case .warmWhite: "暖白"
-        case .charcoal: "炭黑"
+        case .white: L10n.text("纯白")
+        case .warmWhite: L10n.text("暖白")
+        case .charcoal: L10n.text("炭黑")
         }
     }
 }
@@ -267,10 +267,10 @@ package extension FrameMatte {
 package extension FrameShape {
     var title: String {
         switch self {
-        case .border: "等宽边"
+        case .border: L10n.text("等宽边")
         case .portrait: "4:5"
         case .square: "1:1"
-        case .instant: "拍立得"
+        case .instant: L10n.text("拍立得")
         }
     }
 }
@@ -278,12 +278,12 @@ package extension FrameShape {
 package extension FrameCaptionField {
     var title: String {
         switch self {
-        case .stock: "胶片型号"
-        case .camera: "胶片机身"
-        case .lens: "镜头"
-        case .exposure: "光圈快门"
-        case .date: "拍摄日期"
-        case .number: "帧号"
+        case .stock: L10n.text("胶片型号")
+        case .camera: L10n.text("胶片机身")
+        case .lens: L10n.text("镜头")
+        case .exposure: L10n.text("光圈快门")
+        case .date: L10n.text("拍摄日期")
+        case .number: L10n.text("帧号")
         }
     }
 }
@@ -302,7 +302,7 @@ package extension ContactSheetSize {
     var title: String {
         switch self {
         case .a4: "A4"
-        case .eightByTen: "8×10 英寸"
+        case .eightByTen: L10n.text("8×10 英寸")
         }
     }
 }
@@ -310,8 +310,8 @@ package extension ContactSheetSize {
 package extension ContactSheetPaper {
     var title: String {
         switch self {
-        case .black: "黑色相纸"
-        case .white: "白色相纸"
+        case .black: L10n.text("黑色相纸")
+        case .white: L10n.text("白色相纸")
         }
     }
 }
@@ -323,10 +323,10 @@ package extension ContactSheetFormat {
 package extension ContactSheetAnnotation {
     var title: String {
         switch self {
-        case .number: "帧号"
-        case .stock: "胶片型号"
-        case .date: "拍摄日期"
-        case .filename: "文件名"
+        case .number: L10n.text("帧号")
+        case .stock: L10n.text("胶片型号")
+        case .date: L10n.text("拍摄日期")
+        case .filename: L10n.text("文件名")
         }
     }
 }
@@ -334,9 +334,9 @@ package extension ContactSheetAnnotation {
 package extension WebAlbumStyle {
     var title: String {
         let fallback = switch self {
-        case .dark: "暗房黑"
-        case .light: "展墙白"
-        case .system: "跟随访客设备"
+        case .dark: L10n.text("暗房黑")
+        case .light: L10n.text("展墙白")
+        case .system: L10n.text("跟随访客设备")
         }
         return L10n.catalogueTitle("webStyle." + rawValue, fallback: fallback)
     }
@@ -351,13 +351,13 @@ package extension WebAlbumPackaging {
 package extension WebAlbumCaption {
     var title: String {
         let fallback = switch self {
-        case .number: "帧号"
-        case .exposure: "光圈快门"
-        case .lens: "镜头"
-        case .place: "地点"
-        case .date: "拍摄日期"
-        case .note: "备注"
-        case .filename: "文件名"
+        case .number: L10n.text("帧号")
+        case .exposure: L10n.text("光圈快门")
+        case .lens: L10n.text("镜头")
+        case .place: L10n.text("地点")
+        case .date: L10n.text("拍摄日期")
+        case .note: L10n.text("备注")
+        case .filename: L10n.text("文件名")
         }
         return L10n.catalogueTitle("webCaption." + rawValue, fallback: fallback)
     }
@@ -366,22 +366,22 @@ package extension WebAlbumCaption {
 package extension MonochromeFilter {
     var title: String {
         switch self {
-        case .none: "无"
-        case .yellow: "黄"
-        case .orange: "橙"
-        case .red: "红"
-        case .green: "绿"
+        case .none: L10n.text("无")
+        case .yellow: L10n.text("黄")
+        case .orange: L10n.text("橙")
+        case .red: L10n.text("红")
+        case .green: L10n.text("绿")
         }
     }
 
     /// What the filter does to a scene, in the words of the filter tins.
     var detail: String {
         switch self {
-        case .none: "全色片的自然亮度关系"
-        case .yellow: "蓝天略压暗，云层更清楚"
-        case .orange: "天空更深，肤色更亮，斑点减淡"
-        case .red: "蓝天接近黑色，反差最强"
-        case .green: "植物更亮，肤色更实"
+        case .none: L10n.text("全色片的自然亮度关系")
+        case .yellow: L10n.text("蓝天略压暗，云层更清楚")
+        case .orange: L10n.text("天空更深，肤色更亮，斑点减淡")
+        case .red: L10n.text("蓝天接近黑色，反差最强")
+        case .green: L10n.text("植物更亮，肤色更实")
         }
     }
 }
@@ -389,19 +389,19 @@ package extension MonochromeFilter {
 package extension MonochromeToning {
     var title: String {
         switch self {
-        case .none: "不调色"
-        case .selenium: "硒调"
-        case .sepia: "棕褐调"
-        case .cold: "冷调"
+        case .none: L10n.text("不调色")
+        case .selenium: L10n.text("硒调")
+        case .sepia: L10n.text("棕褐调")
+        case .cold: L10n.text("冷调")
         }
     }
 
     var detail: String {
         switch self {
-        case .none: "保持中性灰"
-        case .selenium: "从暗部开始偏紫褐，最深的黑更沉"
-        case .sepia: "从高光开始变成暖棕，暗部仍接近黑"
-        case .cold: "冷调相纸显影液的蓝黑色"
+        case .none: L10n.text("保持中性灰")
+        case .selenium: L10n.text("从暗部开始偏紫褐，最深的黑更沉")
+        case .sepia: L10n.text("从高光开始变成暖棕，暗部仍接近黑")
+        case .cold: L10n.text("冷调相纸显影液的蓝黑色")
         }
     }
 }

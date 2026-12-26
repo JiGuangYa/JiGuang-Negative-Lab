@@ -27,7 +27,7 @@ package extension LibraryStore {
         } else {
             editPosition += 1
         }
-        editHistory.append(EditStep(id: UUID(), name: name, date: .now, position: editPosition))
+        editHistory.append(EditStep(id: UUID(), name: L10n.text(name), date: .now, position: editPosition))
         if editHistory.count > 200 { editHistory.removeFirst() }
         return editPosition
     }
@@ -121,7 +121,7 @@ package extension LibraryStore {
         undoManager.record(self) { store in
             store.applyUndoSnapshot(snapshot, actionName: actionName, step: step, undoNotice: undoNotice)
         }
-        undoManager.setActionName(actionName)
+        undoManager.setActionName(L10n.text(actionName))
         return true
     }
 
@@ -155,7 +155,7 @@ package extension LibraryStore {
         undoManager?.record(self) { store in
             store.applyUndoSnapshot(current, actionName: actionName, step: step, undoNotice: undoNotice)
         }
-        undoManager?.setActionName(actionName)
+        undoManager?.setActionName(L10n.text(actionName))
 
         isApplyingUndoSnapshot = true
         defer { isApplyingUndoSnapshot = false }
@@ -207,7 +207,7 @@ package extension LibraryStore {
         let retouched = isUndoing ? allAssets.filter(\.isRetouched) : []
         rolls = keepingExports(keepingArrivals(batchLog.replaying(on: snapshot.rolls, since: snapshot.batch), since: snapshot.takenAt))
         if let previewAssetID, asset(withID: previewAssetID)?.url != displayedURL {
-            clearPreview(message: .init(native: actionName, key: isUndoing ? "studio.undone" : "studio.redone"))
+            clearPreview(message: .init(native: L10n.text(actionName), key: isUndoing ? "studio.undone" : "studio.redone"))
             isAwaitingRelinkPreview = previewAssetID == selectedAssetID
         }
         let liveIDs = Set(allAssets.map(\.id))

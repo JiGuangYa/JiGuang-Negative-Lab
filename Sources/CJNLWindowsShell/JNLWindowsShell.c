@@ -108,6 +108,70 @@ int32_t jnl_set_theme(int32_t mode) {
     return S_OK;
 }
 
+// The order of InterfaceLanguage; 0 follows Windows.
+static const struct { LPCWSTR tag; LANGID id; LPCWSTR windows; } languages[] = {
+    {NULL}, {L"zh-Hans", MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_SIMPLIFIED), L"zh-CN\0"},
+    {L"en", MAKELANGID(LANG_ENGLISH, SUBLANG_ENGLISH_US), L"en-US\0"},
+    {L"zh-Hant", MAKELANGID(LANG_CHINESE, SUBLANG_CHINESE_TRADITIONAL), L"zh-TW\0"},
+    {L"ja", MAKELANGID(LANG_JAPANESE, SUBLANG_JAPANESE_JAPAN), L"ja-JP\0"},
+};
+static int language = 1;
+
+int32_t jnl_set_language(int32_t value) {
+    if (value < 0 || value >= (int32_t)ARRAYSIZE(languages)) return E_INVALIDARG;
+    if (shell.mode != NORMAL || isolated) return S_OK;
+    return HRESULT_FROM_WIN32(save(SETTINGS, L"Language", REG_DWORD, &value, sizeof(value)));
+}
+
+int32_t jnl_restart(void) {
+    static WCHAR program[32768], command[32768 + 64];
+    if (shell.mode != NORMAL) return E_ACCESSDENIED;
+    DWORD length = GetModuleFileNameW(NULL, program, ARRAYSIZE(program));
+    if (!length || length == ARRAYSIZE(program)) return last_error();
+    swprintf(command, ARRAYSIZE(command), L"\"%ls\" --after %lu", program, GetCurrentProcessId());
+    STARTUPINFOW startup = {sizeof(startup)};
+    PROCESS_INFORMATION process;
+    if (!CreateProcessW(program, command, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &process)) return last_error();
+    AllowSetForegroundWindow(process.dwProcessId);
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return S_OK;
+}
+
+void jnl_wait_for_exit(uint32_t id) {
+    HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, id);
+    if (!process) return;
+    WaitForSingleObject(process, 90000);
+    CloseHandle(process);
+}
+
+LPCWSTR interface_language(void) { return languages[language].tag; }
+
+// Before any text is loaded: messages, notifications and the web UI agree.
+static void apply_language(void) {
+    DWORD chosen = shell.mode == NORMAL && !isolated ? setting(SETTINGS, L"Language", 0) : 0;
+    WCHAR review[8];
+    DWORD count = shell.review ? GetEnvironmentVariableW(L"JNL_REVIEW_LANGUAGE", review, ARRAYSIZE(review)) : 0;
+    if (count && count < ARRAYSIZE(review)) {
+        if (!wcscmp(review, L"zh")) chosen = 1;
+        for (DWORD i = 1; i < ARRAYSIZE(languages); i++) if (!wcscmp(review, languages[i].tag)) chosen = i;
+    }
+    if (chosen && chosen < ARRAYSIZE(languages)) {
+        // File dialogs follow as well when Windows has the language.
+        ULONG used = 1;
+        SetProcessPreferredUILanguages(MUI_LANGUAGE_NAME, languages[chosen].windows, &used);
+        language = (int)chosen;
+    } else {
+        LANGID system = GetUserDefaultUILanguage();
+        WORD region = SUBLANGID(system);
+        if (PRIMARYLANGID(system) == LANG_JAPANESE) language = 4;
+        else if (PRIMARYLANGID(system) != LANG_CHINESE) language = 2;
+        else language = region == SUBLANG_CHINESE_TRADITIONAL || region == SUBLANG_CHINESE_HONGKONG ||
+            region == SUBLANG_CHINESE_MACAU ? 3 : 1;
+    }
+    SetThreadUILanguage(languages[language].id);
+}
+
 static void save_placement(void) {
     if (isolated || shell.mode != NORMAL || shell.fullscreen) return;
     WINDOWPLACEMENT placement = {sizeof(placement)};
@@ -403,6 +467,7 @@ int32_t jnl_run(int32_t mode, int32_t devtools, LPCWSTR output, LPCWSTR paths, v
                 !wcscmp(value, L"light");
         }
     }
+    apply_language();
     HANDLE mutex = NULL;
     if (!mode) {
         mutex = CreateMutexW(NULL, FALSE, L"Local\\" CLASS_NAME);

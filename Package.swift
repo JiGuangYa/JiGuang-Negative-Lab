@@ -31,7 +31,7 @@ var targets: [Target] = [
     .testTarget(name: "JNLStudioBridgeTests", dependencies: ["JNLStudioBridge", "JNLCore", "JNLStudio", "JNLRender"]),
     .target(name: "JNLStudio", dependencies: ["JNLCore"]),
     .testTarget(name: "JNLStudioTests", dependencies: ["JNLStudio", "JNLCore"],
-                resources: [.copy("Fixtures")]),
+                exclude: ["Fixtures"]),
     .target(name: "JNLRender", dependencies: ["JNLCore"]),
     .testTarget(name: "JNLRenderTests", dependencies: ["JNLRender", "JNLCore"]),
     .executableTarget(name: "JNLRenderBench", dependencies: ["JNLRender", "JNLCore"]),

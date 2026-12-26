@@ -45,9 +45,42 @@ private struct GeneralSettingsView: View {
     @AppStorage(AutomaticBalance.toneKey) private var keepsQuietScenes = true
     // jnl-feature: settings.notify
     @AppStorage(LibraryStore.notifiesDefaultsKey) private var notifies = true
+    // jnl-feature: settings.language
+    @State private var language = AppLanguage.chosen
+    @State private var restarts = false
 
     var body: some View {
         Form {
+            Section {
+                Picker(L10n.catalogueTitle("windows.settings.language", fallback: "界面语言"), selection: $language) {
+                    ForEach(InterfaceLanguage.allCases, id: \.self) { language in
+                        Text(L10n.catalogueTitle("language." + language.rawValue, fallback: language.nativeName ?? "跟随系统"))
+                    }
+                }
+                if language != AppLanguage.atLaunch {
+                    LabeledContent {
+                        Button(restarts ? L10n.text("取消") : L10n.catalogueTitle("language.restartButton", fallback: "重新启动 JNL")) {
+                            restarts.toggle()
+                        }
+                    } label: {
+                        Text(restarts
+                             ? L10n.catalogueTitle("language.restartBusy", fallback: "正在等待进行中的任务完成…")
+                             : L10n.catalogueTitle("language.restart", fallback: "重新启动 JiGuang Negative Lab 后，语言设置才会生效。"))
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.secondaryLabel)
+                    }
+                }
+            }
+            .onChange(of: language) { _, value in
+                AppLanguage.chosen = value
+                if value == AppLanguage.atLaunch { restarts = false }
+            }
+            .onChange(of: restarts && !store.blocksUpdateRestart) { _, ready in
+                guard ready else { return }
+                restarts = false
+                AppLanguage.restart()
+            }
+
             Section {
                 Picker("外观", selection: $appearance) {
                     ForEach(AppAppearance.allCases) { option in
@@ -121,7 +154,7 @@ private struct GeneralSettingsView: View {
                     }
                 }
                 LabeledContent("最近备份") {
-                    Text(store.backupStatus.date?.formatted(date: .abbreviated, time: .shortened) ?? "尚无备份")
+                    Text(store.backupStatus.date?.formatted(date: .abbreviated, time: .shortened) ?? L10n.text("尚无备份"))
                         .foregroundStyle(AppTheme.secondaryLabel)
                 }
                 .onAppear { store.backupStatus.refresh() }

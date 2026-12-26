@@ -2,14 +2,13 @@ import { useState } from 'react'
 import { DataBarVertical20Regular, Table20Regular } from '@fluentui/react-icons'
 import { B, Pick, Sheet } from './design/Controls'
 import type { Yearbook as Book, YearbookBar, YearbookKind, YearbookSection } from './bridge/generated/studio'
-import { language, t } from './i18n'
+import { language, locale, t } from './i18n'
 import { command, sheet, useUI } from './store'
 import s from './Yearbook.module.css'
 
-const locale = language === 'en' ? 'en' : 'zh-Hans'
 const number = new Intl.NumberFormat(locale)
 const month = (n: string, style: 'short' | 'long' = 'short') =>
-  language === 'en' ? new Date(2024, +n - 1, 1).toLocaleDateString('en', { month: style }) : style === 'long' ? n + ' 月' : n
+  language === 'en' ? new Date(2024, +n - 1, 1).toLocaleDateString('en', { month: style }) : style === 'long' ? n + (language === 'ja' ? '月' : ' 月') : n
 const count = (n: number, one: string, many: string) => t(n === 1 ? one : many, number.format(n))
 const photos = (n: number) => count(n, 'frame', 'frames')
 const detail = (bar: YearbookBar) =>

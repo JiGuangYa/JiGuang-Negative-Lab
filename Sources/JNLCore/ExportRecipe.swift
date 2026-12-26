@@ -250,21 +250,21 @@ public enum ExportFilenameTemplate {
     }
 
     public static let tokens: [Token] = [
-        Token(key: "name", title: "原文件名"),
-        Token(key: "title", title: "标题"),
-        Token(key: "caption", title: "说明"),
-        Token(key: "roll", title: "胶卷"),
-        Token(key: "stock", title: "胶片型号"),
-        Token(key: "seq", title: "序号"),
-        Token(key: "date", title: "日期"),
-        Token(key: "rating", title: "评分"),
-        Token(key: "camera", title: "胶片机身"),
-        Token(key: "iso", title: "感光度"),
-        Token(key: "frame", title: "帧号"),
-        Token(key: "shot", title: "拍摄日期"),
-        Token(key: "sleeve", title: "底片编号"),
-        Token(key: "developer", title: "显影液"),
-        Token(key: "push", title: "迫冲")
+        Token(key: "name", title: InterfaceText.localized("原文件名")),
+        Token(key: "title", title: InterfaceText.localized("标题")),
+        Token(key: "caption", title: InterfaceText.localized("说明")),
+        Token(key: "roll", title: InterfaceText.localized("胶卷")),
+        Token(key: "stock", title: InterfaceText.localized("胶片型号")),
+        Token(key: "seq", title: InterfaceText.localized("序号")),
+        Token(key: "date", title: InterfaceText.localized("日期")),
+        Token(key: "rating", title: InterfaceText.localized("评分")),
+        Token(key: "camera", title: InterfaceText.localized("胶片机身")),
+        Token(key: "iso", title: InterfaceText.localized("感光度")),
+        Token(key: "frame", title: InterfaceText.localized("帧号")),
+        Token(key: "shot", title: InterfaceText.localized("拍摄日期")),
+        Token(key: "sleeve", title: InterfaceText.localized("底片编号")),
+        Token(key: "developer", title: InterfaceText.localized("显影液")),
+        Token(key: "push", title: InterfaceText.localized("迫冲"))
     ]
 
     public static func render(_ template: String, values: [String: String]) -> String {

@@ -663,7 +663,7 @@ struct FilmPreviewView: View {
                     if let asset = store.selectedAsset, !store.isComparing, store.spatialEditingMode != .fade {
                         Label(
                             // jnl-feature: preview.compare
-                            store.isShowingOriginal ? "未调整原片" : (asset.isSlide == true ? asset.positiveTitle : asset.isConverted ? "JNL 正片" : "原始负片"),
+                            store.isShowingOriginal ? L10n.text("未调整原片") : (asset.isSlide == true ? asset.positiveTitle : asset.isConverted ? L10n.text("JNL 正片") : L10n.text("原始负片")),
                             systemImage: store.isShowingOriginal ? "eye" : (asset.isDeveloped ? "sparkles" : "film")
                         )
                         .font(.system(size: 11, weight: .semibold))
@@ -1050,7 +1050,7 @@ struct FilmPreviewView: View {
                 Image(systemName: "checkmark.circle")
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
-            Text(store.isRendering ? "显影中…" : store.statusMessage)
+            Text(store.isRendering ? L10n.text("显影中…") : store.statusMessage)
                 .lineLimit(1)
                 .truncationMode(.tail)
             if let notice = store.exportNotice, !store.isRendering {
@@ -1318,8 +1318,8 @@ struct FilmPreviewView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
+        .help(L10n.text(help))
+        .accessibilityLabel(L10n.text(help))
     }
 
     private func setZoom(_ value: CGFloat, at anchor: CGSize = .zero) {
@@ -1717,7 +1717,7 @@ private struct ColorCheckerOverlay: View {
     }
 
     private func handle(_ index: Int, at point: CGPoint) -> some View {
-        let (number, name) = Self.handles[index]
+        let number = Self.handles[index].0, name = L10n.text(Self.handles[index].1)
         return ZStack {
             Circle()
                 .fill(AppTheme.accent.opacity(0.42))

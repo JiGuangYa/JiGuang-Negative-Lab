@@ -47,7 +47,7 @@ struct RollPackageTests {
         let root = try temporaryFolder()
         defer { try? FileManager.default.removeItem(at: root) }
         for name in ["mac-written.jnlroll", "windows-written.jnlroll"] {
-            let url = try #require(Bundle.module.url(forResource: name, withExtension: nil, subdirectory: "Fixtures"))
+            let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("Fixtures/" + name)
             let package = try RollPackage(reading: url)
             #expect(package.roll.assets.count == 3 && package.contained.count == 2)
             let files = try package.extract(into: root.appendingPathComponent(name))

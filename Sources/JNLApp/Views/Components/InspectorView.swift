@@ -391,13 +391,13 @@ struct InspectorView: View {
                         }
                         Group {
                             ArchiveInput(rollID: roll.id, field: .filmCamera, value: roll.filmCamera,
-                                         title: "胶片机身", example: "Leica M6 / Nikon FM2")
+                                         title: L10n.text("胶片机身"), example: "Leica M6 / Nikon FM2")
                             ArchiveInput(rollID: roll.id, field: .filmLens, value: roll.filmLens,
-                                         title: "胶片镜头", example: "Summicron 35mm f/2")
+                                         title: L10n.text("胶片镜头"), example: "Summicron 35mm f/2")
                             ArchiveInput(rollID: roll.id, field: .ratedISO, value: roll.ratedISO.map(String.init),
-                                         title: "设定感光度", example: "400")
+                                         title: L10n.text("设定感光度"), example: "400")
                             ArchiveInput(rollID: roll.id, field: .rollNotes, value: roll.rollNotes,
-                                         title: "卷备注", example: "拍摄地点、日期或其他备忘")
+                                         title: L10n.text("卷备注"), example: L10n.text("拍摄地点、日期或其他备忘"))
                         }
                         .disabled(store.isLibraryWriteProtected || store.isBatchRunning || store.selectedSection == .trash)
                     }
@@ -658,7 +658,7 @@ struct InspectorView: View {
 
     private func developmentTitle(_ asset: FilmAsset) -> String {
         asset.isSlide == true ? asset.positiveTitle
-            : asset.isConverted ? "已去色罩" : "原始负片"
+            : asset.isConverted ? L10n.text("已去色罩") : L10n.text("原始负片")
     }
 
     private func treatButton(_ command: StudioCommand) -> some View {
@@ -710,7 +710,7 @@ struct InspectorView: View {
             Button {
                 store.perform(.convert)
             } label: {
-                Text(!store.hasMultipleSelection && store.selectedAsset?.isConverted == true ? "重新分析色罩" : store.title(for: .convert))
+                Text(!store.hasMultipleSelection && store.selectedAsset?.isConverted == true ? L10n.text("重新分析色罩") : store.title(for: .convert))
                 .font(.system(size: 12.5, weight: .semibold))
                 .frame(maxWidth: .infinity)
                 .frame(height: CGFloat(28).withText)
@@ -1119,7 +1119,7 @@ struct InspectorView: View {
                 }
                 geometryButton(
                     store.isShowingOriginal ? "eye.slash" : "eye",
-                    help: store.isShowingOriginal ? "返回显影效果" : "对比未调整原片"
+                    help: store.isShowingOriginal ? L10n.text("返回显影效果") : L10n.text("对比未调整原片")
                 ) {
                     store.toggleOriginalPreview()
                 }
@@ -1548,7 +1548,7 @@ struct InspectorView: View {
                 Spacer()
                 if let analysis = store.shownFilmAnalysis {
                     Label(
-                        analysis.isManuallyAdjusted ? "手动画幅" : store.analysisHealth(analysis),
+                        analysis.isManuallyAdjusted ? L10n.text("手动画幅") : store.analysisHealth(analysis),
                         systemImage: analysis.isManuallyAdjusted ? "hand.draw.fill" : analysisHealthSymbol(analysis)
                     )
                         .font(.system(size: 11, weight: .medium))
@@ -1593,7 +1593,7 @@ struct InspectorView: View {
                     Spacer()
                     Text(
                         String(
-                            format: "低 %.3f · 高 %.3f",
+                            format: L10n.text("低 %.3f · 高 %.3f"),
                             analysis.low.average,
                             analysis.high.average
                         )
@@ -1946,7 +1946,7 @@ struct InspectorView: View {
     private var lookControls: some View {
         let look = store.activeColorLook
         let unavailable = store.selectedColorLookUnavailable
-        let lookName = look?.name ?? (unavailable ? "LUT 不可用" : "无 LUT")
+        let lookName = look?.name ?? (unavailable ? L10n.text("LUT 不可用") : L10n.text("无 LUT"))
         return VStack(alignment: .leading, spacing: 8) {
             Menu {
                 Button {
@@ -1983,7 +1983,7 @@ struct InspectorView: View {
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(AppTheme.label)
                             .lineLimit(1)
-                        Text(look?.sourceFilename ?? (unavailable ? "此图库中找不到所需的 LUT" : "导入标准 .cube 文件"))
+                        Text(look?.sourceFilename ?? (unavailable ? L10n.text("此图库中找不到所需的 LUT") : L10n.text("导入标准 .cube 文件")))
                             .font(.system(size: 10))
                             .foregroundStyle(AppTheme.tertiaryLabel)
                             .lineLimit(1)
@@ -2149,7 +2149,7 @@ struct InspectorView: View {
 
                     Text(
                         String(
-                            format: "位置 X %.1f%% · Y %.1f%% · 增益 %.2f / %.2f / %.2f",
+                            format: L10n.text("位置 X %.1f%% · Y %.1f%% · 增益 %.2f / %.2f / %.2f"),
                             correction.point.x * 100,
                             correction.point.y * 100,
                             correction.gains.red,
@@ -2225,7 +2225,7 @@ struct InspectorView: View {
                                 Spacer()
                                 Text(String(
                                     // jnl-feature: inspector.local.select
-                                    format: entry.tone.resolvedExposureModel == .linearV1 ? "%+.2f EV" : "旧版 %+.2f",
+                                    format: entry.tone.resolvedExposureModel == .linearV1 ? "%+.2f EV" : L10n.text("旧版 %+.2f"),
                                     entry.tone.exposure
                                 ))
                                     .fontDesign(.monospaced)
@@ -2854,8 +2854,8 @@ struct InspectorView: View {
         }
         .buttonStyle(.glass)
         .textControlSize(.small)
-        .help(help)
-        .accessibilityLabel(help)
+        .help(L10n.text(help))
+        .accessibilityLabel(L10n.text(help))
     }
 
     private func metadataLine(_ label: String, _ value: String) -> some View {

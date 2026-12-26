@@ -16,6 +16,8 @@
 #include "CJNLWindowsShell.h"
 #include "Text.h"
 LPCWSTR localized(UINT id);
+// The "lang" of the web UI for this run.
+LPCWSTR interface_language(void);
 
 #define APP L"JiGuang Negative Lab"
 #define SETTINGS L"Software\\JiGuang\\Negative Lab"

@@ -159,7 +159,8 @@ extension StudioBridge {
             strips[draft.sourceAssetID.uuidString] = draft.automaticSegmentation
         }
         let defaults = platform.defaults
-        let prefs = Preferences(appearance: Appearance(rawValue: defaults.string(forKey: "JNLAppearance") ?? "") ?? .dark,
+        let prefs = Preferences(language: InterfaceLanguage(rawValue: defaults.string(forKey: "JNLLanguage") ?? ""),
+            appearance: Appearance(rawValue: defaults.string(forKey: "JNLAppearance") ?? "") ?? .dark,
             autoAdvance: defaults.bool(forKey: AutoAdvance.defaultsKey), previewQuality: PreviewQuality.current(in: defaults),
             showsFilmstrip: defaults.bool(forKey: "JNLShowsFilmstrip"), showHistogram: s.showHistogram,
             photoScope: s.photoScope, foldedSections: DevelopmentSection.allCases.filter(s.foldedSections.contains),

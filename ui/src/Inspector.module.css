@@ -139,6 +139,10 @@
 .body > :global(.wrap) {
   flex-wrap: wrap;
 }
+/* The buttons beside a heading go below it before they lie on it. */
+.group > :global(.row) > h2 {
+  min-width: 72px;
+}
 .group button:not(:global(.icon)) {
   white-space: normal;
 }
@@ -161,11 +165,13 @@
 }
 .beside {
   display: flex;
+  /* The button moves below where a language needs more room. */
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }
 .beside > :first-child {
-  flex: 1;
+  flex: 1 1 170px;
   min-width: 0;
   /* Room for a longer name next to the button. */
   grid-template-columns: minmax(64px, auto) minmax(40px, 1fr) 60px;

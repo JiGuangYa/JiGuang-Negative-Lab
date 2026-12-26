@@ -26,7 +26,7 @@ struct FilmStripSplitView: View {
         state.activeTemplate(in: store.allFilmStripTemplates)
     }
 
-    private var activeTemplateName: String? { activeTemplate?.name }
+    private var activeTemplateName: String? { activeTemplate.map { L10n.text($0.name) } }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -95,7 +95,7 @@ struct FilmStripSplitView: View {
         let usable = draft.automaticSegmentation.hasUsableFrames
         let confidence = Int((draft.automaticSegmentation.confidence * 100).rounded())
         return Label(
-            usable ? "识别 \(draft.automaticSegmentation.frames.count) 格 · \(confidence)%" : "未稳定识别 · 需检查",
+            usable ? L10n.text("识别 %@ 格 · %@%", draft.automaticSegmentation.frames.count, confidence) : L10n.text("未稳定识别 · 需检查"),
             systemImage: usable ? "checkmark.seal.fill" : "exclamationmark.triangle.fill"
         )
         .font(.system(size: 12, weight: .semibold))
@@ -124,12 +124,12 @@ struct FilmStripSplitView: View {
             )
             .padding(20)
 
-            Label(perStrip ? batchHint : "点选画格后可直接拖动四边；原片保持不变，导出时才全尺寸渲染。", systemImage: "lock.shield")
+            Label(perStrip ? batchHint : L10n.text("点选画格后可直接拖动四边；原片保持不变，导出时才全尺寸渲染。"), systemImage: "lock.shield")
                 .font(.system(size: 11))
                 .foregroundStyle(perStrip ? AppTheme.secondaryLabel : AppTheme.tertiaryLabel)
                 .padding(.horizontal, 20)
                 .padding(.bottom, 12)
-                .accessibilityLabel(perStrip ? batchHint : "可拖动分帧边界，原片不会被修改")
+                .accessibilityLabel(perStrip ? batchHint : L10n.text("可拖动分帧边界，原片不会被修改"))
         }
         .background(
             LinearGradient(
@@ -244,7 +244,7 @@ struct FilmStripSplitView: View {
                             Text("尚无自定义模板")
                         } else {
                             ForEach(store.customFilmStripTemplates) { template in
-                                Menu(template.name) {
+                                Menu(L10n.text(template.name)) {
                                     Button("应用模板") { store.perform(.applyTemplate(template.id), stripState: state) }
                                     // jnl-feature: split.delete
                                     Button("删除模板…", role: .destructive) {
@@ -255,7 +255,7 @@ struct FilmStripSplitView: View {
                         }
                     }
                 } label: {
-                    Label(activeTemplateName ?? "选择模板", systemImage: "square.grid.3x3.square")
+                    Label(activeTemplateName ?? L10n.text("选择模板"), systemImage: "square.grid.3x3.square")
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -309,7 +309,7 @@ struct FilmStripSplitView: View {
             store.perform(.applyTemplate(template.id), stripState: state)
         } label: {
             Label(
-                template.name,
+                L10n.text(template.name),
                 systemImage: activeTemplate?.id == template.id
                     ? "checkmark.circle.fill"
                     : "circle"
@@ -397,7 +397,7 @@ struct FilmStripSplitView: View {
         let value = state[keyPath: keyPath]
         return VStack(spacing: 4) {
             HStack {
-                Text(title)
+                Text(L10n.text(title))
                 Spacer()
                 Text(AdjustmentControlSpec.Format.fraction.display(value))
                     .fontDesign(.monospaced)

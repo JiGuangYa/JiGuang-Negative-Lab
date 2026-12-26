@@ -1,6 +1,6 @@
 import { useRef, type ReactNode } from 'react'
 import { useUI, current, command, get, client, confirmAction, fail } from './store'
-import { language, presetText, t } from './i18n'
+import { locale, presetText, t } from './i18n'
 import { menuSpecs, labels, cropGuides, type MenuRow } from './bridge/generated/spec'
 import { cropChoices, cropPreset, cropTitle } from './cropFormats'
 import { can, checked, cropTo, execute, keyOf, mark, menus, pickers, rollInView, rowRefusal, rowFeature, rowLabel } from './commands'
@@ -10,8 +10,9 @@ import { B, Dot, Menu, MenuItem, SubMenu, below, type Position } from './design/
 export type OpenMenu = { name: string; point: Position }
 const names = menuSpecs.map((menu) => menu.id)
 
-export function quit() {
-  const end = () => void client.invoke('host.close', {}).catch(fail)
+/** Asks about unsaved work first. `restart` opens JNL again afterwards. */
+export function quit(restart?: 'restart') {
+  const end = () => void client.invoke(restart === 'restart' ? 'host.restart' : 'host.close', {}).catch(fail)
   if (get().state.enabledCommands) {
     void client.invoke('studio.close', {}).then(ok => { if (ok) end() }).catch(fail)
   } else if (get().state.protection) confirmAction(t('shell.quit'), end, t('unsaved'))
@@ -73,7 +74,7 @@ function CommandMenu({ name, point, close, turn }: OpenMenu & { close: () => voi
     <Menu role="menu" label={t(name === 'convert' ? 'edit.convert' : 'menu.' + name)} point={point} close={close} turn={turn}>
       <Rows sections={name === 'convert' ? menus.develop.slice(0, 1) : menus[name]} />
       {name === 'file' && (
-        <MenuItem data-feature="shell.quit" label={t('shell.quit')} onClick={quit} />
+        <MenuItem data-feature="shell.quit" label={t('shell.quit')} onClick={() => quit()} />
       )}
       {name === 'help' && (
         <>
@@ -239,7 +240,7 @@ function Choices({ of }: { of: string }) {
       const active = a && activeSnapshot(a)
       return (a?.snapshots ?? []).map((x) =>
         choice(x.id, x.name, x.id === active, () => command({ type: 'snapshot', action: 'apply', id: x.id }), undefined,
-          new Date((x.updatedAt ?? x.createdAt) * 1000 + 978307200000).toLocaleDateString(language, { dateStyle: 'medium' })),
+          new Date((x.updatedAt ?? x.createdAt) * 1000 + 978307200000).toLocaleDateString(locale, { dateStyle: 'medium' })),
       )
     }
   }
