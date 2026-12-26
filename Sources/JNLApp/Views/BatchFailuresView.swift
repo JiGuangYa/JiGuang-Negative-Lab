@@ -52,7 +52,7 @@ struct BatchFailuresView: View {
             }
             .padding(14)
         }
-        .frame(width: 520, height: 400)
+        .frame(width: CGFloat(520).withText, height: 400)
         .background(.ultraThinMaterial)
     }
 }

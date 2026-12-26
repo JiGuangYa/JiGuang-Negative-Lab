@@ -258,13 +258,13 @@ private struct YearbookRow: View {
             GeometryReader { proxy in
                 UnevenRoundedRectangle(bottomTrailingRadius: 4, topTrailingRadius: 4)
                     .fill(bar.isRest ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.tint))
-                    .frame(width: max(2, proxy.size.width * share), height: 12)
+                    .frame(width: max(2, proxy.size.width * share), height: CGFloat(12).withText)
                     .frame(maxHeight: .infinity)
             }
             Text(bar.photos.formatted()).monospacedDigit().frame(width: 44, alignment: .trailing)
         }
         .font(.callout)
-        .frame(height: 26)
+        .frame(height: CGFloat(26).withText)
         .padding(.horizontal, 6)
         .background(.quinary.opacity(isPointed ? 1 : 0), in: .rect(cornerRadius: 6))
         .padding(.horizontal, -6)

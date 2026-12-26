@@ -123,6 +123,7 @@ inline float skin(float3 color) {
     float4 densityRow2,
     float densityCrosstalkStrength,
     float densityGrade,
+    float densityPaperResponse,
     float4 densityChannelSlope,
     coreimage::destination dest
 ) {
@@ -171,6 +172,20 @@ inline float skin(float3 color) {
             0.0,
             1.0
         );
+        // Keep neutral exactly identical to the historic density path. The
+        // soft and contrasty responses model the modest grade changes of
+        // colour print paper and retain exact black and white endpoints.
+        float paperMultiplier = densityPaperResponse > 1.5 ? 1.22 :
+            (densityPaperResponse > 0.5 ? 0.78 : 1.0);
+        if (paperMultiplier != 1.0) {
+            float paperGrade = clamp(grade * paperMultiplier, 0.001, 8.0);
+            float paperDenominator = max(pow(10.0, paperGrade) - 1.0, 0.000001);
+            densityPositiveLinear = clamp(
+                (pow(float3(10.0), normalizedDensity * paperGrade) - 1.0) / paperDenominator,
+                0.0,
+                1.0
+            );
+        }
     } else {
         float3 span = max(high.rgb - low.rgb, float3(0.001));
         positive = clamp((high.rgb - perceptual) / span, 0.0, 1.0);
@@ -527,6 +542,37 @@ inline float4 localTone(float4 pixel, float weight, float4 tone, float tint, flo
     coreimage::sample_t c, coreimage::sample_t d
 ) {
     return min(min(a.r, b.r), min(c.r, d.r)) > 0.5f ? repair : scan;
+}
+
+/// Chroma-only grain suppression. The host supplies four one-pixel shifted
+/// samples so the kernel stays compatible with Core Image's stitchable API.
+[[stitchable]] float4 jnlChromaNoise(
+    coreimage::sample_t pixel,
+    coreimage::sample_t left,
+    coreimage::sample_t right,
+    coreimage::sample_t up,
+    coreimage::sample_t down,
+    float strength
+) {
+    float amount = clamp(strength, 0.0, 1.0) * 0.72;
+    if (amount <= 0.0) return pixel;
+    const float3 weights = float3(0.2126, 0.7152, 0.0722);
+    float centreLuma = dot(pixel.rgb, weights);
+    float3 centreChroma = pixel.rgb - centreLuma;
+    float3 average = float3(0.0);
+    float totalWeight = 0.0;
+    float4 samples[4] = { left, right, up, down };
+    for (uint i = 0; i < 4; ++i) {
+        float neighbourLuma = dot(samples[i].rgb, weights);
+        float3 chroma = samples[i].rgb - neighbourLuma;
+        float edge = max(abs(neighbourLuma - centreLuma), max(max(abs(chroma.r - centreChroma.r), abs(chroma.g - centreChroma.g)), abs(chroma.b - centreChroma.b)));
+        float neighbourWeight = max(0.0, 1.0 - edge / 0.12);
+        average += chroma * neighbourWeight;
+        totalWeight += neighbourWeight;
+    }
+    if (totalWeight <= 0.0) return pixel;
+    average /= totalWeight;
+    return float4(centreLuma + mix(centreChroma, average, amount), pixel.a);
 }
 
 /// Output sharpening, part one: gamma 2 luminance of the finished pixels.

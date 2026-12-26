@@ -23,6 +23,15 @@ private func request(_ method: String, version: String = "1") -> Object? {
     #expect(request("host.echo", version: "2")?["ok"] as? Bool == false)
 }
 
+@Test func convertsRevealURLsToWindowsPathsWithoutLosingCharacters() {
+    #expect(WindowsPath.revealPath(from: "file:///C:/Roll%201/%E5%BA%95%23%25%26.tif") == "C:\\Roll 1\\底#%&.tif")
+    #expect(WindowsPath.revealPath(from: "file://lab/Raw%20Files/%E5%BA%95.tif") == "\\\\lab\\Raw Files\\底.tif")
+    #expect(WindowsPath.revealPath(from: "C:/Roll%20/01.tif") == "C:/Roll%20/01.tif")
+    #expect(WindowsPath.revealPath(from: "file:///C:/A%2520B.tif") == "C:\\A%20B.tif")
+    #expect(WindowsPath.revealPath(from: "file:///C:/" + String(repeating: "long/", count: 100) + "底.tif")?.hasPrefix("C:\\long\\") == true)
+    #expect(WindowsPath.revealPath(from: "file://") == nil)
+}
+
 @Test func checksEnvelopeBeforeDispatch() {
     var events: [String] = []
     let endpoint = BootstrapEndpoint(version: "0.24.0.123", runtime: "", sharedBuffers: false)

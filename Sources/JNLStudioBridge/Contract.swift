@@ -32,6 +32,8 @@ enum Event: String, Codable {
     case importing = "studio.importing"
     case startup = "studio.startup"
     case notice = "studio.notice"
+    /// The user came back by a click on a system notification.
+    case opened = "studio.opened"
     case prompt = "studio.prompt"
     case error = "studio.error"
 }
@@ -102,6 +104,11 @@ struct Notice: Codable {
     let action: NoticeAction?
 }
 
+struct Opened: Codable {
+    /// Something in the export queue wants attention.
+    let queue: Bool
+}
+
 struct Answer: Codable {
     let id: UUID
     let text: String?
@@ -147,6 +154,8 @@ package struct PixelRequest: Codable, Sendable {
     /// A page of the contact sheet being prepared. The asset is ignored.
     package let contactSheet: ContactSheetRecipe?
     package let page: Int?
+    /// A page of the photos being printed. The asset is ignored.
+    package let photoPrint: PhotoPrintSettings?
     /// A picture of the recipe panel, instead of the photo itself.
     package let recipe: RecipePicture?
     /// A cell of the open test strip.
@@ -181,6 +190,12 @@ struct Preferences: Codable {
     var exportCopyright: String?
     /// Absent means the sharing size.
     var dragOut: DragOutFormat?
+    /// Absent means the standard size.
+    var textSize: InterfaceTextSize?
+    /// Name of the program photos are retouched in.
+    var editor: String?
+    /// Absent means on.
+    var notifies: Bool?
 }
 
 /// How the window was left: which panes show and how wide they are.
@@ -215,6 +230,8 @@ struct PreferencePatch: Codable {
     /// A command chosen in the palette.
     let recentCommand: String?
     let dragOut: DragOutFormat?
+    let textSize: InterfaceTextSize?
+    let notifies: Bool?
 }
 
 enum Maximum: String, Codable {
@@ -227,6 +244,7 @@ struct DensityStatus: Codable {
     let densityRange: RGBValue
     let legacyFallback: Bool?
     let staleReferences: Bool?
+    let sharedRange: SharedRangeRole?
 }
 
 enum Protection: String, Codable {
@@ -304,6 +322,19 @@ struct ContactSheetState: Codable {
     let revision: Int
     let printed: Int?
     let files: [String]
+    /// What became of the sheet that went to a printer last.
+    let sent: [StudioPhrase]?
+}
+
+struct PhotoPrintState: Codable {
+    let count: Int
+    let offline: [String]
+    let undeveloped: [String]
+    let printed: Int?
+    /// Name, width and height in millimetres of the paper in the preview.
+    let paper: String
+    let width: Double
+    let height: Double
 }
 
 struct WebAlbumState: Codable {
@@ -344,6 +375,31 @@ struct AutoLevelState: Codable {
     let frames: [LevelFrameState]
 }
 
+struct FixedDustFindState: Codable {
+    let id: Int
+    /// On the scan, from its top left corner.
+    let path: [NormalizedPoint]
+    /// Of the shorter side.
+    let radius: Double
+    /// Photos that would be repaired there.
+    let photos: Int
+    let isIncluded: Bool
+}
+
+/// The open look at dust that lies at the same place of every scan.
+struct FixedDustState: Codable {
+    let title: String
+    let phase: FixedDustPhase
+    let seen: Int
+    let total: Int
+    let summary: String
+    /// Width / height of the scans.
+    let aspect: Double
+    let finds: [FixedDustFindState]
+    /// Photos that change with the chosen places.
+    let changes: Int
+}
+
 struct MatchFrameState: Codable {
     let id: UUID
     let status: MatchStatus
@@ -351,6 +407,20 @@ struct MatchFrameState: Codable {
     let label: String
     /// Changes with the picture after matching. Absent while there is none.
     let picture: String?
+}
+
+/// The open tool against faded dyes.
+struct FadeState: Codable {
+    let phase: FadePhase
+    let summary: String
+    let strength: Double
+    let isBusy: Bool
+    /// Photos that can be measured together, 0 if there is only this one.
+    let group: Int
+    /// They are the selected ones, not the roll.
+    let isSelection: Bool
+    /// Photos that would take the values of the group once it is measured.
+    let targets: Int
 }
 
 /// The open two-point grey tool.
@@ -399,6 +469,8 @@ struct TetherSessionState: Codable {
     let received: Int
     let unseen: Int
     let failures: [TetherFailureState]
+    /// About the photo that came in last.
+    let warnings: [ScanWarning]?
 }
 
 struct TetherState: Codable {
@@ -448,6 +520,37 @@ struct LightGroupsState: Codable {
     let matchRefusal: [StudioPhrase]?
 }
 
+/// The film base and density range the frames of the roll share.
+struct SharedRangeState: Codable {
+    let isOn: Bool
+    let shared: Int
+    let alone: Int
+    /// Why the roll cannot share them.
+    let refusal: [StudioPhrase]?
+}
+
+struct WhiteSourceChoice: Codable {
+    let id: UUID
+    let name: String
+    let filmStock: String
+    let frames: Int
+    let hasSameStock: Bool
+    let hasSameCamera: Bool
+}
+
+/// The open panel “white from another roll”.
+struct WhiteSourceState: Codable {
+    let title: String
+    let current: String?
+    let choices: [WhiteSourceChoice]
+    let selected: UUID?
+    let isSearching: Bool
+    /// Photos to look at before and after.
+    let samples: [UUID]
+    let changes: Int
+    let summary: String
+}
+
 struct ConsistencyState: Codable {
     let rollID: UUID
     let report: RollConsistencyReport
@@ -457,6 +560,9 @@ struct ConsistencyState: Codable {
     let pending: Int
     /// Developed frames without a white of their own that could take the roll's.
     let withoutWhite: Int
+    let range: SharedRangeState
+    /// The roll that lends its white.
+    let whiteSource: String?
     /// Why the outliers cannot be matched to the photo in view.
     let matchRefusal: [StudioPhrase]?
     /// The frame of the previewed photo.
@@ -552,6 +658,8 @@ struct StudioState: Codable {
     /// Edited since their last export.
     let changedExports: [UUID]
     let degraded: [String: String]
+    /// Hints about how a photo was scanned. Absent without any.
+    let scanWarnings: [String: [ScanWarning]]?
     var renderRevisions: [String: Int]
     var metadata: [String: ImageMetadata]
     let selectedAssetID: UUID?
@@ -561,8 +669,13 @@ struct StudioState: Codable {
     let searchText: String
     let shortcutOverrides: [String: ShortcutBinding]
     let shortcutIssue: [StudioPhrase]?
+    /// The sidebar: which rolls show, and under which headings.
+    let rollList: RollList
     let selectedAlbumID: UUID?
     let smartAlbums: [SmartAlbum]
+    let photoAlbums: [PhotoAlbumState]
+    /// The open album shows its own order. Absent when it does not.
+    let albumOrder: Bool?
     let albumDraft: AlbumDraftState?
     let yearbook: Yearbook?
     let renameDraft: RenameDraft?
@@ -608,6 +721,8 @@ struct StudioState: Codable {
     let exportJobs: [JobSummary]
     let contactSheet: ContactSheetState?
     let contactSheetRecipe: ContactSheetRecipe
+    let photoPrint: PhotoPrintState?
+    let photoPrintSettings: PhotoPrintSettings
     let webAlbum: WebAlbumState?
     let webAlbumRecipe: WebAlbumRecipe
     let recipe: RecipeState?
@@ -623,10 +738,13 @@ struct StudioState: Codable {
     let printMapSettings: PrintMapSettings
     let autoLevel: AutoLevelState?
     let lightCheck: LightCheck?
+    let fixedDust: FixedDustState?
+    let whiteSource: WhiteSourceState?
     let retakes: RetakeSession?
     let scanRigs: ScanRigState?
     let defaultRigName: String?
     let match: MatchState?
+    let fade: FadeState?
     let greyPair: GreyPairState?
     let tether: TetherState?
     let frameLog: FrameLogState?
@@ -732,16 +850,17 @@ struct ScanRigsCommand: Codable {
 
 enum CommandName: String, Codable {
     case lightCheck
+    case fixedDust, whiteSource
     case retakes
     case scanRigs
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
-    case select, browse, mark, lock, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo
+    case select, browse, mark, lock, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, fade, reset, undo, redo
     case archive
-    case findOriginals, copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, dragOut, syncDensity, syncChart, recommend
+    case findOriginals, copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, externalEdit, chooseEditor, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll, secondDisplay
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, photoPrint, recipe, consistency, lightbox, frameLog, words, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
+    case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, rollList, photoAlbum, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll, secondDisplay
 }
 
 enum ArchiveAction: String, Codable {
@@ -953,7 +1072,16 @@ enum SkippedExportAction: String, Codable {
 }
 
 enum ContactSheetAction: String, Codable {
-    case open, print, cancel, reveal, close
+    case open, print, send, cancel, reveal, close
+}
+
+enum PhotoPrintAction: String, Codable {
+    case open, print, cancel, close
+}
+
+struct PhotoPrintCommand: Codable {
+    let action: PhotoPrintAction
+    let settings: PhotoPrintSettings?
 }
 
 struct ContactSheetCommand: Codable {
@@ -995,6 +1123,38 @@ struct AutoLevelCommand: Codable {
     let id: UUID?
     let reference: LevelReference?
     let value: Bool?
+}
+
+enum FixedDustAction: String, Codable {
+    case open, include, all, apply, close
+}
+
+struct FixedDustCommand: Codable {
+    let action: FixedDustAction
+    let rollID: UUID?
+    let id: Int?
+    let value: Bool?
+}
+
+enum WhiteSourceAction: String, Codable {
+    /// `remove` gives the roll its own white again.
+    case open, choose, apply, remove, close
+}
+
+struct WhiteSourceCommand: Codable {
+    let action: WhiteSourceAction
+    let rollID: UUID?
+    let id: UUID?
+}
+
+enum FadeAction: String, Codable {
+    /// `group` measures several photos, `apply` writes the result to them.
+    case open, strength, group, apply, keep, discard
+}
+
+struct FadeCommand: Codable {
+    let action: FadeAction
+    let value: Double?
 }
 
 enum GreyPairAction: String, Codable {
@@ -1120,6 +1280,22 @@ struct FrameLogCommand: Codable {
     let numbering: FrameNumbering?
 }
 
+enum WordsAction: String, Codable {
+    case set, rename, renamePrompt, delete, readSidecar
+}
+
+struct WordsCommand: Codable {
+    let action: WordsAction
+    let id: UUID?
+    let title: String?
+    let caption: String?
+    let keywords: [String]?
+    let addKeywords: [String]?
+    let removeKeywords: [String]?
+    let old: String?
+    let new: String?
+}
+
 enum AlbumAction: String, Codable {
     case new, edit, change, save, cancel, delete
 }
@@ -1148,6 +1324,10 @@ enum ConsistencyAction: String, Codable {
     case open, close, select, outliers
     /// Lends the white of the roll to frames without one.
     case whites
+    /// One film base and density range for the roll, or each its own again.
+    case range
+    /// Takes the selected photos out of it, or back in.
+    case ownRange
     /// Shows the frames in similar light, or the chart again.
     case groups
     /// Selects the photos of one group.
@@ -1181,9 +1361,15 @@ enum RowStep: String, Codable {
     case up, down
 }
 
+enum DragOutPlace: String, Codable {
+    /// Over the page, where another window may lie; back over the page.
+    case inside, back
+}
+
 /// Without a photo, the button went up again.
 struct DragOutCommand: Codable {
     let id: UUID?
+    let place: DragOutPlace?
 }
 
 struct SelectCommand: Codable {
@@ -1199,9 +1385,50 @@ struct ExplainCommand: Codable {
     let action: String
 }
 
+enum RollListAction: String, Codable {
+    case filter, group, toggle, open
+}
+
+/// Filters the rolls, sorts them into groups, folds a group and opens the
+/// first roll found.
+struct RollListCommand: Codable {
+    let action: RollListAction
+    /// The text of the filter, or the group to fold.
+    let value: String?
+    let grouping: RollGrouping?
+}
+
+/// The photos stay with Studio: this is sent with every change.
+struct PhotoAlbumState: Codable {
+    let id: UUID
+    let name: String
+    /// Every selected photo is in it.
+    let holds: Bool
+}
+
+enum PhotoAlbumAction: String, Codable {
+    case create, collect, rename, delete, toggle, remove, arrange
+    /// The ends of a drag: into an album, between two photos, on a roll.
+    case add, place, roll
+}
+
+struct PhotoAlbumCommand: Codable {
+    let action: PhotoAlbumAction
+    /// The album, or the roll.
+    let id: UUID?
+    /// The one that was dragged. The selection comes along if it belongs to it.
+    let photo: UUID?
+    let step: AlbumStep?
+    /// The photo to drop it next to; the end of the album without one.
+    let target: UUID?
+    let after: Bool?
+}
+
 struct BrowseValues: Codable {
     let searchText: String?
     let sortOrder: AssetSortOrder?
+    /// Back to the order of the album.
+    let albumOrder: Bool?
     let selectedRollID: UUID?
     let selectedSection: LibrarySection?
     let selectedAlbumID: UUID?

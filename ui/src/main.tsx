@@ -6,7 +6,7 @@ import { execute } from './commands'
 import { quit } from './Menus'
 import { Workspace } from './Workspace'
 import { language, t } from './i18n'
-import { command, connect, receive, ui, useUI, fail, client } from './store'
+import { command, connect, receive, textScale, ui, useUI, fail, client } from './store'
 import { Client, type Transport } from './bridge/client'
 import { socket, webview } from './bridge/transports'
 import type { StartupProgress } from './bridge/generated/studio'
@@ -20,6 +20,7 @@ document.title = t('app')
 root.dataset.host = String(!!host)
 const react = createRoot(document.getElementById('root')!)
 let hostAccent = ''
+let systemText: number | undefined
 let dark = matchMedia('(prefers-color-scheme: dark)').matches,
   contrast = false
 function Loading({ phase, current, total }: StartupProgress) {
@@ -75,6 +76,7 @@ async function start() {
       dark = initial.dark
       contrast = !!initial.highContrast
       hostAccent = initial.accent ?? ''
+      systemText = initial.textScale
       theme()
       const hello = await c.invoke('studio.hello', {})
       c.usePixelURLs(hello.capabilities.pixelURL && !hello.capabilities.sharedBuffers)
@@ -94,12 +96,14 @@ async function start() {
     root.dataset.motion = e.reducedMotion ? 'off' : 'on'
     root.dataset.transparency = e.reducedTransparency ? 'off' : 'on'
     root.dataset.fullscreen = String(!!e.fullscreen)
+    ui({ systemText: e.textScale })
     theme()
   })
   const stopLoading = client.on('studio.startup', (progress) => react.render(<Loading {...progress} />))
   const state = await client.invoke('studio.state', {})
   stopLoading()
   receive(state)
+  if (systemText) ui({ systemText })
   // Only the explicitly requested simulator accepts QA presentation
   // scenarios. No desktop automation or access to a real Studio is needed.
   if (q.get('mock') === '1') {
@@ -134,6 +138,8 @@ function theme() {
   else root.style.removeProperty('--host')
 }
 function App() {
+  const text = useUI(textScale)
+  useLayoutEffect(() => root.style.setProperty('--text-size', String(text)), [text])
   const mode = useUI((s) => s.state.preferences.appearance)
   useLayoutEffect(() => {
     root.dataset.mode = mode

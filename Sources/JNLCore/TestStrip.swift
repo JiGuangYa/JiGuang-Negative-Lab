@@ -50,8 +50,8 @@ public struct TestStripValues: Codable, Hashable, Sendable {
             var next = self
             switch page {
             case .color:
-                next.temperature = Self.moved(temperature, across * step.temperature, within: 2_000)
-                next.tint = Self.moved(tint, down * step.tint, within: 100)
+                next.temperature = Self.moved(temperature, WhiteBalanceScale.flipped(across * step.temperature), within: 2_000)
+                next.tint = Self.moved(tint, WhiteBalanceScale.flipped(down * step.tint), within: 100)
             case .tone:
                 next.exposure = Self.moved(exposure, across * step.exposure, within: 2)
                 next.contrast = Self.moved(contrast, down * step.contrast, within: 0.5)

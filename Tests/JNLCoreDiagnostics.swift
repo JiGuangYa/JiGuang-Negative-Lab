@@ -179,10 +179,10 @@ struct JNLCoreDiagnostics {
             "预编译 Metal Core Image 内核加载失败：\(unavailableKernels.joined(separator: ", "))"
         )
         try require(
-            PipelineKernels(metalLibrary: Data([0x4d, 0x54, 0x4c, 0x42])).unavailableFunctions.count == 17,
+            PipelineKernels(metalLibrary: Data([0x4d, 0x54, 0x4c, 0x42])).unavailableFunctions.count == 18,
             "损坏的 Metal 库应让每个内核单独回退"
         )
-        print("✓ 16 个预编译 Metal Core Image 内核全部加载，损坏的库逐个回退")
+        print("✓ 18 个预编译 Metal Core Image 内核全部加载，损坏的库逐个回退")
         try await verifyRAWOrientationGeometry()
         try await verifyRAWSource()
         try verifyLocalExposure()

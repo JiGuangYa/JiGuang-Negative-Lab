@@ -9,6 +9,7 @@ struct ArchiveSnapshot: Sendable {
     var templates: [FilmStripTemplate] = []
     var looks: [ColorLook] = []
     var albums: [SmartAlbum] = []
+    var photoAlbums: [PhotoAlbum] = []
     var rigs = ScanRigCatalog()
     var queue = ExportQueueDocument()
 
@@ -20,6 +21,7 @@ struct ArchiveSnapshot: Sendable {
             "film-strip-templates.json": encoder.encode(FilmStripTemplateDocument(templates: templates)),
             "color-looks.json": encoder.encode(ColorLookDocument(looks: looks)),
             "smart-albums.json": encoder.encode(SmartAlbumDocument(albums: albums)),
+            LibraryArchive.photoAlbums: encoder.encode(PhotoAlbumDocument(albums: photoAlbums)),
             "scan-rigs.json": encoder.encode(rigs),
             "export-queue.json": encoder.encode(queue)
         ]
@@ -30,7 +32,7 @@ extension LibraryStorageLocations {
     var archiveFiles: [String: URL] {
         ["library.json": library, "presets.json": developmentPresets, "film-strip-templates.json": filmStripTemplates,
          "color-looks.json": colorLooks, "smart-albums.json": smartAlbums, "scan-rigs.json": scanRigs,
-         "export-queue.json": exportQueue]
+         "export-queue.json": exportQueue, LibraryArchive.photoAlbums: photoAlbums]
     }
 
     var pendingArchive: URL {
@@ -48,6 +50,9 @@ struct LibraryArchive: Sendable {
     }
 
     private static let markerName = "JNL-Backup.json"
+    /// Backups from before these albums lack the file. Restoring one leaves
+    /// the albums that are there.
+    static let photoAlbums = "photo-albums.json"
     let marker: Marker
     var files: [String: Data]
 
@@ -81,6 +86,7 @@ struct LibraryArchive: Sendable {
         marker = try Self.loadMarker(url)
         files = [:]
         let names = ["library.json", "presets.json", "film-strip-templates.json", "color-looks.json", "smart-albums.json", "scan-rigs.json", "export-queue.json"]
+            + (marker.checksums[Self.photoAlbums] == nil ? [] : [Self.photoAlbums])
         for name in names {
             try Task.checkCancellation()
             let file = url.appendingPathComponent(name)
@@ -96,6 +102,7 @@ struct LibraryArchive: Sendable {
         let presets = try decoder.decode(DevelopmentPresetDocument.self, from: files["presets.json"]!)
         let templates = try decoder.decode(FilmStripTemplateDocument.self, from: files["film-strip-templates.json"]!)
         let albums = try decoder.decode(SmartAlbumDocument.self, from: files["smart-albums.json"]!)
+        let photoAlbums = try files[Self.photoAlbums].map { try decoder.decode(PhotoAlbumDocument.self, from: $0) }
         let rigs = try decoder.decode(ScanRigCatalog.self, from: files["scan-rigs.json"]!)
         let queue = try decoder.decode(ExportQueueDocument.self, from: files["export-queue.json"]!)
         let ids = rolls.flatMap { $0.assets.map(\.id) }
@@ -105,6 +112,7 @@ struct LibraryArchive: Sendable {
               presets.schemaVersion <= DevelopmentPresetDocument.currentSchemaVersion,
               templates.schemaVersion <= FilmStripTemplateDocument.currentSchemaVersion,
               albums.schemaVersion <= SmartAlbumDocument.currentSchemaVersion,
+              (photoAlbums?.schemaVersion ?? 0) <= PhotoAlbumDocument.currentSchemaVersion,
               rigs.isReadable,
               queue.schemaVersion <= ExportQueueDocument.currentSchemaVersion else { throw CocoaError(.fileReadCorruptFile) }
     }
@@ -197,7 +205,7 @@ struct LibraryArchive: Sendable {
             if let checksum = preserved.checksums[name] {
                 let data = try Data(contentsOf: prior.appendingPathComponent(name))
                 guard LibraryJournal.checksum(data) == checksum else { throw CocoaError(.fileReadCorruptFile) }
-            } else if storage.archiveFiles[name] != nil { throw CocoaError(.fileReadCorruptFile) }
+            } else if storage.archiveFiles[name] != nil, name != Self.photoAlbums { throw CocoaError(.fileReadCorruptFile) }
         }
         var contents = archive.files
         // Never automatically run a queued write from a different machine.
@@ -207,7 +215,7 @@ struct LibraryArchive: Sendable {
             queue.jobs[index].cancellationRequested = false
         }
         contents["export-queue.json"] = try JSONEncoder().encode(queue)
-        for key in storage.archiveFiles.keys.sorted() where key != "library.json" {
+        for key in storage.archiveFiles.keys.sorted() where key != "library.json" && contents[key] != nil {
             guard allowed() else { throw CocoaError(.fileWriteNoPermission) }
             try manager.createDirectory(at: storage.archiveFiles[key]!.deletingLastPathComponent(), withIntermediateDirectories: true)
             try VerifiedStorage.write(contents[key]!, to: storage.archiveFiles[key]!, allowed: allowed)

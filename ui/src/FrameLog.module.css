@@ -11,7 +11,7 @@
   flex-wrap: wrap;
 }
 .tools input[type='text'] {
-  width: 122px;
+  width: calc(122px * var(--text-size, 1));
   font-variant-numeric: tabular-nums;
 }
 .tools input[type='number'] {
@@ -28,7 +28,7 @@
 .head,
 .row {
   display: grid;
-  grid-template-columns: 58px 58px 148px 68px 76px minmax(96px, 1fr) minmax(96px, 1fr) minmax(120px, 1.5fr);
+  grid-template-columns: 58px calc(58px * var(--text-size, 1)) calc(148px * var(--text-size, 1)) calc(68px * var(--text-size, 1)) calc(76px * var(--text-size, 1)) minmax(96px, 1fr) minmax(96px, 1fr) minmax(120px, 1.5fr);
   align-items: center;
   gap: 6px;
   padding: 3px 6px;

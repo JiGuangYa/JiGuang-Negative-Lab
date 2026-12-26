@@ -6,14 +6,14 @@ import JNLCore
 package extension LibraryStore {
     /// Whether the command would change anything, on the selection or a roll.
     func canTreat(as kind: FilmKind, roll: FilmRoll? = nil) -> Bool {
-        if let roll { return !isBatchRunning && (roll.kind != kind || roll.assets.contains { $0.filmKind != kind && !isHeld($0.id, framing: true) }) }
+        if let roll { return !isBatchRunning && (roll.kind != kind || roll.assets.contains { $0.canBeTreated(as: kind) && !isHeld($0.id, framing: true) }) }
         guard selectedSection != .trash else { return false }
-        return !isSelectionHeld(framing: true) && effectiveSelectionIDs.contains { asset(withID: $0).map { $0.filmKind != kind } == true }
+        return !isSelectionHeld(framing: true) && effectiveSelectionIDs.contains { asset(withID: $0).map { $0.canBeTreated(as: kind) } == true }
     }
 
     func treatSelection(as kind: FilmKind) {
         guard canTreat(as: kind) else { return }
-        let selected = effectiveSelectionIDs.filter { asset(withID: $0).map { $0.filmKind != kind } == true }
+        let selected = effectiveSelectionIDs.filter { asset(withID: $0).map { $0.canBeTreated(as: kind) } == true }
         let ids = changeable(selected, framing: true, orSay: true)
         guard !ids.isEmpty, registerUndo(kind.actionName, changing: ids, framing: true) else { return }
         treat(ids, as: kind)
@@ -71,6 +71,11 @@ package extension LibraryStore {
         saveLibrary()
         answer(message)
     }
+}
+
+extension FilmAsset {
+    /// A retouched file is a finished positive and stays one.
+    func canBeTreated(as kind: FilmKind) -> Bool { filmKind != kind && (kind == .slide || !isRetouched) }
 }
 
 private extension FilmKind {

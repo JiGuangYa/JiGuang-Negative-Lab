@@ -7,7 +7,8 @@ public struct PrintRaster: Hashable, Sendable {
     public private(set) var rgba: [UInt8]
 
     public init?(width: Int, height: Int, rgba: [UInt8]) {
-        guard width > 0, height > 0, rgba.count == width * height * 4 else { return nil }
+        guard width > 0, height > 0, width <= Int.max / height / 4 else { return nil }
+        guard rgba.count == width * height * 4 else { return nil }
         self.width = width
         self.height = height
         self.rgba = rgba

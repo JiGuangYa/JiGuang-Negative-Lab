@@ -106,7 +106,7 @@ package extension LibraryStore {
     }
 
     var canOpenLightbox: Bool {
-        !filteredAssets.isEmpty && filmStripSplitDraft == nil && contactSheet == nil && recipe == nil && printMap == nil
+        !filteredAssets.isEmpty && filmStripSplitDraft == nil && contactSheet == nil && photoPrint == nil && recipe == nil && printMap == nil
             && !isShowingExportSetup && !isShowingExportQueue && !isShowingBatchFailures && !isShowingSelectivePaste
     }
 

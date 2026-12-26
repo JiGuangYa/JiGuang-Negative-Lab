@@ -37,7 +37,7 @@ package extension LibraryStore {
         isShowingOriginal = false
 
         let suffix = L10n.catalogueTitle("version.suffix", fallback: "副本")
-        var created: [FilmAsset] = []
+        var created: [FilmAsset] = [], originals: [(source: UUID, photo: UUID)] = []
         for source in sources {
             guard let rollIndex = location(of: source.id)?.roll else { continue }
             let family = copyFamily(of: source)
@@ -53,8 +53,10 @@ package extension LibraryStore {
             let position = rolls[rollIndex].assets.lastIndex { members.contains($0.id) }
             rolls[rollIndex].assets.insert(copy, at: (position ?? rolls[rollIndex].assets.count - 1) + 1)
             created.append(copy)
+            originals.append((source.id, copy.id))
         }
         guard let first = created.first else { return }
+        joinOpenAlbum(originals)
         let notice = revealCreated(created)
         selectedAssetID = first.id
         selectedAssetIDs = Set(created.map(\.id))

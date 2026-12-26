@@ -177,6 +177,16 @@ struct SharedRecipeTests {
         #expect(recipe.adjustments.resolvedToneModel == .offsetLegacy)
     }
 
+    @Test func chromaNoiseTravelsAndPastesWithTheGlobalLook() throws {
+        var source = FilmAdjustments.neutral
+        source.chromaNoiseReduction = 0.6
+        let recipe = SharedRecipe(name: "彩噪", adjustments: source)
+        #expect(abs(try SharedRecipe(text: recipe.link).adjustments.chromaNoiseReduction! - 0.6) < 0.0001)
+        let pasted = FilmAdjustments.neutral.pasting(source, groups: .chromaNoiseReduction)
+        #expect(pasted.chromaNoiseReduction == source.chromaNoiseReduction)
+        #expect(AdjustmentSyncGroups.standard.contains(.chromaNoiseReduction))
+    }
+
     @Test func longTextsAreCutBetweenCharacters() {
         let name = SharedRecipe(name: String(repeating: "长", count: 99), adjustments: .neutral).name
         #expect(name == String(repeating: "长", count: 40))

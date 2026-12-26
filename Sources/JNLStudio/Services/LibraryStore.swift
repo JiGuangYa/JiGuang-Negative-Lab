@@ -141,6 +141,13 @@ package final class LibraryStore {
     package var smartAlbums: [SmartAlbum] = [] {
         didSet { invalidateVisibleAssets() }
     }
+    package var photoAlbums: [PhotoAlbum] = [] {
+        didSet { invalidateVisibleAssets() }
+    }
+    /// An album opens in its own order. Another one can be looked at until then.
+    package var usesAlbumOrder = true {
+        didSet { if oldValue != usesAlbumOrder { invalidateVisibleAssets() } }
+    }
     package var selectedAlbumID: UUID? {
         didSet { if oldValue != selectedAlbumID { invalidateVisibleAssets() } }
     }
@@ -189,6 +196,16 @@ package final class LibraryStore {
             invalidateVisibleAssets()
             platform.defaults.set(sortOrder.rawValue, forKey: Self.sortOrderDefaultsKey)
         }
+    }
+    /// What the rolls of the sidebar are filtered by, for this session.
+    package var rollFilter = ""
+    /// Set to put the cursor into the filter of the rolls, which takes it back.
+    package var wantsRollFilter = false
+    package var rollGrouping = RollGrouping.none {
+        didSet { platform.defaults.set(rollGrouping.rawValue, forKey: Self.rollGroupingDefaultsKey) }
+    }
+    package var foldedRollGroups = Set<String>() {
+        didSet { platform.defaults.set(foldedRollGroups.sorted(), forKey: Self.foldedRollGroupsDefaultsKey) }
     }
     package var libraryFilter = LibraryFilter() {
         didSet {
@@ -315,6 +332,7 @@ package final class LibraryStore {
                 isCalibratingColorChecker = false
             }
             if oldValue == .greyPair, spatialEditingMode != .greyPair { closeGreyPair() }
+            if oldValue == .fade, spatialEditingMode != .fade { closeFade() }
             if oldValue == .healSpots, spatialEditingMode != .healSpots {
                 showsDustView = false
                 selectedHealSpotID = nil
@@ -458,6 +476,8 @@ package final class LibraryStore {
     var previousExport: PreviousExport?
     package var exportSetupReason: StudioMessage?
     var quickExportSkipped = 0
+    /// Seconds that do not count while the computer sleeps. Tests set the clock.
+    @ObservationIgnored var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     package var isExportQueuePausedForSave = false
     package var exportRecipe = ExportRecipe.standardJPEG {
         didSet {
@@ -502,6 +522,16 @@ package final class LibraryStore {
     @ObservationIgnored var contactPreviewTask: Task<Void, Never>?
     @ObservationIgnored var contactPreviewKey: Set<String>?
     @ObservationIgnored var contactSheetTask: Task<Void, Never>? { didSet { updateActivity() } }
+    /// See `LibraryStore+Printing.swift`.
+    package internal(set) var photoPrint: PhotoPrintSession?
+    package var photoPrintSettings: PhotoPrintSettings {
+        didSet {
+            guard oldValue != photoPrintSettings else { return }
+            platform.defaults.set(try? JSONEncoder().encode(photoPrintSettings), forKey: Self.photoPrintDefaultsKey)
+        }
+    }
+    @ObservationIgnored var photoPrintPicture: (id: UUID, edge: Int, raster: PrintRaster)?
+    @ObservationIgnored var photoPrintTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+PrintMap.swift`.
     package internal(set) var printMap: PrintMapSession?
     package internal(set) var printMapSettings: PrintMapSettings {
@@ -523,12 +553,21 @@ package final class LibraryStore {
     @ObservationIgnored var webAlbumTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+Level.swift`.
     package internal(set) var level: LevelSession?
+    /// See `LibraryStore+FixedDust.swift`.
+    package internal(set) var fixedDust: FixedDustSession?
+    @ObservationIgnored var fixedDustTask: Task<Void, Never>?
+    /// See `LibraryStore+WhiteSource.swift`.
+    package internal(set) var whiteSource: WhiteSourceSession?
+    @ObservationIgnored var whiteSourceTask: Task<Void, Never>?
     /// See `LibraryStore+Match.swift`.
     package internal(set) var match: MatchSession?
     @ObservationIgnored var matchTask: Task<Void, Never>?
     package internal(set) var greyPair: GreyPairSession?
     @ObservationIgnored var greyPairInput: GreyPairInput?
     @ObservationIgnored var greyPairTask: Task<Void, Never>?
+    /// See `LibraryStore+Fade.swift`.
+    package internal(set) var fade: FadeSession?
+    @ObservationIgnored var fadeTask: Task<Void, Never>?
     @ObservationIgnored var matchPictures: [UUID: [LookMatch.Values: StudioImage]] = [:]
     /// Width / height of the scans that were looked at.
     @ObservationIgnored var levelAspects: [UUID: Double] = [:]
@@ -598,6 +637,10 @@ package final class LibraryStore {
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
     @ObservationIgnored var consistencyIsStale = false
+    /// See `LibraryStore+ScanCheck.swift`. By family.
+    package internal(set) var scanWarnings: [UUID: [ScanWarning]] = [:]
+    @ObservationIgnored var scanChecks: [UUID: MeasuredScan] = [:]
+    @ObservationIgnored var scanCheckTask: Task<Void, Never>?
     /// Developed one at a time and not measured yet; see `takeAwaitedRollWhites`.
     @ObservationIgnored var photosAwaitingRollWhite = Set<UUID>()
     package var customDevelopmentPresets: [DevelopmentPreset] = []
@@ -681,6 +724,12 @@ package final class LibraryStore {
         didSet { if exportCopyright != oldValue { storeSignature(exportCopyright, forKey: Self.copyrightDefaultsKey) } }
     }
     /// See `LibraryStore+DragOut.swift`.
+    /// The program finished photos are retouched in.
+    package var externalEditor: URL? {
+        didSet { platform.defaults.set(externalEditor?.path, forKey: Self.externalEditorDefaultsKey) }
+    }
+    @ObservationIgnored internal var retouchWatch = RetouchWatch()
+    @ObservationIgnored internal var retouchInterval = Duration.seconds(2)
     package var dragOutFormat = DragOutFormat.share {
         didSet { platform.defaults.set(dragOutFormat.rawValue, forKey: Self.dragOutDefaultsKey) }
     }
@@ -865,12 +914,14 @@ package final class LibraryStore {
         healBrushRadius = Self.storedHealBrushRadius(platform.defaults)
         dustDetectionSensitivity = Self.storedDustSensitivity(platform.defaults)
         contactSheetRecipe = Self.storedContactSheetRecipe(platform.defaults)
+        photoPrintSettings = Self.storedPhotoPrintSettings(platform.defaults)
         printMapSettings = Self.storedPrintMapSettings(platform.defaults)
         webAlbumRecipe = Self.storedWebAlbumRecipe(platform.defaults)
         exportPlans = Self.storedExportPlans(platform.defaults)
         exportSameName = platform.defaults.string(forKey: Self.sameNameDefaultsKey).flatMap(SameNamePolicy.init) ?? .rename
         exportAuthor = platform.defaults.string(forKey: Self.authorDefaultsKey) ?? ""
         exportCopyright = platform.defaults.string(forKey: Self.copyrightDefaultsKey) ?? ""
+        externalEditor = platform.defaults.string(forKey: Self.externalEditorDefaultsKey).map { URL(fileURLWithPath: $0) }
         dragOutFormat = platform.defaults.string(forKey: Self.dragOutDefaultsKey).flatMap(DragOutFormat.init) ?? .share
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
         secondDisplaySettings = Self.storedSecondDisplaySettings(platform.defaults)
@@ -883,6 +934,8 @@ package final class LibraryStore {
            let order = AssetSortOrder(rawValue: raw) {
             sortOrder = order
         }
+        rollGrouping = defaults.string(forKey: Self.rollGroupingDefaultsKey).flatMap(RollGrouping.init) ?? .none
+        foldedRollGroups = Set(defaults.stringArray(forKey: Self.foldedRollGroupsDefaultsKey) ?? [])
         showsNegativeHealth = defaults.bool(forKey: "JNLShowsNegativeHealth")
         foldedSections = Set((defaults.stringArray(forKey: "JNLFoldedSections") ?? []).compactMap(DevelopmentSection.init(rawValue:)))
         photoScope = defaults.string(forKey: "JNLPhotoScope").flatMap(PhotoScope.init) ?? .histogram
@@ -902,7 +955,11 @@ package final class LibraryStore {
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()
         }
-        platform.observeSourceChanges { [weak self] in self?.checkSources(); self?.backupIfDue() }
+        platform.observeSourceChanges { [weak self] in
+            self?.checkSources()
+            self?.backupIfDue()
+            Task { [weak self] in await self?.refreshRetouched() }
+        }
         platform.observeMemoryPressure { [weak self] in self?.dropPages() }
         startup = Task { [weak self] in await self?.bootstrap() }
     }
@@ -1038,7 +1095,7 @@ package final class LibraryStore {
     private func updateActivity() {
         renderPagesAhead()
         let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil
-            || webAlbumTask != nil || tetherTask != nil || isImporting || archive.busy
+            || photoPrintTask != nil || webAlbumTask != nil || tetherTask != nil || isImporting || archive.busy
         guard active != keepingAwake else { return }
         keepingAwake = active
         platform.keepAwake(active)
@@ -1052,6 +1109,7 @@ package final class LibraryStore {
             || isImporting
             || (pendingExportCount > 0 && !isExportQueuePaused)
             || contactSheet?.isPrinting == true
+            || photoPrint?.isPrinting == true
             || webAlbum?.isWriting == true
             || tether != nil
             || (isLibraryWriteProtected && hasUnsavedReadOnlyChanges)
@@ -1093,7 +1151,7 @@ package final class LibraryStore {
         case .trash:
             allAssets.filter { $0.trashedAt != nil }
         case .smartAlbum:
-            selectedAlbum.map(photos) ?? []
+            selectedAlbum.map(photos) ?? selectedPhotoAlbum.map(photos) ?? []
         }
     }
 
@@ -1111,7 +1169,7 @@ package final class LibraryStore {
         if libraryFilter.isActive {
             assets = assets.filter { libraryFilter.matches($0, exportState: exportState) }
         }
-        return sorted(assets)
+        return showsAlbumOrder ? assets : sorted(assets)
     }
 
     /// The order of the grid.
@@ -1188,6 +1246,7 @@ package final class LibraryStore {
                 return total + roll.assets.count { $0.trashedAt == nil && matches($0) }
             }
         }
+        for album in photoAlbums { counts.albums[album.id] = photos(in: album).count }
         cachedCounts = counts
         return counts
     }
@@ -1198,7 +1257,7 @@ package final class LibraryStore {
 
     package var collectionTitle: String {
         if activeRolls.isEmpty, selectedSection == .roll { return "图库" }
-        if let selectedAlbum { return selectedAlbum.name }
+        if let name = selectedAlbum?.name ?? selectedPhotoAlbum?.name { return name }
         return selectedSection == .roll ? (selectedRoll?.name ?? "未选择胶卷") : selectedSection.title
     }
 
@@ -1667,6 +1726,10 @@ package final class LibraryStore {
     package func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: "色温") }
     package func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: "色调") }
 
+    package func setPaperResponse(_ response: ColorPaperResponse) {
+        updateAdjustment(\.paperResponse, response, actionName: "相纸响应")
+    }
+
     package func setNegativeConversionMethod(_ method: NegativeConversionMethod) {
         guard selectedSection != .trash, let selectedAsset else { return }
         invalidateDensityReferenceSampling()
@@ -1783,6 +1846,8 @@ package final class LibraryStore {
             // Start from the calibration as it is now: chart edits made while
             // the sample was read (strength, clearing) must not be undone.
             var calibration = current.adjustments.densityCalibration ?? DensityCalibration()
+            // A frame with a sample of its own no longer shares the range.
+            if calibration.filmBase?.isRollWhite == true { calibration = calibration.withoutRollWhite }
             if mode == .densityFilmBase {
                 calibration.filmBase = reference
             } else {
@@ -1835,6 +1900,8 @@ package final class LibraryStore {
         guard selectedAsset?.adjustments.densityCalibration != nil else { return }
         invalidateDensityReferenceSampling()
         isShowingOriginal = false
+        // For a frame that shares the range of its roll, automatic is its own.
+        if selectedAsset.flatMap(sharedRangeRole) == .shared, !hasMultipleSelection { return toggleOwnRange() }
         guard registerUndo("恢复自动密度参考", changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             // A ColorChecker calibration is independent of the Dmin/Dmax
@@ -1874,6 +1941,7 @@ package final class LibraryStore {
                     // Unchanged.
                 } else {
                     var target = asset.adjustments.densityCalibration ?? DensityCalibration()
+                    if target.filmBase?.isRollWhite == true { target = target.withoutRollWhite }
                     target.filmBase = sharedBase
                     if sharedMaximum != nil || target.maximumDensity?.isRollWhite != true { target.maximumDensity = sharedMaximum }
                     asset.adjustments.densityCalibration = target.isEmpty ? nil : target
@@ -2685,7 +2753,7 @@ package final class LibraryStore {
         actionName: String,
         adoptingToneLevels: Bool = false
     ) {
-        guard let selectedAssetID,
+        guard selectedSection != .trash, let selectedAssetID,
               selectedAsset?.adjustments[keyPath: keyPath] != value else { return }
         guard registerUndo(actionName, coalescing: "\(keyPath)|\(selectedAssetID)", changing: photoInView) else { return }
         isShowingOriginal = false
@@ -3053,11 +3121,12 @@ package final class LibraryStore {
     }
 
     package func flatFieldProfile(for asset: FilmAsset) -> FlatFieldProfile? {
-        location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
+        // A file that was made for retouching has been evened out already.
+        asset.isRetouched ? nil : location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
     }
 
     func thumbnailFlatFieldRevision(for asset: FilmAsset) -> UUID? {
-        guard let index = location(of: asset.id)?.roll else { return nil }
+        guard !asset.isRetouched, let index = location(of: asset.id)?.roll else { return nil }
         if let cached = flatFieldRevisions[index] { return cached.revision }
         guard let profile = rolls[index].flatFieldProfile else { return nil }
         #if JNL_STORE_DIAGNOSTICS

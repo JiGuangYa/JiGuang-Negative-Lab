@@ -255,7 +255,7 @@ package extension LibraryStore {
             for (key, from, to) in [(AdjustmentControlSpec.ID.exposure, frame.start.exposure, values.exposure),
                                     (.temperature, frame.start.temperature, values.temperature), (.tint, frame.start.tint, values.tint)] where from != to {
                 let spec = control(key)
-                parts.append(spec.title + " " + spec.format.display(to))
+                parts.append(spec.title + " " + spec.format.display(spec.shown(to)))
             }
             return parts.joined(separator: " · ")
         }

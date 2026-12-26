@@ -1,8 +1,18 @@
 import Foundation
 import Network
+import JNLCore
 import JNLRender
 import JNLStudio
 import JNLStudioBridge
+
+/// Takes every page and keeps none.
+@MainActor
+final class PaperBin: PagePrinter {
+    let paper = PrinterPaper.a4
+    func print(_ picture: PrintRaster, in rect: PrintRect) async throws {}
+    func finish() async throws {}
+    func cancel() {}
+}
 
 @MainActor
 final class DevHost {
@@ -20,6 +30,8 @@ final class DevHost {
     /// Prepares photos for the clipboard but leaves this Mac's alone.
     var sharingPlatform: WebPlatform {
         platform.writePhotos = { _ in }
+        platform.startProgram = { _, _ in }
+        platform.startPrinting = { _ in PaperBin() }
         return platform
     }
     lazy var platform = WebPlatform(environment: environment, root: root, defaults: defaults,

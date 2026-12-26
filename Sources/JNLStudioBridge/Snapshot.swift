@@ -39,6 +39,29 @@ extension StudioBridge {
         )
     }
 
+    private func scanWarnings() -> [String: [ScanWarning]]? {
+        guard !store.scanWarnings.isEmpty else { return nil }
+        var result: [String: [ScanWarning]] = [:]
+        for asset in store.rolls.lazy.flatMap(\.assets) {
+            let warnings = store.scanWarnings(of: asset)
+            if !warnings.isEmpty { result[asset.id.uuidString] = warnings }
+        }
+        return result.isEmpty ? nil : result
+    }
+
+    private func fixedDustState() -> FixedDustState? {
+        guard let session = store.fixedDust else { return nil }
+        return FixedDustState(
+            title: session.title, phase: session.phase, seen: session.seen, total: session.total, summary: store.fixedDustSummary,
+            aspect: session.aspect,
+            finds: session.finds.map { find in
+                .init(id: find.id, path: find.path, radius: find.radius, photos: find.photos, isIncluded: find.isIncluded)
+            },
+            changes: session.changes
+        )
+    }
+
+
     private func tetherState() -> TetherState? {
         guard store.tetherDraft != nil || store.tether != nil else { return nil }
         return TetherState(
@@ -49,7 +72,8 @@ extension StudioBridge {
             },
             session: store.tether.map { session in
                 .init(folder: session.folder.path, roll: store.tetherRollName, status: session.status, received: session.received,
-                      unseen: session.unseen, failures: session.failures.map { .init(filename: $0.filename, reason: $0.reason) })
+                      unseen: session.unseen, failures: session.failures.map { .init(filename: $0.filename, reason: $0.reason) },
+                      warnings: store.tetheredWarnings.isEmpty ? nil : store.tetheredWarnings)
             }
         )
     }
@@ -88,7 +112,7 @@ extension StudioBridge {
             "favorites": s.favoriteCount, "unconverted": s.unconvertedCount, "missingOriginals": s.missingOriginalCount,
             "trash": s.trashCount
         ]
-        for album in s.smartAlbums { counts[album.id.uuidString] = s.photoCount(ofAlbum: album.id) }
+        for id in s.smartAlbums.map(\.id) + s.photoAlbums.map(\.id) { counts[id.uuidString] = s.photoCount(ofAlbum: id) }
         var density = [String: DensityStatus]()
         var revisions = [String: Int]()
         var metadata = [String: ImageMetadata]()
@@ -127,7 +151,8 @@ extension StudioBridge {
                 maximumSource: s.densityInspector.rollWhite ? .roll : p.usesManualMaximumDensity ? .manual : source == .neutralHighlight ? .neutralHighlight
                     : source == .chromaLimited ? .limited : .automatic,
                 densityRange: p.densityRange, legacyFallback: !p.isValid,
-                staleReferences: s.densityReferencesNeedFlatFieldResampling || s.neutralWhiteBalanceNeedsFlatFieldResampling)
+                staleReferences: s.densityReferencesNeedFlatFieldResampling || s.neutralWhiteBalanceNeedsFlatFieldResampling,
+                sharedRange: s.densityInspector.sharedRange)
         }
         var strips = [String: FilmStripSegmentation]()
         if let draft = s.filmStripSplitDraft, draft.automaticSegmentation.hasUsableFrames {
@@ -144,7 +169,9 @@ extension StudioBridge {
             presetPreview: PresetHoverPreview.isOn(in: defaults), convertsImports: s.convertsImports,
             balancesColour: s.balancesColour, keepsQuietScenes: s.keepsQuietScenes,
             exportAuthor: s.exportAuthor.isEmpty ? nil : s.exportAuthor, exportCopyright: s.exportCopyright.isEmpty ? nil : s.exportCopyright,
-            dragOut: s.dragOutFormat == .share ? nil : s.dragOutFormat)
+            dragOut: s.dragOutFormat == .share ? nil : s.dragOutFormat,
+            textSize: InterfaceTextSize.current(in: defaults) == .standard ? nil : .current(in: defaults),
+            editor: s.externalEditorName, notifies: s.notifiesWhenFinished ? nil : false)
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
         let picture = s.pictureMap(whole: false)
@@ -159,11 +186,13 @@ extension StudioBridge {
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
             stripLayout: stripLayout(), stripAnalyses: strips,
-            rolls: s.rolls, missingOriginals: missing, changedExports: changed, degraded: degraded, renderRevisions: revisions, metadata: metadata,
+            rolls: s.rolls, missingOriginals: missing, changedExports: changed, degraded: degraded, scanWarnings: scanWarnings(), renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,
-            selectedAlbumID: s.selectedAlbumID, smartAlbums: s.smartAlbums,
+            rollList: s.rollList, selectedAlbumID: s.selectedAlbumID, smartAlbums: s.smartAlbums,
+            photoAlbums: s.photoAlbums.map { .init(id: $0.id, name: $0.name, holds: s.albumHoldsSelection($0)) },
+            albumOrder: s.showsAlbumOrder ? true : nil,
             albumDraft: s.albumDraft.map { draft in
                 .init(album: draft.album, isNew: draft.isNew, count: s.photos(in: draft.album).count, canSave: s.canSaveAlbumDraft,
                       suggestions: albumSuggestions(for: draft.album), leftOut: draft.leftOut)
@@ -189,9 +218,15 @@ extension StudioBridge {
             exportJobs: s.exportJobs.map(JobSummary.init),
             contactSheet: s.contactSheet.map {
                 .init(count: $0.assetIDs.count, title: $0.title, revision: $0.previewRevision, printed: $0.printed,
-                      files: $0.files.map(\.path))
+                      files: $0.files.map(\.path), sent: $0.sent?.parts)
             },
             contactSheetRecipe: s.contactSheetRecipe,
+            photoPrint: s.photoPrint.map {
+                let paper = s.printerPaper
+                return .init(count: $0.assetIDs.count, offline: $0.offline, undeveloped: $0.undeveloped, printed: $0.printed,
+                             paper: paper.title, width: paper.width, height: paper.height)
+            },
+            photoPrintSettings: s.photoPrintSettings,
             webAlbum: s.webAlbum.map {
                 .init(photos: Array($0.assetIDs.prefix(24)), count: $0.assetIDs.count, leftOut: $0.leftOut, title: $0.title,
                       details: $0.details, note: $0.note, written: $0.written, file: $0.file?.path)
@@ -199,6 +234,9 @@ extension StudioBridge {
             webAlbumRecipe: s.webAlbumRecipe, recipe: recipeState(),
             consistency: s.consistency.map {
                 .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, withoutWhite: $0.withoutWhite,
+                      range: .init(isOn: $0.range.isOn, shared: $0.range.shared, alone: $0.range.alone,
+                                   refusal: s.sharedRangeRefusal(ofRoll: $0.rollID)?.parts),
+                      whiteSource: $0.whiteSource,
                       matchRefusal: s.consistencyMatchRefusal?.parts, current: s.consistencyFrame,
                       lights: $0.lights.map {
                           .init(groups: $0.groups, ungrouped: $0.ungrouped, note: s.lightNote?.parts ?? [],
@@ -228,6 +266,13 @@ extension StudioBridge {
             printMapSettings: s.printMapSettings,
             autoLevel: autoLevelState(),
             lightCheck: s.lightCheck,
+            fixedDust: fixedDustState(),
+            whiteSource: s.whiteSource.map { panel in
+                .init(title: panel.title, current: panel.current,
+                      choices: panel.choices.map { .init(id: $0.id, name: $0.white.name, filmStock: $0.filmStock, frames: $0.white.frames,
+                                                         hasSameStock: $0.hasSameStock, hasSameCamera: $0.hasSameCamera) },
+                      selected: panel.selected, isSearching: panel.isSearching, samples: panel.samples, changes: panel.changes, summary: s.whiteSourceSummary)
+            },
             retakes: s.retakes,
             scanRigs: s.scanRigPanel.map { panel in
                 ScanRigState(items: s.scanRigs.items.map {
@@ -239,6 +284,10 @@ extension StudioBridge {
             },
             defaultRigName: s.scanRigs.current?.name,
             match: matchState(),
+            fade: s.fade.map {
+                .init(phase: $0.phase, summary: s.fadeSummary, strength: $0.strength, isBusy: $0.isBusy, group: s.fadeGroup.count,
+                      isSelection: s.selectedAssets.count > 1, targets: s.fadeTargets.count)
+            },
             greyPair: s.greyPair.map {
                 .init(points: $0.points, dark: $0.darkIndex, summary: s.greyPairSummary, isRefused: $0.refusal != nil, targets: s.greyPairTargets.count)
             },

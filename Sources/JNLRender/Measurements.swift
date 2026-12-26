@@ -204,6 +204,7 @@ extension Renderer {
         }
         var channel = DustDetectionChannel.visible
         var plane = luminance
+        let polarity: DustDetectionPolarity = request.isSlide ? .light : .dark
         var infraredShowsPicture = false
         if let infrared = ir.map({ _ in values.map(\.w) }),
             DustDetector.isInfraredChannel(infrared, width: width, height: height)
@@ -236,6 +237,7 @@ extension Renderer {
             height: height,
             options: DustDetectionOptions(
                 channel: channel,
+                polarity: polarity,
                 sensitivity: sensitivity,
                 maximumDefects: capacity,
                 searchBounds: searchBounds

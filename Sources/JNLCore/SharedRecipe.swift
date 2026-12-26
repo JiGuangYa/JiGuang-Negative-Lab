@@ -160,6 +160,7 @@ public struct SharedRecipe: Hashable, Sendable {
         }
         result.highlightRollOff = source.highlightRollOff.map { round($0, 0...1, or: 0) }
         result.shadowRollOff = source.shadowRollOff.map { round($0, 0...1, or: 0) }
+        result.chromaNoiseReduction = source.chromaNoiseReduction.map { round($0, 0...1, or: 0) }
         result.colorMixer = source.activeMixer
         result.toneCurve = source.toneCurve.flatMap { curve in
             guard !curve.isNeutral else { return nil }
@@ -183,6 +184,7 @@ private struct Wire: Codable {
     var cg: [Double]?
     var m: Mono?
     var hr: Double?, sr: Double?
+    var cn: Double?
     var mx: [Double]?
     var tm: ToneModel?
     /// Inputs and outputs of the master, red, green and blue curves in
@@ -214,6 +216,7 @@ private struct Wire: Codable {
         }
         hr = source.highlightRollOff
         sr = source.shadowRollOff
+        cn = source.chromaNoiseReduction
         mx = source.activeMixer?.flatMap { [$0.hue, $0.saturation, $0.luminance] }
         cg = source.colorGrading.map { grading in
             TonalRange.allCases.flatMap { [grading[$0].hueDegrees, grading[$0].amount] }
@@ -237,6 +240,7 @@ private struct Wire: Codable {
         for (short, long) in Self.values { if let value = self[keyPath: short] { result[keyPath: long] = value } }
         result.highlightRollOff = hr
         result.shadowRollOff = sr
+        result.chromaNoiseReduction = cn.map { min(1, max(0, $0.isFinite ? $0 : 0)) }
         if let mx, mx.count == 3 * MixerHue.allCases.count {
             result.colorMixer = stride(from: 0, to: mx.count, by: 3).map {
                 MixerBand(hue: mx[$0], saturation: mx[$0 + 1], luminance: mx[$0 + 2])

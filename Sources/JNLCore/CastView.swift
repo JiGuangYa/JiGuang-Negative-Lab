@@ -93,11 +93,19 @@ public enum CastView {
     public static func render(
         rgba: UnsafeRawBufferPointer, width: Int, height: Int, rowBytes: Int
     ) -> (pixels: [UInt8], reading: CastReading) {
-        var pixels = [UInt8](repeating: 0, count: max(0, width * height * 4))
-        var sums = [Double](repeating: 0, count: 9), counts = [0, 0, 0], total = 0
-        guard width > 0, height > 0, rowBytes >= width * 4, rgba.count >= rowBytes * (height - 1) + width * 4 else {
+        let empty: () -> (pixels: [UInt8], reading: CastReading) = {
+            ([], CastReading(shadows: nil, midtones: nil, highlights: nil))
+        }
+        guard width > 0, height > 0, width <= Int.max / 4 else { return empty() }
+        let minimumRowBytes = width * 4
+        guard height <= Int.max / minimumRowBytes, rowBytes >= minimumRowBytes,
+              height == 1 || rowBytes <= (Int.max - minimumRowBytes) / (height - 1) else { return empty() }
+        let required = rowBytes * (height - 1) + minimumRowBytes
+        guard rgba.count >= required else {
             return ([], CastReading(shadows: nil, midtones: nil, highlights: nil))
         }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        var sums = [Double](repeating: 0, count: 9), counts = [0, 0, 0], total = 0
         pixels.withUnsafeMutableBufferPointer { output in
             for y in 0..<height {
                 for x in 0..<width {

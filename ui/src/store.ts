@@ -45,6 +45,7 @@ export type Sheet =
   | 'help'
   | 'export'
   | 'contact'
+  | 'photoPrint'
   | 'recipe'
   | 'printMap'
   | 'log'
@@ -59,6 +60,8 @@ export type Sheet =
   | 'level'
   | 'lightCheck'
   | 'retakes'
+  | 'fixedDust'
+  | 'whiteSource'
   | 'scanRigs'
   | 'match'
   | 'tether'
@@ -76,6 +79,8 @@ export interface UI {
   assets: Map<UUID, FilmAsset>
   rollFor: Map<UUID, FilmRoll>
   tab: Tab
+  /** The text size of the system, 1 being its standard. */
+  systemText?: number
   curveTool?: CurveChannel
   tool: SpatialEditingMode
   perspective?: { x: number; y: number }[]
@@ -148,10 +153,29 @@ const store = createStore<UI>({
   hand: false,
   columns: 1,
   brush: 0.012,
-  sensitivity: 0.5,
+  sensitivity: 0,
   mode: 'heal',
 })
 export const { use: useUI, set: ui, get, subscribe } = store
+
+// The delta path keeps the large indexes in place for memory and latency. A
+// revision subscription lets components that read a map directly observe an
+// in-place entry update without rebuilding the whole map.
+export function useAssets() {
+  useUI((s) => s.state.revision)
+  return get().assets
+}
+
+export function useRollFor() {
+  useUI((s) => s.state.revision)
+  return get().rollFor
+}
+
+export function useAsset(id: UUID | undefined) {
+  useUI((s) => s.state.revision)
+  return id ? get().assets.get(id) : undefined
+}
+
 let offlineList: UUID[] | undefined, offlineSet = new Set<UUID>()
 /** The photos whose original is offline, for one lookup per cell. */
 export function missingIn({ missingOriginals }: UI['state']) {
@@ -192,9 +216,11 @@ function reuseInputs(old: FilmAsset | undefined, asset: FilmAsset) {
 let lastTool: string
 subscribe(() => {
   const { tool, state } = get(),
-    left = lastTool === 'greyPair' && tool !== 'greyPair'
+    left = lastTool === 'greyPair' && tool !== 'greyPair',
+    leftFade = lastTool === 'fade' && tool !== 'fade'
   lastTool = tool
   if (left && state.greyPair) void command({ type: 'greyPair', action: 'keep' })
+  if (leftFade && state.fade) void command({ type: 'fade', action: 'keep' })
 })
 export function receive(state: StudioState, delta?: StateDelta) {
   const prev = get()
@@ -237,16 +263,42 @@ export function receive(state: StudioState, delta?: StateDelta) {
       patch.sheet = 'split'
   }
   if (prev.state.rolls !== state.rolls) {
-    patch.assets = new Map()
-    patch.rollFor = new Map()
-    for (const roll of state.rolls)
-      for (const asset of roll.assets) {
-        patch.assets.set(asset.id, asset)
-        patch.rollFor.set(asset.id, roll)
+    // A delta replaces a handful of assets while preserving every other roll.
+    // Copying 50,000 map entries for a one-photo edit made slider drags scale
+    // with the whole library and briefly retained two complete maps. Update
+    // only affected rolls and keep the maps shared for the common case.
+    if (delta?.replacements.length && state.rolls.length === prev.state.rolls.length) {
+      // These maps are private to this store and are never exposed as
+      // historical snapshots. Mutating them avoids a second O(library-size)
+      // copy while the new immutable StudioState still carries the delta.
+      const assets = prev.assets
+      const rollFor = prev.rollFor
+      const affected = new Set(delta.replacements.map(({ roll }) => roll))
+      for (const index of affected) {
+        const roll = state.rolls[index]
+        if (!roll) continue
+        for (const asset of roll.assets) {
+          assets.set(asset.id, asset)
+          rollFor.set(asset.id, roll)
+        }
       }
+      patch.assets = assets
+      patch.rollFor = rollFor
+    } else {
+      patch.assets = new Map()
+      patch.rollFor = new Map()
+      for (const roll of state.rolls)
+        for (const asset of roll.assets) {
+          patch.assets.set(asset.id, asset)
+          patch.rollFor.set(asset.id, roll)
+        }
+    }
   }
   if (state.exportDraftIDs?.length && !prev.state.exportDraftIDs) patch.sheet = 'export'
   if (state.contactSheet && !prev.state.contactSheet) patch.sheet = 'contact'
+  if (state.photoPrint && !prev.state.photoPrint) patch.sheet = 'photoPrint'
+  // Pages that reached the printer close their panel.
+  if (!state.photoPrint && prev.state.photoPrint && prev.sheet === 'photoPrint') patch.sheet = undefined
   if (state.recipe && !prev.state.recipe) patch.sheet = 'recipe'
   if (state.printMap && !prev.state.printMap) patch.sheet = 'printMap'
   if (state.frameLog && !prev.state.frameLog) patch.sheet = 'log'
@@ -255,12 +307,18 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
   if (state.lightCheck && !prev.state.lightCheck) patch.sheet = 'lightCheck'
   if (!state.lightCheck && prev.state.lightCheck && prev.sheet === 'lightCheck') patch.sheet = undefined
+  if (state.whiteSource && !prev.state.whiteSource) patch.sheet = 'whiteSource'
+  if (!state.whiteSource && prev.state.whiteSource && prev.sheet === 'whiteSource') patch.sheet = undefined
+  if (state.fixedDust && !prev.state.fixedDust) patch.sheet = 'fixedDust'
+  if (!state.fixedDust && prev.state.fixedDust && prev.sheet === 'fixedDust') patch.sheet = undefined
   if (state.retakes && !prev.state.retakes) patch.sheet = 'retakes'
   if (!state.retakes && prev.state.retakes && prev.sheet === 'retakes') patch.sheet = undefined
   if (state.scanRigs && !prev.state.scanRigs) patch.sheet = 'scanRigs'
   if (!state.scanRigs && prev.state.scanRigs && prev.sheet === 'scanRigs') patch.sheet = undefined
   if (state.greyPair && !prev.state.greyPair) Object.assign(patch, { tool: 'greyPair', compare: false, curveTool: undefined })
   if (!state.greyPair && prev.state.greyPair && prev.tool === 'greyPair') patch.tool = 'none'
+  if (state.fade && !prev.state.fade) Object.assign(patch, { tool: 'fade', compare: false, curveTool: undefined })
+  if (!state.fade && prev.state.fade && prev.tool === 'fade') patch.tool = 'none'
   if (state.match && !prev.state.match) patch.sheet = 'match'
   if (!state.match && prev.state.match && prev.sheet === 'match') patch.sheet = undefined
   if (state.tether?.draft && !prev.state.tether?.draft) patch.sheet = 'tether'
@@ -344,6 +402,10 @@ export function connect(c: Client) {
         cancel: () => respond(),
       },
     })
+  })
+  // Work somebody left open stays open.
+  c.on('studio.opened', (e) => {
+    if (e.queue && !get().sheet && !get().prompt) sheet('queue')
   })
   c.on('studio.notice', (e) => notice(studioText(e.message), e.action))
 }
@@ -496,3 +558,9 @@ export function revise<K extends keyof Adjustments>(
   const value = entry ? (entry.value as Adjustments[K]) : current(s)?.adjustments[key]
   adjust({ [key]: change(value as Adjustments[K]) }, group)
 }
+
+const textSizes = { standard: 1, large: 1.15, larger: 1.3 }
+/** The setting, or the text size of Windows where that is larger. Beyond the
+ * largest setting the panels could not show their labels any more. */
+export const textScale = (s: UI) =>
+  Math.min(textSizes.larger, Math.max(textSizes[s.state.preferences.textSize ?? 'standard'], s.systemText ?? 1))
