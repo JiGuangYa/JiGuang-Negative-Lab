@@ -193,8 +193,11 @@ test('a command with Ctrl ends the hold, and the message about skipped photos st
   await page.keyboard.press('Control+a')
   await page.keyboard.down('e')
   await page.keyboard.press('ArrowRight')
-  const value = (await readout(page).boundingBox())!
-  const message = (await page.locator('main [role=status].acrylic').boundingBox())!
-  expect(value.y + value.height).toBeLessThanOrEqual(message.y)
+  const message = page.locator('main [role=status].acrylic')
+  await expect(message).toBeVisible()
+  await expect.poll(async () => {
+    const value = (await readout(page).boundingBox())!
+    return value.y + value.height <= (await message.boundingBox())!.y
+  }).toBe(true)
   await page.keyboard.up('e')
 })
