@@ -2607,19 +2607,19 @@ export function mock(q: URLSearchParams): Transport {
           let completed = 0
           const run = () => {
             const id = waiting.shift()
-            if (!id || get().state.batch?.isCancelling) {
+            if (!id || state.batch?.isCancelling) {
               patch({ batch: undefined })
               notice(t('studio.dustBatchCancelled', completed, completed * (4 + Math.round(c.sensitivity * 16))))
               return
             }
-            const item = get().state.rolls.flatMap((r) => r.assets).find((photo) => photo.id === id)
+            const item = state.rolls.flatMap((r) => r.assets).find((photo) => photo.id === id)
             const points = Array.from({ length: Math.round(4 + c.sensitivity * 16) }, (_, i): HealSpotResult => ({
               ...spot([{ x: 0.15 + ((i * 31) % 71) / 100, y: 0.22 + ((i * 19) % 56) / 100 }], 0.01, 'heal'),
               origin: 'automatic', isEnabled: false, isPendingReview: true,
             }))
             if (item) edit((d) => ({ healSpots: [...(d.healSpots ?? []), ...points] }), new Set([item.id]))
             completed++
-            patch({ batch: { ...get().state.batch!, completed, waiting: [...waiting], currentFilename: item?.filename ?? '' } })
+            patch({ batch: { ...state.batch!, completed, waiting: [...waiting], currentFilename: item?.filename ?? '' } })
             setTimeout(run, Number(q.get('batch')) || 100)
           }
           setTimeout(run, Number(q.get('batch')) || 100)
