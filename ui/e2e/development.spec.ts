@@ -116,6 +116,8 @@ test('highlight and shadow roll-off start off and adjust independently', async (
 
 test('new colour conversion exposes automatic correction and paper response', async ({ page }) => {
   await load(page)
+  await expect(feature(page, 'inspector.automatic-colour.apply')).toBeVisible()
+  await feature(page, 'inspector.automatic-colour.apply').click()
   await expect(feature(page, 'inspector.automatic-colour')).toBeVisible()
   await feature(page, 'inspector.automatic-colour-strength').locator('[type=number]').fill('55')
   await feature(page, 'inspector.automatic-colour-strength').locator('[type=number]').press('Enter')

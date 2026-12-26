@@ -40,12 +40,6 @@ export function makeRoll(name: string, index: number, count: number, paths?: str
       paths?.[i]?.split(/[\\/]/).pop() ||
       ['KAM', 'ALP', 'SIL', 'LAB'][index] + '_' + String(i + 1).padStart(3, '0') + '.tif'
     const isConverted = !paths && i % 6 !== 4 && i % 12 !== 6
-    const automaticColour = isConverted ? {
-      crosstalkStrength: 0.7,
-      channelSlope: rgb(0.95, 1, 0.9),
-      crosstalkMatrix: { row0: rgb(1, -0.1, -0.025), row1: rgb(-0.08, 1, -0.1), row2: rgb(-0.02, -0.1, 1) },
-      isCrosstalkAutomatic: true,
-    } : undefined
     const wide = scene(filename) === 7
     return {
       id: id(),
@@ -60,8 +54,8 @@ export function makeRoll(name: string, index: number, count: number, paths?: str
       isConverted,
       rawEXIFOrientation: /\.(nef|cr3|arw|dng)$/i.test(filename) ? 6 : 1,
       adjustments: /.(nef|cr3|arw|dng)$/i.test(filename)
-        ? { ...defaults, ...(automaticColour && { densityCalibration: automaticColour, paperResponse: 'neutral' as const }), geometryOrder: 'scanFirst', rotationQuarterTurns: 1 }
-        : { ...defaults, ...(automaticColour && { densityCalibration: automaticColour, paperResponse: 'neutral' as const }), geometryOrder: 'scanFirst' },
+        ? { ...defaults, geometryOrder: 'scanFirst', rotationQuarterTurns: 1 }
+        : { ...defaults, geometryOrder: 'scanFirst' },
       filmAnalysis: isConverted ? analysis() : undefined,
       originalFileInfo: { width: wide ? 10800 : 5400, height: wide ? 1500 : 3600 },
     }
