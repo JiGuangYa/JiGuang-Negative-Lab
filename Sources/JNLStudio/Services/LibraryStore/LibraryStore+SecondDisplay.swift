@@ -139,7 +139,7 @@ package extension LibraryStore {
 
     /// Ends the native window while retaining the user's start-up choice.
     /// Used when a monitor is unplugged or the application is quitting.
-    package func endSecondDisplay() {
+    func endSecondDisplay() {
         guard secondDisplay != nil else { return }
         secondDisplay = nil
         platform.showSecondDisplay(on: nil)
