@@ -2525,7 +2525,7 @@
 "command.rollHistory" = "恢复到以前…";
 "windows.library.history" = "恢复到以前…";
 "windows.history.keep" = "按天保留最近一周的图库，再按周保留八周。空间不足时至少保留三份。备份不含原片。";
-"windows.history.help" = "恢复照片调整、评分和胶卷备注。保留新照片、文件位置和导出记录。已删除的照片会放回回收站。";
+"windows.history.help" = "恢复照片调整、评分、收藏、色标和胶卷备注。保留新照片、文件位置和导出记录。已删除的照片会放回回收站。";
 "windows.history.date" = "备份日期";
 "windows.history.choose" = "请选择日期";
 "windows.history.reading" = "正在读取备份…";

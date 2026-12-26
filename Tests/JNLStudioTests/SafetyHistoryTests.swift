@@ -115,13 +115,19 @@ struct HistoryBackupTests {
             allIDs: [current.id], looks: []))
         let restored = try #require(preview.after.assets.first)
         #expect(restored.importedAt == current.importedAt)
-        #expect(restored.isFavorite == current.isFavorite)
-        #expect(restored.colorLabel == current.colorLabel)
+        #expect(restored.isFavorite == old.isFavorite)
+        #expect(restored.colorLabel == old.colorLabel)
         #expect(restored.capturedAt == current.capturedAt)
         #expect(restored.record == current.record)
         #expect(restored.sourceCrop == current.sourceCrop)
         #expect(restored.sourceFrameIndex == current.sourceFrameIndex)
         #expect(restored.adjustments.exposure == old.adjustments.exposure)
+
+        // Lost notes come back.
+        let emptied = FilmRoll(id: rollID, name: "Roll", assets: [old])
+        let noted = HistoryBackup.Contents(rolls: [roll], looks: [:])
+        let found = try #require(RollHistoryPreview(roll: emptied, backup: noted, allIDs: [old.id], looks: []))
+        #expect(found.after.assets.first?.record == record)
     }
 
     @Test func skipCorruptedLatestCopyOnRecovery() async throws {
