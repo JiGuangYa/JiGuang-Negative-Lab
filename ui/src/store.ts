@@ -5,6 +5,7 @@ import type {
   StudioState,
   StateDelta,
   StudioCommand,
+  SpeedEditControl,
   SpatialEditingMode as StudioMode,
   UUID,
   FilmRoll,
@@ -137,6 +138,8 @@ export interface UI {
   presetShown?: UUID
   /** What the densitometer reads under the pointer, relative to the picture. */
   pointed?: { x: number; y: number; reading?: DensityReading }
+  /** What the held key changes, while its value stands next to the picture. */
+  speedEdit?: SpeedEditControl
 }
 const store = createStore<UI>({
   state: {} as StudioState,
@@ -480,7 +483,7 @@ function flush() {
   void client.invoke('studio.command', params).catch(fail)
 }
 export function command(params: StudioCommand) {
-  if ((params.type === 'adjust' || params.type === 'heal' || params.type === 'cropDrag') && params.group && get().state.enabledCommands) {
+  if ((params.type === 'adjust' || params.type === 'speedEdit' || params.type === 'heal' || params.type === 'cropDrag') && params.group && get().state.enabledCommands) {
     const result = client.invoke('studio.command', params).catch(fail)
     // Moving the crop leaves the picture under it as it is.
     if (params.type !== 'cropDrag' || params.grip === 'straighten') draft?.()
@@ -546,6 +549,7 @@ export function adjust(values: Partial<Adjustments>, group?: string) {
     group,
   }).then(() => entries.forEach((entry) => (entry.settled = true)))
 }
+
 /** Changes one part of a structure. Two quick edits of different parts must
  *  not undo each other, so this builds on what was sent, not on what is shown. */
 export function revise<K extends keyof Adjustments>(

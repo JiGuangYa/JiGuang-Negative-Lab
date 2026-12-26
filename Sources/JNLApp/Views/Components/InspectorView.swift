@@ -1755,6 +1755,10 @@ struct InspectorView: View {
                     // jnl-feature: inspector.develop.blacks
                     store.control(.blacks), value: adjustments.blacks, store: store
                 )
+                AdjustmentSlider(
+                    // jnl-feature: inspector.develop.saturation
+                    store.control(.saturation), value: adjustments.saturation, store: store
+                )
 
                 // jnl-feature: inspector.highlight-roll-off
                 AdjustmentSlider(store.control(.highlightRollOff), value: adjustments.highlightRollOff ?? 0, store: store)

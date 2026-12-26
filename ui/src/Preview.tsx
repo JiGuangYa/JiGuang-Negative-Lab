@@ -50,6 +50,7 @@ import { DensitometerLayer, measure, useZoneTint } from './Densitometer'
 import { Compare } from './Compare'
 import { comparing } from './comparison'
 import { PrinterKeys } from './PrinterKeys'
+import { SpeedEdit } from './SpeedEdit'
 import { TestStrip } from './TestStrip'
 import { PresetName, PresetOverlay } from './PresetPicker'
 import s from './Preview.module.css'
@@ -105,6 +106,7 @@ export function Preview({ dropping }: { dropping: boolean }) {
       )}
       {!a || offline ? <Notice /> : null}
       {a && !offline && <PrinterKeys />}
+      <SpeedEdit />
       <Batch />
       <Importing />
       <Sharing />

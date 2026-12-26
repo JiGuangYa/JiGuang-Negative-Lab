@@ -1547,6 +1547,19 @@ export const controls = [
   },
   {
     "defaultValue": 0,
+    "format": "signedScaled",
+    "id": "saturation",
+    "kind": "slider",
+    "range": [
+      -1,
+      1
+    ],
+    "section": "tone",
+    "tab": "develop",
+    "title": "inspector.saturation"
+  },
+  {
+    "defaultValue": 0,
     "format": "scaled",
     "id": "highlightRollOff",
     "kind": "slider",
@@ -3684,6 +3697,11 @@ export const ranges = {
     0.15,
     0.001
   ],
+  "saturation": [
+    -1,
+    1,
+    0.01
+  ],
   "shadowRollOff": [
     0,
     1,
@@ -4739,6 +4757,55 @@ export const shortcutSpecs = [
     "modifiers": 0,
     "scope": "printer",
     "slot": ""
+  },
+  {
+    "id": "speedEdit.exposure",
+    "key": "e",
+    "modifiers": 0,
+    "scope": "speedEdit",
+    "slot": "speedEdit.exposure"
+  },
+  {
+    "id": "speedEdit.contrast",
+    "key": "x",
+    "modifiers": 0,
+    "scope": "speedEdit",
+    "slot": "speedEdit.contrast"
+  },
+  {
+    "id": "speedEdit.temperature",
+    "key": "m",
+    "modifiers": 0,
+    "scope": "speedEdit",
+    "slot": "speedEdit.temperature"
+  },
+  {
+    "id": "speedEdit.tint",
+    "key": "n",
+    "modifiers": 0,
+    "scope": "speedEdit",
+    "slot": "speedEdit.tint"
+  },
+  {
+    "id": "speedEdit.blacks",
+    "key": "b",
+    "modifiers": 0,
+    "scope": "speedEdit",
+    "slot": "speedEdit.blacks"
+  },
+  {
+    "id": "speedEdit.whites",
+    "key": "w",
+    "modifiers": 0,
+    "scope": "speedEdit",
+    "slot": "speedEdit.whites"
+  },
+  {
+    "id": "speedEdit.saturation",
+    "key": "s",
+    "modifiers": 0,
+    "scope": "speedEdit",
+    "slot": "speedEdit.saturation"
   }
 ]
 export const sizes = [
@@ -4758,6 +4825,16 @@ export const spaces = [
   "displayP3",
   "adobeRGB1998"
 ] as const
+export const speedEditPoints = 8
+export const speedEditSteps = {
+  "blacks": 0.02,
+  "contrast": 0.02,
+  "exposure": 0.05,
+  "saturation": 0.02,
+  "temperature": 50,
+  "tint": 2,
+  "whites": 0.02
+}
 export const spotLimit = 800
 export const standard = [
   "conversion",

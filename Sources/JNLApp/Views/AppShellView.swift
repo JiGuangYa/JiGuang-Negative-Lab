@@ -139,7 +139,14 @@ struct AppShellView: View {
                 store.isHandHeld = false
                 store.printerHold = nil
                 store.dropCastHold()
+                store.endSpeedEdit()
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            // App deactivation does not always make the workspace window resign
+            // key first. End the gesture here so a missing key-up cannot leave
+            // speed edit active when the user returns.
+            store.endSpeedEdit()
         }
         .background(WindowReader(window: $hostWindow))
         .onChange(of: hostWindow) { _, window in
@@ -417,7 +424,6 @@ struct LibraryKeyboardShortcuts: ViewModifier {
 
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
             .subtracting([.numericPad, .function, .capsLock])
-        guard event.type == .keyUp || flags.isEmpty || flags == .shift else { return false }
         let key: String
         switch event.keyCode {
         case 123: key = "left"
@@ -437,7 +443,24 @@ struct LibraryKeyboardShortcuts: ViewModifier {
             guard let character = event.charactersIgnoringModifiers?.lowercased().first else { return false }
             key = String(character)
         }
-        if event.type == .keyUp { return store.routeShortcutRelease(key) }
+        if event.type == .keyUp { return store.releaseSpeedEdit(key) || store.routeShortcutRelease(key) }
+        // A second held letter is consumed by speed edit even when a modifier
+        // changed between key events. It must not trigger its tap command.
+        if store.speedEditHold != nil, store.speedEditControl(for: key) != nil { return true }
+        guard flags.isEmpty || flags == .shift else { return false }
+        // While a letter is held down the arrows change its value.
+        if store.speedEditHold != nil, eventWindow.attachedSheet == nil {
+            if key == "delete" {
+                if !event.isARepeat { store.resetHeldSpeedEdit() }
+                return true
+            }
+            if ["left", "right", "up", "down"].contains(key) {
+                store.turnSpeedEdit(bySteps: key == "right" || key == "up" ? 1 : -1, fine: flags == .shift)
+                return true
+            }
+        }
+        if flags.isEmpty, eventWindow.attachedSheet == nil, !isEditingText(in: eventWindow),
+           store.pressSpeedEdit(key, repeating: event.isARepeat) { return true }
         // The sidebar moves through its own rows while it has the focus.
         if key == "up" || key == "down", window.firstResponder is NSTableView { return false }
         // Delete removes the chosen point of the curve, not the photo.

@@ -27,8 +27,12 @@ private func generate() throws {
         spec["range"] = control.range.map { [$0.lowerBound, $0.upperBound] }
         return spec
     }
-    let shortcuts: [[String: Any]] = (ShortcutSpec.menu + ShortcutSpec.workspace).map {
-        ["id": $0.command.id, "slot": $0.slot ?? "", "key": $0.key, "modifiers": $0.modifiers.rawValue, "scope": String(describing: $0.scope)]
+    let shortcuts: [[String: Any]] = (ShortcutSpec.menu + ShortcutSpec.workspace + ShortcutSpec.speedEdit).map {
+        [
+            "id": $0.speedEdit.map { "speedEdit.\($0.rawValue)" } ?? $0.command.id,
+            "slot": $0.slot ?? "", "key": $0.key, "modifiers": $0.modifiers.rawValue,
+            "scope": String(describing: $0.scope),
+        ]
     }
     func row(_ item: StudioMenu.Item) -> [String: Any] {
         switch item {
@@ -93,6 +97,8 @@ private func generate() throws {
         "tokens": options.namingTokens.map(\.key), "groups": pasteOptions.map { $0.0 },
         "archiveLimits": ["equipment": FilmRollArchive.equipmentLimit, "notes": FilmRollArchive.notesLimit,
                           "minISO": FilmRollArchive.isoRange.lowerBound, "maxISO": FilmRollArchive.isoRange.upperBound],
+        "speedEditSteps": Dictionary(uniqueKeysWithValues: SpeedEditControl.allCases.map { ($0.rawValue, $0.step) }),
+        "speedEditPoints": SpeedEditControl.pointsPerStep,
         "fineTuneSteps": Dictionary(uniqueKeysWithValues: FineTuneControl.allCases.map { ($0.rawValue, $0.step) }),
         "standard": pasteOptions.compactMap { AdjustmentSyncGroups.standard.contains($0.1) ? $0.0 : nil },
         "clipping": ["highlightThreshold": Int(ClippingAnalysis.highlightThreshold), "shadowThreshold": Int(ClippingAnalysis.shadowThreshold),

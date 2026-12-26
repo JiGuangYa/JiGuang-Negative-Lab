@@ -906,6 +906,9 @@
         "blacks": {
           "type": "number"
         },
+        "saturation": {
+          "type": "number"
+        },
         "temperature": {
           "type": "number"
         },
@@ -3478,6 +3481,38 @@
         "temperature"
       ]
     },
+    "SpeedEditCommand": {
+      "type": "object",
+      "properties": {
+        "control": {
+          "$ref": "#/$defs/SpeedEditControl"
+        },
+        "by": {
+          "type": "number"
+        },
+        "reset": {
+          "type": "boolean"
+        },
+        "group": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "control",
+        "group"
+      ]
+    },
+    "SpeedEditControl": {
+      "enum": [
+        "exposure",
+        "contrast",
+        "temperature",
+        "tint",
+        "blacks",
+        "whites",
+        "saturation"
+      ]
+    },
     "TestStripCommand": {
       "type": "object",
       "properties": {
@@ -5655,6 +5690,31 @@
             "type",
             "control",
             "up"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "speedEdit"
+            },
+            "control": {
+              "$ref": "#/$defs/SpeedEditControl"
+            },
+            "by": {
+              "type": "number"
+            },
+            "reset": {
+              "type": "boolean"
+            },
+            "group": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "control",
+            "group"
           ]
         },
         {

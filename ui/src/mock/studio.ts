@@ -28,6 +28,7 @@ import type {
   PalettePlace,
   PaletteQuery,
   SmartAlbum,
+  SpeedEditControl,
 } from '../bridge/generated/studio'
 import { shortcutSpecs, archiveLimits, contactGrid, contactPage, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, cropOptions, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
@@ -303,6 +304,8 @@ export function mock(q: URLSearchParams): Transport {
   let anchor = state.selectedAssetID,
     group: string | undefined,
     worker: Worker | undefined
+  /** Where the photos were when the letter went down, as in Studio. */
+  let pressed: { group: string; control: SpeedEditControl; ids: string; starts: Map<string, number>; offset: number } | undefined
   let blend: { before: FilmRoll[]; preset: FilmAdjustments } | undefined
   /** The step that removed a roll last. */
   let removal = 0
@@ -1587,11 +1590,13 @@ export function mock(q: URLSearchParams): Transport {
         else {
           const { key, modifiers } = binding
           const windows = (n: number) => (n & 3) | (n & 12 ? 4 : 0)
-          const conflict = shortcutSpecs.find((v) => v !== spec && [v, overrides[v.slot]].some((b) =>
+          // A held letter may share its key with a tap, but not with another hold.
+          const shares = (v: typeof spec) => (v.scope === 'speedEdit') !== (spec.scope === 'speedEdit') && ![v.id, spec.id].includes('castView')
+          const conflict = shortcutSpecs.find((v) => v !== spec && !shares(v) && [v, overrides[v.slot]].some((b) =>
             b?.key === key && windows(b.modifiers) === modifiers))
           if (key === 'y' && modifiers === 1) return reject('shortcut.taken', t('command.redo'))
-          if (conflict) return reject('shortcut.taken', t('command.' + conflict.id.split('.')[0]))
-          if (!/^[a-z0-9]$/.test(key) || (spec.scope === 'menu' ? ![1, 3, 5, 7].includes(modifiers) : modifiers !== 0)
+          if (conflict) return reject('shortcut.taken', t(conflict.scope === 'speedEdit' ? 'inspector.' + conflict.id.slice(10) : 'command.' + conflict.id.split('.')[0]))
+          if (!/^[a-z0-9]$/.test(key) || (spec.scope === 'speedEdit' && /[0-9]/.test(key)) || (spec.scope === 'menu' ? ![1, 3, 5, 7].includes(modifiers) : modifiers !== 0)
             || (modifiers === 1 && 'qwhmxcvzy'.includes(key)) || (modifiers === 3 && 'qz'.includes(key))
             || (modifiers === 5 && 'dhmfq'.includes(key)) || ((modifiers & 2) && /[0-9]/.test(key))) return reject('shortcut.reserved')
           overrides[c.slot] = binding
@@ -2598,6 +2603,30 @@ export function mock(q: URLSearchParams): Transport {
           : t('studio.fineTuned', t('inspector.' + c.control), String(value)))
         if (value === was) return s.printer && patch({ printer: s.printer })
         edit(() => ({ [c.control]: shownValue(c.control, value) }), s.linkDevelopment ? selected : current)
+        break
+      }
+      case 'speedEdit': {
+        const { control, group } = c, ids = [...selected].sort().join()
+        if (!a || s.protection || s.selectedSection === 'trash') return
+        const free = s.rolls.flatMap((r) => r.assets).filter((x) => selected.has(x.id) && !held(s, x.id)),
+          developedPhotos = free.filter((x) => developed(x)),
+          photos = developedPhotos.filter((x) => control !== 'saturation' || !x.adjustments.monochrome?.isEnabled)
+        if (developedPhotos.length !== free.length)
+          notice(t('studio.convertFirst'))
+        if (free.length && !photos.length) return notice(t('studio.speedEditMono'))
+        if (pressed?.group !== group || pressed.control !== control || pressed.ids !== ids)
+          pressed = { group, control, ids, offset: 0, starts: new Map(photos.map((x) => [x.id, shownValue(control, x.adjustments[control])])) }
+        const { starts } = pressed, [min, max] = ranges[control],
+          // The last digit the slider shows.
+          grain = control === 'temperature' ? 10 : control === 'tint' ? 1 : 0.01,
+          targets = starts.size ? new Set(starts.keys()) : selected
+        pressed.offset = clamp(pressed.offset + (c.by ?? 0), Math.min(0, min - Math.max(...starts.values())), Math.max(0, max - Math.min(...starts.values())))
+        const offset = Math.round(pressed.offset / grain) * grain
+        const next = (x: FilmAsset) => c.reset ? { ...defaults, ...(x.isSlide ? neutralTones : {}) }[control]
+          : shownValue(control, +clamp(starts.get(x.id)! + offset, min, max).toFixed(6))
+        if (c.reset) pressed = undefined
+        if (starts.size && photos.every((x) => next(x) === x.adjustments[control])) return
+        edit((_, x) => ({ [control]: next(x) }), targets)
         break
       }
       case 'aperture': {

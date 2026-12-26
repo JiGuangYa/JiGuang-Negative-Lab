@@ -1353,6 +1353,19 @@
     ]
   },
   {
+    "id": "edit.speed-edit",
+    "area": "edit",
+    "titleZh": "按键调整",
+    "titleEn": "Speed edit",
+    "mac": "Sources/JNLApp/Views/Components/SpeedEditOverlay.swift#SpeedEditReadout",
+    "windows": "ui/src/SpeedEdit.tsx#SpeedEdit",
+    "tests": [
+      "ui/e2e/speed-edit.spec.ts",
+      "Tests/JNLStudioTests/SpeedEditTests.swift",
+      "Tests/JNLStudioBridgeTests/DarkroomTests.swift"
+    ]
+  },
+  {
     "id": "edit.test-strip",
     "area": "edit",
     "titleZh": "试条",
@@ -2052,6 +2065,18 @@
     "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.saturation",
+    "area": "inspector.develop",
+    "titleZh": "饱和度",
+    "titleEn": "Saturation",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "ui/e2e/speed-edit.spec.ts",
+      "Tests/JNLStudioBridgeTests/DarkroomTests.swift"
     ]
   },
   {

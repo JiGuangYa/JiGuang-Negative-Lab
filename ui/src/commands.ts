@@ -27,6 +27,7 @@ import type {
   RadialLocalAdjustment,
   LightboxSettings,
   FineTuneControl,
+  SpeedEditControl,
   CropAspectPreset,
   RollGrouping,
   AlbumStep,
@@ -246,6 +247,8 @@ export const cropKeys: Record<string, string> = {}
 export const shortcutSlots: Record<string, string> = {}
 /** The keys of a lab printer, while they are on. */
 export const printerKeys: Record<string, string> = {}
+/** What a letter changes while it is held down. */
+export const speedEditKeys: Record<string, SpeedEditControl> = {}
 /** Commands without a key, to give them one in the settings. */
 export const keyless: Record<string, string> = {}
 let installed = ''
@@ -254,7 +257,7 @@ function installKeys() {
   const next = JSON.stringify(overrides ?? {})
   if (installed === next) return
   installed = next
-  for (const table of [shortcuts, lightboxKeys, cropKeys, printerKeys, shortcutSlots, keyless])
+  for (const table of [shortcuts, lightboxKeys, cropKeys, printerKeys, speedEditKeys, shortcutSlots, keyless])
     for (const key of Object.keys(table)) delete table[key]
   for (const spec of shortcutSpecs) {
     const { id, scope, slot } = spec
@@ -264,7 +267,9 @@ function installKeys() {
       (modifiers & 12 ? 'Alt+' : '') +
       (modifiers & 2 ? 'Shift+' : '') +
       (keyNames[key] ?? key)
-    const name = id.startsWith('rate.')
+    const name = id.startsWith('speedEdit.')
+      ? 'inspector.' + id.slice(10)
+      : id.startsWith('rate.')
       ? 'rating' + id.slice(5)
       : id.startsWith('label.')
         ? 'label' + id.slice(6)
@@ -278,8 +283,9 @@ function installKeys() {
       keyless[slot] = name
       continue
     }
-    if (slot) shortcutSlots[(scope === 'lightbox' ? 'lightbox:' : '') + chord] = slot
-    if (scope === 'lightbox') lightboxKeys[chord] = name
+    if (slot) shortcutSlots[(scope === 'lightbox' ? 'lightbox:' : scope === 'speedEdit' ? 'hold:' : '') + chord] = slot
+    if (scope === 'speedEdit') speedEditKeys[chord] = id.slice(10) as SpeedEditControl
+    else if (scope === 'lightbox') lightboxKeys[chord] = name
     else if (scope === 'crop') cropKeys[chord] = name
     else if (scope === 'printer') printerKeys[chord] = name
     else shortcuts[chord] = name

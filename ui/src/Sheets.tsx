@@ -27,7 +27,7 @@ import { client, sheet, command, useUI, get, ui, confirmAction, current, textSca
 import { rank } from './palette'
 import { standard, groups, recipe, printSize, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
 import { cropChoices, cropTitle } from './cropFormats'
-import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, speedEditKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { FrameSettings } from './ExportFrame'
@@ -635,7 +635,7 @@ function Help({ edit = false }: { edit?: boolean }) {
   const [record, listen] = useState('')
   const overrides = useUI((s) => s.state.shortcutOverrides)
   const issue = useUI((s) => s.state.shortcutIssue)
-  const row = ([key, id]: string[], lightbox = false, slot = shortcutSlots[(lightbox ? 'lightbox:' : '') + key]) => {
+  const row = ([key, id]: string[], scope = '', slot = shortcutSlots[scope + key]) => {
     return (
       <div className="row" key={slot || key}>
         <span className="grow">{t(/^fineTune\./.test(id) ? 'command.' + id : id)}</span>
@@ -670,11 +670,16 @@ function Help({ edit = false }: { edit?: boolean }) {
         </div>
       )}
       <div className={s.help}>{Object.entries(shortcuts).map((item) => row(item))}
-        {edit && Object.entries(keyless).map(([slot, id]) => row(['', id], false, slot))}
+        {edit && Object.entries(keyless).map(([slot, id]) => row(['', id], '', slot))}
+      </div>
+      <h2>{t('edit.speed-edit')}</h2>
+      <p className="dim">{t('speedEdit.help')}</p>
+      <div className={s.help}>
+        {Object.entries(speedEditKeys).map(([key, id]) => row([key, 'inspector.' + id], 'hold:'))}
       </div>
       <h2>{t('help.lightbox')}</h2>
       <div className={s.help}>
-        {Object.entries(lightboxKeys).map((item) => row(item, true))}
+        {Object.entries(lightboxKeys).map((item) => row(item, 'lightbox:'))}
         <div className="row">
           <kbd>{t('key.Space')}</kbd>
           <span>{t('help.loupe')}</span>

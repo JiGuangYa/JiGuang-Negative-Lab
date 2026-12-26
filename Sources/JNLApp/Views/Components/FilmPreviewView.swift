@@ -92,8 +92,13 @@ struct FilmPreviewView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .transition(.opacity)
             }
+            if let text = store.speedEditText {
+                SpeedEditReadout(title: text.title, value: text.value, count: store.speedEditCount)
+                    .transition(.opacity)
+            }
         }
         .animation(.snappy(duration: 0.2), value: store.showsPrinterKeys)
+        .animation(.easeOut(duration: 0.18), value: store.speedEditReadout)
         .clipped()
         .onChange(of: store.isEditingFilmAperture) { _, isEditing in
             if isEditing { resetViewport() }
@@ -397,6 +402,7 @@ struct FilmPreviewView: View {
                 }
             }
             .background(PreviewScrollMonitor(handler: handleScroll))
+            .background(SpeedEditPointer(store: store))
         // jnl-feature: preview.offline
         } else if let asset = store.selectedAsset, store.isSourceMissing(asset) {
             ContentUnavailableView {
@@ -1333,6 +1339,8 @@ struct FilmPreviewView: View {
     /// left to the system.
     private func handleScroll(_ event: NSEvent, at anchor: CGSize) -> Bool {
         guard store.previewImage != nil,
+              // The wheel belongs to the key that is held down.
+              store.speedEditHold == nil,
               !store.isEditingFilmAperture,
               store.spatialEditingMode != .radialMask else { return false }
         let commandHeld = event.modifierFlags.contains(.command)

@@ -108,7 +108,7 @@ package extension LibraryStore {
         let key = key.map { control in activeDragID.map { "\($0)|\(control)" } ?? control }
         if let key,
            key == lastUndoCoalescingKey,
-           activeDragID != nil || now.timeIntervalSince(lastUndoRegistration) < 1.2 {
+           activeDragID != nil || key.hasPrefix("speedEdit:") || now.timeIntervalSince(lastUndoRegistration) < 1.2 {
             lastUndoRegistration = now
             return true
         }
@@ -144,6 +144,7 @@ package extension LibraryStore {
 
     private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String, step: Int, undoNotice: StudioMessage?) {
         cancelTestStrip()
+        speedEditSession = nil
         var current = makeUndoSnapshot()
         if let policy = snapshot.lastRAWPolicy {
             current.lastRAWPolicy = lastRAWPolicy

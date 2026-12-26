@@ -95,6 +95,7 @@ package final class LibraryStore {
     package var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
+            speedEditSession = nil
             presetBlend = nil
             if printer?.changed != nil { printer = PrinterKeys() }
             pageDirection = travelDirection(from: oldValue)
@@ -234,6 +235,13 @@ package final class LibraryStore {
     @ObservationIgnored var testStripPage = TestStripPage.color
     @ObservationIgnored var testStripStep = TestStripStep.medium
     @ObservationIgnored var testStripImages: [(key: ThumbnailRenderFingerprint, image: StudioImage)] = []
+    /// The key held down to change a value, see SpeedEdit.
+    package internal(set) var speedEditHold: SpeedEditHold?
+    /// The value that stands next to the picture for a moment.
+    package internal(set) var speedEditReadout: SpeedEditControl?
+    @ObservationIgnored var speedEditSession: SpeedEditSession?
+    @ObservationIgnored var speedEditTap: (key: String, at: ContinuousClock.Instant)?
+    @ObservationIgnored var speedEditTask: Task<Void, Never>?
     @ObservationIgnored package var printerHold: (key: String, id: UUID, last: ContinuousClock.Instant)?
     @ObservationIgnored var isReusingDevelopment = false
     package var libraryLoadFailure: LibraryLoadFailure?
@@ -1715,6 +1723,7 @@ package final class LibraryStore {
     package func setBlacks(_ value: Double) {
         updateAdjustment(\.blacks, value, actionName: "黑色色阶", adoptingToneLevels: true)
     }
+    package func setSaturation(_ value: Double) { updateAdjustment(\.saturation, value, actionName: "饱和度") }
     package func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: "色温") }
     package func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: "色调") }
 
