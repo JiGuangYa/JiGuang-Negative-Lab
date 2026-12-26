@@ -2751,3 +2751,4 @@
 "words.readSidecar" = "Read adjacent XMP";
 "windows.palette.keywords" = "Keywords";
 "inspector.info.words-sidecar" = "Read adjacent XMP";
+"inspector.info.words" = "Title and keywords";

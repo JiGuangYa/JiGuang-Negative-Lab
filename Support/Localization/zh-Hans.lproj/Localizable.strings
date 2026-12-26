@@ -2751,3 +2751,4 @@
 "words.readSidecar" = "读取旁边的 XMP";
 "windows.palette.keywords" = "关键词";
 "inspector.info.words-sidecar" = "读取旁边的 XMP";
+"inspector.info.words" = "标题与关键词";
