@@ -63,7 +63,9 @@ final class TestPlatform: StudioPlatformServices {
         try FileManager.default.copyItem(at: original, to: destination)
     }
 
-    func choose(_ panel: StudioPanel) -> [URL] { urls }
+    /// One answer after another, then always `urls`.
+    var choices: [[URL]] = []
+    func choose(_ panel: StudioPanel) -> [URL] { choices.isEmpty ? urls : choices.removeFirst() }
     func reveal(_ url: URL) { revealed = url }
     func open(_ url: URL) { opened = url }
     var openedFiles: [(files: [URL], application: URL)] = []

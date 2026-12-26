@@ -1933,7 +1933,8 @@
         "clear",
         "slide",
         "negative",
-        "blackAndWhite"
+        "blackAndWhite",
+        "package"
       ]
     },
     "CatalogCommand": {

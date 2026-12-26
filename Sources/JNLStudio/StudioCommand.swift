@@ -173,6 +173,8 @@ package enum StudioCommand: Hashable, Sendable {
     case rawPolicy(RAWOrientationPolicy)
     case convertRoll
     case exportRoll
+    /// The whole roll in one file, for another computer or the archive.
+    case packageRoll
     case renameRoll
     case relinkRoll
     /// The film of a roll, also one that is not in the list.
@@ -362,6 +364,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .rawPolicy: "rawPolicy"
         case .convertRoll: "convertRoll"
         case .exportRoll: "exportRoll"
+        case .packageRoll: "packageRoll"
         case .renameRoll: "renameRoll"
         case .relinkRoll: "relinkRoll"
         case .filmStock: "filmStock"
@@ -431,7 +434,7 @@ package extension LibraryStore {
             .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightGroups, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .secondDisplay, .secondDisplayLock, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .findOriginals, .relinkPhoto, .importRoll, .convertRoll,
-            .exportRoll, .renameRoll, .filmStock, .rollHistory, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
+            .exportRoll, .packageRoll, .renameRoll, .filmStock, .rollHistory, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
             .undo, .redo, .sidebar, .photoOnly, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys, .burnEdges, .printMap,
         ]
         result += SecondDisplayContent.allCases.map { .secondDisplayContent($0) }
@@ -488,7 +491,7 @@ package extension LibraryStore {
         case .findOriginals where missingOriginalCount == 0:
             return StudioMessage("studio.noOffline", safetyText("studio.noOffline", "没有离线原片"))
         case .rollHistory where isLibraryWriteProtected: return StudioMessage("studio.locked", "图库只读")
-        case .rollHistory, .findOriginals, .relinkRoll, .relinkPhoto, .importPhotos:
+        case .rollHistory, .findOriginals, .packageRoll, .relinkRoll, .relinkPhoto, .importPhotos:
             return isImporting ? importRefusal : isBatchRunning ? StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") : nil
         case .retakes: return StudioMessage("retake.need", "本卷至少需要两张底片原片，不计虚拟副本和已分帧的底片。")
         case .reuse: return reuseRefusal
@@ -783,6 +786,7 @@ package extension LibraryStore {
         case .rawPolicy(let policy): policy.title
         case .convertRoll: L10n.catalogueTitle("command.convertRoll", fallback: "整卷去色罩")
         case .exportRoll: "导出整卷…"
+        case .packageRoll: L10n.catalogueTitle("command.packageRoll", fallback: "打包胶卷…")
         case .renameRoll: "重命名…"
         case .relinkRoll: "重新定位原片文件夹…"
         case .filmStock: L10n.catalogueTitle("command.filmStock", fallback: "胶片型号…")
@@ -1034,6 +1038,7 @@ package extension LibraryStore {
         case .rawPolicy: roll != nil && !isBatchRunning
         case .convertRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && !$0.isDeveloped } == true
         case .exportRoll: roll.map { roll in roll.assets.contains { $0.trashedAt == nil } && !exportWaits(for: roll.assets) } == true
+        case .packageRoll: !isBatchRunning && !isImporting && roll?.assets.contains { $0.trashedAt == nil } == true
         case .renameRoll: roll != nil && !isBatchRunning
         case .findOriginals: !isBatchRunning && !isImporting && missingOriginalCount > 0
         case .relinkRoll: roll != nil && !isBatchRunning && !isImporting
@@ -1276,6 +1281,7 @@ package extension LibraryStore {
         case .rawPolicy(let policy): if let roll { setRAWOrientationPolicy(policy, for: roll.id) }
         case .convertRoll: if let roll { Task { await self.convertRoll(roll.id) } }
         case .exportRoll: if let roll { Task { await self.exportRoll(roll.id) } }
+        case .packageRoll: if let roll { Task { await self.packageRoll(roll.id) } }
         case .renameRoll: if let roll { renameRollWithPrompt(roll.id) }
         case .filmStock: beginFilmStock(ofRoll: roll?.id)
         case .rollHistory: if let roll { openRollHistory(roll.id) }

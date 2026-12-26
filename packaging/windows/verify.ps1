@@ -10,6 +10,8 @@ $shots = "$env:RUNNER_TEMP/screenshots"
 $installed = "$env:LOCALAPPDATA/Programs/JiGuang Negative Lab"
 $command = 'HKCU:\Software\Classes\JiGuang.NegativeLab.Image\shell\open\command'
 $openWith = 'HKCU:\Software\Classes\.nef\OpenWithProgids'
+$rollExtension = 'HKCU:\Software\Classes\.jnlroll'
+$rollOpenWith = "$rollExtension\OpenWithProgids"
 $executable = 'JiGuangNegativeLabWindows.exe'
 New-Item -ItemType Directory -Force $shots | Out-Null
 Expand-Archive "$folder/*.zip" $portable
@@ -81,12 +83,18 @@ function Invoke-SetupTest($file) {
     if ($process.ExitCode) { throw "Setup failed ($($process.ExitCode))" }
 }
 Invoke-SetupTest $installer
+if ((Get-Item $rollExtension).GetValue('') -ne 'JiGuang.NegativeLab.Image') { throw 'Roll packages do not open with JNL' }
+# Another program chosen for roll packages stays.
+Set-ItemProperty $rollExtension -Name '(default)' -Value 'Existing.Roll.Handler'
 Invoke-SetupTest $installer
 if (!(Test-Path "$installed/$executable") -or !(Test-Path $command) -or
     !((Get-Item $openWith).GetValueNames() -contains 'JiGuang.NegativeLab.Image') -or
+    !((Get-Item $rollOpenWith).GetValueNames() -contains 'JiGuang.NegativeLab.Image') -or
+    (Get-Item $rollExtension).GetValue('') -ne 'Existing.Roll.Handler' -or
     !(Test-Path "$env:APPDATA/Microsoft/Windows/Start Menu/Programs/JiGuang Negative Lab.lnk")) {
     throw 'Per-user upgrade or registration failed'
 }
+Set-ItemProperty $rollExtension -Name '(default)' -Value 'JiGuang.NegativeLab.Image'
 Test-HostPackage $installed
 Write-Host 'Verifying loopback feed, interrupted downloads and signature rejection'
 $bin = swift build -c release --show-bin-path
@@ -94,7 +102,7 @@ node "$PSScriptRoot/../../Tests/WindowsServices/loopback.mjs" $installer "$bin/j
     "$installed/$executable" 1 "$env:RUNNER_TEMP/feed-probe" stage
 if ($LASTEXITCODE) { throw 'Loopback updater failed' }
 Invoke-SetupTest "$installed/unins000.exe"
-if ((Test-Path "$installed/$executable") -or (Test-Path $command)) { throw 'Uninstall failed' }
+if ((Test-Path "$installed/$executable") -or (Test-Path $command) -or (Test-Path $rollExtension)) { throw 'Uninstall failed' }
 
 # Exercise the normal launch path, including two different working directories.
 # This uses the clipboard only inside the disposable GitHub-hosted desktop.

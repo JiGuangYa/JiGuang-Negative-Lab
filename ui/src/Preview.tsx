@@ -180,8 +180,8 @@ function Importing() {
         {total !== undefined && `${completed} / ${total}`}
         <Action data-feature="shell.cancel-import">{t('cancel')}</Action>
       </div>
-      <progress aria-label={t('importing')} value={total === undefined ? undefined : completed} max={total || 1} />
-      <small data-feature="shell.import.words-guide">{t('import.guide')}</small>
+      <progress aria-label={t(progress.activity ?? 'importing')} data-feature="shell.import-package" value={total === undefined ? undefined : completed} max={total || 1} />
+      {!progress.activity?.startsWith('package.') && <small data-feature="shell.import.words-guide">{t('import.guide')}</small>}
     </div>
   )
 }

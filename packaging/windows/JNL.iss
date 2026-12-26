@@ -102,6 +102,8 @@ Root: HKCU; Subkey: "Software\Classes\{#Product}\DefaultIcon"; ValueType: string
 Root: HKCU; Subkey: "Software\Classes\{#Product}\shell\open\command"; ValueType: string; ValueData: """{app}\{#Binary}"" ""%1"""
 Root: HKCU; Subkey: "Software\Classes\Applications\{#Binary}"; ValueType: string; ValueName: "FriendlyAppName"; ValueData: "{#AppName}"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\Applications\{#Binary}\shell\open\command"; ValueType: string; ValueData: """{app}\{#Binary}"" ""%1"""
+; Our own file type opens with JNL, unless another program was chosen for it.
+Root: HKCU; Subkey: "Software\Classes\.jnlroll"; ValueType: string; ValueData: "{#Product}"; Flags: createvalueifdoesntexist
 #include "associations.iss"
 
 [Code]
@@ -164,8 +166,11 @@ end;
 
 procedure CurUninstallStepChanged(Step: TUninstallStep);
 var
-  Catalog, Backup: String;
+  Catalog, Backup, Handler: String;
 begin
+  { Before the entries go: the key is removed with them when it is empty. }
+  if (Step = usUninstall) and RegQueryStringValue(HKCU, 'Software\Classes\.jnlroll', '', Handler) and (Handler = '{#Product}') then
+    RegDeleteValue(HKCU, 'Software\Classes\.jnlroll', '');
   if (Step <> usPostUninstall) or UninstallSilent then Exit;
   { Never recurse into the library folder, follow catalog links to photos,
     or delete custom library paths. Silent removal always keeps both files. }

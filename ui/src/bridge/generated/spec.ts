@@ -908,6 +908,10 @@ export const commands = [
     "title": "command.exportRoll"
   },
   {
+    "id": "packageRoll",
+    "title": "command.packageRoll"
+  },
+  {
     "id": "renameRoll",
     "title": "command.renameRoll"
   },
@@ -3050,6 +3054,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "roll": "webAlbum"
+              }
+            ],
+            [
+              {
+                "roll": "packageRoll"
               }
             ]
           ]

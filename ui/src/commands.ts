@@ -215,6 +215,7 @@ const rollFeatures: Record<string, string> = {
   reexportChanged: 'library.export-changed',
   contactSheet: 'library.contact-sheet',
   webAlbum: 'library.web-album',
+  packageRoll: 'library.package',
   renameRoll: 'library.rename',
   filmStock: 'library.stock',
   rollHistory: 'library.history',
@@ -549,6 +550,8 @@ export function canRoll(name: string, any = rollInView(get())) {
       const kind = kinds[name]
       return !!r && !batch && (filmKind(r) !== kind || r.assets.some((a) => filmKind(a) !== kind))
     }
+    case 'library.package':
+      return !batch && !get().importing && photos.length > 0
     case 'library.level':
     case 'library.contact-sheet':
       return !batch && photos.length > 0
@@ -986,6 +989,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.web-album':
       void command({ type: 'webAlbum', action: 'open', rollID: r.id })
+      break
+    case 'library.package':
+      void update('package')
       break
     case 'library.level':
       void command({ type: 'autoLevel', action: 'open', rollID: r.id })

@@ -427,6 +427,9 @@ struct SidebarView: View {
                 rollCommand(.contactSheet, roll)
                 // jnl-feature: library.web-album
                 rollCommand(.webAlbum, roll)
+                Divider()
+                // jnl-feature: library.package
+                rollCommand(.packageRoll, roll)
             }
             // jnl-feature: library.records
             rollCommand(.frameLog, roll)

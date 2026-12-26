@@ -54,7 +54,7 @@ function schema(name) {
       const properties = {}, required = []
       definitions[name] = {type:'object',properties,required}
       for (const line of body.split('\n')) {
-        const match = /^    (?:(?:package|public) )?(?:let|var) (\w+)(?:: (\[.*?\]|\w+)(\??))?(?: = (.*))?$/.exec(line)
+        const match = /^    (?:public |package (?:(?:private|internal)\(set\) )?)?(?:let|var) (\w+)(?:: (\[.*?\]|\w+)(\??))?(?: = (.*))?$/.exec(line)
         if (!match) continue
         const [, key, explicit, optional, initial] = match
         const inferred = /^"/.test(initial) ? 'String' : /^(true|false)$/.test(initial) ? 'Bool' : /^\d+$/.test(initial) ? 'Int' : undefined

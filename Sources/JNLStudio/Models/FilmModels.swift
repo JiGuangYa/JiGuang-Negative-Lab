@@ -382,7 +382,7 @@ package extension Array where Element == ColorLook {
         append(ColorLook(name: uniqueColorLookName(base: cube.title), sourceFilename: url.lastPathComponent, cube: cube))
     }
 
-    private func uniqueColorLookName(base rawBase: String) -> String {
+    func uniqueColorLookName(base rawBase: String) -> String {
         let base = rawBase.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "Imported LUT"
             : rawBase.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -529,6 +529,19 @@ package struct OriginalFileInfo: Codable, Hashable, Sendable {
         modifiedAt = values?.contentModificationDate
     }
 
+    /// The same picture in a file that was written anew.
+    func dated(as url: URL) -> Self {
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        return Self(width: width, height: height, byteCount: values?.fileSize, modifiedAt: values?.contentModificationDate)
+    }
+
+    private init(width: Int, height: Int, byteCount: Int?, modifiedAt: Date?) {
+        self.width = width
+        self.height = height
+        self.byteCount = byteCount
+        self.modifiedAt = modifiedAt
+    }
+
     package func differs(from previous: Self?) -> Bool {
         guard let previous else { return false }
         if let old = previous.byteCount, let byteCount, old != byteCount { return true }
@@ -538,7 +551,7 @@ package struct OriginalFileInfo: Codable, Hashable, Sendable {
 }
 
 package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
-    package let id: UUID
+    package private(set) var id: UUID
     package var url: URL
     package var filename: String
     package var importedAt: Date
@@ -657,6 +670,14 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         if isSlide != true {
             isConverted = true
         }
+    }
+
+    /// The same photo in another library, with the photos it belongs to.
+    mutating func renumber(_ number: (UUID) -> UUID) {
+        id = number(id)
+        sourceAssetID = sourceAssetID.map(number)
+        copyOf = copyOf.map(number)
+        retouchedFrom = retouchedFrom.map(number)
     }
 
     package mutating func relink(to url: URL, info: OriginalFileInfo?, changed: Bool = false) {
@@ -1045,7 +1066,7 @@ package struct FilmRollArchive: Equatable, Sendable {
 }
 
 package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
-    package let id: UUID
+    package internal(set) var id: UUID
     package var name: String
     package var createdAt: Date
     package var sourceFolder: URL?

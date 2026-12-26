@@ -1318,7 +1318,7 @@ package final class LibraryStore {
     /// first photo unless the user moved on meanwhile: another collection,
     /// another photo or a multiple selection made while thumbnails loaded
     /// stands, and has already rendered its own preview.
-    private func showOpenedCollection(firstID: UUID?, emptyMessage: StudioMessage) async {
+    func showOpenedCollection(firstID: UUID?, emptyMessage: StudioMessage) async {
         collectionNavigation &+= 1
         placeDidChange()
         let navigation = collectionNavigation

@@ -543,6 +543,16 @@ macOS 和 Windows 的图库格式相同，可以互相搬。
 
 恢复以前，JNL 会先保留当前图库的副本。
 
+<!-- topic: roll-package -->
+## 只带走一卷
+想把一卷交给另一台电脑，或者单独存档，不用搬整个图库。
+
+1. 在边栏的胶卷上点右键，选[打包胶卷](app:command/packageRoll)。
+2. 选“连同原片…”，只靠这个文件就能接着做；选“只打包调整…”，文件很小，但那台电脑要有同样的原片。
+3. 在另一台电脑上双击这个 `.jnlroll` 文件，或者把它拖进 JNL。JNL 会问原片存到哪里，然后多出一卷，不会和已有的胶卷混在一起。
+
+调整、版本、评分、备注、拍摄记录和用到的 LUT 都在包里；回收站里的照片不在。macOS 和 Windows 的胶卷包可以互相打开。它是普通的 ZIP 文件，没有 JNL 也能取出原片。
+
 <!-- topic: damaged -->
 ## 图库打不开
 JNL 会先问你，不会直接覆盖。你可以从最近的备份恢复，也可以先以只读方式打开看看。损坏的文件会留下一份副本。
@@ -1364,6 +1374,16 @@ Libraries are the same on macOS and Windows and can move either way.
 5. Choose [Find originals](app:command/findOriginals) and show JNL where the originals are now.
 
 JNL keeps a copy of the current library before it restores one.
+
+<!-- topic: roll-package -->
+## Take a single roll with you
+To hand one roll to another computer or to archive it, you do not have to move the whole library.
+
+1. Right-click the roll in the sidebar and choose [Package Roll](app:command/packageRoll).
+2. “Include Originals…” makes a file that is complete on its own. “Settings Only…” makes a small one, but the other computer needs the same originals.
+3. On the other computer, double-click the `.jnlroll` file or drag it into JNL. JNL asks where to put the originals and adds a new roll. It is never mixed with a roll you have.
+
+Adjustments, versions, ratings, notes, shooting records and the LUTs in use are all in the package. Photos in the trash are not. Packages open on macOS and Windows alike. They are ordinary ZIP files, so the originals can be taken out without JNL.
 
 <!-- topic: damaged -->
 ## The library cannot be opened

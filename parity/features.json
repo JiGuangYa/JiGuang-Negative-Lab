@@ -8726,6 +8726,30 @@
     ]
   },
   {
+    "id": "library.package",
+    "area": "library",
+    "titleZh": "胶卷打包",
+    "titleEn": "Package a roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#library.package",
+    "windows": "ui/src/Library.tsx#library.package",
+    "tests": [
+      "Tests/JNLStudioTests/RollPackageTests.swift",
+      "ui/e2e/roll-package.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.import-package",
+    "area": "shell",
+    "titleZh": "打开胶卷包",
+    "titleEn": "Open a roll package",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#shell.import-package",
+    "windows": "ui/src/Preview.tsx#shell.import-package",
+    "tests": [
+      "Tests/JNLStudioTests/RollPackageTests.swift",
+      "ui/e2e/roll-package.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.info.words",
     "area": "inspector",
     "titleZh": "标题、说明和关键词",
