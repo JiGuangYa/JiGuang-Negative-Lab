@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { applyDelta } from '../src/bridge/delta'
-import type { StateDelta, StudioState } from '../src/bridge/generated/studio'
+import type { FilmAsset, StateDelta, StudioState } from '../src/bridge/generated/studio'
 import { fail, get, receive, ui } from '../src/store'
 import { defaults } from '../src/bridge/generated/spec'
 
@@ -84,7 +84,7 @@ it('keeps a dismissed source alert closed when its pixel RPC finishes late', () 
 })
 
 it('updates only rolls touched by an asset delta', () => {
-  const a = (id: string) => ({ id, adjustments: { ...defaults } })
+  const a = (id: string) => ({ id, url: id + '.tif', filename: id + '.tif', importedAt: 0, isFavorite: false, rating: 0, colorLabel: 0, isEdited: false, isConverted: false, adjustments: { ...defaults } } as unknown as FilmAsset)
   const first = a('first'), second = a('second'), third = a('third')
   const previous = {
     revision: 1000,
@@ -108,7 +108,7 @@ it('updates only rolls touched by an asset delta', () => {
     reuseFilter: true,
     reuseMissing: true,
     state: { ...previous, revision: 1001, rolls: [], filteredAssets: [], missingOriginals: [] },
-    replacements: [{ roll: 0, index: 1, asset: { ...second, rating: 3 } }],
+    replacements: [{ roll: 0, index: 1, asset: { ...second, rating: 3 } as FilmAsset }],
   }
   const next = applyDelta(previous, delta)!
   receive(next, delta)
