@@ -86,7 +86,7 @@ struct FrameLogView: View {
                     .labelsHidden()
                     .textFieldStyle(.roundedBorder)
                     .monospacedDigit()
-                    .frame(width: 112)
+                    .frame(width: CGFloat(112).withText)
                     .onSubmit { applyDay() }
                 Button(L10n.catalogueTitle("record.fill-dates", fallback: "补齐本卷日期")) { applyDay() }
                     .disabled(rollDate.isEmpty)
@@ -283,7 +283,7 @@ struct FrameRecordSection: View {
                 }
                 // jnl-feature: record.open
                 Button(L10n.catalogueTitle("windows.record.open", fallback: "整卷…")) { store.perform(.frameLog) }
-                    .controlSize(.small)
+                    .textControlSize(.small)
                     .disabled(!store.canPerform(.frameLog))
             }
             if store.hasMultipleSelection {

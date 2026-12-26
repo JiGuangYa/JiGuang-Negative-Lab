@@ -109,6 +109,11 @@ struct LibraryArchiveTests {
         }
         let store = library.store
         store.rolls[0].name = "Not yet flushed"
+        let pauseData = try JSONSerialization.data(withJSONObject: [
+            "root": disk.absoluteString, "reason": ExportPause.Reason.folder.rawValue
+        ])
+        store.exportPause = try JSONDecoder().decode(ExportPause.self, from: pauseData)
+        store.previousExport = PreviousExport(recipe: .standardJPEG, folder: disk, policy: .rename)
         library.platform.urls = [disk]
         store.chooseBackupFolder()
         await store.archiveTask?.value
@@ -117,6 +122,8 @@ struct LibraryArchiveTests {
             .first(where: { $0.lastPathComponent.hasPrefix("JNL ") }))
         let copy = try LibraryArchive(reading: saved)
         #expect(try JSONDecoder().decode([FilmRoll].self, from: #require(copy.files["library.json"])) == store.rolls)
+        let archivedQueue = try JSONDecoder().decode(ExportQueueDocument.self, from: #require(copy.files["export-queue.json"]))
+        #expect(archivedQueue.pause == store.exportPause && archivedQueue.previous == store.previousExport)
         store.backupIfDue(now: date)
         #expect(store.archiveTask == nil)
         try FileManager.default.moveItem(at: disk, to: missing)

@@ -4,10 +4,10 @@ import Foundation
 /// The host provides only the modal presentation and the user's answer.
 package struct StudioPrompt {
     package enum Kind {
-        case cardImport, restoreArchive, relinkOthers, duplicateImport, importFolders, emptyTrash, renameRoll, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
+        case cardImport, restoreArchive, relinkOthers, duplicateImport, importFolders, emptyTrash, renameRoll, renameKeyword, removeRoll, deleteLook, savePreset, renamePreset, deletePreset
         case saveExportPlan, renameExportPlan, deleteExportPlan, convertForExport
-        case saveSnapshot, renameSnapshot, deleteAlbum
-        case removeFlatField, replaceChannelCurves, replaceStrip, saveTemplate, deleteTemplate, quitWithoutSaving, quitReadOnly
+        case saveSnapshot, renameSnapshot, newAlbum, renameAlbum, deleteAlbum
+        case removeFlatField, replaceChannelCurves, replaceStrip, saveTemplate, deleteTemplate, retouchMany, quitWithoutSaving, quitReadOnly
     }
     package let kind: Kind
     package let title: StudioMessage
@@ -31,6 +31,8 @@ package enum StudioPanel {
     case lightReport(String)
     case importFrameLog, exportFrameLog(String)
     case webAlbum(String), printMap(String)
+    /// The program that is chosen now, if any.
+    case externalEditor(URL?)
 }
 
 @MainActor
@@ -45,9 +47,17 @@ package protocol StudioPlatformServices: AnyObject {
     func preserveCopy(of original: URL, at destination: URL) throws
     func reveal(_ url: URL)
     func open(_ url: URL)
+    /// Opens files in a program the user has chosen. `failed` tells why it did not start.
+    func open(_ files: [URL], with application: URL, failed: @escaping @MainActor @Sendable (String) -> Void)
     func keepAwake(_ active: Bool)
     func setExportBadge(_ label: String?)
     func requestAttentionIfInactive()
+    /// Whether the user is working in JNL right now.
+    var isInFront: Bool { get }
+    /// Shows a system notification without a sound, in place of an earlier
+    /// one. `opened` follows a click, once JNL is in front again; `refused`
+    /// tells that the user or the system does not allow it.
+    func notify(_ message: StudioMessage, opened: @escaping @MainActor @Sendable () -> Void, refused: @escaping @MainActor @Sendable () -> Void)
     /// Reads a finished answer to a screen reader.
     func announce(_ text: String)
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void)
@@ -64,11 +74,20 @@ package protocol StudioPlatformServices: AnyObject {
     /// Drags these files out of the window, as copies, while the button is
     /// held. macOS starts its drags from the thumbnail instead.
     func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void)
+    /// Whether another program lies under the pointer. A page cannot tell
+    /// while the button is held.
+    var isPointerOutside: Bool { get }
+    /// Shows the print dialog of the system. nil when it was cancelled.
+    func beginPrinting(pages: Int) throws -> (any PagePrinter)?
 }
 
 package extension StudioPlatformServices {
     var sourceProbe: SourceProbe { SourceProbe() }
+    var isInFront: Bool { true }
+    func notify(_ message: StudioMessage, opened: @escaping @MainActor @Sendable () -> Void, refused: @escaping @MainActor @Sendable () -> Void) { refused() }
     func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) { done(.cancelled) }
+    var isPointerOutside: Bool { false }
+    func beginPrinting(pages: Int) throws -> (any PagePrinter)? { throw PrintJob.Failure() }
     /// The web UI has a live region.
     func announce(_ text: String) {}
     func observeMemoryPressure(_ release: @escaping @MainActor @Sendable () -> Void) {}

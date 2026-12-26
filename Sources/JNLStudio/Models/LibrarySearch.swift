@@ -11,6 +11,7 @@ package struct LibrarySearch {
         "lens": .lens, "镜头": .lens, "iso": .iso, "感光度": .iso,
         "roll": .roll, "胶卷": .roll, "date": .date, "日期": .date, "拍摄日期": .date,
         "place": .place, "地点": .place, "note": .note, "备注": .note,
+        "keyword": .keyword, "关键词": .keyword,
         "filename": .filename, "文件名": .filename, "imported": .imported, "导入日期": .imported,
         "sleeve": .sleeve, "底片编号": .sleeve, "developed": .developed, "冲洗日期": .developed,
         "developer": .developer, "显影液": .developer, "push": .push, "迫冲": .push, "lab": .lab, "冲洗店": .lab
@@ -115,7 +116,8 @@ package struct LibrarySearch {
         }
         return { asset in
             tests.allSatisfy { $0(asset) } && remaining.allSatisfy { phrase in
-                [asset.filename, asset.record?.lens, asset.record?.place, asset.record?.note, asset.record?.exposedAt]
+                [asset.filename, asset.title, asset.caption, asset.record?.lens, asset.record?.place, asset.record?.note, asset.record?.exposedAt,
+                 asset.keywords?.joined(separator: " ")]
                     .contains { $0?.localizedCaseInsensitiveContains(phrase) == true }
             }
         }

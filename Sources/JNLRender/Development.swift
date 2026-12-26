@@ -6,6 +6,7 @@ import JNLCore
 struct Developer: Sendable {
     let density: DensityDevelopmentProfile?
     let grade: Double
+    let paperResponse: ColorPaperResponse
     let denseLimit: RGB
     let legacy: Bool
     let r, g, b: Curve
@@ -16,11 +17,14 @@ struct Developer: Sendable {
             analysis: analysis, calibration: a.densityCalibration,
             sourceFlatFieldRevision: revision, rollReference: roll)
         let settings = NegativeDevelopmentSettings(
-            gammaScale: a.gamma, conversionMethod: a.resolvedNegativeConversionMethod)
+            gammaScale: a.gamma, conversionMethod: a.resolvedNegativeConversionMethod,
+            paperResponse: a.paperResponse)
+        let response = a.paperResponse ?? .neutral
         let useDensity = a.resolvedNegativeConversionMethod == .densityV1 && profile.isValid
         legacy = !useDensity
         denseLimit = useDensity ? RGB(profile.denseLinear) : .zero
         grade = a.gamma
+        paperResponse = response
         saturation = Float(settings.saturation)
         density = useDensity && profile.crosstalkStrength != 0 ? profile : nil
         let base = RGB(profile.baseLinear)
@@ -33,10 +37,13 @@ struct Developer: Sendable {
                 let anchor = max(0.000001, base[j])
                 let span = max(0.025, range[j])
                 let grade = min(8, max(0.001, Float(a.gamma)))
-                let denominator = pow(10, grade) - 1
                 return Curve(4096, upper: sqrt(anchor)) { x in
                     let d = min(1, max(0, log10(anchor / max(0.000001, x * x)) / span))
-                    return (pow(10, d * grade) - 1) / denominator
+                    if a.paperResponse == nil || response == .neutral {
+                        let denominator = pow(10, grade) - 1
+                        return (pow(10, d * grade) - 1) / denominator
+                    }
+                    return Float(response.applying(to: Double(d), baseGrade: Double(grade)))
                 }
             }
             let span = max(0.001, high[j] - low[j])
@@ -54,7 +61,9 @@ struct Developer: Sendable {
         if let density {
             let d = density.normalizedDensity(forLinearRGB: raw.value)
             func paper(_ value: Double) -> Float {
-                Float(DensityDevelopmentProfile.paperCurve(value, grade: grade))
+                paperResponse == .neutral
+                    ? Float(DensityDevelopmentProfile.paperCurve(value, grade: grade))
+                    : Float(paperResponse.applying(to: value, baseGrade: grade))
             }
             return RGB(paper(d.red), paper(d.green), paper(d.blue))
         }
@@ -189,6 +198,7 @@ struct Processing: Sendable {
     let curve: ToneTable?
     let look: ColorCube?
     let protection: Float
+    let chromaNoise: Float
     let apertureMin, apertureMax: SIMD2<Float>
     let border, paper: RGB
     let edge, finalMatte: Bool
@@ -225,6 +235,7 @@ struct Processing: Sendable {
             !developed
             ? [] : a.localAdjustments(on: upright.canvas).filter { $0.isEnabled && !$0.tone.isNeutral }.map { Local($0, aspect: maskAspect) }
         protection = !developed ? 0 : Float(a.resolvedSkinProtection)
+        chromaNoise = Float(a.chromaNoiseReduction ?? 0)
         mixer = a.activeMixer.map(ColorMixer.init)
         grade = Grade(a.resolvedColorGrading)
         monochrome = a.activeMonochrome.map(Monochrome.init)
@@ -251,6 +262,28 @@ struct Processing: Sendable {
     @inline(__always) func apply(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {
         if let window, window.masks(x, y) { return border }
         return picture(raw, x, y)
+    }
+
+    /// The stage before local masks, channel mixing and monochrome. Chroma
+    /// suppression is inserted here to match the macOS pipeline.
+    @inline(__always) func preChroma(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {
+        let uv = SIMD2((x + 0.5) / width, (y + 0.5) / height)
+        let inside =
+            uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
+        var c = !inside && edge && development?.legacy == true ? matte(raw) : development?.apply(raw) ?? raw
+        if inside, let wb { c = Curve.decode((Curve.encode(c) * wb).bounded) }
+        return tone.apply(c)
+    }
+
+    @inline(__always) func postChroma(_ input: RGB, _ x: Float, _ y: Float) -> RGB {
+        let uv = SIMD2((x + 0.5) / width, (y + 0.5) / height)
+        let inside =
+            uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
+        var c = input
+        if inside { for mask in masks { c = mask.apply(c, at: uv, protection: protection) } }
+        if let mixer, inside || !edge { c = mixer.apply(c) }
+        if let monochrome, inside || !edge { c = monochrome.filter(c) }
+        return c
     }
 
     @inline(__always) func picture(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {

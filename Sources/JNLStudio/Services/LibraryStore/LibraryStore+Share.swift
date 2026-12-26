@@ -54,9 +54,9 @@ package extension LibraryStore {
 
     /// What of these can leave JNL now, and what is said about the others.
     /// nil after telling why nothing can.
-    internal func shareable(_ photos: [FilmAsset]) -> (photos: [FilmAsset], left: StudioMessage)? {
-        guard photos.count <= Self.shareLimit else {
-            statusNotice = StudioMessage("studio.shareLimit", "一次最多 %@ 张，请少选几张", Self.shareLimit)
+    internal func shareable(_ photos: [FilmAsset], limit: Int? = shareLimit) -> (photos: [FilmAsset], left: StudioMessage)? {
+        if let limit, photos.count > limit {
+            statusNotice = StudioMessage("studio.shareLimit", "一次最多 %@ 张，请少选几张", limit)
             return nil
         }
         func names(_ photos: [FilmAsset]) -> String {
@@ -159,9 +159,18 @@ package extension LibraryStore {
     /// place of the first.
     internal func prepareShare(_ photos: [FilmAsset], recipe: ExportRecipe, withMetadata: Bool, failed: @escaping @MainActor () -> Void = {},
                                done: @escaping @MainActor ([URL]) -> Void) {
+        prepareFiles(photos.count, failed: failed, make: { store, progress in
+            try await store.sharedFiles(photos, recipe: recipe, withMetadata: withMetadata, progress: progress)
+        }, done: done)
+    }
+
+    /// Runs `make` with progress and a way to cancel.
+    internal func prepareFiles(_ total: Int, failed: @escaping @MainActor () -> Void = {},
+                               make: @escaping @MainActor (LibraryStore, @escaping @MainActor (Int) -> Void) async throws -> [URL],
+                               done: @escaping @MainActor ([URL]) -> Void) {
         shareTask?.cancel()
         shareNumber += 1
-        let number = shareNumber, total = photos.count
+        let number = shareNumber
         shareCompleted = 0
         sharePreparation = nil
         statusNotice = StudioMessage("studio.sharePreparing", "正在准备 %@ 张照片…", total)
@@ -181,11 +190,12 @@ package extension LibraryStore {
                 }
             }
             do {
-                guard let files = try await self?.sharedFiles(photos, recipe: recipe, withMetadata: withMetadata, progress: { [weak self] completed in
+                guard let store = self else { return }
+                let files = try await make(store) { [weak self] completed in
                     guard let self, shareNumber == number else { return }
                     shareCompleted = completed
                     sharePreparation?.completed = completed
-                }) else { return }
+                }
                 try Task.checkCancellation()
                 succeeded = true
                 done(files)

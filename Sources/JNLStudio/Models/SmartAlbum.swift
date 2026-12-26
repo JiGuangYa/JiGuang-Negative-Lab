@@ -2,7 +2,7 @@ import Foundation
 import JNLCore
 
 package enum SmartAlbumField: String, CaseIterable, Codable, Sendable, Identifiable {
-    case rating, colorLabel, favorite, state, stock, camera, lens, iso, roll, date, place, note, filename, imported
+    case rating, colorLabel, favorite, state, stock, camera, lens, iso, roll, date, place, note, keyword, filename, imported
     case sleeve, developed, developer, push, lab
 
     package var id: String { rawValue }
@@ -11,7 +11,7 @@ package enum SmartAlbumField: String, CaseIterable, Codable, Sendable, Identifia
         switch self {
         case .rating, .iso, .push: [.atLeast, .equals, .atMost]
         case .colorLabel, .favorite, .state: [.equals, .differs]
-        case .stock, .camera, .lens, .roll, .place, .note, .sleeve, .developer, .lab: [.contains, .excludes, .equals, .differs, .isEmpty, .isFilled]
+        case .stock, .camera, .lens, .roll, .place, .note, .keyword, .sleeve, .developer, .lab: [.contains, .excludes, .equals, .differs, .isEmpty, .isFilled]
         case .filename: [.contains, .excludes]
         case .date, .developed: [.equals, .since, .until, .isEmpty, .isFilled]
         case .imported: [.within, .equals, .since, .until]
@@ -46,6 +46,7 @@ package enum SmartAlbumField: String, CaseIterable, Codable, Sendable, Identifia
         case .date: "拍摄日期"
         case .place: "地点"
         case .note: "备注"
+        case .keyword: "关键词"
         case .filename: "文件名"
         case .imported: "导入日期"
         case .sleeve: "底片编号"
@@ -312,6 +313,7 @@ private extension SmartAlbumRule {
             return holds == (comparison == .equals)
         case .lens: return compares(asset.record?.lens ?? roll.filmLens)
         case .place: return compares(asset.record?.place)
+        case .keyword: return compares((asset.keywords ?? []).joined(separator: "\n"))
         case .note:
             // Notes are kept for the frame and for the whole roll.
             return compares([asset.record?.note, roll.rollNotes].compactMap { $0 }.joined(separator: "\n"))
@@ -409,7 +411,7 @@ private struct StoredAlbum: Codable {
         name = album.name
         matchesAll = album.matchesAll
         rules = album.rules.map { rule in
-            let isKnown = ![.sleeve, .developed, .developer, .push, .lab].contains(rule.field)
+            let isKnown = ![.sleeve, .developed, .developer, .push, .lab, .keyword].contains(rule.field)
             let standIn: SmartAlbumField = [.equals, .differs].contains(rule.comparison) ? .filename : .favorite
             return Rule(id: rule.id, field: isKnown ? rule.field : standIn, comparison: rule.comparison, value: rule.value,
                         rollField: isKnown ? nil : rule.field.rawValue)

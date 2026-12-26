@@ -1,4 +1,5 @@
 import type { FilmAsset, MatchCommand, MatchFrameState, MatchState } from '../bridge/generated/studio'
+import { shownValue } from '../film'
 import { t } from '../i18n'
 
 type Tone = Pick<FilmAsset['adjustments'], 'exposure' | 'temperature' | 'tint'>
@@ -40,7 +41,7 @@ function read(s: MatchState): MatchState {
     return {
       id: f.id,
       status: status === 'light' && s.colour ? 'light' : differs(f.id, full) ? 'matched' : 'same',
-      label: names.map((key) => t('inspector.develop.' + key) + ' ' + signed(now[key], key === 'exposure' ? 2 : 0)).join(' · ')
+      label: names.map((key) => t('inspector.develop.' + key) + ' ' + signed(shownValue(key, now[key]), key === 'exposure' ? 2 : 0)).join(' · ')
         || t('match.status.same'),
       picture: Object.values(full).join(),
     }

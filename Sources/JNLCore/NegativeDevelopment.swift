@@ -41,6 +41,9 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
     public var skinProtection: Double
     public var conversionMethod: NegativeConversionMethod
     public var densityCalibration: DensityCalibration?
+    /// Optional so photos developed before colour-paper response was added
+    /// retain their established pixels.
+    public var paperResponse: ColorPaperResponse?
     public var sourceFlatFieldRevision: UUID?
     /// Automatic roll film base for frames without their own border, so the
     /// CPU reference reproduces renders that use it.
@@ -58,6 +61,7 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         skinProtection: Double = 0,
         conversionMethod: NegativeConversionMethod = .adaptiveLegacy,
         densityCalibration: DensityCalibration? = nil,
+        paperResponse: ColorPaperResponse? = nil,
         sourceFlatFieldRevision: UUID? = nil,
         rollDensityReference: RollDensityReference? = nil
     ) {
@@ -76,6 +80,7 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         self.skinProtection = min(1, max(0, skinProtection))
         self.conversionMethod = conversionMethod
         self.densityCalibration = densityCalibration
+        self.paperResponse = paperResponse
         self.sourceFlatFieldRevision = sourceFlatFieldRevision
         self.rollDensityReference = rollDensityReference
     }
@@ -92,6 +97,7 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         case skinProtection
         case conversionMethod
         case densityCalibration
+        case paperResponse
         case sourceFlatFieldRevision
         case rollDensityReference
     }
@@ -112,6 +118,7 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
             skinProtection: try values.decodeIfPresent(Double.self, forKey: .skinProtection) ?? 0,
             conversionMethod: method,
             densityCalibration: try values.decodeIfPresent(DensityCalibration.self, forKey: .densityCalibration),
+            paperResponse: try values.decodeIfPresent(ColorPaperResponse.self, forKey: .paperResponse),
             sourceFlatFieldRevision: try values.decodeIfPresent(UUID.self, forKey: .sourceFlatFieldRevision),
             rollDensityReference: try values.decodeIfPresent(RollDensityReference.self, forKey: .rollDensityReference)
         )
@@ -130,6 +137,7 @@ public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
         try values.encode(skinProtection, forKey: .skinProtection)
         try values.encode(conversionMethod, forKey: .conversionMethod)
         try values.encodeIfPresent(densityCalibration, forKey: .densityCalibration)
+        try values.encodeIfPresent(paperResponse, forKey: .paperResponse)
         try values.encodeIfPresent(sourceFlatFieldRevision, forKey: .sourceFlatFieldRevision)
         try values.encodeIfPresent(rollDensityReference, forKey: .rollDensityReference)
     }
@@ -195,9 +203,9 @@ public enum NegativeDeveloper {
                             forLinearRGB: decoded(source)
                         )
                         let linearPositive = RGBValue(
-                            red: DensityDevelopmentProfile.paperCurve(normalized.red, grade: settings.gammaScale),
-                            green: DensityDevelopmentProfile.paperCurve(normalized.green, grade: settings.gammaScale),
-                            blue: DensityDevelopmentProfile.paperCurve(normalized.blue, grade: settings.gammaScale)
+                            red: (settings.paperResponse ?? .neutral).applying(to: normalized.red, baseGrade: settings.gammaScale),
+                            green: (settings.paperResponse ?? .neutral).applying(to: normalized.green, baseGrade: settings.gammaScale),
+                            blue: (settings.paperResponse ?? .neutral).applying(to: normalized.blue, baseGrade: settings.gammaScale)
                         )
                         let luma = linearPositive.red * 0.2126
                             + linearPositive.green * 0.7152

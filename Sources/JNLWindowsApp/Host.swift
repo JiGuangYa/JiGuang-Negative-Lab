@@ -28,7 +28,8 @@ func themeInfo() -> Object {
         "mode": modes.indices.contains(Int(theme.mode)) ? modes[Int(theme.mode)] : modes[0],
         "dark": theme.dark != 0, "accent": String(format: "#%06X", theme.accent),
         "highContrast": theme.highContrast != 0, "mica": theme.mica != 0, "fullscreen": theme.fullscreen != 0,
-        "reducedTransparency": theme.transparency == 0, "reducedMotion": theme.animations == 0
+        "reducedTransparency": theme.transparency == 0, "reducedMotion": theme.animations == 0,
+        "textScale": Double(theme.textScale) / 100
     ]
 }
 
@@ -39,6 +40,7 @@ func pick(kind: String, name: String) throws -> [String] {
     case "import", "flat": dialog = 0
     case "preset", "template": dialog = 0; filter = "*.json"
     case "cube": dialog = 0; filter = "*.cube"
+    case "editor": dialog = 0; filter = "*.exe"
     case "recipe": dialog = 0; filter = "*.jpg;*.jpeg;*.png;*.heic;*.bmp;*.tif;*.txt"
     case "log": dialog = 0; filter = "*.csv;*.tsv;*.txt"
     case "folder", "watch": dialog = 1
@@ -77,8 +79,7 @@ func hostCall(_ method: String, _ params: Object) throws -> Any {
         return paths
     case "host.reveal":
         let input = try string(params["path"] == nil ? "url" : "path")
-        let path = input.hasPrefix("file:") ? URL(string: input)?.path : input
-        guard let path, !path.isEmpty, !path.utf16.contains(0) else { throw invalid }
+        guard let path = WindowsPath.revealPath(from: input), !path.isEmpty else { throw invalid }
         try check(jnl_reveal(path.wide), method)
     case "host.openURL":
         let text = try string("url")

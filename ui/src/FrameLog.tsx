@@ -5,7 +5,7 @@ import { Thumbnail } from './Library'
 import { recordFields } from './bridge/generated/spec'
 import type { FrameLogCommand, FrameLogState, FrameRecordField } from './bridge/generated/studio'
 import { studioText, t } from './i18n'
-import { command, sheet, useUI, type UI } from './store'
+import { command, sheet, useAssets, useUI, type UI } from './store'
 import s from './FrameLog.module.css'
 
 const run = (action: FrameLogCommand['action'], values: Partial<FrameLogCommand> = {}) =>
@@ -25,7 +25,7 @@ export function FrameLog() {
 
 function Table({ log }: { log: FrameLogState }) {
   const roll = useUI((s) => s.state.rolls.find((r) => r.id === log.rollID)),
-    assets = useUI((s) => s.assets),
+    assets = useAssets(),
     disabled = useUI(locked),
     grid = useRef<HTMLDivElement>(null)
   // Buttons take the focus, but still act on the cell in use.

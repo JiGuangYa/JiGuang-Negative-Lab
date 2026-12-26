@@ -31,12 +31,15 @@ package struct CompositeEncoder: ScanEncoder {
                 rgba.append(tile.data)
             }
         }
-        let data = try jpeg(width, height, rgba, recipe.jpegQuality)
+        var data = try jpeg(width, height, rgba, recipe.jpegQuality)
+        let resolution = recipe.pixelsPerInch(width: width, height: height)
+        if resolution != nil { data = Data([0xff, 0xd8]) + (try PrintFile.jpegBody(data)) }
         guard data.starts(with: [0xff, 0xd8]) else { throw RenderError.invalidFile }
         let handle = try FileHandle(forWritingTo: file)
         defer { try? handle.close() }
         try handle.truncate(atOffset: 0)
         try handle.write(contentsOf: data.prefix(2))
+        if let resolution { try handle.write(contentsOf: PrintFile.jfif(pixelsPerInch: resolution)) }
         func segment(_ marker: UInt8, _ payload: Data) throws {
             let count = payload.count + 2
             guard count <= 65535 else { throw ImagePipelineError.metadataWriteFailed }

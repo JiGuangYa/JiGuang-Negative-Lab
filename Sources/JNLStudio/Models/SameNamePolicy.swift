@@ -30,6 +30,8 @@ package struct ExportPreflight: Codable, Equatable, Sendable {
     /// nil when the size of a photo is not known yet.
     package var estimatedBytes: Int?
     package var freeBytes: Int?
+    /// What the paper size in the panel comes to.
+    package var print: ExportPrintCheck?
     package var folderExample: String?
     package var grayFiles: Int?
 
@@ -66,9 +68,9 @@ package extension ExportRecipe {
     /// Rough size of a file with this picture, on the generous side for film grain.
     func estimatedBytes(width: Double, height: Double) -> Double {
         var w = max(1, width), h = max(1, height)
-        if let edge = maxLongEdge { (w, h) = { ($0 * w, $0 * h) }(min(1, Double(edge) / max(w, h))) }
+        if let edge = printSize == nil ? maxLongEdge : longEdgeLimit(width: w, height: h) { (w, h) = { ($0 * w, $0 * h) }(min(1, Double(edge) / max(w, h))) }
         guard format == .jpeg else {
-            if let frame, maxLongEdge == nil, w < 60_000, h < 60_000 {
+            if let frame, maxLongEdge == nil, printSize == nil, w < 60_000, h < 60_000 {
                 let sheet = ExportFrameLayout(picture: Int(w), Int(h), frame: frame, lines: frame.caption.isEmpty ? 0 : 2)
                 (w, h) = (Double(sheet.width), Double(sheet.height))
             }

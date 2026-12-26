@@ -62,5 +62,7 @@ struct CastViewTests {
         #expect(clear.pixels == [0, 0, 0, 0] && !clear.reading.hasGray)
         let short = [UInt8](repeating: 9, count: 8).withUnsafeBytes { CastView.render(rgba: $0, width: 4, height: 4, rowBytes: 16) }
         #expect(short.pixels.isEmpty)
+        let huge = [UInt8]().withUnsafeBytes { CastView.render(rgba: $0, width: Int.max, height: 1, rowBytes: 0) }
+        #expect(huge.pixels.isEmpty)
     }
 }

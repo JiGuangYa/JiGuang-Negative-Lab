@@ -184,6 +184,7 @@ struct BatchChange: Sendable {
         take(\.adjustments.negativeConversionMethod)
         take(\.adjustments.densityCalibration)
         take(\.adjustments.neutralWhiteBalance)
+        take(\.adjustments.healSpots)
     }
 }
 

@@ -78,6 +78,16 @@ package extension NegativeConversionMethod {
     }
 }
 
+package extension ColorPaperResponse {
+    var title: String {
+        switch self {
+        case .neutral: L10n.catalogueTitle("windows.paperResponse.neutral", fallback: "中性")
+        case .soft: L10n.catalogueTitle("windows.paperResponse.soft", fallback: "柔和")
+        case .contrasty: L10n.catalogueTitle("windows.paperResponse.contrasty", fallback: "反差")
+        }
+    }
+}
+
 /// Preferences domain. `JNL_DEFAULTS_SUITE` isolates QA and diagnostics runs
 /// from the user's real preferences, like the `JNL_*_PATH` data overrides.
 package enum AppDefaults {
@@ -142,6 +152,7 @@ package enum SpatialEditingMode: String, Sendable, Codable {
     case none
     case neutralWhiteBalance
     case greyPair
+    case fade
     case radialMask
     case densityFilmBase
     case densityMaximum
@@ -287,10 +298,12 @@ package struct LibraryFilter: Equatable, Sendable, Codable {
 
 package enum BatchOperationKind: String, Sendable, Codable {
     case conversion
+    case dust
 
     package var title: String {
         switch self {
         case .conversion: "批量去色罩"
+        case .dust: "批量自动除尘"
         }
     }
 }
@@ -560,6 +573,12 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     package var copyIndex: Int?
     /// How the frame was exposed, for all copies of the photo.
     package var record: FrameRecord?
+    /// Optional catalogue words attached to this frame. Missing in older
+    /// libraries and omitted again when no words were entered.
+    package var keywords: [String]?
+    /// Optional title and caption supplied by the photographer.
+    package var title: String?
+    package var caption: String?
     /// Reversal film is a positive already: it is never inverted, and counts
     /// as developed. `isConverted` stays false. Stored only when true.
     package var isSlide: Bool?
@@ -577,6 +596,9 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     /// The last file made from this photo. Missing before 0.31 and until one
     /// was exported.
     package var lastExport: ExportRecord?
+    /// The photo this finished file was made from, to be retouched in another
+    /// program. It is a positive for good. Stored only for such files.
+    package var retouchedFrom: UUID?
     /// Present only when reorienting a fractional crop would lose precision.
     private var cropBeforeRAWPolicyChange: FrameCrop?
 
@@ -620,6 +642,9 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         self.rawSourceOrientation = rawSourceOrientation
         self.rawEXIFOrientation = rawEXIFOrientation
         self.originalFileInfo = originalFileInfo
+        self.keywords = nil
+        self.title = nil
+        self.caption = nil
     }
 
     package var filmKind: FilmKind { isSlide == true ? .slide : isBlackAndWhite == true ? .blackAndWhite : .negative }
@@ -629,7 +654,9 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
 
     /// Marks a photo that was given a look as developed.
     package mutating func markDeveloped() {
-        if isSlide != true { isConverted = true }
+        if isSlide != true {
+            isConverted = true
+        }
     }
 
     package mutating func relink(to url: URL, info: OriginalFileInfo?, changed: Bool = false) {
@@ -735,7 +762,11 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         copy.copyOf = familyID
         copy.copyIndex = index
         copy.record = record
+        copy.keywords = keywords
+        copy.title = title
+        copy.caption = caption
         copy.isSlide = isSlide
+        copy.retouchedFrom = retouchedFrom
         copy.otherDevelopment = otherDevelopment
         copy.isBlackAndWhite = isBlackAndWhite
         copy.otherMonochrome = otherMonochrome
@@ -868,6 +899,7 @@ package extension FilmAsset {
 
     /// Handles the photo as this kind of film.
     mutating func treat(as kind: FilmKind, aspect: Double) {
+        guard kind == .slide || !isRetouched else { return }
         treatAsBlackAndWhite(false)
         treatAsSlide(kind == .slide, aspect: aspect)
         treatAsBlackAndWhite(kind == .blackAndWhite)
@@ -909,7 +941,7 @@ package extension FilmAsset {
     /// Handles the photo as reversal film or as a negative. Each kind keeps
     /// its own development; turns, crop and dust repairs belong to both.
     mutating func treatAsSlide(_ slide: Bool, aspect: Double) {
-        guard slide != (isSlide == true) else { return }
+        guard slide != (isSlide == true), slide || !isRetouched else { return }
         let start = self
         func fresh(_ slide: Bool) -> FilmAdjustments {
             (slide ? .neutral : FilmAdjustments()).withFraming(of: adjustments)
@@ -1031,6 +1063,11 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     /// One self-contained calibration for the fixed camera/light setup used by
     /// this roll. Optional keeps all pre-0.16 libraries source-compatible.
     package var flatFieldProfile: FlatFieldProfile?
+    /// The film base and density range the frames of the roll share. Absent
+    /// unless asked for.
+    package var sharedRange: SharedDensityRange?
+    /// The colour of white, taken from another roll.
+    package var borrowedWhite: BorrowedWhite?
     /// Photos added to a roll of reversal film are slides from the start.
     /// Stored only when true.
     package var isSlide: Bool?

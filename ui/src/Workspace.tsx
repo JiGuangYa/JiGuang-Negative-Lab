@@ -23,7 +23,7 @@ import {
   Layer20Regular,
   Dismiss20Regular,
 } from '@fluentui/react-icons'
-import { get, useUI, ui, isEmpty, command, client, fail, defaultLayout, rememberLayout, sheet } from './store'
+import { get, useUI, ui, isEmpty, command, client, fail, defaultLayout, rememberLayout, sheet, textScale } from './store'
 import { useTooltips } from './design/Tooltips'
 import { t } from './i18n'
 import { Library, Contact } from './Library'
@@ -303,6 +303,7 @@ function Pane({
   max,
   change,
   right = false,
+  scales = true,
 }: {
   label: string
   children: ReactNode
@@ -311,8 +312,13 @@ function Pane({
   max: number
   change: (n: number) => void
   right?: boolean
+  /** Whether it holds text, which may be larger. */
+  scales?: boolean
 }) {
-  const start = useRef(0)
+  const start = useRef(0),
+    text = useUI(textScale),
+    // As --text-pane in the style sheet.
+    factor = scales ? 1 + (text - 1) * 0.6 : 1
   const handle = (
     <div
       data-feature="workspace.resize"
@@ -330,7 +336,7 @@ function Pane({
       }}
       onPointerMove={(e) => {
         if (e.currentTarget.hasPointerCapture(e.pointerId)) {
-          change(clamp(width + (e.clientX - start.current) * (right ? -1 : 1), min, max))
+          change(clamp(width + ((e.clientX - start.current) / factor) * (right ? -1 : 1), min, max))
           start.current = e.clientX
         }
       }}
@@ -343,7 +349,7 @@ function Pane({
     />
   )
   return (
-    <aside aria-label={t(label)} className={s.pane} style={{ width }}>
+    <aside aria-label={t(label)} className={s.pane} style={{ width: width * factor }}>
       {right && handle}
       {children}
       {!right && handle}
@@ -474,7 +480,7 @@ export function Workspace() {
             <Library />
           </Pane>
         )}
-        {!empty && !alone && <Pane label="contact.grid" width={middle} min={154} max={640} change={M}>
+        {!empty && !alone && <Pane label="contact.grid" scales={false} width={middle} min={154} max={640} change={M}>
           <Contact />
         </Pane>}
         <div className={s.center}>

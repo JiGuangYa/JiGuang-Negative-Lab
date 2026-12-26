@@ -128,6 +128,11 @@ test('what cannot be done now keeps its place, dimmed', async ({ page }) => {
   await expect(feature(flyout(page), 'library.export')).toBeDisabled()
   await submenu(page, 'copyStand').click()
   await expect(feature(flyout(page), 'library.tether')).toBeDisabled()
+  await submenu(page, 'orientation').click()
+  const orientation = flyout(page).getByRole('menuitemradio')
+  await expect(orientation).toHaveCount(2)
+  await expect(orientation.first()).toBeDisabled()
+  await expect(orientation.last()).toBeDisabled()
 })
 
 test('the command palette tells where a command lives', async ({ page }) => {

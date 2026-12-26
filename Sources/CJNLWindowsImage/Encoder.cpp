@@ -12,7 +12,7 @@ struct JNLWriter {
     bool gray;
     std::vector<BYTE> rgb;
 
-    HRESULT open(const wchar_t *path, int kind, UINT w, UINT h, int bits, bool grayscale, float quality,
+    HRESULT open(const wchar_t *path, int kind, UINT w, UINT h, int bits, bool grayscale, float quality, double resolution,
                  const BYTE *icc, UINT length) {
         CHECK(apartment.factory(factory));
         CHECK(factory->CreateStream(&file));
@@ -39,7 +39,7 @@ struct JNLWriter {
         }
         CHECK(frame->Initialize(options.Get()));
         CHECK(frame->SetSize(w, h));
-        CHECK(frame->SetResolution(72, 72));
+        CHECK(frame->SetResolution(resolution, resolution));
         GUID requested = bits == 16 ? GUID_WICPixelFormat48bppRGB : GUID_WICPixelFormat24bppBGR;
         gray = grayscale;
         if (gray) requested = bits == 16 ? GUID_WICPixelFormat16bppGray : GUID_WICPixelFormat8bppGray;
@@ -57,10 +57,10 @@ struct JNLWriter {
 };
 
 int32_t jnl_writer_create(const uint16_t *path, int kind, uint32_t width, uint32_t height,
-                          int bits, int gray, float quality, const uint8_t *icc, uint32_t length, JNLWriter **writer) {
+                          int bits, int gray, float quality, double resolution, const uint8_t *icc, uint32_t length, JNLWriter **writer) {
     *writer = new(std::nothrow) JNLWriter;
     if (!*writer) return E_OUTOFMEMORY;
-    return (*writer)->open(reinterpret_cast<const wchar_t *>(path), kind, width, height, bits, gray != 0, quality, icc, length);
+    return (*writer)->open(reinterpret_cast<const wchar_t *>(path), kind, width, height, bits, gray != 0, quality, resolution, icc, length);
 }
 
 int32_t jnl_writer_write(JNLWriter *writer, const uint8_t *rgba, uint32_t rows) {
