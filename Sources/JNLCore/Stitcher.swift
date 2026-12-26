@@ -153,7 +153,7 @@ struct StitchCanvas {
                 stack.append((start, heights[x]))
             }
         }
-        guard best.area > 0, Double(best.area) >= 0.6 * Double(total) else { throw StitchProblem.gaps }
+        guard best.area > 0, Double(best.area) >= 0.75 * Double(total) else { throw StitchProblem.gaps }
         // On whole pixels of the first shot, which then stays as sharp as it was.
         let corner = low + SIMD2(Double(best.x), Double(best.y)) * cell
         let grid = size / 2

@@ -11,7 +11,7 @@ struct StitchShading: Sendable {
 
     static func basis(_ u: SIMD2<Double>) -> [Double] {
         let r = u.x * u.x + u.y * u.y
-        return [u.x, u.y, u.x * u.x, u.x * u.y, u.y * u.y, r * r]
+        return [r, r * r, u.x * u.x - u.y * u.y, u.x * u.y, u.x, u.y]
     }
 
     /// What a shot is too bright at this place.
@@ -89,10 +89,11 @@ struct StitchShading: Sendable {
                         for (q, b) in row { normal[p * unknown + q] += weight * a * b }
                     }
                 }
-                // A slope over the whole shot looks just like another
-                // exposure. Without proof there is none.
+                // A lens darkens in circles. Anything else needs proof, and
+                // a slope over the whole shot looks just like another
+                // exposure.
                 for p in 0..<unknown {
-                    let trust = p < count - 1 ? 0.0001 : p < count + 1 ? 0.04 : 0.0004
+                    let trust = p < count - 1 ? 0.0001 : p < count + 1 ? 0.0002 : p < count + 3 ? 0.02 : 0.1
                     normal[p * unknown + p] += trust * Double(samples.count) * 0.01
                 }
                 guard let solution = stitchSolve(normal, right) else { break }

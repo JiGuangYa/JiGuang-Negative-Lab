@@ -395,6 +395,23 @@ struct StitchAligner {
         return found.compactMap { $0 }
     }
 
+    /// Takes the mean and an even slope out of a square patch.
+    private static func level(_ values: inout [Float], _ side: Int) {
+        let radius = side / 2, count = side * side
+        var mean: Float = 0, sx: Float = 0, sy: Float = 0, size: Float = 0
+        for n in 0..<count {
+            let x = Float(n % side - radius), y = Float(n / side - radius)
+            mean += values[n]
+            sx += values[n] * x
+            sy += values[n] * y
+            size += x * x
+        }
+        mean /= Float(count)
+        sx /= size
+        sy /= size
+        for n in 0..<count { values[n] -= mean + sx * Float(n % side - radius) + sy * Float(n / side - radius) }
+    }
+
     private func patch(_ a: StitchPlane, _ b: StitchPlane, _ i: Int, _ j: Int, _ g: StitchGeometry,
                        _ cx: Int, _ cy: Int, _ radius: Int, _ reach: Double) -> StitchMatch? {
         let side = 2 * radius + 1, count = side * side
@@ -402,20 +419,22 @@ struct StitchAligner {
         let x0 = Double(cx), y0 = Double(cy), centre = target(x0, y0)
         let along = target(x0 + 1, y0) - centre, down = target(x0, y0 + 1) - centre
         var template = [Float](repeating: 0, count: count), gx = template, gy = template
-        var mean: Float = 0, xx: Float = 0, xy: Float = 0, yy: Float = 0
+        var xx: Float = 0, xy: Float = 0, yy: Float = 0
         a.values.withUnsafeBufferPointer { p in
             for n in 0..<count {
                 let at = (cy + n / side - radius) * a.width + cx + n % side - radius
                 template[n] = p[at]
                 gx[n] = (p[at + 1] - p[at - 1]) / 2
                 gy[n] = (p[at + a.width] - p[at - a.width]) / 2
-                mean += p[at]
             }
         }
-        mean /= Float(count)
+        // Falloff runs the other way on the other shot, and would push the
+        // patch aside.
+        Self.level(&template, side)
+        Self.level(&gx, side)
+        Self.level(&gy, side)
         var energy: Float = 0
         for n in 0..<count {
-            template[n] -= mean
             energy += template[n] * template[n]
             xx += gx[n] * gx[n]
             xy += gx[n] * gy[n]
@@ -430,16 +449,13 @@ struct StitchAligner {
             let place = centre + along * shift.x + down * shift.y
             let edge = Double(radius) * 1.2 + 2
             guard place.x > edge, place.y > edge, place.x < Double(b.width) - edge - 1, place.y < Double(b.height) - edge - 1 else { return nil }
-            var middle: Float = 0
             for n in 0..<count {
                 let q = place + along * Double(n % side - radius) + down * Double(n / side - radius)
                 sample[n] = stitchCubic(b, q.x, q.y)
-                middle += sample[n]
             }
-            middle /= Float(count)
+            Self.level(&sample, side)
             var cross: Float = 0, own: Float = 0
             for n in 0..<count {
-                sample[n] -= middle
                 cross += sample[n] * template[n]
                 own += sample[n] * sample[n]
             }
