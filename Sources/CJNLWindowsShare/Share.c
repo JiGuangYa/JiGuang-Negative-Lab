@@ -187,6 +187,16 @@ int32_t jnl_share_dragged_files(const uint16_t *paths, void **memory) {
     return hr;
 }
 
+int32_t jnl_share_pointer_outside(void) {
+    POINT at;
+    HWND hwnd = GetCursorPos(&at) ? WindowFromPoint(at) : NULL;
+    if (!hwnd) return 0;
+    // The page itself runs in another process, inside a window of this one.
+    DWORD owner = 0;
+    GetWindowThreadProcessId(GetAncestor(hwnd, GA_ROOT), &owner);
+    return owner != GetCurrentProcessId();
+}
+
 enum { DRAG_MESSAGE = WM_APP + 1 };
 typedef struct {
     IDataObject *data;

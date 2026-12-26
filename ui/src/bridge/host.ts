@@ -24,6 +24,8 @@ export interface HostEvents {
     reducedTransparency?: boolean
     reducedMotion?: boolean
     fullscreen?: boolean
+    /** The text size of Windows, 1 to 2.25. */
+    textScale?: number
   }
   'host.filesDropped': { paths: string[] }
   'host.openRequested': { paths: string[] }

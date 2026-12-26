@@ -3,7 +3,8 @@
 public enum DustView {
     public static func overlay(rgba: UnsafeRawBufferPointer, width: Int, height: Int,
                                rowBytes: Int, sensitivity: Double) -> [UInt8] {
-        guard width > 0, height > 0, rowBytes > 0, width <= rowBytes / 4, height <= rgba.count / rowBytes else { return [] }
+        guard width > 0, height > 0, width <= Int.max / 4, rowBytes > 0, width <= rowBytes / 4,
+              height <= Int.max / (width * 4), height <= rgba.count / rowBytes else { return [] }
         let gain = 2 + 12 * min(1, max(0, sensitivity))
         var output = [UInt8](repeating: 0, count: width * height * 4)
         func luma(_ i: Int) -> Int {

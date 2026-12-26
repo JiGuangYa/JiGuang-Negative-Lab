@@ -29,7 +29,7 @@ struct ContactSheetView: View {
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 8)
                         Button(L10n.catalogueTitle("windows.album.save-search", fallback: "存为相簿")) { store.perform(.newAlbum) }
-                            .controlSize(.small)
+                            .textControlSize(.small)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 6)
@@ -48,7 +48,7 @@ struct ContactSheetView: View {
                         Button("关闭", systemImage: "xmark") { store.backupStatus.warning = nil }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.glass)
-                            .controlSize(.small)
+                            .textControlSize(.small)
                     }
                     .padding(10)
                     .glassEffect(.regular.tint(.orange.opacity(0.12)), in: .rect(cornerRadius: 12))
@@ -142,6 +142,7 @@ struct ContactSheetView: View {
                 // jnl-feature: contact.offline
                 sourceMissing: store.isSourceMissing(asset),
                 changedSinceExport: store.exportState(of: asset) == .changed,
+                scanWarning: store.scanWarningText(of: asset),
                 rollName: store.rollName(besides: asset)
             )
         }
@@ -202,10 +203,26 @@ struct ContactSheetView: View {
                 Divider()
                 photoCommand(.lock, asset)
             }
+            Menu(StudioMenu.Family.photoAlbums.title) {
+                photoCommand(.albumFromSelection, asset)
+                if !store.photoAlbums.isEmpty { Divider() }
+                ForEach(store.photoAlbums) { album in
+                    let command = StudioCommand.toggleAlbum(album.id)
+                    photoKind(command, asset, isOn: store.isOn(command, source: .photo(asset.id)) == true)
+                }
+                Divider()
+                photoCommand(.removeFromAlbum, asset)
+                Divider()
+                ForEach(AlbumStep.allCases, id: \.self) { step in photoCommand(.arrange(step), asset) }
+            }
             photoCommand(.reuse, asset)
             photoCommand(.autoBalance, asset)
             photoCommand(.matchReference, asset)
             Divider()
+            Menu(L10n.catalogueTitle("windows.menu.output", fallback: "修图与打印")) {
+                photoCommand(.externalEdit, asset)
+                photoCommand(.printPhotos, asset)
+            }
             if store.canPerform(.relinkPhoto, source: .photo(asset.id)) {
                 photoCommand(.relinkPhoto, asset)
             } else {
@@ -315,18 +332,23 @@ struct ContactSheetView: View {
 
     // jnl-feature: contact.sort
     private var sortMenu: some View {
-        @Bindable var store = store
-        return Menu {
-            Picker("排序", selection: $store.sortOrder) {
+        Menu {
+            Picker("排序", selection: Binding<AssetSortOrder?>(
+                get: { store.showsAlbumOrder ? nil : store.sortOrder }, set: { store.sort(by: $0) }
+            )) {
+                if store.selectedPhotoAlbum != nil {
+                    // jnl-feature: album.order
+                    Text(L10n.catalogueTitle("windows.album.order", fallback: "自定顺序")).tag(AssetSortOrder?.none)
+                }
                 ForEach(StudioOptions.sortOrders) { order in
-                    Text(order.title).tag(order)
+                    Text(order.title).tag(AssetSortOrder?.some(order))
                 }
             }
             .pickerStyle(.inline)
         } label: {
             Label("排序", systemImage: "arrow.up.arrow.down")
         }
-        .help("照片排序：\(store.sortOrder.title)")
+        .help("照片排序：\(store.showsAlbumOrder ? L10n.catalogueTitle("windows.album.order", fallback: "自定顺序") : store.sortOrder.title)")
     }
 
     // MARK: Footer and empty states
@@ -347,7 +369,7 @@ struct ContactSheetView: View {
             if store.canRecoverLibrary {
                 Button("恢复图库…") { store.presentLibraryRecovery() }
                     .buttonStyle(.glassProminent)
-                    .controlSize(.small)
+                    .textControlSize(.small)
             }
         }
         .padding(.horizontal, 12)
@@ -368,7 +390,7 @@ struct ContactSheetView: View {
                 .font(.caption2)
                 .foregroundStyle(AppTheme.tertiaryLabel)
             Slider(value: $thumbnailSize, in: 72...220)
-                .controlSize(.mini)
+                .textControlSize(.mini)
                 .frame(width: 96)
                 .accessibilityLabel("缩略图大小")
             Image(systemName: "photo")
@@ -400,7 +422,7 @@ struct ContactSheetView: View {
             } description: {
                 Text(store.emptyStateDescription)
             } actions: {
-                if store.selectedSection != .trash {
+                if store.selectedSection != .trash, store.selectedPhotoAlbum == nil {
                     Button("导入胶片…") { store.importWithPanel() }
                         .buttonStyle(.glassProminent)
                         .disabled(store.isBatchRunning || store.isImporting)
@@ -415,6 +437,7 @@ struct ContactSheetView: View {
         case .missingOriginals: "externaldrive.badge.checkmark"
         case .unconverted: "checkmark.circle"
         case .favorites: "heart"
+        case .smartAlbum where store.selectedPhotoAlbum != nil: "rectangle.stack"
         default: "film"
         }
     }
@@ -429,6 +452,7 @@ private struct ContactSheetCell: View {
     let isPrimary: Bool
     let sourceMissing: Bool
     let changedSinceExport: Bool
+    let scanWarning: String?
     let rollName: String?
 
     var body: some View {
@@ -450,7 +474,7 @@ private struct ContactSheetCell: View {
                         .font(.system(size: 8.5, weight: .semibold))
                         .foregroundStyle(.white)
                         .padding(.horizontal, 5)
-                        .frame(height: 15)
+                        .frame(height: CGFloat(15).withText)
                         .background(.black.opacity(0.62), in: Capsule())
                         .padding(5)
                         .help("虚拟副本 \(copy)")
@@ -475,6 +499,13 @@ private struct ContactSheetCell: View {
                     .foregroundStyle(selected ? AppTheme.accent : AppTheme.secondaryLabel)
                     .lineLimit(1)
                     .fixedSize()
+                if let scanWarning {
+                    // jnl-feature: contact.scan-warning
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 9))
+                        .foregroundStyle(AppTheme.secondaryLabel)
+                        .help(scanWarning)
+                }
                 Spacer(minLength: 2)
                 if asset.rating > 0 {
                     HStack(spacing: 0) {

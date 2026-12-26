@@ -18,8 +18,9 @@ struct SettingsView: View {
                 KeyboardShortcutsView()
             }
         }
-        .frame(width: 560, height: 600)
+        .frame(width: CGFloat(560).withText, height: 600)
         .scenePadding()
+        .scalesText()
     }
 }
 
@@ -28,6 +29,8 @@ private struct GeneralSettingsView: View {
     @Environment(LibraryStore.self) private var store
     // jnl-feature: settings.appearance
     @AppStorage(AppAppearance.defaultsKey) private var appearance = AppAppearance.dark.rawValue
+    // jnl-feature: settings.text-size
+    @AppStorage(InterfaceTextSize.defaultsKey) private var textSize = InterfaceTextSize.standard
     // jnl-feature: settings.quality
     @AppStorage(PreviewQuality.defaultsKey) private var previewQuality = PreviewQuality.standard.rawValue
     @AppStorage("JNLShowsFilmstrip") private var showsFilmstrip = false
@@ -40,6 +43,8 @@ private struct GeneralSettingsView: View {
     @AppStorage(AutomaticBalance.colourKey) private var balancesColour = true
     // jnl-feature: settings.auto-headroom
     @AppStorage(AutomaticBalance.toneKey) private var keepsQuietScenes = true
+    // jnl-feature: settings.notify
+    @AppStorage(LibraryStore.notifiesDefaultsKey) private var notifies = true
 
     var body: some View {
         Form {
@@ -51,6 +56,13 @@ private struct GeneralSettingsView: View {
                 }
                 .pickerStyle(.segmented)
                 Text("深色环境最适合判断负片转正后的影调；浅色与跟随系统同样使用原生 Liquid Glass。")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryLabel)
+                Picker(L10n.catalogueTitle("windows.settings.text-size", fallback: "界面文字"), selection: $textSize) {
+                    ForEach(InterfaceTextSize.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Text(L10n.catalogueTitle("windows.text.hint", fallback: "用于 JNL 的面板、列表和对话框，照片与导出不受影响。"))
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
@@ -81,6 +93,13 @@ private struct GeneralSettingsView: View {
                 Toggle(L10n.catalogueTitle("windows.settings.auto-balance", fallback: "自动校正整卷共有的偏色"), isOn: $balancesColour)
                 Toggle(L10n.catalogueTitle("windows.settings.auto-headroom", fallback: "不把灰蒙蒙的画面提到全白"), isOn: $keepsQuietScenes)
                 Text(L10n.catalogueTitle("windows.settings.development.hint", fallback: "去色罩和重新分析时生效，结果可在检查器里调整或移除。以前处理过的照片不变。"))
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.secondaryLabel)
+            }
+
+            Section {
+                Toggle(L10n.catalogueTitle("windows.settings.notify", fallback: "后台完成时通知"), isOn: $notifies)
+                Text(L10n.catalogueTitle("windows.settings.notify.hint", fallback: "去色罩、导出、印样、网页相册或打印超过 20 秒，而你在用其他软件时，系统会通知你。通知没有声音，也不显示照片和胶卷的名称。"))
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
@@ -125,6 +144,7 @@ private struct GeneralSettingsView: View {
         }
         .formStyle(.grouped)
         .onChange(of: appearance) { _, value in AppAppearance.apply(value) }
+        .onChange(of: textSize) { _, value in TextScale.apply(value) }
         .onChange(of: previewQuality) { _, _ in store.previewQualityDidChange() }
     }
 }
@@ -211,12 +231,7 @@ private struct ExportSettingsView: View {
                     }
                 }
                 GrayscaleExportToggle(recipe: $store.exportRecipe)
-                Picker("输出尺寸", selection: $store.exportRecipe.maxLongEdge) {
-                    Text("原始尺寸").tag(Int?.none)
-                    ForEach(StudioOptions.longEdges, id: \.self) { edge in
-                        Text("长边 \(edge) px").tag(Int?.some(edge))
-                    }
-                }
+                ExportSizePickers(recipe: $store.exportRecipe)
                 ExportSharpeningPickers(sharpening: $store.exportRecipe.sharpening)
                 Toggle("写入评分、色标与胶片信息（XMP）", isOn: Binding(
                     get: { store.exportRecipe.resolvedEmbedsMetadata },
@@ -256,6 +271,24 @@ private struct ExportSettingsView: View {
             } footer: {
                 Text(L10n.catalogueTitle(
                     "windows.settings.dragOutHint", fallback: "把缩略图拖到其他程序，得到成片的副本；一次最多 20 张，原片不会移动。"
+                ))
+                .font(.caption)
+                .foregroundStyle(AppTheme.secondaryLabel)
+            }
+            Section {
+                LabeledContent(L10n.catalogueTitle("windows.settings.editor", fallback: "修图软件")) {
+                    HStack {
+                        Text(store.externalEditorName ?? L10n.catalogueTitle("windows.settings.editorNone", fallback: "尚未选择"))
+                            .foregroundStyle(store.externalEditor == nil ? AppTheme.secondaryLabel : AppTheme.label)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Button("选择…") { store.chooseExternalEditor() }
+                    }
+                }
+            } footer: {
+                Text(L10n.catalogueTitle(
+                    "windows.settings.editorHint",
+                    fallback: "照片以全尺寸 16 位 TIFF（Adobe RGB）打开，并作为正片加入胶卷；在软件里存储后，这里会自动更新。文件放在导出文件夹旁的“JNL 修图”里。"
                 ))
                 .font(.caption)
                 .foregroundStyle(AppTheme.secondaryLabel)

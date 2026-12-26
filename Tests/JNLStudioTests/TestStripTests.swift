@@ -10,8 +10,8 @@ struct TestStripTests {
         let middle = TestStripValues(exposure: 0.1, contrast: 0.02, temperature: 200, tint: 2)
         let color = middle.cells(.color, .medium)
         #expect(color.count == 9 && color[4].values == middle && color.allSatisfy(\.isAvailable))
-        #expect(color[3].values.temperature == -50 && color[5].values.temperature == 450)
-        #expect(color[1].values.tint == -6 && color[7].values.tint == 10)
+        #expect(color[3].values.temperature == 450 && color[5].values.temperature == -50, "warmer to the right is a lower stored value")
+        #expect(color[1].values.tint == 10 && color[7].values.tint == -6)
         #expect(color.allSatisfy { $0.values.exposure == 0.1 && $0.values.contrast == 0.02 })
         let tone = middle.cells(.tone, .small)
         #expect(tone[3].values.exposure == 0 && tone[5].values.exposure == 0.2 && tone[8].values.contrast == 0.06)
@@ -21,11 +21,11 @@ struct TestStripTests {
     }
 
     @Test func nothingIsOfferedTwiceAtTheEndOfASlider() {
-        let end = TestStripValues(exposure: 2, contrast: 0, temperature: 1_900, tint: -100)
+        let end = TestStripValues(exposure: 2, contrast: 0, temperature: -1_900, tint: 100)
         let tone = end.cells(.tone, .large)
         #expect(tone.map(\.isAvailable) == [true, true, false, true, true, false, true, true, false])
         let color = end.cells(.color, .large)
-        #expect(color[5].values.temperature == 2_000 && color[5].isAvailable)
+        #expect(color[5].values.temperature == -2_000 && color[5].isAvailable)
         #expect(color.prefix(3).allSatisfy { !$0.isAvailable })
     }
 

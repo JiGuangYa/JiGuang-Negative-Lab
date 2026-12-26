@@ -100,9 +100,9 @@ struct PrinterKeyTests {
         #expect(store.routeShortcut("q", repeating: true) && abs(now.exposure - start.exposure - 0.3) < 1e-9)
         store.routeShortcutRelease("q")
         #expect(store.editPosition == steps + 1)
-        for (key, value) in [("w", \FilmAdjustments.contrast), ("e", \.tint), ("r", \.temperature)] {
-            let before = now[keyPath: value]
-            #expect(store.routeShortcut(key) && now[keyPath: value] > before)
+        for (key, control) in [("w", FineTuneControl.contrast), ("e", .tint), ("r", .temperature)] {
+            let spec = store.control(control.id), before = spec.shown(control.stored(in: now))
+            #expect(store.routeShortcut(key) && spec.shown(control.stored(in: now)) > before)
             store.routeShortcutRelease(key)
         }
         #expect(store.editPosition == steps + 4)
@@ -122,13 +122,44 @@ struct PrinterKeyTests {
         try await library.settle()
     }
 
+    /// Slider, keys, strip, recipe and comparison agree what warmer is.
+    @Test func warmerIsTheSameEverywhere() async throws {
+        let library = try await DarkroomLibrary { $0[0].adjustments.temperature = 0; $0[0].adjustments.tint = 0 }
+        defer { library.close() }
+        let store = library.store, warmth = store.control(.temperature), magenta = store.control(.tint)
+        var now: FilmAdjustments { store.selectedAsset!.adjustments }
+        warmth.set(150, in: store)
+        magenta.set(3, in: store)
+        #expect(now.temperature == -150 && now.tint == -3)
+        let slider = now
+        library.undo()
+        library.undo()
+        #expect(now.temperature == 0 && now.tint == 0)
+        store.fineTune(.temperature, up: true)
+        #expect(store.statusNotice.text == "色温 +150")
+        store.fineTune(.tint, up: true)
+        #expect(now.temperature == slider.temperature && now.tint == slider.tint)
+        let strip = TestStripValues(now).cells(.color, .medium)
+        #expect(warmth.shown(strip[5].values.temperature) == 400 && magenta.shown(strip[7].values.tint) == 11)
+        store.beginSharingRecipe()
+        let lines = store.recipeLines.map(\.value.text)
+        #expect(lines.contains("+150") && lines.contains("+3"))
+        store.recipe = nil
+        warmth.reset(in: store)
+        #expect(now.temperature == FilmAdjustments().temperature && !warmth.isModified(warmth.shown(now.temperature)))
+        #expect(warmth.shown(0).sign == .plus, "no minus zero")
+        // A mask was right all along.
+        #expect(store.control(.localTemperature).shown(0.4) == 0.4)
+        try await library.settle()
+    }
+
     @Test func theEndOfASliderIsSaidAndLeavesNoStep() async throws {
-        let library = try await DarkroomLibrary { $0[0].adjustments.tint = 99 }
+        let library = try await DarkroomLibrary { $0[0].adjustments.tint = -99 }
         defer { library.close() }
         let store = library.store
         store.perform(.printerKeys)
         store.routeShortcut("e")
-        #expect(store.selectedAsset?.adjustments.tint == 100 && store.printer?.isAtLimit == false)
+        #expect(store.selectedAsset?.adjustments.tint == -100 && store.printer?.isAtLimit == false)
         store.routeShortcutRelease("e")
         let steps = store.editPosition
         store.routeShortcut("e")
@@ -137,7 +168,7 @@ struct PrinterKeyTests {
         store.perform(.fineTune(.tint, up: true))
         #expect(store.statusNotice.parts.first?.key == "studio.atMaximum")
         store.perform(.fineTune(.tint, up: false))
-        #expect(store.selectedAsset?.adjustments.tint == 97 && store.statusNotice.text == "色调 +97")
+        #expect(store.selectedAsset?.adjustments.tint == -97 && store.statusNotice.text == "色调 +97")
         try await library.settle()
     }
 

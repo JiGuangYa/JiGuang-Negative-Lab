@@ -1,10 +1,10 @@
 import type {
-  RadialLocalAdjustment, ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, HealSpot, MonochromeSettings, NormalizedPoint, NormalizedRect, PixelRequest,
+  RadialLocalAdjustment, ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, HealSpot, MonochromeSettings, NormalizedPoint, NormalizedRect, PhotoPrintSettings, PixelRequest,
 } from '../bridge/generated/studio'
 import { curveValues } from '../bridge/curve'
 import { around, flipY } from '../bridge/picture'
 import { pictureOf } from './geometry'
-import { developed } from '../film'
+import { developed, shownValue } from '../film'
 import { contactGrid, contactPage, frame, full, paperGrades } from '../bridge/generated/spec'
 import { printMap, type MapPage } from './printMap'
 type Work = {
@@ -54,6 +54,8 @@ async function drain() {
       ? contactSheet(job, job.contact)
       : job.request.frame
         ? framed(render(job), job.request.frame, job.caption!)
+        : job.request.photoPrint
+          ? printed(render(job), job.request.photoPrint, job.request.maxDimension)
         : job.map
           ? mapPage(job, job.map)
         : job.card
@@ -324,8 +326,8 @@ function render(job: Work) {
         continue
       }
       const l = (r * 0.25 + g * 0.6 + b * 0.15) / 255
-      let temp = d.temperature * 0.019,
-        tint = d.tint * 0.34,
+      let temp = shownValue('temperature', d.temperature) * 0.019,
+        tint = shownValue('tint', d.tint) * 0.34,
         sat = d.saturation,
         contrast = d.contrast,
         gain = ev
@@ -395,6 +397,28 @@ function render(job: Work) {
       dst[k + 1] = g
       dst[k + 2] = b
     }
+  if ((d.chromaNoiseReduction ?? 0) > 0) {
+    const source = dst.slice(), amount = Math.min(1, Math.max(0, d.chromaNoiseReduction ?? 0)) * 0.72
+    const luma = (offset: number) => 0.2126 * source[offset] + 0.7152 * source[offset + 1] + 0.0722 * source[offset + 2]
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      const at = (Math.max(0, Math.min(width - 1, x)) + Math.max(0, Math.min(height - 1, y)) * width) * 4
+      const centerLuma = luma(at)
+      const centerChroma = [source[at] - centerLuma, source[at + 1] - centerLuma, source[at + 2] - centerLuma]
+      const weighted = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].map(([nx, ny]) => {
+        const i = (Math.max(0, Math.min(width - 1, nx)) + Math.max(0, Math.min(height - 1, ny)) * width) * 4
+        const value = luma(i), chroma = [source[i] - value, source[i + 1] - value, source[i + 2] - value]
+        const edge = Math.max(Math.abs(value - centerLuma), ...chroma.map((v, j) => Math.abs(v - centerChroma[j])))
+        return { chroma, weight: Math.max(0, 1 - edge / 0.12) }
+      })
+      const weightSum = weighted.reduce((sum, value) => sum + value.weight, 0)
+      const average = weightSum > 0
+        ? weighted.reduce((sum, value) => sum.map((v, i) => v + value.chroma[i] * value.weight), [0, 0, 0]).map((v) => v / weightSum)
+        : centerChroma
+      dst[at] = centerLuma + centerChroma[0] * (1 - amount) + average[0] * amount
+      dst[at + 1] = centerLuma + centerChroma[1] * (1 - amount) + average[1] * amount
+      dst[at + 2] = centerLuma + centerChroma[2] * (1 - amount) + average[2] * amount
+    }
+  }
   return out
 }
 /** The negative without its dust. */
@@ -548,6 +572,29 @@ function recipeCard(image: ImageData, { name, film, note, hint, link, rows }: No
   return ctx.getImageData(0, 0, canvas.width, canvas.height)
 }
 
+// JNLCore's PrintPlacement on an A4 printer that cannot reach the outer 4.2 mm.
+function printed(photo: ImageData, { fit, margin }: PhotoPrintSettings, edge: number) {
+  const unit = edge / 297,
+    canvas = new OffscreenCanvas(Math.round(210 * unit), edge),
+    c = canvas.getContext('2d')!,
+    source = new OffscreenCanvas(photo.width, photo.height),
+    inset = Math.max(4.2, margin) * unit,
+    w = canvas.width - 2 * inset,
+    h = canvas.height - 2 * inset
+  source.getContext('2d')!.putImageData(photo, 0, 0)
+  c.fillStyle = '#fff'
+  c.fillRect(0, 0, canvas.width, canvas.height)
+  const turned = photo.width > photo.height,
+    [pw, ph] = turned ? [photo.height, photo.width] : [photo.width, photo.height],
+    scale = (fit === 'fill' ? Math.max : Math.min)(w / pw, h / ph)
+  c.beginPath()
+  c.rect(inset, inset, w, h)
+  c.clip()
+  c.translate(canvas.width / 2, canvas.height / 2)
+  if (turned) c.rotate(Math.PI / 2)
+  c.drawImage(source, (-photo.width * scale) / 2, (-photo.height * scale) / 2, photo.width * scale, photo.height * scale)
+  return c.getImageData(0, 0, canvas.width, canvas.height)
+}
 // The film and the page of JNLCore's ContactSheetGeometry, in millimetres.
 function contactSheet(job: Work, { recipe, cells, title, details, page }: NonNullable<Work['contact']>) {
   const [w, h] = contactPage[recipe.size],

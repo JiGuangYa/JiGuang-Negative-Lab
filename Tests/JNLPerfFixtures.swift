@@ -61,6 +61,7 @@ struct BenchmarkPlan {
     let quick: Bool
     let items: Set<String>
     let count: Int
+    let requestedLibraryCount: Int?
 
     init() throws {
         let env = ProcessInfo.processInfo.environment
@@ -74,6 +75,11 @@ struct BenchmarkPlan {
             throw BenchmarkError("胶卷张数无效")
         }
         count = n
+        if let raw = env["JNL_PERF_LIBRARY_COUNT"], let value = Int(raw), value > 0 {
+            requestedLibraryCount = value
+        } else {
+            requestedLibraryCount = nil
+        }
     }
 
     var rollSize: FrameSize { quick ? FrameSize(900, 600) : FrameSize(6000, 4000) }
@@ -81,7 +87,7 @@ struct BenchmarkPlan {
     var largeSize: FrameSize { quick ? FrameSize(1200, 800) : FrameSize(12000, 8000) }
     var detailEdge: Int { quick ? 768 : 4096 }
     var previews: Int { quick ? 30 : 300 }
-    var libraryCount: Int { quick ? 400 : 20_000 }
+    var libraryCount: Int { requestedLibraryCount ?? (quick ? 400 : 20_000) }
     var needsRoll: Bool { items.contains("export") || items.contains("preview") }
 
     struct Render {

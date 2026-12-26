@@ -3,7 +3,7 @@ import { upload } from './bridge/client'
 import type { MatchFrameState } from './bridge/generated/studio'
 import { B, Check, Sheet, Slider } from './design/Controls'
 import { t } from './i18n'
-import { client, command, useUI } from './store'
+import { client, command, useAssets, useUI } from './store'
 import s from './Match.module.css'
 
 const stem = (name: string) => name.replace(/\.[^.]+$/, '')
@@ -13,7 +13,7 @@ const close = () => void command({ type: 'match', action: 'close' })
  *  it as it is now. */
 export function Match() {
   const session = useUI((u) => u.state.match),
-    assets = useUI((u) => u.assets)
+    assets = useAssets()
   if (!session) return null
   const { frames, changes, reference } = session,
     seen = frames.filter((f) => f.status !== 'waiting').length

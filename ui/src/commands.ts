@@ -29,12 +29,14 @@ import type {
   LightboxSettings,
   FineTuneControl,
   CropAspectPreset,
+  RollGrouping,
+  AlbumStep,
 } from './bridge/generated/studio'
 import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeScales, type MenuRow } from './bridge/generated/spec'
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
-import { balanceable, developed, filmKind, monochrome } from './film'
+import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const kinds = {
@@ -50,6 +52,10 @@ const features: Record<string, string> = {
   findOriginals: 'library.find-originals',
   lightCheck: 'rig.light',
   retakes: 'rig.retakes',
+  fixedDust: 'dust.fixed',
+  sharedRange: 'consistency.range',
+  ownRange: 'inspector.develop.own-range',
+  whiteSource: 'consistency.white-source',
   scanRigs: 'rig.setup',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
@@ -57,11 +63,20 @@ const features: Record<string, string> = {
   reexportChanged: 'export.changed',
   exportQueue: 'queue.show',
   contactSheet: 'print.sheet',
+  printPhotos: 'photoprint.show',
   webAlbum: 'webalbum.show',
   frameLog: 'record.open',
   newAlbum: 'album.new',
   editAlbum: 'album.edit',
   deleteAlbum: 'album.delete',
+  newPhotoAlbum: 'album.create',
+  albumFromSelection: 'album.collect',
+  renameAlbum: 'album.rename',
+  removeFromAlbum: 'album.remove',
+  'arrange.earlier': 'album.earlier',
+  'arrange.later': 'album.later',
+  'arrange.first': 'album.first',
+  'arrange.last': 'album.last',
   renameFiles: 'photo.rename',
   moveToRoll: 'photo.move',
   splitRoll: 'photo.split-roll',
@@ -69,6 +84,7 @@ const features: Record<string, string> = {
   yearbook: 'yearbook.show',
   copy: 'edit.copy',
   copyPhotos: 'edit.copy-photos',
+  externalEdit: 'edit.external',
   cancelShare: 'share.cancel',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
@@ -102,6 +118,10 @@ const features: Record<string, string> = {
   deselect: 'contact.clear',
   palette: 'palette',
   search: 'workspace.search',
+  filterRolls: 'library.roll-filter',
+  'groupRolls.none': 'library.group-none',
+  'groupRolls.year': 'library.group-year',
+  'groupRolls.stock': 'library.group-stock',
   reveal: 'contact.reveal',
   convert: 'edit.convert',
   neutralBalance: 'inspector.local.sample',
@@ -109,6 +129,7 @@ const features: Record<string, string> = {
   rollHeadroom: 'inspector.develop.roll-headroom',
   matchReference: 'match.show',
   greyPair: 'inspector.local.grey-pair',
+  restoreFade: 'inspector.curve.fade',
   addMask: 'inspector.local.add',
   burnEdges: 'inspector.local.edges',
   printMap: 'inspector.local.print-map',
@@ -323,6 +344,7 @@ export const rowLabel = (row: MenuRow) => {
   if (row.command === 'batch') return batchTitle(get())
   const { state, assets } = get(),
     from = row.command === 'reuse' && assets.get(state.lastDevelopedID ?? '')
+  if (row.command === 'externalEdit' && state.preferences.editor) return t('command.externalEditIn', state.preferences.editor)
   if (row.command === 'cancelArchive' && state.archive.pending) return t('archive.discard')
   return from ? t('command.reuseFrom', from.filename) : t(rowTitle(row))
 }
@@ -479,6 +501,10 @@ export function shortcut(e: KeyboardEvent) {
     if (key === 'Escape') return 'canvas.grey-discard'
     if (key === 'Enter') return 'edit.finish'
   }
+  if (get().tool === 'fade') {
+    if (key === 'Escape') return 'canvas.fade-discard'
+    if (key === 'Enter') return 'edit.finish'
+  }
   const name = (get().tool === 'crop' && cropKeys[key]) || shortcuts[key]
   if (e.repeat && !key.includes('Arrow') && !['[', ']'].includes(key)) return
   if (['smaller', 'larger'].includes(name) && get().tool !== 'healSpots') return
@@ -510,6 +536,10 @@ export const rollInView = (s: UI) =>
 export function canFindRetakes(r?: FilmRoll) {
   return !!r && !r.removedAt && r.assets.filter((a) => !a.trashedAt && !a.copyOf && !a.sourceAssetID && !a.isSlide).length >= 2
 }
+export const canFindFixedDust = (r?: FilmRoll) => {
+  const photos = fixedDustPhotos(get().state, r, rollInView(get()))
+  return photos.length >= 4 && photos.some((a) => !holds(get(), a.id, true))
+}
 export function canRoll(name: string, any = rollInView(get())) {
   // A removed roll can only be restored, from its photos.
   const r = any && isActive(any) ? any : undefined
@@ -526,6 +556,10 @@ export function canRoll(name: string, any = rollInView(get())) {
       return photos.length > 0
     case 'library.consistency':
       return photos.some((a) => !a.isSlide)
+    case 'library.shared-range':
+      return !batch && !!r && (sharesRange(r) || photos.filter((a) => a.isConverted && !a.isSlide && !a.copyOf).length >= 3)
+    case 'library.white-source':
+      return !batch && !!r && (!!r.borrowedWhite || photos.some((a) => a.isConverted && filmKind(a) === 'negative'))
     case 'library.whites':
       return !batch && photos.some((a) => a.isConverted && filmKind(a) === 'negative')
     case 'library.slides':
@@ -552,6 +586,16 @@ export function canRoll(name: string, any = rollInView(get())) {
 /** What "export again" takes: of the selection, or else of everything on screen. */
 export const changedPhotos = ({ selectedAssetIDs, filteredAssets, changedExports }: UI['state']) =>
   (selectedAssetIDs.length > 1 ? selectedAssetIDs : filteredAssets).filter((id) => changedExports.includes(id))
+/** The album filled by hand that is open. */
+export const ownAlbum = ({ state }: UI) =>
+  state.selectedSection === 'smartAlbum' ? state.photoAlbums.find((x) => x.id === state.selectedAlbumID) : undefined
+const steps: Record<string, AlbumStep> = {
+  'album.earlier': 'earlier', 'album.later': 'later', 'album.first': 'first', 'album.last': 'last',
+}
+/** Why the photos of an album cannot be arranged, as LibraryStore says it. */
+export const arrangeRefusal = (s: UI) =>
+  !ownAlbum(s) ? t('studio.arrangeInAlbum') : !s.state.albumOrder ? t('studio.arrangeOrder')
+    : !current(s) ? t('studio.selectFirst') : s.state.protection ? t('studio.locked') : undefined
 /** The check mark of a menu row, or undefined for a plain command. */
 export function checked(name: string, s: UI): boolean | undefined {
   const { state } = s
@@ -571,11 +615,16 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'compare.wipe': return comparing(s) && layout(s) === 'wipe'
     case 'compare.side': return comparing(s) && layout(s) === 'sideBySide'
     case 'consistency.show': return !!state.consistency
+    case 'consistency.range': return sharesRange(rollInView(get()))
+    case 'inspector.develop.own-range': return state.density[state.selectedAssetID ?? '']?.sharedRange === 'alone'
     case 'consistency.groups': return !!state.consistency?.lights
     case 'contact.favorite': return !!current(s)?.isFavorite
     case 'inspector.frame.crop': return s.tool === 'crop'
     case 'heal.brush': return s.tool === 'healSpots'
     case 'inspector.frame.bounds': return s.overlay
+    case 'library.group-none':
+    case 'library.group-year':
+    case 'library.group-stock': return state.rollList.grouping === name.slice(14)
     case 'edit.slide':
     case 'edit.negative':
     case 'edit.black-and-white': return !!current(s) && filmKind(current(s)!) === kinds[name]
@@ -638,6 +687,7 @@ export function can(name: string) {
     case 'shell.filmstrip':
       return !isEmpty(s)
     case 'album.new':
+      return !busy && !state.protection && !state.tether?.session && !activeJobs()
     case 'photo.rename':
       return !!a && !trash && !busy && !state.protection && !state.tether?.session && !activeJobs()
     case 'photo.show-roll':
@@ -649,8 +699,23 @@ export function can(name: string) {
     case 'yearbook.show':
       return state.rolls.length > 0
     case 'album.edit':
+      return state.selectedSection === 'smartAlbum' && !ownAlbum(s)
     case 'album.delete':
-      return state.selectedSection === 'smartAlbum'
+      return state.selectedSection === 'smartAlbum' && !state.protection
+    case 'album.create':
+      return state.rolls.some(isActive) && !state.protection
+    case 'album.rename':
+      return !!ownAlbum(s) && !state.protection
+    case 'album.collect':
+    case 'album.toggle':
+      return !!a && !trash && !state.protection
+    case 'album.remove':
+      return !!a && !!ownAlbum(s) && !state.protection
+    case 'album.earlier':
+    case 'album.later':
+    case 'album.first':
+    case 'album.last':
+      return !arrangeRefusal(s)
     case 'edit.undo':
       return state.canUndo || !!state.testStrip
     case 'edit.redo':
@@ -666,7 +731,10 @@ export function can(name: string) {
     case 'edit.copy':
       return !!a && !trash
     case 'edit.copy-photos':
+    case 'photoprint.show':
       return !!a && !trash && !busy
+    case 'edit.external':
+      return !!a && !trash && !busy && !state.protection
     case 'share.cancel':
       return !!state.sharing
     case 'edit.paste':
@@ -677,7 +745,7 @@ export function can(name: string) {
     case 'edit.slide':
     case 'edit.negative':
     case 'edit.black-and-white':
-      return !!a && !held && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && filmKind(s.assets.get(id)!) !== kinds[name])
+      return !!a && !held && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && filmKind(s.assets.get(id)!) !== kinds[name] && (name === 'edit.slide' || !s.assets.get(id)!.retouchedFrom))
     case 'edit.lock':
       return !!a && !trash && state.selectedAssetIDs.some((id) => !!s.assets.get(id) && developed(s.assets.get(id)!) && !waiting(s, id))
     case 'edit.reuse':
@@ -704,12 +772,24 @@ export function can(name: string) {
       return s.tool === 'greyPair'
     case 'canvas.grey-apply':
       return s.tool === 'greyPair' && !!state.greyPair?.targets
+    case 'canvas.fade-discard':
+      return s.tool === 'fade'
+    case 'canvas.fade-group':
+      return s.tool === 'fade' && !!state.fade?.group && !state.fade.isBusy
+    case 'canvas.fade-apply':
+      return s.tool === 'fade' && !!state.fade?.targets
+    case 'inspector.curve.fade':
     case 'inspector.local.grey-pair':
     case 'inspector.curve.grey-pair':
       return editable && developed(a!) && (!a!.adjustments.monochrome?.isEnabled || !!a!.adjustments.pausedSections?.includes('monochrome')) &&
         !a!.adjustments.pausedSections?.includes('curve')
     case 'workspace.search':
       return state.rolls.length > 0
+    case 'library.roll-filter':
+    case 'library.group-none':
+    case 'library.group-year':
+    case 'library.group-stock':
+      return state.rolls.filter(isActive).length > 1
     case 'compare.wipe':
     case 'compare.side':
       return viewable
@@ -739,6 +819,12 @@ export function can(name: string) {
       return !!a && editable
     case 'level.show':
       return !trash && !!currentRoll(s)?.assets.some((x) => !x.trashedAt && !holds(s, x.id, true))
+    case 'consistency.range':
+      return canRoll('library.shared-range')
+    case 'inspector.develop.own-range':
+      return !!a && !trash && !holds(s, a.id) && ['shared', 'alone'].includes(state.density[a.id]?.sharedRange ?? '')
+    case 'consistency.white-source':
+      return canRoll('library.white-source')
     case 'consistency.whites':
       return canRoll('library.whites')
     case 'consistency.show':
@@ -754,6 +840,12 @@ export function can(name: string) {
       return !!a && trash
     case 'contact.restore-roll':
       return trash && !busy && state.selectedAssetIDs.some((id) => s.rollFor.get(id)?.removedAt)
+    case 'library.orientation':
+      // The roll menu is present even when the library is empty. Keep its
+      // choices inert until there is a roll to update, matching Studio's
+      // rawPolicy command validation and avoiding a non-null assertion in the
+      // picker callback.
+      return !!rollInView(s) && !busy && !trash
     case 'library.empty':
       return !!state.counts.trash
     case 'contact.trash':
@@ -766,6 +858,8 @@ export function can(name: string) {
       return !!currentRoll(s)?.flatFieldProfile
     case 'rig.retakes':
       return !trash && canFindRetakes(rollInView(s))
+    case 'dust.fixed':
+      return !trash && canFindFixedDust()
     case 'rig.setup':
     case 'tether.setup':
       return true
@@ -898,6 +992,12 @@ export function rollAction(name: string, r: FilmRoll) {
     case 'library.records':
       void command({ type: 'frameLog', action: 'open', rollID: r.id })
       break
+    case 'library.shared-range':
+      void command({ type: 'consistency', action: 'range', rollID: r.id })
+      break
+    case 'library.white-source':
+      void command({ type: 'whiteSource', action: 'open', rollID: r.id })
+      break
     case 'library.whites':
       void command({ type: 'consistency', action: 'whites', rollID: r.id })
       break
@@ -940,6 +1040,9 @@ export function rollAction(name: string, r: FilmRoll) {
 }
 export function albumAction(name: string, id: string) {
   if (name === 'album.edit') return void command({ type: 'album', action: 'edit', id })
+  // Studio asks for the name, and before it deletes.
+  if (name === 'album.rename') return void command({ type: 'photoAlbum', action: 'rename', id })
+  if (get().state.photoAlbums.some((x) => x.id === id)) return void command({ type: 'photoAlbum', action: 'delete', id })
   const album = get().state.smartAlbums.find((a) => a.id === id)
   studioPrompt(t(name), () => command({ type: 'album', action: 'delete', id }), t('album.deleteText', album?.name ?? ''))
 }
@@ -1011,6 +1114,7 @@ export function execute(name: string, keyboard = false) {
       | 'cancelImport'
       | 'cancelShare'
       | 'copyPhotos'
+      | 'externalEdit'
       | 'checkUpdates'
       | 'reanalyze',
   ) => void command({ type })
@@ -1060,6 +1164,8 @@ export function execute(name: string, keyboard = false) {
       return pick('import', (_, paths) => command({ type: 'import', paths }))
     case 'rig.light':
       return void command({ type: 'lightCheck', action: 'open' })
+    case 'dust.fixed':
+      return void command({ type: 'fixedDust', action: 'open' })
     case 'rig.retakes':
       return void command({ type: 'retakes', action: 'open' })
     case 'rig.setup':
@@ -1166,6 +1272,16 @@ export function execute(name: string, keyboard = false) {
       if (s.tool === 'none' && !comparing(s) && state.densitometer)
         return void command({ type: 'densitometer', action: 'toggle' })
       return ui(s.tool === 'none' ? { comparison: undefined } : { tool: 'none' })
+    case 'inspector.curve.fade':
+      if (s.tool === 'fade') return ui({ tool: 'none' })
+      ui({ compare: false, tool: 'none', curveTool: undefined })
+      return void command({ type: 'fade', action: 'open' })
+    case 'canvas.fade-group':
+      return void command({ type: 'fade', action: 'group' })
+    case 'canvas.fade-apply':
+      return void command({ type: 'fade', action: 'apply' })
+    case 'canvas.fade-discard':
+      return void command({ type: 'fade', action: 'discard' })
     case 'inspector.local.grey-pair':
     case 'inspector.curve.grey-pair':
       if (s.tool === 'greyPair') return ui({ tool: 'none' })
@@ -1180,6 +1296,14 @@ export function execute(name: string, keyboard = false) {
       return ui({ tool: 'none' })
     case 'workspace.search':
       return void document.querySelector<HTMLInputElement>('[data-feature="workspace.search"]')?.focus()
+    case 'library.roll-filter':
+      ui({ photoOnly: false, sidebar: true })
+      // The sidebar may only just be on its way.
+      return void requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[data-feature="library.roll-filter"] input')?.focus())
+    case 'library.group-none':
+    case 'library.group-year':
+    case 'library.group-stock':
+      return void command({ type: 'rollList', action: 'group', grouping: name.slice(14) as RollGrouping })
     case 'edit.undo':
       return simple('undo')
     case 'edit.redo':
@@ -1208,6 +1332,8 @@ export function execute(name: string, keyboard = false) {
       return simple('copy')
     case 'edit.copy-photos':
       return simple('copyPhotos')
+    case 'edit.external':
+      return simple('externalEdit')
     case 'share.cancel':
       return simple('cancelShare')
     case 'edit.paste':
@@ -1234,6 +1360,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'prepareExport', changed: true })
     case 'print.sheet':
       return void command({ type: 'contactSheet', action: 'open' })
+    case 'photoprint.show':
+      return void command({ type: 'photoPrint', action: 'open' })
     case 'webalbum.show':
       return void command({ type: 'webAlbum', action: 'open' })
     case 'level.show':
@@ -1259,7 +1387,17 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'yearbook', action: 'open' })
     case 'album.new':
       return void command({ type: 'album', action: 'new' })
+    case 'album.create':
+    case 'album.collect':
+    case 'album.remove':
+      return void command({ type: 'photoAlbum', action: name.slice(6) as 'create' })
+    case 'album.earlier':
+    case 'album.later':
+    case 'album.first':
+    case 'album.last':
+      return void command({ type: 'photoAlbum', action: 'arrange', step: steps[name] })
     case 'album.edit':
+    case 'album.rename':
     case 'album.delete':
       return albumAction(name, state.selectedAlbumID!)
     case 'record.open':
@@ -1281,6 +1419,12 @@ export function execute(name: string, keyboard = false) {
       return lightboxSettings({ showsDetails: !state.lightboxSettings.showsDetails })
     case 'lightbox.zoom':
       return lightboxSettings({ loupeScale: after(loupeScales, state.lightboxSettings.loupeScale) })
+    case 'consistency.range':
+      return void command({ type: 'consistency', action: 'range', rollID: rollInView(get())?.id })
+    case 'inspector.develop.own-range':
+      return void command({ type: 'consistency', action: 'ownRange' })
+    case 'consistency.white-source':
+      return void command({ type: 'whiteSource', action: 'open', rollID: rollInView(get())?.id })
     case 'consistency.whites':
       return void command({ type: 'consistency', action: 'whites', rollID: rollInView(get())?.id })
     case 'consistency.groups':

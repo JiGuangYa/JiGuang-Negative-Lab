@@ -73,6 +73,9 @@ struct PortableParity {
         variant("split-grade") {
             $0.monochrome = MonochromeSettings(paperGrade: 5, highlightGrade: -1)
         }
+        variant("chroma-noise") { $0.chromaNoiseReduction = 1 }
+        variant("paper-soft") { $0.paperResponse = .soft }
+        variant("paper-contrasty") { $0.paperResponse = .contrasty }
         variant("roll-off") {
             $0.highlightRollOff = 0.8
             $0.shadowRollOff = 0.6

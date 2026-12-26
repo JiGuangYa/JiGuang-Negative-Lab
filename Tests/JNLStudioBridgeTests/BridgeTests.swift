@@ -419,6 +419,24 @@ struct BridgeTests {
         #expect(session.bridge.snapshot().contactSheet == nil && session.bridge.snapshot().contactSheetRecipe.layout == .medium)
     }
 
+    @Test func theWhiteOfAnotherRollNeedsOne() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        #expect(try await session.send("command", ["type": "whiteSource", "action": "open"])?["ok"] as? Bool == false)
+        store.mutateSelectedAsset { $0.isConverted = true }
+        try await session.send("command", ["type": "whiteSource", "action": "open"])
+        for _ in 0..<800 where session.bridge.snapshot().whiteSource?.isSearching != false { try await Task.sleep(for: .milliseconds(5)) }
+        let state = try #require(session.bridge.snapshot().whiteSource)
+        #expect(state.choices.isEmpty && state.selected == nil && state.current == nil && !state.summary.isEmpty)
+        #expect(try await session.send("command", ["type": "whiteSource", "action": "choose"])?["ok"] as? Bool == false)
+        for action in ["apply", "remove"] { try await session.send("command", ["type": "whiteSource", "action": action]) }
+        #expect(store.rolls[0].borrowedWhite == nil && store.whiteSource != nil)
+        try await session.send("command", ["type": "whiteSource", "action": "close"])
+        #expect(session.bridge.snapshot().whiteSource == nil)
+    }
+
     @Test func rollsAreComparedFrameByFrame() async throws {
         let session = try Session()
         defer { session.cleanup() }
@@ -428,6 +446,9 @@ struct BridgeTests {
         let state = try #require(session.bridge.snapshot().consistency)
         #expect(state.report.frames.map(\.id) == [id] && state.current == id && state.report.measuredCount == 0)
         #expect(state.notes.map { $0.map(\.key) } == [["consistency.tooFew"]])
+        #expect(!state.range.isOn && state.range.refusal?.map(\.key) == ["studio.sharedRangeFew"])
+        for action in ["range", "ownRange"] { try await session.send("command", ["type": "consistency", "action": action]) }
+        #expect(session.bridge.store.rolls[0].sharedRange == nil)
         try await session.send("command", ["type": "consistency", "action": "select", "id": id.uuidString])
         #expect(session.bridge.store.selectedAssetIDs == [id])
         try await session.send("command", ["type": "consistency", "action": "outliers", "issue": "warm"])
@@ -549,6 +570,28 @@ struct BridgeTests {
         try await session.send("command", ["type": "yearbook", "action": "open"])
         try await session.send("command", ["type": "yearbook", "action": "close"])
         #expect(session.bridge.snapshot().yearbook == nil)
+    }
+
+    @Test func theRollsOfTheSidebarAreFilteredAndGrouped() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        // One roll has nothing to sort.
+        #expect(try await session.send("command", ["type": "rollList", "action": "group", "grouping": "stock"])?["ok"] as? Bool == false)
+        var other = FilmRoll(name: "Harbour", filmStock: "HP5 Plus")
+        other.assets = []
+        store.rolls.append(other)
+        let first = try #require(store.activeRolls.first)
+        try await session.send("command", ["type": "rollList", "action": "group", "grouping": "stock"])
+        try await session.send("command", ["type": "rollList", "action": "filter", "value": "harb"])
+        var list = session.bridge.snapshot().rollList
+        #expect(list.grouping == .stock && list.filter == "harb" && list.groups.map(\.title) == ["HP5 Plus"])
+        #expect(list.groups[0].rolls == [other.id] && list.other == first.id)
+        try await session.send("command", ["type": "rollList", "action": "filter"])
+        try await session.send("command", ["type": "rollList", "action": "toggle", "value": "stock.hp5 plus"])
+        list = session.bridge.snapshot().rollList
+        #expect(list.other == nil && list.groups.first { $0.title == "HP5 Plus" }?.isFolded == true)
     }
 
     /// The web UI opens a panel when its value appears. While the engine is

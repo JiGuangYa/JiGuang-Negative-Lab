@@ -13,7 +13,7 @@ package extension LibraryStore {
     }
 
     static func storedDustSensitivity(_ defaults: UserDefaults) -> Double {
-        guard defaults.object(forKey: dustSensitivityDefaultsKey) != nil else { return 0.5 }
+        guard defaults.object(forKey: dustSensitivityDefaultsKey) != nil else { return 0.0 }
         return min(1, max(0, defaults.double(forKey: dustSensitivityDefaultsKey)))
     }
 
@@ -250,6 +250,11 @@ package extension LibraryStore {
     /// finds are repaired at once; visible-light finds are proposals to
     /// review and apply.
     func detectDust() {
+        let selected = selectedAssets
+        if selected.count > 1 {
+            detectDustBatch(of: selected)
+            return
+        }
         guard canEditHealSpots, let asset = selectedAsset, !isDetectingDust else { return }
         guard !refuseHeld(framing: true) else { return }
         let existing = asset.adjustments.resolvedHealSpots
@@ -327,6 +332,110 @@ package extension LibraryStore {
         }
     }
 
+    /// Detects dust on a selection or a roll, keeping every photo's finds in
+    /// the same undo step. Finished photos remain editable while later ones
+    /// wait, and cancellation leaves the completed photos in place.
+    func detectDustBatch(of supplied: [FilmAsset]? = nil) {
+        guard !isBatchRunning, !isDetectingDust else { return }
+        let scope = supplied ?? (selectedSection == .roll ? rollInView?.assets ?? [] : selectedAssets)
+        let candidates = scope.filter {
+            $0.trashedAt == nil && !isSourceMissing($0) && !isHeld($0.id, framing: true)
+        }
+        let candidateIDs = Set(candidates.map(\.id))
+        let left = scope.filter { !candidateIDs.contains($0.id) }
+        guard !candidates.isEmpty else {
+            if let first = scope.first { statusNotice = hold(on: first.id, framing: true) ?? StudioMessage("studio.noDustPhotos", "当前范围没有可检测的照片") }
+            else { statusNotice = StudioMessage("studio.selectFirst", "先选择一张照片") }
+            return
+        }
+        let ids = candidates.map(\.id)
+        guard registerUndo("批量自动除尘", changing: ids, framing: true) else { return }
+        batchFailures = nil
+        isShowingBatchFailures = false
+        batchState = BatchOperationState(kind: .dust, total: ids.count, waiting: ids)
+        batchLog.begin()
+        isBatchUndone = false
+        batchRolls = Set(rolls.filter { $0.assets.contains { ids.contains($0.id) } }.map(\.id))
+        if isPhotoWaiting { finishSpatialEditing(silent: true) }
+        isDetectingDust = true
+        statusNotice = StudioMessage("studio.dustBatch", "正在检测 %@ 张照片的灰尘…", ids.count)
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.runDustBatch(ids: ids, skipped: left.count)
+        }
+        dustDetectionTask = task
+        batchTask = task
+    }
+
+    private func runDustBatch(ids: [UUID], skipped: Int) async {
+        var found = 0
+        var proposals = 0
+        var failed = 0
+        while !batchState.waiting.isEmpty {
+            if Task.isCancelled { break }
+            let id = selectedAssetID.flatMap { batchState.waiting.contains($0) ? $0 : nil } ?? batchState.waiting[0]
+            defer { batchState.waiting.removeAll { $0 == id } }
+            guard let asset = asset(withID: id) else { continue }
+            batchState.currentFilename = asset.filename
+            do {
+                let framing = asset.filmAnalysis == nil ? nil : asset.framing(aspect: scanAspect(of: asset))
+                let result = try await pipeline.detectDust(
+                    for: asset,
+                    flatFieldProfile: flatFieldProfile(for: asset),
+                    sensitivity: dustDetectionSensitivity,
+                    searchArea: framing?.scanArea(inside: false),
+                    existing: asset.adjustments.resolvedHealSpots,
+                    maxDimension: 3_000
+                )
+                try Task.checkCancellation()
+                guard let currentAsset = self.asset(withID: id), currentAsset.url == asset.url,
+                      currentAsset.sourceCrop == asset.sourceCrop,
+                      !copyFamily(of: currentAsset).contains(where: { $0.isLocked == true }) else {
+                    continue
+                }
+                let current = currentAsset.adjustments.resolvedHealSpots
+                let aspect = scanAspect(of: asset)
+                let fresh = result.spots.filter { find in
+                    !current.contains { Self.healSpot($0, covers: find, sourceAspect: aspect) }
+                }
+                if !fresh.isEmpty {
+                    recordingBatch([id]) {
+                        mutateAsset(id) { stored in
+                            stored.adjustments.healSpots = stored.adjustments.resolvedHealSpots + fresh
+                            stored.isEdited = true
+                        }
+                    }
+                    found += fresh.count
+                    proposals += fresh.count { $0.needsReview }
+                }
+            } catch {
+                if error is CancellationError || Task.isCancelled { break }
+                failed += 1
+            }
+            batchState.completed += 1
+            batchState.failed = failed
+            if id == selectedAssetID { schedulePreviewRender() }
+        }
+        let cancelled = Task.isCancelled || batchState.isCancelling
+        let completed = batchState.completed
+        batchState = .idle
+        if batchTask != nil { batchTask = nil }
+        dustDetectionTask = nil
+        isDetectingDust = false
+        saveLibrary()
+        if cancelled {
+            statusNotice = StudioMessage("studio.dustBatchCancelled", "已取消，已检测 %@ 张，找到 %@ 处", completed, found)
+        } else {
+            statusNotice = StudioMessage("studio.dustBatchDone", "已检测 %@ 张，找到 %@ 处候选", completed, found)
+        }
+        if proposals > 0 {
+            statusNotice += StudioMessage("studio.dustBatchReview", "，其中 %@ 处需要确认", proposals)
+        }
+        if skipped > 0 { statusNotice += StudioMessage("studio.dustBatchSkipped", "，跳过 %@ 张", skipped) }
+        if failed > 0 { statusNotice += StudioMessage("studio.dustBatchFailed", "，%@ 张读取失败", failed) }
+        if selectedAssetID.flatMap({ ids.contains($0) }) == true { await renderSelectedPreview() }
+    }
+
     /// Proposed spots awaiting review on the selected photo.
     var healProposalCount: Int {
         selectedAsset?.adjustments.resolvedHealSpots.filter(\.needsReview).count ?? 0
@@ -334,36 +443,58 @@ package extension LibraryStore {
 
     /// Applies every proposed spot.
     func acceptHealProposals() {
-        guard healProposalCount > 0, registerUndo("应用除尘候选", changing: photoInView, framing: true) else { return }
-        let count = healProposalCount
-        mutateSelectedAsset { asset in
-            asset.adjustments.healSpots = asset.adjustments.resolvedHealSpots.map { spot in
-                guard spot.needsReview else { return spot }
-                var accepted = spot
-                accepted.isEnabled = true
-                accepted.isPendingReview = false
-                return accepted
+        let requested = selectedAssetCount > 1 ? effectiveSelectionIDs : Set(photoInView)
+        let locked = requested.filter { isHeld($0, framing: true) }
+        let ids = requested.subtracting(locked)
+        let counts = ids.compactMap { asset(withID: $0)?.adjustments.resolvedHealSpots.count(where: \.needsReview) }
+        let count = counts.reduce(0, +)
+        guard !ids.isEmpty else {
+            if !locked.isEmpty { statusNotice = leftLocked(Array(locked)) }
+            return
+        }
+        guard count > 0, registerUndo("应用除尘候选", changing: Array(ids), framing: true) else { return }
+        for id in ids {
+            mutateAsset(id) { asset in
+                asset.adjustments.healSpots = asset.adjustments.resolvedHealSpots.map { spot in
+                    guard spot.needsReview else { return spot }
+                    var accepted = spot
+                    accepted.isEnabled = true
+                    accepted.isPendingReview = false
+                    return accepted
+                }
+                asset.isEdited = true
             }
-            asset.isEdited = true
         }
         schedulePreviewRender()
         statusNotice = StudioMessage("studio.accepted", "已应用 %@ 处除尘候选", count)
+        if !locked.isEmpty { statusNotice += leftLocked(Array(locked)) }
     }
 
     /// Discards every proposed spot.
     func discardHealProposals() {
-        guard healProposalCount > 0, registerUndo("丢弃除尘候选", changing: photoInView, framing: true) else { return }
-        let count = healProposalCount
-        mutateSelectedAsset { asset in
-            let kept = asset.adjustments.resolvedHealSpots.filter { !$0.needsReview }
-            asset.adjustments.healSpots = kept.isEmpty ? nil : kept
-            asset.isEdited = true
+        let requested = selectedAssetCount > 1 ? effectiveSelectionIDs : Set(photoInView)
+        let locked = requested.filter { isHeld($0, framing: true) }
+        let ids = requested.subtracting(locked)
+        let counts = ids.compactMap { asset(withID: $0)?.adjustments.resolvedHealSpots.count(where: \.needsReview) }
+        let count = counts.reduce(0, +)
+        guard !ids.isEmpty else {
+            if !locked.isEmpty { statusNotice = leftLocked(Array(locked)) }
+            return
+        }
+        guard count > 0, registerUndo("丢弃除尘候选", changing: Array(ids), framing: true) else { return }
+        for id in ids {
+            mutateAsset(id) { asset in
+                let kept = asset.adjustments.resolvedHealSpots.filter { !$0.needsReview }
+                asset.adjustments.healSpots = kept.isEmpty ? nil : kept
+                asset.isEdited = true
+            }
         }
         if let id = selectedHealSpotID, selectedAsset?.adjustments.resolvedHealSpots.contains(where: { $0.id == id }) != true {
             selectedHealSpotID = nil
         }
         schedulePreviewRender()
         statusNotice = StudioMessage("studio.discarded", "已丢弃 %@ 处除尘候选", count)
+        if !locked.isEmpty { statusNotice += leftLocked(Array(locked)) }
     }
 
     /// Applies or withdraws the selected spot (proposals start withdrawn).
@@ -378,7 +509,7 @@ package extension LibraryStore {
 
     /// Whether `spot` already repairs where `find` is, measured in pixels of
     /// a frame whose width / height is `sourceAspect`.
-    private static func healSpot(_ spot: HealSpot, covers find: HealSpot, sourceAspect: Double) -> Bool {
+    internal static func healSpot(_ spot: HealSpot, covers find: HealSpot, sourceAspect: Double) -> Bool {
         let width = 1_000 * max(1, sourceAspect)
         let height = width / max(0.000_1, sourceAspect)
         let repaired = spot.pixelSpot(imageWidth: Int(width), imageHeight: Int(height))

@@ -105,7 +105,7 @@ struct FilmPreviewView: View {
         }
         .onChange(of: store.spatialEditingMode) { _, mode in
             // Dust is hunted and grey is picked zoomed in; keep the zoom.
-            if ![.none, .healSpots, .neutralWhiteBalance, .greyPair].contains(mode) { resetViewport() }
+            if ![.none, .healSpots, .neutralWhiteBalance, .greyPair, .fade].contains(mode) { resetViewport() }
         }
         .task(id: DetailRequest(
             viewport: viewport, displayScale: displayScale,
@@ -145,6 +145,8 @@ struct FilmPreviewView: View {
                 store.cancelCropEditing()
             } else if store.spatialEditingMode == .greyPair {
                 store.discardGreyPair()
+            } else if store.spatialEditingMode == .fade {
+                store.discardFade()
             } else if store.isSpatialEditing {
                 store.finishSpatialEditing()
             } else if store.isEditingFilmAperture {
@@ -656,16 +658,16 @@ struct FilmPreviewView: View {
             .help(L10n.catalogueTitle("windows.preview.navigator", fallback: "拖动查看照片局部"))
     }
 
-    private var slideTitle: String { L10n.catalogueTitle("windows.slide", fallback: "反转片") }
 
     private var previewHeader: some View {
         HStack(alignment: .top, spacing: 8) {
             GlassEffectContainer(spacing: 8) {
                 HStack(spacing: 8) {
-                    if let asset = store.selectedAsset, !store.isComparing {
+                    // The fade bar needs the room.
+                    if let asset = store.selectedAsset, !store.isComparing, store.spatialEditingMode != .fade {
                         Label(
                             // jnl-feature: preview.compare
-                            store.isShowingOriginal ? "未调整原片" : (asset.isSlide == true ? slideTitle : asset.isConverted ? "JNL 正片" : "原始负片"),
+                            store.isShowingOriginal ? "未调整原片" : (asset.isSlide == true ? asset.positiveTitle : asset.isConverted ? "JNL 正片" : "原始负片"),
                             systemImage: store.isShowingOriginal ? "eye" : (asset.isDeveloped ? "sparkles" : "film")
                         )
                         .font(.system(size: 11, weight: .semibold))
@@ -679,7 +681,12 @@ struct FilmPreviewView: View {
                         CastBadge(reading: store.testStrip == nil ? castReading : nil)
                     }
 
-                    if store.spatialEditingMode != .none || store.isEditingFilmAperture {
+                    if store.spatialEditingMode == .fade {
+                        ViewThatFits(in: .horizontal) {
+                            fadeBar(showsTitle: true)
+                            fadeBar(showsTitle: false)
+                        }
+                    } else if store.spatialEditingMode != .none || store.isEditingFilmAperture {
                         HStack(spacing: 8) {
                             // jnl-feature: canvas.grey-summary
                             Label(store.spatialEditingTitle, systemImage: "scope")
@@ -707,7 +714,7 @@ struct FilmPreviewView: View {
                                     }
                                 }
                                 .buttonStyle(.glassProminent)
-                                .controlSize(.small)
+                                .textControlSize(.small)
                                 .keyboardShortcut(.cancelAction)
                             }
                         }
@@ -738,7 +745,7 @@ struct FilmPreviewView: View {
                     .frame(maxWidth: 150, alignment: .leading)
                     Button("取消") { store.cancelBatchOperation() }
                         .buttonStyle(.glass)
-                        .controlSize(.small)
+                        .textControlSize(.small)
                         .disabled(store.batchState.isCancelling)
                 }
                 .padding(.horizontal, 10)
@@ -748,6 +755,7 @@ struct FilmPreviewView: View {
             }
 
             // jnl-feature: shell.import-progress
+            // jnl-feature: shell.import.words-guide
             if let progress = store.importProgress, !store.isBatchRunning {
                 HStack(spacing: 8) {
                     ProgressView(value: progress.fractionCompleted)
@@ -768,13 +776,17 @@ struct FilmPreviewView: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
+                        Text(L10n.catalogueTitle("import.guide", fallback: "从 Lightroom 或 Negative Lab 导出 XMP 后，和原片放在同一文件夹；JNL 只读取，不改原片。"))
+                            .font(.system(size: 8.5))
+                            .foregroundStyle(AppTheme.tertiaryLabel)
+                            .lineLimit(2)
                     }
                     .frame(maxWidth: 150, alignment: .leading)
                     .accessibilityElement(children: .combine)
                     // jnl-feature: shell.cancel-import
                     Button("取消") { store.perform(.cancelImport) }
                         .buttonStyle(.glass)
-                        .controlSize(.small)
+                        .textControlSize(.small)
                         .disabled(!store.canPerform(.cancelImport))
                         .accessibilityLabel(store.title(for: .cancelImport))
                 }
@@ -798,7 +810,7 @@ struct FilmPreviewView: View {
                     // jnl-feature: share.cancel
                     Button("取消") { store.perform(.cancelShare) }
                         .buttonStyle(.glass)
-                        .controlSize(.small)
+                        .textControlSize(.small)
                         .accessibilityLabel(store.title(for: .cancelShare))
                 }
                 .padding(.horizontal, 10)
@@ -827,12 +839,12 @@ struct FilmPreviewView: View {
             Image(systemName: "rotate.right")
         }
         .buttonStyle(.glass)
-        .controlSize(.small)
+        .textControlSize(.small)
         .help("色卡横放或倒置时，把四个角的对应关系转 90°")
         .accessibilityLabel("旋转色卡方向")
         Button("取消") { store.finishSpatialEditing() }
             .buttonStyle(.glass)
-            .controlSize(.small)
+            .textControlSize(.small)
             .keyboardShortcut(.cancelAction)
         Button {
             store.applyColorCheckerCalibration()
@@ -844,7 +856,7 @@ struct FilmPreviewView: View {
             }
         }
         .buttonStyle(.glassProminent)
-        .controlSize(.small)
+        .textControlSize(.small)
         .keyboardShortcut(.defaultAction)
         .disabled(store.isCalibratingColorChecker)
     }
@@ -857,7 +869,7 @@ struct FilmPreviewView: View {
             Image(systemName: "viewfinder.rectangular")
         }
         .buttonStyle(.glass)
-        .controlSize(.small)
+        .textControlSize(.small)
         .help(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"))
         .accessibilityLabel(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"))
         if store.perspectiveCorners == nil {
@@ -869,11 +881,78 @@ struct FilmPreviewView: View {
         // jnl-feature: canvas.cancel
         Button("取消") { store.cancelCropEditing() }
             .buttonStyle(.glass)
-            .controlSize(.small)
+            .textControlSize(.small)
             .help(store.title(for: .cancelCrop) + "（Esc）")
         Button("完成") { store.perform(.finishEditing) }
             .buttonStyle(.glassProminent)
-            .controlSize(.small)
+            .textControlSize(.small)
+            .keyboardShortcut(.defaultAction)
+    }
+
+    /// In a narrow window only the symbol stands for the title, so that the
+    /// buttons keep their names.
+    private func fadeBar(showsTitle: Bool) -> some View {
+        HStack(spacing: 8) {
+            Group {
+                if showsTitle {
+                    Label(store.spatialEditingTitle, systemImage: "scope").lineLimit(1).fixedSize()
+                } else {
+                    Label(store.spatialEditingTitle, systemImage: "scope").labelStyle(.iconOnly).help(store.spatialEditingTitle)
+                }
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(AppTheme.accent)
+            fadeControls
+        }
+        .padding(.leading, 10)
+        .padding(.trailing, 4)
+        .frame(height: 30)
+        .glassEffect(.regular.tint(AppTheme.accent.opacity(0.10)), in: .capsule)
+    }
+
+    @ViewBuilder
+    private var fadeControls: some View {
+        // jnl-feature: canvas.fade-summary
+        if let session = store.fade {
+            if session.isBusy { ProgressView().controlSize(.mini) }
+            if session.phase == .ready, !session.isBusy {
+                // jnl-feature: canvas.fade-strength
+                let title = L10n.catalogueTitle("windows.canvas.fade-strength", fallback: "强度")
+                Slider(value: Binding(get: { session.strength }, set: { store.setFadeStrength($0) }), in: 0...1)
+                    .controlSize(.mini)
+                    .frame(width: 110)
+                    .accessibilityLabel(title)
+                    .accessibilityValue(session.strength.formatted(.percent.precision(.fractionLength(0))))
+                    .help(title)
+                Text(session.strength.formatted(.percent.precision(.fractionLength(0))))
+                    .font(.system(size: 11).monospacedDigit())
+                    .frame(width: 36, alignment: .trailing)
+            }
+            // jnl-feature: canvas.fade-group
+            if !store.fadeGroup.isEmpty, store.fadeTargets.isEmpty {
+                Button(store.selectedAssets.count > 1
+                    ? L10n.catalogueTitle("fade.group.selection", fallback: "按所选照片估算")
+                    : L10n.catalogueTitle("windows.canvas.fade-group", fallback: "按整卷估算")) { store.estimateFadeOfGroup() }
+                    .buttonStyle(.glass)
+                    .textControlSize(.small)
+                    .disabled(session.isBusy)
+                    .help(L10n.catalogueTitle("fade.group.help", fallback: "取多张照片的中间值，适合一起保存、褪色相同的照片"))
+            }
+            // jnl-feature: canvas.fade-apply
+            if !store.fadeTargets.isEmpty {
+                Button(StudioMessage("fade.apply", "应用到 %@ 张", store.fadeTargets.count).text) { store.applyFadeToGroup() }
+                    .buttonStyle(.glass)
+                    .textControlSize(.small)
+            }
+        }
+        // jnl-feature: canvas.fade-discard
+        Button("取消") { store.discardFade() }
+            .buttonStyle(.glass)
+            .textControlSize(.small)
+            .help(L10n.catalogueTitle("windows.canvas.fade-discard", fallback: "放弃还原褪色") + "（Esc）")
+        Button("完成") { store.perform(.finishEditing) }
+            .buttonStyle(.glassProminent)
+            .textControlSize(.small)
             .keyboardShortcut(.defaultAction)
     }
 
@@ -883,17 +962,17 @@ struct FilmPreviewView: View {
         if !store.greyPairTargets.isEmpty {
             Button(L10n.catalogueTitle("windows.canvas.grey-apply", fallback: "应用到所选照片")) { store.applyGreyPairToSelection() }
                 .buttonStyle(.glass)
-                .controlSize(.small)
+                .textControlSize(.small)
                 .help(L10n.catalogueTitle("grey.applyHelp", fallback: "把同样的红、绿、蓝曲线写到其他所选照片，适合同一光线下拍的照片"))
         }
         // jnl-feature: canvas.grey-discard
         Button("取消") { store.discardGreyPair() }
             .buttonStyle(.glass)
-            .controlSize(.small)
+            .textControlSize(.small)
             .help(L10n.catalogueTitle("windows.canvas.grey-discard", fallback: "放弃两点校灰") + "（Esc）")
         Button("完成") { store.perform(.finishEditing) }
             .buttonStyle(.glassProminent)
-            .controlSize(.small)
+            .textControlSize(.small)
             .keyboardShortcut(.defaultAction)
     }
 
@@ -923,7 +1002,7 @@ struct FilmPreviewView: View {
         }
         .menuStyle(.button)
         .buttonStyle(.glass)
-        .controlSize(.small)
+        .textControlSize(.small)
         .fixedSize()
         .help("裁剪比例")
         Button {
@@ -934,7 +1013,7 @@ struct FilmPreviewView: View {
                 : "rectangle")
         }
         .buttonStyle(.glass)
-        .controlSize(.small)
+        .textControlSize(.small)
         .disabled(!store.cropSupportsOrientation)
         .help("切换横向 / 竖向（X）")
         .accessibilityLabel("切换裁剪方向")
@@ -952,13 +1031,13 @@ struct FilmPreviewView: View {
         }
         .menuStyle(.button)
         .buttonStyle(.glass)
-        .controlSize(.small)
+        .textControlSize(.small)
         .fixedSize()
         .help(StudioMenu.Family.guide.title + "（O）")
         .accessibilityLabel(StudioMenu.Family.guide.title)
         Button("复位") { store.resetCrop() }
             .buttonStyle(.glass)
-            .controlSize(.small)
+            .textControlSize(.small)
             .disabled(store.selectedAsset?.adjustments.crop == nil)
     }
 
@@ -1101,7 +1180,7 @@ struct FilmPreviewView: View {
                             ),
                             in: zoom.range
                         )
-                        .controlSize(.mini)
+                        .textControlSize(.mini)
                         .frame(width: 84)
                         .accessibilityLabel("缩放")
                         .accessibilityValue(zoomLabel)

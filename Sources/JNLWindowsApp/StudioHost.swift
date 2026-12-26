@@ -2,6 +2,7 @@ import CJNLWindowsShare
 import CJNLWindowsShell
 import Dispatch
 import Foundation
+import JNLCore
 import JNLRender
 import JNLStudio
 import JNLStudioBridge
@@ -18,6 +19,7 @@ final class WindowsStudio {
     nonisolated init() {}
 
     func disconnect() { bridge?.disconnect() }
+    func noticeOpened() { bridge?.noticeOpened() }
 
     func flush(terminating: Bool) -> Bool {
         guard let bridge else { return true }
@@ -78,10 +80,41 @@ final class WindowsStudio {
                 window.submit { _ in _ = try hostCall("host.badge", ["count": Int(label ?? "") ?? 0]) }
             }, attention: { window.submit { _ in jnl_attention() } })
             platform.memoryIsShort = { jnl_memory_is_short() != 0 }
+            platform.isActive = { jnl_in_front() != 0 }
+            platform.showNotice = { message in
+                let shown: Bool? = try? window.onWindow { _ in
+                    var text = ""
+                    for part in message.parts {
+                        var words: String = try nativeText { jnl_notice_text(part.key.wide, $0) }
+                        for value in part.arguments {
+                            if let place = words.range(of: "%@") { words.replaceSubrange(place, with: value) }
+                        }
+                        text += words
+                    }
+                    return jnl_notify(text.wide) == 0
+                }
+                return shown == true
+            }
             platform.clipboardCount = { Int(jnl_share_revision()) }
             platform.writePhotos = { files in
                 let paths = Self.pathList(files)
                 try window.onWindow { _ in try check(jnl_share_copy(paths), "Copy photos") }
+            }
+            platform.startProgram = { files, program in
+                let paths = Self.pathList(files), program = program.path.wide
+                try window.onWindow { _ in try check(jnl_open_with(program, paths), "Open in another program") }
+            }
+            platform.startPrinting = { _ in
+                let page: WindowsPrinter.Device? = try window.onWindow { _ in
+                    var printer = JNLPrinter()
+                    let result = jnl_print_begin(PrintJob.title.wide, &printer)
+                    try check(result, "Print")
+                    guard result == 0, let dc = printer.dc else { return nil }
+                    return .init(dc: UInt(bitPattern: dc), paper: PrinterPaper(
+                        width: printer.width, height: printer.height, left: printer.left, top: printer.top,
+                        right: printer.right, bottom: printer.bottom))
+                }
+                return page.map(WindowsPrinter.init)
             }
             platform.dragFiles = { files, done in
                 let paths = Self.pathList(files), drag = PhotoDrag(done: done)
@@ -96,6 +129,7 @@ final class WindowsStudio {
                     drag.finish(started)
                 }
             }
+            platform.pointerOutside = { jnl_share_pointer_outside() != 0 }
             // Both calls must run on the same thread.
             platform.activity = { active in window.submit { _ in jnl_keep_awake(active ? 1 : 0) } }
             if updates == nil { updates = makeUpdates(version: version, root: directory, env: env) }
@@ -120,6 +154,7 @@ final class WindowsStudio {
             let changelog = Bundle.main.executableURL?.deletingLastPathComponent().appendingPathComponent("CHANGELOG.md")
             bridge?.store.configureRelease(version.split(separator: ".").prefix(3).joined(separator: "."), changelog: changelog)
             updates?.controller.start()
+            bridge?.store.startScanChecks()
         }
         await bridge?.receive(input)
     }
@@ -138,5 +173,37 @@ private final class PhotoDrag: Sendable {
         default: .cancelled
         }
         Task { @MainActor [done] in done(result) }
+    }
+}
+
+/// Pages go to the spooler as they are made, away from the window thread.
+@MainActor
+private final class WindowsPrinter: PagePrinter {
+    struct Device: Sendable {
+        let dc: UInt
+        let paper: PrinterPaper
+    }
+
+    private let device: Device
+    private var isOpen = true
+    var paper: PrinterPaper { device.paper }
+
+    init(_ device: Device) { self.device = device }
+
+    func print(_ picture: PrintRaster, in rect: PrintRect) async throws {
+        let dc = device.dc
+        try await Task.detached(priority: .userInitiated) {
+            try check(jnl_print_page(UnsafeMutableRawPointer(bitPattern: dc), picture.rgba, Int32(picture.width), Int32(picture.height),
+                                     rect.x, rect.y, rect.width, rect.height), "Print page")
+        }.value
+    }
+
+    func finish() async throws { try end(complete: true) }
+    func cancel() { try? end(complete: false) }
+
+    private func end(complete: Bool) throws {
+        guard isOpen else { return }
+        isOpen = false
+        try check(jnl_print_end(UnsafeMutableRawPointer(bitPattern: device.dc), complete ? 1 : 0), "Finish printing")
     }
 }

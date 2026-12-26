@@ -12,7 +12,7 @@ package struct AdjustmentControlSpec: Identifiable {
         case temperature, tint, gradeHue, gradeAmount, neutralStrength
         case centerX, centerY, radiusX, radiusY, maskFeather
         case localExposure, localContrast, localSaturation, localTemperature, localTint
-        case brushRadius, dustSensitivity, spotRadius, spotFeather, spotOpacity
+        case brushRadius, dustSensitivity, chromaNoiseReduction, spotRadius, spotFeather, spotOpacity
         case skinProtection, insetLeft, insetTop, insetRight, insetBottom
         case negativeMethod, stock, preset, gradeRange, colorWheel
         case lut, maskEnabled, brushMode, spotMode, spotEnabled
@@ -139,6 +139,13 @@ package struct AdjustmentControlSpec: Identifiable {
         self.format = format
     }
 
+    /// Stored the other way round than it is shown, see WhiteBalanceScale.
+    package var isReversed: Bool { id == .temperature || id == .tint }
+
+    /// What the slider shows for a stored value, and what is stored for a shown
+    /// one. Every other value of this type is a shown one.
+    package func shown(_ stored: Double) -> Double { isReversed ? WhiteBalanceScale.flipped(stored) : stored }
+
     package func isModified(_ value: Double) -> Bool {
         guard let defaultValue else { return false }
         return abs(value - defaultValue) > 0.0001
@@ -198,8 +205,8 @@ package struct AdjustmentControlSpec: Identifiable {
         case .blacks: store.setBlacks(value)
         case .highlightRollOff: store.updateAdjustment(\.highlightRollOff, value == 0 ? nil : value, actionName: title)
         case .shadowRollOff: store.updateAdjustment(\.shadowRollOff, value == 0 ? nil : value, actionName: title)
-        case .temperature: store.setTemperature(value)
-        case .tint: store.setTint(value)
+        case .temperature: store.setTemperature(shown(value))
+        case .tint: store.setTint(shown(value))
         case .gradeHue: store.setColorGradeHue(value, range: store.activeColorGradeRange)
         case .gradeAmount: store.setColorGradeAmount(value, range: store.activeColorGradeRange)
         case .neutralStrength: store.setNeutralWhiteBalanceStrength(value)
@@ -215,6 +222,8 @@ package struct AdjustmentControlSpec: Identifiable {
         case .localTint: store.setLocalTint(value)
         case .brushRadius: store.healBrushRadius = HealSpot.clampedRadius(exp(value))
         case .dustSensitivity: store.dustDetectionSensitivity = value
+        case .chromaNoiseReduction:
+            store.updateAdjustment(\.chromaNoiseReduction, value == 0 ? nil : value, actionName: title)
         case .spotRadius: store.setSelectedHealSpotRadius(exp(value))
         case .spotFeather: store.setSelectedHealSpotFeather(value)
         case .spotOpacity: store.setSelectedHealSpotOpacity(value)
@@ -296,10 +305,10 @@ package extension LibraryStore {
                          range: 0...1, defaultValue: 0, format: .scaled)
         case .temperature:
             return .init(.temperature, .develop, .whiteBalance, "色温", .slider, \FilmAdjustments.temperature,
-                range: -2_000...2_000, defaultValue: start.temperature, format: .signedInteger)
+                range: -2_000...2_000, defaultValue: WhiteBalanceScale.flipped(start.temperature), format: .signedInteger)
         case .tint:
             return .init(.tint, .develop, .whiteBalance, "色调", .slider, \FilmAdjustments.tint,
-                range: -100...100, defaultValue: start.tint, format: .signedInteger)
+                range: -100...100, defaultValue: WhiteBalanceScale.flipped(start.tint), format: .signedInteger)
         case .gradeHue:
             return .init(.gradeHue, .color, .grading, "色相", .slider, \FilmAdjustments.colorGrading,
                 range: 0...360, defaultValue: nil, format: .degrees)
@@ -344,7 +353,10 @@ package extension LibraryStore {
                 range: log(0.001)...log(0.08), defaultValue: log(HealSpot.defaultRadius), format: .logRadius)
         case .dustSensitivity:
             return .init(.dustSensitivity, .local, .dust, "检测灵敏度", .slider, nil,
-                range: 0...1, defaultValue: 0.5, format: .scaled)
+                range: 0...1, defaultValue: 0, format: .scaled)
+        case .chromaNoiseReduction:
+            return .init(.chromaNoiseReduction, .local, .dust, "彩噪抑制", .slider, \FilmAdjustments.chromaNoiseReduction,
+                range: 0...1, defaultValue: 0, format: .scaled)
         case .spotRadius:
             return .init(.spotRadius, .local, .dust, "半径", .slider, \FilmAdjustments.healSpots,
                 range: log(HealSpot.minimumRadius)...log(HealSpot.maximumRadius), defaultValue: nil, format: .logRadius)

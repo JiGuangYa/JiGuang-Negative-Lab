@@ -249,4 +249,41 @@ extension LinearCodecTests {
         #expect(try field(40963, in: exif) == raster.height)
         #expect(try field(40961, in: exif) == (gamut == .sRGB ? 1 : 65535))
     }
+
+    /// The size in the settings is the size other programs show.
+    @Test(arguments: [ExportFileFormat.jpeg, .tiff])
+    func aPrintSizeIsWrittenIntoTheFile(_ format: ExportFileFormat) throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("WindowsServices/Fixtures/photo.jpg")
+        let image = try LinearImage(width: 640, height: 400, pixels: Array(repeating: SIMD4(0.2, 0.3, 0.4, 1), count: 640 * 400))
+        let request = RenderRequest(source: image, isConverted: false)
+        var recipe = ExportRecipe(format: format)
+        // 4 × 2.5 inches at 100 dpi, then more than the scan has.
+        for (wanted, width, written) in [(100, 400, 100), (300, 640, 160)] {
+            recipe.printSize = ExportPrintSize(longSide: 4, shortSide: 2.5, unit: .inches, pixelsPerInch: wanted)
+            let out = folder.appendingPathComponent("\(wanted).\(recipe.fileExtension)")
+            try WindowsImageEncoder.export(request, to: out, recipe: recipe, sourceURL: fixture)
+            let (raster, _) = try WindowsImageDecoder.decode(url: out, maxDimension: nil)
+            #expect(raster.width == width)
+            let bytes = try Data(contentsOf: out)
+            func integer(_ offset: Int, _ length: Int) -> Int {
+                (0..<length).reduce(0) { $0 | (Int(bytes[offset + $1]) << (8 * $1)) }
+            }
+            if format == .jpeg {
+                let jfif = try #require(bytes.range(of: Data("JFIF\0".utf8))?.upperBound)
+                #expect(bytes[jfif + 2] == 1 && Int(bytes[jfif + 3]) << 8 + Int(bytes[jfif + 4]) == written)
+            }
+            // Both kinds hold a TIFF directory, the JPEG behind its EXIF mark.
+            let start = format == .jpeg ? try #require(bytes.range(of: Data("Exif\0\0".utf8))?.upperBound) : 0
+            let directory = start + integer(start + 4, 4)
+            for tag in [282, 283] {
+                let entry = try #require((0..<integer(directory, 2)).map { directory + 2 + 12 * $0 }.first { integer($0, 2) == tag })
+                let place = start + integer(entry + 8, 4)
+                #expect(integer(place, 4) == written * integer(place + 4, 4))
+            }
+        }
+    }
 }

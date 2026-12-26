@@ -1,0 +1,55 @@
+.panel {
+  display: grid;
+  gap: 12px;
+}
+.map {
+  position: relative;
+  display: grid;
+  place-items: center;
+  justify-self: center;
+  width: min(100%, calc(min(420px, 100vh - 330px) * var(--aspect)));
+  color: var(--dim);
+  background: var(--mat);
+  border-radius: var(--card-radius);
+  box-shadow: 0 0 0 1px var(--stroke);
+}
+.map progress {
+  width: 220px;
+}
+.place,
+.place:hover {
+  position: absolute;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  background: none;
+  border: 1.5px dashed var(--dim);
+  border-radius: 999px;
+  box-shadow: none;
+  transform: translate(-50%, -50%);
+}
+.place::after {
+  position: absolute;
+  inset: 0;
+  width: 3px;
+  height: 3px;
+  margin: auto;
+  content: '';
+  background: currentcolor;
+  border-radius: 50%;
+}
+.place[aria-pressed='true'],
+.place[aria-pressed='true']:hover {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  border: 1.5px solid var(--accent);
+}
+.place:hover {
+  box-shadow: 0 0 0 2px var(--stroke);
+}
+.hint,
+.summary {
+  color: var(--dim);
+}
+.summary {
+  font-variant-numeric: tabular-nums;
+}

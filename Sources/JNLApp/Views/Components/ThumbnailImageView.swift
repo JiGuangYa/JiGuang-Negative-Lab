@@ -31,6 +31,17 @@ struct ThumbnailImageView: View {
             }
         }
         .overlay(alignment: .bottomLeading) {
+            // jnl-feature: contact.retouched
+            if asset.isRetouched && image != nil {
+                Image(systemName: "paintbrush.pointed.fill")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 18, height: 15)
+                    .background(.black.opacity(0.62), in: Capsule())
+                    .padding(5)
+                    .help(L10n.catalogueTitle("windows.contact.retouched", fallback: "已在外部修图"))
+                    .accessibilityHidden(true)
+            }
             if badgeNegative && image != nil {
                 Text("负片")
                     .font(.system(size: 8.5, weight: .semibold))

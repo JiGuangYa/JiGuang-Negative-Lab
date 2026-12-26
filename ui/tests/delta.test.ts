@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { applyDelta } from '../src/bridge/delta'
-import type { StateDelta, StudioState } from '../src/bridge/generated/studio'
+import type { FilmAsset, StateDelta, StudioState } from '../src/bridge/generated/studio'
 import { fail, get, receive, ui } from '../src/store'
 import { defaults } from '../src/bridge/generated/spec'
 
@@ -81,4 +81,43 @@ it('keeps a dismissed source alert closed when its pixel RPC finishes late', () 
   ui({ error: undefined })
   fail(Object.assign(error, { code: 'preview_reported' }))
   expect(get().error).toBeUndefined()
+})
+
+it('updates only rolls touched by an asset delta', () => {
+  const a = (id: string) => ({ id, url: id + '.tif', filename: id + '.tif', importedAt: 0, isFavorite: false, rating: 0, colorLabel: 0, isEdited: false, isConverted: false, adjustments: { ...defaults } } as unknown as FilmAsset)
+  const first = a('first'), second = a('second'), third = a('third')
+  const previous = {
+    revision: 1000,
+    renderRevisions: {},
+    rolls: [
+      { id: 'r1', assets: [first, second] },
+      { id: 'r2', assets: [third] },
+    ],
+    filteredAssets: ['first', 'second', 'third'],
+    missingOriginals: [],
+    preferences: {},
+    enabledCommands: [],
+    metadata: {},
+    selectedAssetID: 'first',
+    exportJobs: [],
+  } as unknown as StudioState
+  receive(previous)
+  const priorAssets = get().assets
+  const priorRollFor = get().rollFor
+  const priorUntouchedRoll = get().rollFor.get('third')
+  const delta: StateDelta = {
+    baseRevision: 1000,
+    reuseFilter: true,
+    reuseMissing: true,
+    state: { ...previous, revision: 1001, rolls: [], filteredAssets: [], missingOriginals: [] },
+    replacements: [{ roll: 0, index: 1, asset: { ...second, rating: 3 } as FilmAsset }],
+  }
+  const next = applyDelta(previous, delta)!
+  receive(next, delta)
+  expect(get().assets).toBe(priorAssets)
+  expect(get().rollFor).toBe(priorRollFor)
+  expect(get().assets.get('first')).toBe(first)
+  expect(get().assets.get('second')?.rating).toBe(3)
+  expect(get().rollFor.get('first')).toBe(get().rollFor.get('second'))
+  expect(get().rollFor.get('third')).toBe(priorUntouchedRoll)
 })

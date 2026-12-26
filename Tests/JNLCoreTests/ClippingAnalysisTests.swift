@@ -47,6 +47,8 @@ struct ClippingAnalysisTests {
         let bytes = [UInt8](repeating: 255, count: 12)
         let summary = bytes.withUnsafeBytes { ClippingAnalysis.summary(rgba: $0, width: 4, height: 4, rowBytes: 16) }
         #expect(summary == .none)
+        let huge = [UInt8]().withUnsafeBytes { ClippingAnalysis.overlay(rgba: $0, width: Int.max, height: 1, rowBytes: 0) }
+        #expect(huge.pixels.isEmpty && huge.summary == .none)
     }
 
     @Test func percentagesKeepTracesVisible() {

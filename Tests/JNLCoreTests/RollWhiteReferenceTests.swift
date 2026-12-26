@@ -67,6 +67,37 @@ struct RollWhiteReferenceTests {
         #expect(abs(max(densest.red, densest.green, densest.blue) - 1) < 1e-6)
     }
 
+    @Test("A roll without anything white is helped by the white of another one")
+    func lendsToAnotherRoll() throws {
+        let warm = [Self.yellow, Self.red, Self.yellow, Self.red]
+        let source = try #require(RollWhiteReference([-1.0, 0, 1].map { Self.profile(Self.white, stops: $0) }))
+        let lent = BorrowedWhite(source, rollID: UUID(), name: "Source")
+        let stored = try JSONDecoder().decode(BorrowedWhite.self, from: JSONEncoder().encode(lent))
+        #expect(stored == lent && RollWhiteReference(stored) == source)
+        for colour in warm {
+            let before = Self.cast(Self.profile(colour)), after = Self.cast(try #require(Self.corrected(colour, by: RollWhiteReference(lent))))
+            #expect(after < before / 2, "\(before) → \(after)")
+        }
+        // Asked for by hand, a white of its own gives way as well.
+        let own = Self.profile(Self.white)
+        #expect(source.maximumDensity(for: own) == nil && source.maximumDensity(for: own, always: true) != nil)
+    }
+
+    @Test("Another exposure of the scans changes nothing")
+    func ignoresScanExposure() throws {
+        func scan(_ light: Double, _ stops: Double) -> DensityDevelopmentProfile {
+            let own = Self.profile(Self.white, stops: stops)
+            var analysis = FilmAnalysis.fallback
+            analysis.densityStatistics = DensityStatistics(
+                filmBaseLinear: own.baseLinear.scaled(by: light), maximumDensityLinear: own.denseLinear.scaled(by: light),
+                apertureSampleCount: 1000, filmBaseSampleCount: 100, filmBaseSource: .filmBorder)
+            return DensityDevelopmentProfile(analysis: analysis)
+        }
+        let one = try #require(RollWhiteReference([0.0, 0.5, 1].map { scan(1, $0) }))
+        let half = try #require(RollWhiteReference([0.0, 0.5, 1].map { scan(0.5, $0) }))
+        #expect(abs(one.ratio.red - half.ratio.red) < 1e-9 && abs(one.ratio.blue - half.ratio.blue) < 1e-9)
+    }
+
     @Test("Few, thin, borderless or disagreeing frames give no reference")
     func needsAgreement() {
         let white = Self.profile(Self.white)

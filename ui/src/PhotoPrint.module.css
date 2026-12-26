@@ -1,0 +1,47 @@
+.photos {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  gap: 24px;
+}
+.preview {
+  display: grid;
+  place-items: center;
+  height: 400px;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--layer, rgb(0 0 0 / 0.12));
+}
+.preview canvas {
+  display: block;
+  max-width: 100%;
+  height: 100%;
+  background: #fff;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.32);
+}
+.pages {
+  justify-content: center;
+  margin-top: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.controls {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.controls p {
+  margin: 0;
+  color: var(--dim);
+}
+.left {
+  display: grid;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+.count {
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+}

@@ -105,6 +105,26 @@ struct ColorGradingTests {
         }
     }
 
+    @Test("Cube LUT sampling sanitizes non-finite inputs")
+    func cubeSamplingSanitizesNonFiniteInputs() throws {
+        let cube = try identityCube()
+        for value in [Double.nan, .infinity, -.infinity] {
+            let sampled = cube.sample(RGBValue(red: value, green: 0.5, blue: 0.5))
+            #expect(sampled.red.isFinite)
+            #expect((0...1).contains(sampled.red))
+        }
+    }
+
+    @Test("Cube LUT rejects directive lookalikes")
+    func cubeRejectsDirectiveLookalikes() {
+        let samples = String(repeating: "0 0 0\n", count: 8)
+        for directive in ["TITLEX \"bad\"", "DOMAIN_MINIMUM 0 0 0", "DOMAIN_MAXIMUM 1 1 1"] {
+            #expect(throws: CubeLUT.ParseError.self) {
+                try CubeLUT.parse(text: "LUT_3D_SIZE 2\n\(directive)\n\(samples)")
+            }
+        }
+    }
+
     @Test("Decoding a cube checks its size, samples and domain again")
     func cubeDecodingValidates() throws {
         let decoder = JSONDecoder()

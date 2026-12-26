@@ -425,7 +425,7 @@ export function Sheet({
   return createPortal(
     <dialog
       ref={ref}
-      style={{ width }}
+      style={{ width: `calc(${width}px * var(--text-pane))` }}
       aria-label={title}
       data-feature={feature}
       onCancel={(e) => {
