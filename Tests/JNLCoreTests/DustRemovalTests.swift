@@ -88,6 +88,19 @@ private func meanRatio(
 
 @Suite("JNLCore dust and scratch removal")
 struct DustRemovalTests {
+    /// Written out in small steps: older compilers give up on the one-line sum.
+    private static func meanPlane(_ raster: HealRaster) -> [Float] {
+        var plane = [Float](repeating: 0, count: raster.width * raster.height)
+        for index in plane.indices {
+            let offset = index * 4
+            var sum: Float = raster.pixels[offset]
+            sum += raster.pixels[offset + 1]
+            sum += raster.pixels[offset + 2]
+            plane[index] = sum / 3
+        }
+        return plane
+    }
+
     @Test("Heal spots clamp their geometry and decode partial JSON")
     func spotValidation() throws {
         let spot = HealSpot(
@@ -476,9 +489,7 @@ struct DustRemovalTests {
                     raster.pixels[offset] *= 0.2
                 }
             }
-            let luma = (0..<(raster.width * raster.height)).map { index in
-                (raster.pixels[index * 4] + raster.pixels[index * 4 + 1] + raster.pixels[index * 4 + 2]) / 3
-            }
+            let luma = Self.meanPlane(raster)
             let defects = DustDetector.detect(
                 plane: luma, width: raster.width, height: raster.height,
                 options: DustDetectionOptions(channel: .visible, sensitivity: 0.7), rgb: raster
@@ -536,9 +547,7 @@ struct DustRemovalTests {
             return raster
         }
         func detect(_ raster: HealRaster, sensitivity: Double) -> [DustDefect] {
-            let luma = (0..<(raster.width * raster.height)).map { i in
-                (raster.pixels[i * 4] + raster.pixels[i * 4 + 1] + raster.pixels[i * 4 + 2]) / 3
-            }
+            let luma = Self.meanPlane(raster)
             let bounds = PixelRect(minX: Int(Double(raster.width) * 0.08), minY: Int(Double(raster.height) * 0.08),
                                    maxX: Int(Double(raster.width) * 0.92), maxY: Int(Double(raster.height) * 0.92))
             return DustDetector.detect(plane: luma, width: raster.width, height: raster.height,
