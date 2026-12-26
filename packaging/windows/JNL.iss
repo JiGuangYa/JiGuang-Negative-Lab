@@ -37,32 +37,52 @@ UsePreviousTasks=yes
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "zhHans"; MessagesFile: "ChineseSimplified.isl"
+Name: "zhHant"; MessagesFile: "ChineseTraditional.isl"
+Name: "japanese"; MessagesFile: "Japanese.isl"
 
 [LangOptions]
 english.DialogFontName=Segoe UI
 english.WelcomeFontName=Segoe UI
 zhHans.DialogFontName=Microsoft YaHei UI
 zhHans.WelcomeFontName=Microsoft YaHei UI
+zhHant.DialogFontName=Microsoft JhengHei UI
+zhHant.WelcomeFontName=Microsoft JhengHei UI
+japanese.DialogFontName=Yu Gothic UI
+japanese.WelcomeFontName=Yu Gothic UI
 DialogFontSize=9
 WelcomeFontSize=14
 
 [Messages]
 english.WelcomeLabel1=Install [name]
 zhHans.WelcomeLabel1=安装 [name]
+zhHant.WelcomeLabel1=安裝 [name]
+japanese.WelcomeLabel1=[name] をインストール
 english.WelcomeLabel2=Setup will install [name/ver] for your Windows account.%n%nClose JiGuang Negative Lab before continuing. Your library, edits and original photos will stay in place.
 zhHans.WelcomeLabel2=即将为当前 Windows 账户安装 [name/ver]。%n%n请先关闭正在运行的 JiGuang Negative Lab。安装会保留您的图库、编辑记录和原片。
+zhHant.WelcomeLabel2=即將為目前 Windows 帳戶安裝 [name/ver]。%n%n請先關閉正在執行的 JiGuang Negative Lab。安裝會保留您的圖庫、編輯記錄和原始照片。
+japanese.WelcomeLabel2=この Windows アカウントに [name/ver] をインストールします。%n%n続行する前に JiGuang Negative Lab を終了してください。ライブラリ、編集内容、オリジナル写真はそのまま残ります。
 english.FinishedHeadingLabel=[name] is ready
 zhHans.FinishedHeadingLabel=[name] 已安装
+zhHant.FinishedHeadingLabel=已安裝 [name]
+japanese.FinishedHeadingLabel=[name] を使用できます
 
 [CustomMessages]
 english.RuntimeError=WebView2 Evergreen could not be installed. Connect to the Internet and run Setup again.
 zhHans.RuntimeError=无法安装 WebView2 Evergreen。请连接网络后重新运行安装程序。
+zhHant.RuntimeError=無法安裝 WebView2 Evergreen。請連線網路後重新執行安裝程式。
+japanese.RuntimeError=WebView2 Evergreen をインストールできませんでした。インターネットに接続して Setup をもう一度実行してください。
 english.CloseError=JiGuang Negative Lab is still saving. Close it and retry the update.
 zhHans.CloseError=JiGuang Negative Lab 仍在保存。请关闭应用后重新更新。
+zhHant.CloseError=JiGuang Negative Lab 仍在儲存。請關閉應用程式後重新更新。
+japanese.CloseError=JiGuang Negative Lab はまだ保存中です。アプリを終了してから更新を再試行してください。
 english.RemoveLibrary=Also delete your local JNL catalog and its backup? This removes edits, ratings and rolls. Original photos are kept. Choose No to keep your library.
 zhHans.RemoveLibrary=同时删除 JNL 默认图库和备份吗？这会删除编辑记录、评分和胶卷，保留所有原片。选择“否”可保留图库。
+zhHant.RemoveLibrary=同時刪除 JNL 預設圖庫和備份嗎？這會刪除編輯記錄、評分和膠卷，但會保留原始照片。選擇「否」可保留圖庫。
+japanese.RemoveLibrary=JNL の既定ライブラリとバックアップも削除しますか？編集内容、評価、ロールは削除されますが、オリジナル写真は残ります。「いいえ」を選ぶとライブラリを保持します。
 english.RemovalError=The catalog could not be removed. Close JNL and check the library folder.
 zhHans.RemovalError=无法移除图库。请关闭 JNL 并检查图库文件夹。
+zhHant.RemovalError=無法移除圖庫。請關閉 JNL 並檢查圖庫資料夾。
+japanese.RemovalError=カタログを削除できませんでした。JNL を終了してライブラリフォルダーを確認してください。
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked

@@ -20,7 +20,12 @@ try {
     $keys = Get-Content -Encoding utf8 ../../Sources/CJNLWindowsShell/Text.h | ForEach-Object {
         if ($_ -match '^#define IDS_(\w+) ') { $Matches[1] }
     }
-    $languages = @{ en = '9, 1'; 'zh-Hans' = '4, 2' }
+    $languages = [ordered]@{
+        en = '9, 1'
+        'zh-Hans' = '4, 2'
+        'zh-Hant' = '4, 1'
+        ja = '17, 1'
+    }
     $strings = foreach ($language in $languages.Keys) {
         "LANGUAGE $($languages[$language])"
         'STRINGTABLE'

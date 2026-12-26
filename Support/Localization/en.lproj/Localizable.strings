@@ -2743,3 +2743,12 @@
 "windows.card.failed" = "Could not copy or verify all files. Nothing was imported. Check the card, disk space and permissions, then retry with a folder outside the card. Verified copies remain on disk.";
 "windows.card.verifying" = "Copying and verifying";
 "windows.shell.card-import" = "Import from a memory card";
+
+/* Interface language */
+"settings.language" = "Language";
+"language.system" = "System language";
+"language.zh-Hans" = "Simplified Chinese";
+"language.en" = "English";
+"language.zh-Hant" = "Traditional Chinese";
+"language.ja" = "Japanese";
+"language.restart" = "Restart JiGuang Negative Lab to apply the language change.";

@@ -2743,3 +2743,12 @@
 "windows.card.failed" = "拷入或核对失败，未导入照片。请检查存储卡、磁盘空间和权限，选择卡外的文件夹重试。已核对的副本会保留。";
 "windows.card.verifying" = "正在拷入并核对";
 "windows.shell.card-import" = "从存储卡拷入";
+
+/* 界面语言 */
+"settings.language" = "界面语言";
+"language.system" = "跟随系统";
+"language.zh-Hans" = "简体中文";
+"language.en" = "English";
+"language.zh-Hant" = "繁体中文";
+"language.ja" = "日语";
+"language.restart" = "重新启动 JiGuang Negative Lab 后，语言设置才会生效。";
