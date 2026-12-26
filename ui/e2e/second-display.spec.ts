@@ -91,7 +91,7 @@ test('the display can be chosen, and without one the menu says why', async ({ pa
 
 for (const theme of ['light', 'dark'])
   test('pictures of the second display, ' + theme + ' @screenshots', async ({ page }) => {
-    const out = '/tmp/jnl-rounds/r7/shots/show/' + theme + '-'
+    const out = test.info().outputPath(theme + '-')
     await page.emulateMedia({ colorScheme: theme as 'light' })
     const second = await open(page, theme === 'light' ? 'lang=en' : '')
     await second.setViewportSize({ width: 1600, height: 900 })
