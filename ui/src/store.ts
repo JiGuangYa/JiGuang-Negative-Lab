@@ -148,7 +148,7 @@ const store = createStore<UI>({
   hand: false,
   columns: 1,
   brush: 0.012,
-  sensitivity: 0.5,
+  sensitivity: 0,
   mode: 'heal',
 })
 export const { use: useUI, set: ui, get, subscribe } = store

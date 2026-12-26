@@ -343,7 +343,7 @@ package extension LibraryStore {
                 range: log(0.001)...log(0.08), defaultValue: log(HealSpot.defaultRadius), format: .logRadius)
         case .dustSensitivity:
             return .init(.dustSensitivity, .local, .dust, "检测灵敏度", .slider, nil,
-                range: 0...1, defaultValue: 0.5, format: .scaled)
+                range: 0...1, defaultValue: 0, format: .scaled)
         case .chromaNoiseReduction:
             return .init(.chromaNoiseReduction, .local, .dust, "彩噪抑制", .slider, \FilmAdjustments.chromaNoiseReduction,
                 range: 0...1, defaultValue: 0, format: .scaled)

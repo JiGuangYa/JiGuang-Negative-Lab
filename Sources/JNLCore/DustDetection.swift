@@ -211,7 +211,7 @@ public enum DustDetector {
         let sensitivity = options.sensitivity
         let (sigmas, minimumDepth): (Double, Double) = options.channel == .infrared
             ? (10 - 5 * sensitivity, 0.035 - 0.015 * sensitivity)
-            : (13 - 5 * sensitivity, 0.08 - 0.03 * sensitivity)
+            : (18 - 5 * sensitivity, 0.10 - 0.03 * sensitivity)
         let strongDepth = max(minimumDepth, sigmas * sigma)
         let weakDepth = max(2.5 * sigma, strongDepth * 0.45)
         let direction = options.polarity == .dark ? -1.0 : 1.0
@@ -276,7 +276,10 @@ public enum DustDetector {
                     if let rgb, !darkensChannelsAlike(members, width: width, rgb: rgb, polarity: options.polarity) { continue }
                 }
                 for defect in shapes(of: members, width: width, depth: depth, allowStrokes: options.channel == .infrared) {
-                    defects.append((defect, depth * Double(defect.area).squareRoot()))
+                    let score = options.channel == .visible
+                        ? depth / max(1, Double(defect.area).squareRoot())
+                        : depth * Double(defect.area).squareRoot()
+                    defects.append((defect, score))
                 }
             }
         }
@@ -286,9 +289,12 @@ public enum DustDetector {
                 defects.append((line, line.depth * Double(line.area).squareRoot()))
             }
         }
+        let visibleLimit = options.channel == .visible
+            ? min(options.maximumDefects, max(3, ((bounds.width * bounds.height + 99_999) / 100_000) * 3))
+            : options.maximumDefects
         return defects
             .sorted { $0.score > $1.score }
-            .prefix(options.maximumDefects)
+            .prefix(visibleLimit)
             .map(\.defect)
     }
 
@@ -530,6 +536,20 @@ public enum DustDetector {
         let ringSpread = 1.4826 * HealSpotRenderer.median(ring.map { abs($0 - ringMedian) })
         let ringRange = (ring.max() ?? ringMedian) - (ring.min() ?? ringMedian)
         let contrast = polarity == .dark ? ringMedian - inside : inside - ringMedian
+        // A real speck has no continuation beyond its compact boundary. A
+        // branch, wire or letter stroke usually crosses several of these
+        // eight radial probes. Reject those before the colour test.
+        let continuationLimit = max(0.02, 4 * max(ringSpread, noise))
+        var continuations = 0
+        for index in 0..<8 {
+            let angle = Double(index) * Double.pi / 4
+            let x = min(width - 1, max(0, Int((meanX + cos(angle) * (inner + 1.5)).rounded(.down))))
+            let y = min(height - 1, max(0, Int((meanY + sin(angle) * (inner + 1.5)).rounded(.down))))
+            let value = Double(ratio[y * width + x])
+            let difference = polarity == .dark ? ringMedian - value : value - ringMedian
+            if difference > continuationLimit { continuations += 1 }
+        }
+        guard continuations < 3 else { return false }
         return contrast >= 6 * max(ringSpread, noise) && contrast >= 1.5 * ringRange
     }
 

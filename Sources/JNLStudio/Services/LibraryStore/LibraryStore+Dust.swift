@@ -13,7 +13,7 @@ package extension LibraryStore {
     }
 
     static func storedDustSensitivity(_ defaults: UserDefaults) -> Double {
-        guard defaults.object(forKey: dustSensitivityDefaultsKey) != nil else { return 0.5 }
+        guard defaults.object(forKey: dustSensitivityDefaultsKey) != nil else { return 0.0 }
         return min(1, max(0, defaults.double(forKey: dustSensitivityDefaultsKey)))
     }
 

@@ -72,7 +72,6 @@
 "inspector.localTemperature" = "Temperature";
 "inspector.localTint" = "Green / Magenta";
 "inspector.brushRadius" = "Brush size";
-"inspector.dustSensitivity" = "Detection sensitivity";
 "inspector.spotRadius" = "Radius";
 "inspector.spotFeather" = "Feather";
 "inspector.spotOpacity" = "Opacity";
@@ -2765,3 +2764,4 @@
 "windows.colorChart.hint" = "Shoot a ColorChecker on this roll to fit camera/dye crosstalk and make the whole roll more accurate.";
 
 "windows.inspector.paper-response" = "Print paper response";
+"inspector.dustSensitivity" = "Detection sensitivity (careful by default)";
