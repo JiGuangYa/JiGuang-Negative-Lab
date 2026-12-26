@@ -20,7 +20,14 @@ test('section switches are reversible and independent', async ({ page }) => {
 test('history travels in both directions and truncates a branch', async ({ page }) => {
   await load(page)
   const eyes = page.locator('[data-feature="inspector.pause"]')
-  for (const eye of await eyes.all()) await eye.click()
+  // Each click publishes a state delta and re-renders the inspector. Waiting
+  // for the pressed state before resolving the next locator keeps this
+  // sequence deterministic when the renderer is under load.
+  for (const section of await eyes.evaluateAll((xs) => xs.map((x) => x.getAttribute('data-section')))) {
+    const eye = page.locator(`[data-feature="inspector.pause"][data-section="${section}"]`)
+    await eye.click()
+    await expect(eye).toHaveAttribute('aria-pressed', 'true')
+  }
   const steps = feature(page, 'inspector.history').locator('button')
   await expect(steps).toHaveCount(3)
   await steps.last().click()
