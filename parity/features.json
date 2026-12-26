@@ -7832,7 +7832,8 @@
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#export.flat-master",
     "windows": "ui/src/Sheets.tsx#export.flat-master",
     "tests": [
-      "Tests/JNLCoreTests/ExportRecipeTests.swift"
+      "Tests/JNLCoreTests/ExportRecipeTests.swift",
+      "ui/e2e/flat-master.spec.ts"
     ]
   },
   {
