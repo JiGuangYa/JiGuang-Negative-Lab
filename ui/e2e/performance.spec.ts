@@ -113,3 +113,21 @@ test('measure startup and thumbnail work while leafing through 5,000 frames', as
   console.log('Web speed probe', probe)
   expect(probe.readyThumbnails).toBeGreaterThan(0)
 })
+
+
+test('measure mock startup for 10,000 and 50,000 frame catalogs', async ({ page }) => {
+  const results: Record<string, number> = {}
+  for (const count of [10000, 50000]) {
+    const started = Date.now()
+    await page.goto('/?mock=1&large&count=' + count)
+    await expect(feature(page, 'workspace.search')).toBeVisible()
+    results[count] = Date.now() - started
+    await expect(feature(page, 'preview.loading')).toHaveCount(0)
+  }
+  const heapBytes = await page.evaluate(() =>
+    (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize ?? 0,
+  )
+  console.log('Mock library speed probe', { results, heapBytes })
+  expect(results[10000]).toBeGreaterThan(0)
+  expect(results[50000]).toBeGreaterThan(0)
+})
