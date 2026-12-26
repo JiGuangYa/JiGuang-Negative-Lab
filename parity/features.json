@@ -6775,6 +6775,19 @@
     ]
   },
   {
+    "id": "contact.scan-warning",
+    "area": "contact",
+    "titleZh": "过曝、欠曝与失焦的翻拍提醒",
+    "titleEn": "Hints about overexposed, underexposed and soft camera scans",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLCoreTests/ScanCheckTests.swift",
+      "Tests/JNLStudioTests/ScanCheckStoreTests.swift",
+      "ui/e2e/scan-warnings.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.info.exported",
     "area": "inspector",
     "titleZh": "上次导出",
@@ -7474,6 +7487,19 @@
     "tests": [
       "Tests/JNLStudioTests/TetheringTests.swift",
       "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.scan-warning",
+    "area": "tether",
+    "titleZh": "联机翻拍时提醒最新一张",
+    "titleEn": "Hints about the newest tethered scan",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherBar",
+    "windows": "ui/src/Tether.tsx#TetherBar",
+    "tests": [
+      "Tests/JNLCoreTests/ScanCheckTests.swift",
+      "Tests/JNLStudioTests/ScanCheckStoreTests.swift",
+      "ui/e2e/scan-warnings.spec.ts"
     ]
   },
   {

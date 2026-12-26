@@ -1907,6 +1907,13 @@
 "album.state.locked" = "已锁定";
 "windows.contact.exported" = "导出状态";
 "windows.contact.changed" = "导出后改过";
+"windows.contact.scan-warning" = "翻拍提醒";
+"windows.scan.clipped" = "翻拍过曝，部分片基已经溢出";
+"windows.scan.brief.clipped" = "翻拍过曝";
+"windows.scan.brief.underexposed" = "翻拍欠曝";
+"windows.scan.brief.soft" = "可能失焦";
+"windows.scan.underexposed" = "翻拍欠曝，片基太暗";
+"windows.scan.soft" = "明显不如整卷清晰，翻拍可能失焦";
 "windows.inspector.info.exported" = "上次导出";
 "windows.inspector.info.exported-file" = "显示导出文件";
 "windows.studio.nothingChanged" = "没有导出后改过的照片";
@@ -2036,6 +2043,7 @@
 "tether.waiting" = "等待第一张照片";
 "tether.received" = "已收到 %@ 张";
 "tether.failed" = "%@ 张没有导入";
+"tether.scanHint" = "刚收到的照片。底片还在翻拍台上，可以现在重拍。";
 "tether.failure.unreadable" = "无法读取";
 "tether.failure.flatField" = "与胶卷的平场不兼容";
 "tether.unseen" = "查看 %@ 张新照片";
@@ -2151,6 +2159,7 @@
 "windows.tether.start" = "开始";
 "windows.tether.status" = "联机翻拍状态";
 "windows.tether.failures" = "没有导入的照片";
+"windows.tether.scan-warning" = "最新一张的翻拍提醒";
 "windows.tether.newest" = "最新一张";
 "windows.tether.options" = "联机翻拍选项";
 "windows.tether.stop" = "结束";

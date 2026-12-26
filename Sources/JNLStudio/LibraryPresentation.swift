@@ -62,6 +62,7 @@ package extension LibraryStore {
         if isSourceMissing(asset) { parts.append(phrase("contact.offline", "原片已离线")) }
         if asset.isSlide == true { parts.append(phrase("slide", "反转片")) }
         else if !asset.isDeveloped { parts.append(phrase("contact.negative", "负片")) }
+        parts += scanWarnings(of: asset).map(\.title)
         if exportState(of: asset) == .changed { parts.append(phrase("contact.changed", "导出后改过")) }
         parts.append(phrase("lightbox.position", "第 %@ 张，共 %@ 张", "\(index + 1)", "\(count ?? filteredAssets.count)"))
         return parts.joined(separator: ", ")

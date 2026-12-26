@@ -598,6 +598,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     filter.developmentState !== 'any' ||
     filter.exportState !== undefined ||
     !!filter.lockedOnly
+  const scans = useUI((s) => s.state.scanWarnings)
   const changes = useUI((s) => s.state.changedExports),
     changedExports = useMemo(() => new Set(changes), [changes])
   const own = useUI(ownAlbum),
@@ -665,12 +666,13 @@ export function Contact({ strip = false }: { strip?: boolean }) {
             const a = assets.get(id)!,
               i = from + n,
               missing = missingIn(get().state).has(id),
-              changed = changedExports.has(id)
+              changed = changedExports.has(id),
+              scan = scans?.[id]?.map((x) => t('scan.' + x))
             return (
               <button
                 type="button"
-                data-tip={rolled ? a.filename + ' · ' + rollFor.get(id)?.name : a.filename}
-                aria-label={spokenName(a, { index: i, count: ids.length, roll: rolled ? rollFor.get(id)?.name : undefined, offline: missing, changed })}
+                data-tip={[rolled ? a.filename + ' · ' + rollFor.get(id)?.name : a.filename, ...(strip ? (scan ?? []) : [])].join('\n')}
+                aria-label={spokenName(a, { index: i, count: ids.length, roll: rolled ? rollFor.get(id)?.name : undefined, offline: missing, changed, scan })}
                 data-feature="contact.select"
                 key={id}
                 className={s.cell}
@@ -740,6 +742,11 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                 {!strip && (
                   <span className={s.caption}>
                     {String(i + 1).padStart(3, '0')}
+                    {scan && (
+                      <span data-feature="contact.scan-warning" className={s.scan} data-tip={scan.join('\n')}>
+                        <Warning16Regular />
+                      </span>
+                    )}
                     <span className="grow" title={t('stars', a.rating)}>
                       {a.rating > 0 && (
                         <>

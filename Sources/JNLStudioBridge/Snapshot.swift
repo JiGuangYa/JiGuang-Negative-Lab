@@ -39,6 +39,16 @@ extension StudioBridge {
         )
     }
 
+    private func scanWarnings() -> [String: [ScanWarning]]? {
+        guard !store.scanWarnings.isEmpty else { return nil }
+        var result: [String: [ScanWarning]] = [:]
+        for asset in store.rolls.lazy.flatMap(\.assets) {
+            let warnings = store.scanWarnings(of: asset)
+            if !warnings.isEmpty { result[asset.id.uuidString] = warnings }
+        }
+        return result.isEmpty ? nil : result
+    }
+
     private func tetherState() -> TetherState? {
         guard store.tetherDraft != nil || store.tether != nil else { return nil }
         return TetherState(
@@ -49,7 +59,8 @@ extension StudioBridge {
             },
             session: store.tether.map { session in
                 .init(folder: session.folder.path, roll: store.tetherRollName, status: session.status, received: session.received,
-                      unseen: session.unseen, failures: session.failures.map { .init(filename: $0.filename, reason: $0.reason) })
+                      unseen: session.unseen, failures: session.failures.map { .init(filename: $0.filename, reason: $0.reason) },
+                      warnings: store.tetheredWarnings.isEmpty ? nil : store.tetheredWarnings)
             }
         )
     }
@@ -160,7 +171,7 @@ extension StudioBridge {
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
             stripLayout: stripLayout(), stripAnalyses: strips,
-            rolls: s.rolls, missingOriginals: missing, changedExports: changed, degraded: degraded, renderRevisions: revisions, metadata: metadata,
+            rolls: s.rolls, missingOriginals: missing, changedExports: changed, degraded: degraded, scanWarnings: scanWarnings(), renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,

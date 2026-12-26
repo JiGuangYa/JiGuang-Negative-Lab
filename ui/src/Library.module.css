@@ -374,6 +374,15 @@ button.more {
 .strip :global(.floating) button {
   border-radius: 50%;
 }
+.caption .scan {
+  flex: none;
+  color: var(--dim);
+  container-type: normal;
+}
+.scan svg {
+  width: 14px;
+  height: 14px;
+}
 .caption .count {
   display: none;
 }

@@ -142,6 +142,7 @@ struct ContactSheetView: View {
                 // jnl-feature: contact.offline
                 sourceMissing: store.isSourceMissing(asset),
                 changedSinceExport: store.exportState(of: asset) == .changed,
+                scanWarning: store.scanWarningText(of: asset),
                 rollName: store.rollName(besides: asset)
             )
         }
@@ -447,6 +448,7 @@ private struct ContactSheetCell: View {
     let isPrimary: Bool
     let sourceMissing: Bool
     let changedSinceExport: Bool
+    let scanWarning: String?
     let rollName: String?
 
     var body: some View {
@@ -493,6 +495,13 @@ private struct ContactSheetCell: View {
                     .foregroundStyle(selected ? AppTheme.accent : AppTheme.secondaryLabel)
                     .lineLimit(1)
                     .fixedSize()
+                if let scanWarning {
+                    // jnl-feature: contact.scan-warning
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 9))
+                        .foregroundStyle(AppTheme.secondaryLabel)
+                        .help(scanWarning)
+                }
                 Spacer(minLength: 2)
                 if asset.rating > 0 {
                     HStack(spacing: 0) {

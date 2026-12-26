@@ -416,6 +416,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await use('tether.start')
   await expect(feature(page, 'tether.failures')).toBeVisible()
   await expect(feature(page, 'tether.status')).toContainText('3')
+  await expect(feature(page, 'tether.scan-warning')).toBeVisible()
   await use('tether.newest')
   await use('tether.options')
   await expect(feature(page, 'tether.sound')).toBeVisible()

@@ -5787,6 +5787,15 @@
             "type": "string"
           }
         },
+        "scanWarnings": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ScanWarning"
+            }
+          }
+        },
         "renderRevisions": {
           "type": "object",
           "additionalProperties": {
@@ -7307,6 +7316,13 @@
         "aperture",
         "base",
         "maximum"
+      ]
+    },
+    "ScanWarning": {
+      "enum": [
+        "clipped",
+        "underexposed",
+        "soft"
       ]
     },
     "ImageMetadata": {
@@ -9588,6 +9604,12 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/TetherFailureState"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScanWarning"
           }
         }
       },

@@ -402,6 +402,8 @@ struct TetherSessionState: Codable {
     let received: Int
     let unseen: Int
     let failures: [TetherFailureState]
+    /// About the photo that came in last.
+    let warnings: [ScanWarning]?
 }
 
 struct TetherState: Codable {
@@ -555,6 +557,8 @@ struct StudioState: Codable {
     /// Edited since their last export.
     let changedExports: [UUID]
     let degraded: [String: String]
+    /// Hints about how a photo was scanned. Absent without any.
+    let scanWarnings: [String: [ScanWarning]]?
     var renderRevisions: [String: Int]
     var metadata: [String: ImageMetadata]
     let selectedAssetID: UUID?

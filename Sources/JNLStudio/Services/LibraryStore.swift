@@ -608,6 +608,10 @@ package final class LibraryStore {
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
     @ObservationIgnored var consistencyIsStale = false
+    /// See `LibraryStore+ScanCheck.swift`. By family.
+    package internal(set) var scanWarnings: [UUID: [ScanWarning]] = [:]
+    @ObservationIgnored var scanChecks: [UUID: MeasuredScan] = [:]
+    @ObservationIgnored var scanCheckTask: Task<Void, Never>?
     /// Developed one at a time and not measured yet; see `takeAwaitedRollWhites`.
     @ObservationIgnored var photosAwaitingRollWhite = Set<UUID>()
     package var customDevelopmentPresets: [DevelopmentPreset] = []

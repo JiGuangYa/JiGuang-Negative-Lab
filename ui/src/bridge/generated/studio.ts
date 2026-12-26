@@ -875,6 +875,7 @@ export interface StudioState {
   missingOriginals: string[]
   changedExports: string[]
   degraded: Record<string, string>
+  scanWarnings?: Record<string, ScanWarning[]>
   renderRevisions: Record<string, number>
   metadata: Record<string, ImageMetadata>
   selectedAssetID?: string
@@ -1269,6 +1270,7 @@ export interface ExportMeasurement {
   base: RGBValue
   maximum: RGBValue
 }
+export type ScanWarning = "clipped" | "underexposed" | "soft"
 export interface ImageMetadata {
   pixelWidth: number
   pixelHeight: number
@@ -1829,6 +1831,7 @@ export interface TetherSessionState {
   received: number
   unseen: number
   failures: TetherFailureState[]
+  warnings?: ScanWarning[]
 }
 export type TetherStatus = "waiting" | "receiving" | "offline"
 export interface TetherFailureState {

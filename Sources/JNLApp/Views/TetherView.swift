@@ -165,6 +165,13 @@ struct TetherBar: View {
                     .lineLimit(1)
                     .help(failures)
             }
+            if !store.tetheredWarnings.isEmpty {
+                // jnl-feature: tether.scan-warning
+                Label(store.tetheredWarnings.map(\.brief).joined(separator: " · "), systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .help((store.tetheredWarnings.map(\.title) + [text("tether.scanHint", "刚收到的照片。底片还在翻拍台上，可以现在重拍。")]).joined(separator: "\n"))
+            }
             Spacer(minLength: 8)
             if session.latestID != nil {
                 // jnl-feature: tether.newest

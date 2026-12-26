@@ -1213,7 +1213,8 @@ export function mock(q: URLSearchParams): Transport {
                 : [...state.rolls, { ...shot, assets: [photo] }],
               metadata: { ...state.metadata, ...metadata([photo]) },
               density: { ...state.density, ...density([photo]) },
-              tether: { ...state.tether!, session: { ...session, failures, received: shots, unseen: follows ? 0 : session.unseen + 1 } },
+              ...(shots === 3 && { scanWarnings: { ...state.scanWarnings, [photo.id]: ['clipped' as const] } }),
+              tether: { ...state.tether!, session: { ...session, failures, received: shots, warnings: shots === 3 ? ['clipped' as const] : undefined, unseen: follows ? 0 : session.unseen + 1 } },
             }
             tethered = { roll: known ? tethered.roll : shot.id, photo: photo.id }
             if (follows) Object.assign(next, { selectedRollID: tethered.roll, selectedSection: 'roll', selectedAssetID: photo.id, selectedAssetIDs: [photo.id] })

@@ -194,6 +194,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     metadata: metadata(assets),
     changedExports: [],
     missingOriginals: assets.length ? [assets[8].id, assets.at(-1)!.id] : [],
+    scanWarnings: assets.length ? { [assets[2].id]: ['clipped'], [assets[13].id]: ['underexposed', 'soft'] } : undefined,
     degraded: assets.length ? { [assets[9].id]: t('heal.brush') } : {},
     selectedAssetID: first?.id,
     selectedAssetIDs: first ? [first.id] : [],

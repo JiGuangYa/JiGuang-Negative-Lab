@@ -104,7 +104,10 @@ struct JiGuangNegativeLabApp: App {
                     }
                     appDelegate.updater = updater
                     updater.isBusy = { [weak store = store] in store?.blocksUpdateRestart ?? false }
-                    if !AppKitPlatformServices.isBackgroundDiagnostic { updater.start() }
+                    if !AppKitPlatformServices.isBackgroundDiagnostic {
+                        updater.start()
+                        store.startScanChecks()
+                    }
                 }
         }
         .defaultSize(width: 1_440, height: 900)

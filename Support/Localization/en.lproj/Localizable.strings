@@ -1907,6 +1907,13 @@
 "album.state.locked" = "Locked";
 "windows.contact.exported" = "Export";
 "windows.contact.changed" = "Changed since export";
+"windows.contact.scan-warning" = "Hints about the camera scan";
+"windows.scan.clipped" = "The camera scan is overexposed: part of the film base clips";
+"windows.scan.brief.clipped" = "Overexposed scan";
+"windows.scan.brief.underexposed" = "Underexposed scan";
+"windows.scan.brief.soft" = "May be out of focus";
+"windows.scan.underexposed" = "The camera scan is underexposed: the film base is very dark";
+"windows.scan.soft" = "Clearly less sharp than the rest of the roll; the scan may be out of focus";
 "windows.inspector.info.exported" = "Last export";
 "windows.inspector.info.exported-file" = "Show exported file";
 "windows.studio.nothingChanged" = "No photos have changed since their export";
@@ -2036,6 +2043,7 @@
 "tether.waiting" = "Waiting for the first photo";
 "tether.received" = "%@ received";
 "tether.failed" = "%@ not imported";
+"tether.scanHint" = "About the newest photo. The film is still on the stand, so you can shoot it again now.";
 "tether.failure.unreadable" = "Can’t be read";
 "tether.failure.flatField" = "Doesn’t match the flat field of the roll";
 "tether.unseen" = "Show %@ New";
@@ -2151,6 +2159,7 @@
 "windows.tether.start" = "Start";
 "windows.tether.status" = "Tethered capture status";
 "windows.tether.failures" = "Photos not imported";
+"windows.tether.scan-warning" = "Hints about the newest scan";
 "windows.tether.newest" = "Newest";
 "windows.tether.options" = "Tethered capture options";
 "windows.tether.stop" = "End";
