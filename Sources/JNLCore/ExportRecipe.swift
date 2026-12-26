@@ -297,7 +297,12 @@ public enum ExportFilenameTemplate {
             .trimmingCharacters(in: CharacterSet(charactersIn: " ."))
         let safe = String(collapsed.prefix(120)).trimmingCharacters(in: CharacterSet(charactersIn: " ."))
         // Windows device names are reserved even with a suffix like ".jpg".
-        let stem = safe.prefix { $0 != "." }.trimmingCharacters(in: .whitespaces).uppercased()
+        // Windows applies its device-name rule to the stem even when an
+        // extension follows it. A template can contain a literal dot, so
+        // inspect only the component before the first dot and trim it the
+        // same way Windows does before comparing.
+        let stem = safe.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: false).first
+            .map { $0.trimmingCharacters(in: .whitespaces).uppercased() } ?? ""
         if ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(stem)
             || (["COM", "LPT"].contains(String(stem.prefix(3))) && stem.count == 4 && "123456789¹²³".contains(stem.last!)) {
             return "_" + safe
