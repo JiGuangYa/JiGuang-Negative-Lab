@@ -8627,5 +8627,77 @@
     "tests": [
       "ui/e2e/safety.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.info.words",
+    "area": "inspector",
+    "titleZh": "标题、说明和关键词",
+    "titleEn": "Title, caption and keywords",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#WordsSection",
+    "windows": "ui/src/Inspector.tsx#Words",
+    "tests": [
+      "Tests/JNLStudioTests/WordsTests.swift",
+      "ui/e2e/words.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.keyword-chips",
+    "area": "inspector",
+    "titleZh": "关键词建议和逐个移除",
+    "titleEn": "Keyword suggestions and chip removal",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#WordsSection",
+    "windows": "ui/src/Inspector.tsx#Words",
+    "tests": [
+      "Tests/JNLStudioTests/WordsTests.swift",
+      "ui/e2e/words.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.keyword-rename-delete",
+    "area": "inspector",
+    "titleZh": "全局重命名和删除关键词",
+    "titleEn": "Rename and delete keywords everywhere",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#WordsSection",
+    "windows": "ui/src/Sheets.tsx#Palette",
+    "tests": [
+      "Tests/JNLStudioTests/WordsTests.swift",
+      "ui/e2e/words.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.info.sidecar",
+    "area": "inspector",
+    "titleZh": "读取 XMP 附属文件",
+    "titleEn": "Read adjacent XMP sidecars",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#WordsSection",
+    "windows": "ui/src/Inspector.tsx#Words",
+    "tests": [
+      "Tests/JNLStudioTests/WordsTests.swift",
+      "ui/e2e/words.spec.ts"
+    ]
+  },
+  {
+    "id": "export.xmp.words",
+    "area": "export",
+    "titleZh": "导出目录信息选项",
+    "titleEn": "Export catalogue metadata choice",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLExportWriterTests/ExportWriterTests.swift",
+      "ui/e2e/words.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.import.words-guide",
+    "area": "shell",
+    "titleZh": "导入时的 XMP 指引",
+    "titleEn": "XMP import guide",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Importing",
+    "tests": [
+      "Tests/JNLStudioTests/WordsTests.swift",
+      "ui/e2e/words.spec.ts"
+    ]
   }
 ]

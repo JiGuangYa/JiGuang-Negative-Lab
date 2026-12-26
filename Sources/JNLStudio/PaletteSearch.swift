@@ -69,7 +69,7 @@ package enum PaletteSearch {
 // MARK: - Rows
 
 package enum PaletteGroup: String, Codable, CaseIterable, Sendable {
-    case recentPlaces, recentCommands, commands, rolls, albums, presets, stocks
+    case recentPlaces, recentCommands, commands, rolls, albums, presets, stocks, keywords
 
     package var title: String {
         let fallback = switch self {
@@ -80,6 +80,7 @@ package enum PaletteGroup: String, Codable, CaseIterable, Sendable {
         case .albums: "智能相簿"
         case .presets: "显影预设"
         case .stocks: "胶片型号"
+        case .keywords: "关键词"
         }
         return L10n.catalogueTitle("windows.palette." + rawValue, fallback: fallback)
     }
@@ -87,7 +88,7 @@ package enum PaletteGroup: String, Codable, CaseIterable, Sendable {
 
 /// What a row opens or applies.
 package enum PaletteTarget: String, Codable, Sendable {
-    case roll, album, preset, stock
+    case roll, album, preset, stock, keyword
 }
 
 /// A roll, an album, a preset or a film, as the palette of both platforms
@@ -225,7 +226,13 @@ package extension LibraryStore {
             return (rank, { PalettePlace(group: .stocks, target: .stock, id: film.name, title: film.name, detail: rollName, rank: rank,
                                          refusal: stockRefusal?.parts) })
         }
-        return best(rolls) + best(ownAlbums + albums) + best(presets) + best(stocks)
+        let keywords = usedKeywords.compactMap { keyword -> (rank: Int, place: () -> PalettePlace)? in
+            guard let rank = PaletteSearch.rank(typed, in: PaletteSearch.folded(keyword), details: []) else { return nil }
+            let count = allAssets.count { $0.keywords?.contains(where: { $0.compare(keyword, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame }) == true }
+            return (rank, { PalettePlace(group: .keywords, target: .keyword, id: keyword, title: keyword,
+                                         detail: Self.photoCount(count), rank: rank, refusal: nil) })
+        }
+        return best(rolls) + best(ownAlbums + albums) + best(presets) + best(stocks) + best(keywords)
     }
 
     private func recentPlaces() -> [PalettePlace] {
@@ -288,6 +295,9 @@ package extension LibraryStore {
         case .preset: if let id = UUID(uuidString: id) { perform(.applyPreset(id)) }
         case .stock:
             if let roll = rollInView, filmStockChoices.contains(where: { $0.name == id }) { setFilmStock(id, for: roll.id) }
+        case .keyword:
+            searchText = "关键词:\"\(id)\""
+            selectedSection = .allPhotos
         }
     }
 }

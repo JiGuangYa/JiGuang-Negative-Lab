@@ -310,6 +310,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         value={d.embedsMetadata ?? true}
         change={(embedsMetadata) => update({ embedsMetadata })}
       />
+      <small className="caption dim" data-feature="export.xmp.words">{t('export.xmpHint')}</small>
       {!settings && d.embedsMetadata !== false && state.exportDateNotice && (
         <span data-feature="export.exposure-date" className="caption dim">{studioText(state.exportDateNotice)}</span>
       )}
@@ -994,9 +995,9 @@ function RenameFiles() {
 }
 type Found = { group: PaletteGroup; rank: number; command?: Listed; place?: PalettePlace }
 const paletteIcons = {
-  roll: <VideoClip20Regular />, album: <Options20Regular />, preset: <Color20Regular />, stock: <Tag20Regular />,
+  roll: <VideoClip20Regular />, album: <Options20Regular />, preset: <Color20Regular />, stock: <Tag20Regular />, keyword: <Tag20Regular />,
 }
-const groupOrder: PaletteGroup[] = ['recentPlaces', 'recentCommands', 'commands', 'rolls', 'albums', 'presets', 'stocks']
+const groupOrder: PaletteGroup[] = ['recentPlaces', 'recentCommands', 'commands', 'rolls', 'albums', 'presets', 'stocks', 'keywords']
 /** What cannot be taken back in one glance is never offered as recent. */
 const forgets = (name: string) => /trash|delete|remove|empty/.test(name)
 
@@ -1135,6 +1136,11 @@ function Palette() {
                     aria-selected={i === index}
                     aria-disabled={!!refusal}
                     onClick={() => go(row)}
+                    data-feature="inspector.info.keyword-rename-delete" onContextMenu={(e) => {
+                      if (place?.target !== 'keyword') return
+                      e.preventDefault()
+                      void command({ type: 'words', action: 'renamePrompt', old: place.id })
+                    }}
                   >
                     {x ? <WindowConsole20Regular /> : paletteIcons[place!.target]}
                     <span className="cut">{x ? title(x) : place!.title}</span>

@@ -561,6 +561,12 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     package var copyIndex: Int?
     /// How the frame was exposed, for all copies of the photo.
     package var record: FrameRecord?
+    /// Optional catalogue words attached to this frame. Missing in older
+    /// libraries and omitted again when no words were entered.
+    package var keywords: [String]?
+    /// Optional title and caption supplied by the photographer.
+    package var title: String?
+    package var caption: String?
     /// Reversal film is a positive already: it is never inverted, and counts
     /// as developed. `isConverted` stays false. Stored only when true.
     package var isSlide: Bool?
@@ -624,6 +630,9 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         self.rawSourceOrientation = rawSourceOrientation
         self.rawEXIFOrientation = rawEXIFOrientation
         self.originalFileInfo = originalFileInfo
+        self.keywords = nil
+        self.title = nil
+        self.caption = nil
     }
 
     package var filmKind: FilmKind { isSlide == true ? .slide : isBlackAndWhite == true ? .blackAndWhite : .negative }
@@ -739,6 +748,9 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         copy.copyOf = familyID
         copy.copyIndex = index
         copy.record = record
+        copy.keywords = keywords
+        copy.title = title
+        copy.caption = caption
         copy.isSlide = isSlide
         copy.retouchedFrom = retouchedFrom
         copy.otherDevelopment = otherDevelopment

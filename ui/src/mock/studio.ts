@@ -255,6 +255,10 @@ export function mock(q: URLSearchParams): Transport {
         ({ group: 'presets', target: 'preset', id: x.id, title: presetText(x), detail: '', rank: n, refusal })),
       ...best(state.filmStocks, (x) => x.name, () => [], (x, n) => ({ group: 'stocks', target: 'stock', id: x.name, title: x.name,
         detail: rollShown(state) ? t('palette.stockFor', rollShown(state)!.name) : '', rank: n, refusal: rollShown(state) ? undefined : phrase('openRollFirst') })),
+      ...best([...new Set(rolls.flatMap((r) => r.assets.flatMap((a) => a.keywords ?? [])))], (x) => x, () => [], (x, n) => ({
+        group: 'keywords', target: 'keyword', id: x, title: x,
+        detail: t('frames', rolls.flatMap((r) => r.assets).filter((a) => a.keywords?.includes(x)).length), rank: n,
+      })),
     ]
   }
   const collection = (s: StudioState) =>
@@ -887,6 +891,7 @@ export function mock(q: URLSearchParams): Transport {
       case 'openPlace':
         if (c.target === 'roll') return run({ type: 'browse', values: { selectedSection: 'roll', selectedRollID: c.id } })
         if (c.target === 'album') return run({ type: 'browse', values: { selectedSection: 'smartAlbum', selectedAlbumID: c.id } })
+        if (c.target === 'keyword') return run({ type: 'browse', values: { selectedSection: 'allPhotos', searchText: '关键词:"' + c.id + '"' } })
         if (c.target === 'preset') return run({ type: 'preset', action: 'apply', id: c.id })
         run({ type: 'filmStock', action: 'open', rollID: rollShown(s)!.id })
         return run({ type: 'filmStock', action: 'apply', name: c.id })
@@ -1539,6 +1544,34 @@ export function mock(q: URLSearchParams): Transport {
           : changes.size === 1 ? t('record.saved') : t('record.savedMany', changes.size)
         if (s.frameLog) s.frameLog = { ...s.frameLog, notice: [{ key: 'studio.literal', arguments: [message] }], isWarning: false }
         else notice(message)
+        refresh = true
+        break
+      }
+      case 'words': {
+        const clean = (value: string) => value.split('/').map((x) => x.trim()).filter(Boolean).join('/') || undefined
+        if (c.action === 'rename' && c.old && c.new) {
+          const old = clean(c.old), next = clean(c.new)
+          s.rolls = s.rolls.map((r) => ({ ...r, assets: r.assets.map((a) => ({
+            ...a, keywords: a.keywords?.map((x) => x.toLowerCase() === old?.toLowerCase() ? next! : x),
+          })) }))
+        } else if (c.action === 'delete' && c.old) {
+          const old = clean(c.old)
+          s.rolls = s.rolls.map((r) => ({ ...r, assets: r.assets.map((a) => ({
+            ...a, keywords: a.keywords?.filter((x) => x.toLowerCase() !== old?.toLowerCase()),
+          })) }))
+        } else if (c.action === 'set') {
+          const ids = c.id ? [c.id] : s.selectedAssetIDs.length ? s.selectedAssetIDs : [s.selectedAssetID!]
+          const words = (c.keywords ?? []).map(clean).filter((x): x is string => !!x)
+          const adds = (c.addKeywords ?? []).map(clean).filter((x): x is string => !!x)
+          const removes = new Set((c.removeKeywords ?? []).map(clean).filter((x): x is string => !!x).map((x) => x.toLowerCase()))
+          s.rolls = s.rolls.map((r) => ({ ...r, assets: r.assets.map((a) => ids.includes(a.id) ? {
+            ...a,
+            ...(c.title !== undefined ? { title: c.title.trim() || undefined } : {}),
+            ...(c.caption !== undefined ? { caption: c.caption.trim() || undefined } : {}),
+            ...(c.keywords !== undefined ? { keywords: words.length ? [...new Set(words)] : undefined } : {}),
+            ...(c.addKeywords || c.removeKeywords ? { keywords: [...new Set((a.keywords ?? []).filter((x) => !removes.has(x.toLowerCase())).concat(adds))] } : {}),
+          } : a) }))
+        }
         refresh = true
         break
       }

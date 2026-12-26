@@ -857,7 +857,7 @@ enum CommandName: String, Codable {
     case findOriginals, copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, externalEdit, chooseEditor, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
-    case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, photoPrint, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
+    case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, photoPrint, recipe, consistency, lightbox, frameLog, fade, words, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
     case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, rollList, photoAlbum, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
 }
 
@@ -1276,6 +1276,22 @@ struct FrameLogCommand: Codable {
     let field: FrameRecordField?
     let text: String?
     let numbering: FrameNumbering?
+}
+
+enum WordsAction: String, Codable {
+    case set, rename, renamePrompt, delete, readSidecar
+}
+
+struct WordsCommand: Codable {
+    let action: WordsAction
+    let id: UUID?
+    let title: String?
+    let caption: String?
+    let keywords: [String]?
+    let addKeywords: [String]?
+    let removeKeywords: [String]?
+    let old: String?
+    let new: String?
 }
 
 enum AlbumAction: String, Codable {

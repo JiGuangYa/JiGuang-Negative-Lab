@@ -105,10 +105,14 @@ struct ExportSetupView: View {
 
                     // jnl-feature: export.suffix
                     // jnl-feature: export.xmp
-                    Toggle("写入评分、色标与胶片信息（XMP）", isOn: Binding(
+                    // jnl-feature: export.xmp.words
+                    Toggle(L10n.catalogueTitle("windows.export.xmp", fallback: "写入评分、色标、标题、说明、关键词和地点（XMP）"), isOn: Binding(
                         get: { store.exportRecipe.resolvedEmbedsMetadata },
                         set: { store.exportRecipe.embedsMetadata = $0 }
                     ))
+                    Text(L10n.catalogueTitle("windows.export.xmpHint", fallback: "关键词可能包含私人信息；关闭后不写入这些目录信息。"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     if store.exportRecipe.resolvedEmbedsMetadata {
                         // jnl-feature: export.exposure-date
                         Text(store.exportDateNotice.text)

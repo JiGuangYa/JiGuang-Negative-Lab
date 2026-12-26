@@ -35,14 +35,39 @@ package extension StudioSourceReader {
             let tags = await metadata(for: url)
             let raw = StudioGeometry.isRAW(url)
             let flag = tags.sourceOrientation
-            assets.append(FilmAsset(
+            var asset = FilmAsset(
                 url: url, capturedAt: tags.capturedAt, rawSourceOrientation: raw ? .sensor : nil,
                 rawEXIFOrientation: raw ? ((1...8).contains(flag) ? flag : 1) : nil,
                 originalFileInfo: OriginalFileInfo(url: url, metadata: tags)
-            ))
+            )
+            if let sidecar = XMPMetadata.read(for: url) {
+                asset.rating = sidecar.rating ?? asset.rating
+                asset.colorLabel = Self.colorLabel(sidecar.label)
+                asset.keywords = LibraryStore.cleanKeywords(sidecar.keywords)
+                asset.title = sidecar.title
+                asset.caption = sidecar.caption
+                if let place = sidecar.place {
+                    var record = asset.record ?? FrameRecord()
+                    record.place = place
+                    asset.record = record
+                }
+            }
+            assets.append(asset)
             await progress?(assets.count)
         }
         return assets
+    }
+
+    private static func colorLabel(_ value: String?) -> Int {
+        switch value?.lowercased() {
+        case "red", "red label", "红色": 1
+        case "orange", "橙色": 2
+        case "yellow", "黄色": 3
+        case "green", "绿色": 4
+        case "blue", "蓝色": 5
+        case "purple", "紫色": 6
+        default: 0
+        }
     }
 
     func metadata(for asset: FilmAsset) async -> ImageMetadata {

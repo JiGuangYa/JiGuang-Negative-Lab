@@ -173,6 +173,19 @@ export const albumFields: { id: SmartAlbumField; comparisons: SmartAlbumComparis
     "choices": [],
     "comparisons": [
       "contains",
+      "excludes",
+      "equals",
+      "differs",
+      "isEmpty",
+      "isFilled"
+    ],
+    "id": "keyword",
+    "isText": true
+  },
+  {
+    "choices": [],
+    "comparisons": [
+      "contains",
       "excludes"
     ],
     "id": "filename",
@@ -3746,6 +3759,7 @@ export const searchFields = {
   "imported": "imported",
   "is": "state",
   "iso": "iso",
+  "keyword": "keyword",
   "lab": "lab",
   "label": "colorLabel",
   "lens": "lens",
@@ -3756,6 +3770,7 @@ export const searchFields = {
   "roll": "roll",
   "sleeve": "sleeve",
   "stock": "stock",
+  "关键词": "keyword",
   "冲洗店": "lab",
   "冲洗日期": "developed",
   "地点": "place",
@@ -4797,6 +4812,8 @@ export const stripFormats = {
 export const strokeLimit = 256
 export const tokens = [
   "name",
+  "title",
+  "caption",
   "roll",
   "stock",
   "seq",

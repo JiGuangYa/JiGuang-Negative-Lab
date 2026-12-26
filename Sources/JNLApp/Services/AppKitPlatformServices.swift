@@ -43,7 +43,7 @@ final class AppKitPlatformServices: StudioPlatformServices {
         alert.informativeText = request.message.text
         if request.warning { alert.alertStyle = .warning }
         let field = request.initialText.map { NSTextField(string: $0.text) }
-        field?.frame = NSRect(x: 0, y: 0, width: request.kind == .renameRoll ? 280 : 300, height: 24)
+        field?.frame = NSRect(x: 0, y: 0, width: request.kind == .renameRoll || request.kind == .renameKeyword ? 280 : 300, height: 24)
         alert.accessoryView = field
         // jnl-feature: shell.duplicates
         if request.kind == .duplicateImport || request.kind == .quitWithoutSaving || request.kind == .quitReadOnly {

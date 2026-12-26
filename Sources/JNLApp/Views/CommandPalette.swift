@@ -105,6 +105,13 @@ struct CommandPalette: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            if case .place(let place) = row.content, place.target == .keyword {
+                Button("重命名关键词") { store.renameKeywordWithPrompt(place.title) }
+                    .keyboardShortcut("r")
+                Button("删除关键词", role: .destructive) { store.deleteKeyword(place.title) }
+            }
+        }
         .disabled(refusal != nil)
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
@@ -116,6 +123,7 @@ struct CommandPalette: View {
         case .album: LibrarySection.smartAlbum.symbol
         case .preset: "slider.horizontal.3"
         case .stock: "film"
+        case .keyword: "tag"
         }
     }
 }

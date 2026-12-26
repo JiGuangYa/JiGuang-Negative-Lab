@@ -1554,6 +1554,7 @@ function Info({ a }: Photo) {
       <RollArchive key={r.id} roll={r} />
       <Processing key={r.id + '.processing'} roll={r} group={Group} />
       <FrameRecord group={Group} />
+      <Words a={a} group={Group} />
       <Group
         title="inspector.info.metadata"
         extra={
@@ -1630,5 +1631,63 @@ function Info({ a }: Photo) {
         </div>
       </Group>
     </div>
+  )
+}
+
+function Words({ a, group: Group }: { a: FilmAsset; group: (props: { title: string; extra?: ReactNode; children: ReactNode }) => ReactNode }) {
+  const selectionKey = useUI((s) => s.state.selectedAssetIDs.join(','))
+  const selectedIDs = selectionKey ? selectionKey.split(',') : []
+  const selected = selectedIDs.map((id) => get().assets.get(id)).filter((x): x is FilmAsset => !!x)
+  const count = selectedIDs.length
+  const used: string[] = Array.from(new Set(get().state.rolls.flatMap((r) => r.assets.flatMap((x) => x.keywords ?? [])))).sort()
+  const commonKeywords = selected.length
+    ? (selected[0].keywords ?? []).filter((keyword) => selected.every((x) => x.keywords?.some((v) => v.toLowerCase() === keyword.toLowerCase())))
+    : []
+  const mixedKeywords = selected.some((x) => (x.keywords ?? []).join('\u0000') !== (selected[0]?.keywords ?? []).join('\u0000'))
+  const [title, setTitle] = useState(a.title ?? '')
+  const [caption, setCaption] = useState(a.caption ?? '')
+  const [keywords, setKeywords] = useState(mixedKeywords ? '' : commonKeywords.join(', '))
+  useEffect(() => {
+    setTitle(a.title ?? '')
+    setCaption(a.caption ?? '')
+    setKeywords(mixedKeywords ? '' : commonKeywords.join(', '))
+  }, [a.id])
+  const save = (field: 'title' | 'caption' | 'keywords') => {
+    if (field === 'title') {
+      if (title === (a.title ?? '')) return
+      void command({ type: 'words', action: 'set', title, id: count > 1 ? undefined : a.id })
+    } else if (field === 'caption') {
+      if (caption === (a.caption ?? '')) return
+      void command({ type: 'words', action: 'set', caption, id: count > 1 ? undefined : a.id })
+    } else {
+      const desired = keywords.split(',').map((x) => x.trim()).filter(Boolean)
+      if (count > 1) {
+        const common = commonKeywords.map((x) => x.toLowerCase())
+        const addKeywords = desired.filter((x) => !common.includes(x.toLowerCase()))
+        const removeKeywords = commonKeywords.filter((x) => !desired.some((v) => v.toLowerCase() === x.toLowerCase()))
+        if (!addKeywords.length && !removeKeywords.length) return
+        void command({ type: 'words', action: 'set', addKeywords, removeKeywords })
+      } else {
+        if (desired.join('\u0000') === (a.keywords ?? []).join('\u0000')) return
+        void command({ type: 'words', action: 'set', keywords: desired, id: a.id })
+      }
+    }
+  }
+  return (
+    <Group title="words.title">
+      <div data-feature="inspector.info.words" className={s.words}>
+        <label>{t('words.title')}<input aria-label={t('words.title')} value={title} onChange={(e) => setTitle(e.target.value)} onBlur={() => save('title')} /></label>
+        <label>{t('words.caption')}<textarea aria-label={t('words.caption')} rows={2} value={caption} onChange={(e) => setCaption(e.target.value)} onBlur={() => save('caption')} /></label>
+        <label>{t('words.keywords')}<input aria-label={t('words.keywords')} placeholder={mixedKeywords ? t('words.mixed') : undefined} value={keywords} onChange={(e) => setKeywords(e.target.value)} onBlur={() => save('keywords')} /></label>
+        <div className="wrap" aria-label={t('words.keywords')} data-feature="inspector.info.keyword-chips">
+          {commonKeywords.map((keyword) => <B key={keyword} data-feature="inspector.info.keyword-chips" onClick={() => void command({ type: 'words', action: 'set', removeKeywords: [keyword] })} title={t('words.remove')}>
+            {keyword} ×
+          </B>)}
+          {used.filter((keyword) => !commonKeywords.some((x) => x.toLowerCase() === keyword.toLowerCase())).slice(0, 8).map((keyword) => <B key={keyword} data-feature="inspector.info.keyword-chips" onClick={() => void command({ type: 'words', action: 'set', addKeywords: [keyword], id: count > 1 ? undefined : a.id })}>{keyword}</B>)}
+        </div>
+        <small className="dim">{t('words.hint')} {t('words.remove')}</small>
+        <B data-feature="inspector.info.sidecar" onClick={() => void command({ type: 'words', action: 'readSidecar', id: count > 1 ? undefined : a.id })}>{t('words.readSidecar')}</B>
+      </div>
+    </Group>
   )
 }

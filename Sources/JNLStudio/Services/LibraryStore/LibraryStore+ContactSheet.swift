@@ -120,7 +120,8 @@ package extension LibraryStore {
 
     private func contactFrame(_ asset: FilmAsset, picture: PrintRaster?) -> ContactSheetFrame {
         let stock = location(of: asset.id).map { rolls[$0.roll].filmStock } ?? ""
-        var texts: [ContactSheetAnnotation: String] = [.filename: asset.filenameStem, .stock: stock]
+        let words = [asset.title, asset.caption].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        var texts: [ContactSheetAnnotation: String] = [.filename: ([asset.filenameStem] + words).joined(separator: " · "), .stock: stock]
         texts[.number] = frameLabel(of: asset)
         texts[.date] = Self.recordedDate(asset) ?? asset.capturedAt.map(Self.contactSheetDate)
         return ContactSheetFrame(picture: picture, includesFilmEdge: !asset.isConverted, texts: texts)
