@@ -640,7 +640,7 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     /// Marks a photo that was given a look as developed.
     package mutating func markDeveloped() {
         if isSlide != true {
-            if !isConverted { adjustments.enableAutomaticColourResponse() }
+            if !isConverted { adjustments.enableAutomaticPaperResponse() }
             isConverted = true
         }
     }

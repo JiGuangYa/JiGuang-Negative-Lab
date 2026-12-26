@@ -315,11 +315,10 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         densityCalibration = calibration?.isEmpty == false ? calibration : nil
     }
 
-    /// Seeds the conservative physical colour model when a negative is first
-    /// developed. Existing values, including a user's chart calibration or
-    /// paper choice, always win.
-    public mutating func enableAutomaticColourResponse() {
-        if densityCalibration == nil { densityCalibration = .automaticCrosstalk }
+    /// Stores the neutral paper response when a negative is first developed.
+    /// The experimental crosstalk model remains an explicit opt-in because
+    /// roll validation decides whether it helps a particular camera and film.
+    public mutating func enableAutomaticPaperResponse() {
         if paperResponse == nil { paperResponse = .neutral }
     }
 

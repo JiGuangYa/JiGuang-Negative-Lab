@@ -526,6 +526,15 @@ function Develop({ a }: Photo) {
                 <small className="dim">{t('automaticColour.hint')}</small>
               </div>
             )}
+            {!cal?.isCrosstalkAutomatic && !cal?.colorChart && (
+              <B
+                data-feature="inspector.automatic-colour.apply"
+                title={t('automaticColour.help')}
+                onClick={() => adjust({ densityCalibration: { isCrosstalkAutomatic: true } })}
+              >
+                {t('automaticColour.apply')}
+              </B>
+            )}
             <div data-feature="inspector.paper-response">
               <small>{t('paperResponse.title')}</small>
               <Pick

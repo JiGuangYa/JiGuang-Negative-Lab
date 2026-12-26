@@ -19,11 +19,12 @@ struct Developer: Sendable {
         let settings = NegativeDevelopmentSettings(
             gammaScale: a.gamma, conversionMethod: a.resolvedNegativeConversionMethod,
             paperResponse: a.paperResponse)
+        let response = a.paperResponse ?? .neutral
         let useDensity = a.resolvedNegativeConversionMethod == .densityV1 && profile.isValid
         legacy = !useDensity
         denseLimit = useDensity ? RGB(profile.denseLinear) : .zero
         grade = a.gamma
-        paperResponse = a.paperResponse ?? .neutral
+        paperResponse = response
         saturation = Float(settings.saturation)
         density = useDensity && profile.crosstalkStrength != 0 ? profile : nil
         let base = RGB(profile.baseLinear)
@@ -36,10 +37,9 @@ struct Developer: Sendable {
                 let anchor = max(0.000001, base[j])
                 let span = max(0.025, range[j])
                 let grade = min(8, max(0.001, Float(a.gamma)))
-                let denominator = pow(10, grade) - 1
                 return Curve(4096, upper: sqrt(anchor)) { x in
                     let d = min(1, max(0, log10(anchor / max(0.000001, x * x)) / span))
-                    return (pow(10, d * grade) - 1) / denominator
+                    return Float(response.applying(to: Double(d), baseGrade: Double(grade)))
                 }
             }
             let span = max(0.001, high[j] - low[j])

@@ -2139,6 +2139,14 @@ export function mock(q: URLSearchParams): Transport {
         const values = { ...c.values, ...Object.fromEntries((c.clear ?? []).map((key) => [key, undefined])) }
         if (c.values.densityCalibration)
           values.densityCalibration = { ...a?.adjustments.densityCalibration, ...c.values.densityCalibration }
+        if (c.values.densityCalibration?.isCrosstalkAutomatic) {
+          values.densityCalibration = {
+            crosstalkStrength: 0.7,
+            channelSlope: rgb(0.95, 1, 0.9),
+            crosstalkMatrix: { row0: rgb(1, -0.1, -0.025), row1: rgb(-0.08, 1, -0.1), row2: rgb(-0.02, -0.1, 1) },
+            isCrosstalkAutomatic: true,
+          }
+        }
         const linked = s.linkDevelopment && Object.keys(values).every((k) =>
           !['localAdjustments', 'neutralWhiteBalance', 'densityCalibration', 'straightenDegrees', 'keystoneHorizontal',
             'keystoneVertical', 'crop', 'preserveSprockets'].includes(k))

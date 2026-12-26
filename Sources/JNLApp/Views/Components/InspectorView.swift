@@ -982,6 +982,14 @@ struct InspectorView: View {
                     store.control(.chartStrength), value: (calibration?.crosstalkStrength ?? 0) * 100,
                     tint: AppTheme.accent, store: store
                 )
+            } else {
+                // jnl-feature: inspector.automatic-colour.apply
+                Button(L10n.catalogueTitle("windows.automaticColour.apply", fallback: "应用自动串色校正")) {
+                    store.applyAutomaticCrosstalk()
+                }
+                .buttonStyle(.glass)
+                .controlSize(.small)
+                .help(L10n.catalogueTitle("windows.automaticColour.help", fallback: "实验性保守校正；应用前不会改变这张照片"))
             }
             Text(automatic
                 ? L10n.catalogueTitle("automaticColour.hint", fallback: "强度可调；拍摄色卡后可改用精确校准")

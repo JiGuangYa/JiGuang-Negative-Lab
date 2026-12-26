@@ -121,7 +121,7 @@ package extension LibraryStore {
             asset.isConverted = true
             asset.isEdited = true
             asset.adjustments.negativeConversionMethod = .densityV1
-            if newlyConverted { asset.adjustments.enableAutomaticColourResponse() }
+            if newlyConverted { asset.adjustments.enableAutomaticPaperResponse() }
             batchState.currentFilename = asset.filename
 
             do {
@@ -141,7 +141,7 @@ package extension LibraryStore {
                         storedAsset.isConverted = true
                         storedAsset.isEdited = true
                         storedAsset.adjustments.negativeConversionMethod = .densityV1
-                        if newlyConverted { storedAsset.adjustments.enableAutomaticColourResponse() }
+                        if newlyConverted { storedAsset.adjustments.enableAutomaticPaperResponse() }
                         storedAsset.filmAnalysis = frame.analysisToSave
                     }
                 }

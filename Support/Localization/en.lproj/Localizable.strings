@@ -2756,7 +2756,11 @@
 "paperResponse.hint" = "Applied after negative conversion; older photos stay neutral until you choose one.";
 "automaticColour.title" = "Automatic dye/camera correction";
 "automaticColour.hint" = "Conservative correction from measured film overlap; adjust the strength or shoot a ColorChecker for a precise fit.";
+"automaticColour.apply" = "Apply automatic dye/camera correction";
+"automaticColour.help" = "Conservative experimental correction. Nothing changes until you apply it.";
 "windows.colorChart.hint" = "Shoot a ColorChecker on this roll to fit camera/dye crosstalk and make the whole roll more accurate.";
 "windows.inspector.automatic-colour" = "Automatic dye/camera correction";
 "windows.inspector.automatic-colour-strength" = "Automatic correction strength";
 "windows.inspector.paper-response" = "Print paper response";
+"windows.automaticColour.apply" = "Apply automatic dye/camera correction";
+"windows.automaticColour.help" = "Conservative experimental correction. Nothing changes until you apply it.";

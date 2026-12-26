@@ -7848,5 +7848,17 @@
       "Tests/JNLCoreTests/NegativeDeveloperTests.swift",
       "ui/e2e/development.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.automatic-colour.apply",
+    "area": "inspector",
+    "titleZh": "应用自动串色校正",
+    "titleEn": "Apply automatic dye/camera correction",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#colorChartSection",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLCoreTests/ColorPaperResponseTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
   }
 ]

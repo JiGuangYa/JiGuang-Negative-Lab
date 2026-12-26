@@ -34,7 +34,7 @@ package struct ScanRig: Codable, Identifiable, Equatable, Sendable {
             photo.takeLook(photo.adjustments.applyingPreset(preset.adjustments))
             if !photo.isDeveloped {
                 photo.adjustments.negativeConversionMethod = .densityV1
-                photo.adjustments.enableAutomaticColourResponse()
+                photo.adjustments.enableAutomaticPaperResponse()
             }
             photo.markDeveloped()
             photo.isEdited = true

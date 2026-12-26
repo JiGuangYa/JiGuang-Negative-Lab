@@ -201,6 +201,7 @@ extension StudioBridge {
             if let wb = v.neutralWhiteBalance { s.setNeutralWhiteBalanceStrength(wb.strength) }
             if clear.contains("densityCalibration") { s.clearDensityCalibration() }
             if let cal = v.densityCalibration {
+                if cal.isCrosstalkAutomatic == true { s.applyAutomaticCrosstalk() }
                 let old = asset.adjustments.densityCalibration
                 if !cal.hasColorChartCalibration, old?.hasColorChartCalibration == true { s.clearColorChartCalibration() }
                 if cal.filmBase == nil && cal.maximumDensity == nil && (old?.filmBase != nil || old?.maximumDensity != nil) {

@@ -2756,7 +2756,11 @@
 "paperResponse.hint" = "在去色罩后应用。以前的照片保持中性，选择后才会改变。";
 "automaticColour.title" = "已应用自动串色校正";
 "automaticColour.hint" = "根据实测胶片串色的保守校正，可调节强度；拍摄色卡后可以精确校准。";
+"automaticColour.apply" = "应用自动串色校正";
+"automaticColour.help" = "保守的实验校正，点击应用前不会改变这张照片。";
 "windows.colorChart.hint" = "在本卷某一帧拍下色卡，即可校准胶片与相机的串色，让整卷颜色更准。";
 "windows.inspector.automatic-colour" = "自动串色校正";
 "windows.inspector.automatic-colour-strength" = "自动校正强度";
 "windows.inspector.paper-response" = "相纸响应";
+"windows.automaticColour.apply" = "应用自动串色校正";
+"windows.automaticColour.help" = "保守的实验校正，点击应用前不会改变这张照片。";

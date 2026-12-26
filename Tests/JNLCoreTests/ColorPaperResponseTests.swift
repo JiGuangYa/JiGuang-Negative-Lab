@@ -4,15 +4,14 @@ import Testing
 
 @Suite("JNLCore colour paper response")
 struct ColorPaperResponseTests {
-    @Test("Neutral paper response is pixel-identical and new conversions seed the model")
+    @Test("Neutral paper response is pixel-identical and new conversions store the choice")
     func neutralAndAutomaticSeed() throws {
         var adjustments = FilmAdjustments()
         #expect(adjustments.paperResponse == nil)
         #expect(adjustments.densityCalibration == nil)
-        adjustments.enableAutomaticColourResponse()
+        adjustments.enableAutomaticPaperResponse()
         #expect(adjustments.paperResponse == .neutral)
-        #expect(adjustments.densityCalibration?.hasAutomaticCrosstalk == true)
-        #expect(adjustments.densityCalibration?.hasColorChartCalibration == false)
+        #expect(adjustments.densityCalibration == nil)
         #expect(DensityCalibration.automaticCrosstalk.crosstalkStrength == 0.70)
     }
 

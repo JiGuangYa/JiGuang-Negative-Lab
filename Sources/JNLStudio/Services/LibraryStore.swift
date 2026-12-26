@@ -1554,7 +1554,7 @@ package final class LibraryStore {
             asset.filmAnalysis?.densityStatistics = nil
             asset.adjustments.negativeConversionMethod = .densityV1
             asset.adjustments.removeAutomaticBalance()
-            if newlyConverted { asset.adjustments.enableAutomaticColourResponse() }
+            if newlyConverted { asset.adjustments.enableAutomaticPaperResponse() }
             asset.isConverted = true
             asset.isEdited = true
         }
@@ -1663,6 +1663,20 @@ package final class LibraryStore {
 
     package func setPaperResponse(_ response: ColorPaperResponse) {
         updateAdjustment(\.paperResponse, response, actionName: "相纸响应")
+    }
+
+    package func applyAutomaticCrosstalk() {
+        guard let asset = selectedAsset, asset.isConverted,
+              asset.adjustments.densityCalibration?.hasColorChartCalibration != true,
+              asset.adjustments.densityCalibration?.hasAutomaticCrosstalk != true,
+              registerUndo("应用自动串色校正", changing: photoInView) else { return }
+        mutateSelectedAsset {
+            $0.adjustments.densityCalibration = .automaticCrosstalk
+            $0.isEdited = true
+        }
+        syncActiveDevelopmentPreset()
+        saveLibrary()
+        schedulePreviewRender()
     }
 
     package func setNegativeConversionMethod(_ method: NegativeConversionMethod) {

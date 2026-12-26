@@ -382,7 +382,7 @@ private extension FilmAsset {
         } else {
             adjustments.negativeConversionMethod = .densityV1
         }
-        if !isDeveloped { adjustments.enableAutomaticColourResponse() }
+        if !isDeveloped { adjustments.enableAutomaticPaperResponse() }
         markDeveloped()
         isEdited = isConverted || !models.isEmpty
     }
