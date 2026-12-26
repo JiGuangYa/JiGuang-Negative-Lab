@@ -3101,3 +3101,17 @@
 
 "windows.inspector.paper-response" = "相纸响应";
 "inspector.dustSensitivity" = "检测灵敏度（默认较谨慎）";
+
+"command.guide" = "使用手册";
+"windows.shell.guide" = "使用手册";
+"windows.guide.search" = "搜索手册";
+"windows.guide.chapters" = "章节";
+"windows.guide.none" = "没有找到";
+"windows.guide.noneHint" = "换一个词再试试，或者看看“照片不对劲”。";
+"windows.guide.show" = "在应用中显示";
+"windows.guide.help" = "在手册中查看";
+"windows.guide.results" = "搜索结果";
+"studio.guideUnavailable" = "“%@”现在还不能使用";
+"windows.guide.sheetFirst" = "先关闭打开的对话框，再点一次";
+"windows.guide.missing" = "找不到这一章";
+"windows.guide.missingHint" = "请从左侧选择章节。";

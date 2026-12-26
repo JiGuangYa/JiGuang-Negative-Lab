@@ -266,6 +266,7 @@ struct ExportSetupView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            GuideButton("export")
         }
         .padding(18)
     }

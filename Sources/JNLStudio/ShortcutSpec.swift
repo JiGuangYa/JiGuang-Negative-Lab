@@ -262,3 +262,18 @@ package extension LibraryStore {
         return true
     }
 }
+
+package extension ShortcutSpec {
+    /// With the glyphs of macOS.
+    var display: String {
+        guard hasKey else { return L10n.catalogueTitle("shortcut.none", fallback: "未设置") }
+        var value = ""
+        if modifiers.contains(.control) { value += "⌃" }
+        if modifiers.contains(.option) { value += "⌥" }
+        if modifiers.contains(.shift) { value += "⇧" }
+        if modifiers.contains(.command) { value += "⌘" }
+        let glyphs = ["left": "←", "right": "→", "up": "↑", "down": "↓", "return": "↩", "delete": "⌫", "escape": "⎋",
+                      "home": "Home", "end": "End", "pageup": "Page Up", "pagedown": "Page Down"]
+        return value + (glyphs[key] ?? key.uppercased())
+    }
+}

@@ -8820,5 +8820,70 @@
       "Tests/JNLCoreTests/NegativeDeveloperTests.swift",
       "ui/e2e/development.spec.ts"
     ]
+  },
+  {
+    "id": "shell.guide",
+    "area": "shell",
+    "titleZh": "使用手册",
+    "titleEn": "User guide",
+    "mac": "Sources/JNLApp/Views/GuideView.swift#GuideView",
+    "windows": "ui/src/Guide.tsx#Guide",
+    "tests": [
+      "Tests/JNLStudioTests/GuideTests.swift",
+      "ui/e2e/guide.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "guide.chapters",
+    "area": "guide",
+    "titleZh": "手册的章节",
+    "titleEn": "Chapters of the guide",
+    "mac": "Sources/JNLApp/Views/GuideView.swift#GuideView",
+    "windows": "ui/src/Guide.tsx#Guide",
+    "tests": [
+      "Tests/JNLStudioTests/GuideTests.swift",
+      "ui/e2e/guide.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "guide.search",
+    "area": "guide",
+    "titleZh": "搜索手册",
+    "titleEn": "Search the guide",
+    "mac": "Sources/JNLApp/Views/GuideView.swift#GuideView",
+    "windows": "ui/src/Guide.tsx#Guide",
+    "tests": [
+      "Tests/JNLStudioTests/GuideTests.swift",
+      "ui/e2e/guide.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "guide.show",
+    "area": "guide",
+    "titleZh": "从手册跳到控件和命令",
+    "titleEn": "Jump from the guide to controls and commands",
+    "mac": "Sources/JNLApp/Views/GuideView.swift#GuideView",
+    "windows": "ui/src/Guide.tsx#Guide",
+    "tests": [
+      "Tests/JNLStudioTests/GuideTests.swift",
+      "ui/e2e/guide.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "guide.help",
+    "area": "guide",
+    "titleZh": "面板旁的问号",
+    "titleEn": "Question marks beside panels",
+    "mac": "Sources/JNLApp/Views/GuideView.swift#GuideButton",
+    "windows": "ui/src/Guide.tsx#GuideLink",
+    "tests": [
+      "Tests/JNLStudioTests/GuideTests.swift",
+      "ui/e2e/guide.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
   }
 ]

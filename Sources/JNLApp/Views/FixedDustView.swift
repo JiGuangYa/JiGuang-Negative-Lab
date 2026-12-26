@@ -25,6 +25,7 @@ struct FixedDustView: View {
                         .lineLimit(1)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .overlay(alignment: .topTrailing) { GuideButton("fixed-dust") }
                 .padding(EdgeInsets(top: 14, leading: 20, bottom: 14, trailing: 20))
                 Divider()
                 VStack(spacing: 12) {

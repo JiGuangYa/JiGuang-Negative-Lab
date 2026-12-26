@@ -151,6 +151,7 @@ const features: Record<string, string> = {
   fitFrame: 'inspector.frame.fit',
   'cropGuide.next': 'canvas.guide',
   shortcuts: 'shell.help',
+  guide: 'shell.guide',
   whatsNew: 'shell.whats-new',
   revealLog: 'shell.reveal-log',
   settings: 'shell.settings',
@@ -425,7 +426,7 @@ export function printerStep(e: KeyboardEvent) {
 }
 /** Everything else puts the test strip away without a change. */
 const staysInStrip = (name: string) =>
-  name.startsWith('second-display.') || ['edit.test-strip', 'preview.cast', 'edit.finish', 'shell.palette', 'shell.help', 'shell.settings', 'shell.photo-only', 'shell.sidebar', 'shell.inspector',
+  name.startsWith('second-display.') || ['edit.test-strip', 'preview.cast', 'edit.finish', 'shell.palette', 'shell.help', 'shell.guide', 'shell.settings', 'shell.photo-only', 'shell.sidebar', 'shell.inspector',
     'shell.filmstrip', 'shell.histogram', 'workspace.search'].includes(name)
 /** The strip takes every key; nothing happens behind it. */
 export function stripKey(e: KeyboardEvent): boolean {
@@ -1210,6 +1211,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'whatsNew' })
     case 'shell.reveal-log':
       return void command({ type: 'revealLog' })
+    case 'shell.guide':
+      return ui({ guide: true })
     case 'shell.help':
       return sheet('help')
     case 'shell.about':

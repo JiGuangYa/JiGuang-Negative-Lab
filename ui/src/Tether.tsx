@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { GuideLink } from './Guide'
 import { Folder20Regular, Options20Regular, Warning16Regular, Warning20Filled } from '@fluentui/react-icons'
 import { B, below, Check, Menu, Pick, Sheet, type Position } from './design/Controls'
 import type { TetherCommand, TetherSettings } from './bridge/generated/studio'
@@ -44,6 +45,7 @@ export function Tether() {
   return (
     <Sheet
       data-feature="tether.setup"
+      extra={<GuideLink topic="tether" />}
       title={t('tether.title')}
       close={close}
       onEnter={start}

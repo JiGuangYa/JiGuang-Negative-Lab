@@ -3101,3 +3101,17 @@
 
 "windows.inspector.paper-response" = "Print paper response";
 "inspector.dustSensitivity" = "Detection sensitivity (careful by default)";
+
+"command.guide" = "User guide";
+"windows.shell.guide" = "User guide";
+"windows.guide.search" = "Search the guide";
+"windows.guide.chapters" = "Chapters";
+"windows.guide.none" = "Nothing found";
+"windows.guide.noneHint" = "Try another word, or read “Something looks wrong”.";
+"windows.guide.show" = "Show in the app";
+"windows.guide.help" = "Read about this in the guide";
+"windows.guide.results" = "Results";
+"studio.guideUnavailable" = "“%@” is not available right now";
+"windows.guide.sheetFirst" = "Close the open dialog first, then click again";
+"windows.guide.missing" = "Chapter not found";
+"windows.guide.missingHint" = "Choose a chapter from the list.";

@@ -83,6 +83,7 @@ struct FilmStripSplitView: View {
                                                  : Text("当前分帧布局将应用到所选 \(draft.targetCount) 张长条"))
             }
             detectionBadge
+            GuideButton("strips")
         }
         .padding(.horizontal, 18)
         .frame(height: 66)

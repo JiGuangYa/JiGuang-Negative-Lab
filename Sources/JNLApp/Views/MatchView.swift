@@ -44,7 +44,10 @@ struct MatchView: View {
                 .clipShape(.rect(cornerRadius: 8))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(text("match.title", "按参考照片统一")).font(.headline)
+                HStack(spacing: 2) {
+                    Text(text("match.title", "按参考照片统一")).font(.headline)
+                    GuideButton("match")
+                }
                 Text(text("match.reference", "参考") + " " + (store.asset(id: session.reference)?.filenameStem ?? ""))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { GuideLink } from './Guide'
 import { CheckmarkCircle20Filled, ChevronLeft20Regular, ChevronRight20Regular } from '@fluentui/react-icons'
 import { B, Check, Pick, Sheet } from './design/Controls'
 import {
@@ -44,6 +45,7 @@ export function ContactSheet() {
   return (
     <Sheet
       data-feature="print.sheet"
+      extra={<GuideLink topic="contact-sheet" />}
       title={t('print.sheet')}
       width={840}
       close={close}

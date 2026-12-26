@@ -118,6 +118,8 @@ package enum StudioCommand: Hashable, Sendable {
     case cropGuide(CropGuide?)
     case calibrate
     case shortcuts, whatsNew, revealLog
+    /// The manual, in a window on macOS and in a sheet on Windows.
+    case guide
     case revealLibrary
     case histogram
     case overlay
@@ -308,6 +310,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .resetCrop: "resetCrop"
         case .calibrate: "calibrate"
         case .shortcuts: "shortcuts"
+        case .guide: "guide"
         case .whatsNew: "whatsNew"
         case .revealLog: "revealLog"
         case .revealLibrary: "revealLibrary"
@@ -424,7 +427,7 @@ package extension LibraryStore {
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .rollWhites, .whiteSource, .sharedRange, .ownRange, .fixedDust, .level, .fitFrame,
-            .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .whatsNew, .revealLog, .revealLibrary,
+            .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .guide, .whatsNew, .revealLog, .revealLibrary,
             .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightGroups, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .secondDisplay, .secondDisplayLock, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .findOriginals, .relinkPhoto, .importRoll, .convertRoll,
@@ -722,6 +725,7 @@ package extension LibraryStore {
         case .calibrate: "色卡校准…"
         case .whatsNew: L10n.catalogueTitle("command.whatsNew", fallback: "本版新功能")
         case .revealLog: L10n.catalogueTitle("command.revealLog", fallback: "显示诊断日志")
+        case .guide: L10n.catalogueTitle("command.guide", fallback: "使用手册")
         case .shortcuts: "JiGuang Negative Lab 快捷键"
         case .revealLibrary: "打开图库文件夹"
         case .histogram: "显示直方图"
@@ -967,7 +971,7 @@ package extension LibraryStore {
         case .calibrate: canCalibrateColorChecker && !isPhotoHeld()
         case .whatsNew: currentRelease != nil
         case .revealLog: true
-        case .shortcuts: true
+        case .shortcuts, .guide: true
         case .revealLibrary: true
         case .histogram: true
         case .clipping: true
@@ -1214,6 +1218,7 @@ package extension LibraryStore {
         case .whatsNew: releaseNotes = currentRelease
         case .revealLog: revealLog()
         case .shortcuts: return false // Host UI
+        case .guide: openGuide()
         case .revealLibrary: platform.reveal(libraryFolderURL)
         case .histogram: showHistogram.toggle()
         case .overlay: showFilmAnalysisOverlay.toggle()

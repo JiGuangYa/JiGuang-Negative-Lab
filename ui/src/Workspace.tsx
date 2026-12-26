@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef, type ReactNode } from 'react'
+import { Guide } from './Guide'
 import {
   PanelLeft20Filled,
   PanelRight20Filled,
@@ -377,7 +378,8 @@ export function Workspace() {
     alone = useUI((s) => s.photoOnly && !isEmpty(s)),
     lightbox = useUI((s) => !!s.state.lightbox),
     error = useUI((s) => s.error),
-    prompt = useUI((s) => s.prompt)
+    prompt = useUI((s) => s.prompt),
+    guide = useUI((s) => !!s.guide)
   useEffect(() => {
     // The original's key shows it while it is held; a tap switches.
     let held: number | undefined
@@ -386,7 +388,7 @@ export function Workspace() {
     // All one press of a printer key changes is one undo step.
     let press: { key: string; group: string; last: number } | undefined
     function keydown(e: KeyboardEvent) {
-      if (e.defaultPrevented || get().sheet || get().prompt || get().error) return
+      if (e.defaultPrevented || get().sheet || get().guide || get().prompt || get().error) return
       if (stripKey(e)) return e.preventDefault()
       if (takesHand(e)) {
         e.preventDefault()
@@ -512,6 +514,7 @@ export function Workspace() {
     {lightbox && <Lightbox />}
       <SecondDisplay />
       <Sheets />
+      {guide && <Guide />}
       {prompt && <Prompt />}
       {error && !prompt && (
         <Sheet

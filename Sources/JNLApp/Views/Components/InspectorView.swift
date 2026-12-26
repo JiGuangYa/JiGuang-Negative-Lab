@@ -62,6 +62,7 @@ struct InspectorView: View {
     @State private var visibleBottom: CGFloat = 0
     @State private var amountDrag = UUID()
     @AppStorage("JNLInspectorTab") private var tab: InspectorTab = .develop
+    @State private var revealed: GuideReveal?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -122,6 +123,7 @@ struct InspectorView: View {
                 }
                 .frame(maxHeight: .infinity)
             } else {
+                ScrollViewReader { reader in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         tabContent
@@ -136,7 +138,22 @@ struct InspectorView: View {
                 }
                 .scrollEdgeEffectStyle(.soft, for: .vertical)
                 .id(tab)
+                // The page that was just opened has to be there first.
+                .task(id: revealed) {
+                    guard let panel = revealed?.panel, panel.tab == tab else { return }
+                    try? await Task.sleep(for: .milliseconds(120))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(reduceMotion ? nil : .snappy) { reader.scrollTo(panel, anchor: .top) }
+                }
+                }
             }
+        }
+        .onChange(of: store.guideReveal, initial: true) { _, reveal in
+            // The inspector may have opened just for it.
+            guard let reveal else { return }
+            store.guideReveal = nil
+            tab = reveal.panel.tab
+            revealed = reveal
         }
         .onChange(of: store.spatialEditingMode) { _, mode in
             if mode == .radialMask || mode == .neutralWhiteBalance || mode == .healSpots { tab = .local }
@@ -162,51 +179,51 @@ struct InspectorView: View {
         // jnl-feature: inspector.develop
         case .develop:
             sourceBanner
-            conversionSection
+            conversionSection.guidePanel(.conversion, revealed)
             Divider()
-            filmStockSection.disabled(store.inspectorEditingDisabled)
+            filmStockSection.disabled(store.inspectorEditingDisabled).guidePanel(.stock, revealed)
             Divider()
-            developmentPresetSection.disabled(store.inspectorEditingDisabled)
+            developmentPresetSection.disabled(store.inspectorEditingDisabled).guidePanel(.preset, revealed)
             Divider()
             versionSection.disabled(store.snapshotEditingDisabled)
-            snapshotSection.disabled(store.snapshotEditingDisabled)
+            snapshotSection.disabled(store.snapshotEditingDisabled).guidePanel(.snapshots, revealed)
             Divider()
-            adjustmentSection.disabled(store.inspectorEditingDisabled)
+            adjustmentSection.disabled(store.inspectorEditingDisabled).guidePanel(.tone, revealed)
             Divider()
-            ToneCurveSection().disabled(store.inspectorEditingDisabled)
+            ToneCurveSection().disabled(store.inspectorEditingDisabled).guidePanel(.curve, revealed)
             Divider()
             // Last, because it grows with every edit.
             historySection
         // jnl-feature: inspector.color
         case .color:
             sourceBanner
-            MixerSection().disabled(store.inspectorEditingDisabled)
+            MixerSection().disabled(store.inspectorEditingDisabled).guidePanel(.mixer, revealed)
             Divider()
-            colorLabSection.disabled(store.inspectorEditingDisabled)
+            colorLabSection.disabled(store.inspectorEditingDisabled).guidePanel(.grading, revealed)
             Divider()
-            monochromeSection.disabled(store.inspectorEditingDisabled)
+            monochromeSection.disabled(store.inspectorEditingDisabled).guidePanel(.monochrome, revealed)
             Divider()
-            skinProtectionSection.disabled(store.inspectorEditingDisabled)
+            skinProtectionSection.disabled(store.inspectorEditingDisabled).guidePanel(.skin, revealed)
         // jnl-feature: inspector.local
         case .local:
             sourceBanner
-            localCorrectionSection.disabled(store.inspectorEditingDisabled)
+            localCorrectionSection.disabled(store.inspectorEditingDisabled).guidePanel(.local, revealed)
             Divider()
-            dustSection.disabled(store.framingEditingDisabled)
+            dustSection.disabled(store.framingEditingDisabled).guidePanel(.dust, revealed)
         // jnl-feature: inspector.frame
         case .frame:
             sourceBanner
-            filmAnalysisSection.disabled(store.framingEditingDisabled)
+            filmAnalysisSection.disabled(store.framingEditingDisabled).guidePanel(.aperture, revealed)
             Divider()
-            geometrySection.disabled(store.framingEditingDisabled)
+            geometrySection.disabled(store.framingEditingDisabled).guidePanel(.geometry, revealed)
             Divider()
-            cropSection.disabled(store.framingEditingDisabled)
+            cropSection.disabled(store.framingEditingDisabled).guidePanel(.crop, revealed)
             Divider()
             if store.selectedAsset?.isSlide != true {
-                sprocketSection.disabled(store.inspectorEditingDisabled)
+                sprocketSection.disabled(store.inspectorEditingDisabled).guidePanel(.sprockets, revealed)
                 Divider()
             }
-            flatFieldSection.disabled(store.inspectorEditingDisabled || store.isBatchRunning)
+            flatFieldSection.disabled(store.inspectorEditingDisabled || store.isBatchRunning).guidePanel(.flatField, revealed)
         // jnl-feature: inspector.info
         case .info:
             infoSection
@@ -390,8 +407,8 @@ struct InspectorView: View {
                     ProcessingSection(roll: roll).id(roll.id)
                 }
 
-                FrameRecordSection(asset: asset)
-                WordsSection()
+                FrameRecordSection(asset: asset).guidePanel(.record, revealed)
+                WordsSection().guidePanel(.words, revealed)
 
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(store.metadataLines(for: asset)) { line in
@@ -523,6 +540,7 @@ struct InspectorView: View {
             HStack {
                 Text("翻拍平场")
                     .font(.system(size: 13, weight: .semibold))
+                    GuideButton("flat-field")
                 Spacer()
                 if let profile = store.activeFlatFieldProfile {
                     Label(
@@ -682,6 +700,7 @@ struct InspectorView: View {
             HStack {
                 Text("转换")
                     .font(.system(size: 13, weight: .semibold))
+                    GuideButton("base")
                 Spacer()
                 Text(store.selectedAsset?.isConverted == true ? "正片" : "负片")
                     .font(.system(size: 11, weight: .medium))
@@ -1081,6 +1100,7 @@ struct InspectorView: View {
             HStack {
                 Text("方向与预览")
                     .font(.system(size: 13, weight: .semibold))
+                    GuideButton("straighten")
                 Spacer()
                 Text(store.rotationDescription)
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -1524,6 +1544,7 @@ struct InspectorView: View {
             HStack {
                 Text("片基与画幅")
                     .font(.system(size: 13, weight: .semibold))
+                    GuideButton("frame")
                 Spacer()
                 if let analysis = store.shownFilmAnalysis {
                     Label(
@@ -1767,6 +1788,7 @@ struct InspectorView: View {
             }
             HStack {
                 SectionEye(section: .whiteBalance, heading: Text("白平衡"), size: 12.5)
+                GuideButton("grey")
                 Spacer()
                 Button(store.title(for: .testStrip)) { store.perform(.testStrip) }
                     .buttonStyle(.glass)
@@ -1777,6 +1799,7 @@ struct InspectorView: View {
                                                fallback: "点选更好的一格，它会移到中间。方向键移动，⏎ 选用，Esc 放弃。"))
             }
             .padding(.top, 10)
+            .guidePanel(.whiteBalance, revealed)
 
             if !store.foldedSections.contains(.whiteBalance), let adjustments = store.selectedAsset?.adjustments {
                 AdjustmentSlider(
@@ -1910,6 +1933,7 @@ struct InspectorView: View {
             HStack {
                 // jnl-feature: inspector.color.lut
                 SectionEye(section: .lut, heading: Text(store.control(.lut).title), size: 12)
+                    .guidePanel(.lut, revealed)
                 Spacer()
                 Text(look.map { "\($0.cube.size)³" } ?? (unavailable ? "不可用" : "关闭"))
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
@@ -2022,6 +2046,7 @@ struct InspectorView: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 SectionEye(section: .local, heading: Text("局部校正"))
+                GuideButton("burning")
                 Spacer()
                 if store.spatialEditingMode == .neutralWhiteBalance || store.spatialEditingMode == .radialMask {
                     Button("完成") { store.finishSpatialEditing() }
@@ -2416,6 +2441,7 @@ struct InspectorView: View {
         return VStack(alignment: .leading, spacing: 9) {
             HStack {
                 SectionEye(section: .dust, heading: Text("除尘"))
+                GuideButton("dust")
                 Spacer()
                 if !spots.isEmpty {
                     Label("\(spots.count) 处", systemImage: "bandage")
@@ -2647,6 +2673,7 @@ struct InspectorView: View {
             HStack {
                 // jnl-feature: inspector.color.mono
                 SectionEye(section: .monochrome, heading: Text(store.control(.monochrome).title))
+                GuideButton("grades")
                 Spacer()
                 Toggle(
                     store.control(.monochrome).title,
