@@ -227,10 +227,11 @@ struct TetheringTests {
         await store.setTetherFolder(folder)?.value
         #expect(store.tetherDraft?.existing == 2)
         store.startTether()
-        // Nothing has looked into the folder yet.
+        // Nothing has looked into the folder yet. A FAT drive rounds the time
+        // of the file down by up to two seconds, to before the session.
         try shoot("F01.nef", into: folder)
         let shot = folder.appendingPathComponent("F01.nef")
-        try FileManager.default.setAttributes([.modificationDate: Date.now], ofItemAtPath: shot.path)
+        try FileManager.default.setAttributes([.modificationDate: Date.now - 1.9], ofItemAtPath: shot.path)
         try await waitUntil { store.tether?.received == 1 }
         try await Task.sleep(for: .milliseconds(100))
         #expect(store.tether?.received == 1 && store.selectedRoll?.assets.map(\.filename) == ["F01.nef"])
