@@ -15,9 +15,6 @@ package struct StudioMenu: Identifiable, Sendable {
 
     package enum Family: String, CaseIterable, Sendable {
         case backups, sources, albums, compare, copyStand, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, evenness, move, fineTune, masks, correction, trash, rollList, photoAlbums, secondDisplay
-=======
-        case backups, sources, albums, compare, copyStand, orientation, rollOutput, rating, label, presets, snapshots, ratio, guide, geometry, film, filmKind, rollFilmKind, evenness, move, fineTune, masks, correction, trash, rollList, photoAlbums
->>>>>>> origin/claude/round-5
     }
 
     /// Rows that come from a list of options or from the library.
