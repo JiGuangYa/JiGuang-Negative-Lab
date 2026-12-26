@@ -80,7 +80,8 @@ extension StudioCommand {
         case .lightbox, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
              .previous, .next, .first, .last, .rate, .label, .favorite, .trash,
              .compare, .clipping, .convert, .copyPhotos, .cancelShare, .copy, .paste, .reuse, .rotateLeft, .rotateRight, .flip,
-             .cancelBatch, .cancelImport, .undo, .redo: true
+             .cancelBatch, .cancelImport, .undo, .redo,
+             .secondDisplay, .secondDisplayOn, .secondDisplayContent, .secondDisplayLock: true
         default: false
         }
     }

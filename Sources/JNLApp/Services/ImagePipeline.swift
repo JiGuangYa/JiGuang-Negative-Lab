@@ -758,6 +758,29 @@ actor ImagePipeline: StudioSourceReader {
         return map
     }
 
+    /// The untouched scan at full size, in strips.
+    func stitchShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) throws -> StitchShot {
+        defer { context.clearCaches() }
+        let image = try preparedSource(for: asset, flatFieldProfile: flatFieldProfile, maxDimension: nil).image
+        let extent = image.extent.integral
+        let width = Int(extent.width), height = Int(extent.height), rows = 512
+        let writer = try StitchShotWriter(width: width, height: height, file: file)
+        var pixels = [Float](repeating: 0, count: width * rows * 4)
+        for top in stride(from: 0, to: height, by: rows) {
+            try Task.checkCancellation()
+            let count = min(rows, height - top)
+            autoreleasepool {
+                context.render(
+                    image, toBitmap: &pixels, rowBytes: width * MemoryLayout<Float>.size * 4,
+                    bounds: CGRect(x: extent.minX, y: extent.maxY - CGFloat(top + count), width: extent.width, height: CGFloat(count)),
+                    format: .RGBAf, colorSpace: analysisColorSpace
+                )
+            }
+            try pixels.withUnsafeBufferPointer { try writer.append(UnsafeBufferPointer(rebasing: $0[..<(width * count * 4)])) }
+        }
+        return try writer.finish()
+    }
+
     /// A 10%-trimmed patch statistic rejects small dust spots, scratches and
     /// illuminated sprocket pixels that would bias CIAreaAverage.
     private func trimmedLinearMean(of image: CIImage, in rect: CGRect) throws -> RGBValue? {

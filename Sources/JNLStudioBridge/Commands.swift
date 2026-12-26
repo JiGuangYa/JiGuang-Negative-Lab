@@ -411,6 +411,19 @@ extension StudioBridge {
         case .castView:
             let on = try read(CastViewCommand.self).on ?? !s.isCastViewOn
             if !on { s.endCastView() } else if !s.isCastViewOn { try run(.castView) }
+        case .secondDisplay:
+            let c = try read(SecondDisplayCommand.self)
+            switch c.action {
+            case .toggle: try run(.secondDisplay)
+            case .close: s.closeSecondDisplay()
+            case .lock: try run(.secondDisplayLock)
+            case .display:
+                guard let id = c.display else { throw StudioError.invalid }
+                try run(.secondDisplayOn(id))
+            case .content:
+                guard let content = c.content else { throw StudioError.invalid }
+                try run(.secondDisplayContent(content))
+            }
         case .lightbox:
             let c = try read(LightboxCommand.self)
             switch c.action {
@@ -549,6 +562,11 @@ extension StudioBridge {
             let c = try read(FineTuneCommand.self)
             guard s.canFineTune else { throw StudioError.invalid }
             s.fineTune(c.control, up: c.up, fine: c.fine == true, hold: c.group)
+        case .speedEdit:
+            // A key can still be down when the photo has gone. That is no error.
+            let c = try read(SpeedEditCommand.self)
+            if c.reset == true { s.resetSpeedEdit(c.control, hold: c.group) }
+            else { s.speedEdit(c.control, by: c.by ?? 0, hold: c.group) }
         case .trash: try run(.trash)
         case .restore: try run(.restore)
         case .restoreRoll: try run(.restoreRoll)
@@ -567,6 +585,7 @@ extension StudioBridge {
         case .cancelShare: if s.canPerform(.cancelShare) { try run(.cancelShare) }
         case .copyPhotos: try run(.copyPhotos)
         case .externalEdit: try run(.externalEdit)
+        case .stitch: try run(.stitch)
         case .chooseEditor: s.chooseExternalEditor()
         case .dragOut:
             let c = try read(DragOutCommand.self)
@@ -715,6 +734,7 @@ extension StudioBridge {
             let v = try read(PreferencesCommand.self).values
             let d = platform.defaults
             if let id = v.recentCommand { return s.rememberCommand(id) }
+            if let value = v.language { d.set(value.rawValue, forKey: "JNLLanguage") }
             if let layout = v.layout { d.set(try JSONEncoder().encode(layout), forKey: Self.layoutKey) }
             if let brush = v.brush { s.healBrushRadius = brush }
             if let sensitivity = v.sensitivity { s.dustDetectionSensitivity = min(1, max(0, sensitivity)) }
@@ -787,6 +807,7 @@ extension StudioBridge {
         case .slide: try run(.treatAsSlide, .roll(c.id))
         case .negative: try run(.treatAsNegative, .roll(c.id))
         case .blackAndWhite: try run(.treatAsBlackAndWhite, .roll(c.id))
+        case .package: try run(.packageRoll, .roll(c.id))
         case .camera, .ignore: try run(.rawPolicy(c.action == .camera ? .camera : .ignore), .roll(c.id))
         default:
             guard c.id == s.selectedAssetRoll?.id else { throw StudioError.invalid }

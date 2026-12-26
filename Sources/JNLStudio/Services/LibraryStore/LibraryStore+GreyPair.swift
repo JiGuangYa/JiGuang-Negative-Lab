@@ -289,12 +289,12 @@ package extension LibraryStore {
 private extension TwoPointNeutral.Cast {
     var title: String {
         switch self {
-        case .red: "偏红"
-        case .yellow: "偏黄"
-        case .green: "偏绿"
-        case .cyan: "偏青"
-        case .blue: "偏蓝"
-        case .magenta: "偏洋红"
+        case .red: L10n.text("偏红")
+        case .yellow: L10n.text("偏黄")
+        case .green: L10n.text("偏绿")
+        case .cyan: L10n.text("偏青")
+        case .blue: L10n.text("偏蓝")
+        case .magenta: L10n.text("偏洋红")
         }
     }
 }

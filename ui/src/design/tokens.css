@@ -3,6 +3,14 @@
    and the WinUI 3 Gallery Design / Colors and Typography pages
    https://github.com/microsoft/WinUI-Gallery/tree/main/WinUIGallery/Assets/Design
    https://github.com/microsoft/WinUI-Gallery/tree/main/WinUIGallery/Samples/Color */
+:root:lang(zh-Hant) {
+  --family:
+    'Segoe UI Variable', 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft JhengHei UI', 'PingFang TC', sans-serif;
+}
+:root:lang(ja) {
+  --family:
+    'Segoe UI Variable', 'Segoe UI Variable Text', 'Segoe UI', 'Yu Gothic UI', 'Hiragino Sans', sans-serif;
+}
 :root {
   /* https://learn.microsoft.com/windows/apps/design/signature-experiences/typography
      Caption, Body, Body Strong, Subtitle and Title, with their line boxes. */

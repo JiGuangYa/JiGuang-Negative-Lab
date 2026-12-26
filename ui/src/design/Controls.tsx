@@ -394,6 +394,7 @@ export function Slider(p: SliderProps) {
 }
 export function Sheet({
   title,
+  extra,
   children,
   footer,
   close,
@@ -402,6 +403,8 @@ export function Sheet({
   onEnter,
 }: {
   title: string
+  /** Beside the button that closes it. */
+  extra?: ReactNode
   children: ReactNode
   footer?: ReactNode
   close: () => void
@@ -446,6 +449,7 @@ export function Sheet({
     >
       <header>
         <h1 className="grow">{title}</h1>
+        {extra}
         <B icon={<Dismiss20Regular />} label={t('close')} onClick={close} />
       </header>
       <ScrollViewer className={s.body}>{children}</ScrollViewer>

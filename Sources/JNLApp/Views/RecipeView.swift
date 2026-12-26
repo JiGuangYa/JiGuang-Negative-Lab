@@ -129,7 +129,7 @@ struct RecipeView: View {
                     Form {
                         Section {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(recipe.name.isEmpty ? "未命名配方" : recipe.name).font(.headline)
+                                Text(recipe.name.isEmpty ? L10n.text("未命名配方") : recipe.name).font(.headline)
                                 if !recipe.filmStock.isEmpty { Text(recipe.filmStock).foregroundStyle(.secondary) }
                                 if !recipe.note.isEmpty { Text(recipe.note).font(.callout) }
                             }
@@ -156,7 +156,7 @@ struct RecipeView: View {
                     Label(session.failure == nil ? "导入配方" : "无法读取配方",
                           systemImage: session.failure == nil ? "qrcode" : "exclamationmark.triangle")
                 } description: {
-                    Text(session.failure?.text ?? "粘贴别人分享的配方链接，或选择保存下来的配方卡图片或截图。先预览效果，再决定是否应用。")
+                    Text(session.failure?.text ?? L10n.text("粘贴别人分享的配方链接，或选择保存下来的配方卡图片或截图。先预览效果，再决定是否应用。"))
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .overlay { if session.isBusy { ProgressView() } }
@@ -167,7 +167,7 @@ struct RecipeView: View {
     private func side(_ title: String, _ picture: RecipePicture, _ session: RecipeSession) -> some View {
         VStack(spacing: 8) {
             RecipePictureView(picture: picture, revision: session.revision)
-            Text(title).font(.callout.weight(.medium)).foregroundStyle(.secondary)
+            Text(L10n.text(title)).font(.callout.weight(.medium)).foregroundStyle(.secondary)
         }
     }
 

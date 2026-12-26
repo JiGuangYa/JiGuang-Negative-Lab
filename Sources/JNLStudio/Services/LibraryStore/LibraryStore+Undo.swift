@@ -27,7 +27,7 @@ package extension LibraryStore {
         } else {
             editPosition += 1
         }
-        editHistory.append(EditStep(id: UUID(), name: name, date: .now, position: editPosition))
+        editHistory.append(EditStep(id: UUID(), name: L10n.text(name), date: .now, position: editPosition))
         if editHistory.count > 200 { editHistory.removeFirst() }
         return editPosition
     }
@@ -108,7 +108,7 @@ package extension LibraryStore {
         let key = key.map { control in activeDragID.map { "\($0)|\(control)" } ?? control }
         if let key,
            key == lastUndoCoalescingKey,
-           activeDragID != nil || now.timeIntervalSince(lastUndoRegistration) < 1.2 {
+           activeDragID != nil || key.hasPrefix("speedEdit:") || now.timeIntervalSince(lastUndoRegistration) < 1.2 {
             lastUndoRegistration = now
             return true
         }
@@ -121,7 +121,7 @@ package extension LibraryStore {
         undoManager.record(self) { store in
             store.applyUndoSnapshot(snapshot, actionName: actionName, step: step, undoNotice: undoNotice)
         }
-        undoManager.setActionName(actionName)
+        undoManager.setActionName(L10n.text(actionName))
         return true
     }
 
@@ -144,6 +144,7 @@ package extension LibraryStore {
 
     private func applyUndoSnapshot(_ snapshot: LibraryUndoSnapshot, actionName: String, step: Int, undoNotice: StudioMessage?) {
         cancelTestStrip()
+        speedEditSession = nil
         var current = makeUndoSnapshot()
         if let policy = snapshot.lastRAWPolicy {
             current.lastRAWPolicy = lastRAWPolicy
@@ -154,7 +155,7 @@ package extension LibraryStore {
         undoManager?.record(self) { store in
             store.applyUndoSnapshot(current, actionName: actionName, step: step, undoNotice: undoNotice)
         }
-        undoManager?.setActionName(actionName)
+        undoManager?.setActionName(L10n.text(actionName))
 
         isApplyingUndoSnapshot = true
         defer { isApplyingUndoSnapshot = false }
@@ -203,10 +204,10 @@ package extension LibraryStore {
             retrySideFiles()
         }
         let displayedURL = previewAssetID.flatMap { asset(withID: $0)?.url }
-        let retouched = isUndoing ? allAssets.filter(\.isRetouched) : []
+        let retouched = isUndoing ? allAssets.filter { $0.isRetouched || $0.isStitched } : []
         rolls = keepingExports(keepingArrivals(batchLog.replaying(on: snapshot.rolls, since: snapshot.batch), since: snapshot.takenAt))
         if let previewAssetID, asset(withID: previewAssetID)?.url != displayedURL {
-            clearPreview(message: .init(native: actionName, key: isUndoing ? "studio.undone" : "studio.redone"))
+            clearPreview(message: .init(native: L10n.text(actionName), key: isUndoing ? "studio.undone" : "studio.redone"))
             isAwaitingRelinkPreview = previewAssetID == selectedAssetID
         }
         let liveIDs = Set(allAssets.map(\.id))

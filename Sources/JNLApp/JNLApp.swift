@@ -13,6 +13,7 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
     private var isOpenedURLImportScheduled = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
+        _ = AppLanguage.atLaunch
         AppAppearance.apply(
             AppDefaults.store.string(forKey: AppAppearance.defaultsKey) ?? AppAppearance.dark.rawValue
         )
@@ -66,6 +67,7 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        store?.endSecondDisplay()
         updater?.installReadyUpdateOnQuit()
     }
 
@@ -129,6 +131,16 @@ struct JiGuangNegativeLabApp: App {
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
 
+        Window(L10n.catalogueTitle("command.guide", fallback: "使用手册"), id: "guide") {
+            GuideView()
+                .environment(store)
+                .frame(minWidth: CGFloat(640).withText, minHeight: 420)
+                .scalesText()
+        }
+        .defaultSize(width: 860, height: 640)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+
         Settings {
             SettingsView()
                 .environment(store)
@@ -171,6 +183,7 @@ private struct UpdateCommands: Commands {
 // jnl-feature: album.last
 // jnl-feature: yearbook.show
 // jnl-feature: lightbox.open
+// jnl-feature: second-display.window
 // jnl-feature: edit.copy
 // jnl-feature: edit.copy-photos
 // jnl-feature: edit.external
@@ -270,8 +283,11 @@ private struct MenuRow: View {
             }
         }
         .keyboardShortcut(shortcut)
-        .disabled(!store.canPerform(command, source: source, hasLayout: layout != nil))
+        .disabled(!isEnabled)
+        .help(isEnabled ? "" : store.refusal(of: command)?.text ?? "")
     }
+
+    private var isEnabled: Bool { store.canPerform(command, source: source, hasLayout: layout != nil) }
 
     private var title: String {
         store.title(for: command, source: source, inspectorVisible: layout?.showsInspector.wrappedValue,

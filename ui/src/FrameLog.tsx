@@ -203,7 +203,7 @@ function Input({ field, saved, label, cell, focus, commit, onKey, multiline = fa
 
 /** The notes of the photo in the Info tab. */
 export function Record({ group: Group }: {
-  group: (props: { title: string; extra?: ReactNode; children: ReactNode }) => ReactNode
+  group: (props: { title: string; panel?: string; extra?: ReactNode; children: ReactNode }) => ReactNode
 }) {
   const record = useUI((s) => s.state.record),
     id = useUI((s) => s.state.selectedAssetID),
@@ -225,7 +225,7 @@ export function Record({ group: Group }: {
   )
   return (
     <Group
-      title="record.photo"
+      panel="record" title="record.photo"
       extra={
         <>
           {record.exposureValue && (

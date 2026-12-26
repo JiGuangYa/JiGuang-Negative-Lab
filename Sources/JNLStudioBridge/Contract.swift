@@ -171,6 +171,8 @@ enum Appearance: String, Codable {
 }
 
 struct Preferences: Codable {
+    /// Absent means the system language.
+    var language: InterfaceLanguage?
     var appearance: Appearance
     var autoAdvance: Bool
     var previewQuality: PreviewQuality
@@ -209,6 +211,7 @@ struct WorkspaceLayout: Codable {
 }
 
 struct PreferencePatch: Codable {
+    var language: InterfaceLanguage?
     let layout: WorkspaceLayout?
     let appearance: Appearance?
     let autoAdvance: Bool?
@@ -751,6 +754,7 @@ struct StudioState: Codable {
     let record: RecordState?
     let lightbox: LightboxState?
     let lightboxSettings: LightboxSettings
+    let secondDisplay: SecondDisplayState
     let queuePaused: Bool
     let queueProblem: [StudioPhrase]?
     let batch: BatchOperationState?
@@ -854,11 +858,11 @@ enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
     case select, browse, mark, lock, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, fade, reset, undo, redo
     case archive
-    case findOriginals, copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, externalEdit, chooseEditor, dragOut, syncDensity, syncChart, recommend
+    case findOriginals, copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, externalEdit, stitch, chooseEditor, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, photoPrint, recipe, consistency, lightbox, frameLog, words, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, rollList, photoAlbum, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
+    case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, rollList, photoAlbum, reuse, printerKeys, fineTune, speedEdit, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll, secondDisplay
 }
 
 enum ArchiveAction: String, Codable {
@@ -890,6 +894,16 @@ struct FineTuneCommand: Codable {
     let fine: Bool?
     /// One press of the key.
     let group: UUID?
+}
+
+/// A held key and a wheel, a drag or the arrows.
+struct SpeedEditCommand: Codable {
+    let control: SpeedEditControl
+    /// So much further than the last one, in the unit the control shows.
+    let by: Double?
+    let reset: Bool?
+    /// The hold: all it changes is one undo step.
+    let group: UUID
 }
 
 /// The selection either way, or this photo unlocked.
@@ -1005,6 +1019,29 @@ struct NegativeState: Codable {
     /// The lines to copy.
     let lines: [[StudioPhrase]]
     let isOpen: Bool
+}
+
+/// The full-screen photo on another display.
+struct SecondDisplayState: Codable, Equatable {
+    /// Where it can go.
+    let displays: [ConnectedDisplay]
+    let content: SecondDisplayContent
+    let displayID: String?
+    let isOpen: Bool
+    let isLocked: Bool
+    let photos: [UUID]
+    /// What the lightbox tells about a single photo.
+    let details: [String]?
+}
+
+enum SecondDisplayAction: String, Codable {
+    case toggle, close, display, content, lock
+}
+
+struct SecondDisplayCommand: Codable {
+    let action: SecondDisplayAction
+    let display: String?
+    let content: SecondDisplayContent?
 }
 
 struct CastViewCommand: Codable {
@@ -1520,7 +1557,7 @@ struct ImportCommand: Codable {
 }
 
 enum RollAction: String, Codable {
-    case rename, remove, relink, camera, ignore, stock, flat, disable, enable, clear, slide, negative, blackAndWhite
+    case rename, remove, relink, camera, ignore, stock, flat, disable, enable, clear, slide, negative, blackAndWhite, package
 }
 
 struct RollArchiveCommand: Codable {

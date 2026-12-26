@@ -21,15 +21,17 @@ import {
 import { ScrollViewer } from './design/ScrollViewer'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position } from './design/Controls'
-import { language, t, studioText } from './i18n'
+import { locale, t, studioText } from './i18n'
 import { displayPath } from './design/paths'
 import { client, sheet, command, useUI, get, ui, confirmAction, current, textScale } from './store'
+import { quit } from './Menus'
 import { rank } from './palette'
 import { standard, groups, recipe, printSize, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
 import { cropChoices, cropTitle } from './cropFormats'
-import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, speedEditKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
+import { GuideLink } from './Guide'
 import { FrameSettings } from './ExportFrame'
 import { PrintSize, printTitle } from './PrintSize'
 import { ContactSheet } from './ContactSheet'
@@ -52,7 +54,7 @@ import { MoveRoll } from './MoveRoll'
 import { Yearbook } from './Yearbook'
 import { Recipes } from './Recipes'
 import { filename, appendToken } from './bridge/helpers'
-import type { ExportPreflight, ExportRecipe, PaletteGroup, PalettePlace, PaletteResults, Preferences, SameNamePolicy } from './bridge/generated/studio'
+import type { ExportPreflight, ExportRecipe, InterfaceLanguage, PaletteGroup, PalettePlace, PaletteResults, Preferences, SameNamePolicy } from './bridge/generated/studio'
 import { Failures } from './Failures'
 import s from './Sheets.module.css'
 const close = () => sheet()
@@ -153,7 +155,7 @@ function size(bytes: number) {
     value /= 1000
     unit++
   }
-  return new Intl.NumberFormat(language === 'en' ? 'en' : 'zh-Hans', {
+  return new Intl.NumberFormat(locale, {
     style: 'unit', unit: units[unit], unitDisplay: 'short', maximumFractionDigits: unit > 1 ? 1 : 0,
   }).format(value)
 }
@@ -423,6 +425,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   return (
     <Sheet
       data-feature="export.setup"
+      extra={<GuideLink topic="export" />}
       title={t('export.setup')}
       width={580}
       close={close}
@@ -635,7 +638,7 @@ function Help({ edit = false }: { edit?: boolean }) {
   const [record, listen] = useState('')
   const overrides = useUI((s) => s.state.shortcutOverrides)
   const issue = useUI((s) => s.state.shortcutIssue)
-  const row = ([key, id]: string[], lightbox = false, slot = shortcutSlots[(lightbox ? 'lightbox:' : '') + key]) => {
+  const row = ([key, id]: string[], scope = '', slot = shortcutSlots[scope + key]) => {
     return (
       <div className="row" key={slot || key}>
         <span className="grow">{t(/^fineTune\./.test(id) ? 'command.' + id : id)}</span>
@@ -670,11 +673,16 @@ function Help({ edit = false }: { edit?: boolean }) {
         </div>
       )}
       <div className={s.help}>{Object.entries(shortcuts).map((item) => row(item))}
-        {edit && Object.entries(keyless).map(([slot, id]) => row(['', id], false, slot))}
+        {edit && Object.entries(keyless).map(([slot, id]) => row(['', id], '', slot))}
+      </div>
+      <h2>{t('edit.speed-edit')}</h2>
+      <p className="dim">{t('speedEdit.help')}</p>
+      <div className={s.help}>
+        {Object.entries(speedEditKeys).map(([key, id]) => row([key, 'inspector.' + id], 'hold:'))}
       </div>
       <h2>{t('help.lightbox')}</h2>
       <div className={s.help}>
-        {Object.entries(lightboxKeys).map((item) => row(item, true))}
+        {Object.entries(lightboxKeys).map((item) => row(item, 'lightbox:'))}
         <div className="row">
           <kbd>{t('key.Space')}</kbd>
           <span>{t('help.loupe')}</span>
@@ -811,6 +819,32 @@ function ArchiveSettings() {
   )
 }
 
+/** Another language needs a restart, which waits for running work. */
+function LanguageSetting() {
+  const chosen = useUI((s) => s.state.preferences.language ?? 'system'),
+    changed = useUI((s) => !!s.startLanguage && s.startLanguage !== chosen),
+    busy = useUI((s) => s.state.restartBlocked ?? (!!s.state.batch || activeJobs())),
+    [restarting, restart] = useState(false)
+  useEffect(() => {
+    if (!restarting || (changed && busy)) return
+    restart(false)
+    if (changed) quit('restart')
+  }, [restarting, changed, busy])
+  return <>
+    <Pick
+      data-feature="settings.language"
+      value={chosen}
+      options={['system', 'zh-Hans', 'zh-Hant', 'en', 'ja'] as const}
+      format={(k) => t('language.' + k)}
+      change={(language: InterfaceLanguage) => void command({ type: 'preferences', values: { language } })}
+    />
+    {changed && <>
+      <small role="status">{t(restarting ? 'language.restartBusy' : 'language.restart')}</small>
+      <B label={t(restarting ? 'cancel' : 'language.restartButton')} onClick={() => restart(!restarting)} />
+    </>}
+  </>
+}
+
 function Settings() {
   const [tab, select] = useState('settings.general'),
     state = useUI((s) => s.state),
@@ -844,6 +878,7 @@ function Settings() {
             change={(textSize) => set({ textSize })}
           />
           {systemText && <small>{t('text.system')}</small>}
+          <LanguageSetting />
           <Check
             data-feature="settings.advance"
             value={p.autoAdvance}
@@ -1002,7 +1037,7 @@ const groupOrder: PaletteGroup[] = ['recentPlaces', 'recentCommands', 'commands'
 const forgets = (name: string) => /trash|delete|remove|empty/.test(name)
 
 function Palette() {
-  const [query, search] = useState(''),
+  const [query, search] = useState(get().paletteText ?? ''),
     [index, select] = useState(0),
     [found, setFound] = useState<PaletteResults & { text?: string }>({ places: [], recentCommands: [] }),
     waits = useRef(false),
@@ -1014,6 +1049,7 @@ function Palette() {
     void client.invoke('studio.palette', { text: text.slice(0, 200) }).then((r) => live && setFound({ ...r, text }), () => {})
     return () => { live = false }
   }, [text])
+  useEffect(() => ui({ paletteText: undefined }), [])
   const possible = allCommands.filter((x) => x.name !== 'palette' && can(x.name))
   const near = useUI((s) => s.state.nearCropFormat)
   const albums = useUI((s) => s.state.photoAlbums)

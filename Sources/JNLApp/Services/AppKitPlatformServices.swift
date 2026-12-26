@@ -90,8 +90,8 @@ final class AppKitPlatformServices: StudioPlatformServices {
             return panel.runModal() == .OK ? panel.urls : []
         case .exportFolder(let exportDestinationFolder):
             let panel = NSOpenPanel()
-            panel.title = "选择导出文件夹"
-            panel.prompt = "选择"
+            panel.title = L10n.text("选择导出文件夹")
+            panel.prompt = L10n.text("选择")
             panel.directoryURL = exportDestinationFolder
             panel.canChooseDirectories = true
             panel.canChooseFiles = false
@@ -124,9 +124,9 @@ final class AppKitPlatformServices: StudioPlatformServices {
             return panel.runModal() == .OK ? panel.urls : []
         case .flatField:
             let panel = NSOpenPanel()
-            panel.title = "导入空白灯箱平场图"
-            panel.prompt = "生成平场"
-            panel.message = "请保持相机位置、镜头、光圈、焦距和灯箱不变，取下胶片后拍摄均匀的参考图。"
+            panel.title = L10n.text("导入空白灯箱平场图")
+            panel.prompt = L10n.text("生成平场")
+            panel.message = L10n.text("请保持相机位置、镜头、光圈、焦距和灯箱不变，取下胶片后拍摄均匀的参考图。")
             panel.canChooseDirectories = false
             panel.canChooseFiles = true
             panel.allowsMultipleSelection = false
@@ -168,8 +168,8 @@ final class AppKitPlatformServices: StudioPlatformServices {
             return panel.runModal() == .OK ? panel.url.map { [$0] } ?? [] : []
         case .importLooks:
             let panel = NSOpenPanel()
-            panel.title = "导入 3D Cube LUT"
-            panel.prompt = "导入"
+            panel.title = L10n.text("导入 3D Cube LUT")
+            panel.prompt = L10n.text("导入")
             panel.allowedContentTypes = [UTType(filenameExtension: "cube") ?? .data]
             panel.canChooseDirectories = false
             panel.canChooseFiles = true
@@ -181,8 +181,8 @@ final class AppKitPlatformServices: StudioPlatformServices {
                 panel.title = L10n.catalogueTitle("split.openTitle", fallback: "导入 JNL 分帧模板")
                 panel.prompt = L10n.catalogueTitle("split.import", fallback: "导入")
             } else {
-                panel.title = "导入 JNL 显影预设"
-                panel.prompt = "导入"
+                panel.title = L10n.text("导入 JNL 显影预设")
+                panel.prompt = L10n.text("导入")
             }
             panel.allowedContentTypes = [.json]
             panel.canChooseDirectories = false
@@ -195,8 +195,8 @@ final class AppKitPlatformServices: StudioPlatformServices {
                 panel.title = L10n.catalogueTitle("split.saveTitle", fallback: "导出 JNL 分帧模板")
                 panel.prompt = L10n.catalogueTitle("split.export", fallback: "导出")
             } else {
-                panel.title = "导出 JNL 显影预设"
-                panel.prompt = "导出"
+                panel.title = L10n.text("导出 JNL 显影预设")
+                panel.prompt = L10n.text("导出")
             }
             panel.allowedContentTypes = [.json]
             panel.canCreateDirectories = true
@@ -223,8 +223,8 @@ final class AppKitPlatformServices: StudioPlatformServices {
             return panel.runModal() == .OK ? panel.url.map { [$0] } ?? [] : []
         case .importPhotos:
             let panel = NSOpenPanel()
-            panel.title = "导入胶片翻拍文件"
-            panel.prompt = "导入"
+            panel.title = L10n.text("导入胶片翻拍文件")
+            panel.prompt = L10n.text("导入")
             panel.allowsMultipleSelection = true
             panel.canChooseDirectories = true
             panel.canChooseFiles = true
@@ -232,8 +232,8 @@ final class AppKitPlatformServices: StudioPlatformServices {
             return panel.runModal() == .OK ? panel.urls : []
         case .relink(let rollName):
             let panel = NSOpenPanel()
-            panel.title = "重新定位“\(rollName)”的原片文件夹"
-            panel.prompt = "重新定位"
+            panel.title = L10n.text("重新定位“%@”的原片文件夹", rollName)
+            panel.prompt = L10n.text("重新定位")
             panel.canChooseDirectories = true
             panel.canChooseFiles = false
             panel.allowsMultipleSelection = false
@@ -297,6 +297,32 @@ final class AppKitPlatformServices: StudioPlatformServices {
         }
     }
 
+    /// The window with the grid and the controls.
+    static weak var workspace: NSWindow?
+    static let workspaceMoved = Notification.Name("JNLWorkspaceMoved")
+    private var displayObservers: [any NSObjectProtocol] = []
+
+    // jnl-feature: second-display.display
+    var displays: [ConnectedDisplay] {
+        let own = Self.workspace?.screen ?? NSScreen.main
+        return NSScreen.screens.compactMap { screen in
+            screen.displayUUID.map { ConnectedDisplay(id: $0, name: screen.localizedName, hasWorkspace: screen == own) }
+        }
+    }
+
+    func observeDisplays(_ changed: @escaping @MainActor @Sendable () -> Void) {
+        let center = NotificationCenter.default
+        displayObservers = [NSApplication.didChangeScreenParametersNotification, Self.workspaceMoved].map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { _ in Task { @MainActor in changed() } }
+        }
+        displayObservers.append(center.addObserver(forName: NSWindow.didChangeScreenNotification, object: nil, queue: .main) { note in
+            let window = (note.object as? NSWindow).map(ObjectIdentifier.init)
+            Task { @MainActor in
+                if let window, window == Self.workspace.map(ObjectIdentifier.init) { changed() }
+            }
+        })
+    }
+
     var clipboardRevision: Int { NSPasteboard.general.changeCount }
 
     func copyPhotos(_ files: [URL]) throws {
@@ -345,6 +371,15 @@ final class AppKitPlatformServices: StudioPlatformServices {
     isolated deinit {
         memoryPressure?.cancel()
         for (center, observer) in observers { center.removeObserver(observer) }
+    }
+}
+
+extension NSScreen {
+    /// The same when the display is connected again, unlike its number.
+    var displayUUID: String? {
+        guard let number = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber,
+              let uuid = CGDisplayCreateUUIDFromDisplayID(number.uint32Value)?.takeRetainedValue() else { return nil }
+        return CFUUIDCreateString(nil, uuid) as String?
     }
 }
 

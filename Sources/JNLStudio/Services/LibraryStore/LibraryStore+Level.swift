@@ -376,9 +376,9 @@ private extension FilmAdjustments {
 package extension LevelReference {
     var title: String {
         let fallback = switch self {
-        case .automatic: "自动"
-        case .picture: "画面中的线条"
-        case .frame: "画格边缘"
+        case .automatic: L10n.text("自动")
+        case .picture: L10n.text("画面中的线条")
+        case .frame: L10n.text("画格边缘")
         }
         return L10n.catalogueTitle("level.reference." + rawValue, fallback: fallback)
     }

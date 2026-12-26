@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { GuideLink } from './Guide'
 import { upload } from './bridge/client'
 import type { MatchFrameState } from './bridge/generated/studio'
 import { B, Check, Sheet, Slider } from './design/Controls'
@@ -23,6 +24,7 @@ export function Match() {
   return (
     <Sheet
       data-feature="match.show"
+      extra={<GuideLink topic="match" />}
       title={t('match.title')}
       width={980}
       close={close}

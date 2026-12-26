@@ -95,6 +95,7 @@ package final class LibraryStore {
     package var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
+            speedEditSession = nil
             presetBlend = nil
             if printer?.changed != nil { printer = PrinterKeys() }
             pageDirection = travelDirection(from: oldValue)
@@ -181,7 +182,15 @@ package final class LibraryStore {
     package internal(set) var shortcutIssue: StudioMessage?
     package internal(set) var currentRelease: ReleaseNotes?
     package var releaseNotes: ReleaseNotes?
-    package var showsCommandPalette = false
+    package var showsCommandPalette = false {
+        didSet { if !showsCommandPalette { paletteText = "" } }
+    }
+    /// What the palette starts with, when the manual names a command.
+    package var paletteText = ""
+    /// The manual: where to open it, and what it wants to have shown.
+    package var guideTopic: String?
+    package internal(set) var guideRequest = 0
+    package var guideReveal: GuideReveal?
     package var searchText = "" {
         didSet {
             guard oldValue != searchText else { return }
@@ -234,6 +243,13 @@ package final class LibraryStore {
     @ObservationIgnored var testStripPage = TestStripPage.color
     @ObservationIgnored var testStripStep = TestStripStep.medium
     @ObservationIgnored var testStripImages: [(key: ThumbnailRenderFingerprint, image: StudioImage)] = []
+    /// The key held down to change a value, see SpeedEdit.
+    package internal(set) var speedEditHold: SpeedEditHold?
+    /// The value that stands next to the picture for a moment.
+    package internal(set) var speedEditReadout: SpeedEditControl?
+    @ObservationIgnored var speedEditSession: SpeedEditSession?
+    @ObservationIgnored var speedEditTap: (key: String, at: ContinuousClock.Instant)?
+    @ObservationIgnored var speedEditTask: Task<Void, Never>?
     @ObservationIgnored package var printerHold: (key: String, id: UUID, last: ContinuousClock.Instant)?
     @ObservationIgnored var isReusingDevelopment = false
     package var libraryLoadFailure: LibraryLoadFailure?
@@ -607,6 +623,12 @@ package final class LibraryStore {
     package var lightboxSettings: LightboxSettings {
         didSet { lightboxSettingsDidChange(from: oldValue) }
     }
+    /// See `LibraryStore+SecondDisplay.swift`.
+    package internal(set) var displays: [ConnectedDisplay] = []
+    package internal(set) var secondDisplay: SecondDisplaySession?
+    package var secondDisplaySettings: SecondDisplaySettings {
+        didSet { secondDisplaySettingsDidChange(from: oldValue) }
+    }
     /// See `LibraryStore+PreviewPages.swift`.
     var previewPages: [UUID: PreviewPage] = [:]
     @ObservationIgnored var pageTask: Task<Void, Never>?
@@ -917,6 +939,7 @@ package final class LibraryStore {
         externalEditor = platform.defaults.string(forKey: Self.externalEditorDefaultsKey).map { URL(fileURLWithPath: $0) }
         dragOutFormat = platform.defaults.string(forKey: Self.dragOutDefaultsKey).flatMap(DragOutFormat.init) ?? .share
         lightboxSettings = Self.storedLightboxSettings(platform.defaults)
+        secondDisplaySettings = Self.storedSecondDisplaySettings(platform.defaults)
         tetherSettings = Self.storedTetherSettings(platform.defaults)
         libraryWriter = LibraryWriter(url: storage.library)
         let defaults = platform.defaults
@@ -947,6 +970,8 @@ package final class LibraryStore {
             self?.exportQueueTask?.cancel()
             self?.updateDockBadge()
         }
+        displays = platform.displays
+        platform.observeDisplays { [weak self] in self?.displaysDidChange() }
         platform.observeSourceChanges { [weak self] in
             self?.checkSources()
             self?.backupIfDue()
@@ -1248,9 +1273,9 @@ package final class LibraryStore {
     }
 
     package var collectionTitle: String {
-        if activeRolls.isEmpty, selectedSection == .roll { return "图库" }
+        if activeRolls.isEmpty, selectedSection == .roll { return L10n.text("图库") }
         if let name = selectedAlbum?.name ?? selectedPhotoAlbum?.name { return name }
-        return selectedSection == .roll ? (selectedRoll?.name ?? "未选择胶卷") : selectedSection.title
+        return selectedSection == .roll ? (selectedRoll?.name ?? L10n.text("未选择胶卷")) : selectedSection.title
     }
 
     package var allAssets: [FilmAsset] {
@@ -1293,7 +1318,7 @@ package final class LibraryStore {
     /// first photo unless the user moved on meanwhile: another collection,
     /// another photo or a multiple selection made while thumbnails loaded
     /// stands, and has already rendered its own preview.
-    private func showOpenedCollection(firstID: UUID?, emptyMessage: StudioMessage) async {
+    func showOpenedCollection(firstID: UUID?, emptyMessage: StudioMessage) async {
         collectionNavigation &+= 1
         placeDidChange()
         let navigation = collectionNavigation
@@ -1420,7 +1445,7 @@ package final class LibraryStore {
     /// or dialog is filled in only to be discarded.
     package func refuseDuringBatch(_ action: String) -> Bool {
         guard isBatchRunning else { return false }
-        alert = StudioMessage(native: "批量去色罩进行中，请在完成或取消后再\(action)。", key: "studio.busy")
+        alert = StudioMessage(native: L10n.text("批量去色罩进行中，请在完成或取消后再%@。", L10n.text(action)), key: "studio.busy")
         return true
     }
 
@@ -1467,7 +1492,7 @@ package final class LibraryStore {
         }
 
         let sourceFolder = intake.folder ?? urls.first.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
-        let rollName = sourceFolder?.deletingPathExtension().lastPathComponent ?? "新胶卷"
+        let rollName = sourceFolder?.deletingPathExtension().lastPathComponent ?? L10n.text("新胶卷")
         var incoming = files
         let count = files.count { duplicates.contains($0) || inTrash.contains($0) }
         var restoring = Set<UUID>()
@@ -1651,7 +1676,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        guard registerUndo(ids.count > 1 ? "重置 \(ids.count) 张" : "重置调整", changing: ids) else { return }
+        guard registerUndo(ids.count > 1 ? L10n.text("重置 %@ 张", ids.count) : "重置调整", changing: ids) else { return }
 
         for id in ids {
             guard let index = location(of: id)?.roll else { continue }
@@ -1715,6 +1740,7 @@ package final class LibraryStore {
     package func setBlacks(_ value: Double) {
         updateAdjustment(\.blacks, value, actionName: "黑色色阶", adoptingToneLevels: true)
     }
+    package func setSaturation(_ value: Double) { updateAdjustment(\.saturation, value, actionName: "饱和度") }
     package func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: "色温") }
     package func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: "色调") }
 
@@ -2468,7 +2494,7 @@ package final class LibraryStore {
                 // A temporary editing variant or a changed input must never
                 // label the wrong pixels with the current fingerprint.
                 if let step = frame.missingStep {
-                    statusNotice = StudioMessage("studio.missingStep", "预览未应用%@，请恢复后重试", step)
+                    statusNotice = StudioMessage("studio.missingStep", "预览未应用%@，请恢复后重试", L10n.text(step))
                     return
                 }
                 if renderAsset == asset, let current = self.asset(withID: asset.id),
@@ -3113,11 +3139,11 @@ package final class LibraryStore {
 
     package func flatFieldProfile(for asset: FilmAsset) -> FlatFieldProfile? {
         // A file that was made for retouching has been evened out already.
-        asset.isRetouched ? nil : location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
+        asset.isEvenAlready ? nil : location(of: asset.id).flatMap { rolls[$0.roll].flatFieldProfile }
     }
 
     func thumbnailFlatFieldRevision(for asset: FilmAsset) -> UUID? {
-        guard !asset.isRetouched, let index = location(of: asset.id)?.roll else { return nil }
+        guard !asset.isEvenAlready, let index = location(of: asset.id)?.roll else { return nil }
         if let cached = flatFieldRevisions[index] { return cached.revision }
         guard let profile = rolls[index].flatFieldProfile else { return nil }
         #if JNL_STORE_DIAGNOSTICS

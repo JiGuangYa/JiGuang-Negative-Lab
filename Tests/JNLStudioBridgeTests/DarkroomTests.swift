@@ -97,6 +97,29 @@ struct DarkroomTests {
         #expect(session.bridge.snapshot().printer == nil)
     }
 
+    @Test func aHeldLetterIsOneStep() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        // Speed edit applies to developed positives. The imported fixture is
+        // an undeveloped negative until this explicit conversion completes.
+        store.perform(.convert)
+        await store.awaitPreview()
+        let steps = store.editPosition, group = UUID().uuidString
+        let start = try #require(store.selectedAsset?.adjustments.exposure)
+        for by in [0.1, 0.25, -0.05] {
+            try await session.send("command", ["type": "speedEdit", "control": "exposure", "by": by, "group": group])
+        }
+        #expect(abs((store.selectedAsset?.adjustments.exposure ?? 0) - start - 0.3) < 1e-9 && store.editPosition == steps + 1)
+        try await session.send("command", ["type": "speedEdit", "control": "exposure", "reset": true, "group": UUID().uuidString])
+        #expect(store.selectedAsset?.adjustments.exposure == FilmAdjustments().exposure && store.editPosition == steps + 2)
+        // The slider that shows what the key changed.
+        let id = try #require(store.selectedAssetID)
+        try await session.send("command", ["type": "adjust", "id": id.uuidString, "values": ["saturation": 0.2]])
+        #expect(store.selectedAsset?.adjustments.saturation == 0.2)
+    }
+
     @Test func theNegativeUnderTheHistogram() async throws {
         let session = try Session()
         defer { session.cleanup() }

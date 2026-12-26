@@ -11,6 +11,8 @@ package struct ShortcutSpec: Sendable {
     }
     package enum Scope: Sendable { 
         case menu, workspace, crop, heal
+        /// While the key is held down.
+        case speedEdit
         /// While the keys of a lab printer are on. Shift takes a third of the step.
         case printer
         /// While the lightbox is open, before the workspace keys.
@@ -20,12 +22,16 @@ package struct ShortcutSpec: Sendable {
     package let key: String
     package let modifiers: Modifiers
     package let scope: Scope
+    /// What a held key changes. The command stands for nothing then.
+    package let speedEdit: SpeedEditControl?
 
-    init(_ command: StudioCommand, _ key: String, _ modifiers: Modifiers = [], scope: Scope = .menu) {
+    init(_ command: StudioCommand, _ key: String, _ modifiers: Modifiers = [], scope: Scope = .menu,
+         speedEdit: SpeedEditControl? = nil) {
         self.command = command
         self.key = key
         self.modifiers = modifiers
         self.scope = scope
+        self.speedEdit = speedEdit
     }
 
     package static let menu: [Self] = [
@@ -72,6 +78,7 @@ package struct ShortcutSpec: Sendable {
         .init(.shortcuts, "/", [.command]),
         .init(.histogram, "h", [.command, .shift]),
         .init(.consistency, "k", [.command, .shift]),
+        .init(.secondDisplay, "d", [.command, .shift]),
         .init(.undo, "z", [.command]),
         .init(.redo, "z", [.command, .shift]),
         .init(.sidebar, "s", [.command, .control]),
@@ -126,6 +133,17 @@ package struct ShortcutSpec: Sendable {
         keys += zip(StudioCommand.fineTuning, ["q", "a", "w", "s", "e", "d", "r", "f"]).map { .init($0, $1, scope: .printer) }
         return keys
     }()
+
+    /// Held down, not pressed: a tap keeps the meaning of the letter, so
+    /// these may share one with a command. The defaults are free letters.
+    package static let speedEdit: [Self] = [
+        hold(.exposure, "e"), hold(.contrast, "x"), hold(.temperature, "m"), hold(.tint, "n"),
+        hold(.blacks, "b"), hold(.whites, "w"), hold(.saturation, "s"),
+    ]
+
+    private static func hold(_ control: SpeedEditControl, _ key: String) -> Self {
+        .init(.finishEditing, key, scope: .speedEdit, speedEdit: control)
+    }
 }
 
 package extension AssetSelectionMode {
@@ -184,7 +202,7 @@ package extension LibraryStore {
             case .crop: return spatialEditingMode == .crop
             case .heal: return spatialEditingMode == .healSpots
             case .workspace: return true
-            case .menu, .lightbox, .printer: return false
+            case .menu, .lightbox, .printer, .speedEdit: return false
             }
         }) else { return false }
         switch spec.command {
@@ -242,5 +260,20 @@ package extension LibraryStore {
         default: perform(command, source: .keyboard)
         }
         return true
+    }
+}
+
+package extension ShortcutSpec {
+    /// With the glyphs of macOS.
+    var display: String {
+        guard hasKey else { return L10n.catalogueTitle("shortcut.none", fallback: "未设置") }
+        var value = ""
+        if modifiers.contains(.control) { value += "⌃" }
+        if modifiers.contains(.option) { value += "⌥" }
+        if modifiers.contains(.shift) { value += "⇧" }
+        if modifiers.contains(.command) { value += "⌘" }
+        let glyphs = ["left": "←", "right": "→", "up": "↑", "down": "↓", "return": "↩", "delete": "⌫", "escape": "⎋",
+                      "home": "Home", "end": "End", "pageup": "Page Up", "pagedown": "Page Down"]
+        return value + (glyphs[key] ?? key.uppercased())
     }
 }

@@ -18,6 +18,8 @@ struct PlacesTests {
         let store = LibraryStore(platform: library.platform, makeEngine: { library.engine })
         await store.startup?.value
         await store.awaitPreview()
+        // It shares the preferences with the next one, which reads them later.
+        store.placeTask?.cancel()
         return store
     }
 

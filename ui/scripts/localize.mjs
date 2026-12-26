@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 const messages = {}
-for (const lang of ['zh-Hans', 'en']) {
+for (const lang of ['zh-Hans', 'en', 'zh-Hant', 'ja']) {
   const source = readFileSync('../Support/Localization/' + lang + '.lproj/Localizable.strings', 'utf8')
   const entries = {}
   const extra = source.replace(

@@ -99,9 +99,9 @@ package extension CurveChannel {
     var title: String {
         switch self {
         case .master: "RGB"
-        case .red: "红"
-        case .green: "绿"
-        case .blue: "蓝"
+        case .red: L10n.text("红")
+        case .green: L10n.text("绿")
+        case .blue: L10n.text("蓝")
         }
     }
 }
@@ -109,11 +109,11 @@ package extension CurveChannel {
 package extension CurveStyle {
     var title: String {
         switch self {
-        case .linear: "线性"
-        case .soft: "柔和反差"
-        case .strong: "强反差"
-        case .faded: "褪色相纸"
-        case .bright: "提亮中间调"
+        case .linear: L10n.text("线性")
+        case .soft: L10n.text("柔和反差")
+        case .strong: L10n.text("强反差")
+        case .faded: L10n.text("褪色相纸")
+        case .bright: L10n.text("提亮中间调")
         }
     }
 }

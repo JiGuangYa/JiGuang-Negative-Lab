@@ -15,7 +15,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "JNLStudio", dependencies: ["JNLCore"]),
-        .testTarget(name: "JNLStudioTests", dependencies: ["JNLStudio", "JNLCore"]),
+        .testTarget(name: "JNLStudioTests", dependencies: ["JNLStudio", "JNLCore"], exclude: ["Fixtures"]),
         .target(name: "JNLCore"),
         .executableTarget(name: "JNLCoreCLI", dependencies: ["JNLCore"]),
         .testTarget(name: "JNLCoreTests", dependencies: ["JNLCore"]),

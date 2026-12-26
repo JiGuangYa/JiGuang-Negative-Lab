@@ -62,6 +62,7 @@ struct InspectorView: View {
     @State private var visibleBottom: CGFloat = 0
     @State private var amountDrag = UUID()
     @AppStorage("JNLInspectorTab") private var tab: InspectorTab = .develop
+    @State private var revealed: GuideReveal?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -122,6 +123,7 @@ struct InspectorView: View {
                 }
                 .frame(maxHeight: .infinity)
             } else {
+                ScrollViewReader { reader in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 16) {
                         tabContent
@@ -136,7 +138,22 @@ struct InspectorView: View {
                 }
                 .scrollEdgeEffectStyle(.soft, for: .vertical)
                 .id(tab)
+                // The page that was just opened has to be there first.
+                .task(id: revealed) {
+                    guard let panel = revealed?.panel, panel.tab == tab else { return }
+                    try? await Task.sleep(for: .milliseconds(120))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(reduceMotion ? nil : .snappy) { reader.scrollTo(panel, anchor: .top) }
+                }
+                }
             }
+        }
+        .onChange(of: store.guideReveal, initial: true) { _, reveal in
+            // The inspector may have opened just for it.
+            guard let reveal else { return }
+            store.guideReveal = nil
+            tab = reveal.panel.tab
+            revealed = reveal
         }
         .onChange(of: store.spatialEditingMode) { _, mode in
             if mode == .radialMask || mode == .neutralWhiteBalance || mode == .healSpots { tab = .local }
@@ -162,51 +179,51 @@ struct InspectorView: View {
         // jnl-feature: inspector.develop
         case .develop:
             sourceBanner
-            conversionSection
+            conversionSection.guidePanel(.conversion, revealed)
             Divider()
-            filmStockSection.disabled(store.inspectorEditingDisabled)
+            filmStockSection.disabled(store.inspectorEditingDisabled).guidePanel(.stock, revealed)
             Divider()
-            developmentPresetSection.disabled(store.inspectorEditingDisabled)
+            developmentPresetSection.disabled(store.inspectorEditingDisabled).guidePanel(.preset, revealed)
             Divider()
             versionSection.disabled(store.snapshotEditingDisabled)
-            snapshotSection.disabled(store.snapshotEditingDisabled)
+            snapshotSection.disabled(store.snapshotEditingDisabled).guidePanel(.snapshots, revealed)
             Divider()
-            adjustmentSection.disabled(store.inspectorEditingDisabled)
+            adjustmentSection.disabled(store.inspectorEditingDisabled).guidePanel(.tone, revealed)
             Divider()
-            ToneCurveSection().disabled(store.inspectorEditingDisabled)
+            ToneCurveSection().disabled(store.inspectorEditingDisabled).guidePanel(.curve, revealed)
             Divider()
             // Last, because it grows with every edit.
             historySection
         // jnl-feature: inspector.color
         case .color:
             sourceBanner
-            MixerSection().disabled(store.inspectorEditingDisabled)
+            MixerSection().disabled(store.inspectorEditingDisabled).guidePanel(.mixer, revealed)
             Divider()
-            colorLabSection.disabled(store.inspectorEditingDisabled)
+            colorLabSection.disabled(store.inspectorEditingDisabled).guidePanel(.grading, revealed)
             Divider()
-            monochromeSection.disabled(store.inspectorEditingDisabled)
+            monochromeSection.disabled(store.inspectorEditingDisabled).guidePanel(.monochrome, revealed)
             Divider()
-            skinProtectionSection.disabled(store.inspectorEditingDisabled)
+            skinProtectionSection.disabled(store.inspectorEditingDisabled).guidePanel(.skin, revealed)
         // jnl-feature: inspector.local
         case .local:
             sourceBanner
-            localCorrectionSection.disabled(store.inspectorEditingDisabled)
+            localCorrectionSection.disabled(store.inspectorEditingDisabled).guidePanel(.local, revealed)
             Divider()
-            dustSection.disabled(store.framingEditingDisabled)
+            dustSection.disabled(store.framingEditingDisabled).guidePanel(.dust, revealed)
         // jnl-feature: inspector.frame
         case .frame:
             sourceBanner
-            filmAnalysisSection.disabled(store.framingEditingDisabled)
+            filmAnalysisSection.disabled(store.framingEditingDisabled).guidePanel(.aperture, revealed)
             Divider()
-            geometrySection.disabled(store.framingEditingDisabled)
+            geometrySection.disabled(store.framingEditingDisabled).guidePanel(.geometry, revealed)
             Divider()
-            cropSection.disabled(store.framingEditingDisabled)
+            cropSection.disabled(store.framingEditingDisabled).guidePanel(.crop, revealed)
             Divider()
             if store.selectedAsset?.isSlide != true {
-                sprocketSection.disabled(store.inspectorEditingDisabled)
+                sprocketSection.disabled(store.inspectorEditingDisabled).guidePanel(.sprockets, revealed)
                 Divider()
             }
-            flatFieldSection.disabled(store.inspectorEditingDisabled || store.isBatchRunning)
+            flatFieldSection.disabled(store.inspectorEditingDisabled || store.isBatchRunning).guidePanel(.flatField, revealed)
         // jnl-feature: inspector.info
         case .info:
             infoSection
@@ -374,13 +391,13 @@ struct InspectorView: View {
                         }
                         Group {
                             ArchiveInput(rollID: roll.id, field: .filmCamera, value: roll.filmCamera,
-                                         title: "胶片机身", example: "Leica M6 / Nikon FM2")
+                                         title: L10n.text("胶片机身"), example: "Leica M6 / Nikon FM2")
                             ArchiveInput(rollID: roll.id, field: .filmLens, value: roll.filmLens,
-                                         title: "胶片镜头", example: "Summicron 35mm f/2")
+                                         title: L10n.text("胶片镜头"), example: "Summicron 35mm f/2")
                             ArchiveInput(rollID: roll.id, field: .ratedISO, value: roll.ratedISO.map(String.init),
-                                         title: "设定感光度", example: "400")
+                                         title: L10n.text("设定感光度"), example: "400")
                             ArchiveInput(rollID: roll.id, field: .rollNotes, value: roll.rollNotes,
-                                         title: "卷备注", example: "拍摄地点、日期或其他备忘")
+                                         title: L10n.text("卷备注"), example: L10n.text("拍摄地点、日期或其他备忘"))
                         }
                         .disabled(store.isLibraryWriteProtected || store.isBatchRunning || store.selectedSection == .trash)
                     }
@@ -390,8 +407,8 @@ struct InspectorView: View {
                     ProcessingSection(roll: roll).id(roll.id)
                 }
 
-                FrameRecordSection(asset: asset)
-                WordsSection()
+                FrameRecordSection(asset: asset).guidePanel(.record, revealed)
+                WordsSection().guidePanel(.words, revealed)
 
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(store.metadataLines(for: asset)) { line in
@@ -523,6 +540,7 @@ struct InspectorView: View {
             HStack {
                 Text("翻拍平场")
                     .font(.system(size: 13, weight: .semibold))
+                    GuideButton("flat-field")
                 Spacer()
                 if let profile = store.activeFlatFieldProfile {
                     Label(
@@ -640,7 +658,7 @@ struct InspectorView: View {
 
     private func developmentTitle(_ asset: FilmAsset) -> String {
         asset.isSlide == true ? asset.positiveTitle
-            : asset.isConverted ? "已去色罩" : "原始负片"
+            : asset.isConverted ? L10n.text("已去色罩") : L10n.text("原始负片")
     }
 
     private func treatButton(_ command: StudioCommand) -> some View {
@@ -682,6 +700,7 @@ struct InspectorView: View {
             HStack {
                 Text("转换")
                     .font(.system(size: 13, weight: .semibold))
+                    GuideButton("base")
                 Spacer()
                 Text(store.selectedAsset?.isConverted == true ? "正片" : "负片")
                     .font(.system(size: 11, weight: .medium))
@@ -691,7 +710,7 @@ struct InspectorView: View {
             Button {
                 store.perform(.convert)
             } label: {
-                Text(!store.hasMultipleSelection && store.selectedAsset?.isConverted == true ? "重新分析色罩" : store.title(for: .convert))
+                Text(!store.hasMultipleSelection && store.selectedAsset?.isConverted == true ? L10n.text("重新分析色罩") : store.title(for: .convert))
                 .font(.system(size: 12.5, weight: .semibold))
                 .frame(maxWidth: .infinity)
                 .frame(height: CGFloat(28).withText)
@@ -1081,6 +1100,7 @@ struct InspectorView: View {
             HStack {
                 Text("方向与预览")
                     .font(.system(size: 13, weight: .semibold))
+                    GuideButton("straighten")
                 Spacer()
                 Text(store.rotationDescription)
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -1099,7 +1119,7 @@ struct InspectorView: View {
                 }
                 geometryButton(
                     store.isShowingOriginal ? "eye.slash" : "eye",
-                    help: store.isShowingOriginal ? "返回显影效果" : "对比未调整原片"
+                    help: store.isShowingOriginal ? L10n.text("返回显影效果") : L10n.text("对比未调整原片")
                 ) {
                     store.toggleOriginalPreview()
                 }
@@ -1524,10 +1544,11 @@ struct InspectorView: View {
             HStack {
                 Text("片基与画幅")
                     .font(.system(size: 13, weight: .semibold))
+                    GuideButton("frame")
                 Spacer()
                 if let analysis = store.shownFilmAnalysis {
                     Label(
-                        analysis.isManuallyAdjusted ? "手动画幅" : store.analysisHealth(analysis),
+                        analysis.isManuallyAdjusted ? L10n.text("手动画幅") : store.analysisHealth(analysis),
                         systemImage: analysis.isManuallyAdjusted ? "hand.draw.fill" : analysisHealthSymbol(analysis)
                     )
                         .font(.system(size: 11, weight: .medium))
@@ -1572,7 +1593,7 @@ struct InspectorView: View {
                     Spacer()
                     Text(
                         String(
-                            format: "低 %.3f · 高 %.3f",
+                            format: L10n.text("低 %.3f · 高 %.3f"),
                             analysis.low.average,
                             analysis.high.average
                         )
@@ -1755,6 +1776,10 @@ struct InspectorView: View {
                     // jnl-feature: inspector.develop.blacks
                     store.control(.blacks), value: adjustments.blacks, store: store
                 )
+                AdjustmentSlider(
+                    // jnl-feature: inspector.develop.saturation
+                    store.control(.saturation), value: adjustments.saturation, store: store
+                )
 
                 // jnl-feature: inspector.highlight-roll-off
                 AdjustmentSlider(store.control(.highlightRollOff), value: adjustments.highlightRollOff ?? 0, store: store)
@@ -1763,6 +1788,7 @@ struct InspectorView: View {
             }
             HStack {
                 SectionEye(section: .whiteBalance, heading: Text("白平衡"), size: 12.5)
+                GuideButton("grey")
                 Spacer()
                 Button(store.title(for: .testStrip)) { store.perform(.testStrip) }
                     .buttonStyle(.glass)
@@ -1773,6 +1799,7 @@ struct InspectorView: View {
                                                fallback: "点选更好的一格，它会移到中间。方向键移动，⏎ 选用，Esc 放弃。"))
             }
             .padding(.top, 10)
+            .guidePanel(.whiteBalance, revealed)
 
             if !store.foldedSections.contains(.whiteBalance), let adjustments = store.selectedAsset?.adjustments {
                 AdjustmentSlider(
@@ -1906,6 +1933,7 @@ struct InspectorView: View {
             HStack {
                 // jnl-feature: inspector.color.lut
                 SectionEye(section: .lut, heading: Text(store.control(.lut).title), size: 12)
+                    .guidePanel(.lut, revealed)
                 Spacer()
                 Text(look.map { "\($0.cube.size)³" } ?? (unavailable ? "不可用" : "关闭"))
                     .font(.system(size: 10.5, weight: .medium, design: .monospaced))
@@ -1918,7 +1946,7 @@ struct InspectorView: View {
     private var lookControls: some View {
         let look = store.activeColorLook
         let unavailable = store.selectedColorLookUnavailable
-        let lookName = look?.name ?? (unavailable ? "LUT 不可用" : "无 LUT")
+        let lookName = look?.name ?? (unavailable ? L10n.text("LUT 不可用") : L10n.text("无 LUT"))
         return VStack(alignment: .leading, spacing: 8) {
             Menu {
                 Button {
@@ -1955,7 +1983,7 @@ struct InspectorView: View {
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(AppTheme.label)
                             .lineLimit(1)
-                        Text(look?.sourceFilename ?? (unavailable ? "此图库中找不到所需的 LUT" : "导入标准 .cube 文件"))
+                        Text(look?.sourceFilename ?? (unavailable ? L10n.text("此图库中找不到所需的 LUT") : L10n.text("导入标准 .cube 文件")))
                             .font(.system(size: 10))
                             .foregroundStyle(AppTheme.tertiaryLabel)
                             .lineLimit(1)
@@ -2018,6 +2046,7 @@ struct InspectorView: View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
                 SectionEye(section: .local, heading: Text("局部校正"))
+                GuideButton("burning")
                 Spacer()
                 if store.spatialEditingMode == .neutralWhiteBalance || store.spatialEditingMode == .radialMask {
                     Button("完成") { store.finishSpatialEditing() }
@@ -2120,7 +2149,7 @@ struct InspectorView: View {
 
                     Text(
                         String(
-                            format: "位置 X %.1f%% · Y %.1f%% · 增益 %.2f / %.2f / %.2f",
+                            format: L10n.text("位置 X %.1f%% · Y %.1f%% · 增益 %.2f / %.2f / %.2f"),
                             correction.point.x * 100,
                             correction.point.y * 100,
                             correction.gains.red,
@@ -2196,7 +2225,7 @@ struct InspectorView: View {
                                 Spacer()
                                 Text(String(
                                     // jnl-feature: inspector.local.select
-                                    format: entry.tone.resolvedExposureModel == .linearV1 ? "%+.2f EV" : "旧版 %+.2f",
+                                    format: entry.tone.resolvedExposureModel == .linearV1 ? "%+.2f EV" : L10n.text("旧版 %+.2f"),
                                     entry.tone.exposure
                                 ))
                                     .fontDesign(.monospaced)
@@ -2412,6 +2441,7 @@ struct InspectorView: View {
         return VStack(alignment: .leading, spacing: 9) {
             HStack {
                 SectionEye(section: .dust, heading: Text("除尘"))
+                GuideButton("dust")
                 Spacer()
                 if !spots.isEmpty {
                     Label("\(spots.count) 处", systemImage: "bandage")
@@ -2643,6 +2673,7 @@ struct InspectorView: View {
             HStack {
                 // jnl-feature: inspector.color.mono
                 SectionEye(section: .monochrome, heading: Text(store.control(.monochrome).title))
+                GuideButton("grades")
                 Spacer()
                 Toggle(
                     store.control(.monochrome).title,
@@ -2823,8 +2854,8 @@ struct InspectorView: View {
         }
         .buttonStyle(.glass)
         .textControlSize(.small)
-        .help(help)
-        .accessibilityLabel(help)
+        .help(L10n.text(help))
+        .accessibilityLabel(L10n.text(help))
     }
 
     private func metadataLine(_ label: String, _ value: String) -> some View {

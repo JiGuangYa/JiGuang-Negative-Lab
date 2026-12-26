@@ -12,11 +12,11 @@ package enum InspectorTab: String, CaseIterable, Identifiable {
 
     package var title: String {
         switch self {
-        case .develop: "显影"
-        case .color: "色彩"
-        case .local: "局部"
-        case .frame: "画幅"
-        case .info: "信息"
+        case .develop: L10n.text("显影")
+        case .color: L10n.text("色彩")
+        case .local: L10n.text("局部")
+        case .frame: L10n.text("画幅")
+        case .info: L10n.text("信息")
         }
     }
 }
@@ -24,17 +24,17 @@ package enum InspectorTab: String, CaseIterable, Identifiable {
 package extension TonalRange {
     var title: String {
         switch self {
-        case .shadows: "阴影"
-        case .midtones: "中间调"
-        case .highlights: "高光"
+        case .shadows: L10n.text("阴影")
+        case .midtones: L10n.text("中间调")
+        case .highlights: L10n.text("高光")
         }
     }
 
     var shortTitle: String {
         switch self {
-        case .shadows: "阴影"
-        case .midtones: "中调"
-        case .highlights: "高光"
+        case .shadows: L10n.text("阴影")
+        case .midtones: L10n.text("中调")
+        case .highlights: L10n.text("高光")
         }
     }
 }
@@ -53,21 +53,21 @@ package extension LibraryStore {
     }
 
     var cropSummary: String {
-        guard let crop = selectedAsset?.adjustments.crop, selectedCropIsEffective else { return "未裁剪" }
+        guard let crop = selectedAsset?.adjustments.crop, selectedCropIsEffective else { return L10n.text("未裁剪") }
         return cropSizeLabel(for: crop)
     }
 
     var cropNote: String {
         guard let asset = selectedAsset, asset.isDeveloped else {
-            return "去色罩后即可裁剪；裁剪框位于识别出的画幅内。"
+            return L10n.text("去色罩后即可裁剪；裁剪框位于识别出的画幅内。")
         }
         if asset.isSlide == true {
-            return "反转片的裁剪框位于整张扫描内，在拉直与梯形校正之后生效。按 R 进入裁剪，⏎ 完成，X 切换横竖。"
+            return L10n.text("反转片的裁剪框位于整张扫描内，在拉直与梯形校正之后生效。按 R 进入裁剪，⏎ 完成，X 切换横竖。")
         }
         if asset.adjustments.preserveSprockets {
-            return "保留齿孔时，裁去的画面以边框色遮挡、片边与齿孔保留；关闭“保留齿孔”即输出裁剪后的画面。裁剪在拉直与梯形校正之后，导出一致。"
+            return L10n.text("保留齿孔时，裁去的画面以边框色遮挡、片边与齿孔保留；关闭“保留齿孔”即输出裁剪后的画面。裁剪在拉直与梯形校正之后，导出一致。")
         }
-        return "裁剪在拉直与梯形校正之后生效，导出与缩略图一致。按 R 进入裁剪，⏎ 完成，X 切换横竖。"
+        return L10n.text("裁剪在拉直与梯形校正之后生效，导出与缩略图一致。按 R 进入裁剪，⏎ 完成，X 切换横竖。")
     }
 
     var sizeDescription: String {
@@ -83,16 +83,16 @@ package extension LibraryStore {
     var rotationDescription: String {
         let turns = selectedAsset?.adjustments.rotationQuarterTurns ?? 0
         let degrees = ((turns % 4 + 4) % 4) * 90
-        let flipped = selectedAsset?.adjustments.isHorizontallyFlipped == true ? " · 已翻转" : ""
+        let flipped = selectedAsset?.adjustments.isHorizontallyFlipped == true ? L10n.text(" · 已翻转") : ""
         let straighten = selectedAsset?.adjustments.resolvedStraightenDegrees ?? 0
         let fine = straighten == 0 ? "" : String(format: " %+.1f°", straighten)
         return "\(degrees)°\(fine)\(flipped)"
     }
 
     func analysisHealth(_ analysis: FilmAnalysis) -> String {
-        if analysisIsReliable(analysis) { return "可靠 \(Int((analysis.confidence * 100).rounded()))%" }
-        if analysis.confidence >= 0.18 { return "可用 \(Int((analysis.confidence * 100).rounded()))%" }
-        return "安全回退"
+        if analysisIsReliable(analysis) { return L10n.text("可靠 %@%", Int((analysis.confidence * 100).rounded())) }
+        if analysis.confidence >= 0.18 { return L10n.text("可用 %@%", Int((analysis.confidence * 100).rounded())) }
+        return L10n.text("安全回退")
     }
 
     func flatFieldRigDescription(_ signature: FlatFieldCaptureSignature) -> String {
@@ -106,9 +106,9 @@ package extension LibraryStore {
             components.append(String(format: "f/%.1f", aperture))
         }
         if let orientation = signature.sourceOrientation {
-            components.append("参考图 EXIF 方向 \(orientation)")
+            components.append(L10n.text("参考图 EXIF 方向 %@", orientation))
         }
-        return components.isEmpty ? "未读取到拍摄装置元数据" : components.joined(separator: " · ")
+        return components.isEmpty ? L10n.text("未读取到拍摄装置元数据") : components.joined(separator: " · ")
     }
 
     func analysisIsReliable(_ analysis: FilmAnalysis) -> Bool { analysis.confidence >= 0.55 }
@@ -143,9 +143,9 @@ package extension LibraryStore {
         if let exportPauseNotice { return exportPauseNotice.text }
         let pending = pendingExportCount
         let failed = failedExportCount
-        if failed > 0 { return "导出队列：\(failed) 项失败（⇧⌘J）" }
-        if pending > 0 { return "导出队列：\(pending) 项进行中（⇧⌘J）" }
-        return "导出队列（⇧⌘J）"
+        if failed > 0 { return L10n.text("导出队列：%@ 项失败（⇧⌘J）", failed) }
+        if pending > 0 { return L10n.text("导出队列：%@ 项进行中（⇧⌘J）", pending) }
+        return L10n.text("导出队列（⇧⌘J）")
     }
 }
 
@@ -184,22 +184,22 @@ package extension LibraryStore {
 
     func metadataLines(for asset: FilmAsset) -> [MetadataLine] {
         var lines: [MetadataLine] = [
-            .init("胶卷", selectedAssetRoll?.name ?? "—"),
-            .init("型号", selectedAssetRoll.map { $0.filmStock.isEmpty ? "未指定" : $0.filmStock } ?? "—"),
-            .init("格式", asset.url.pathExtension.uppercased()),
-            .init("尺寸", sizeDescription),
-            .init("相机", metadata.camera.isEmpty ? "未知相机" : metadata.camera),
-            .init("镜头", metadata.lens)
+            .init(L10n.catalogueTitle("windows.token.roll", fallback: "胶卷"), selectedAssetRoll?.name ?? "—"),
+            .init(L10n.text("型号"), selectedAssetRoll.map { $0.filmStock.isEmpty ? L10n.text("未指定") : L10n.text($0.filmStock) } ?? "—"),
+            .init(L10n.text("格式"), asset.url.pathExtension.uppercased()),
+            .init(L10n.text("尺寸"), sizeDescription),
+            .init(L10n.text("相机"), metadata.camera.isEmpty ? L10n.text("未知相机") : L10n.text(metadata.camera)),
+            .init(L10n.text("镜头"), L10n.text(metadata.lens))
         ]
         if let focal = metadata.focalLengthMM {
-            lines.append(.init("焦距", String(format: "%.0f mm", focal)))
+            lines.append(.init(L10n.text("焦距"), String(format: "%.0f mm", focal)))
         }
         if let aperture = metadata.apertureFNumber {
-            lines.append(.init("光圈", String(format: "f/%.1f", aperture)))
+            lines.append(.init(L10n.text("光圈"), String(format: "f/%.1f", aperture)))
         }
-        if let captured = metadata.capturedTimeText { lines.append(.init("翻拍", captured)) }
-        lines.append(.init("导入", asset.importedAt.formatted(date: .abbreviated, time: .shortened)))
-        lines.append(.init("方向", rotationDescription))
+        if let captured = metadata.capturedTimeText { lines.append(.init(L10n.text("翻拍"), captured)) }
+        lines.append(.init(L10n.text("导入"), asset.importedAt.formatted(date: .abbreviated, time: .shortened)))
+        lines.append(.init(L10n.text("方向"), rotationDescription))
         return lines
     }
 
@@ -212,18 +212,18 @@ package extension LibraryStore {
 
 package extension FlatFieldProfile {
     var gridDescription: String {
-        String(format: "%d×%d 源 · %d×%d 网格 · 最大补偿 %.2f EV",
+        String(format: L10n.text("%d×%d 源 · %d×%d 网格 · 最大补偿 %.2f EV"),
                sourcePixelWidth, sourcePixelHeight, gridWidth, gridHeight, diagnostics.maximumCompensationEV)
     }
 }
 
 package extension ColorChartFit {
     var meanErrorDescription: String {
-        String(format: "色卡校准 · 平均色差 ΔE %.1f → %.1f", uncalibratedMeanDeltaE, meanDeltaE)
+        String(format: L10n.text("色卡校准 · 平均色差 ΔE %.1f → %.1f"), uncalibratedMeanDeltaE, meanDeltaE)
     }
 
     var maximumErrorDescription: String {
-        String(format: "拟合后最大色差 ΔE %.1f；只在同一胶片、灯源与相机设置下有效", maxDeltaE)
+        String(format: L10n.text("拟合后最大色差 ΔE %.1f；只在同一胶片、灯源与相机设置下有效"), maxDeltaE)
     }
 }
 
@@ -241,7 +241,7 @@ package extension TonalColorAdjustment {
     }
 
     var wheelDescription: String {
-        "色相 \(Int(clamped.hueDegrees.rounded())) 度，强度 \(Int((clamped.amount * 100).rounded()))"
+        L10n.text("色相 %@ 度，强度 %@", Int(clamped.hueDegrees.rounded()), Int((clamped.amount * 100).rounded()))
     }
 }
 
@@ -275,8 +275,8 @@ package struct DensityInspectorState {
         if store.densityReferencesNeedFlatFieldResampling,
            profile?.usesManualBase != true, profile?.usesManualMaximumDensity != true {
             resamplingWarning = store.flatFieldRowFixNeedsResampling
-                ? "平场方向已更正，旧 Dmin/Dmax 需要重新取样，当前使用自动参考"
-                : "旧 Dmin/Dmax 属于其他平场状态，当前使用自动参考"
+                ? L10n.text("平场方向已更正，旧 Dmin/Dmax 需要重新取样，当前使用自动参考")
+                : L10n.text("旧 Dmin/Dmax 属于其他平场状态，当前使用自动参考")
         } else {
             resamplingWarning = nil
         }
@@ -284,40 +284,40 @@ package struct DensityInspectorState {
 
     package var baseTitle: String {
         switch profile?.filmBaseOrigin {
-        case .manual where sharedRange == .shared: "Dmin 整卷"
-        case .manual: "Dmin 手动"
-        case .filmBorder: "Dmin 片边"
-        case .roll: "Dmin 同卷"
-        case .frameHighlight: "Dmin 估计"
-        case nil: "Dmin 自动"
+        case .manual where sharedRange == .shared: L10n.text("Dmin 整卷")
+        case .manual: L10n.text("Dmin 手动")
+        case .filmBorder: L10n.text("Dmin 片边")
+        case .roll: L10n.text("Dmin 同卷")
+        case .frameHighlight: L10n.text("Dmin 估计")
+        case nil: L10n.text("Dmin 自动")
         }
     }
 
     package var manualMaximum: Bool { profile?.usesManualMaximumDensity == true && !rollWhite }
     package var twoPoint: Bool { profile?.usesManualBase == true && manualMaximum }
-    package var anchorTitle: String { twoPoint ? "双锚点" : "自动补全" }
+    package var anchorTitle: String { twoPoint ? L10n.text("双锚点") : L10n.text("自动补全") }
     private var corrected: Bool {
         let source = statistics?.maximumDensitySource
         return !manualMaximum && !rollWhite && (source == .neutralHighlight || source == .chromaLimited)
     }
-    package var maximumTitle: String { rollWhite && sharedRange == .shared ? "Dmax 整卷" : whiteSource.map { "Dmax 取自「\($0)」" } ?? (rollWhite ? "Dmax 同卷" : manualMaximum ? "Dmax 手动" : (corrected ? "Dmax 去偏色" : "Dmax 自动")) }
+    package var maximumTitle: String { rollWhite && sharedRange == .shared ? L10n.text("Dmax 整卷") : whiteSource.map { L10n.text("Dmax 取自「%@」", $0) } ?? (rollWhite ? L10n.text("Dmax 同卷") : manualMaximum ? L10n.text("Dmax 手动") : (corrected ? L10n.text("Dmax 去偏色") : L10n.text("Dmax 自动"))) }
     package var maximumHelp: String {
-        rollWhite && sharedRange == .shared ? "片基与白点由整卷共用，画格之间的明暗差别保持不变" : rollWhite ? "画面里没有白色，白点取自同卷的其他画格" : corrected
-            ? "画面最亮处是彩色高光（如晚霞），已改用中性高光或限制其偏色，避免整张偏色"
-            : "画面中密度最高的区域作为白点"
+        rollWhite && sharedRange == .shared ? L10n.text("片基与白点由整卷共用，画格之间的明暗差别保持不变") : rollWhite ? L10n.text("画面里没有白色，白点取自同卷的其他画格") : corrected
+            ? L10n.text("画面最亮处是彩色高光（如晚霞），已改用中性高光或限制其偏色，避免整张偏色")
+            : L10n.text("画面中密度最高的区域作为白点")
     }
 
     package var rangeDescription: String? {
         guard let profile, profile.isValid else { return nil }
         let range = profile.densityRange
-        return String(format: "有效 ΔD  %.2f / %.2f / %.2f", range.red, range.green, range.blue)
+        return String(format: L10n.text("有效 ΔD  %.2f / %.2f / %.2f"), range.red, range.green, range.blue)
     }
 
     package var usesCompatibilityFallback: Bool { converted && profile?.isValid == false }
 
     package var baseWarning: String? {
         guard let profile, profile.isValid, profile.filmBaseOrigin == .frameHighlight else { return nil }
-        return "未找到片边，片基按画面最亮处估计"
+        return L10n.text("未找到片边，片基按画面最亮处估计")
     }
 
     package var notes: [String] {
@@ -325,34 +325,34 @@ package struct DensityInspectorState {
         var notes: [String] = []
         switch profile.filmBaseOrigin {
         case .frameHighlight:
-            notes.append("暗部可能偏色或偏暗。请用“Dmin 片基”点选片边；本帧没有片边时，可在同卷带片边的画格取样后同步到本卷。")
+            notes.append(L10n.text("暗部可能偏色或偏暗。请用“Dmin 片基”点选片边；本帧没有片边时，可在同卷带片边的画格取样后同步到本卷。"))
         case .roll:
-            notes.append("本帧没有片边，片基取自同卷 \(rollFrames) 张带片边画格（自动参考，不写入手动标定）")
+            notes.append(L10n.text("本帧没有片边，片基取自同卷 %@ 张带片边画格（自动参考，不写入手动标定）", rollFrames))
         case .manual, .filmBorder:
             break
         }
         if let sharedRange {
             switch sharedRange {
-            case .shared: notes.append("片基与密度范围由整卷共用")
-            case .alone: notes.append("本张单独计算片基与密度范围")
-            case .different: notes.append("翻拍条件与整卷不同，本张单独计算片基与密度范围")
+            case .shared: notes.append(L10n.text("片基与密度范围由整卷共用"))
+            case .alone: notes.append(L10n.text("本张单独计算片基与密度范围"))
+            case .different: notes.append(L10n.text("翻拍条件与整卷不同，本张单独计算片基与密度范围"))
             }
         }
         if let whiteSource {
-            notes.append("白点取自「\(whiteSource)」。不合适时可用“Dmax 片头”取样，或恢复本卷")
+            notes.append(L10n.text("白点取自「%@」。不合适时可用“Dmax 片头”取样，或恢复本卷", whiteSource))
         } else if rollWhite, sharedRange != .shared {
-            notes.append("画面里没有可靠的白色，白点取自同卷的其他画格。不合适时可用“Dmax 片头”取样，或恢复自动。")
+            notes.append(L10n.text("画面里没有可靠的白色，白点取自同卷的其他画格。不合适时可用“Dmax 片头”取样，或恢复自动。"))
         } else if !manualMaximum, !rollWhite {
             switch statistics?.maximumDensitySource {
             case .neutralHighlight:
-                notes.append("最亮处是彩色高光，白点已改用同样明亮的中性高光")
+                notes.append(L10n.text("最亮处是彩色高光，白点已改用同样明亮的中性高光"))
             case .chromaLimited:
-                notes.append("最亮处是彩色高光且没有中性高光，已限制它对整张色彩的影响；可用“Dmax 片头”取样获得准确白点")
+                notes.append(L10n.text("最亮处是彩色高光且没有中性高光，已限制它对整张色彩的影响；可用“Dmax 片头”取样获得准确白点"))
             default: break
             }
         }
         if statistics != nil, statistics?.filmBaseSource == nil, profile.filmBaseOrigin != .manual {
-            notes.append("旧版分析：点“重新分析色罩”可校验片边并识别彩色高光")
+            notes.append(L10n.text("旧版分析：点“重新分析色罩”可校验片边并识别彩色高光"))
         }
         return notes
     }
@@ -370,6 +370,6 @@ package extension LibraryStore {
     }
     var canSampleConvertedFrame: Bool { selectedAsset?.isConverted == true }
     var stockRecommendationTitle: String {
-        selectedAssetCount > 1 ? "应用建议到 \(selectedAssetCount) 张" : "应用型号建议"
+        selectedAssetCount > 1 ? L10n.text("应用建议到 %@ 张", selectedAssetCount) : L10n.text("应用型号建议")
     }
 }

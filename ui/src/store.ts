@@ -5,6 +5,7 @@ import type {
   StudioState,
   StateDelta,
   StudioCommand,
+  SpeedEditControl,
   SpatialEditingMode as StudioMode,
   UUID,
   FilmRoll,
@@ -13,7 +14,7 @@ import type {
 } from './bridge/generated/studio'
 import { applyDelta } from './bridge/delta'
 import type { Client } from './bridge/client'
-import type { ImportProgress, NoticeAction, StudioPhrase, UpdateProgress } from './bridge/generated/studio'
+import type { ImportProgress, InterfaceLanguage, NoticeAction, StudioPhrase, UpdateProgress } from './bridge/generated/studio'
 import { studioText, t } from './i18n'
 import type { Comparison } from './comparison'
 export function createStore<T extends object>(initial: T) {
@@ -81,10 +82,17 @@ export interface UI {
   tab: Tab
   /** The text size of the system, 1 being its standard. */
   systemText?: number
+  /** The language chosen when this window opened; another one needs a restart. */
+  startLanguage?: InterfaceLanguage
   curveTool?: CurveChannel
   tool: SpatialEditingMode
   perspective?: { x: number; y: number }[]
   sheet?: Sheet
+  /** What the palette starts with, when the manual names a command. */
+  paletteText?: string
+  /** The manual lies over everything, also over a sheet. */
+  guide?: boolean
+  guideTopic?: string
   sidebar: boolean
   inspector: boolean
   /** Only the photo and its tools. Never stored; the panes keep their own state. */
@@ -137,6 +145,8 @@ export interface UI {
   presetShown?: UUID
   /** What the densitometer reads under the pointer, relative to the picture. */
   pointed?: { x: number; y: number; reading?: DensityReading }
+  /** What the held key changes, while its value stands next to the picture. */
+  speedEdit?: SpeedEditControl
 }
 const store = createStore<UI>({
   state: {} as StudioState,
@@ -480,7 +490,7 @@ function flush() {
   void client.invoke('studio.command', params).catch(fail)
 }
 export function command(params: StudioCommand) {
-  if ((params.type === 'adjust' || params.type === 'heal' || params.type === 'cropDrag') && params.group && get().state.enabledCommands) {
+  if ((params.type === 'adjust' || params.type === 'speedEdit' || params.type === 'heal' || params.type === 'cropDrag') && params.group && get().state.enabledCommands) {
     const result = client.invoke('studio.command', params).catch(fail)
     // Moving the crop leaves the picture under it as it is.
     if (params.type !== 'cropDrag' || params.grip === 'straighten') draft?.()
@@ -546,6 +556,7 @@ export function adjust(values: Partial<Adjustments>, group?: string) {
     group,
   }).then(() => entries.forEach((entry) => (entry.settled = true)))
 }
+
 /** Changes one part of a structure. Two quick edits of different parts must
  *  not undo each other, so this builds on what was sent, not on what is shown. */
 export function revise<K extends keyof Adjustments>(

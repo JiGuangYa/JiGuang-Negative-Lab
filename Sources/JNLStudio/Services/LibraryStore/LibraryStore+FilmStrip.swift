@@ -326,6 +326,7 @@ package extension LibraryStore {
                 )
                 child.isSlide = source.isSlide
                 child.retouchedFrom = source.retouchedFrom
+                child.stitchedFrom = source.stitchedFrom
                 child.isBlackAndWhite = source.isBlackAndWhite
                 child.otherMonochrome = source.otherMonochrome
                 return child
@@ -476,7 +477,7 @@ package extension LibraryStore {
             version: existing?.version ?? FilmStripTemplate.currentVersion,
             id: existing?.id ?? UUID(),
             name: name,
-            summary: "用户自定义 \(reusableFrames.count) 格分帧边界",
+            summary: L10n.text("用户自定义 %@ 格分帧边界", reusableFrames.count),
             axis: axis,
             frames: reusableFrames,
             rawCoordinates: coordinates,

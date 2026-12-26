@@ -138,6 +138,7 @@ struct PrintSheetView: View {
             } else {
                 Button(session.files.isEmpty && session.sent == nil ? "取消" : "完成") { store.endContactSheet() }
                     .keyboardShortcut(.cancelAction)
+                GuideButton("contact-sheet")
                 Spacer()
                 if let file = session.files.first {
                     Label(file.lastPathComponent, systemImage: "checkmark.circle.fill")

@@ -329,8 +329,8 @@ struct ComparisonStage: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
+        .help(L10n.text(help))
+        .accessibilityLabel(L10n.text(help))
     }
 
     // MARK: Zoom and pan

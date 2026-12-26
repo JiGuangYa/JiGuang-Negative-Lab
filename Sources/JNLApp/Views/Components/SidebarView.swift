@@ -140,8 +140,8 @@ struct SidebarView: View {
                 } label: {
                     Label("导入胶片", systemImage: "plus")
                 }
-                .help(store.isBatchRunning ? "批量去色罩进行中，完成后再导入" : store.isImporting
-                    ? L10n.catalogueTitle("windows.studio.importBusy", fallback: "正在导入照片，请在完成或取消后再导入。") : "导入胶片（⌘I）")
+                .help(store.isBatchRunning ? L10n.text("批量去色罩进行中，完成后再导入") : store.isImporting
+                    ? L10n.catalogueTitle("windows.studio.importBusy", fallback: "正在导入照片，请在完成或取消后再导入。") : L10n.text("导入胶片（⌘I）"))
                 .disabled(store.isBatchRunning || store.isImporting)
             }
         }
@@ -427,6 +427,9 @@ struct SidebarView: View {
                 rollCommand(.contactSheet, roll)
                 // jnl-feature: library.web-album
                 rollCommand(.webAlbum, roll)
+                Divider()
+                // jnl-feature: library.package
+                rollCommand(.packageRoll, roll)
             }
             // jnl-feature: library.records
             rollCommand(.frameLog, roll)

@@ -484,6 +484,10 @@ export const commands = [
     "title": "command.externalEdit"
   },
   {
+    "id": "stitch",
+    "title": "command.stitch"
+  },
+  {
     "id": "cancelShare",
     "title": "command.cancelShare"
   },
@@ -764,6 +768,10 @@ export const commands = [
     "title": "command.shortcuts"
   },
   {
+    "id": "guide",
+    "title": "command.guide"
+  },
+  {
     "id": "whatsNew",
     "title": "command.whatsNew"
   },
@@ -826,6 +834,14 @@ export const commands = [
   {
     "id": "lightboxDetails",
     "title": "command.lightboxDetails"
+  },
+  {
+    "id": "secondDisplay",
+    "title": "command.secondDisplay"
+  },
+  {
+    "id": "secondDisplayLock",
+    "title": "command.secondDisplayLock"
   },
   {
     "id": "loupeScale",
@@ -894,6 +910,10 @@ export const commands = [
   {
     "id": "exportRoll",
     "title": "command.exportRoll"
+  },
+  {
+    "id": "packageRoll",
+    "title": "command.packageRoll"
   },
   {
     "id": "renameRoll",
@@ -970,6 +990,18 @@ export const commands = [
   {
     "id": "printMap",
     "title": "command.printMap"
+  },
+  {
+    "id": "secondDisplayContent.photo",
+    "title": "command.secondDisplayContent.photo"
+  },
+  {
+    "id": "secondDisplayContent.comparison",
+    "title": "command.secondDisplayContent.comparison"
+  },
+  {
+    "id": "secondDisplayContent.lightbox",
+    "title": "command.secondDisplayContent.lightbox"
   },
   {
     "id": "filterRolls",
@@ -1547,6 +1579,19 @@ export const controls = [
   },
   {
     "defaultValue": 0,
+    "format": "signedScaled",
+    "id": "saturation",
+    "kind": "slider",
+    "range": [
+      -1,
+      1
+    ],
+    "section": "tone",
+    "tab": "develop",
+    "title": "inspector.saturation"
+  },
+  {
+    "defaultValue": 0,
     "format": "scaled",
     "id": "highlightRollOff",
     "kind": "slider",
@@ -1572,7 +1617,7 @@ export const controls = [
     "title": "inspector.shadowRollOff"
   },
   {
-    "defaultValue": -200,
+    "defaultValue": 400,
     "format": "signedInteger",
     "id": "temperature",
     "kind": "slider",
@@ -1585,7 +1630,7 @@ export const controls = [
     "title": "inspector.temperature"
   },
   {
-    "defaultValue": -5,
+    "defaultValue": 5,
     "format": "signedInteger",
     "id": "tint",
     "kind": "slider",
@@ -2378,8 +2423,8 @@ export const defaults: FilmAdjustments = {
   "preserveSprockets": true,
   "saturation": 0,
   "shadows": 0.15,
-  "temperature": 200,
-  "tint": 5,
+  "temperature": -400,
+  "tint": -5,
   "toneModel": "levelsV1",
   "whites": 0.08
 }
@@ -2465,6 +2510,113 @@ export const groups = [
   "crop",
   "heal"
 ]
+export const guidePanels: Record<string, { tab: string; section: string; topic: string }> = {
+  "aperture": {
+    "section": "",
+    "tab": "frame",
+    "topic": "frame"
+  },
+  "conversion": {
+    "section": "",
+    "tab": "develop",
+    "topic": "base"
+  },
+  "crop": {
+    "section": "",
+    "tab": "frame",
+    "topic": ""
+  },
+  "curve": {
+    "section": "curve",
+    "tab": "develop",
+    "topic": ""
+  },
+  "dust": {
+    "section": "dust",
+    "tab": "local",
+    "topic": "dust"
+  },
+  "flatField": {
+    "section": "",
+    "tab": "frame",
+    "topic": "flat-field"
+  },
+  "geometry": {
+    "section": "",
+    "tab": "frame",
+    "topic": "straighten"
+  },
+  "grading": {
+    "section": "grading",
+    "tab": "color",
+    "topic": ""
+  },
+  "local": {
+    "section": "local",
+    "tab": "local",
+    "topic": "burning"
+  },
+  "lut": {
+    "section": "lut",
+    "tab": "color",
+    "topic": ""
+  },
+  "mixer": {
+    "section": "mixer",
+    "tab": "color",
+    "topic": ""
+  },
+  "monochrome": {
+    "section": "monochrome",
+    "tab": "color",
+    "topic": "grades"
+  },
+  "preset": {
+    "section": "",
+    "tab": "develop",
+    "topic": ""
+  },
+  "record": {
+    "section": "",
+    "tab": "info",
+    "topic": ""
+  },
+  "skin": {
+    "section": "",
+    "tab": "color",
+    "topic": ""
+  },
+  "snapshots": {
+    "section": "",
+    "tab": "develop",
+    "topic": ""
+  },
+  "sprockets": {
+    "section": "",
+    "tab": "frame",
+    "topic": ""
+  },
+  "stock": {
+    "section": "",
+    "tab": "develop",
+    "topic": ""
+  },
+  "tone": {
+    "section": "tone",
+    "tab": "develop",
+    "topic": ""
+  },
+  "whiteBalance": {
+    "section": "whiteBalance",
+    "tab": "develop",
+    "topic": "grey"
+  },
+  "words": {
+    "section": "",
+    "tab": "info",
+    "topic": ""
+  }
+}
 export const labels = [
   "none",
   "red",
@@ -2714,6 +2866,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               {
                 "command": "compareSideBySide"
               }
+            ],
+            [
+              {
+                "command": "survey"
+              }
             ]
           ]
         }
@@ -2723,10 +2880,38 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "command": "lightbox"
         },
         {
-          "command": "survey"
+          "command": "slideshow"
         },
         {
-          "command": "slideshow"
+          "menu": "secondDisplay",
+          "sections": [
+            [
+              {
+                "command": "secondDisplay"
+              }
+            ],
+            [
+              {
+                "command": "secondDisplayContent.photo"
+              },
+              {
+                "command": "secondDisplayContent.comparison"
+              },
+              {
+                "command": "secondDisplayContent.lightbox"
+              }
+            ],
+            [
+              {
+                "command": "secondDisplayLock"
+              }
+            ],
+            [
+              {
+                "choices": "displays"
+              }
+            ]
+          ]
         }
       ],
       [
@@ -2776,6 +2961,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "command": "scanRigs"
+              }
+            ],
+            [
+              {
+                "command": "stitch"
               }
             ],
             [
@@ -2873,6 +3063,11 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "roll": "webAlbum"
+              }
+            ],
+            [
+              {
+                "roll": "packageRoll"
               }
             ]
           ]
@@ -3343,6 +3538,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
     "sections": [
       [
         {
+          "command": "guide"
+        },
+        {
           "command": "shortcuts"
         },
         {
@@ -3684,6 +3882,11 @@ export const ranges = {
     0.15,
     0.001
   ],
+  "saturation": [
+    -1,
+    1,
+    0.01
+  ],
   "shadowRollOff": [
     0,
     1,
@@ -3809,6 +4012,11 @@ export const searchFields = {
   "迫冲": "push",
   "镜头": "lens"
 }
+export const secondDisplayContents = [
+  "photo",
+  "comparison",
+  "lightbox"
+]
 export const shapes = [
   "border",
   "portrait",
@@ -4137,6 +4345,13 @@ export const shortcutSpecs = [
     "modifiers": 3,
     "scope": "menu",
     "slot": "menu.consistency.k"
+  },
+  {
+    "id": "secondDisplay",
+    "key": "d",
+    "modifiers": 3,
+    "scope": "menu",
+    "slot": "menu.secondDisplay.d"
   },
   {
     "id": "undo",
@@ -4739,6 +4954,55 @@ export const shortcutSpecs = [
     "modifiers": 0,
     "scope": "printer",
     "slot": ""
+  },
+  {
+    "id": "speedEdit.exposure",
+    "key": "e",
+    "modifiers": 0,
+    "scope": "speedEdit",
+    "slot": "speedEdit.exposure"
+  },
+  {
+    "id": "speedEdit.contrast",
+    "key": "x",
+    "modifiers": 0,
+    "scope": "speedEdit",
+    "slot": "speedEdit.contrast"
+  },
+  {
+    "id": "speedEdit.temperature",
+    "key": "m",
+    "modifiers": 0,
+    "scope": "speedEdit",
+    "slot": "speedEdit.temperature"
+  },
+  {
+    "id": "speedEdit.tint",
+    "key": "n",
+    "modifiers": 0,
+    "scope": "speedEdit",
+    "slot": "speedEdit.tint"
+  },
+  {
+    "id": "speedEdit.blacks",
+    "key": "b",
+    "modifiers": 0,
+    "scope": "speedEdit",
+    "slot": "speedEdit.blacks"
+  },
+  {
+    "id": "speedEdit.whites",
+    "key": "w",
+    "modifiers": 0,
+    "scope": "speedEdit",
+    "slot": "speedEdit.whites"
+  },
+  {
+    "id": "speedEdit.saturation",
+    "key": "s",
+    "modifiers": 0,
+    "scope": "speedEdit",
+    "slot": "speedEdit.saturation"
   }
 ]
 export const sizes = [
@@ -4758,6 +5022,16 @@ export const spaces = [
   "displayP3",
   "adobeRGB1998"
 ] as const
+export const speedEditPoints = 8
+export const speedEditSteps = {
+  "blacks": 0.02,
+  "contrast": 0.02,
+  "exposure": 0.05,
+  "saturation": 0.02,
+  "temperature": 50,
+  "tint": 2,
+  "whites": 0.02
+}
 export const spotLimit = 800
 export const standard = [
   "conversion",

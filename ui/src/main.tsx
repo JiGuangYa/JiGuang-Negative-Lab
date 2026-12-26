@@ -59,7 +59,7 @@ async function start() {
         if (
           demo &&
           m.kind === 'request' &&
-          !['studio.hello', 'host.badge', 'host.setTheme', 'host.close'].includes(m.method)
+          !['studio.hello', 'host.badge', 'host.setTheme', 'host.setLanguage', 'host.close', 'host.restart'].includes(m.method)
         ) {
           studio ??= startDemo()
           studio.send(m)
@@ -88,7 +88,7 @@ async function start() {
   }
   client.on('host.openRequested', files)
   client.on('host.filesDropped', files)
-  client.on('host.closeRequested', quit)
+  client.on('host.closeRequested', () => quit())
   client.on('host.themeChanged', (e) => {
     dark = e.dark
     contrast = !!e.highContrast
@@ -103,6 +103,7 @@ async function start() {
   const state = await client.invoke('studio.state', {})
   stopLoading()
   receive(state)
+  ui({ startLanguage: state.preferences.language ?? 'system' })
   if (systemText) ui({ systemText })
   // Only the explicitly requested simulator accepts QA presentation
   // scenarios. No desktop automation or access to a real Studio is needed.
@@ -153,6 +154,11 @@ function App() {
     if (host) void client.invoke('host.setTheme', { mode: mode === 'contrast' ? 'dark' : mode }).catch(fail)
     return () => mq.removeEventListener('change', update)
   }, [mode])
+  const chosen = useUI((s) => s.state.preferences.language)
+  useEffect(() => {
+    // The host words its dialogs and starts this page in the same language.
+    if (host && chosen) void client.invoke('host.setLanguage', { language: chosen }).catch(fail)
+  }, [chosen])
   useEffect(() => {
     requestAnimationFrame(() => requestAnimationFrame(() => client.emit('ui.ready', {})))
   }, [])

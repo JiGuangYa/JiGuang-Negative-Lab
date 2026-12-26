@@ -1,4 +1,5 @@
 import { CheckmarkCircle28Regular, ImageMultiple28Regular } from '@fluentui/react-icons'
+import { GuideLink } from './Guide'
 import { B, Sheet } from './design/Controls'
 import type { FixedDustFindState } from './bridge/generated/studio'
 import { t } from './i18n'
@@ -21,6 +22,7 @@ export function FixedDust() {
   return (
     <Sheet
       data-feature="dust.fixed"
+      extra={<GuideLink topic="fixed-dust" />}
       title={t('fixedDust.title')}
       width={720}
       close={close}

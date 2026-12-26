@@ -159,7 +159,8 @@ extension StudioBridge {
             strips[draft.sourceAssetID.uuidString] = draft.automaticSegmentation
         }
         let defaults = platform.defaults
-        let prefs = Preferences(appearance: Appearance(rawValue: defaults.string(forKey: "JNLAppearance") ?? "") ?? .dark,
+        let prefs = Preferences(language: InterfaceLanguage(rawValue: defaults.string(forKey: "JNLLanguage") ?? ""),
+            appearance: Appearance(rawValue: defaults.string(forKey: "JNLAppearance") ?? "") ?? .dark,
             autoAdvance: defaults.bool(forKey: AutoAdvance.defaultsKey), previewQuality: PreviewQuality.current(in: defaults),
             showsFilmstrip: defaults.bool(forKey: "JNLShowsFilmstrip"), showHistogram: s.showHistogram,
             photoScope: s.photoScope, foldedSections: DevelopmentSection.allCases.filter(s.foldedSections.contains),
@@ -306,7 +307,7 @@ extension StudioBridge {
                                  return .init(width: Int(size.width), height: Int(size.height))
                              } : nil, isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
                              details: s.lightboxDetails(for: asset), mark: session.mark)
-            }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePaused,
+            }, lightboxSettings: s.lightboxSettings, secondDisplay: secondDisplayState(), queuePaused: s.isExportQueuePaused,
             queueProblem: s.exportPauseNotice?.parts,
             batch: s.isBatchRunning ? s.batchState : nil, sharing: s.sharePreparation, draggingOut: s.isDraggingOut ? true : nil, maskHint: s.showsMaskHint ? true : nil, libraryFolderURL: s.libraryFolderURL,
             recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, archive: s.archive, backupDate: s.backupStatus.date, protection: protection,
@@ -351,5 +352,16 @@ extension StudioState {
         if reuseMissing { state.missingOriginals = [] }
         return StateDelta(baseRevision: old.revision, state: state, replacements: changes,
                           reuseFilter: reuseFilter, reuseMissing: reuseMissing)
+    }
+}
+
+private extension StudioBridge {
+    func secondDisplayState() -> SecondDisplayState {
+        let s = store, photos = s.secondDisplayPhotos, settings = s.secondDisplaySettings
+        let single = settings.content == .lightbox && photos.count == 1 ? photos.first.flatMap { s.asset(id: $0) } : nil
+        return SecondDisplayState(
+            displays: s.otherDisplays, content: settings.content,
+            displayID: s.secondDisplay?.displayID ?? settings.displayID, isOpen: s.secondDisplay != nil,
+            isLocked: s.secondDisplayLock != nil, photos: photos, details: single.map(s.lightboxDetails))
     }
 }

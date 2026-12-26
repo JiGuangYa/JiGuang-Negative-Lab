@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { B, Pick, Sheet } from './design/Controls'
 import type { ScanRigsCommand } from './bridge/generated/studio'
-import { presetText, t, language } from './i18n'
+import { presetText, t, locale } from './i18n'
 import { command, useUI } from './store'
 import s from './Tether.module.css'
 
@@ -46,7 +46,7 @@ export function ScanRigs() {
                   {rig.preset && <div>{t('rig.preset')} · {rig.presetKey ? t(rig.presetKey) : rig.preset}</div>}
                   {rig.flat && <>
                     <span className="cut">{t('rig.flat', rig.flat)}</span>
-                    <small>{t('rig.saved', new Date((rig.created! + 978307200) * 1000).toLocaleDateString(language))}</small>
+                    <small>{t('rig.saved', new Date((rig.created! + 978307200) * 1000).toLocaleDateString(locale))}</small>
                     <small>{t('rig.caution')}</small>
                   </>}
                   {target && !canApply && canEdit && <small>{t('rig.busy')}</small>}

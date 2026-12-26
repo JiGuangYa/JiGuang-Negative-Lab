@@ -44,6 +44,8 @@ package enum StudioCommand: Hashable, Sendable {
     /// The finished photos, for other programs.
     case copyPhotos
     case externalEdit
+    /// Joins overlapping shots of one frame.
+    case stitch
     case paste
     case selectivePaste
     /// The settings of the photo that was developed last.
@@ -118,6 +120,8 @@ package enum StudioCommand: Hashable, Sendable {
     case cropGuide(CropGuide?)
     case calibrate
     case shortcuts, whatsNew, revealLog
+    /// The manual, in a window on macOS and in a sheet on Windows.
+    case guide
     case revealLibrary
     case histogram
     case overlay
@@ -134,6 +138,10 @@ package enum StudioCommand: Hashable, Sendable {
     case slideshow
     case lightboxBackdrop
     case lightboxDetails
+    case secondDisplay
+    case secondDisplayOn(String)
+    case secondDisplayContent(SecondDisplayContent)
+    case secondDisplayLock
     case loupeScale
     case compareWipe
     case compareSideBySide
@@ -167,6 +175,8 @@ package enum StudioCommand: Hashable, Sendable {
     case rawPolicy(RAWOrientationPolicy)
     case convertRoll
     case exportRoll
+    /// The whole roll in one file, for another computer or the archive.
+    case packageRoll
     case renameRoll
     case relinkRoll
     /// The film of a roll, also one that is not in the list.
@@ -230,6 +240,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .copy: "copy"
         case .copyPhotos: "copyPhotos"
         case .externalEdit: "externalEdit"
+        case .stitch: "stitch"
         case .paste: "paste"
         case .selectivePaste: "selectivePaste"
         case .reuse: "reuse"
@@ -304,6 +315,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .resetCrop: "resetCrop"
         case .calibrate: "calibrate"
         case .shortcuts: "shortcuts"
+        case .guide: "guide"
         case .whatsNew: "whatsNew"
         case .revealLog: "revealLog"
         case .revealLibrary: "revealLibrary"
@@ -320,6 +332,10 @@ package enum StudioCommand: Hashable, Sendable {
         case .slideshow: "slideshow"
         case .lightboxBackdrop: "lightboxBackdrop"
         case .lightboxDetails: "lightboxDetails"
+        case .secondDisplay: "secondDisplay"
+        case .secondDisplayOn: "secondDisplayOn"
+        case .secondDisplayContent(let content): "secondDisplayContent." + content.rawValue
+        case .secondDisplayLock: "secondDisplayLock"
         case .loupeScale: "loupeScale"
         case .compareWipe: "compareWipe"
         case .compareSideBySide: "compareSideBySide"
@@ -351,6 +367,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .rawPolicy: "rawPolicy"
         case .convertRoll: "convertRoll"
         case .exportRoll: "exportRoll"
+        case .packageRoll: "packageRoll"
         case .renameRoll: "renameRoll"
         case .relinkRoll: "relinkRoll"
         case .filmStock: "filmStock"
@@ -409,20 +426,21 @@ package extension LibraryStore {
         var result: [StudioCommand] = [
             .lightCheck, .retakes, .scanRigs, .backupNow, .restoreArchive, .cancelArchive,
             .importPhotos, .cancelImport, .tether, .exportSelection, .exportPrevious, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .printPhotos, .frameLog, .newAlbum, .editAlbum, .deleteAlbum,
-            .newPhotoAlbum, .albumFromSelection, .renameAlbum, .removeFromAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .externalEdit, .cancelShare, .copy, .paste,
+            .newPhotoAlbum, .albumFromSelection, .renameAlbum, .removeFromAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .externalEdit, .stitch, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .lock, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
             .emptyTrash, .trash, .convert, .treatAsNegative, .treatAsBlackAndWhite, .treatAsSlide, .reset, .neutralBalance, .autoBalance, .rollHeadroom, .matchReference, .greyPair, .restoreFade, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .rollWhites, .whiteSource, .sharedRange, .ownRange, .fixedDust, .level, .fitFrame,
-            .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .whatsNew, .revealLog, .revealLibrary,
-            .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightGroups, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
+            .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .guide, .whatsNew, .revealLog, .revealLibrary,
+            .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightGroups, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .secondDisplay, .secondDisplayLock, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .findOriginals, .relinkPhoto, .importRoll, .convertRoll,
-            .exportRoll, .renameRoll, .filmStock, .rollHistory, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
+            .exportRoll, .packageRoll, .renameRoll, .filmStock, .rollHistory, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
             .undo, .redo, .sidebar, .photoOnly, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys, .burnEdges, .printMap,
         ]
+        result += SecondDisplayContent.allCases.map { .secondDisplayContent($0) }
         result += [.filterRolls] + RollGrouping.allCases.map { .groupRolls($0) }
         result += AlbumStep.allCases.map { .arrange($0) } + photoAlbums.map { .toggleAlbum($0.id) }
         result += StudioCommand.fineTuning
@@ -476,12 +494,14 @@ package extension LibraryStore {
         case .findOriginals where missingOriginalCount == 0:
             return StudioMessage("studio.noOffline", safetyText("studio.noOffline", "没有离线原片"))
         case .rollHistory where isLibraryWriteProtected: return StudioMessage("studio.locked", "图库只读")
-        case .rollHistory, .findOriginals, .relinkRoll, .relinkPhoto, .importPhotos:
+        case .rollHistory, .findOriginals, .packageRoll, .relinkRoll, .relinkPhoto, .importPhotos:
             return isImporting ? importRefusal : isBatchRunning ? StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") : nil
         case .retakes: return StudioMessage("retake.need", "本卷至少需要两张底片原片，不计虚拟副本和已分帧的底片。")
         case .reuse: return reuseRefusal
         case .filterRolls, .groupRolls: return canArrangeRolls ? nil : StudioMessage("studio.rollsTooFew", "图库里有两卷以上胶卷时才需要筛选和分组")
         case .arrange: return arrangeRefusal
+        case .secondDisplay, .secondDisplayOn, .secondDisplayContent: return secondDisplayRefusal
+        case .secondDisplayLock: return secondDisplay == nil ? StudioMessage("studio.secondDisplayClosed", "先在第二显示器显示照片") : StudioMessage("studio.selectFirst", "先选择一张照片")
         case .lock: return lockRefusal
         case .goToRoll:
             if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
@@ -501,6 +521,7 @@ package extension LibraryStore {
         case .ownRange: return ownRangeRefusal
         case .whiteSource: return whiteSourceRefusal(ofRoll: nil)
         case .fixedDust: return fixedDustRefusal(fixedDustPhotos())
+        case .stitch: return stitchRefusal
         case .testStrip:
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
                 "windows.studio.testStripPaused", fallback: "这张照片的基础调整和白平衡都已暂停，先恢复其中一组"))
@@ -563,31 +584,31 @@ package extension LibraryStore {
     }
 
     private var pasteTitle: String {
-        guard let clipboard = adjustmentClipboard else { return "粘贴显影设置" }
+        guard let clipboard = adjustmentClipboard else { return L10n.text("粘贴显影设置") }
         let count = selectedAssetCount
         return count > 1
-            ? "粘贴“\(clipboard.sourceFilename)”的设置到 \(count) 张"
-            : "粘贴“\(clipboard.sourceFilename)”的显影设置"
+            ? L10n.text("粘贴“%@”的设置到 %@ 张", clipboard.sourceFilename, count)
+            : L10n.text("粘贴“%@”的显影设置", clipboard.sourceFilename)
     }
 
     func title(for command: StudioCommand, source: StudioCommand.Source = .menu,
                inspectorVisible: Bool? = nil, filmstripVisible: Bool? = nil) -> String {
         if case .photo(let id) = source {
             switch command {
-            case .restore: return "恢复到图库"
-            case .favorite: return asset(withID: id)?.isFavorite == true ? "取消收藏" : "收藏"
+            case .restore: return L10n.text("恢复到图库")
+            case .favorite: return asset(withID: id)?.isFavorite == true ? L10n.text("取消收藏") : L10n.text("收藏")
             case .lock: return lockTitle(selectedAssetIDs.contains(id) ? isSelectionLocked : isLocked([id]))
-            case .rate(let rating): return rating == 0 ? "无评分" : String(repeating: "★", count: min(5, max(0, rating)))
+            case .rate(let rating): return rating == 0 ? L10n.text("无评分") : String(repeating: "★", count: min(5, max(0, rating)))
             case .label(let label): return label.title
-            case .paste: return "粘贴显影设置"
-            case .split: return "分割长条底片…"
-            case .reveal: return "在访达中显示"
-            case .exportSelection: return "导出…"
+            case .paste: return L10n.text("粘贴显影设置")
+            case .split: return L10n.text("分割长条底片…")
+            case .reveal: return L10n.text("在访达中显示")
+            case .exportSelection: return L10n.text("导出…")
             default: break
             }
         }
         return switch command {
-        case .importPhotos: "导入胶片…"
+        case .importPhotos: L10n.text("导入胶片…")
         case .cancelImport: L10n.catalogueTitle("command.cancelImport", fallback: "取消导入")
         case .lightCheck: L10n.catalogueTitle("command.lightCheck", fallback: "翻拍光源体检…")
         case .retakes: L10n.catalogueTitle("command.retakes", fallback: "查找重复翻拍…")
@@ -599,10 +620,10 @@ package extension LibraryStore {
             } else if tether != nil {
                 L10n.catalogueTitle("command.tetherStop", fallback: "结束联机翻拍")
             } else { L10n.catalogueTitle("command.tether", fallback: "联机翻拍…") }
-        case .exportSelection: selectedAssetCount > 1 ? "导出所选 \(selectedAssetCount) 张…" : "导出当前照片…"
+        case .exportSelection: selectedAssetCount > 1 ? L10n.text("导出所选 %@ 张…", selectedAssetCount) : L10n.text("导出当前照片…")
         case .exportPrevious: L10n.catalogueTitle("command.exportPrevious", fallback: "按上次设置导出")
         case .reexportChanged: L10n.catalogueTitle("command.reexportChanged", fallback: "重新导出改过的照片…")
-        case .exportQueue: "显示导出队列"
+        case .exportQueue: L10n.text("显示导出队列")
         case .contactSheet: L10n.catalogueTitle("command.contactSheet", fallback: "导出接触印样…")
         case .printPhotos: L10n.catalogueTitle("command.printPhotos", fallback: "打印照片…")
         case .webAlbum: L10n.catalogueTitle("command.webAlbum", fallback: "导出网页相册…")
@@ -627,74 +648,75 @@ package extension LibraryStore {
         case .backupNow: safetyText("archive.now", "现在备份")
         case .restoreArchive: safetyText("archive.restore", "从备份文件夹恢复…")
         case .cancelArchive: archive.pending ? safetyText("archive.discard", "取消恢复") : safetyText("archive.cancel", "取消备份操作")
-        case .recoverLibrary: "恢复图库…"
-        case .copy: "拷贝显影设置"
+        case .recoverLibrary: L10n.text("恢复图库…")
+        case .copy: L10n.text("拷贝显影设置")
         case .copyPhotos: L10n.catalogueTitle("command.copyPhotos", fallback: "拷贝照片")
         case .externalEdit: externalEditTitle
+        case .stitch: L10n.catalogueTitle("command.stitch", fallback: "拼接翻拍")
         case .paste: pasteTitle
-        case .selectivePaste: "选择性粘贴显影设置…"
+        case .selectivePaste: L10n.text("选择性粘贴显影设置…")
         case .reuse: reuseTitle
-        case .inspector: inspectorVisible == false ? "显示检查器" : "隐藏检查器"
-        case .filmstrip: filmstripVisible == true ? "隐藏胶片条" : "显示胶片条"
-        case .actualPixels: "实际像素（100%）"
-        case .previous: "上一张"
-        case .next: "下一张"
+        case .inspector: inspectorVisible == false ? L10n.text("显示检查器") : L10n.text("隐藏检查器")
+        case .filmstrip: filmstripVisible == true ? L10n.text("隐藏胶片条") : L10n.text("显示胶片条")
+        case .actualPixels: L10n.text("实际像素（100%）")
+        case .previous: L10n.text("上一张")
+        case .next: L10n.text("下一张")
         case .previousRow: L10n.catalogueTitle("command.previousRow", fallback: "上一行")
         case .nextRow: L10n.catalogueTitle("command.nextRow", fallback: "下一行")
-        case .selectAll: "全选可见照片"
-        case .deselect: "取消选择"
+        case .selectAll: L10n.text("全选可见照片")
+        case .deselect: L10n.text("取消选择")
         case .palette: L10n.catalogueTitle("command.palette", fallback: "命令面板")
         case .search: L10n.catalogueTitle("command.search", fallback: "搜索照片")
         case .filterRolls: L10n.catalogueTitle("command.filterRolls", fallback: "筛选胶卷")
         case .groupRolls(let grouping): grouping.title
-        case .rate(let value): value == 0 ? "无评分（0）" : String(repeating: "★", count: min(5, max(0, value))) + "（\(value)）"
+        case .rate(let value): value == 0 ? L10n.text("无评分（0）") : String(repeating: "★", count: min(5, max(0, value))) + "（\(value)）"
         case .label(let label): label.keyboardDigit.map { "\(label.title)（\(String($0))）" } ?? label.title
-        case .favorite: selectionIsFavorite ? "取消收藏" : "收藏"
+        case .favorite: selectionIsFavorite ? L10n.text("取消收藏") : L10n.text("收藏")
         case .lock: lockTitle(isSelectionLocked)
         case .virtualCopy: L10n.catalogueTitle("command.virtualCopy", fallback: "创建虚拟副本")
-        case .split: filmStripSplitCandidates.count > 1 ? "批量分割所选长条…" : "分割长条底片…"
-        case .reveal: "在访达中显示原片"
-        case .restore: "恢复所选照片"
+        case .split: filmStripSplitCandidates.count > 1 ? L10n.text("批量分割所选长条…") : L10n.text("分割长条底片…")
+        case .reveal: L10n.text("在访达中显示原片")
+        case .restore: L10n.text("恢复所选照片")
         case .restoreRoll: L10n.catalogueTitle("command.restoreRoll", fallback: "恢复胶卷")
-        case .emptyTrash: "清空回收站…"
-        case .trash: "移到回收站"
+        case .emptyTrash: L10n.text("清空回收站…")
+        case .trash: L10n.text("移到回收站")
         case .convert: conversionTitle
         case .treatAsSlide: L10n.catalogueTitle("command.treatAsSlide", fallback: "按反转片处理")
         case .treatAsNegative: L10n.catalogueTitle("command.treatAsNegative", fallback: "按彩色负片处理")
         case .treatAsBlackAndWhite: L10n.catalogueTitle("command.treatAsBlackAndWhite", fallback: "按黑白负片处理")
-        case .reset: "重置调整"
-        case .neutralBalance: "点选中性白平衡"
+        case .reset: L10n.text("重置调整")
+        case .neutralBalance: L10n.text("点选中性白平衡")
         case .autoBalance: L10n.catalogueTitle("command.autoBalance", fallback: "自动白平衡")
         case .rollHeadroom: L10n.catalogueTitle("command.rollHeadroom", fallback: "按本卷设白点余量")
         case .matchReference: L10n.catalogueTitle("command.matchReference", fallback: "按参考照片统一…")
         case .greyPair: L10n.catalogueTitle("command.greyPair", fallback: "两点校灰")
         case .restoreFade: L10n.catalogueTitle("command.restoreFade", fallback: "还原褪色")
-        case .addMask: "添加径向蒙版"
-        case .heal: spatialEditingMode == .healSpots ? "完成除尘" : "除尘画笔"
-        case .detectDust: metadata.mayHaveInfraredChannel ? "红外除尘" : "自动检测灰尘"
-        case .finishEditing: isSpatialEditing ? "完成局部编辑"
+        case .addMask: L10n.text("添加径向蒙版")
+        case .heal: spatialEditingMode == .healSpots ? L10n.text("完成除尘") : L10n.text("除尘画笔")
+        case .detectDust: metadata.mayHaveInfraredChannel ? L10n.text("红外除尘") : L10n.text("自动检测灰尘")
+        case .finishEditing: isSpatialEditing ? L10n.text("完成局部编辑")
             : testStrip != nil ? L10n.catalogueTitle("windows.testStrip.finish", fallback: "完成试条")
             : showsPrinterKeys ? L10n.catalogueTitle("windows.printer.end", fallback: "收起冲印台按键")
             : showsDensitometer && !isComparing ? L10n.catalogueTitle("densitometer.end", fallback: "收起密度计")
             : isComparing ? L10n.catalogueTitle("compare.end", fallback: "结束对比")
             : L10n.catalogueTitle("windows.command.finishEditing", fallback: "完成编辑")
-        case .savePreset: "存储当前显影预设…"
-        case .importPresets: "导入显影预设…"
+        case .savePreset: L10n.text("存储当前显影预设…")
+        case .importPresets: L10n.text("导入显影预设…")
         case .shareRecipe: L10n.catalogueTitle("command.shareRecipe", fallback: "分享配方卡…")
         case .importRecipe: L10n.catalogueTitle("command.importRecipe", fallback: "导入配方…")
-        case .exportPreset: "导出当前显影预设…"
-        case .renamePreset: "重命名当前自定义预设…"
-        case .deletePreset: "删除当前自定义预设…"
-        case .reanalyze: "重新分析画幅与片基"
-        case .editAperture: isEditingFilmAperture ? "完成画幅微调" : "手动微调画幅"
-        case .automaticAperture: "恢复自动画幅"
+        case .exportPreset: L10n.text("导出当前显影预设…")
+        case .renamePreset: L10n.text("重命名当前自定义预设…")
+        case .deletePreset: L10n.text("删除当前自定义预设…")
+        case .reanalyze: L10n.text("重新分析画幅与片基")
+        case .editAperture: isEditingFilmAperture ? L10n.text("完成画幅微调") : L10n.text("手动微调画幅")
+        case .automaticAperture: L10n.text("恢复自动画幅")
         case .batch: batchConversionTitle
-        case .cancelBatch: "取消批处理"
-        case .compare: isShowingOriginal ? "返回显影效果" : "对比未调整原片"
-        case .rotateLeft: "逆时针旋转"
-        case .rotateRight: "顺时针旋转"
-        case .flip: "水平翻转"
-        case .level: "画线拉直…"
+        case .cancelBatch: L10n.text("取消批处理")
+        case .compare: isShowingOriginal ? L10n.text("返回显影效果") : L10n.text("对比未调整原片")
+        case .rotateLeft: L10n.text("逆时针旋转")
+        case .rotateRight: L10n.text("顺时针旋转")
+        case .flip: L10n.text("水平翻转")
+        case .level: L10n.text("画线拉直…")
         case .autoLevel: L10n.catalogueTitle("command.autoLevel", fallback: "自动扶正")
         case .fitFrame: L10n.catalogueTitle("command.fitFrame", fallback: "框到画格")
         case .levelRoll: L10n.catalogueTitle("command.levelRoll", fallback: "整卷自动扶正…")
@@ -703,18 +725,19 @@ package extension LibraryStore {
         case .ownRange: L10n.catalogueTitle("command.ownRange", fallback: "单独计算片基与密度范围")
         case .whiteSource: L10n.catalogueTitle("command.whiteSource", fallback: "白点取自另一卷…")
         case .fixedDust: L10n.catalogueTitle("command.fixedDust", fallback: "固定位置的灰尘…")
-        case .resetGeometry: "清除拉直与梯形校正"
-        case .crop: spatialEditingMode == .crop ? "完成裁剪" : "裁剪…"
+        case .resetGeometry: L10n.text("清除拉直与梯形校正")
+        case .crop: spatialEditingMode == .crop ? L10n.text("完成裁剪") : L10n.text("裁剪…")
         case .cropRatio(let preset): preset.menuTitle(near: nearCropFormat)
         case .cropGuide(let guide): guide?.title ?? L10n.catalogueTitle("command.cropGuide", fallback: "切换裁剪参考线")
-        case .resetCrop: "清除裁剪"
-        case .calibrate: "色卡校准…"
+        case .resetCrop: L10n.text("清除裁剪")
+        case .calibrate: L10n.text("色卡校准…")
         case .whatsNew: L10n.catalogueTitle("command.whatsNew", fallback: "本版新功能")
         case .revealLog: L10n.catalogueTitle("command.revealLog", fallback: "显示诊断日志")
-        case .shortcuts: "JiGuang Negative Lab 快捷键"
-        case .revealLibrary: "打开图库文件夹"
-        case .histogram: "显示直方图"
-        case .overlay: "显示画幅边界"
+        case .guide: L10n.catalogueTitle("command.guide", fallback: "使用手册")
+        case .shortcuts: L10n.text("JiGuang Negative Lab 快捷键")
+        case .revealLibrary: L10n.text("打开图库文件夹")
+        case .histogram: L10n.text("显示直方图")
+        case .overlay: L10n.text("显示画幅边界")
         case .clipping: L10n.catalogueTitle("command.clipping", fallback: "溢出警告")
         case .castView: L10n.catalogueTitle("command.castView", fallback: "放大偏色")
         case .negativeHealth: L10n.catalogueTitle("command.negativeHealth", fallback: "底片厚薄")
@@ -730,6 +753,13 @@ package extension LibraryStore {
             : L10n.catalogueTitle("command.slideshow", fallback: "幻灯片放映")
         case .lightboxBackdrop: L10n.catalogueTitle("command.lightboxBackdrop", fallback: "切换灯箱底色")
         case .lightboxDetails: L10n.catalogueTitle("command.lightboxDetails", fallback: "显示照片信息")
+        case .secondDisplay:
+            secondDisplay == nil
+                ? L10n.catalogueTitle("command.secondDisplay", fallback: "在第二显示器显示照片")
+                : L10n.catalogueTitle("command.secondDisplayClose", fallback: "关闭第二显示器上的照片")
+        case .secondDisplayOn(let id): displays.first { $0.id == id }?.name ?? ""
+        case .secondDisplayContent(let content): content.title
+        case .secondDisplayLock: L10n.catalogueTitle("command.secondDisplayLock", fallback: "锁定这张照片")
         case .loupeScale: L10n.catalogueTitle("command.loupeScale", fallback: "切换放大镜倍率")
         case .compareWipe: L10n.catalogueTitle("command.compareWipe", fallback: "拉帘对比")
         case .compareSideBySide: L10n.catalogueTitle("command.compareSideBySide", fallback: "并排对比")
@@ -739,35 +769,36 @@ package extension LibraryStore {
         case .updateSnapshot: L10n.catalogueTitle("command.updateSnapshot", fallback: "更新为当前显影")
         case .renameSnapshot: L10n.catalogueTitle("command.renameSnapshot", fallback: "重命名快照…")
         case .deleteSnapshot: L10n.catalogueTitle("command.deleteSnapshot", fallback: "删除快照")
-        case .chooseStock(let id): filmStockProfiles.first { $0.id == id }?.name ?? "未指定"
-        case .applyLook(let id): customColorLooks.first { $0.id == id }?.name ?? "无 LUT"
-        case .applyTemplate(let id): builtInFilmStripTemplates.first { $0.id == id }?.name ?? "应用模板"
-        case .importTemplates: "导入分帧模板…"
-        case .exportTemplate: "导出分帧模板…"
-        case .deleteTemplate: "删除模板…"
-        case .applyPreset(let id): allDevelopmentPresets.first { $0.id == id }?.name ?? "应用显影预设"
-        case .first: "第一张"
-        case .last: "最后一张"
+        case .chooseStock(let id): filmStockProfiles.first { $0.id == id }.map { L10n.text($0.name) } ?? L10n.text("未指定")
+        case .applyLook(let id): customColorLooks.first { $0.id == id }?.name ?? L10n.text("无 LUT")
+        case .applyTemplate(let id): builtInFilmStripTemplates.first { $0.id == id }.map { L10n.text($0.name) } ?? L10n.text("应用模板")
+        case .importTemplates: L10n.text("导入分帧模板…")
+        case .exportTemplate: L10n.text("导出分帧模板…")
+        case .deleteTemplate: L10n.text("删除模板…")
+        case .applyPreset(let id): allDevelopmentPresets.first { $0.id == id }.map { L10n.text($0.name) } ?? L10n.text("应用显影预设")
+        case .first: L10n.text("第一张")
+        case .last: L10n.text("最后一张")
         case .zoom: L10n.catalogueTitle("command.zoom", fallback: "适合窗口 / 实际像素")
-        case .cropOrientation: "切换横竖"
+        case .cropOrientation: L10n.text("切换横竖")
         case .cancelCrop: L10n.catalogueTitle("command.cancelCrop", fallback: "放弃这次裁剪")
         case .nudgeCrop: L10n.catalogueTitle("command.nudgeCrop", fallback: "微移裁剪框")
-        case .brushSmaller: "缩小画笔"
-        case .brushLarger: "放大画笔"
-        case .removeSpot: "删除所选除尘点"
-        case .findOriginals: safetyText("library.find-originals", "找回原片…")
-        case .relinkPhoto: "重新定位所在胶卷…"
-        case .importRoll: "导入照片到本卷…"
+        case .brushSmaller: L10n.text("缩小画笔")
+        case .brushLarger: L10n.text("放大画笔")
+        case .removeSpot: L10n.text("删除所选除尘点")
+        case .findOriginals: safetyText("library.find-originals", L10n.text("找回原片…"))
+        case .relinkPhoto: L10n.text("重新定位所在胶卷…")
+        case .importRoll: L10n.text("导入照片到本卷…")
         case .rawPolicy(let policy): policy.title
         case .convertRoll: L10n.catalogueTitle("command.convertRoll", fallback: "整卷去色罩")
-        case .exportRoll: "导出整卷…"
-        case .renameRoll: "重命名…"
-        case .relinkRoll: "重新定位原片文件夹…"
+        case .exportRoll: L10n.text("导出整卷…")
+        case .packageRoll: L10n.catalogueTitle("command.packageRoll", fallback: "打包胶卷…")
+        case .renameRoll: L10n.text("重命名…")
+        case .relinkRoll: L10n.text("重新定位原片文件夹…")
         case .filmStock: L10n.catalogueTitle("command.filmStock", fallback: "胶片型号…")
         case .rollHistory: safetyText("library.history", "恢复到以前…")
         case .findNewPhotos: L10n.catalogueTitle("command.findNewPhotos", fallback: "查找新照片…")
-        case .revealRoll: "在访达中显示文件夹"
-        case .removeRoll: "从图库移除…"
+        case .revealRoll: L10n.text("在访达中显示文件夹")
+        case .removeRoll: L10n.text("从图库移除…")
         case .testStrip: L10n.catalogueTitle("command.testStrip", fallback: "试条…")
         case .burnEdges: L10n.catalogueTitle("command.burnEdges", fallback: "压四边")
         case .printMap: L10n.catalogueTitle("command.printMap", fallback: "加减光示意图…")
@@ -784,12 +815,12 @@ package extension LibraryStore {
         case .fineTune(.temperature, let up):
             up ? L10n.catalogueTitle("command.fineTune.temperature.up", fallback: "偏暖")
                 : L10n.catalogueTitle("command.fineTune.temperature.down", fallback: "偏冷")
-        case .clearFilter: "清除筛选"
-        case .undo: "撤销"
-        case .redo: "重做"
-        case .sidebar: "边栏"
-        case .photoOnly: "只留照片"
-        case .settings: "设置"
+        case .clearFilter: L10n.text("清除筛选")
+        case .undo: L10n.text("撤销")
+        case .redo: L10n.text("重做")
+        case .sidebar: L10n.text("边栏")
+        case .photoOnly: L10n.text("只留照片")
+        case .settings: L10n.text("设置")
         case .checkUpdates: L10n.string(.updateCheck)
         }
     }
@@ -834,6 +865,7 @@ package extension LibraryStore {
             case .arrange: return showsAlbumOrder && canEditPhotoAlbums
             case .reveal: return !isSourceMissing(asset)
             case .copyPhotos, .printPhotos: return !isBatchRunning
+            case .stitch: return selectedAssetIDs.contains(id) && stitchRefusal == nil
             case .externalEdit: return !isBatchRunning && !isLibraryWriteProtected && !isSourceMissing(asset)
             case .exportSelection, .exportPrevious:
                 return !exportWaits(for: selectedAssetIDs.contains(id) ? selectedAssets : [asset]) && exportQueueWriteProtection == nil
@@ -865,6 +897,7 @@ package extension LibraryStore {
         case .copy: canCopyAdjustments
         case .copyPhotos: selectedAsset != nil && selectedSection != .trash && !isBatchRunning
         case .externalEdit: canEditExternally
+        case .stitch: stitchRefusal == nil
         case .printPhotos: canPrintPhotos
         case .paste: canPasteAdjustments
         case .selectivePaste: canPasteAdjustments
@@ -949,7 +982,7 @@ package extension LibraryStore {
         case .calibrate: canCalibrateColorChecker && !isPhotoHeld()
         case .whatsNew: currentRelease != nil
         case .revealLog: true
-        case .shortcuts: true
+        case .shortcuts, .guide: true
         case .revealLibrary: true
         case .histogram: true
         case .clipping: true
@@ -979,6 +1012,9 @@ package extension LibraryStore {
         case .lightbox: lightbox != nil || canOpenLightbox
         case .slideshow: lightbox == nil ? canOpenLightbox : lightbox?.isSurvey != true && lightboxPhotos.count > 1
         case .lightboxBackdrop, .lightboxDetails: lightbox != nil
+        case .secondDisplay, .secondDisplayContent: secondDisplay != nil || secondDisplayRefusal == nil
+        case .secondDisplayOn(let id): otherDisplays.contains { $0.id == id } && (secondDisplay != nil || selectedAsset != nil)
+        case .secondDisplayLock: canLockSecondDisplay
         case .loupeScale: lightbox != nil && lightbox?.isSurvey != true
         case .compareWipe, .compareSideBySide: canCompare
         case .saveSnapshot: canSaveSnapshot
@@ -1009,6 +1045,7 @@ package extension LibraryStore {
         case .rawPolicy: roll != nil && !isBatchRunning
         case .convertRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && !$0.isDeveloped } == true
         case .exportRoll: roll.map { roll in roll.assets.contains { $0.trashedAt == nil } && !exportWaits(for: roll.assets) } == true
+        case .packageRoll: !isBatchRunning && !isImporting && roll?.assets.contains { $0.trashedAt == nil } == true
         case .renameRoll: roll != nil && !isBatchRunning
         case .findOriginals: !isBatchRunning && !isImporting && missingOriginalCount > 0
         case .relinkRoll: roll != nil && !isBatchRunning && !isImporting
@@ -1100,6 +1137,7 @@ package extension LibraryStore {
         case .copy: copyAdjustments()
         case .copyPhotos: copyPhotos()
         case .externalEdit: editExternally()
+        case .stitch: stitchSelection()
         case .printPhotos: beginPhotoPrint()
         case .paste: pasteAdjustments()
         case .selectivePaste: pasteAdjustmentsSelectively()
@@ -1193,6 +1231,7 @@ package extension LibraryStore {
         case .whatsNew: releaseNotes = currentRelease
         case .revealLog: revealLog()
         case .shortcuts: return false // Host UI
+        case .guide: openGuide()
         case .revealLibrary: platform.reveal(libraryFolderURL)
         case .histogram: showHistogram.toggle()
         case .overlay: showFilmAnalysisOverlay.toggle()
@@ -1209,6 +1248,10 @@ package extension LibraryStore {
             let all = LightboxBackdrop.allCases
             lightboxSettings.backdrop = all[(all.firstIndex(of: lightboxSettings.backdrop)! + 1) % all.count]
         case .lightboxDetails: lightboxSettings.showsDetails.toggle()
+        case .secondDisplay: toggleSecondDisplay()
+        case .secondDisplayOn(let id): openSecondDisplay(on: id)
+        case .secondDisplayContent(let content): showOnSecondDisplay(content)
+        case .secondDisplayLock: toggleSecondDisplayLock()
         case .loupeScale:
             let all = LightboxSettings.loupeScales
             lightboxSettings.loupeScale = all[((all.firstIndex(of: lightboxSettings.loupeScale) ?? -1) + 1) % all.count]
@@ -1246,6 +1289,7 @@ package extension LibraryStore {
         case .rawPolicy(let policy): if let roll { setRAWOrientationPolicy(policy, for: roll.id) }
         case .convertRoll: if let roll { Task { await self.convertRoll(roll.id) } }
         case .exportRoll: if let roll { Task { await self.exportRoll(roll.id) } }
+        case .packageRoll: if let roll { Task { await self.packageRoll(roll.id) } }
         case .renameRoll: if let roll { renameRollWithPrompt(roll.id) }
         case .filmStock: beginFilmStock(ofRoll: roll?.id)
         case .rollHistory: if let roll { openRollHistory(roll.id) }

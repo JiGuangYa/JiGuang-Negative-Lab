@@ -229,6 +229,10 @@ struct ContactSheetView: View {
                 if store.canPerform(.split, source: .photo(asset.id)) {
                     photoCommand(.split, asset)
                 }
+                // jnl-feature: photo.stitch
+                if store.canPerform(.stitch, source: .photo(asset.id)) {
+                    photoCommand(.stitch, asset)
+                }
                 photoCommand(.virtualCopy, asset)
                 // jnl-feature: contact.reveal
                 photoCommand(.reveal, asset)
@@ -360,7 +364,7 @@ struct ContactSheetView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text("图库只读")
                     .font(.callout.weight(.semibold))
-                Text(store.libraryLockMessage ?? "原图库文件无法读取，本次修改不会保存。")
+                Text(store.libraryLockMessage ?? L10n.text("原图库文件无法读取，本次修改不会保存。"))
                     .font(.caption)
                     .foregroundStyle(AppTheme.secondaryLabel)
                     .fixedSize(horizontal: false, vertical: true)

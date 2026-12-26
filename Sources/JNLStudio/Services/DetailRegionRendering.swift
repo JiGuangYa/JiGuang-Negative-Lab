@@ -16,7 +16,7 @@ package struct PreviewZoom: Equatable {
     package var range: ClosedRange<CGFloat> { min(1, actualPixels)...max(6, 2 * actualPixels) }
 
     package func label(at scale: CGFloat) -> String {
-        scale == 1 ? "适合" : String(format: "%.0f%%", scale / actualPixels * 100)
+        scale == 1 ? L10n.text("适合") : String(format: "%.0f%%", scale / actualPixels * 100)
     }
 }
 

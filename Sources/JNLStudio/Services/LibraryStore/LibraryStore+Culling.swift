@@ -15,7 +15,7 @@ package extension LibraryStore {
         let rating = min(5, max(0, value))
         guard !ids.isEmpty, ids.contains(where: { asset(withID: $0)?.rating != rating }) else { return }
         let next = neighbour(ofRemoved: ids)
-        registerMarksUndo(rating == 0 ? "清除评分" : "评为 \(rating) 星", ids: ids)
+        registerMarksUndo(rating == 0 ? "清除评分" : L10n.text("评为 %@ 星", rating), ids: ids)
         for id in ids {
             mutateAsset(id) { $0.rating = rating }
         }
@@ -71,7 +71,7 @@ package extension LibraryStore {
         guard !ids.isEmpty else { return }
         let target: FilmColorLabel = selectionColorLabel == label && label != .none ? .none : label
         let next = neighbour(ofRemoved: ids)
-        registerMarksUndo(target == .none ? "清除色标" : "色标：\(target.title)", ids: ids)
+        registerMarksUndo(target == .none ? "清除色标" : L10n.text("色标：%@", target.title), ids: ids)
         for id in ids {
             mutateAsset(id) { $0.colorLabel = target.rawValue }
         }
@@ -172,7 +172,7 @@ package extension LibraryStore {
         undoManager.record(self) { store in
             store.applyMarks(before, actionName: actionName, step: step)
         }
-        undoManager.setActionName(actionName)
+        undoManager.setActionName(L10n.text(actionName))
     }
 
     private func currentMarks(for ids: Set<UUID>) -> [UUID: AssetMarks] {
@@ -190,7 +190,7 @@ package extension LibraryStore {
         undoManager?.record(self) { store in
             store.applyMarks(current, actionName: actionName, step: step)
         }
-        undoManager?.setActionName(actionName)
+        undoManager?.setActionName(L10n.text(actionName))
         lastUndoCoalescingKey = nil
         for (id, value) in marks {
             mutateAsset(id) { asset in

@@ -375,7 +375,8 @@ package extension LibraryStore {
         clearLibraryFilter()
         await selectRoll(id, resuming: false)
         guard isShowingRoll(id) else { return }
-        let visible = filteredAssets
+        // The shots of a joined original are in it already.
+        let visible = filteredAssets.filter { !isStitchPart($0) }
         let ready = exportScope(of: visible).ready
         if let first = ready.first {
             await selectAsset(first.id)

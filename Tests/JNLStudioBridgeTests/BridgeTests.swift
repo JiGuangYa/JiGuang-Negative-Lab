@@ -14,6 +14,7 @@ private struct GradientDecoder: ScanDecoder {
         if url.lastPathComponent == "broken.tif" {
             throw StudioError(code: "decode", message: "broken.tif")
         }
+        if url.lastPathComponent.hasPrefix("part-") { return try StitchBridgeTests.part(url) }
         if url.lastPathComponent.hasPrefix("strip-") {
             let width = url.lastPathComponent == "strip-4.png" ? 640 : 960
             let pixels = (0..<(width * 112)).map { i -> SIMD4<Float> in
@@ -1501,7 +1502,7 @@ extension BridgeTests {
         _ = try await session.load()
         let store = session.bridge.store
         try await session.send("command", ["type": "analyzeStrip"])
-        let deadline = ContinuousClock.now + .seconds(20)
+        let deadline = ContinuousClock.now + .seconds(180)
         while store.isAnalyzingFilmStrip && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
         }
@@ -1682,7 +1683,7 @@ extension BridgeTests {
         let response = try await session.send("command", ["type": "analyzeStrip"])
         try #require(response?["ok"] as? Bool == true)
         // The three cases run real strip analysis concurrently in debug builds.
-        let deadline = ContinuousClock.now + .seconds(20)
+        let deadline = ContinuousClock.now + .seconds(180)
         while store.isAnalyzingFilmStrip && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
         }

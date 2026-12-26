@@ -191,7 +191,7 @@ package extension StudioSourceReader {
                     matched.insert(pair.original)
                     let group = records[pair.original] ?? []
                     // Keep the entire strip offline if any coordinate model fails.
-                    if let profile = flatFieldProfile, profile.isEnabled, group.contains(where: { !$0.isRetouched }) {
+                    if let profile = flatFieldProfile, profile.isEnabled, group.contains(where: { !$0.isEvenAlready }) {
                         let sources = Set(group.map { asset in
                             var source = FlatFieldSource(asset)
                             source.url = pair.candidate.url

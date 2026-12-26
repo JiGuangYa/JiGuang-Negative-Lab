@@ -22,6 +22,12 @@ typedef struct {
 } JNLTheme;
 JNLTheme jnl_theme(void);
 int32_t jnl_set_theme(int32_t mode);
+// 0 follows Windows, then zh-Hans, en, zh-Hant and ja. Used from the next start.
+int32_t jnl_set_language(int32_t language);
+// Starts JNL again: the new process gets "--after <process id>" and waits for
+// this one to end, since two of them would share one library.
+int32_t jnl_restart(void);
+void jnl_wait_for_exit(uint32_t process);
 int32_t jnl_window(int32_t action);
 int32_t jnl_taskbar(int32_t state, int32_t percent, int32_t count);
 int32_t jnl_reveal(const uint16_t *path);
@@ -53,6 +59,13 @@ int32_t jnl_buffer_post(void *handle, const uint16_t *metadata);
 void jnl_buffer_release(void *handle);
 int32_t jnl_pixel_response(void *request, const void *data, size_t size);
 int32_t jnl_version(uint16_t **version);
+
+// The displays as "id\tname\t1" lines, 1 for the one with the main window.
+// The id stays the same when a display is connected again.
+int32_t jnl_displays(uint16_t **list);
+// The display for the photo window that the page opens under its own name.
+// Moves an open one there. NULL closes it.
+int32_t jnl_second_display(const uint16_t *id);
 
 // Thread-safe signal. No application data is embedded in the window message.
 void jnl_wake(void);

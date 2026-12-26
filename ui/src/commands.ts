@@ -26,7 +26,9 @@ import type {
   FilmRoll,
   RadialLocalAdjustment,
   LightboxSettings,
+  SecondDisplayContent,
   FineTuneControl,
+  SpeedEditControl,
   CropAspectPreset,
   RollGrouping,
   AlbumStep,
@@ -35,7 +37,7 @@ import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeSc
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
-import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange } from './film'
+import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange, stitchable, stitchPart } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const kinds = {
@@ -84,6 +86,7 @@ const features: Record<string, string> = {
   copy: 'edit.copy',
   copyPhotos: 'edit.copy-photos',
   externalEdit: 'edit.external',
+  stitch: 'photo.stitch',
   cancelShare: 'share.cancel',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
@@ -108,6 +111,11 @@ const features: Record<string, string> = {
   slideshow: 'lightbox.play',
   lightboxBackdrop: 'lightbox.backdrop',
   lightboxDetails: 'lightbox.details',
+  secondDisplay: 'second-display.window',
+  'secondDisplayContent.photo': 'second-display.photo',
+  'secondDisplayContent.comparison': 'second-display.comparison',
+  'secondDisplayContent.lightbox': 'second-display.lightbox',
+  secondDisplayLock: 'second-display.lock',
   loupeScale: 'lightbox.zoom',
   compareWipe: 'compare.wipe',
   compareSideBySide: 'compare.side',
@@ -144,6 +152,7 @@ const features: Record<string, string> = {
   fitFrame: 'inspector.frame.fit',
   'cropGuide.next': 'canvas.guide',
   shortcuts: 'shell.help',
+  guide: 'shell.guide',
   whatsNew: 'shell.whats-new',
   revealLog: 'shell.reveal-log',
   settings: 'shell.settings',
@@ -207,6 +216,7 @@ const rollFeatures: Record<string, string> = {
   reexportChanged: 'library.export-changed',
   contactSheet: 'library.contact-sheet',
   webAlbum: 'library.web-album',
+  packageRoll: 'library.package',
   renameRoll: 'library.rename',
   filmStock: 'library.stock',
   rollHistory: 'library.history',
@@ -246,6 +256,8 @@ export const cropKeys: Record<string, string> = {}
 export const shortcutSlots: Record<string, string> = {}
 /** The keys of a lab printer, while they are on. */
 export const printerKeys: Record<string, string> = {}
+/** What a letter changes while it is held down. */
+export const speedEditKeys: Record<string, SpeedEditControl> = {}
 /** Commands without a key, to give them one in the settings. */
 export const keyless: Record<string, string> = {}
 let installed = ''
@@ -254,7 +266,7 @@ function installKeys() {
   const next = JSON.stringify(overrides ?? {})
   if (installed === next) return
   installed = next
-  for (const table of [shortcuts, lightboxKeys, cropKeys, printerKeys, shortcutSlots, keyless])
+  for (const table of [shortcuts, lightboxKeys, cropKeys, printerKeys, speedEditKeys, shortcutSlots, keyless])
     for (const key of Object.keys(table)) delete table[key]
   for (const spec of shortcutSpecs) {
     const { id, scope, slot } = spec
@@ -264,7 +276,9 @@ function installKeys() {
       (modifiers & 12 ? 'Alt+' : '') +
       (modifiers & 2 ? 'Shift+' : '') +
       (keyNames[key] ?? key)
-    const name = id.startsWith('rate.')
+    const name = id.startsWith('speedEdit.')
+      ? 'inspector.' + id.slice(10)
+      : id.startsWith('rate.')
       ? 'rating' + id.slice(5)
       : id.startsWith('label.')
         ? 'label' + id.slice(6)
@@ -278,8 +292,9 @@ function installKeys() {
       keyless[slot] = name
       continue
     }
-    if (slot) shortcutSlots[(scope === 'lightbox' ? 'lightbox:' : '') + chord] = slot
-    if (scope === 'lightbox') lightboxKeys[chord] = name
+    if (slot) shortcutSlots[(scope === 'lightbox' ? 'lightbox:' : scope === 'speedEdit' ? 'hold:' : '') + chord] = slot
+    if (scope === 'speedEdit') speedEditKeys[chord] = id.slice(10) as SpeedEditControl
+    else if (scope === 'lightbox') lightboxKeys[chord] = name
     else if (scope === 'crop') cropKeys[chord] = name
     else if (scope === 'printer') printerKeys[chord] = name
     else shortcuts[chord] = name
@@ -310,7 +325,8 @@ export const rowTitle = (row: MenuRow) =>
       : row.roll === 'tether' ? 'command.tetherRoll'
         : row.command === 'tether' && get().state.tether?.session ? 'command.tetherStop'
           : row.command === 'lock' && lockedAll(get()) ? 'command.unlock'
-            : 'command.' + (row.command ?? row.roll)
+            : row.command === 'secondDisplay' && get().state.secondDisplay.isOpen ? 'command.secondDisplayClose'
+              : 'command.' + (row.command ?? row.roll)
 const plain = (s: UI) => {
   const f = s.state.libraryFilter
   return !s.state.searchText.trim() && !f.minimumRating && !f.colorLabel && !f.favoritesOnly && !f.lockedOnly && f.developmentState === 'any' && !f.exportState
@@ -328,7 +344,8 @@ export function convertTitle(s: UI, prefix = 'edit.') {
 }
 /** Everything on screen: the whole roll unless something hides part of it. */
 function batchTitle(s: UI) {
-  const count = s.state.selectedSection === 'trash' ? 0 : pending(s, s.state.filteredAssets),
+  const loose = s.state.filteredAssets.filter((id) => !stitchPart(s.assets.get(id), s.assets)),
+    count = s.state.selectedSection === 'trash' ? 0 : pending(s, loose),
     key = 'command.batch' + (s.state.selectedSection === 'roll' && plain(s) ? 'Roll' : '')
   return count ? t(key + 'Count', count) : t(key)
 }
@@ -365,7 +382,7 @@ export const keyOf = (name: string) => {
 // For looking and marking. Everything else belongs to the workspace and
 // brings it back first, as StudioCommand.staysInLightbox does.
 const staysInLightbox = (name: string) =>
-  /^(lightbox|rating|label|previous|next|first|last|preview\.hud|contact\.(favorite|trash)$|share\.cancel$|edit\.(undo|redo|convert|copy-photos|copy|paste|reuse|cancel)$)/.test(name) ||
+  /^(lightbox|second-display|rating|label|previous|next|first|last|preview\.hud|contact\.(favorite|trash)$|share\.cancel$|edit\.(undo|redo|convert|copy-photos|copy|paste|reuse|cancel)$)/.test(name) ||
   ['preview.compare', 'preview.clipping'].includes(name) ||
   (!!get().state.lightbox?.survey && ['preview.zoom', 'preview.detail'].includes(name))
 function lightboxShortcut(e: KeyboardEvent, key: string) {
@@ -412,7 +429,7 @@ export function printerStep(e: KeyboardEvent) {
 }
 /** Everything else puts the test strip away without a change. */
 const staysInStrip = (name: string) =>
-  ['edit.test-strip', 'preview.cast', 'edit.finish', 'shell.palette', 'shell.help', 'shell.settings', 'shell.photo-only', 'shell.sidebar', 'shell.inspector',
+  name.startsWith('second-display.') || ['edit.test-strip', 'preview.cast', 'edit.finish', 'shell.palette', 'shell.help', 'shell.guide', 'shell.settings', 'shell.photo-only', 'shell.sidebar', 'shell.inspector',
     'shell.filmstrip', 'shell.histogram', 'workspace.search'].includes(name)
 /** The strip takes every key; nothing happens behind it. */
 export function stripKey(e: KeyboardEvent): boolean {
@@ -535,6 +552,8 @@ export function canRoll(name: string, any = rollInView(get())) {
       const kind = kinds[name]
       return !!r && !batch && (filmKind(r) !== kind || r.assets.some((a) => filmKind(a) !== kind))
     }
+    case 'library.package':
+      return !batch && !get().importing && photos.length > 0
     case 'library.level':
     case 'library.contact-sheet':
       return !batch && photos.length > 0
@@ -563,6 +582,14 @@ const steps: Record<string, AlbumStep> = {
 export const arrangeRefusal = (s: UI) =>
   !ownAlbum(s) ? t('studio.arrangeInAlbum') : !s.state.albumOrder ? t('studio.arrangeOrder')
     : !current(s) ? t('studio.selectFirst') : s.state.protection ? t('studio.locked') : undefined
+/** Why there is no photo on another display. */
+export const secondDisplayRefusal = (s: UI) =>
+  !s.state.secondDisplay.displays.length ? t('studio.noSecondDisplay') : !current(s) ? t('studio.selectFirst') : undefined
+/** Why a menu row is greyed out, where that is not plain to see. */
+export const rowRefusal = (name: string, s: UI) =>
+  name === 'second-display.lock' && !s.state.secondDisplay.isOpen ? t('studio.secondDisplayClosed')
+    : name.startsWith('second-display.') ? secondDisplayRefusal(s)
+      : steps[name] ? arrangeRefusal(s) : undefined
 /** The check mark of a menu row, or undefined for a plain command. */
 export function checked(name: string, s: UI): boolean | undefined {
   const { state } = s
@@ -571,6 +598,10 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'shell.sidebar': return s.sidebar && !s.photoOnly
     case 'shell.inspector': return s.inspector && !s.photoOnly
     case 'shell.filmstrip': return state.preferences.showsFilmstrip && !s.photoOnly
+    case 'second-display.photo':
+    case 'second-display.comparison':
+    case 'second-display.lightbox': return state.secondDisplay.content === name.slice(15)
+    case 'second-display.lock': return state.secondDisplay.isLocked
     case 'shell.histogram': return state.preferences.showHistogram
     case 'preview.clipping': return state.preferences.showClipping
     case 'preview.cast': return !!state.castView
@@ -653,6 +684,14 @@ export function can(name: string) {
     case 'shell.inspector':
     case 'shell.filmstrip':
       return !isEmpty(s)
+    case 'second-display.window':
+    case 'second-display.display':
+    case 'second-display.photo':
+    case 'second-display.comparison':
+    case 'second-display.lightbox':
+      return state.secondDisplay.isOpen || !secondDisplayRefusal(s)
+    case 'second-display.lock':
+      return state.secondDisplay.isOpen && (state.secondDisplay.isLocked || (!!a && !trash))
     case 'album.new':
       return !busy && !state.protection && !state.tether?.session && !activeJobs()
     case 'photo.rename':
@@ -702,6 +741,8 @@ export function can(name: string) {
       return !!a && !trash && !busy
     case 'edit.external':
       return !!a && !trash && !busy && !state.protection
+    case 'photo.stitch':
+      return !trash && !busy && !state.protection && stitchable(state)
     case 'share.cancel':
       return !!state.sharing
     case 'edit.paste':
@@ -953,6 +994,9 @@ export function rollAction(name: string, r: FilmRoll) {
     case 'library.web-album':
       void command({ type: 'webAlbum', action: 'open', rollID: r.id })
       break
+    case 'library.package':
+      void update('package')
+      break
     case 'library.level':
       void command({ type: 'autoLevel', action: 'open', rollID: r.id })
       break
@@ -1082,6 +1126,7 @@ export function execute(name: string, keyboard = false) {
       | 'cancelShare'
       | 'copyPhotos'
       | 'externalEdit'
+      | 'stitch'
       | 'checkUpdates'
       | 'reanalyze',
   ) => void command({ type })
@@ -1177,6 +1222,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'whatsNew' })
     case 'shell.reveal-log':
       return void command({ type: 'revealLog' })
+    case 'shell.guide':
+      return ui({ guide: true })
     case 'shell.help':
       return sheet('help')
     case 'shell.about':
@@ -1301,6 +1348,8 @@ export function execute(name: string, keyboard = false) {
       return simple('copyPhotos')
     case 'edit.external':
       return simple('externalEdit')
+    case 'photo.stitch':
+      return simple('stitch')
     case 'share.cancel':
       return simple('cancelShare')
     case 'edit.paste':
@@ -1386,6 +1435,14 @@ export function execute(name: string, keyboard = false) {
       return lightboxSettings({ showsDetails: !state.lightboxSettings.showsDetails })
     case 'lightbox.zoom':
       return lightboxSettings({ loupeScale: after(loupeScales, state.lightboxSettings.loupeScale) })
+    case 'second-display.window':
+      return void command({ type: 'secondDisplay', action: 'toggle' })
+    case 'second-display.photo':
+    case 'second-display.comparison':
+    case 'second-display.lightbox':
+      return void command({ type: 'secondDisplay', action: 'content', content: name.slice(15) as SecondDisplayContent })
+    case 'second-display.lock':
+      return void command({ type: 'secondDisplay', action: 'lock' })
     case 'consistency.range':
       return void command({ type: 'consistency', action: 'range', rollID: rollInView(get())?.id })
     case 'inspector.develop.own-range':

@@ -143,10 +143,10 @@ export function makeLibrary(q: URLSearchParams): StudioState {
   const first = rolls[0]?.assets[0]
   const assets = rolls.flatMap((r) => r.assets)
   const developmentPresets = [
-    [0.25, 0.08, -0.2, 0.15, 0.08, -0.06, 200, 5, 0, 0.88],
+    [0.25, 0.08, -0.2, 0.15, 0.08, -0.06, -400, -5, 0, 0.88],
     [0.15, 0.04, -0.12, 0.08, 0.04, -0.03, 0, 0, 0.04, 0.94],
-    [0.3, -0.02, -0.28, 0.22, 0.03, -0.02, 280, 8, -0.04, 0.9],
-    [0.2, 0.18, -0.12, 0.05, 0.12, -0.15, 80, 2, 0.06, 0.84],
+    [0.3, -0.02, -0.28, 0.22, 0.03, -0.02, -550, -8, -0.04, 0.9],
+    [0.2, 0.18, -0.12, 0.05, 0.12, -0.15, -80, -2, 0.06, 0.84],
     [0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
   ].map(
     ([exposure, contrast, highlights, shadows, whites, blacks, temperature, tint, saturation, gamma], i) => ({
@@ -214,6 +214,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     counts: {},
     preferences: {
       appearance: q.get('theme') === 'light' ? 'light' : 'dark',
+      ...(q.has('text') && { textSize: q.get('text') as 'large' | 'larger' }),
       autoAdvance: false,
       previewQuality: 'standard',
       showsFilmstrip: q.has('strip'),
@@ -246,6 +247,13 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     printMapSettings: { seconds: 10, format: 'png' },
     webAlbumRecipe: webAlbum,
     lightboxSettings,
+    secondDisplay: {
+      displays: q.has('onedisplay') ? [] : [
+        { id: 'studio', name: 'DELL U2723QE', hasWorkspace: false },
+        { id: 'wall', name: 'LG TV', hasWorkspace: false },
+      ],
+      content: 'photo', isOpen: false, isLocked: false, photos: [],
+    },
     exportDestinationFolder: 'D:/JNL Exports',
     exportSameName: 'rename',
     exportJobs: [],

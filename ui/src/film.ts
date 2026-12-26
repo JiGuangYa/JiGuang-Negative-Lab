@@ -25,8 +25,24 @@ export const neutralTones = {
   exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, temperature: 0, tint: 0, saturation: 0, gamma: 1,
 } satisfies Partial<FilmAdjustments>
 
+/** A shot that went into another original which is still in the library. */
+export const stitchPart = (a: FilmAsset | undefined, assets: Map<string, FilmAsset>) => {
+  const whole = a?.stitchedInto && assets.get(a.stitchedInto)
+  return !!whole && !whole.trashedAt
+}
+/** Two to nine whole shots, as stitchRefusal in Swift. */
+export function stitchable(state: StudioState) {
+  const chosen = new Set(state.selectedAssetIDs)
+  if (chosen.size < 2 || chosen.size > 9) return false
+  const shots = state.rolls.flatMap((r) => r.assets).filter((a) => chosen.has(a.id))
+  return (
+    shots.every((a) => !a.sourceCrop && !a.retouchedFrom && !state.missingOriginals.includes(a.id)) &&
+    new Set(shots.map((a) => a.copyOf ?? a.id)).size === shots.length
+  )
+}
+
 /** What a screen reader says for a photo, the name first, as assetDescription does in Swift. */
-export const spokenName = (a: FilmAsset, at: { index: number; count: number; roll?: string; offline?: boolean; changed?: boolean; scan?: string[] }) =>
+export const spokenName = (a: FilmAsset, at: { index: number; count: number; roll?: string; offline?: boolean; changed?: boolean; scan?: string[]; part?: boolean }) =>
   [
     a.filename,
     at.roll,
@@ -36,6 +52,8 @@ export const spokenName = (a: FilmAsset, at: { index: number; count: number; rol
     a.isFavorite && t('contact.favorite'),
     a.isLocked && t('contact.locked'),
     at.offline && t('contact.offline'),
+    a.stitchedFrom && t('contact.stitched'),
+    at.part && t('contact.stitch-part'),
     a.retouchedFrom ? t('contact.retouched') : a.isSlide ? t('slide') : !developed(a) && t('contact.negative'),
     ...(at.scan ?? []),
     at.changed && t('contact.changed'),

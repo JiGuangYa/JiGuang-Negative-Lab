@@ -235,7 +235,7 @@
   max-height: calc(100vh - 24px);
   overflow: auto;
   min-width: 208px;
-  max-width: min(400px, 95vw);
+  max-width: min(calc(400px * var(--text-size, 1)), 95vw);
   padding: 4px;
   display: flex;
   flex-direction: column;
@@ -265,6 +265,7 @@
 }
 .menu button kbd {
   margin-left: auto;
+  white-space: nowrap;
 }
 /* Commands with a submenu, a check mark or a bullet. */
 .menu > button[aria-haspopup] > svg,

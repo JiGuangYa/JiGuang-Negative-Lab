@@ -28,6 +28,7 @@ import type {
   PalettePlace,
   PaletteQuery,
   SmartAlbum,
+  SpeedEditControl,
 } from '../bridge/generated/studio'
 import { shortcutSpecs, archiveLimits, contactGrid, contactPage, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, cropOptions, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
@@ -72,7 +73,7 @@ import * as film from './processing'
 import { yearbook } from './yearbook'
 import { dayOf, rollList } from './rollList'
 import { rank } from '../palette'
-import { balanceable, developed, filmKind, monochrome, fixedDustPhotos, neutralTones, sharesRange, shownValue, type FilmKind } from '../film'
+import { balanceable, developed, filmKind, monochrome, fixedDustPhotos, neutralTones, sharesRange, shownValue, stitchable, type FilmKind } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 /** What the batch wrote after a snapshot; undo of an edit keeps it. */
@@ -303,6 +304,8 @@ export function mock(q: URLSearchParams): Transport {
   let anchor = state.selectedAssetID,
     group: string | undefined,
     worker: Worker | undefined
+  /** Where the photos were when the letter went down, as in Studio. */
+  let pressed: { group: string; control: SpeedEditControl; ids: string; starts: Map<string, number>; offset: number } | undefined
   let blend: { before: FilmRoll[]; preset: FilmAdjustments } | undefined
   /** The step that removed a roll last. */
   let removal = 0
@@ -310,16 +313,22 @@ export function mock(q: URLSearchParams): Transport {
     redo: Snapshot[] = []
   /** Studio renders the photos one after the other; `?sharing=ms` for each. */
   let sharing = 0,
+    sharingStitching: number | undefined,
     dragging = false
-  const share = (total: number, done: () => void) => {
+  const share = (total: number, done: () => void, stitching?: number) => {
     clearInterval(sharing)
+    sharingStitching = stitching
     const each = Number(q.get('sharing') ?? 0)
-    if (!each) return done()
+    if (!each) {
+      sharingStitching = undefined
+      return done()
+    }
     let completed = 0
-    patch({ sharing: { completed, total } })
+    patch({ sharing: { completed, total, stitching } })
     sharing = window.setInterval(() => {
-      if (++completed < total) return patch({ sharing: { completed, total } })
+      if (++completed < total) return patch({ sharing: { completed, total, stitching } })
       clearInterval(sharing)
+      sharingStitching = undefined
       patch({ sharing: undefined })
       done()
     }, each)
@@ -362,6 +371,35 @@ export function mock(q: URLSearchParams): Transport {
       }
       notice(t('studio.retouchOpened', editor, created.length + others.length) + left)
     })
+  }
+  /** The selected shots as one new original behind the first. */
+  function stitch(ids: string[]) {
+    const step = Math.max(1, Number(q.get('sharing') ?? 0) ? 5 : 1)
+    share(100 / step, () => {
+      const first = state.rolls.flatMap((r) => r.assets).find((x) => x.id === ids[0])
+      if (!first) return
+      undo.push(snapshot(state))
+      redo.length = 0
+      const key = id(), filename = first.filename.replace(/\.[^.]+$/, '') + '-' + t('stitch.suffix') + '.tif'
+      const whole: FilmAsset = {
+        ...first, id: key, filename, url: first.url.replace(/[^/\\]+$/, filename), stitchedFrom: ids, stitchedInto: undefined,
+        isConverted: false, isEdited: false, adjustments: { ...defaults }, filmAnalysis: undefined, otherDevelopment: undefined,
+        snapshots: undefined, isLocked: undefined, copyOf: undefined, copyIndex: undefined, lastExport: undefined,
+      }
+      const rolls = state.rolls.map((r) => {
+        if (!r.assets.some((x) => ids.includes(x.id))) return r
+        const assets = r.assets.map((x) => (ids.includes(x.id) ? { ...x, stitchedInto: key } : x)),
+          at = assets.findIndex((x) => x.id === ids[0])
+        return { ...r, assets: at < 0 ? assets : assets.toSpliced(at + 1, 0, whole) }
+      })
+      patch({
+        rolls, canUndo: true, canRedo: false,
+        metadata: { ...state.metadata, [key]: state.metadata[ids[0]] }, density: { ...state.density, [key]: state.density[ids[0]] },
+        filteredAssets: state.filteredAssets.flatMap((x) => (x === ids[0] ? [x, key] : [x])),
+        selectedAssetID: key, selectedAssetIDs: [key],
+      })
+      notice(t('studio.stitched', ids.length, filename, 11040, 7328))
+    }, ids.length)
   }
   function readNegative() {
     const owner = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID)),
@@ -473,7 +511,26 @@ export function mock(q: URLSearchParams): Transport {
       if (previous.selectedAssetID !== selected || before?.isPlaying !== state.lightbox?.isPlaying ||
           previous.lightboxSettings.interval !== state.lightboxSettings.interval) play()
     }
+    followSecond()
     receive({ v: 1, kind: 'event', event: 'studio.state', payload: state })
+  }
+  /** As LibraryStore+SecondDisplay decides it. */
+  let secondLock: string | undefined
+  function followSecond() {
+    const second = state.secondDisplay,
+      photos = state.rolls.flatMap((r) => r.assets)
+    if (!second.isOpen || !photos.some((x) => x.id === secondLock && !x.trashedAt)) secondLock = undefined
+    const several = state.selectedAssetIDs.length > 1 && state.selectedAssetIDs.length < 10
+      ? state.filteredAssets.filter((x) => state.selectedAssetIDs.includes(x)) : [],
+      one = state.selectedAssetID ? [state.selectedAssetID] : []
+    const shown = !second.isOpen ? [] : secondLock ? [secondLock]
+      : second.content !== 'lightbox' ? one : state.lightbox ? state.lightbox.survey ?? one : several.length > 1 ? several : one
+    const roll = state.rolls.find((r) => r.assets.some((x) => x.id === shown[0]))
+    state.secondDisplay = {
+      ...second, photos: shown, isLocked: !!secondLock,
+      details: second.content === 'lightbox' && shown.length === 1
+        ? [roll?.name, roll?.filmStock, roll?.filmCamera, roll?.filmLens].filter((x): x is string => !!x) : undefined,
+    }
   }
   function lightboxPhotos(s: StudioState) {
     const assets = new Map(s.rolls.flatMap((r) => r.assets.map((x) => [x.id, x])))
@@ -787,10 +844,60 @@ export function mock(q: URLSearchParams): Transport {
       cancel: [{ key: 'studio.cancel', arguments: [] }], warning: false,
     } })
   }
+  function packagePrompt(title: string, args: string[], message: [string, string[]][], accept: string, alternative: string,
+                         reply: (accepted: boolean, alternative?: boolean) => void) {
+    promptReply = reply
+    receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+      id: id(), title: [{ key: 'package.' + title, arguments: args }],
+      message: message.map(([key, values]) => ({ key: 'package.' + key, arguments: values })),
+      accept: [{ key: 'package.' + accept, arguments: [] }], alternative: [{ key: 'package.' + alternative, arguments: [] }],
+      cancel: [{ key: 'studio.cancel', arguments: [] }], warning: false,
+    } })
+  }
+  /** Writes a roll package: with the originals file by file, else at once. */
+  function packageRoll(r: FilmRoll) {
+    const photos = r.assets.filter((x) => !x.trashedAt),
+      files = [...new Set(photos.map((x) => x.url))],
+      online = [...new Set(photos.filter((x) => !state.missingOriginals.includes(x.id)).map((x) => x.url))]
+    const saved = () => notice(t('package.saved', r.name + '.jnlroll'))
+    packagePrompt('askTitle', [r.name], [
+      ['askDetail', [String(online.length), (online.length * 48.2).toFixed(1) + ' MB']],
+      ...(online.length < files.length ? [['askOffline', [String(files.length - online.length)]] as [string, string[]]] : []),
+    ], 'withOriginals', 'without', (all, only) => {
+      if (only) saved()
+      else if (all) readSlowly(online, saved, 'package.writing', 'package.cancelled')
+    })
+  }
+  /** Opens a roll package: a name with "+" holds its originals. */
+  function openPackage(path: string) {
+    const name = path.split(/[\\/]/).pop()!.replace(/\+?\.jnlroll$/i, ''), full = /\+\.jnlroll$/i.test(path)
+    const source = state.rolls.find((r) => r.assets.filter((x) => !x.trashedAt).length > 2)!,
+      made = source.assets.filter((x) => !x.trashedAt).map((x) => ({ ...x, id: id(), copyOf: undefined, sourceAssetID: undefined, url: 'D:/Rolls/' + name + '/' + x.filename }))
+    const add = (offline: number) => {
+      const lost = made.slice(made.length - offline).map((x) => x.id)
+      undo.push(snapshot(state))
+      const roll = { ...source, id: id(), name, sourceFolder: 'D:/Rolls/' + name, assets: made }
+      publish({ ...state, rolls: [...state.rolls, roll], metadata: { ...state.metadata, ...metadata(made) }, selectedRollID: roll.id, selectedSection: 'roll', selectedAssetID: made[0].id,
+        selectedAssetIDs: [made[0].id], missingOriginals: [...state.missingOriginals, ...(offline ? lost : [])], canUndo: true }, true)
+      notice(t('package.imported', name, made.length) + (offline ? t('package.offline', offline) : ''))
+    }
+    const missing = () => packagePrompt('missingTitle', ['2', name], [['missingDetail', [String(made.length - 2), String(made.length)]]], 'choose', 'later',
+      (choose, later) => {
+        if (later) add(2)
+        else if (choose) readSlowly(made.slice(-2).map((x) => x.url), () => add(0), 'studio.locating')
+        else notice(t('studio.importCancelled'))
+      })
+    if (path.includes('damaged')) throw Error(t('package.openFailed', path.split('/').pop()!) + t('package.damaged'))
+    if (!full) return missing()
+    packagePrompt('unpackTitle', [name], [['unpackDetail', [String(made.length), (made.length * 48.2).toFixed(1) + ' MB']]], 'beside', 'choose', (beside, choose) => {
+      if (beside || choose) readSlowly(made.map((x) => x.url), () => add(0), 'package.reading')
+      else notice(t('studio.importCancelled'))
+    })
+  }
   let surveyedRetakes: StudioState['retakes']
   let intake: ImportProgress | undefined
   /** Reads the files one after another, as a slow disk would. */
-  function readSlowly(paths: string[], done: () => void, activity?: string) {
+  function readSlowly(paths: string[], done: () => void, activity?: string, cancelled = 'studio.importCancelled') {
     const show = (progress?: ImportProgress) => {
       intake = progress
       receive({ v: 1, kind: 'event', event: 'studio.importing', payload: { progress } })
@@ -799,7 +906,7 @@ export function mock(q: URLSearchParams): Transport {
     const tick = () => {
       if (intake?.isCancelling) {
         show()
-        return notice(t('studio.importCancelled'))
+        return notice(t(cancelled))
       }
       if (completed >= paths.length) {
         show()
@@ -1587,11 +1694,13 @@ export function mock(q: URLSearchParams): Transport {
         else {
           const { key, modifiers } = binding
           const windows = (n: number) => (n & 3) | (n & 12 ? 4 : 0)
-          const conflict = shortcutSpecs.find((v) => v !== spec && [v, overrides[v.slot]].some((b) =>
+          // A held letter may share its key with a tap, but not with another hold.
+          const shares = (v: typeof spec) => (v.scope === 'speedEdit') !== (spec.scope === 'speedEdit') && ![v.id, spec.id].includes('castView')
+          const conflict = shortcutSpecs.find((v) => v !== spec && !shares(v) && [v, overrides[v.slot]].some((b) =>
             b?.key === key && windows(b.modifiers) === modifiers))
           if (key === 'y' && modifiers === 1) return reject('shortcut.taken', t('command.redo'))
-          if (conflict) return reject('shortcut.taken', t('command.' + conflict.id.split('.')[0]))
-          if (!/^[a-z0-9]$/.test(key) || (spec.scope === 'menu' ? ![1, 3, 5, 7].includes(modifiers) : modifiers !== 0)
+          if (conflict) return reject('shortcut.taken', t(conflict.scope === 'speedEdit' ? 'inspector.' + conflict.id.slice(10) : 'command.' + conflict.id.split('.')[0]))
+          if (!/^[a-z0-9]$/.test(key) || (spec.scope === 'speedEdit' && /[0-9]/.test(key)) || (spec.scope === 'menu' ? ![1, 3, 5, 7].includes(modifiers) : modifiers !== 0)
             || (modifiers === 1 && 'qwhmxcvzy'.includes(key)) || (modifiers === 3 && 'qz'.includes(key))
             || (modifiers === 5 && 'dhmfq'.includes(key)) || ((modifiers & 2) && /[0-9]/.test(key))) return reject('shortcut.reserved')
           overrides[c.slot] = binding
@@ -1976,6 +2085,14 @@ export function mock(q: URLSearchParams): Transport {
         return publish({ ...s, consistency: session, selectedSection: 'roll', selectedRollID: roll.id, searchText: '',
           selectedAssetID: first, selectedAssetIDs: [first] }, true)
       }
+      case 'secondDisplay': {
+        const second = s.secondDisplay
+        if (c.action === 'lock') secondLock = second.isLocked ? undefined : focus
+        const open = c.action === 'toggle' ? !second.isOpen : c.action !== 'close'
+        return patch({ secondDisplay: {
+          ...second, isOpen: open, content: c.content ?? second.content, displayID: c.display ?? second.displayID ?? second.displays[0]?.id,
+        } })
+      }
       case 'lightbox': {
         const ids = s.lightbox ? lightboxPhotos(s) : [],
           index = ids.indexOf(focus ?? '')
@@ -2071,7 +2188,7 @@ export function mock(q: URLSearchParams): Transport {
         if (c.action === 'choose')
           return open(link({
             name: t('recipe.named', stocks[1]), note: '', filmStock: stocks[1], look: 'Teal.cube',
-            adjustments: { ...defaults, exposure: 0.4, contrast: 0.18, temperature: -420, tint: 6,
+            adjustments: { ...defaults, exposure: 0.4, contrast: 0.18, temperature: 420, tint: -6,
               colorGrading: { shadows: { hueDegrees: 205, amount: 0.24 }, midtones: { hueDegrees: 0, amount: 0 }, highlights: { hueDegrees: 42, amount: 0.14 } } },
           }))
         if (c.action === 'copied') return notice(t('studio.recipeCopied'))
@@ -2228,6 +2345,9 @@ export function mock(q: URLSearchParams): Transport {
           warning: false,
         } })
       }
+      case 'stitch':
+        if (stitchable(s)) stitch(s.filteredAssets.filter((x) => s.selectedAssetIDs.includes(x)))
+        return
       case 'dragOut': {
         if (c.place === 'inside') return
         dragging = !!c.id
@@ -2245,8 +2365,10 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'cancelShare':
         clearInterval(sharing)
+        const wasStitching = sharingStitching != null
+        sharingStitching = undefined
         patch({ sharing: undefined })
-        return notice(t('studio.shareCancelled'))
+        return notice(t(wasStitching ? 'studio.stitchCancelled' : 'studio.shareCancelled'))
       case 'copy':
         if (a) {
           patch({
@@ -2330,6 +2452,7 @@ export function mock(q: URLSearchParams): Transport {
       case 'import': {
         if (!c.paths.length) return
         if (intake && !ready) throw Error(t('studio.importBusy'))
+        if (/\.jnlroll$/i.test(c.paths[0])) return openPackage(c.paths[0])
         if (!checked && c.paths.some((path) => path.toLowerCase().includes('/dcim/'))) {
           const confirm = () => cardPrompt('confirm', ['48 MB', '240 GB'], 'card.where', [cardFolder], 'start', 'second',
             (start, second) => {
@@ -2600,6 +2723,30 @@ export function mock(q: URLSearchParams): Transport {
         edit(() => ({ [c.control]: shownValue(c.control, value) }), s.linkDevelopment ? selected : current)
         break
       }
+      case 'speedEdit': {
+        const { control, group } = c, ids = [...selected].sort().join()
+        if (!a || s.protection || s.selectedSection === 'trash') return
+        const free = s.rolls.flatMap((r) => r.assets).filter((x) => selected.has(x.id) && !held(s, x.id)),
+          developedPhotos = free.filter((x) => developed(x)),
+          photos = developedPhotos.filter((x) => control !== 'saturation' || !x.adjustments.monochrome?.isEnabled)
+        if (developedPhotos.length !== free.length)
+          notice(t('studio.convertFirst'))
+        if (free.length && !photos.length) return notice(t('studio.speedEditMono'))
+        if (pressed?.group !== group || pressed.control !== control || pressed.ids !== ids)
+          pressed = { group, control, ids, offset: 0, starts: new Map(photos.map((x) => [x.id, shownValue(control, x.adjustments[control])])) }
+        const { starts } = pressed, [min, max] = ranges[control],
+          // The last digit the slider shows.
+          grain = control === 'temperature' ? 10 : control === 'tint' ? 1 : 0.01,
+          targets = starts.size ? new Set(starts.keys()) : selected
+        pressed.offset = clamp(pressed.offset + (c.by ?? 0), Math.min(0, min - Math.max(...starts.values())), Math.max(0, max - Math.min(...starts.values())))
+        const offset = Math.round(pressed.offset / grain) * grain
+        const next = (x: FilmAsset) => c.reset ? { ...defaults, ...(x.isSlide ? neutralTones : {}) }[control]
+          : shownValue(control, +clamp(starts.get(x.id)! + offset, min, max).toFixed(6))
+        if (c.reset) pressed = undefined
+        if (starts.size && photos.every((x) => next(x) === x.adjustments[control])) return
+        edit((_, x) => ({ [control]: next(x) }), targets)
+        break
+      }
       case 'aperture': {
         if (!a) return
         const { pixelWidth: width, pixelHeight: height } = s.metadata[a.id],
@@ -2777,6 +2924,7 @@ export function mock(q: URLSearchParams): Transport {
       case 'roll': {
         const r = s.rolls.find((item) => item.id === c.id)!
         const result: FilmRoll = { ...r }
+        if (c.action === 'package') return packageRoll(r)
         switch (c.action) {
           case 'remove':
             {
@@ -2892,7 +3040,7 @@ export function mock(q: URLSearchParams): Transport {
           [0, 0, 0.08, -0.18],
         ][n]
         edit(
-          () => ({ temperature, tint, contrast, highlights, saturation: [12, 13, 15].includes(n) ? -1 : 0 }),
+          () => ({ temperature: 0 - temperature, tint: 0 - tint, contrast, highlights, saturation: [12, 13, 15].includes(n) ? -1 : 0 }),
           selected,
           true,
         )
@@ -3588,6 +3736,7 @@ export function mock(q: URLSearchParams): Transport {
             result = { dark: document.documentElement.dataset.theme === 'dark' }
             break
           case 'host.setTheme':
+          case 'host.setLanguage':
             break
           case 'studio.respond': {
             const reply = promptReply
@@ -3624,7 +3773,8 @@ export function mock(q: URLSearchParams): Transport {
             if (q.has('pickerError')) throw Error(t('pickError'))
             result = (
               {
-                import: q.has('card') ? ['E:/DCIM/100CAM/001.NEF', 'E:/DCIM/100CAM/001.JPG']
+                import: q.has('package') ? ['D:/Rolls/' + (q.get('package') || '京都') + '.jnlroll']
+                  : q.has('card') ? ['E:/DCIM/100CAM/001.NEF', 'E:/DCIM/100CAM/001.JPG']
                   : q.has('folders')
                   ? ['D:/Scans/Roll 10/01.tif', 'D:/Scans/Roll 2/01.tif', 'D:/Scans/Roll 2/02.tif', 'D:/Scans/京都/01.tif']
                   : ['Scan_001.tif', 'Scan_002.tif', 'Scan_007.tif'],
@@ -3650,6 +3800,7 @@ export function mock(q: URLSearchParams): Transport {
             document.documentElement.dataset.fullscreen = String(document.documentElement.dataset.fullscreen !== 'true')
             break
           case 'host.close':
+          case 'host.restart':
             notice(t('mockClose'))
             break
           default: {

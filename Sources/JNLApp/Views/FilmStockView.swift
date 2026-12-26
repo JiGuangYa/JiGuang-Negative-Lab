@@ -64,14 +64,14 @@ struct FilmStockMenu: View {
         }
         ForEach(FilmStockFamily.allCases, id: \.self) { family in
             Section(family.title) {
-                ForEach(store.stocks(in: family)) { profile in row(profile.name).help(profile.summary) }
+                ForEach(store.stocks(in: family)) { profile in row(profile.name).help(L10n.text(profile.summary)) }
             }
         }
     }
 
     private func row(_ name: String) -> some View {
         Button { choose(name) } label: {
-            Label(name, systemImage: selected?.caseInsensitiveCompare(name) == .orderedSame ? "checkmark.circle.fill" : "circle")
+            Label(L10n.text(name), systemImage: selected?.caseInsensitiveCompare(name) == .orderedSame ? "checkmark.circle.fill" : "circle")
         }
     }
 }

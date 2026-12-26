@@ -1,10 +1,10 @@
 import { B, Sheet } from './design/Controls'
 import { command, useUI } from './store'
-import { language, t } from './i18n'
+import { locale, t } from './i18n'
 import s from './NewPhotos.module.css'
 
 const day = (seconds: number) =>
-  new Date((seconds + 978307200) * 1000).toLocaleDateString(language === 'en' ? 'en-GB' : 'zh-CN', { dateStyle: 'medium' })
+  new Date((seconds + 978307200) * 1000).toLocaleDateString(locale, { dateStyle: 'medium' })
 
 /** Files that joined the folder of a roll since its import. */
 export function NewPhotos() {

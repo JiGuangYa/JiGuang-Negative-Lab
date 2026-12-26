@@ -24,8 +24,8 @@ package enum FilmStripSplitMode: String, CaseIterable, Identifiable {
 
     package var title: String {
         switch self {
-        case .automatic: "自动识别"
-        case .manual: "手动调整"
+        case .automatic: L10n.text("自动识别")
+        case .manual: L10n.text("手动调整")
         }
     }
 }
@@ -41,10 +41,10 @@ package extension FilmStripFrameEdge {
 
     var title: String {
         switch self {
-        case .left: "左边界"
-        case .top: "上边界"
-        case .right: "右边界"
-        case .bottom: "下边界"
+        case .left: L10n.text("左边界")
+        case .top: L10n.text("上边界")
+        case .right: L10n.text("右边界")
+        case .bottom: L10n.text("下边界")
         }
     }
 }
@@ -239,7 +239,7 @@ package extension FilmStripSplitState {
                           String(draft.targetCount))
         }
         let total = frames.count * max(1, draft.targetCount)
-        return "创建 \(total) 个画格"
+        return L10n.text("创建 %@ 个画格", total)
     }
 
     func commit(_ draft: FilmStripSplitDraft, in store: LibraryStore) {

@@ -20,6 +20,8 @@ final class WindowsStudio {
 
     func disconnect() { bridge?.disconnect() }
     func noticeOpened() { bridge?.noticeOpened() }
+    func displaysDidChange() { bridge?.platform.displaysDidChange() }
+    func closeSecondDisplay() { bridge?.store.closeSecondDisplay() }
 
     func flush(terminating: Bool) -> Bool {
         guard let bridge else { return true }
@@ -47,7 +49,7 @@ final class WindowsStudio {
             quit: { relaunch in
                 // Inno waits for this process and relaunches after an upgrade.
                 // Only an already superseding installation is reopened here.
-                if relaunch { _ = try Process.run(executable, arguments: []) }
+                if relaunch { try check(jnl_restart(), "Restart after update") }
                 window.submit { _ in try check(jnl_window(3), "Quit to update") }
             })
         guard host.canUpdate else { return nil }
@@ -127,6 +129,18 @@ final class WindowsStudio {
                     guard started < 0 else { return }
                     context.release()
                     drag.finish(started)
+                }
+            }
+            platform.listDisplays = {
+                let list = (try? nativeText { jnl_displays($0) }) ?? ""
+                return list.split(separator: "\n").compactMap { line in
+                    let parts = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+                    return parts.count == 3 ? ConnectedDisplay(id: parts[0], name: parts[1], hasWorkspace: parts[2] == "1") : nil
+                }
+            }
+            platform.placeSecondDisplay = { id in
+                window.submit { _ in
+                    try check(id.map { jnl_second_display($0.wide) } ?? jnl_second_display(nil), "Second display")
                 }
             }
             platform.pointerOutside = { jnl_share_pointer_outside() != 0 }

@@ -45,9 +45,42 @@ private struct GeneralSettingsView: View {
     @AppStorage(AutomaticBalance.toneKey) private var keepsQuietScenes = true
     // jnl-feature: settings.notify
     @AppStorage(LibraryStore.notifiesDefaultsKey) private var notifies = true
+    // jnl-feature: settings.language
+    @State private var language = AppLanguage.chosen
+    @State private var restarts = false
 
     var body: some View {
         Form {
+            Section {
+                Picker(L10n.catalogueTitle("windows.settings.language", fallback: "界面语言"), selection: $language) {
+                    ForEach(InterfaceLanguage.allCases, id: \.self) { language in
+                        Text(L10n.catalogueTitle("language." + language.rawValue, fallback: language.nativeName ?? "跟随系统"))
+                    }
+                }
+                if language != AppLanguage.atLaunch {
+                    LabeledContent {
+                        Button(restarts ? L10n.text("取消") : L10n.catalogueTitle("language.restartButton", fallback: "重新启动 JNL")) {
+                            restarts.toggle()
+                        }
+                    } label: {
+                        Text(restarts
+                             ? L10n.catalogueTitle("language.restartBusy", fallback: "正在等待进行中的任务完成…")
+                             : L10n.catalogueTitle("language.restart", fallback: "重新启动 JiGuang Negative Lab 后，语言设置才会生效。"))
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.secondaryLabel)
+                    }
+                }
+            }
+            .onChange(of: language) { _, value in
+                AppLanguage.chosen = value
+                if value == AppLanguage.atLaunch { restarts = false }
+            }
+            .onChange(of: restarts && !store.blocksUpdateRestart) { _, ready in
+                guard ready else { return }
+                restarts = false
+                AppLanguage.restart()
+            }
+
             Section {
                 Picker("外观", selection: $appearance) {
                     ForEach(AppAppearance.allCases) { option in
@@ -121,7 +154,7 @@ private struct GeneralSettingsView: View {
                     }
                 }
                 LabeledContent("最近备份") {
-                    Text(store.backupStatus.date?.formatted(date: .abbreviated, time: .shortened) ?? "尚无备份")
+                    Text(store.backupStatus.date?.formatted(date: .abbreviated, time: .shortened) ?? L10n.text("尚无备份"))
                         .foregroundStyle(AppTheme.secondaryLabel)
                 }
                 .onAppear { store.backupStatus.refresh() }
@@ -333,6 +366,12 @@ struct KeyboardShortcutsView: View {
             List {
                 section(L10n.catalogueTitle("shortcut.menu", fallback: "菜单"), ShortcutSpec.menu)
                 section(L10n.catalogueTitle("shortcut.workspace", fallback: "浏览"), ShortcutSpec.workspace.filter { $0.scope == .workspace })
+                section(L10n.catalogueTitle("windows.edit.speed-edit", fallback: "按键调整"), ShortcutSpec.speedEdit)
+                Text(L10n.catalogueTitle(
+                    "help.speedEdit",
+                    fallback: "按住字母，滚动滚轮、在照片上拖动或按方向键，所选照片一起改。加按 ⇧ 更细；连按两下字母，或按住时双击照片，恢复默认。"
+                ))
+                .foregroundStyle(.secondary)
                 section(L10n.catalogueTitle("help.lightbox", fallback: "灯箱"), ShortcutSpec.workspace.filter { $0.scope == .lightbox })
                 section(L10n.catalogueTitle("help.canvas", fallback: "画面工具"), ShortcutSpec.workspace.filter {
                     $0.scope == .crop || $0.scope == .heal
@@ -355,7 +394,8 @@ struct KeyboardShortcutsView: View {
             ForEach(specs.indices, id: \.self) { index in
                 let spec = specs[index]
                 HStack {
-                    Text(store.title(for: spec.command)).lineLimit(1)
+                    Text(spec.speedEdit.map { store.control($0.id).title }
+                         ?? store.title(for: spec.command)).lineLimit(1)
                     Spacer()
                     if let slot = spec.slot {
                         Button(recording == slot ? L10n.catalogueTitle("shortcut.record", fallback: "请按键…")

@@ -50,6 +50,7 @@ import { DensitometerLayer, measure, useZoneTint } from './Densitometer'
 import { Compare } from './Compare'
 import { comparing } from './comparison'
 import { PrinterKeys } from './PrinterKeys'
+import { SpeedEdit } from './SpeedEdit'
 import { TestStrip } from './TestStrip'
 import { PresetName, PresetOverlay } from './PresetPicker'
 import s from './Preview.module.css'
@@ -105,6 +106,7 @@ export function Preview({ dropping }: { dropping: boolean }) {
       )}
       {!a || offline ? <Notice /> : null}
       {a && !offline && <PrinterKeys />}
+      <SpeedEdit />
       <Batch />
       <Importing />
       <Sharing />
@@ -178,8 +180,8 @@ function Importing() {
         {total !== undefined && `${completed} / ${total}`}
         <Action data-feature="shell.cancel-import">{t('cancel')}</Action>
       </div>
-      <progress aria-label={t('importing')} value={total === undefined ? undefined : completed} max={total || 1} />
-      <small data-feature="shell.import.words-guide">{t('import.guide')}</small>
+      <progress aria-label={t(progress.activity ?? 'importing')} data-feature="shell.import-package" value={total === undefined ? undefined : completed} max={total || 1} />
+      {!progress.activity?.startsWith('package.') && <small data-feature="shell.import.words-guide">{t('import.guide')}</small>}
     </div>
   )
 }
@@ -187,14 +189,22 @@ function Importing() {
 function Sharing() {
   const progress = useUI((s) => (s.state.batch || s.importing ? undefined : s.state.sharing))
   if (!progress) return null
+  const { stitching } = progress,
+    label = stitching ? t('stitch.progress', stitching) : t('share.progress')
   return (
-    <div className={'floating stack ' + s.batch} role="group" aria-label={t('share.progress')} data-feature="share.progress">
+    <div className={'floating stack ' + s.batch} role="group" aria-label={label} data-feature="share.progress">
       <div className="row">
-        <span className="cut grow">{t('share.preparing')}</span>
-        {progress.completed} / {progress.total}
+        {stitching ? (
+          <span className="cut grow" data-feature="stitch.progress">
+            {label}
+          </span>
+        ) : (
+          <span className="cut grow">{t('share.preparing')}</span>
+        )}
+        {stitching ? progress.completed + '%' : progress.completed + ' / ' + progress.total}
         <Action data-feature="share.cancel">{t('cancel')}</Action>
       </div>
-      <progress aria-label={t('share.progress')} value={progress.completed} max={progress.total || 1} />
+      <progress aria-label={label} value={progress.completed} max={progress.total || 1} />
     </div>
   )
 }

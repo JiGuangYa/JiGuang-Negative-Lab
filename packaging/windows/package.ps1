@@ -77,7 +77,7 @@ try {
         throw 'WebView2 bootstrapper SHA-256 mismatch'
     }
     $env:JNL_BOOTSTRAP = $bootstrap
-    # Share the import filter with per-user Open With. Never set the default handler.
+    # Share the import filter with per-user Open With. Never set the default handler of a picture type.
     (Get-Content "$PSScriptRoot/import-extensions.txt" -Raw).Trim() -split '\s+' | ForEach-Object {
         $ext = ".$_"
         "Root: HKCU; Subkey: `"Software\Classes\$ext`"; Flags: uninsdeletekeyifempty"

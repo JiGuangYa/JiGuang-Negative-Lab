@@ -1,17 +1,18 @@
 import { useRef, type ReactNode } from 'react'
 import { useUI, current, command, get, client, confirmAction, fail } from './store'
-import { language, presetText, t } from './i18n'
+import { locale, presetText, t } from './i18n'
 import { menuSpecs, labels, cropGuides, type MenuRow } from './bridge/generated/spec'
 import { cropChoices, cropPreset, cropTitle } from './cropFormats'
-import { arrangeRefusal, can, checked, cropTo, execute, keyOf, mark, menus, pickers, rollInView, rowFeature, rowLabel } from './commands'
+import { can, checked, cropTo, execute, keyOf, mark, menus, pickers, rollInView, rowRefusal, rowFeature, rowLabel } from './commands'
 import { activeSnapshot } from './Inspector'
 import { B, Dot, Menu, MenuItem, SubMenu, below, type Position } from './design/Controls'
 
 export type OpenMenu = { name: string; point: Position }
 const names = menuSpecs.map((menu) => menu.id)
 
-export function quit() {
-  const end = () => void client.invoke('host.close', {}).catch(fail)
+/** Asks about unsaved work first. `restart` opens JNL again afterwards. */
+export function quit(restart?: 'restart') {
+  const end = () => void client.invoke(restart === 'restart' ? 'host.restart' : 'host.close', {}).catch(fail)
   if (get().state.enabledCommands) {
     void client.invoke('studio.close', {}).then(ok => { if (ok) end() }).catch(fail)
   } else if (get().state.protection) confirmAction(t('shell.quit'), end, t('unsaved'))
@@ -73,7 +74,7 @@ function CommandMenu({ name, point, close, turn }: OpenMenu & { close: () => voi
     <Menu role="menu" label={t(name === 'convert' ? 'edit.convert' : 'menu.' + name)} point={point} close={close} turn={turn}>
       <Rows sections={name === 'convert' ? menus.develop.slice(0, 1) : menus[name]} />
       {name === 'file' && (
-        <MenuItem data-feature="shell.quit" label={t('shell.quit')} onClick={quit} />
+        <MenuItem data-feature="shell.quit" label={t('shell.quit')} onClick={() => quit()} />
       )}
       {name === 'help' && (
         <>
@@ -91,6 +92,7 @@ function Rows({ sections }: { sections: MenuRow[][] }) {
       !s.state.developmentPresets.some((p) => !p.isBuiltIn) && 'customPresets',
       !current(s)?.snapshots?.length && 'snapshots',
       !s.state.photoAlbums.length && 'photoAlbums',
+      s.state.secondDisplay.displays.length < 2 && 'displays',
     ].join(),
   )
   return sections
@@ -128,7 +130,7 @@ function Command({ row }: { row: MenuRow }) {
     checked: on,
     disabled: !enabled,
     hint: row.roll ? undefined : keyOf(name),
-    ...(!enabled && row.command?.startsWith('arrange.') && { title: arrangeRefusal(get()) }),
+    ...(!enabled && { title: rowRefusal(name, get()) ?? '' }),
     onClick: () => execute(name),
   }
   // These have no other control, so the parity check finds them here.
@@ -157,6 +159,16 @@ function Command({ row }: { row: MenuRow }) {
       return <MenuItem {...props} radio data-feature="edit.negative" />
     case 'edit.black-and-white':
       return <MenuItem {...props} radio data-feature="edit.black-and-white" />
+    case 'second-display.window':
+      return <MenuItem {...props} data-feature="second-display.window" />
+    case 'second-display.photo':
+      return <MenuItem {...props} radio data-feature="second-display.photo" />
+    case 'second-display.comparison':
+      return <MenuItem {...props} radio data-feature="second-display.comparison" />
+    case 'second-display.lightbox':
+      return <MenuItem {...props} radio data-feature="second-display.lightbox" />
+    case 'second-display.lock':
+      return <MenuItem {...props} data-feature="second-display.lock" />
     case 'library.group-none':
     case 'library.group-year':
     case 'library.group-stock':
@@ -176,8 +188,9 @@ function Choices({ of }: { of: string }) {
     near = useUI((s) => s.state.nearCropFormat),
     presets = useUI((s) => s.state.developmentPresets),
     preset = useUI((s) => s.state.activeDevelopmentPresetID),
-    albums = useUI((s) => s.state.photoAlbums)
-  const picker = { ratings: 'contact.rating', labels: 'contact.label', ratios: 'inspector.frame.ratio', guides: 'canvas.guide', orientations: 'library.orientation', photoAlbums: 'album.toggle' }[of] ?? 'preset.save'
+    albums = useUI((s) => s.state.photoAlbums),
+    second = useUI((s) => s.state.secondDisplay)
+  const picker = { ratings: 'contact.rating', labels: 'contact.label', ratios: 'inspector.frame.ratio', guides: 'canvas.guide', orientations: 'library.orientation', photoAlbums: 'album.toggle', displays: 'second-display.display' }[of] ?? 'preset.save'
   const enabled = useUI(() => can(picker))
   const choice = (key: string | number, label: string, on: boolean, pick: () => void, look?: ReactNode, hint?: string) => (
     <MenuItem key={key} radio label={label} checked={on} disabled={!enabled} onClick={pick} hint={hint}>
@@ -212,6 +225,12 @@ function Choices({ of }: { of: string }) {
       return presets
         .filter((p) => p.isBuiltIn === (of === 'presets'))
         .map((p) => choice(p.id, presetText(p), p.id === preset, () => command({ type: 'preset', action: 'apply', id: p.id })))
+    case 'displays':
+      return second.displays.map(({ id, name }, i) => (
+        <MenuItem key={id} radio data-feature="second-display.display" label={name} disabled={!enabled}
+          checked={second.displays.some((x) => x.id === second.displayID) ? id === second.displayID : !i}
+          onClick={() => command({ type: 'secondDisplay', action: 'display', display: id })} />
+      ))
     case 'photoAlbums':
       return albums.map((x) => (
         <MenuItem key={x.id} data-feature="album.toggle" label={x.name} checked={x.holds} disabled={!enabled}
@@ -221,7 +240,7 @@ function Choices({ of }: { of: string }) {
       const active = a && activeSnapshot(a)
       return (a?.snapshots ?? []).map((x) =>
         choice(x.id, x.name, x.id === active, () => command({ type: 'snapshot', action: 'apply', id: x.id }), undefined,
-          new Date((x.updatedAt ?? x.createdAt) * 1000 + 978307200000).toLocaleDateString(language, { dateStyle: 'medium' })),
+          new Date((x.updatedAt ?? x.createdAt) * 1000 + 978307200000).toLocaleDateString(locale, { dateStyle: 'medium' })),
       )
     }
   }

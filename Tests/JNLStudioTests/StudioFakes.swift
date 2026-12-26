@@ -38,6 +38,11 @@ final class TestPlatform: StudioPlatformServices {
     var badge: String?
     var attentionCount = 0
     var refresh: (@MainActor @Sendable () -> Void)?
+    var displays: [ConnectedDisplay] = []
+    var displaysChanged: (@MainActor @Sendable () -> Void)?
+    var secondDisplay: String?
+    func observeDisplays(_ changed: @escaping @MainActor @Sendable () -> Void) { displaysChanged = changed }
+    func showSecondDisplay(on id: String?) { secondDisplay = id }
 
     init(environment: [String: String]) {
         storage = LibraryStorageLocations(environment: environment)
@@ -58,7 +63,9 @@ final class TestPlatform: StudioPlatformServices {
         try FileManager.default.copyItem(at: original, to: destination)
     }
 
-    func choose(_ panel: StudioPanel) -> [URL] { urls }
+    /// One answer after another, then always `urls`.
+    var choices: [[URL]] = []
+    func choose(_ panel: StudioPanel) -> [URL] { choices.isEmpty ? urls : choices.removeFirst() }
     func reveal(_ url: URL) { revealed = url }
     func open(_ url: URL) { opened = url }
     var openedFiles: [(files: [URL], application: URL)] = []
@@ -137,6 +144,21 @@ actor TestEngine: StudioImageEngine {
     /// Files that are there and cannot be decoded.
     private var unreadable: Set<String> = []
     func refuse(_ names: Set<String>) { unreadable = names }
+
+    /// What a camera saw, for joining shots: linear sRGB per pixel.
+    private var shots: [String: @Sendable (Int, Int) -> SIMD3<Float>] = [:]
+    private(set) var shotFlatFields: [UUID?] = []
+    func record(shot: @escaping @Sendable (Int, Int) -> SIMD3<Float>, forFile name: String) { shots[name] = shot }
+    func stitchShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> StitchShot {
+        guard let shot = shots[asset.url.lastPathComponent] else { throw StitchProblem.unreadable }
+        shotFlatFields.append(flatFieldProfile?.effectiveRenderRevision)
+        let width = 240, height = 160
+        let writer = try StitchShotWriter(width: width, height: height, file: file)
+        var pixels: [Float] = []
+        for y in 0..<height { for x in 0..<width { let c = shot(x, y); pixels += [c.x, c.y, c.z, 1] } }
+        try pixels.withUnsafeBufferPointer { try writer.append($0) }
+        return try writer.finish()
+    }
 
     var scans: [String: DensityStatistics] = [:]
     private(set) var scanMaps = 0

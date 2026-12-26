@@ -210,6 +210,7 @@ export interface AdjustmentPatch {
   shadows?: number
   whites?: number
   blacks?: number
+  saturation?: number
   temperature?: number
   tint?: number
   preserveSprockets?: boolean
@@ -460,7 +461,7 @@ export interface RollCommand {
   action: RollAction
   value?: string
 }
-export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite"
+export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite" | "package"
 export interface CatalogCommand {
   action: CatalogAction
   id?: string
@@ -477,6 +478,7 @@ export interface PreferencesCommand {
   values: PreferencePatch
 }
 export interface PreferencePatch {
+  language?: InterfaceLanguage
   layout?: WorkspaceLayout
   appearance?: Appearance
   autoAdvance?: boolean
@@ -500,6 +502,7 @@ export interface PreferencePatch {
   textSize?: InterfaceTextSize
   notifies?: boolean
 }
+export type InterfaceLanguage = "system" | "zh-Hans" | "en" | "zh-Hant" | "ja"
 export interface WorkspaceLayout {
   sidebar: boolean
   inspector: boolean
@@ -808,6 +811,13 @@ export interface FineTuneCommand {
   group?: string
 }
 export type FineTuneControl = "exposure" | "contrast" | "tint" | "temperature"
+export interface SpeedEditCommand {
+  control: SpeedEditControl
+  by?: number
+  reset?: boolean
+  group: string
+}
+export type SpeedEditControl = "exposure" | "contrast" | "temperature" | "tint" | "blacks" | "whites" | "saturation"
 export interface TestStripCommand {
   action: TestStripAction
   index?: number
@@ -845,6 +855,13 @@ export interface OpenPlaceCommand {
   id: string
 }
 export type PaletteTarget = "roll" | "album" | "preset" | "stock" | "keyword"
+export interface SecondDisplayCommand {
+  action: SecondDisplayAction
+  display?: string
+  content?: SecondDisplayContent
+}
+export type SecondDisplayAction = "toggle" | "close" | "display" | "content" | "lock"
+export type SecondDisplayContent = "photo" | "comparison" | "lightbox"
 export interface Hello {
   version: string
   build: number
@@ -1014,6 +1031,7 @@ export interface StudioState {
   record?: RecordState
   lightbox?: LightboxState
   lightboxSettings: LightboxSettings
+  secondDisplay: SecondDisplayState
   queuePaused: boolean
   queueProblem?: StudioPhrase[]
   batch?: BatchOperationState
@@ -1218,6 +1236,8 @@ export interface FilmAsset {
   isLocked?: boolean
   lastExport?: ExportRecord
   retouchedFrom?: string
+  stitchedFrom?: string[]
+  stitchedInto?: string
 }
 export interface FilmAdjustments {
   highlightRollOff?: number
@@ -1493,6 +1513,7 @@ export interface ReleaseNotes {
   lines: string[]
 }
 export interface Preferences {
+  language?: InterfaceLanguage
   appearance: Appearance
   autoAdvance: boolean
   previewQuality: PreviewQuality
@@ -2038,6 +2059,20 @@ export interface LightboxMark {
   colorLabel: number
   isFavorite: boolean
 }
+export interface SecondDisplayState {
+  displays: ConnectedDisplay[]
+  content: SecondDisplayContent
+  displayID?: string
+  isOpen: boolean
+  isLocked: boolean
+  photos: string[]
+  details?: string[]
+}
+export interface ConnectedDisplay {
+  id: string
+  name: string
+  hasWorkspace: boolean
+}
 export interface BatchOperationState {
   kind?: BatchOperationKind
   total: number
@@ -2051,6 +2086,7 @@ export type BatchOperationKind = "conversion" | "dust"
 export interface SharePreparation {
   completed: number
   total: number
+  stitching?: number
 }
 export interface ArchiveStatus {
   folder?: string
@@ -2195,6 +2231,7 @@ export type StudioCommand =
   | ({ type: "cancelShare" })
   | ({ type: "copyPhotos" })
   | ({ type: "externalEdit" })
+  | ({ type: "stitch" })
   | ({ type: "chooseEditor" })
   | ({ type: "dragOut" } & DragOutCommand)
   | ({ type: "syncDensity" })
@@ -2257,6 +2294,7 @@ export type StudioCommand =
   | ({ type: "reuse" })
   | ({ type: "printerKeys" })
   | ({ type: "fineTune" } & FineTuneCommand)
+  | ({ type: "speedEdit" } & SpeedEditCommand)
   | ({ type: "testStrip" } & TestStripCommand)
   | ({ type: "jumpToStep" } & JumpToStepCommand)
   | ({ type: "renameFiles" } & RenameFilesCommand)
@@ -2267,3 +2305,4 @@ export type StudioCommand =
   | ({ type: "failures" } & FailuresCommand)
   | ({ type: "openPlace" } & OpenPlaceCommand)
   | ({ type: "goToRoll" })
+  | ({ type: "secondDisplay" } & SecondDisplayCommand)

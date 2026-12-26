@@ -83,6 +83,8 @@ cp "$project_dir/Support/ThirdPartyNotices.md" "$resources_dir/ThirdPartyNotices
 for localization_dir in "$project_dir"/Support/Localization/*.lproj(N); do
     cp -R "$localization_dir" "$resources_dir/"
 done
+# The Mac interface looks its text up by the Chinese in the code.
+node "$project_dir/scripts/localize-mac.mjs" "$resources_dir"
 
 if [[ -n "$source_commit" ]]; then
     # A change during the build also makes the recorded commit insufficient.

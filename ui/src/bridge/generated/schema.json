@@ -906,6 +906,9 @@
         "blacks": {
           "type": "number"
         },
+        "saturation": {
+          "type": "number"
+        },
         "temperature": {
           "type": "number"
         },
@@ -1930,7 +1933,8 @@
         "clear",
         "slide",
         "negative",
-        "blackAndWhite"
+        "blackAndWhite",
+        "package"
       ]
     },
     "CatalogCommand": {
@@ -1998,6 +2002,9 @@
     "PreferencePatch": {
       "type": "object",
       "properties": {
+        "language": {
+          "$ref": "#/$defs/InterfaceLanguage"
+        },
         "layout": {
           "$ref": "#/$defs/WorkspaceLayout"
         },
@@ -2069,6 +2076,15 @@
         }
       },
       "required": []
+    },
+    "InterfaceLanguage": {
+      "enum": [
+        "system",
+        "zh-Hans",
+        "en",
+        "zh-Hant",
+        "ja"
+      ]
     },
     "WorkspaceLayout": {
       "type": "object",
@@ -3478,6 +3494,38 @@
         "temperature"
       ]
     },
+    "SpeedEditCommand": {
+      "type": "object",
+      "properties": {
+        "control": {
+          "$ref": "#/$defs/SpeedEditControl"
+        },
+        "by": {
+          "type": "number"
+        },
+        "reset": {
+          "type": "boolean"
+        },
+        "group": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "control",
+        "group"
+      ]
+    },
+    "SpeedEditControl": {
+      "enum": [
+        "exposure",
+        "contrast",
+        "temperature",
+        "tint",
+        "blacks",
+        "whites",
+        "saturation"
+      ]
+    },
     "TestStripCommand": {
       "type": "object",
       "properties": {
@@ -3632,6 +3680,39 @@
         "preset",
         "stock",
         "keyword"
+      ]
+    },
+    "SecondDisplayCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/SecondDisplayAction"
+        },
+        "display": {
+          "type": "string"
+        },
+        "content": {
+          "$ref": "#/$defs/SecondDisplayContent"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "SecondDisplayAction": {
+      "enum": [
+        "toggle",
+        "close",
+        "display",
+        "content",
+        "lock"
+      ]
+    },
+    "SecondDisplayContent": {
+      "enum": [
+        "photo",
+        "comparison",
+        "lightbox"
       ]
     },
     "StudioCommand": {
@@ -4365,6 +4446,17 @@
           "properties": {
             "type": {
               "const": "externalEdit"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "stitch"
             }
           },
           "required": [
@@ -5661,6 +5753,31 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "speedEdit"
+            },
+            "control": {
+              "$ref": "#/$defs/SpeedEditControl"
+            },
+            "by": {
+              "type": "number"
+            },
+            "reset": {
+              "type": "boolean"
+            },
+            "group": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "control",
+            "group"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "testStrip"
             },
             "action": {
@@ -5816,6 +5933,27 @@
           },
           "required": [
             "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "secondDisplay"
+            },
+            "action": {
+              "$ref": "#/$defs/SecondDisplayAction"
+            },
+            "display": {
+              "type": "string"
+            },
+            "content": {
+              "$ref": "#/$defs/SecondDisplayContent"
+            }
+          },
+          "required": [
+            "type",
+            "action"
           ]
         }
       ]
@@ -6495,6 +6633,9 @@
         "lightboxSettings": {
           "$ref": "#/$defs/LightboxSettings"
         },
+        "secondDisplay": {
+          "$ref": "#/$defs/SecondDisplayState"
+        },
         "queuePaused": {
           "type": "boolean"
         },
@@ -6597,6 +6738,7 @@
         "webAlbumRecipe",
         "printMapSettings",
         "lightboxSettings",
+        "secondDisplay",
         "queuePaused",
         "libraryFolderURL",
         "archive",
@@ -7312,6 +7454,15 @@
           "$ref": "#/$defs/ExportRecord"
         },
         "retouchedFrom": {
+          "type": "string"
+        },
+        "stitchedFrom": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "stitchedInto": {
           "type": "string"
         }
       },
@@ -8400,6 +8551,9 @@
     "Preferences": {
       "type": "object",
       "properties": {
+        "language": {
+          "$ref": "#/$defs/InterfaceLanguage"
+        },
         "appearance": {
           "$ref": "#/$defs/Appearance"
         },
@@ -10637,6 +10791,67 @@
         "isFavorite"
       ]
     },
+    "SecondDisplayState": {
+      "type": "object",
+      "properties": {
+        "displays": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConnectedDisplay"
+          }
+        },
+        "content": {
+          "$ref": "#/$defs/SecondDisplayContent"
+        },
+        "displayID": {
+          "type": "string"
+        },
+        "isOpen": {
+          "type": "boolean"
+        },
+        "isLocked": {
+          "type": "boolean"
+        },
+        "photos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "details": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "displays",
+        "content",
+        "isOpen",
+        "isLocked",
+        "photos"
+      ]
+    },
+    "ConnectedDisplay": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "hasWorkspace": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "hasWorkspace"
+      ]
+    },
     "BatchOperationState": {
       "type": "object",
       "properties": {
@@ -10687,6 +10902,9 @@
           "type": "integer"
         },
         "total": {
+          "type": "integer"
+        },
+        "stitching": {
           "type": "integer"
         }
       },

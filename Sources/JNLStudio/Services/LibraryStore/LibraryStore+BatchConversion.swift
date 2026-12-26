@@ -7,7 +7,7 @@ package extension LibraryStore {
     /// Everything on screen, whatever is selected.
     var batchConversionCandidates: [FilmAsset] { convertible(batchScope) }
 
-    private var batchScope: [FilmAsset] { selectedSection == .trash ? [] : filteredAssets }
+    private var batchScope: [FilmAsset] { selectedSection == .trash ? [] : filteredAssets.filter { !isStitchPart($0) } }
 
     private func convertible(_ photos: [FilmAsset]) -> [FilmAsset] {
         photos.filter { !$0.isDeveloped && !isSourceMissing($0) }

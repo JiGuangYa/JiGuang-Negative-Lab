@@ -31,6 +31,8 @@ private struct SourceFailure: StudioMessageError {
 package struct WindowsScanDecoder: ScanHeaderReader {
     package init() {}
 
+    package var largestScan: Int? { WindowsImageDecoder.largestScan }
+
     package func metadata(for url: URL) throws -> ImageMetadata {
         try WindowsImageDecoder.metadata(for: url)
     }

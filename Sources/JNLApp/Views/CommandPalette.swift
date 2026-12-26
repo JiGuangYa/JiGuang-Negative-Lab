@@ -67,7 +67,10 @@ struct CommandPalette: View {
         }
         .padding()
         .frame(width: CGFloat(580).withText, height: 440)
-        .onAppear { focused = true }
+        .onAppear {
+            query = store.paletteText
+            focused = true
+        }
         .onExitCommand { store.showsCommandPalette = false }
     }
 
@@ -125,18 +128,5 @@ struct CommandPalette: View {
         case .stock: "film"
         case .keyword: "tag"
         }
-    }
-}
-
-extension ShortcutSpec {
-    var display: String {
-        guard hasKey else { return L10n.catalogueTitle("shortcut.none", fallback: "未设置") }
-        var value = ""
-        if modifiers.contains(.control) { value += "⌃" }
-        if modifiers.contains(.option) { value += "⌥" }
-        if modifiers.contains(.shift) { value += "⇧" }
-        if modifiers.contains(.command) { value += "⌘" }
-        let glyphs = ["left": "←", "right": "→", "up": "↑", "down": "↓", "return": "↩", "delete": "⌫", "escape": "⎋"]
-        return value + (glyphs[key] ?? key.uppercased())
     }
 }

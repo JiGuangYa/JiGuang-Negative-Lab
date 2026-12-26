@@ -220,6 +220,8 @@ final class WindowsHost {
                 let paths = text.components(separatedBy: "\n")
                 if ready { try send(event: "host.filesDropped", payload: ["paths": paths]) }
                 else { pending.append(contentsOf: paths) }
+            case "displays": Task { @MainActor [session] in session.displaysDidChange() }
+            case "secondClosed": Task { @MainActor [session] in session.closeSecondDisplay() }
             case "noticeOpened": Task { @MainActor [session] in session.noticeOpened() }
             case "close": try send(event: "host.closeRequested", payload: [:])
             case "theme": try send(event: "host.themeChanged", payload: themeInfo())
@@ -254,6 +256,11 @@ private enum JNLWindowsApplication {
         devtools = true
         #endif
         arguments.removeAll { $0 == "--devtools" }
+        if arguments.first == "--after" {
+            // Restarted for another language: the first process still saves.
+            if arguments.count > 1, let process = UInt32(arguments[1]) { jnl_wait_for_exit(process) }
+            arguments.removeFirst(min(2, arguments.count))
+        }
         let mode: Int32 = arguments.first == "--self-test" ? 1 : arguments.first == "--smoke-screenshot" ? 2 : 0
         let host = WindowsHost(mode: mode)
         let isTest = ProcessInfo.processInfo.environment["JNL_E2E"] == "1"

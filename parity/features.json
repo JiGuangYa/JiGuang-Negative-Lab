@@ -1353,6 +1353,19 @@
     ]
   },
   {
+    "id": "edit.speed-edit",
+    "area": "edit",
+    "titleZh": "按键调整",
+    "titleEn": "Speed edit",
+    "mac": "Sources/JNLApp/Views/Components/SpeedEditOverlay.swift#SpeedEditReadout",
+    "windows": "ui/src/SpeedEdit.tsx#SpeedEdit",
+    "tests": [
+      "ui/e2e/speed-edit.spec.ts",
+      "Tests/JNLStudioTests/SpeedEditTests.swift",
+      "Tests/JNLStudioBridgeTests/DarkroomTests.swift"
+    ]
+  },
+  {
     "id": "edit.test-strip",
     "area": "edit",
     "titleZh": "试条",
@@ -2052,6 +2065,18 @@
     "windows": "ui/src/Inspector.tsx#Develop",
     "tests": [
       "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.saturation",
+    "area": "inspector.develop",
+    "titleZh": "饱和度",
+    "titleEn": "Saturation",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "ui/e2e/speed-edit.spec.ts",
+      "Tests/JNLStudioBridgeTests/DarkroomTests.swift"
     ]
   },
   {
@@ -4209,7 +4234,7 @@
     "area": "settings",
     "titleZh": "导入后自动去色罩",
     "titleEn": "Convert after importing",
-    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#settings.language",
     "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
       "Tests/JNLStudioTests/ImportProgressTests.swift",
@@ -8463,6 +8488,78 @@
     ]
   },
   {
+    "id": "second-display.window",
+    "area": "second-display",
+    "titleZh": "第二显示器显示照片",
+    "titleEn": "Photo on a second display",
+    "mac": "Sources/JNLApp/JNLApp.swift#MenuRow",
+    "windows": "ui/src/Menus.tsx#Command",
+    "tests": [
+      "Tests/JNLStudioTests/SecondDisplayTests.swift",
+      "ui/e2e/second-display.spec.ts"
+    ]
+  },
+  {
+    "id": "second-display.photo",
+    "area": "second-display",
+    "titleZh": "第二显示器只看照片",
+    "titleEn": "Photo only on the second display",
+    "mac": "Sources/JNLApp/Views/SecondDisplayView.swift#SecondDisplayView",
+    "windows": "ui/src/Menus.tsx#Command",
+    "tests": [
+      "Tests/JNLStudioTests/SecondDisplayTests.swift",
+      "ui/e2e/second-display.spec.ts"
+    ]
+  },
+  {
+    "id": "second-display.comparison",
+    "area": "second-display",
+    "titleZh": "第二显示器前后对比",
+    "titleEn": "Before and after on the second display",
+    "mac": "Sources/JNLApp/Views/SecondDisplayView.swift#SecondDisplayView",
+    "windows": "ui/src/Menus.tsx#Command",
+    "tests": [
+      "Tests/JNLStudioTests/SecondDisplayTests.swift",
+      "ui/e2e/second-display.spec.ts"
+    ]
+  },
+  {
+    "id": "second-display.lightbox",
+    "area": "second-display",
+    "titleZh": "第二显示器灯箱",
+    "titleEn": "Lightbox on the second display",
+    "mac": "Sources/JNLApp/Views/SecondDisplayView.swift#SecondDisplayView",
+    "windows": "ui/src/Menus.tsx#Command",
+    "tests": [
+      "Tests/JNLStudioTests/SecondDisplayTests.swift",
+      "ui/e2e/second-display.spec.ts"
+    ]
+  },
+  {
+    "id": "second-display.lock",
+    "area": "second-display",
+    "titleZh": "第二显示器锁定照片",
+    "titleEn": "Lock the photo on the second display",
+    "mac": "Sources/JNLApp/Views/SecondDisplayView.swift#SecondDisplayView",
+    "windows": "ui/src/Menus.tsx#Command",
+    "tests": [
+      "Tests/JNLStudioTests/SecondDisplayTests.swift",
+      "ui/e2e/second-display.spec.ts"
+    ]
+  },
+  {
+    "id": "second-display.display",
+    "area": "second-display",
+    "titleZh": "选择照片所在的显示器",
+    "titleEn": "Choose the display for the photo",
+    "mac": "Sources/JNLApp/Services/AppKitPlatformServices.swift#displays",
+    "windows": "ui/src/Menus.tsx#Choices",
+    "tests": [
+      "Tests/JNLStudioTests/SecondDisplayTests.swift",
+      "ui/e2e/second-display.spec.ts"
+    ]
+  },
+  {
     "id": "survey.zoom",
     "area": "survey",
     "titleZh": "并排选片一起缩放和移动",
@@ -8629,6 +8726,30 @@
     ]
   },
   {
+    "id": "library.package",
+    "area": "library",
+    "titleZh": "胶卷打包",
+    "titleEn": "Package a roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#library.package",
+    "windows": "ui/src/Library.tsx#library.package",
+    "tests": [
+      "Tests/JNLStudioTests/RollPackageTests.swift",
+      "ui/e2e/roll-package.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.import-package",
+    "area": "shell",
+    "titleZh": "打开胶卷包",
+    "titleEn": "Open a roll package",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#shell.import-package",
+    "windows": "ui/src/Preview.tsx#shell.import-package",
+    "tests": [
+      "Tests/JNLStudioTests/RollPackageTests.swift",
+      "ui/e2e/roll-package.spec.ts"
+    ]
+  },
+  {
     "id": "inspector.info.words",
     "area": "inspector",
     "titleZh": "标题、说明和关键词",
@@ -8722,6 +8843,120 @@
     "tests": [
       "Tests/JNLCoreTests/NegativeDeveloperTests.swift",
       "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "shell.guide",
+    "area": "shell",
+    "titleZh": "使用手册",
+    "titleEn": "User guide",
+    "mac": "Sources/JNLApp/Views/GuideView.swift#GuideView",
+    "windows": "ui/src/Guide.tsx#Guide",
+    "tests": [
+      "Tests/JNLStudioTests/GuideTests.swift",
+      "ui/e2e/guide.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "guide.chapters",
+    "area": "guide",
+    "titleZh": "手册的章节",
+    "titleEn": "Chapters of the guide",
+    "mac": "Sources/JNLApp/Views/GuideView.swift#GuideView",
+    "windows": "ui/src/Guide.tsx#Guide",
+    "tests": [
+      "Tests/JNLStudioTests/GuideTests.swift",
+      "ui/e2e/guide.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "guide.search",
+    "area": "guide",
+    "titleZh": "搜索手册",
+    "titleEn": "Search the guide",
+    "mac": "Sources/JNLApp/Views/GuideView.swift#GuideView",
+    "windows": "ui/src/Guide.tsx#Guide",
+    "tests": [
+      "Tests/JNLStudioTests/GuideTests.swift",
+      "ui/e2e/guide.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "guide.show",
+    "area": "guide",
+    "titleZh": "从手册跳到控件和命令",
+    "titleEn": "Jump from the guide to controls and commands",
+    "mac": "Sources/JNLApp/Views/GuideView.swift#GuideView",
+    "windows": "ui/src/Guide.tsx#Guide",
+    "tests": [
+      "Tests/JNLStudioTests/GuideTests.swift",
+      "ui/e2e/guide.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "guide.help",
+    "area": "guide",
+    "titleZh": "面板旁的问号",
+    "titleEn": "Question marks beside panels",
+    "mac": "Sources/JNLApp/Views/GuideView.swift#GuideButton",
+    "windows": "ui/src/Guide.tsx#GuideLink",
+    "tests": [
+      "Tests/JNLStudioTests/GuideTests.swift",
+      "ui/e2e/guide.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "settings.language",
+    "area": "settings",
+    "titleZh": "界面语言",
+    "titleEn": "Interface language",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#GeneralSettingsView",
+    "windows": "ui/src/Sheets.tsx#settings.language",
+    "tests": [
+      "Tests/JNLCoreTests/InterfaceLanguageTests.swift",
+      "ui/e2e/languages.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "photo.stitch",
+    "area": "photo",
+    "titleZh": "拼接翻拍",
+    "titleEn": "Stitch overlapping shots",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLStudioTests/StitchStoreTests.swift",
+      "ui/e2e/stitch.spec.ts"
+    ]
+  },
+  {
+    "id": "stitch.progress",
+    "area": "stitch",
+    "titleZh": "拼接进度",
+    "titleEn": "Stitching progress",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#Sharing",
+    "tests": [
+      "Tests/JNLStudioTests/StitchStoreTests.swift",
+      "ui/e2e/stitch.spec.ts"
+    ]
+  },
+  {
+    "id": "contact.stitched",
+    "area": "contact",
+    "titleZh": "拼接照片和原片的标记",
+    "titleEn": "Badge of a stitched photo and its shots",
+    "mac": "Sources/JNLApp/Views/Components/ThumbnailImageView.swift#ThumbnailImageView",
+    "windows": "ui/src/Library.tsx#Contact",
+    "tests": [
+      "Tests/JNLStudioTests/StitchStoreTests.swift",
+      "ui/e2e/stitch.spec.ts"
     ]
   }
 ]

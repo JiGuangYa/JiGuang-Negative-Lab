@@ -92,8 +92,13 @@ struct FilmPreviewView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .transition(.opacity)
             }
+            if let text = store.speedEditText {
+                SpeedEditReadout(title: text.title, value: text.value, count: store.speedEditCount)
+                    .transition(.opacity)
+            }
         }
         .animation(.snappy(duration: 0.2), value: store.showsPrinterKeys)
+        .animation(.easeOut(duration: 0.18), value: store.speedEditReadout)
         .clipped()
         .onChange(of: store.isEditingFilmAperture) { _, isEditing in
             if isEditing { resetViewport() }
@@ -397,6 +402,7 @@ struct FilmPreviewView: View {
                 }
             }
             .background(PreviewScrollMonitor(handler: handleScroll))
+            .background(SpeedEditPointer(store: store))
         // jnl-feature: preview.offline
         } else if let asset = store.selectedAsset, store.isSourceMissing(asset) {
             ContentUnavailableView {
@@ -657,7 +663,7 @@ struct FilmPreviewView: View {
                     if let asset = store.selectedAsset, !store.isComparing, store.spatialEditingMode != .fade {
                         Label(
                             // jnl-feature: preview.compare
-                            store.isShowingOriginal ? "未调整原片" : (asset.isSlide == true ? asset.positiveTitle : asset.isConverted ? "JNL 正片" : "原始负片"),
+                            store.isShowingOriginal ? L10n.text("未调整原片") : (asset.isSlide == true ? asset.positiveTitle : asset.isConverted ? L10n.text("JNL 正片") : L10n.text("原始负片")),
                             systemImage: store.isShowingOriginal ? "eye" : (asset.isDeveloped ? "sparkles" : "film")
                         )
                         .font(.system(size: 11, weight: .semibold))
@@ -766,10 +772,13 @@ struct FilmPreviewView: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
-                        Text(L10n.catalogueTitle("import.guide", fallback: "从 Lightroom 或 Negative Lab 导出 XMP 后，和原片放在同一文件夹；JNL 只读取，不改原片。"))
-                            .font(.system(size: 8.5))
-                            .foregroundStyle(AppTheme.tertiaryLabel)
-                            .lineLimit(2)
+                        // jnl-feature: shell.import-package
+                        if progress.activity?.hasPrefix("package.") != true {
+                            Text(L10n.catalogueTitle("import.guide", fallback: "从 Lightroom 或 Negative Lab 导出 XMP 后，和原片放在同一文件夹；JNL 只读取，不改原片。"))
+                                .font(.system(size: 8.5))
+                                .foregroundStyle(AppTheme.tertiaryLabel)
+                                .lineLimit(2)
+                        }
                     }
                     .frame(maxWidth: 150, alignment: .leading)
                     .accessibilityElement(children: .combine)
@@ -784,7 +793,7 @@ struct FilmPreviewView: View {
                 .frame(height: 36)
                 .glassEffect(.regular, in: .capsule)
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel(L10n.catalogueTitle("windows.importing", fallback: "正在导入底片…"))
+                .accessibilityLabel(progress.activity.map { safetyText($0, "正在处理文件") } ?? L10n.catalogueTitle("windows.importing", fallback: "正在导入底片…"))
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
 
@@ -794,7 +803,11 @@ struct FilmPreviewView: View {
                     ProgressView(value: Double(progress.completed), total: Double(max(1, progress.total)))
                         .progressViewStyle(.linear)
                         .frame(width: 90)
-                    Text(L10n.catalogueTitle("windows.share.preparing", fallback: "正在准备照片") + "  \(progress.completed) / \(progress.total)")
+                    // jnl-feature: stitch.progress
+                    Text(progress.stitching.map {
+                        L10n.catalogueTitle("windows.stitch.progress", fallback: "正在拼接 %@ 张").replacingOccurrences(of: "%@", with: "\($0)")
+                            + "  \(progress.completed)%"
+                    } ?? L10n.catalogueTitle("windows.share.preparing", fallback: "正在准备照片") + "  \(progress.completed) / \(progress.total)")
                         .font(.system(size: 10.5, weight: .semibold))
                         .monospacedDigit()
                     // jnl-feature: share.cancel
@@ -1041,7 +1054,7 @@ struct FilmPreviewView: View {
                 Image(systemName: "checkmark.circle")
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
-            Text(store.isRendering ? "显影中…" : store.statusMessage)
+            Text(store.isRendering ? L10n.text("显影中…") : store.statusMessage)
                 .lineLimit(1)
                 .truncationMode(.tail)
             if let notice = store.exportNotice, !store.isRendering {
@@ -1309,8 +1322,8 @@ struct FilmPreviewView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
+        .help(L10n.text(help))
+        .accessibilityLabel(L10n.text(help))
     }
 
     private func setZoom(_ value: CGFloat, at anchor: CGSize = .zero) {
@@ -1333,6 +1346,8 @@ struct FilmPreviewView: View {
     /// left to the system.
     private func handleScroll(_ event: NSEvent, at anchor: CGSize) -> Bool {
         guard store.previewImage != nil,
+              // The wheel belongs to the key that is held down.
+              store.speedEditHold == nil,
               !store.isEditingFilmAperture,
               store.spatialEditingMode != .radialMask else { return false }
         let commandHeld = event.modifierFlags.contains(.command)
@@ -1706,7 +1721,7 @@ private struct ColorCheckerOverlay: View {
     }
 
     private func handle(_ index: Int, at point: CGPoint) -> some View {
-        let (number, name) = Self.handles[index]
+        let number = Self.handles[index].0, name = L10n.text(Self.handles[index].1)
         return ZStack {
             Circle()
                 .fill(AppTheme.accent.opacity(0.42))

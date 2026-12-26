@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { B, Pick, Sheet } from './design/Controls'
 import { Thumbnail } from './Library'
-import { t, language } from './i18n'
+import { t, locale } from './i18n'
 import { command, held, useUI } from './store'
 import type { RetakeGroup, RetakesCommand, FilmAsset } from './bridge/generated/studio'
 import s from './Stand.module.css'
@@ -60,7 +60,7 @@ function Review({ group, photos, canEdit }: { group: RetakeGroup; photos: FilmAs
             <span className="cut grow">
               <strong>{a.filename}</strong>
               <small>{a.capturedAt === undefined ? t('retake.unknown') :
-                new Date((a.capturedAt + 978307200) * 1000).toLocaleString(language)}</small>
+                new Date((a.capturedAt + 978307200) * 1000).toLocaleString(locale)}</small>
             </span>
             <span>
               {t('retake.focus', focus)}

@@ -75,10 +75,10 @@ package extension LibraryStore {
 package extension MaskKind {
     var title: String {
         let fallback = switch self {
-        case .radial: "径向"
-        case .linear: "线性渐变"
-        case .luminance: "亮度范围"
-        case .color: "颜色范围"
+        case .radial: L10n.text("径向")
+        case .linear: L10n.text("线性渐变")
+        case .luminance: L10n.text("亮度范围")
+        case .color: L10n.text("颜色范围")
         }
         return L10n.catalogueTitle("windows.mask." + rawValue, fallback: fallback)
     }

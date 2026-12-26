@@ -221,9 +221,10 @@ package extension LibraryStore {
         var known = allAssets.map(\.url)
         if !takingAll {
             // A slow drive takes a while to list. What was written since the
-            // session began is its first photo, not an old one.
+            // session began is its first photo, not an old one. The clock of a
+            // file is coarse: two seconds on FAT, some milliseconds on Windows.
             let existing = await Self.look(in: folder, leavingOut: exportDestinationFolder) ?? []
-            known += seen + existing.filter { $0.modified < began }.map(\.url)
+            known += seen + existing.filter { $0.modified < began - 2 }.map(\.url)
         }
         tetherWatch = FolderWatch(known: known)
         while !Task.isCancelled {
