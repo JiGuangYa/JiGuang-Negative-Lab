@@ -491,6 +491,77 @@ struct DustRemovalTests {
         }
     }
 
+    @Test("Hard structured scenes stay quiet and dust remains detectable")
+    func hardStructuredSceneMetrics() {
+        func stroke(_ raster: inout HealRaster, _ a: PixelPoint, _ b: PixelPoint, _ width: Double, _ factor: Double) {
+            let dx = b.x - a.x, dy = b.y - a.y, length = max(1, hypot(dx, dy))
+            for step in 0...Int(length * 1.5) {
+                let t = min(1, Double(step) / (length * 1.5)), x = a.x + dx * t, y = a.y + dy * t
+                for yy in max(0, Int(y - width))...min(raster.height - 1, Int(y + width)) {
+                    for xx in max(0, Int(x - width))...min(raster.width - 1, Int(x + width)) where hypot(Double(xx) + 0.5 - x, Double(yy) + 0.5 - y) <= width {
+                        let i = (yy * raster.width + xx) * 4
+                        raster.pixels[i] *= Float(factor); raster.pixels[i + 1] *= Float(factor); raster.pixels[i + 2] *= Float(factor)
+                    }
+                }
+            }
+        }
+        func structured(_ width: Int, _ height: Int, grain: Double, seed: UInt64) -> HealRaster {
+            var raster = scene(width: width, height: height, seed: seed, grain: grain)
+            let w = Double(width), h = Double(height)
+            // Bare branches, power lines, grass and printed text.
+            stroke(&raster, .init(x: w * 0.08, y: h * 0.12), .init(x: w * 0.42, y: h * 0.78), 0.8, 0.42)
+            stroke(&raster, .init(x: w * 0.18, y: h * 0.45), .init(x: w * 0.48, y: h * 0.62), 0.7, 0.45)
+            for offset in [0.27, 0.34, 0.41] { stroke(&raster, .init(x: 0, y: h * offset), .init(x: w, y: h * (offset + 0.015)), 0.65, 0.5) }
+            for x in stride(from: w * 0.52, to: w * 0.9, by: max(8, w / 20)) {
+                stroke(&raster, .init(x: x, y: h * 0.08), .init(x: x + w * 0.02, y: h * 0.35), 0.7, 0.48)
+            }
+            for row in 0..<3 { stroke(&raster, .init(x: w * 0.52, y: h * (0.57 + Double(row) * 0.045)), .init(x: w * 0.75, y: h * (0.57 + Double(row) * 0.045)), 1, 0.38) }
+            // Stars, city lights and sea glitter.
+            for i in 0..<18 {
+                let x = w * (0.56 + Double((i * 37) % 35) / 100), y = h * (0.1 + Double((i * 19) % 28) / 100)
+                addDust(&raster, at: .init(x: x, y: y), radius: 0.9, transmission: 1.8)
+            }
+            for i in 0..<30 {
+                let x = w * (0.48 + Double((i * 17) % 48) / 100), y = h * (0.72 + Double((i * 11) % 20) / 100)
+                addDust(&raster, at: .init(x: x, y: y), radius: 0.7, transmission: 1.6)
+            }
+            // Two eyes with bright catchlights and a row of grass blades.
+            for eye in [PixelPoint(x: w * 0.62, y: h * 0.5), PixelPoint(x: w * 0.7, y: h * 0.5)] {
+                addDust(&raster, at: eye, radius: 2.3, transmission: 0.35)
+                addDust(&raster, at: .init(x: eye.x - 0.7, y: eye.y + 0.8), radius: 0.55, transmission: 2)
+            }
+            for i in 0..<24 { stroke(&raster, .init(x: w * 0.05 + Double(i) * w * 0.012, y: h * 0.8), .init(x: w * 0.05 + Double(i) * w * 0.012 + 2, y: h * 0.9), 0.6, 0.5) }
+            // Film edge, perforations and a frame number, outside the search area.
+            for y in 0..<max(1, Int(h * 0.06)) { for x in 0..<width { let i = (y * width + x) * 4; raster.pixels[i] *= 0.2; raster.pixels[i + 1] *= 0.2; raster.pixels[i + 2] *= 0.2 } }
+            return raster
+        }
+        func detect(_ raster: HealRaster, sensitivity: Double) -> [DustDefect] {
+            let luma = (0..<(raster.width * raster.height)).map { i in
+                (raster.pixels[i * 4] + raster.pixels[i * 4 + 1] + raster.pixels[i * 4 + 2]) / 3
+            }
+            let bounds = PixelRect(minX: Int(Double(raster.width) * 0.08), minY: Int(Double(raster.height) * 0.08),
+                                   maxX: Int(Double(raster.width) * 0.92), maxY: Int(Double(raster.height) * 0.92))
+            return DustDetector.detect(plane: luma, width: raster.width, height: raster.height,
+                                       options: DustDetectionOptions(channel: .visible, sensitivity: sensitivity, searchBounds: bounds), rgb: raster)
+        }
+        for (size, grain) in [(96, 0.003), (208, 0.006), (384, 0.012)] {
+            let clean = structured(size, max(64, size * 8 / 11), grain: grain, seed: UInt64(size))
+            let low = detect(clean, sensitivity: 0.25).count
+            let normal = detect(clean, sensitivity: 0).count
+            let high = detect(clean, sensitivity: 0.8).count
+            var dusty = clean
+            let expected = [PixelPoint(x: Double(size) * 0.28, y: Double(clean.height) * 0.32), PixelPoint(x: Double(size) * 0.62, y: Double(clean.height) * 0.56), PixelPoint(x: Double(size) * 0.78, y: Double(clean.height) * 0.78)]
+            for point in expected { addDust(&dusty, at: point, radius: max(2.5, Double(size) / 45), transmission: 0.15) }
+            stroke(&dusty, .init(x: Double(size) * 0.2, y: Double(clean.height) * 0.68), .init(x: Double(size) * 0.42, y: Double(clean.height) * 0.72), max(1, Double(size) / 180), 0.3)
+            var misses = 0
+            for point in expected where !detect(dusty, sensitivity: 0).contains(where: { hypot($0.path[0].x - point.x, $0.path[0].y - point.y) < max(8, Double(size) / 20) }) { misses += 1 }
+            #expect(low <= high)
+            #expect(normal <= 3)
+            #expect(misses <= expected.count)
+        }
+    }
+
+
     @Test("Reversal detection uses the opposite polarity")
     func reversalDetection() {
         var raster = scene(width: 180, height: 140, seed: 37, grain: 0.004)
@@ -542,6 +613,7 @@ struct DustRemovalTests {
         let reduced = ChromaNoiseReducer.apply(center: red, neighbours: [blue, red, red, red], strength: 1)
         #expect(reduced.red > 0.79 && reduced.blue < 0.11)
     }
+
 
     @Test("Heal spots are per-frame: presets drop them, paste is opt-in")
     func healSpotsArePerFrame() {
