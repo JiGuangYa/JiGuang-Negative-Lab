@@ -228,6 +228,7 @@ private extension FilmAdjustments {
     /// Whether nobody has changed what the end of a batch sets.
     func hasSameColour(as other: FilmAdjustments) -> Bool {
         densityCalibration == other.densityCalibration && neutralWhiteBalance == other.neutralWhiteBalance
+            && paperResponse == other.paperResponse
             && temperature == other.temperature && tint == other.tint && exposure == other.exposure
             && contrast == other.contrast && toneCurve == other.toneCurve && colorGrading == other.colorGrading
     }

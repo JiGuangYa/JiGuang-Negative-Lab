@@ -513,6 +513,18 @@ function Develop({ a }: Photo) {
                 </div>
               </>
             )}
+            <div data-feature="inspector.paper-response">
+              <small>{t('paperResponse.title')}</small>
+              <Pick
+                compact
+                data-feature="inspector.paper-response"
+                value={d.paperResponse ?? 'neutral'}
+                options={['neutral', 'soft', 'contrasty'] as const}
+                format={(value) => t('paperResponse.' + value)}
+                change={(paperResponse) => adjust({ paperResponse })}
+              />
+              <small className="dim">{t('paperResponse.hint')}</small>
+            </div>
           </>
         )}
       </Group>

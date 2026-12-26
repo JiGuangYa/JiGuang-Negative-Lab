@@ -2510,6 +2510,7 @@ actor ImagePipeline: StudioSourceReader {
             borderTone: NegativeBorderTone(rawValue: adjustments.borderTone.rawValue) ?? .warmWhite,
             conversionMethod: adjustments.resolvedNegativeConversionMethod,
             densityCalibration: adjustments.densityCalibration,
+            paperResponse: adjustments.paperResponse,
             sourceFlatFieldRevision: sourceFlatFieldRevision
         )
         let density = DensityDevelopmentProfile(
@@ -2549,6 +2550,7 @@ actor ImagePipeline: StudioSourceReader {
             CIVector(x: matrix.row2.red, y: matrix.row2.green, z: matrix.row2.blue, w: 0),
             density.crosstalkStrength,
             sharedSettings.gammaScale,
+            Float(sharedSettings.paperResponse?.gpuValue ?? 0),
             CIVector(
                 x: density.channelSlope?.red ?? 1,
                 y: density.channelSlope?.green ?? 1,

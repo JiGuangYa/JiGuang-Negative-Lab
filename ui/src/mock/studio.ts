@@ -133,7 +133,8 @@ function balanced(a: FilmAsset, roll: FilmRoll, { balancesColour, keepsQuietScen
     sourceFlatFieldRevision: roll.flatFieldProfile?.isEnabled ? roll.flatFieldProfile.renderRevision : undefined,
   }
   const quiet = keepsQuietScenes && roll.assets.indexOf(a) % 5 === 4 && (cal?.whiteHeadroom === undefined || cal.isHeadroomAutomatic)
-  return { ...d, neutralWhiteBalance, ...(quiet && { densityCalibration: { ...cal, whiteHeadroom: 1.3, isHeadroomAutomatic: true } }) }
+  return { ...d, paperResponse: d.paperResponse ?? 'neutral', densityCalibration: cal, neutralWhiteBalance,
+    ...(quiet && { densityCalibration: { ...cal, whiteHeadroom: 1.3, isHeadroomAutomatic: true } }) }
 }
 /** As FilmAsset.treatAsSlide: each kind of film keeps its own settings. */
 function treated(a: FilmAsset, slide: boolean): FilmAsset {
@@ -702,8 +703,8 @@ export function mock(q: URLSearchParams): Transport {
     tick()
   }
   function applyingPreset(d: FilmAdjustments, preset: FilmAdjustments) {
-    const { negativeConversionMethod, densityCalibration, skinProtection } = d
-    return { ...paste(d, preset), negativeConversionMethod, densityCalibration, skinProtection }
+    const { negativeConversionMethod, densityCalibration, paperResponse, skinProtection } = d
+    return { ...paste(d, preset), negativeConversionMethod, densityCalibration, paperResponse, skinProtection }
   }
   let promptReply: ((include: boolean, alternative?: boolean) => void) | undefined
   /** The photos of a new roll by folder, in the order of their paths. */
@@ -2131,6 +2132,8 @@ export function mock(q: URLSearchParams): Transport {
           break
         }
         const values = { ...c.values, ...Object.fromEntries((c.clear ?? []).map((key) => [key, undefined])) }
+        if (c.values.densityCalibration)
+          values.densityCalibration = { ...a?.adjustments.densityCalibration, ...c.values.densityCalibration }
         const linked = s.linkDevelopment && Object.keys(values).every((k) =>
           !['localAdjustments', 'neutralWhiteBalance', 'densityCalibration', 'straightenDegrees', 'keystoneHorizontal',
             'keystoneVertical', 'crop', 'preserveSprockets'].includes(k))

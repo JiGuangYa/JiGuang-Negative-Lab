@@ -1,4 +1,4 @@
 # Written by scripts/build-metal-kernels.sh; verify with --check.
 # Compiled with: Apple metal version 32023.928 (metalfe-32023.928.1)
-75453e118c17ebe03da9be0c30c9fc1049ee0e4a6d4d4d8e2ea6daf3bfffe857  JNLKernels.ci.metal
-043f1ea8a490a8bbaaf1cc38a072caaa0eacba531211d95403ba94702f6ff565  JNLKernels.metallib
+15281278ad76ed1633913bbd1f50ade996b54297079b053ceca31609f453074b  JNLKernels.ci.metal
+2767bda055255801ff09d0ba8c4a16a7dfb1f43c567b03ece9a49ef2d48e9525  JNLKernels.metallib

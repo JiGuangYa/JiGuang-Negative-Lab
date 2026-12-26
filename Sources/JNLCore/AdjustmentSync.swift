@@ -80,6 +80,7 @@ extension FilmAdjustments {
             result.negativeConversionMethod = source.negativeConversionMethod
             result.gamma = source.gamma
             result.saturation = source.saturation
+            result.paperResponse = source.paperResponse
             var calibration = source.densityCalibration?.withoutAutomaticValues.withoutSpatialMarkers
             // The white of a frame without one of its own stays with that frame.
             if let own = densityCalibration?.maximumDensity, own.isRollWhite == true, calibration?.maximumDensity == nil {
@@ -199,6 +200,7 @@ public extension FilmAdjustments {
         copy(\.shadowRollOff)
         copy(\.toneModel)
         copy(\.negativeConversionMethod)
+        copy(\.paperResponse)
         copy(\.skinProtection)
         copy(\.colorLookID)
         copy(\.borderTone)

@@ -2752,3 +2752,15 @@
 "studio.dustBatchFailed" = ", %@ failed to read";
 "inspector.chromaNoiseReduction" = "Colour noise reduction";
 "windows.heal.chroma-noise" = "Colour noise reduction";
+"windows.paperResponse.title" = "Print paper response";
+"windows.paperResponse.neutral" = "Neutral";
+"windows.paperResponse.soft" = "Soft";
+"windows.paperResponse.contrasty" = "Contrast";
+"windows.paperResponse.help" = "Model a neutral, soft or contrasty colour-paper response after negative conversion.";
+"paperResponse.title" = "Print paper response";
+"paperResponse.neutral" = "Neutral";
+"paperResponse.soft" = "Soft";
+"paperResponse.contrasty" = "Contrast";
+"paperResponse.hint" = "Applied after negative conversion; older photos stay neutral until you choose one.";
+"windows.colorChart.hint" = "Shoot a ColorChecker on this roll to fit camera/dye crosstalk and make the whole roll more accurate.";
+

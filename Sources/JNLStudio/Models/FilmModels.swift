@@ -78,6 +78,16 @@ package extension NegativeConversionMethod {
     }
 }
 
+package extension ColorPaperResponse {
+    var title: String {
+        switch self {
+        case .neutral: L10n.catalogueTitle("windows.paperResponse.neutral", fallback: "中性")
+        case .soft: L10n.catalogueTitle("windows.paperResponse.soft", fallback: "柔和")
+        case .contrasty: L10n.catalogueTitle("windows.paperResponse.contrasty", fallback: "反差")
+        }
+    }
+}
+
 /// Preferences domain. `JNL_DEFAULTS_SUITE` isolates QA and diagnostics runs
 /// from the user's real preferences, like the `JNL_*_PATH` data overrides.
 package enum AppDefaults {
@@ -631,7 +641,9 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
 
     /// Marks a photo that was given a look as developed.
     package mutating func markDeveloped() {
-        if isSlide != true { isConverted = true }
+        if isSlide != true {
+            isConverted = true
+        }
     }
 
     package mutating func relink(to url: URL, info: OriginalFileInfo?, changed: Bool = false) {

@@ -7824,5 +7824,17 @@
       "Tests/JNLCoreTests/DustRemovalTests.swift",
       "ui/e2e/parity.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.paper-response",
+    "area": "inspector",
+    "titleZh": "相纸响应",
+    "titleEn": "Print paper response",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#densityCalibrationPanel",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLCoreTests/NegativeDeveloperTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
   }
 ]

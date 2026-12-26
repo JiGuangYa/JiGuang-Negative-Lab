@@ -30,6 +30,7 @@ struct AdjustmentPatch: Codable {
     let skinProtection: Double?
     let negativeConversionMethod: NegativeConversionMethod?
     let densityCalibration: DensityCalibration?
+    let paperResponse: ColorPaperResponse?
     let straightenDegrees: Double?
     let keystoneVertical: Double?
     let keystoneHorizontal: Double?
@@ -176,6 +177,7 @@ extension StudioBridge {
             }
             for (key, value) in scalars { if let value { s.control(key).set(value, in: s) } }
             if let method = v.negativeConversionMethod { s.setNegativeConversionMethod(method) }
+            if let response = v.paperResponse { s.setPaperResponse(response) }
             if let value = v.preserveSprockets { s.setPreserveSprockets(value) }
             if let value = v.borderTone { s.setBorderTone(value) }
             if let mono = v.monochrome {

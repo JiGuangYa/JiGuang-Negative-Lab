@@ -114,6 +114,14 @@ test('highlight and shadow roll-off start off and adjust independently', async (
   await expect(toe).toHaveValue('0')
 })
 
+test('new colour conversion exposes paper response', async ({ page }) => {
+  await load(page)
+  const response = feature(page, 'inspector.paper-response')
+  await expect(response).toBeVisible()
+  await response.locator('select').selectOption('contrasty')
+  await expect(response).toContainText(/Contrast|反差/)
+})
+
 test('folds persist without moving headers and tools reveal their controls', async ({ page }) => {
   await load(page)
   const fold = (section: string) => page.locator('[data-feature="inspector.fold"][data-section="' + section + '"]')

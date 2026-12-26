@@ -123,6 +123,7 @@ inline float skin(float3 color) {
     float4 densityRow2,
     float densityCrosstalkStrength,
     float densityGrade,
+    float densityPaperResponse,
     float4 densityChannelSlope,
     coreimage::destination dest
 ) {
@@ -171,6 +172,20 @@ inline float skin(float3 color) {
             0.0,
             1.0
         );
+        // Keep neutral exactly identical to the historic density path. The
+        // soft and contrasty responses model the modest grade changes of
+        // colour print paper and retain exact black and white endpoints.
+        float paperMultiplier = densityPaperResponse > 1.5 ? 1.22 :
+            (densityPaperResponse > 0.5 ? 0.78 : 1.0);
+        if (paperMultiplier != 1.0) {
+            float paperGrade = clamp(grade * paperMultiplier, 0.001, 8.0);
+            float paperDenominator = max(pow(10.0, paperGrade) - 1.0, 0.000001);
+            densityPositiveLinear = clamp(
+                (pow(float3(10.0), normalizedDensity * paperGrade) - 1.0) / paperDenominator,
+                0.0,
+                1.0
+            );
+        }
     } else {
         float3 span = max(high.rgb - low.rgb, float3(0.001));
         positive = clamp((high.rgb - perceptual) / span, 0.0, 1.0);

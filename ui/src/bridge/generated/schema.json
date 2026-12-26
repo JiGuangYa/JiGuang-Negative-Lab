@@ -861,6 +861,9 @@
         "densityCalibration": {
           "$ref": "#/$defs/DensityCalibration"
         },
+        "paperResponse": {
+          "$ref": "#/$defs/ColorPaperResponse"
+        },
         "straightenDegrees": {
           "type": "number"
         },
@@ -1348,6 +1351,13 @@
         "maxDeltaE",
         "uncalibratedMeanDeltaE",
         "fittedAt"
+      ]
+    },
+    "ColorPaperResponse": {
+      "enum": [
+        "neutral",
+        "soft",
+        "contrasty"
       ]
     },
     "FrameCrop": {
@@ -6739,6 +6749,9 @@
         },
         "densityCalibration": {
           "$ref": "#/$defs/DensityCalibration"
+        },
+        "paperResponse": {
+          "$ref": "#/$defs/ColorPaperResponse"
         },
         "straightenDegrees": {
           "type": "number"

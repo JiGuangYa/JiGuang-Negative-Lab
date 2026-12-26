@@ -6,6 +6,7 @@ import JNLCore
 struct Developer: Sendable {
     let density: DensityDevelopmentProfile?
     let grade: Double
+    let paperResponse: ColorPaperResponse
     let denseLimit: RGB
     let legacy: Bool
     let r, g, b: Curve
@@ -16,11 +17,14 @@ struct Developer: Sendable {
             analysis: analysis, calibration: a.densityCalibration,
             sourceFlatFieldRevision: revision, rollReference: roll)
         let settings = NegativeDevelopmentSettings(
-            gammaScale: a.gamma, conversionMethod: a.resolvedNegativeConversionMethod)
+            gammaScale: a.gamma, conversionMethod: a.resolvedNegativeConversionMethod,
+            paperResponse: a.paperResponse)
+        let response = a.paperResponse ?? .neutral
         let useDensity = a.resolvedNegativeConversionMethod == .densityV1 && profile.isValid
         legacy = !useDensity
         denseLimit = useDensity ? RGB(profile.denseLinear) : .zero
         grade = a.gamma
+        paperResponse = response
         saturation = Float(settings.saturation)
         density = useDensity && profile.crosstalkStrength != 0 ? profile : nil
         let base = RGB(profile.baseLinear)
@@ -33,10 +37,9 @@ struct Developer: Sendable {
                 let anchor = max(0.000001, base[j])
                 let span = max(0.025, range[j])
                 let grade = min(8, max(0.001, Float(a.gamma)))
-                let denominator = pow(10, grade) - 1
                 return Curve(4096, upper: sqrt(anchor)) { x in
                     let d = min(1, max(0, log10(anchor / max(0.000001, x * x)) / span))
-                    return (pow(10, d * grade) - 1) / denominator
+                    return Float(response.applying(to: Double(d), baseGrade: Double(grade)))
                 }
             }
             let span = max(0.001, high[j] - low[j])
@@ -54,7 +57,7 @@ struct Developer: Sendable {
         if let density {
             let d = density.normalizedDensity(forLinearRGB: raw.value)
             func paper(_ value: Double) -> Float {
-                Float(DensityDevelopmentProfile.paperCurve(value, grade: grade))
+                Float(paperResponse.applying(to: value, baseGrade: grade))
             }
             return RGB(paper(d.red), paper(d.green), paper(d.blue))
         }
