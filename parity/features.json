@@ -7812,5 +7812,41 @@
     "tests": [
       "ui/e2e/safety.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.automatic-colour",
+    "area": "inspector",
+    "titleZh": "自动串色校正",
+    "titleEn": "Automatic dye/camera correction",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#colorChartSection",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLCoreTests/DensityDevelopmentTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.automatic-colour-strength",
+    "area": "inspector",
+    "titleZh": "自动串色强度",
+    "titleEn": "Automatic dye/camera correction strength",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#colorChartSection",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLCoreTests/DensityDevelopmentTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.paper-response",
+    "area": "inspector",
+    "titleZh": "相纸响应",
+    "titleEn": "Print paper response",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#densityCalibrationPanel",
+    "windows": "ui/src/Inspector.tsx#Develop",
+    "tests": [
+      "Tests/JNLCoreTests/NegativeDeveloperTests.swift",
+      "ui/e2e/development.spec.ts"
+    ]
   }
 ]

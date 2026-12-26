@@ -200,6 +200,7 @@ export interface AdjustmentPatch {
   skinProtection?: number
   negativeConversionMethod?: NegativeConversionMethod
   densityCalibration?: DensityCalibration
+  paperResponse?: ColorPaperResponse
   straightenDegrees?: number
   keystoneVertical?: number
   keystoneHorizontal?: number
@@ -297,6 +298,7 @@ export interface DensityCalibration {
   maximumDensity?: DensityReference
   crosstalkMatrix?: DensityCrosstalkMatrix
   crosstalkStrength?: number
+  isCrosstalkAutomatic?: boolean
   channelSlope?: RGBValue
   colorChart?: ColorChartFit
   whiteHeadroom?: number
@@ -322,6 +324,7 @@ export interface ColorChartFit {
   sourceAssetID?: string
   fittedAt: number
 }
+export type ColorPaperResponse = "neutral" | "soft" | "contrasty"
 export interface FrameCrop {
   aspect: CropAspectPreset
   format?: CropAspectPreset
@@ -1136,6 +1139,7 @@ export interface FilmAdjustments {
   skinProtection?: number
   negativeConversionMethod?: NegativeConversionMethod
   densityCalibration?: DensityCalibration
+  paperResponse?: ColorPaperResponse
   straightenDegrees?: number
   keystoneVertical?: number
   keystoneHorizontal?: number

@@ -184,17 +184,12 @@ package extension LibraryStore {
 
     func setColorChartStrength(_ value: Double) {
         guard let calibration = selectedAsset?.adjustments.densityCalibration,
-              calibration.hasColorChartCalibration else { return }
+              calibration.hasColorChartCalibration || calibration.hasAutomaticCrosstalk else { return }
         let rounded = (min(1, max(0, value.isFinite ? value : 1)) * 100).rounded() / 100
         updateAdjustment(
             \.densityCalibration,
-            calibration.settingColorChart(
-                matrix: calibration.crosstalkMatrix,
-                channelSlope: calibration.channelSlope,
-                strength: rounded,
-                fit: calibration.colorChart
-            ),
-            actionName: "色卡校准强度"
+            calibration.settingCrosstalkStrength(rounded),
+            actionName: calibration.hasAutomaticCrosstalk ? "自动串色强度" : "色卡校准强度"
         )
     }
 

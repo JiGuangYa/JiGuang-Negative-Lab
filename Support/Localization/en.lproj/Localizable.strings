@@ -2743,3 +2743,20 @@
 "windows.card.failed" = "Could not copy or verify all files. Nothing was imported. Check the card, disk space and permissions, then retry with a folder outside the card. Verified copies remain on disk.";
 "windows.card.verifying" = "Copying and verifying";
 "windows.shell.card-import" = "Import from a memory card";
+
+"windows.paperResponse.title" = "Print paper response";
+"windows.paperResponse.neutral" = "Neutral";
+"windows.paperResponse.soft" = "Soft";
+"windows.paperResponse.contrasty" = "Contrast";
+"windows.paperResponse.help" = "Model a neutral, soft or contrasty colour-paper response after negative conversion.";
+"paperResponse.title" = "Print paper response";
+"paperResponse.neutral" = "Neutral";
+"paperResponse.soft" = "Soft";
+"paperResponse.contrasty" = "Contrast";
+"paperResponse.hint" = "Applied after negative conversion; older photos stay neutral until you choose one.";
+"automaticColour.title" = "Automatic dye/camera correction";
+"automaticColour.hint" = "Conservative correction from measured film overlap; adjust the strength or shoot a ColorChecker for a precise fit.";
+"windows.colorChart.hint" = "Shoot a ColorChecker on this roll to fit camera/dye crosstalk and make the whole roll more accurate.";
+"windows.inspector.automatic-colour" = "Automatic dye/camera correction";
+"windows.inspector.automatic-colour-strength" = "Automatic correction strength";
+"windows.inspector.paper-response" = "Print paper response";

@@ -878,6 +878,28 @@ struct InspectorView: View {
 
             colorChartSection(calibration)
 
+            // jnl-feature: inspector.paper-response
+            VStack(alignment: .leading, spacing: 5) {
+                Text(L10n.catalogueTitle("windows.paperResponse.title", fallback: "相纸响应"))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(AppTheme.secondaryLabel)
+                Picker(
+                    L10n.catalogueTitle("windows.paperResponse.title", fallback: "相纸响应"),
+                    selection: Binding(
+                        get: { store.selectedAsset?.adjustments.paperResponse ?? .neutral },
+                        set: store.setPaperResponse
+                    )
+                ) {
+                    ForEach(ColorPaperResponse.allCases) { response in
+                        Text(response.title).tag(response)
+                    }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .controlSize(.small)
+                .help(L10n.catalogueTitle("windows.paperResponse.help", fallback: "在去色罩后模拟彩色相纸的柔和或反差响应"))
+            }
+
             if let warning = density.resamplingWarning {
                 Label(warning, systemImage: "arrow.clockwise.circle")
                     .font(.system(size: 10, weight: .medium))
@@ -901,6 +923,7 @@ struct InspectorView: View {
     // jnl-feature: inspector.develop.delta
     private func colorChartSection(_ calibration: DensityCalibration?) -> some View {
         let calibrated = calibration?.hasColorChartCalibration == true
+        let automatic = calibration?.hasAutomaticCrosstalk == true
         Divider()
             .padding(.vertical, 2)
         Button {
@@ -946,7 +969,23 @@ struct InspectorView: View {
                 .controlSize(.mini)
             }
         } else {
-            Text("在本卷某一帧拍下色卡，即可校准胶片与相机的串色，让整卷颜色更准")
+            if automatic {
+                // jnl-feature: inspector.automatic-colour
+                Label(
+                    L10n.catalogueTitle("automaticColour.title", fallback: "已应用自动串色校正"),
+                    systemImage: "wand.and.stars"
+                )
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(AppTheme.success)
+                AdjustmentSlider(
+                    // jnl-feature: inspector.automatic-colour-strength
+                    store.control(.chartStrength), value: (calibration?.crosstalkStrength ?? 0) * 100,
+                    tint: AppTheme.accent, store: store
+                )
+            }
+            Text(automatic
+                ? L10n.catalogueTitle("automaticColour.hint", fallback: "强度可调；拍摄色卡后可改用精确校准")
+                : L10n.catalogueTitle("windows.colorChart.hint", fallback: "在本卷某一帧拍下色卡，即可校准胶片与相机的串色，让整卷颜色更准"))
                 .font(.system(size: 10))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)

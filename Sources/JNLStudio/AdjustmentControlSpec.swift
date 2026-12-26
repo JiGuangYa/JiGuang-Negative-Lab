@@ -153,7 +153,7 @@ package struct AdjustmentControlSpec: Identifiable {
     @MainActor package func isEnabled(in store: LibraryStore) -> Bool {
         guard store.selectedAsset != nil, tab == .info || !store.inspectorEditingDisabled else { return false }
         return switch id {
-        case .chartStrength: store.selectedAsset?.adjustments.densityCalibration?.hasColorChartCalibration == true
+        case .chartStrength: store.selectedAsset?.adjustments.densityCalibration?.hasColorChartCalibration == true || store.selectedAsset?.adjustments.densityCalibration?.hasAutomaticCrosstalk == true
         case .neutralStrength: store.selectedAsset?.adjustments.neutralWhiteBalance != nil
         case .whiteHeadroom: store.selectedAsset.map(store.isBalanceable) == true
         case .centerX, .centerY, .radiusX, .radiusY, .maskFeather, .maskEnabled,

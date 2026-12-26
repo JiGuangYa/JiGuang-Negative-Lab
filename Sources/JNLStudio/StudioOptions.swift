@@ -125,7 +125,7 @@ package extension AdjustmentSyncGroups {
 
     var detail: String {
         switch self {
-        case .negativeConversion: "显影方法、伽马、饱和度与 Dmin/Dmax 参考值（不含取样点位置）"
+        case .negativeConversion: "显影方法、伽马、饱和度、串色校正、相纸响应与 Dmin/Dmax 参考值（不含取样点位置）"
         case .tone: "曝光、对比度、高光、阴影、白色与黑色色阶"
         case .toneCurve: "RGB 曲线与红、绿、蓝单色曲线"
         case .whiteBalance: "色温与色调滑杆"

@@ -40,6 +40,12 @@ export function makeRoll(name: string, index: number, count: number, paths?: str
       paths?.[i]?.split(/[\\/]/).pop() ||
       ['KAM', 'ALP', 'SIL', 'LAB'][index] + '_' + String(i + 1).padStart(3, '0') + '.tif'
     const isConverted = !paths && i % 6 !== 4 && i % 12 !== 6
+    const automaticColour = isConverted ? {
+      crosstalkStrength: 0.7,
+      channelSlope: rgb(0.95, 1, 0.9),
+      crosstalkMatrix: { row0: rgb(1, -0.1, -0.025), row1: rgb(-0.08, 1, -0.1), row2: rgb(-0.02, -0.1, 1) },
+      isCrosstalkAutomatic: true,
+    } : undefined
     const wide = scene(filename) === 7
     return {
       id: id(),
@@ -53,9 +59,9 @@ export function makeRoll(name: string, index: number, count: number, paths?: str
       isEdited: isConverted,
       isConverted,
       rawEXIFOrientation: /\.(nef|cr3|arw|dng)$/i.test(filename) ? 6 : 1,
-      adjustments: /\.(nef|cr3|arw|dng)$/i.test(filename)
-        ? { ...defaults, geometryOrder: 'scanFirst', rotationQuarterTurns: 1 }
-        : { ...defaults, geometryOrder: 'scanFirst' },
+      adjustments: /.(nef|cr3|arw|dng)$/i.test(filename)
+        ? { ...defaults, ...(automaticColour && { densityCalibration: automaticColour, paperResponse: 'neutral' as const }), geometryOrder: 'scanFirst', rotationQuarterTurns: 1 }
+        : { ...defaults, ...(automaticColour && { densityCalibration: automaticColour, paperResponse: 'neutral' as const }), geometryOrder: 'scanFirst' },
       filmAnalysis: isConverted ? analysis() : undefined,
       originalFileInfo: { width: wide ? 10800 : 5400, height: wide ? 1500 : 3600 },
     }
@@ -263,7 +269,7 @@ export function makeLibrary(q: URLSearchParams): StudioState {
 
 export function paste(target: FilmAdjustments, source: FilmAdjustments, groups = standard): FilmAdjustments {
   const fields: Record<string, (keyof FilmAdjustments)[]> = {
-    conversion: ['negativeConversionMethod', 'densityCalibration', 'gamma', 'saturation'],
+    conversion: ['negativeConversionMethod', 'densityCalibration', 'paperResponse', 'gamma', 'saturation'],
     tone: ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'toneModel', 'highlightRollOff', 'shadowRollOff'],
     curve: ['toneCurve'],
     white: ['temperature', 'tint'],

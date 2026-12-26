@@ -2743,3 +2743,20 @@
 "windows.card.failed" = "拷入或核对失败，未导入照片。请检查存储卡、磁盘空间和权限，选择卡外的文件夹重试。已核对的副本会保留。";
 "windows.card.verifying" = "正在拷入并核对";
 "windows.shell.card-import" = "从存储卡拷入";
+
+"windows.paperResponse.title" = "相纸响应";
+"windows.paperResponse.neutral" = "中性";
+"windows.paperResponse.soft" = "柔和";
+"windows.paperResponse.contrasty" = "反差";
+"windows.paperResponse.help" = "去色罩后模拟中性、柔和或反差较强的彩色相纸响应。";
+"paperResponse.title" = "相纸响应";
+"paperResponse.neutral" = "中性";
+"paperResponse.soft" = "柔和";
+"paperResponse.contrasty" = "反差";
+"paperResponse.hint" = "在去色罩后应用。以前的照片保持中性，选择后才会改变。";
+"automaticColour.title" = "已应用自动串色校正";
+"automaticColour.hint" = "根据实测胶片串色的保守校正，可调节强度；拍摄色卡后可以精确校准。";
+"windows.colorChart.hint" = "在本卷某一帧拍下色卡，即可校准胶片与相机的串色，让整卷颜色更准。";
+"windows.inspector.automatic-colour" = "自动串色校正";
+"windows.inspector.automatic-colour-strength" = "自动校正强度";
+"windows.inspector.paper-response" = "相纸响应";

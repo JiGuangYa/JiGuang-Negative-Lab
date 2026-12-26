@@ -513,6 +513,31 @@ function Develop({ a }: Photo) {
                 </div>
               </>
             )}
+            {cal?.isCrosstalkAutomatic && (
+              <div data-feature="inspector.automatic-colour">
+                <small className="good">{t('automaticColour.title')}</small>
+                <Slider
+                  data-feature="inspector.automatic-colour-strength"
+                  value={(cal.crosstalkStrength ?? 0) * 100}
+                  range={[0, 100, 1]}
+                  reset={70}
+                  change={(v, g) => command({ type: 'adjust', id: a.id, values: { densityCalibration: { crosstalkStrength: v / 100 } }, group: g })}
+                />
+                <small className="dim">{t('automaticColour.hint')}</small>
+              </div>
+            )}
+            <div data-feature="inspector.paper-response">
+              <small>{t('paperResponse.title')}</small>
+              <Pick
+                compact
+                data-feature="inspector.paper-response"
+                value={d.paperResponse ?? 'neutral'}
+                options={['neutral', 'soft', 'contrasty'] as const}
+                format={(value) => t('paperResponse.' + value)}
+                change={(paperResponse) => adjust({ paperResponse })}
+              />
+              <small className="dim">{t('paperResponse.hint')}</small>
+            </div>
           </>
         )}
       </Group>
