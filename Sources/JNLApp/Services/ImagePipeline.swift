@@ -1708,6 +1708,10 @@ actor ImagePipeline: StudioSourceReader {
             )
         }
 
+        if let strength = adjustments.chromaNoiseReduction, strength > 0 {
+            image = applyChromaNoise(to: image, strength: strength, status: status)
+        }
+
         image = applyLocalAdjustments(
             to: image,
             adjustments: asset.isDeveloped ? adjustments.localAdjustments(on: framing.canvas) : [],
@@ -2178,6 +2182,22 @@ actor ImagePipeline: StudioSourceReader {
                 "inputColorSpace": samplingColorSpace
             ]
         )
+    }
+
+    private func applyChromaNoise(to image: CIImage, strength: Double, status: RenderStatus) -> CIImage {
+        guard let kernel = PipelineKernels.shared.chromaNoise else {
+            return status.fallback("彩噪抑制", to: image)
+        }
+        let extent = image.extent
+        func shifted(_ x: CGFloat, _ y: CGFloat) -> CIImage {
+            image
+                .transformed(by: CGAffineTransform(translationX: x, y: y))
+                .clampedToExtent()
+                .cropped(to: extent)
+        }
+        return kernel.apply(extent: extent, arguments: [
+            image, shifted(1, 0), shifted(-1, 0), shifted(0, 1), shifted(0, -1), min(1, max(0, strength))
+        ]) ?? status.fallback("彩噪抑制", to: image)
     }
 
     private func applyNeutralWhiteBalance(
@@ -2824,6 +2844,7 @@ struct PipelineKernels: Sendable {
     let outputSharpen: CIColorKernel?
     let colorMixer: CIColorKernel?
     let toneCurve: CIColorKernel?
+    let chromaNoise: CIColorKernel?
 
     /// Functions that failed to load; empty in a healthy build.
     let unavailableFunctions: [String]
@@ -2861,6 +2882,7 @@ struct PipelineKernels: Sendable {
         outputSharpen = kernel("jnlOutputSharpen")
         colorMixer = kernel("jnlColorMixer")
         toneCurve = kernel("jnlToneCurve")
+        chromaNoise = kernel("jnlChromaNoise")
         unavailableFunctions = unavailable
     }
 }
@@ -2942,6 +2964,7 @@ extension ImagePipeline {
         }
         var channel = DustDetectionChannel.visible
         var plane = luminance
+        let polarity: DustDetectionPolarity = asset.isSlide == true ? .light : .dark
         var infraredShowsPicture = false
         if let infrared = infraredPlane(for: asset, width: width, height: height),
            DustDetector.isInfraredChannel(infrared, width: width, height: height) {
@@ -2967,6 +2990,7 @@ extension ImagePipeline {
             height: height,
             options: DustDetectionOptions(
                 channel: channel,
+                polarity: polarity,
                 sensitivity: sensitivity,
                 maximumDefects: capacity,
                 searchBounds: searchBounds

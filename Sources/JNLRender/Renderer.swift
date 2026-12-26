@@ -82,7 +82,24 @@ struct Pipeline: Sendable {
     }
 
     @inline(__always) func process(_ x: Int, _ y: Int) -> RGB {
-        processing.apply(upright.canvas == nil ? repairs.read(x, y) : upright.read(x, y), Float(x), Float(y))
+        processed(upright.canvas == nil ? repairs.read(x, y) : upright.read(x, y), Float(x), Float(y))
+    }
+
+    @inline(__always) func processed(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {
+        let centre = processing.apply(raw, x, y)
+        guard processing.chromaNoise > 0 else { return centre }
+        let ix = Int(x.rounded()), iy = Int(y.rounded())
+        let neighbours = [
+            processing.apply(upright.read(max(0, min(upright.width - 1, ix - 1)), max(0, min(upright.height - 1, iy))), Float(ix - 1), Float(iy)),
+            processing.apply(upright.read(max(0, min(upright.width - 1, ix + 1)), max(0, min(upright.height - 1, iy))), Float(ix + 1), Float(iy)),
+            processing.apply(upright.read(max(0, min(upright.width - 1, ix)), max(0, min(upright.height - 1, iy - 1))), Float(ix), Float(iy - 1)),
+            processing.apply(upright.read(max(0, min(upright.width - 1, ix)), max(0, min(upright.height - 1, iy + 1))), Float(ix), Float(iy + 1))
+        ].map { RGBValue(red: Double($0.x), green: Double($0.y), blue: Double($0.z)) }
+        let filtered = ChromaNoiseReducer.apply(
+            center: RGBValue(red: Double(centre.x), green: Double(centre.y), blue: Double(centre.z)),
+            neighbours: neighbours, strength: Double(processing.chromaNoise)
+        )
+        return RGB(Float(filtered.red), Float(filtered.green), Float(filtered.blue))
     }
 
     func native(_ x: Int, _ y: Int) -> RGB {
@@ -95,7 +112,7 @@ struct Pipeline: Sendable {
         let sx = min(g.source.maxX - 1, max(g.source.x, u))
         let sy = min(g.source.maxY - 1, max(g.source.y, v))
         if processing.window != nil { return masked(sx, sy) }
-        return processing.apply(bilinear(sx, sy, repairs.read), Float(sx), Float(sy))
+        return processed(bilinear(sx, sy, repairs.read), Float(sx), Float(sy))
     }
 
     func preview(_ x: Int, _ y: Int, draft: Bool = false) -> RGB {
@@ -105,7 +122,7 @@ struct Pipeline: Sendable {
         // continuous image coordinate, including fractional crop origins.
         let factor = draft ? 1 : samplingFactor(1 / plan.scale)
         let (u, v) = geometry.inverse((Double(x) + 0.5 + plan.shiftX) / plan.scale, (Double(y) + 0.5 + plan.shiftY) / plan.scale)
-        if factor == 1 { return sampled(upright.sample(u, v), u, v) }
+        if factor == 1 { return processed(upright.sample(u, v), Float(u), Float(v)) }
         // The halved copies belong to the upright scan and start at its
         // corner, whatever is cut from it.
         return bilinear((u + 0.5) / Double(factor) - 0.5, (v + 0.5) / Double(factor) - 0.5) { i, j in mip(i, j, factor) }
@@ -124,7 +141,7 @@ struct Pipeline: Sendable {
     func sampled(_ raw: RGB, _ u: Double, _ v: Double) -> RGB {
         let p = processing
         if p.window != nil { return masked(u, v) }
-        if p.look == nil { return p.apply(raw, Float(u), Float(v)) }
+        if p.look == nil { return processed(raw, Float(u), Float(v)) }
         let uv = SIMD2((Float(u) + 0.5) / p.width, (Float(v) + 0.5) / p.height)
         let inside =
             uv.x >= p.apertureMin.x && uv.y >= p.apertureMin.y && uv.x <= p.apertureMax.x
@@ -166,7 +183,7 @@ struct Pipeline: Sendable {
                 let lo = pixels[index] + pixels[index + 1]
                 let hi = pixels[index - pitch] + pixels[index - pitch + 1]
                 let avg = (lo + hi) * 0.25
-                return processing.apply(RGB(avg.x, avg.y, avg.z), Float(x) + 0.5, Float(y) + 0.5)
+                return processed(RGB(avg.x, avg.y, avg.z), Float(x) + 0.5, Float(y) + 0.5)
             }
             // Avoid evaluating a nonlinear look at a single average across
             // edges. Only collapse deep, smooth blocks without spatial edits.
@@ -201,7 +218,7 @@ struct Pipeline: Sendable {
                     // near black. Bound the relative spread there as well.
                     if spread.max() < 0.024 && (spread - minValue * 0.4).max() <= 0 {
                         let avg = sum / Float(factor * factor)
-                        return processing.apply(
+                        return processed(
                             RGB(avg.x, avg.y, avg.z), Float(x) + Float(factor - 1) / 2,
                             Float(y) + Float(factor - 1) / 2)
                     }
@@ -212,7 +229,7 @@ struct Pipeline: Sendable {
                 for col in stride(from: 0, to: factor, by: 2) {
                     let i = start + col
                     let avg = ((pixels[i] + pixels[i + 1]) + (pixels[i - pitch] + pixels[i - pitch + 1])) * 0.25
-                    result += processing.apply(
+                    result += processed(
                         RGB(avg.x, avg.y, avg.z), Float(x + col) + 0.5, Float(y + row) + 0.5)
                 }
             }

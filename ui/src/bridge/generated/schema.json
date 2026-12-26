@@ -840,6 +840,9 @@
         "toneCurve": {
           "$ref": "#/$defs/ToneCurve"
         },
+        "chromaNoiseReduction": {
+          "type": "number"
+        },
         "neutralWhiteBalance": {
           "$ref": "#/$defs/NeutralWhiteBalance"
         },
@@ -6766,6 +6769,9 @@
         },
         "toneCurve": {
           "$ref": "#/$defs/ToneCurve"
+        },
+        "chromaNoiseReduction": {
+          "type": "number"
         }
       },
       "required": [
@@ -9582,7 +9588,8 @@
     },
     "BatchOperationKind": {
       "enum": [
-        "conversion"
+        "conversion",
+        "dust"
       ]
     },
     "SharePreparation": {

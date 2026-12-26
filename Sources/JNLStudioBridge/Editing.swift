@@ -24,6 +24,7 @@ struct AdjustmentPatch: Codable {
     let colorGrading: ThreeWayColorGrading?
     let monochrome: MonochromeSettings?
     let toneCurve: ToneCurve?
+    let chromaNoiseReduction: Double?
     let neutralWhiteBalance: NeutralWhiteBalance?
     let localAdjustments: [RadialLocalAdjustment]?
     let skinProtection: Double?
@@ -161,7 +162,8 @@ extension StudioBridge {
             (.highlightRollOff, v.highlightRollOff), (.shadowRollOff, v.shadowRollOff),
             (.whites, v.whites), (.blacks, v.blacks), (.temperature, v.temperature), (.tint, v.tint),
             (.straighten, v.straightenDegrees), (.keystoneHorizontal, v.keystoneHorizontal),
-            (.keystoneVertical, v.keystoneVertical), (.skinProtection, v.skinProtection)
+            (.keystoneVertical, v.keystoneVertical), (.skinProtection, v.skinProtection),
+            (.chromaNoiseReduction, v.chromaNoiseReduction)
         ]
         s.withBridgeGesture(command.group) {
             if let linked = v.linkDevelopment { s.linkDevelopment = linked }

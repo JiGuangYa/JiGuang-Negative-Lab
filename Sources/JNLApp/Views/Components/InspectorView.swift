@@ -2458,6 +2458,13 @@ struct InspectorView: View {
                 store.control(.dustSensitivity), value: store.dustDetectionSensitivity, store: store
             )
 
+            AdjustmentSlider(
+                // jnl-feature: heal.chroma-noise
+                store.control(.chromaNoiseReduction),
+                value: store.selectedAsset?.adjustments.chromaNoiseReduction ?? 0,
+                store: store
+            )
+
             // jnl-feature: heal.contrast
             if isEditing {
                 Toggle(L10n.catalogueTitle("windows.heal.contrast", fallback: "突出灰尘与划痕"), isOn: $store.showsDustView)

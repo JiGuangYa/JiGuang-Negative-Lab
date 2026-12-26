@@ -287,10 +287,12 @@ package struct LibraryFilter: Equatable, Sendable, Codable {
 
 package enum BatchOperationKind: String, Sendable, Codable {
     case conversion
+    case dust
 
     package var title: String {
         switch self {
         case .conversion: "批量去色罩"
+        case .dust: "批量自动除尘"
         }
     }
 }
