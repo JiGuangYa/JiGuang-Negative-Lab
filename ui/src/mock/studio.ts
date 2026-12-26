@@ -60,12 +60,13 @@ import { negative } from './negative'
 import { changeGreyPair, openGreyPair, type GreyPair } from './greyPair'
 import { changeMatch, changes, compareNext, matched, openMatch } from './match'
 import { changeLevel, lookAtNext, openLevel } from './level'
+import * as fixedDust from './fixedDust'
 import { changeTether } from './tether'
 import { adapt, complete, draftState, grayOutput, newRule, picture, searchRules } from './albums'
 import * as film from './processing'
 import { yearbook } from './yearbook'
 import { rank } from '../palette'
-import { balanceable, developed, filmKind, monochrome, neutralTones, shownValue, type FilmKind } from '../film'
+import { balanceable, developed, filmKind, monochrome, fixedDustPhotos, neutralTones, shownValue, type FilmKind } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 /** What the batch wrote after a snapshot; undo of an edit keeps it. */
@@ -1071,6 +1072,32 @@ export function mock(q: URLSearchParams): Transport {
             if (next) patch({ autoLevel: next })
             else clearInterval(printing)
           }, 30)
+        return
+      }
+      case 'fixedDust': {
+        clearInterval(printing)
+        const session = s.fixedDust
+        if (c.action === 'apply' && session?.changes) {
+          s.fixedDust = undefined
+          const repairs = fixedDust.repairs(session)
+          change((item) => ({
+            isEdited: true,
+            adjustments: { ...item.adjustments, healSpots: [...(item.adjustments.healSpots ?? []), ...repairs.get(item.id)!] },
+          }), new Set(repairs.keys()))
+          notice(t('studio.fixedDustRepaired', repairs.size, session.finds.filter((f) => f.isIncluded).length))
+          break
+        }
+        if (c.action === 'close') return patch({ fixedDust: undefined })
+        if (c.action !== 'open') return patch({ fixedDust: session && fixedDust.changeFixedDust(session, c) })
+        const photos = fixedDustPhotos(s, s.rolls.find((r) => r.id === c.rollID), s.rolls.find((r) => r.assets.some((x) => x.id === s.selectedAssetID))),
+          title = s.rolls.find((r) => r.assets.some((x) => x.id === photos[0]?.id))?.name ?? ''
+        if (photos.length < 4) return
+        patch({ fixedDust: fixedDust.openFixedDust(photos, title) })
+        printing = window.setInterval(() => {
+          const next = state.fixedDust && fixedDust.compareNext(state.fixedDust)
+          if (next) patch({ fixedDust: next })
+          else clearInterval(printing)
+        }, 30)
         return
       }
       case 'retakes': {

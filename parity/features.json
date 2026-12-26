@@ -7033,6 +7033,84 @@
     ]
   },
   {
+    "id": "library.fixed-dust",
+    "area": "library",
+    "titleZh": "整卷固定灰尘",
+    "titleEn": "Dust in the same place of a roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#library.fixed-dust",
+    "tests": [
+      "Tests/JNLCoreTests/FixedDustTests.swift",
+      "Tests/JNLStudioTests/FixedDustStoreTests.swift",
+      "ui/e2e/fixed-dust.spec.ts"
+    ]
+  },
+  {
+    "id": "dust.fixed",
+    "area": "dust",
+    "titleZh": "固定位置的灰尘",
+    "titleEn": "Dust in the same place",
+    "mac": "Sources/JNLApp/Views/FixedDustView.swift#FixedDustView",
+    "windows": "ui/src/FixedDust.tsx#FixedDust",
+    "tests": [
+      "Tests/JNLCoreTests/FixedDustTests.swift",
+      "Tests/JNLStudioTests/FixedDustStoreTests.swift",
+      "ui/e2e/fixed-dust.spec.ts"
+    ]
+  },
+  {
+    "id": "dust.fixed.progress",
+    "area": "dust",
+    "titleZh": "比较进度",
+    "titleEn": "Comparison progress",
+    "mac": "Sources/JNLApp/Views/FixedDustView.swift#FixedDustView",
+    "windows": "ui/src/FixedDust.tsx#FixedDust",
+    "tests": [
+      "Tests/JNLCoreTests/FixedDustTests.swift",
+      "Tests/JNLStudioTests/FixedDustStoreTests.swift",
+      "ui/e2e/fixed-dust.spec.ts"
+    ]
+  },
+  {
+    "id": "dust.fixed.place",
+    "area": "dust",
+    "titleZh": "选择要修复的位置",
+    "titleEn": "Choose the places",
+    "mac": "Sources/JNLApp/Views/FixedDustView.swift#FixedDustView",
+    "windows": "ui/src/FixedDust.tsx#FixedDust",
+    "tests": [
+      "Tests/JNLCoreTests/FixedDustTests.swift",
+      "Tests/JNLStudioTests/FixedDustStoreTests.swift",
+      "ui/e2e/fixed-dust.spec.ts"
+    ]
+  },
+  {
+    "id": "dust.fixed.all",
+    "area": "dust",
+    "titleZh": "全选或全不选",
+    "titleEn": "Select all or none",
+    "mac": "Sources/JNLApp/Views/FixedDustView.swift#FixedDustView",
+    "windows": "ui/src/FixedDust.tsx#FixedDust",
+    "tests": [
+      "Tests/JNLCoreTests/FixedDustTests.swift",
+      "Tests/JNLStudioTests/FixedDustStoreTests.swift",
+      "ui/e2e/fixed-dust.spec.ts"
+    ]
+  },
+  {
+    "id": "dust.fixed.apply",
+    "area": "dust",
+    "titleZh": "修复所选位置",
+    "titleEn": "Repair the chosen places",
+    "mac": "Sources/JNLApp/Views/FixedDustView.swift#FixedDustView",
+    "windows": "ui/src/FixedDust.tsx#FixedDust",
+    "tests": [
+      "Tests/JNLCoreTests/FixedDustTests.swift",
+      "Tests/JNLStudioTests/FixedDustStoreTests.swift",
+      "ui/e2e/fixed-dust.spec.ts"
+    ]
+  },
+  {
     "id": "rig.light",
     "area": "rig",
     "titleZh": "翻拍光源体检",

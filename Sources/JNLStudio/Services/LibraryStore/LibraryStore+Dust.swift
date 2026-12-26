@@ -378,7 +378,7 @@ package extension LibraryStore {
 
     /// Whether `spot` already repairs where `find` is, measured in pixels of
     /// a frame whose width / height is `sourceAspect`.
-    private static func healSpot(_ spot: HealSpot, covers find: HealSpot, sourceAspect: Double) -> Bool {
+    internal static func healSpot(_ spot: HealSpot, covers find: HealSpot, sourceAspect: Double) -> Bool {
         let width = 1_000 * max(1, sourceAspect)
         let height = width / max(0.000_1, sourceAspect)
         let repaired = spot.pixelSpot(imageWidth: Int(width), imageHeight: Int(height))

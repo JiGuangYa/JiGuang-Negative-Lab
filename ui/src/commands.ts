@@ -33,7 +33,7 @@ import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeSc
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
-import { balanceable, developed, filmKind, monochrome } from './film'
+import { balanceable, developed, filmKind, fixedDustPhotos, monochrome } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const kinds = {
@@ -49,6 +49,7 @@ const features: Record<string, string> = {
   findOriginals: 'library.find-originals',
   lightCheck: 'rig.light',
   retakes: 'rig.retakes',
+  fixedDust: 'dust.fixed',
   scanRigs: 'rig.setup',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
@@ -477,6 +478,10 @@ export const rollInView = (s: UI) =>
 export function canFindRetakes(r?: FilmRoll) {
   return !!r && !r.removedAt && r.assets.filter((a) => !a.trashedAt && !a.copyOf && !a.sourceAssetID && !a.isSlide).length >= 2
 }
+export const canFindFixedDust = (r?: FilmRoll) => {
+  const photos = fixedDustPhotos(get().state, r, rollInView(get()))
+  return photos.length >= 4 && photos.some((a) => !holds(get(), a.id, true))
+}
 export function canRoll(name: string, any = rollInView(get())) {
   // A removed roll can only be restored, from its photos.
   const r = any && isActive(any) ? any : undefined
@@ -733,6 +738,8 @@ export function can(name: string) {
       return !!currentRoll(s)?.flatFieldProfile
     case 'rig.retakes':
       return !trash && canFindRetakes(rollInView(s))
+    case 'dust.fixed':
+      return !trash && canFindFixedDust()
     case 'rig.setup':
     case 'tether.setup':
       return true
@@ -1027,6 +1034,8 @@ export function execute(name: string, keyboard = false) {
       return pick('import', (_, paths) => command({ type: 'import', paths }))
     case 'rig.light':
       return void command({ type: 'lightCheck', action: 'open' })
+    case 'dust.fixed':
+      return void command({ type: 'fixedDust', action: 'open' })
     case 'rig.retakes':
       return void command({ type: 'retakes', action: 'open' })
     case 'rig.setup':

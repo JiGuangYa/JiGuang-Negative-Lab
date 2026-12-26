@@ -178,6 +178,17 @@ extension StudioBridge {
             case .apply: s.applyLevel()
             case .close: s.endLevel()
             }
+        case .fixedDust:
+            let c = try read(FixedDustCommand.self)
+            switch c.action {
+            case .open: try run(.fixedDust, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .include:
+                guard let id = c.id else { throw StudioError.invalid }
+                s.includeFixedDust(id, c.value == true)
+            case .all: s.includeAllFixedDust(c.value == true)
+            case .apply: s.applyFixedDust()
+            case .close: s.endFixedDust()
+            }
         case .lightCheck:
             let c = try read(LightCheckCommand.self)
             guard c.action == .open || s.lightCheck != nil else { throw StudioError.invalid }

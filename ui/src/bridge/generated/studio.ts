@@ -30,6 +30,13 @@ export interface LightCheckCommand {
   labels?: Record<string, string>
 }
 export type LightCheckAction = "open" | "compare" | "save" | "close"
+export interface FixedDustCommand {
+  action: FixedDustAction
+  rollID?: string
+  id?: number
+  value?: boolean
+}
+export type FixedDustAction = "open" | "include" | "all" | "apply" | "close"
 export interface RetakesCommand {
   action: RetakesAction
   rollID?: string
@@ -920,6 +927,7 @@ export interface StudioState {
   printMapSettings: PrintMapSettings
   autoLevel?: AutoLevelState
   lightCheck?: LightCheck
+  fixedDust?: FixedDustState
   retakes?: RetakeSession
   scanRigs?: ScanRigState
   defaultRigName?: string
@@ -1694,6 +1702,24 @@ export interface LightReading {
   value: string
   advice: string
 }
+export interface FixedDustState {
+  title: string
+  phase: FixedDustPhase
+  seen: number
+  total: number
+  summary: string
+  aspect: number
+  finds: FixedDustFindState[]
+  changes: number
+}
+export type FixedDustPhase = "looking" | "few" | "clean" | "repaired" | "found"
+export interface FixedDustFindState {
+  id: number
+  path: NormalizedPoint[]
+  radius: number
+  photos: number
+  isIncluded: boolean
+}
 export interface RetakeSession {
   rollID: string
   name: string
@@ -1941,6 +1967,7 @@ export type ColorLook = LookSummary
 export type ExportJob = JobSummary
 export type StudioCommand =
   | ({ type: "lightCheck" } & LightCheckCommand)
+  | ({ type: "fixedDust" } & FixedDustCommand)
   | ({ type: "retakes" } & RetakesCommand)
   | ({ type: "scanRigs" } & ScanRigsCommand)
   | ({ type: "photo" } & PhotoCommand)

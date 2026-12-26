@@ -52,6 +52,18 @@ struct DarkroomTests {
         #expect(store.filteredAssets.allSatisfy { $0.adjustments.exposure == 1.3 })
     }
 
+    @Test func onePhotoCannotTellFixedDust() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        #expect(try await session.send("command", ["type": "fixedDust", "action": "open"])?["ok"] as? Bool != true)
+        #expect(session.bridge.snapshot().fixedDust == nil)
+        for action in ["include", "all", "apply", "close"] {
+            try await session.send("command", ["type": "fixedDust", "action": action, "id": 0, "value": true])
+        }
+        #expect(session.bridge.snapshot().fixedDust == nil && session.bridge.store.selectedAsset?.adjustments.healSpots == nil)
+    }
+
     @Test func theLastDevelopmentReachesTheNextPhoto() async throws {
         let session = try Session()
         defer { session.cleanup() }

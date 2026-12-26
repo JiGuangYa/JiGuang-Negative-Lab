@@ -145,6 +145,35 @@
         "close"
       ]
     },
+    "FixedDustCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/FixedDustAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "value": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "FixedDustAction": {
+      "enum": [
+        "open",
+        "include",
+        "all",
+        "apply",
+        "close"
+      ]
+    },
     "RetakesCommand": {
       "type": "object",
       "properties": {
@@ -3327,6 +3356,30 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "fixedDust"
+            },
+            "action": {
+              "$ref": "#/$defs/FixedDustAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "id": {
+              "type": "integer"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "retakes"
             },
             "action": {
@@ -5888,6 +5941,9 @@
         },
         "lightCheck": {
           "$ref": "#/$defs/LightCheck"
+        },
+        "fixedDust": {
+          "$ref": "#/$defs/FixedDustState"
         },
         "retakes": {
           "$ref": "#/$defs/RetakeSession"
@@ -8987,6 +9043,87 @@
         "result",
         "value",
         "advice"
+      ]
+    },
+    "FixedDustState": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "phase": {
+          "$ref": "#/$defs/FixedDustPhase"
+        },
+        "seen": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "aspect": {
+          "type": "number"
+        },
+        "finds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FixedDustFindState"
+          }
+        },
+        "changes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "title",
+        "phase",
+        "seen",
+        "total",
+        "summary",
+        "aspect",
+        "finds",
+        "changes"
+      ]
+    },
+    "FixedDustPhase": {
+      "enum": [
+        "looking",
+        "few",
+        "clean",
+        "repaired",
+        "found"
+      ]
+    },
+    "FixedDustFindState": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
+        "radius": {
+          "type": "number"
+        },
+        "photos": {
+          "type": "integer"
+        },
+        "isIncluded": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "radius",
+        "photos",
+        "isIncluded"
       ]
     },
     "RetakeSession": {

@@ -1,4 +1,4 @@
-import type { FilmAdjustments, FilmAsset } from './bridge/generated/studio'
+import type { FilmAdjustments, FilmAsset, FilmRoll, StudioState } from './bridge/generated/studio'
 import { reversedControls } from './bridge/generated/spec'
 import { t } from './i18n'
 
@@ -40,3 +40,13 @@ export const spokenName = (a: FilmAsset, at: { index: number; count: number; rol
     at.changed && t('contact.changed'),
     t('lightbox.position', at.index + 1, at.count),
   ].filter(Boolean).join(', ')
+
+/** The scans that are compared for fixed dust: those of a roll that is asked
+ *  for, else the selected ones if they are enough, else the roll in view. */
+export function fixedDustPhotos(state: StudioState, asked?: FilmRoll, inView?: FilmRoll) {
+  const scans = (photos: FilmAsset[]) => photos.filter((a) => !a.trashedAt && !a.copyOf)
+  if (asked) return scans(asked.assets)
+  const chosen = new Set(state.selectedAssetIDs),
+    selected = chosen.size < 4 ? [] : scans(state.rolls.flatMap((r) => r.assets)).filter((a) => chosen.has(a.id))
+  return selected.length >= 4 ? selected : scans(inView?.assets ?? [])
+}

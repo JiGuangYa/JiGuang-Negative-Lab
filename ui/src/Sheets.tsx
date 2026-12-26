@@ -35,6 +35,7 @@ import { ContactSheet } from './ContactSheet'
 import { PrintMap } from './PrintMap'
 import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
+import { FixedDust } from './FixedDust'
 import { LightCheckPanel } from './LightCheck'
 import { Retakes } from './Retakes'
 import { ScanRigs } from './ScanRigs'
@@ -1188,6 +1189,8 @@ export function Sheets() {
       return <Level />
     case 'lightCheck':
       return <LightCheckPanel />
+    case 'fixedDust':
+      return <FixedDust />
     case 'retakes':
       return <Retakes />
     case 'scanRigs':

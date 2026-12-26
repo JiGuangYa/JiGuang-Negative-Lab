@@ -679,6 +679,10 @@ export const commands = [
     "title": "command.rollWhites"
   },
   {
+    "id": "fixedDust",
+    "title": "command.fixedDust"
+  },
+  {
     "id": "level",
     "title": "command.level"
   },
@@ -2652,6 +2656,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "command": "lightCheck"
+              },
+              {
+                "command": "fixedDust"
               }
             ]
           ]

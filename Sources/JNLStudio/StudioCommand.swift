@@ -92,6 +92,8 @@ package enum StudioCommand: Hashable, Sendable {
     case level
     /// The photo in view, or a look at the selected ones; a whole roll.
     case autoLevel, levelRoll, rollWhites
+    /// Dust that lies at the same place of every scan.
+    case fixedDust
     /// Straightens by the edges of the exposed frame and cuts along them.
     case fitFrame
     case resetGeometry
@@ -266,6 +268,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .fitFrame: "fitFrame"
         case .levelRoll: "levelRoll"
         case .rollWhites: "rollWhites"
+        case .fixedDust: "fixedDust"
         case .resetGeometry: "resetGeometry"
         case .crop: "crop"
         case .cropRatio: "cropRatio"
@@ -383,7 +386,7 @@ package extension LibraryStore {
             .emptyTrash, .trash, .convert, .treatAsNegative, .treatAsBlackAndWhite, .treatAsSlide, .reset, .neutralBalance, .autoBalance, .rollHeadroom, .matchReference, .greyPair, .addMask,
             .heal, .detectDust, .finishEditing, .savePreset, .importPresets, .exportPreset, .shareRecipe, .importRecipe,
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
-            .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .rollWhites, .level, .fitFrame,
+            .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .rollWhites, .fixedDust, .level, .fitFrame,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .whatsNew, .revealLog, .revealLibrary,
             .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightGroups, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
@@ -455,6 +458,7 @@ package extension LibraryStore {
         case .rollHeadroom: return balanceRefusal
         case .matchReference: return matchRefusal(targets: matchTargets)
         case .greyPair: return greyPairRefusal
+        case .fixedDust: return fixedDustRefusal(fixedDustPhotos())
         case .testStrip:
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
                 "windows.studio.testStripPaused", fallback: "这张照片的基础调整和白平衡都已暂停，先恢复其中一组"))
@@ -639,6 +643,7 @@ package extension LibraryStore {
         case .fitFrame: L10n.catalogueTitle("command.fitFrame", fallback: "框到画格")
         case .levelRoll: L10n.catalogueTitle("command.levelRoll", fallback: "整卷自动扶正…")
         case .rollWhites: L10n.catalogueTitle("command.rollWhites", fallback: "按整卷校正白点")
+        case .fixedDust: L10n.catalogueTitle("command.fixedDust", fallback: "固定位置的灰尘…")
         case .resetGeometry: "清除拉直与梯形校正"
         case .crop: spatialEditingMode == .crop ? "完成裁剪" : "裁剪…"
         case .cropRatio(let preset): preset.menuTitle(near: nearCropFormat)
@@ -858,6 +863,7 @@ package extension LibraryStore {
         case .autoLevel: canLevelSelection
         case .fitFrame: canFitFrame
         case .rollWhites: canTakeRollWhites(ofRoll: roll?.id)
+        case .fixedDust: fixedDustRefusal(fixedDustPhotos(ofRoll: roll?.id)) == nil
         case .levelRoll:
             if case .roll(let id) = source { canLevel(roll: id) } else { canLevelRoll }
         case .resetGeometry: selectedAsset?.adjustments.hasGeometryCorrection == true && !isPhotoHeld(framing: true)
@@ -1078,6 +1084,7 @@ package extension LibraryStore {
         case .autoLevel: levelSelection()
         case .fitFrame: fitFrame()
         case .rollWhites: takeRollWhites(ofRoll: roll?.id)
+        case .fixedDust: beginFixedDust(ofRoll: roll?.id)
         case .levelRoll: if let roll { beginLevel(ofRoll: roll.id) } else { beginLevelRoll() }
         case .resetGeometry: resetGeometryCorrection()
         case .crop: toggleCropEditing()

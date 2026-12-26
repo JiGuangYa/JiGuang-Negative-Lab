@@ -522,6 +522,9 @@ package final class LibraryStore {
     @ObservationIgnored var webAlbumTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+Level.swift`.
     package internal(set) var level: LevelSession?
+    /// See `LibraryStore+FixedDust.swift`.
+    package internal(set) var fixedDust: FixedDustSession?
+    @ObservationIgnored var fixedDustTask: Task<Void, Never>?
     /// See `LibraryStore+Match.swift`.
     package internal(set) var match: MatchSession?
     @ObservationIgnored var matchTask: Task<Void, Never>?

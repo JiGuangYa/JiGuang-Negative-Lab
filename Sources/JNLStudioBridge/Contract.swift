@@ -344,6 +344,31 @@ struct AutoLevelState: Codable {
     let frames: [LevelFrameState]
 }
 
+struct FixedDustFindState: Codable {
+    let id: Int
+    /// On the scan, from its top left corner.
+    let path: [NormalizedPoint]
+    /// Of the shorter side.
+    let radius: Double
+    /// Photos that would be repaired there.
+    let photos: Int
+    let isIncluded: Bool
+}
+
+/// The open look at dust that lies at the same place of every scan.
+struct FixedDustState: Codable {
+    let title: String
+    let phase: FixedDustPhase
+    let seen: Int
+    let total: Int
+    let summary: String
+    /// Width / height of the scans.
+    let aspect: Double
+    let finds: [FixedDustFindState]
+    /// Photos that change with the chosen places.
+    let changes: Int
+}
+
 struct MatchFrameState: Codable {
     let id: UUID
     let status: MatchStatus
@@ -623,6 +648,7 @@ struct StudioState: Codable {
     let printMapSettings: PrintMapSettings
     let autoLevel: AutoLevelState?
     let lightCheck: LightCheck?
+    let fixedDust: FixedDustState?
     let retakes: RetakeSession?
     let scanRigs: ScanRigState?
     let defaultRigName: String?
@@ -730,6 +756,7 @@ struct ScanRigsCommand: Codable {
 
 enum CommandName: String, Codable {
     case lightCheck
+    case fixedDust
     case retakes
     case scanRigs
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
@@ -992,6 +1019,17 @@ struct AutoLevelCommand: Codable {
     let rollID: UUID?
     let id: UUID?
     let reference: LevelReference?
+    let value: Bool?
+}
+
+enum FixedDustAction: String, Codable {
+    case open, include, all, apply, close
+}
+
+struct FixedDustCommand: Codable {
+    let action: FixedDustAction
+    let rollID: UUID?
+    let id: Int?
     let value: Bool?
 }
 

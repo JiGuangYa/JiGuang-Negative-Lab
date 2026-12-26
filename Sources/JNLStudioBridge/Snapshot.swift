@@ -39,6 +39,18 @@ extension StudioBridge {
         )
     }
 
+    private func fixedDustState() -> FixedDustState? {
+        guard let session = store.fixedDust else { return nil }
+        return FixedDustState(
+            title: session.title, phase: session.phase, seen: session.seen, total: session.total, summary: store.fixedDustSummary,
+            aspect: session.aspect,
+            finds: session.finds.map { find in
+                .init(id: find.id, path: find.path, radius: find.radius, photos: find.photos, isIncluded: find.isIncluded)
+            },
+            changes: session.changes
+        )
+    }
+
     private func tetherState() -> TetherState? {
         guard store.tetherDraft != nil || store.tether != nil else { return nil }
         return TetherState(
@@ -228,6 +240,7 @@ extension StudioBridge {
             printMapSettings: s.printMapSettings,
             autoLevel: autoLevelState(),
             lightCheck: s.lightCheck,
+            fixedDust: fixedDustState(),
             retakes: s.retakes,
             scanRigs: s.scanRigPanel.map { panel in
                 ScanRigState(items: s.scanRigs.items.map {

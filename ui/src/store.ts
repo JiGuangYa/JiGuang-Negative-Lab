@@ -59,6 +59,7 @@ export type Sheet =
   | 'level'
   | 'lightCheck'
   | 'retakes'
+  | 'fixedDust'
   | 'scanRigs'
   | 'match'
   | 'tether'
@@ -255,6 +256,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
   if (state.lightCheck && !prev.state.lightCheck) patch.sheet = 'lightCheck'
   if (!state.lightCheck && prev.state.lightCheck && prev.sheet === 'lightCheck') patch.sheet = undefined
+  if (state.fixedDust && !prev.state.fixedDust) patch.sheet = 'fixedDust'
+  if (!state.fixedDust && prev.state.fixedDust && prev.sheet === 'fixedDust') patch.sheet = undefined
   if (state.retakes && !prev.state.retakes) patch.sheet = 'retakes'
   if (!state.retakes && prev.state.retakes && prev.sheet === 'retakes') patch.sheet = undefined
   if (state.scanRigs && !prev.state.scanRigs) patch.sheet = 'scanRigs'

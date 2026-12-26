@@ -188,6 +188,8 @@ struct SidebarView: View {
                 rollCommand(.scanRigs, roll)
                 Divider()
                 rollCommand(.retakes, roll)
+                // jnl-feature: library.fixed-dust
+                rollCommand(.fixedDust, roll)
             }
             Menu("RAW 方向") {
                 ForEach(StudioOptions.orientationPolicies, id: \.self) { policy in
