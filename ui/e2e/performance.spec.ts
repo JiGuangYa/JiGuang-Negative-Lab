@@ -83,3 +83,33 @@ test('measure exposure drag on a 5,000-frame roll', async ({ page }) => {
   console.log('Headless slider', probe)
   expect(probe.values).toBeGreaterThan(35)
 })
+
+// Reporting probe only. It records startup, thumbnail work and heap usage so
+// regressions can be compared on the same runner without making timing a gate.
+test('measure startup and thumbnail work while leafing through 5,000 frames', async ({ page }) => {
+  const started = Date.now()
+  await page.goto('/?mock=1&large')
+  await expect(feature(page, 'workspace.search')).toBeVisible()
+  const shellReadyMs = Date.now() - started
+  await expect(feature(page, 'preview.loading')).toHaveCount(0)
+  const grid = feature(page, 'contact.grid')
+  for (let i = 1; i <= 20; i++) {
+    await grid.evaluate((node, step) => {
+      node.scrollTop = (node.scrollHeight * step) / 20
+    }, i)
+    await page.waitForTimeout(20)
+  }
+  await page.waitForTimeout(250)
+  const probe = await page.evaluate(() => {
+    const memory = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory
+    return {
+      shellReadyMs: 0,
+      readyThumbnails: document.querySelectorAll('canvas[data-ready="true"]').length,
+      heapBytes: memory?.usedJSHeapSize ?? 0,
+      bundleScripts: [...document.scripts].map((script) => script.src).filter(Boolean),
+    }
+  })
+  probe.shellReadyMs = shellReadyMs
+  console.log('Web speed probe', probe)
+  expect(probe.readyThumbnails).toBeGreaterThan(0)
+})

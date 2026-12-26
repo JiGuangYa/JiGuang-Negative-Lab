@@ -3,8 +3,12 @@ import JNLRender
 
 /// Identical decoder input and edit snapshot for the timing and parity runs.
 func benchmarkFixture() throws -> RenderRequest {
-    let width = 6000
-    let height = 4000
+    let requestedMP = Int(ProcessInfo.processInfo.environment["JNL_BENCH_MP"] ?? "24") ?? 24
+    let area = max(1, requestedMP) * 1_000_000
+    // Keep the common 3:2 negative aspect while making the requested pixel
+    // count exact enough for a reproducible workload.
+    let width = Int((sqrt(Double(area) * 1.5)).rounded())
+    let height = max(1, area / width)
     let pixels = [SIMD4<Float>](unsafeUninitializedCapacity: width * height) { buffer, count in
         for y in 0..<height {
             for x in 0..<width {
