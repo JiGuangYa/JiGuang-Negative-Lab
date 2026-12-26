@@ -1572,7 +1572,7 @@ export const controls = [
     "title": "inspector.shadowRollOff"
   },
   {
-    "defaultValue": -200,
+    "defaultValue": 400,
     "format": "signedInteger",
     "id": "temperature",
     "kind": "slider",
@@ -1585,7 +1585,7 @@ export const controls = [
     "title": "inspector.temperature"
   },
   {
-    "defaultValue": -5,
+    "defaultValue": 5,
     "format": "signedInteger",
     "id": "tint",
     "kind": "slider",
@@ -2378,8 +2378,8 @@ export const defaults: FilmAdjustments = {
   "preserveSprockets": true,
   "saturation": 0,
   "shadows": 0.15,
-  "temperature": 200,
-  "tint": 5,
+  "temperature": -400,
+  "tint": -5,
   "toneModel": "levelsV1",
   "whites": 0.08
 }
