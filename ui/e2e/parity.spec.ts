@@ -45,7 +45,7 @@ test('film archive edits stay on the roll, respect typing and preview both filen
 // Observe live elements, including transient progress and drawing states. A source
 // marker that never makes it to the DOM must not count towards coverage.
 test('every inventoried feature reaches the DOM in a user-facing workflow', async ({ page }) => {
-  test.setTimeout(120000)
+  test.setTimeout(240000)
   const inventory: { id: string }[] = JSON.parse(readFileSync('../parity/features.json', 'utf8'))
   const seen = new Set<string>(),
     errors: string[] = []

@@ -27,7 +27,7 @@ reading the shots differs.
 5. **Borders.** They run where the shots agree best. Fine detail changes over at once, so
    grain is not averaged; soft tones change over across a wide band. The picture is
    rendered in tiles of 512 pixels.
-6. **File.** An uncompressed 16-bit TIFF in linear light with Rec. 2020 primaries and an
+6. **File.** An uncompressed 16-bit TIFF in strips of 64 rows, in linear light with Rec. 2020 primaries and an
    ICC profile, beside the first shot. The description names the parts. The parts stay
    untouched; the library remembers which original they went into.
 
@@ -63,7 +63,10 @@ conditions that were not used while the rules were made, all 102 sets that fit w
 neighbouring blocks of 24 pixels the finished pictures differ from the scan by at most 0.004
 stops, in the overlap as much as inside one shot, so no seam shows.
 
-A Windows decoder colour comparison was not run.
+On Windows, `aJoinedOriginalKeepsItsLight` writes such a file with known light and tints and
+reads it back through the app's own decoder: every tone is within 1 %. That decoder clips at
+the white of sRGB, so the brightness of a joined original is set to keep every sRGB channel
+below it.
 
 ## Limits
 
