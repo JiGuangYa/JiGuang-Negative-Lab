@@ -221,3 +221,12 @@ The shared-store run on the same M4 measured 10,000 photos at 606.77 ms load,
 The 50,000-photo run measured **4,065.37 ms load**, **4,758.67 ms save**,
 and **34,900.22 ms checkpoint** with **1,248.05 MB peak footprint** and a
 **647.70 ms** longest main-actor interval. Its library file was **185.54 MB**.
+
+## RAW Windows measurement
+
+On the Windows build machine, `jnl-windows-perf.exe --ci` with the CI RAW fixture
+reported **2.7809 ms** RAW header/import, **94.2375 ms** first RAW preview, and
+**113.0418 ms** for the RAW thumbnail batch. The run used the existing
+LibRaw/WIC sensor decode path and its three-file CI workload. The current
+`LinearDecoder` has no embedded-preview extraction branch. The benchmark did
+not expose peak working-set memory, so RAW memory remains a follow-up limit.
