@@ -92,6 +92,7 @@ const features: Record<string, string> = {
   slideshow: 'lightbox.play',
   lightboxBackdrop: 'lightbox.backdrop',
   lightboxDetails: 'lightbox.details',
+  secondDisplay: 'second-display.window',
   loupeScale: 'lightbox.zoom',
   compareWipe: 'compare.wipe',
   compareSideBySide: 'compare.side',
@@ -527,6 +528,7 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'shell.sidebar': return s.sidebar && !s.photoOnly
     case 'shell.inspector': return s.inspector && !s.photoOnly
     case 'shell.filmstrip': return state.preferences.showsFilmstrip && !s.photoOnly
+    case 'second-display.window': return !!state.secondDisplay
     case 'shell.histogram': return state.preferences.showHistogram
     case 'preview.clipping': return state.preferences.showClipping
     case 'preview.cast': return !!state.castView
@@ -604,6 +606,8 @@ export function can(name: string) {
     case 'shell.inspector':
     case 'shell.filmstrip':
       return !isEmpty(s)
+    case 'second-display.window':
+      return !!a && !trash
     case 'album.new':
     case 'photo.rename':
       return !!a && !trash && !busy && !state.protection && !state.tether?.session && !activeJobs()
@@ -1248,6 +1252,8 @@ export function execute(name: string, keyboard = false) {
       return lightboxSettings({ showsDetails: !state.lightboxSettings.showsDetails })
     case 'lightbox.zoom':
       return lightboxSettings({ loupeScale: after(loupeScales, state.lightboxSettings.loupeScale) })
+    case 'second-display.window':
+      return void command({ type: 'secondDisplay' })
     case 'consistency.whites':
       return void command({ type: 'consistency', action: 'whites', rollID: rollInView(get())?.id })
     case 'consistency.groups':

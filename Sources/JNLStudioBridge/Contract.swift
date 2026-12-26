@@ -633,6 +633,8 @@ struct StudioState: Codable {
     let record: RecordState?
     let lightbox: LightboxState?
     let lightboxSettings: LightboxSettings
+    let secondDisplay: SecondDisplayState?
+    let secondDisplaySettings: SecondDisplaySettings
     let queuePaused: Bool
     let queueProblem: [StudioPhrase]?
     let batch: BatchOperationState?
@@ -739,7 +741,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, recipe, consistency, lightbox, frameLog, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll
+    case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, reuse, printerKeys, fineTune, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll, secondDisplay
 }
 
 enum ArchiveAction: String, Codable {

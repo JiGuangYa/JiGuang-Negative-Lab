@@ -55,7 +55,7 @@ package struct StudioMenu: Identifiable, Sendable {
             [.command(.photoOnly), .command(.sidebar), .command(.inspector), .command(.filmstrip)],
             [.command(.zoom), .command(.actualPixels)],
             [.submenu(.compare, [[.command(.compare)], [.command(.compareWipe), .command(.compareSideBySide)]])],
-            [.command(.lightbox), .command(.survey), .command(.slideshow)],
+            [.command(.lightbox), .command(.survey), .command(.slideshow), .command(.secondDisplay)],
             [.command(.histogram), .command(.clipping), .command(.castView)],
             [.command(.densitometer), .command(.negativeHealth), .submenu(.guide, [[.choices(.guides)]])],
         ]),
@@ -218,6 +218,7 @@ package extension LibraryStore {
         case .castView: isCastViewOn
         case .negativeHealth: showsNegativeHealth && canShowNegativeHealth
         case .densitometer: showsDensitometer
+        case .secondDisplay: secondDisplay != nil
         case .printerKeys: showsPrinterKeys
         case .testStrip: testStrip != nil
         case .consistency: showsConsistency

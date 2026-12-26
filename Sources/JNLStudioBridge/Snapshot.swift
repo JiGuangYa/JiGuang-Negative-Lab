@@ -257,7 +257,8 @@ extension StudioBridge {
                                  return .init(width: Int(size.width), height: Int(size.height))
                              } : nil, isPlaying: session.isPlaying, showsOriginal: session.showsOriginal, position: position, count: s.lightboxPhotos.count,
                              details: s.lightboxDetails(for: asset), mark: session.mark)
-            }, lightboxSettings: s.lightboxSettings, queuePaused: s.isExportQueuePaused,
+            }, lightboxSettings: s.lightboxSettings, secondDisplay: s.secondDisplay,
+            secondDisplaySettings: s.secondDisplaySettings, queuePaused: s.isExportQueuePaused,
             queueProblem: s.exportPauseNotice?.parts,
             batch: s.isBatchRunning ? s.batchState : nil, sharing: s.sharePreparation, draggingOut: s.isDraggingOut ? true : nil, maskHint: s.showsMaskHint ? true : nil, libraryFolderURL: s.libraryFolderURL,
             recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, archive: s.archive, backupDate: s.backupStatus.date, protection: protection,

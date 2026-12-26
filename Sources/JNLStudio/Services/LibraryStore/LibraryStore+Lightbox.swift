@@ -148,6 +148,7 @@ package extension LibraryStore {
         // Marks are for the photo on screen, not for the others selected.
         if selectedAssetID != start || several != nil { selectAssetWithoutWaiting(start) }
         lightboxDidShowPhoto()
+        secondDisplayDidChangeContext()
     }
 
     func closeLightbox() {
@@ -166,6 +167,7 @@ package extension LibraryStore {
             selectAssetWithoutWaiting(next)
         }
         resumeRetakes()
+        secondDisplayDidChangeContext()
     }
 
     // MARK: Going through the photos
@@ -260,6 +262,7 @@ package extension LibraryStore {
             showLightboxBoundary(last: false)
         }
         runSlideshow()
+        secondDisplayDidChangeContext()
     }
 
     /// Every photo gets its full time from the moment it is on screen, also

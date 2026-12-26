@@ -1476,6 +1476,15 @@
 "command.slideshow" = "Slideshow";
 "command.lightboxBackdrop" = "Change backdrop";
 "command.lightboxDetails" = "Show photo details";
+"command.secondDisplay" = "Show photo on second display";
+"command.secondDisplayClose" = "Close second-display photo";
+"windows.secondDisplay.title" = "Second display";
+"windows.secondDisplay.photo" = "Photo on second display";
+"windows.secondDisplay.loading" = "Loading photo";
+"windows.secondDisplay.unavailable" = "Second display disconnected";
+"windows.secondDisplay.closeHint" = "Return to the main window to continue";
+"windows.secondDisplay.original" = "Unadjusted original";
+"windows.secondDisplay.close" = "Close second display";
 "command.loupeScale" = "Change loupe magnification";
 "help.lightbox" = "Lightbox";
 "help.lightboxOpen" = "Open or leave the lightbox (several selected photos are viewed alone)";

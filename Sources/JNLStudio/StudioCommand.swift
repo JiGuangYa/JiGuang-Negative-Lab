@@ -118,6 +118,7 @@ package enum StudioCommand: Hashable, Sendable {
     case slideshow
     case lightboxBackdrop
     case lightboxDetails
+    case secondDisplay
     case loupeScale
     case compareWipe
     case compareSideBySide
@@ -289,6 +290,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .slideshow: "slideshow"
         case .lightboxBackdrop: "lightboxBackdrop"
         case .lightboxDetails: "lightboxDetails"
+        case .secondDisplay: "secondDisplay"
         case .loupeScale: "loupeScale"
         case .compareWipe: "compareWipe"
         case .compareSideBySide: "compareSideBySide"
@@ -385,7 +387,7 @@ package extension LibraryStore {
             .renamePreset, .deletePreset, .reanalyze, .editAperture, .automaticAperture, .batch,
             .cancelBatch, .compare, .rotateLeft, .rotateRight, .flip, .autoLevel, .levelRoll, .rollWhites, .level, .fitFrame,
             .resetGeometry, .crop, .resetCrop, .calibrate, .shortcuts, .whatsNew, .revealLog, .revealLibrary,
-            .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightGroups, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .loupeScale,
+            .histogram, .overlay, .clipping, .castView, .densitometer, .negativeHealth, .consistency, .lightGroups, .lightbox, .survey, .slideshow, .lightboxBackdrop, .lightboxDetails, .secondDisplay, .loupeScale,
             .compareWipe, .compareSideBySide, .saveSnapshot, .first, .last, .zoom, .cropOrientation, .cancelCrop,
             .brushSmaller, .brushLarger, .removeSpot, .findOriginals, .relinkPhoto, .importRoll, .convertRoll,
             .exportRoll, .renameRoll, .filmStock, .rollHistory, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
@@ -666,6 +668,10 @@ package extension LibraryStore {
             : L10n.catalogueTitle("command.slideshow", fallback: "幻灯片放映")
         case .lightboxBackdrop: L10n.catalogueTitle("command.lightboxBackdrop", fallback: "切换灯箱底色")
         case .lightboxDetails: L10n.catalogueTitle("command.lightboxDetails", fallback: "显示照片信息")
+        case .secondDisplay:
+            secondDisplay == nil
+                ? L10n.catalogueTitle("command.secondDisplay", fallback: "在第二显示器显示照片")
+                : L10n.catalogueTitle("command.secondDisplayClose", fallback: "关闭第二显示器照片")
         case .loupeScale: L10n.catalogueTitle("command.loupeScale", fallback: "切换放大镜倍率")
         case .compareWipe: L10n.catalogueTitle("command.compareWipe", fallback: "拉帘对比")
         case .compareSideBySide: L10n.catalogueTitle("command.compareSideBySide", fallback: "并排对比")
@@ -891,6 +897,7 @@ package extension LibraryStore {
         case .lightbox: lightbox != nil || canOpenLightbox
         case .slideshow: lightbox == nil ? canOpenLightbox : lightbox?.isSurvey != true && lightboxPhotos.count > 1
         case .lightboxBackdrop, .lightboxDetails: lightbox != nil
+        case .secondDisplay: selectedAsset != nil || secondDisplay != nil
         case .loupeScale: lightbox != nil && lightbox?.isSurvey != true
         case .compareWipe, .compareSideBySide: canCompare
         case .saveSnapshot: canSaveSnapshot
@@ -1016,7 +1023,9 @@ package extension LibraryStore {
         case .first where lightbox != nil: showLightboxBoundary(last: false)
         case .last where lightbox != nil: showLightboxBoundary(last: true)
         case .trash where lightbox != nil: trashInLightbox()
-        case .compare where lightbox != nil: lightbox?.showsOriginal.toggle()
+        case .compare where lightbox != nil:
+            lightbox?.showsOriginal.toggle()
+            secondDisplayDidChangeContext()
         case .previous: Task { await self.selectAdjacentAsset(offset: -1, extendingSelection: extending) }
         case .next: Task { await self.selectAdjacentAsset(offset: 1, extendingSelection: extending) }
         case .previousRow: Task { await self.selectAdjacentRow(down: false, extendingSelection: extending) }
@@ -1104,6 +1113,7 @@ package extension LibraryStore {
             let all = LightboxBackdrop.allCases
             lightboxSettings.backdrop = all[(all.firstIndex(of: lightboxSettings.backdrop)! + 1) % all.count]
         case .lightboxDetails: lightboxSettings.showsDetails.toggle()
+        case .secondDisplay: toggleSecondDisplay()
         case .loupeScale:
             let all = LightboxSettings.loupeScales
             lightboxSettings.loupeScale = all[((all.firstIndex(of: lightboxSettings.loupeScale) ?? -1) + 1) % all.count]
