@@ -7812,5 +7812,17 @@
     "tests": [
       "ui/e2e/safety.spec.ts"
     ]
+  },
+  {
+    "id": "inspector.info.words",
+    "area": "inspector",
+    "titleZh": "标题、说明和关键词",
+    "titleEn": "Title, caption and keywords",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#WordsSection",
+    "windows": "ui/src/Inspector.tsx#Words",
+    "tests": [
+      "Tests/JNLStudioTests/WordsTests.swift",
+      "ui/e2e/words.spec.ts"
+    ]
   }
 ]

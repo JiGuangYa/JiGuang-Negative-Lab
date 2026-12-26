@@ -592,6 +592,16 @@ export interface FrameNumbering {
   start: number
   isDescending: boolean
 }
+export interface WordsCommand {
+  action: WordsAction
+  id?: string
+  title?: string
+  caption?: string
+  keywords?: string[]
+  old?: string
+  new?: string
+}
+export type WordsAction = "set" | "rename" | "delete" | "readSidecar"
 export interface AlbumCommand {
   action: AlbumAction
   id?: string
@@ -611,7 +621,7 @@ export interface SmartAlbumRule {
   comparison: SmartAlbumComparison
   value: string
 }
-export type SmartAlbumField = "rating" | "colorLabel" | "favorite" | "state" | "stock" | "camera" | "lens" | "iso" | "roll" | "date" | "place" | "note" | "filename" | "imported" | "sleeve" | "developed" | "developer" | "push" | "lab"
+export type SmartAlbumField = "rating" | "colorLabel" | "favorite" | "state" | "stock" | "camera" | "lens" | "iso" | "roll" | "date" | "place" | "note" | "keyword" | "filename" | "imported" | "sleeve" | "developed" | "developer" | "push" | "lab"
 export type SmartAlbumComparison = "equals" | "differs" | "atLeast" | "atMost" | "contains" | "excludes" | "isEmpty" | "isFilled" | "since" | "until" | "within"
 export interface YearbookCommand {
   action: YearbookAction
@@ -769,7 +779,7 @@ export interface OpenPlaceCommand {
   target: PaletteTarget
   id: string
 }
-export type PaletteTarget = "roll" | "album" | "preset" | "stock"
+export type PaletteTarget = "roll" | "album" | "preset" | "stock" | "keyword"
 export interface Hello {
   version: string
   build: number
@@ -804,7 +814,7 @@ export interface PalettePlace {
   rank: number
   refusal?: StudioPhrase[]
 }
-export type PaletteGroup = "recentPlaces" | "recentCommands" | "commands" | "rolls" | "albums" | "presets" | "stocks"
+export type PaletteGroup = "recentPlaces" | "recentCommands" | "commands" | "rolls" | "albums" | "presets" | "stocks" | "keywords"
 export interface StudioPhrase {
   key: string
   arguments: string[]
@@ -1103,6 +1113,9 @@ export interface FilmAsset {
   copyOf?: string
   copyIndex?: number
   record?: FrameRecord
+  keywords?: string[]
+  title?: string
+  caption?: string
   isSlide?: boolean
   isBlackAndWhite?: boolean
   otherMonochrome?: MonochromeSettings
@@ -1508,6 +1521,9 @@ export interface ExportMetadata {
   filmLens?: string
   ratedISO?: number
   rollNotes?: string
+  photoKeywords?: string[]
+  photoTitle?: string
+  caption?: string
   frameNumber?: number
   record?: FrameRecord
   exposureIndex?: number
@@ -2017,6 +2033,7 @@ export type StudioCommand =
   | ({ type: "consistency" } & ConsistencyCommand)
   | ({ type: "lightbox" } & LightboxCommand)
   | ({ type: "frameLog" } & FrameLogCommand)
+  | ({ type: "words" } & WordsCommand)
   | ({ type: "album" } & AlbumCommand)
   | ({ type: "yearbook" } & YearbookCommand)
   | ({ type: "webAlbum" } & WebAlbumCommand)

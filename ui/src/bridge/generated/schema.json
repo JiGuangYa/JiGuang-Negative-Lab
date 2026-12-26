@@ -2511,6 +2511,46 @@
         "isDescending"
       ]
     },
+    "WordsCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/WordsAction"
+        },
+        "id": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "caption": {
+          "type": "string"
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "old": {
+          "type": "string"
+        },
+        "new": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "WordsAction": {
+      "enum": [
+        "set",
+        "rename",
+        "delete",
+        "readSidecar"
+      ]
+    },
     "AlbumCommand": {
       "type": "object",
       "properties": {
@@ -2604,6 +2644,7 @@
         "date",
         "place",
         "note",
+        "keyword",
         "filename",
         "imported",
         "sleeve",
@@ -3297,7 +3338,8 @@
         "roll",
         "album",
         "preset",
-        "stock"
+        "stock",
+        "keyword"
       ]
     },
     "StudioCommand": {
@@ -4729,6 +4771,42 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "words"
+            },
+            "action": {
+              "$ref": "#/$defs/WordsAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "caption": {
+              "type": "string"
+            },
+            "keywords": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "old": {
+              "type": "string"
+            },
+            "new": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "album"
             },
             "action": {
@@ -5429,7 +5507,8 @@
         "rolls",
         "albums",
         "presets",
-        "stocks"
+        "stocks",
+        "keywords"
       ]
     },
     "StudioPhrase": {
@@ -6617,6 +6696,18 @@
         },
         "record": {
           "$ref": "#/$defs/FrameRecord"
+        },
+        "keywords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "title": {
+          "type": "string"
+        },
+        "caption": {
+          "type": "string"
         },
         "isSlide": {
           "type": "boolean"
@@ -8185,6 +8276,18 @@
           "type": "integer"
         },
         "rollNotes": {
+          "type": "string"
+        },
+        "photoKeywords": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "photoTitle": {
+          "type": "string"
+        },
+        "caption": {
           "type": "string"
         },
         "frameNumber": {

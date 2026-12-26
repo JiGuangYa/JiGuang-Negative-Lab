@@ -391,6 +391,7 @@ struct InspectorView: View {
                 }
 
                 FrameRecordSection(asset: asset)
+                WordsSection(asset: asset)
 
                 VStack(alignment: .leading, spacing: 7) {
                     ForEach(store.metadataLines(for: asset)) { line in
@@ -2816,6 +2817,76 @@ struct InspectorView: View {
 
     private func analysisHealthColor(_ analysis: FilmAnalysis) -> Color {
         store.analysisIsReliable(analysis) ? AppTheme.success : .orange
+    }
+}
+
+// jnl-feature: inspector.info.words
+private struct WordsSection: View {
+    @Environment(LibraryStore.self) private var store
+    let asset: FilmAsset
+    @State private var title: String?
+    @State private var caption: String?
+    @State private var keywords: String?
+    @FocusState private var focused: Field?
+
+    private enum Field { case title, caption, keywords }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Label(L10n.catalogueTitle("words.title", fallback: "标题与关键词"), systemImage: "text.badge.plus")
+                .font(.system(size: 13, weight: .semibold))
+            input("words.title", value: asset.title ?? "", field: .title)
+            input("words.caption", value: asset.caption ?? "", field: .caption, multiline: true)
+            input("words.keywords", value: (asset.keywords ?? []).joined(separator: ", "), field: .keywords)
+            if !store.usedKeywords.isEmpty {
+                Text(L10n.catalogueTitle("words.suggestions", fallback: "已用关键词：") + store.usedKeywords.prefix(8).joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Button(L10n.catalogueTitle("words.readSidecar", fallback: "读取旁边的 XMP")) {
+                store.readWordsFromSidecars(for: store.effectiveSelectionIDs)
+            }
+            .controlSize(.small)
+        }
+        .id(asset.id)
+        .padding(11)
+        .jnlGlass(cornerRadius: 11)
+    }
+
+    @ViewBuilder
+    private func input(_ key: String, value: String, field: Field, multiline: Bool = false) -> some View {
+        let label = L10n.catalogueTitle(key, fallback: key == "words.title" ? "标题" : key == "words.caption" ? "说明" : "关键词")
+        VStack(alignment: .leading, spacing: 3) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            TextField(label, text: Binding(get: { draft(for: field, fallback: value) }, set: { setDraft($0, for: field) }), axis: multiline ? .vertical : .horizontal)
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(multiline ? 4 : 1)
+                .focused($focused, equals: field)
+                .onSubmit { commit(field, value: value); focused = nil }
+                .onChange(of: focused) { _, active in if active == nil { commit(field, value: value) } }
+        }
+    }
+
+    private func draft(for field: Field, fallback: String) -> String {
+        switch field { case .title: title ?? fallback; case .caption: caption ?? fallback; case .keywords: keywords ?? fallback }
+    }
+    private func setDraft(_ value: String, for field: Field) {
+        switch field { case .title: title = value; case .caption: caption = value; case .keywords: keywords = value }
+    }
+    private func commit(_ field: Field, value: String) {
+        let current = draft(for: field, fallback: value)
+        guard current != value else { return }
+        let selected = store.effectiveSelectionIDs
+        guard !selected.isEmpty else { return }
+        var nextTitle = asset.title ?? "", nextCaption = asset.caption ?? "", nextKeywords = asset.keywords ?? []
+        switch field {
+        case .title: nextTitle = current
+        case .caption: nextCaption = current
+        case .keywords: nextKeywords = current.split(separator: ",").map(String.init)
+        }
+        store.setWords(title: nextTitle, caption: nextCaption, keywords: nextKeywords, for: selected)
+        title = nil; caption = nil; keywords = nil
     }
 }
 

@@ -2743,3 +2743,11 @@
 "windows.card.failed" = "Could not copy or verify all files. Nothing was imported. Check the card, disk space and permissions, then retry with a folder outside the card. Verified copies remain on disk.";
 "windows.card.verifying" = "Copying and verifying";
 "windows.shell.card-import" = "Import from a memory card";
+"words.title" = "Title and keywords";
+"words.caption" = "Caption";
+"words.keywords" = "Keywords";
+"words.hint" = "Separate keywords with commas. Use a hierarchy such as Place/Kyoto.";
+"words.suggestions" = "Used keywords: ";
+"words.readSidecar" = "Read adjacent XMP";
+"windows.palette.keywords" = "Keywords";
+"inspector.info.words-sidecar" = "Read adjacent XMP";

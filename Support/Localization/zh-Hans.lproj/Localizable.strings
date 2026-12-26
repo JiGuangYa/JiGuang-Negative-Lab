@@ -2743,3 +2743,11 @@
 "windows.card.failed" = "拷入或核对失败，未导入照片。请检查存储卡、磁盘空间和权限，选择卡外的文件夹重试。已核对的副本会保留。";
 "windows.card.verifying" = "正在拷入并核对";
 "windows.shell.card-import" = "从存储卡拷入";
+"words.title" = "标题与关键词";
+"words.caption" = "说明";
+"words.keywords" = "关键词";
+"words.hint" = "多个关键词用逗号分开，可用 地点/京都 这样的层级。";
+"words.suggestions" = "已用关键词：";
+"words.readSidecar" = "读取旁边的 XMP";
+"windows.palette.keywords" = "关键词";
+"inspector.info.words-sidecar" = "读取旁边的 XMP";

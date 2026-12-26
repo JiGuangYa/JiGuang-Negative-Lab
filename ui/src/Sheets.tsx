@@ -966,9 +966,9 @@ function RenameFiles() {
 }
 type Found = { group: PaletteGroup; rank: number; command?: Listed; place?: PalettePlace }
 const paletteIcons = {
-  roll: <VideoClip20Regular />, album: <Options20Regular />, preset: <Color20Regular />, stock: <Tag20Regular />,
+  roll: <VideoClip20Regular />, album: <Options20Regular />, preset: <Color20Regular />, stock: <Tag20Regular />, keyword: <Tag20Regular />,
 }
-const groupOrder: PaletteGroup[] = ['recentPlaces', 'recentCommands', 'commands', 'rolls', 'albums', 'presets', 'stocks']
+const groupOrder: PaletteGroup[] = ['recentPlaces', 'recentCommands', 'commands', 'rolls', 'albums', 'presets', 'stocks', 'keywords']
 /** What cannot be taken back in one glance is never offered as recent. */
 const forgets = (name: string) => /trash|delete|remove|empty/.test(name)
 

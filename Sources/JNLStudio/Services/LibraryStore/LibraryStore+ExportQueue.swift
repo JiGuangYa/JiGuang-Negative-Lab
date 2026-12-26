@@ -759,6 +759,8 @@ package extension LibraryStore {
         let roll = location(of: asset.id).map { rolls[$0.roll] }
         return [
             "name": asset.filenameStem,
+            "title": asset.title ?? "",
+            "caption": asset.caption ?? "",
             "roll": roll?.name ?? "",
             "stock": roll?.filmStock ?? "",
             "seq": String(format: "%03d", sequence),
@@ -848,7 +850,7 @@ package extension LibraryStore {
     func exportMetadata(for asset: FilmAsset, exposureIndex: Int? = nil) -> ExportMetadata {
         let roll = location(of: asset.id).map { rolls[$0.roll] }
         return ExportMetadata(
-            title: asset.filenameStem,
+            title: asset.title?.isEmpty == false ? asset.title! : asset.filenameStem,
             rating: asset.rating,
             colorLabel: asset.colorLabel,
             filmStock: roll?.filmStock,
@@ -857,6 +859,9 @@ package extension LibraryStore {
             filmLens: roll?.filmLens,
             ratedISO: roll?.ratedISO,
             rollNotes: roll?.rollNotes,
+            photoKeywords: asset.keywords,
+            photoTitle: asset.title,
+            caption: asset.caption,
             frameNumber: frameNumber(of: asset),
             record: asset.record,
             exposureIndex: asset.record?.exposedAt?.count == 10 ? exposureIndex : nil,

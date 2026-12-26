@@ -246,6 +246,8 @@ public enum ExportFilenameTemplate {
 
     public static let tokens: [Token] = [
         Token(key: "name", title: "原文件名"),
+        Token(key: "title", title: "标题"),
+        Token(key: "caption", title: "说明"),
         Token(key: "roll", title: "胶卷"),
         Token(key: "stock", title: "胶片型号"),
         Token(key: "seq", title: "序号"),

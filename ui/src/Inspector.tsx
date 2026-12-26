@@ -1542,6 +1542,7 @@ function Info({ a }: Photo) {
       <RollArchive key={r.id} roll={r} />
       <Processing key={r.id + '.processing'} roll={r} group={Group} />
       <FrameRecord group={Group} />
+      <Words a={a} group={Group} />
       <Group
         title="inspector.info.metadata"
         extra={
@@ -1618,5 +1619,36 @@ function Info({ a }: Photo) {
         </div>
       </Group>
     </div>
+  )
+}
+
+function Words({ a, group: Group }: { a: FilmAsset; group: (props: { title: string; extra?: ReactNode; children: ReactNode }) => ReactNode }) {
+  const count = useUI((s) => s.state.selectedAssetIDs.length)
+  const [title, setTitle] = useState(a.title ?? '')
+  const [caption, setCaption] = useState(a.caption ?? '')
+  const [keywords, setKeywords] = useState((a.keywords ?? []).join(', '))
+  useEffect(() => {
+    setTitle(a.title ?? '')
+    setCaption(a.caption ?? '')
+    setKeywords((a.keywords ?? []).join(', '))
+  }, [a.id, a.title, a.caption, a.keywords])
+  const save = (field: 'title' | 'caption' | 'keywords') => {
+    const values = {
+      title: field === 'title' ? title : a.title,
+      caption: field === 'caption' ? caption : a.caption,
+      keywords: (field === 'keywords' ? keywords : (a.keywords ?? []).join(', ')).split(',').map((x) => x.trim()).filter(Boolean),
+    }
+    void command({ type: 'words', action: 'set', ...values, id: count > 1 ? undefined : a.id })
+  }
+  return (
+    <Group title="words.title">
+      <div data-feature="inspector.info.words" className={s.words}>
+        <label>{t('words.title')}<input aria-label={t('words.title')} value={title} onChange={(e) => setTitle(e.target.value)} onBlur={() => save('title')} /></label>
+        <label>{t('words.caption')}<textarea aria-label={t('words.caption')} rows={2} value={caption} onChange={(e) => setCaption(e.target.value)} onBlur={() => save('caption')} /></label>
+        <label>{t('words.keywords')}<input aria-label={t('words.keywords')} value={keywords} onChange={(e) => setKeywords(e.target.value)} onBlur={() => save('keywords')} /></label>
+        <small className="dim">{t('words.hint')}</small>
+        <B data-feature="inspector.info.words-sidecar" onClick={() => void command({ type: 'words', action: 'readSidecar', id: count > 1 ? undefined : a.id })} />
+      </div>
+    </Group>
   )
 }

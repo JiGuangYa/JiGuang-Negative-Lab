@@ -166,7 +166,7 @@ package extension LibraryStore {
                 let digits = String(count), name = String(repeating: "0", count: max(0, 3 - digits.count)) + digits + ".jpg"
                 var photo = WebAlbumPhoto(source: "", width: picture.width, height: picture.height,
                                           facts: webFacts(asset, recipe, namesFilm: stocks.count > 1))
-                if recipe.captions.contains(.note) { photo.note = asset.record?.note ?? "" }
+                if recipe.captions.contains(.note) { photo.note = [asset.caption, asset.record?.note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n") }
                 if isFolder {
                     let overview = try await webPicture(render, maxDimension: WebAlbumRecipe.overviewEdge, quality: 0.82)
                     photo.source = "photos/" + name
@@ -220,6 +220,7 @@ package extension LibraryStore {
             case .note: nil
             }
         }
+        if let title = asset.title, !title.isEmpty { facts.insert(title, at: 0) }
         if namesFilm, let stock = roll?.filmStock { facts.insert(stock, at: recipe.captions.first == .number && !facts.isEmpty ? 1 : 0) }
         return facts.filter { !$0.isEmpty }
     }

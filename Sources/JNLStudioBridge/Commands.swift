@@ -99,6 +99,21 @@ extension StudioBridge {
             case .import: s.importFrameLog()
             case .export: s.exportFrameLog()
             }
+        case .words:
+            let c = try read(WordsCommand.self)
+            switch c.action {
+            case .set:
+                let ids = c.id.map { Set([$0]) } ?? s.effectiveSelectionIDs
+                s.setWords(title: c.title, caption: c.caption, keywords: c.keywords, for: ids)
+            case .rename:
+                guard let old = c.old, let new = c.new else { throw StudioError.invalid }
+                s.renameKeyword(old, to: new)
+            case .delete:
+                guard let old = c.old else { throw StudioError.invalid }
+                s.deleteKeyword(old)
+            case .readSidecar:
+                s.readWordsFromSidecars(for: c.id.map { [$0] } ?? s.effectiveSelectionIDs)
+            }
         case .album:
             let c = try read(AlbumCommand.self)
             switch c.action {
