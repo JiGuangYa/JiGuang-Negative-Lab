@@ -2764,3 +2764,4 @@
 "paperResponse.hint" = "在去色罩后应用。以前的照片保持中性，选择后才会改变。";
 "windows.colorChart.hint" = "在本卷某一帧拍下色卡，即可校准胶片与相机的串色，让整卷颜色更准。";
 
+"windows.inspector.paper-response" = "相纸响应";

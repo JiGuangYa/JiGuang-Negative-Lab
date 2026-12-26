@@ -2764,3 +2764,4 @@
 "paperResponse.hint" = "Applied after negative conversion; older photos stay neutral until you choose one.";
 "windows.colorChart.hint" = "Shoot a ColorChecker on this roll to fit camera/dye crosstalk and make the whole roll more accurate.";
 
+"windows.inspector.paper-response" = "Print paper response";
