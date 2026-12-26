@@ -2762,5 +2762,6 @@
 "windows.inspector.automatic-colour" = "Automatic dye/camera correction";
 "windows.inspector.automatic-colour-strength" = "Automatic correction strength";
 "windows.inspector.paper-response" = "Print paper response";
+"windows.inspector.automatic-colour.apply" = "Apply automatic dye/camera correction";
 "windows.automaticColour.apply" = "Apply automatic dye/camera correction";
 "windows.automaticColour.help" = "Conservative experimental correction. Nothing changes until you apply it.";

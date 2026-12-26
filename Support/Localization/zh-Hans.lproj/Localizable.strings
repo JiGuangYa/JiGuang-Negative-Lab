@@ -2762,5 +2762,6 @@
 "windows.inspector.automatic-colour" = "自动串色校正";
 "windows.inspector.automatic-colour-strength" = "自动校正强度";
 "windows.inspector.paper-response" = "相纸响应";
+"windows.inspector.automatic-colour.apply" = "应用自动串色校正";
 "windows.automaticColour.apply" = "应用自动串色校正";
 "windows.automaticColour.help" = "保守的实验校正，点击应用前不会改变这张照片。";
