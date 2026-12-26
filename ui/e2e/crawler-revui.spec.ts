@@ -15,6 +15,12 @@ test('revui state crawler', async ({ page }) => {
     await page.goto('/?mock=1&lang=en&' + state)
     await expect(page.locator('[data-feature="workspace.search"]')).toBeVisible()
     await page.waitForTimeout(120)
+    // Some startup states intentionally open a sheet, such as release notes.
+    // The crawler closes that sheet before walking the command bar.
+    if (await page.locator('dialog[open]').count()) {
+      await page.keyboard.press('Escape')
+      await expect(page.locator('dialog[open]')).toHaveCount(0)
+    }
     const result = await page.evaluate(() => {
       const out: any[] = []
       const visible = (el: Element) => { const r = (el as HTMLElement).getBoundingClientRect(), s = getComputedStyle(el as HTMLElement); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' }
