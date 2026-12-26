@@ -114,13 +114,11 @@ struct JiGuangNegativeLabApp: App {
             LibraryCommands(store: store)
         }
 
-        Window("JiGuang Negative Lab 快捷键", id: "shortcuts") {
-            KeyboardShortcutsView()
+        Window(L10n.catalogueTitle("windows.guide.title", fallback: "使用手册"), id: "shortcuts") {
+            GuideView()
                 .environment(store)
-                .padding(20)
-                .frame(width: 520)
+                .frame(minWidth: 760, minHeight: 540)
         }
-        .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
 
