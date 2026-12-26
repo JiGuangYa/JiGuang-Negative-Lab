@@ -610,6 +610,7 @@ package final class LibraryStore {
     /// See `LibraryStore+SecondDisplay.swift`.
     package internal(set) var displays: [ConnectedDisplay] = []
     package internal(set) var secondDisplay: SecondDisplaySession?
+    @ObservationIgnored var secondDisplayWaitingForReconnect = false
     package var secondDisplaySettings: SecondDisplaySettings {
         didSet { secondDisplaySettingsDidChange(from: oldValue) }
     }

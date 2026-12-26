@@ -66,7 +66,7 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        store?.closeSecondDisplay()
+        store?.endSecondDisplay()
         updater?.installReadyUpdateOnQuit()
     }
 

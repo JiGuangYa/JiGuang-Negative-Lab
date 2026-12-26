@@ -38,7 +38,19 @@ package enum SecondDisplayContent: String, Codable, CaseIterable, Sendable {
 package struct SecondDisplaySettings: Codable, Equatable, Sendable {
     package var displayID: String?
     package var content = SecondDisplayContent.photo
+    /// Whether the second display should come back when the library starts.
+    /// Older settings have no key and therefore remain closed.
+    package var enabled = false
     package init() {}
+
+    private enum CodingKeys: String, CodingKey { case displayID, content, enabled }
+
+    package init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        displayID = try values.decodeIfPresent(String.self, forKey: .displayID)
+        content = try values.decodeIfPresent(SecondDisplayContent.self, forKey: .content) ?? .photo
+        enabled = try values.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+    }
 }
 
 /// The full-screen photo on another display. Never saved.
@@ -80,15 +92,22 @@ package extension LibraryStore {
     internal func displaysDidChange() {
         let connected = platform.displays
         if displays != connected { displays = connected }
-        guard let session = secondDisplay else { return }
+        guard let session = secondDisplay else {
+            if secondDisplaySettings.enabled, selectedAsset != nil {
+                if secondDisplayWaitingForReconnect { secondDisplayWaitingForReconnect = false }
+                openSecondDisplay()
+            }
+            return
+        }
         guard let display = displays.first(where: { $0.id == session.displayID }) else {
-            closeSecondDisplay()
+            secondDisplayWaitingForReconnect = true
+            endSecondDisplay()
             statusNotice = StudioMessage("studio.secondDisplayGone", "第二显示器已断开，照片窗口已关闭")
             return
         }
         // The workspace must not end up beneath the photo.
         if display.hasWorkspace {
-            guard let next = preferredDisplay else { return closeSecondDisplay() }
+            guard let next = preferredDisplay else { return endSecondDisplay() }
             secondDisplay?.displayID = next.id
         }
         // The size or the place of the display may be another one.
@@ -106,6 +125,7 @@ package extension LibraryStore {
         guard secondDisplay != nil || secondDisplayRefusal == nil,
               let display = id.map({ id in otherDisplays.first { $0.id == id } }) ?? preferredDisplay else { return }
         if id != nil || secondDisplaySettings.displayID == nil { secondDisplaySettings.displayID = display.id }
+        secondDisplaySettings.enabled = true
         guard secondDisplay?.displayID != display.id else { return }
         if secondDisplay == nil { secondDisplay = SecondDisplaySession(displayID: display.id) }
         else { secondDisplay?.displayID = display.id }
@@ -113,6 +133,13 @@ package extension LibraryStore {
     }
 
     func closeSecondDisplay() {
+        secondDisplaySettings.enabled = false
+        endSecondDisplay()
+    }
+
+    /// Ends the native window while retaining the user's start-up choice.
+    /// Used when a monitor is unplugged or the application is quitting.
+    internal func endSecondDisplay() {
         guard secondDisplay != nil else { return }
         secondDisplay = nil
         platform.showSecondDisplay(on: nil)

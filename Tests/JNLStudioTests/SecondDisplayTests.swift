@@ -94,16 +94,14 @@ struct SecondDisplayTests {
         library.platform.displaysChanged?()
         #expect(store.secondDisplay == nil && library.platform.secondDisplay == nil)
         #expect(store.statusNotice.text == "第二显示器已断开，照片窗口已关闭")
-        // The one that is left serves meanwhile, the choice stays.
-        #expect(store.perform(.secondDisplay) && library.platform.secondDisplay == "wall")
         library.platform.displays = [Self.desk, Self.wall, Self.side]
         library.platform.displaysChanged?()
-        #expect(library.platform.secondDisplay == "wall")
+        #expect(store.secondDisplay?.displayID == "side" && library.platform.secondDisplay == "side")
         store.closeSecondDisplay()
         #expect(store.perform(.secondDisplay) && library.platform.secondDisplay == "side")
 
         let stored = LibraryStore.storedSecondDisplaySettings(library.platform.defaults)
-        #expect(stored.displayID == "side" && stored.content == .comparison)
+        #expect(stored.displayID == "side" && stored.content == .comparison && stored.enabled)
         library.platform.defaults.set(Data(#"{"content":"hologram"}"#.utf8), forKey: LibraryStore.secondDisplayDefaultsKey)
         #expect(LibraryStore.storedSecondDisplaySettings(library.platform.defaults) == SecondDisplaySettings())
     }

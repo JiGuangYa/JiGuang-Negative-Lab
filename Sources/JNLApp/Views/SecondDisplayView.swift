@@ -92,7 +92,7 @@ struct SecondDisplayPresenter: ViewModifier {
                 if let id = place.id { controller.show(store, on: id) } else { controller.close() }
             }
             .onDisappear {
-                store.closeSecondDisplay()
+                store.endSecondDisplay()
                 controller.close()
             }
     }
