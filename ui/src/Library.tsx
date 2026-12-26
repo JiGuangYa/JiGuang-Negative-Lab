@@ -346,6 +346,7 @@ export function Library() {
                 <hr />
                 <MenuItem data-feature="library.contact-sheet" {...of('library.contact-sheet')} />
                 <MenuItem data-feature="library.web-album" {...of('library.web-album')} />
+                <hr />
                 <MenuItem data-feature="library.package" {...of('library.package')} />
               </SubMenu>
               <B data-feature="library.records" {...of('library.records')} />

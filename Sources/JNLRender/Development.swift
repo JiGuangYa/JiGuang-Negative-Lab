@@ -79,20 +79,6 @@ struct Developer: Sendable {
         let y = c.luma
         return Curve.decode((y + (c - y) * saturation).bounded)
     }
-
-    /// A grading master retains optical density as a straight, unclamped
-    /// 10–85% signal. It deliberately bypasses the paper curve used by a
-    /// finished print. Values are tagged as already encoded by Renderer so
-    /// that the 16-bit TIFF is linear in density.
-    @inline(__always) func flatMaster(_ raw: RGB) -> RGB {
-        guard let density else { return raw.bounded }
-        let d = density.unboundedNormalizedDensity(forLinearRGB: RGBValue(red: Double(raw.x), green: Double(raw.y), blue: Double(raw.z)))
-        return RGB(
-            Float(0.10 + 0.75 * d.red),
-            Float(0.10 + 0.75 * d.green),
-            Float(0.10 + 0.75 * d.blue)
-        )
-    }
 }
 
 struct Grade: Sendable {
@@ -218,13 +204,11 @@ struct Processing: Sendable {
     let edge, finalMatte: Bool
     let window: CropWindow?
     let width, height: Float
-    let flatMaster: Bool
 
     private let lastX, lastY: Int
 
     init(_ request: RenderRequest, upright: UprightScan, analysis: FilmAnalysis?, aperture: NormalizedRect) {
         let a = upright.canvas == nil ? request.adjustments : request.adjustments.afterLevelling
-        flatMaster = request.target.recipe?.renderMode == .flatMaster
         let revision = upright.repairs.scan.field?.revision
         width = Float(upright.width)
         height = Float(upright.height)
@@ -314,8 +298,7 @@ struct Processing: Sendable {
         let uv = SIMD2((Float(x) + 0.5) / width, (Float(y) + 0.5) / height)
         let inside =
             uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
-        var c = !inside && edge && development?.legacy == true ? matte(raw) : flatMaster ? development?.flatMaster(raw) ?? raw : development?.apply(raw) ?? raw
-        if flatMaster { return c }
+        var c = !inside && edge && development?.legacy == true ? matte(raw) : development?.apply(raw) ?? raw
         if inside, let wb { c = Curve.decode((Curve.encode(c) * wb).bounded) }
         c = tone.apply(c)
         if inside { for mask in masks { c = mask.apply(c, at: uv, protection: protection) } }
@@ -325,7 +308,6 @@ struct Processing: Sendable {
     }
 
     func creative(_ input: RGB, _ inside: Bool, graded: RGB? = nil) -> RGB {
-        if flatMaster { return input }
         var c = input
         if (inside || !edge) && (grade != nil || look != nil) {
             let original = c

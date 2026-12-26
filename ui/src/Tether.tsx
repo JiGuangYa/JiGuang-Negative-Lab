@@ -26,7 +26,6 @@ function Toggles({ settings }: { settings: TetherSettings }) {
         change={(followsNewest) => update({ followsNewest })}
       />
       <Check data-feature="tether.sound" value={settings.playsSound} change={(playsSound) => update({ playsSound })} />
-      <Check data-feature="tether.export" value={settings.exports} change={(exports) => update({ exports })} />
     </>
   )
 }

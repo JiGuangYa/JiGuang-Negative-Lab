@@ -787,10 +787,60 @@ export function mock(q: URLSearchParams): Transport {
       cancel: [{ key: 'studio.cancel', arguments: [] }], warning: false,
     } })
   }
+  function packagePrompt(title: string, args: string[], message: [string, string[]][], accept: string, alternative: string,
+                         reply: (accepted: boolean, alternative?: boolean) => void) {
+    promptReply = reply
+    receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+      id: id(), title: [{ key: 'package.' + title, arguments: args }],
+      message: message.map(([key, values]) => ({ key: 'package.' + key, arguments: values })),
+      accept: [{ key: 'package.' + accept, arguments: [] }], alternative: [{ key: 'package.' + alternative, arguments: [] }],
+      cancel: [{ key: 'studio.cancel', arguments: [] }], warning: false,
+    } })
+  }
+  /** Writes a roll package: with the originals file by file, else at once. */
+  function packageRoll(r: FilmRoll) {
+    const photos = r.assets.filter((x) => !x.trashedAt),
+      files = [...new Set(photos.map((x) => x.url))],
+      online = [...new Set(photos.filter((x) => !state.missingOriginals.includes(x.id)).map((x) => x.url))]
+    const saved = () => notice(t('package.saved', r.name + '.jnlroll'))
+    packagePrompt('askTitle', [r.name], [
+      ['askDetail', [String(online.length), (online.length * 48.2).toFixed(1) + ' MB']],
+      ...(online.length < files.length ? [['askOffline', [String(files.length - online.length)]] as [string, string[]]] : []),
+    ], 'withOriginals', 'without', (all, only) => {
+      if (only) saved()
+      else if (all) readSlowly(online, saved, 'package.writing', 'package.cancelled')
+    })
+  }
+  /** Opens a roll package: a name with "+" holds its originals. */
+  function openPackage(path: string) {
+    const name = path.split(/[\\/]/).pop()!.replace(/\+?\.jnlroll$/i, ''), full = /\+\.jnlroll$/i.test(path)
+    const source = state.rolls.find((r) => r.assets.filter((x) => !x.trashedAt).length > 2)!,
+      made = source.assets.filter((x) => !x.trashedAt).map((x) => ({ ...x, id: id(), copyOf: undefined, sourceAssetID: undefined, url: 'D:/Rolls/' + name + '/' + x.filename }))
+    const add = (offline: number) => {
+      const lost = made.slice(made.length - offline).map((x) => x.id)
+      undo.push(snapshot(state))
+      const roll = { ...source, id: id(), name, sourceFolder: 'D:/Rolls/' + name, assets: made }
+      publish({ ...state, rolls: [...state.rolls, roll], metadata: { ...state.metadata, ...metadata(made) }, selectedRollID: roll.id, selectedSection: 'roll', selectedAssetID: made[0].id,
+        selectedAssetIDs: [made[0].id], missingOriginals: [...state.missingOriginals, ...(offline ? lost : [])], canUndo: true }, true)
+      notice(t('package.imported', name, made.length) + (offline ? t('package.offline', offline) : ''))
+    }
+    const missing = () => packagePrompt('missingTitle', ['2', name], [['missingDetail', [String(made.length - 2), String(made.length)]]], 'choose', 'later',
+      (choose, later) => {
+        if (later) add(2)
+        else if (choose) readSlowly(made.slice(-2).map((x) => x.url), () => add(0), 'studio.locating')
+        else notice(t('studio.importCancelled'))
+      })
+    if (path.includes('damaged')) throw Error(t('package.openFailed', path.split('/').pop()!) + t('package.damaged'))
+    if (!full) return missing()
+    packagePrompt('unpackTitle', [name], [['unpackDetail', [String(made.length), (made.length * 48.2).toFixed(1) + ' MB']]], 'beside', 'choose', (beside, choose) => {
+      if (beside || choose) readSlowly(made.map((x) => x.url), () => add(0), 'package.reading')
+      else notice(t('studio.importCancelled'))
+    })
+  }
   let surveyedRetakes: StudioState['retakes']
   let intake: ImportProgress | undefined
   /** Reads the files one after another, as a slow disk would. */
-  function readSlowly(paths: string[], done: () => void, activity?: string) {
+  function readSlowly(paths: string[], done: () => void, activity?: string, cancelled = 'studio.importCancelled') {
     const show = (progress?: ImportProgress) => {
       intake = progress
       receive({ v: 1, kind: 'event', event: 'studio.importing', payload: { progress } })
@@ -799,7 +849,7 @@ export function mock(q: URLSearchParams): Transport {
     const tick = () => {
       if (intake?.isCancelling) {
         show()
-        return notice(t('studio.importCancelled'))
+        return notice(t(cancelled))
       }
       if (completed >= paths.length) {
         show()
@@ -2330,6 +2380,7 @@ export function mock(q: URLSearchParams): Transport {
       case 'import': {
         if (!c.paths.length) return
         if (intake && !ready) throw Error(t('studio.importBusy'))
+        if (/\.jnlroll$/i.test(c.paths[0])) return openPackage(c.paths[0])
         if (!checked && c.paths.some((path) => path.toLowerCase().includes('/dcim/'))) {
           const confirm = () => cardPrompt('confirm', ['48 MB', '240 GB'], 'card.where', [cardFolder], 'start', 'second',
             (start, second) => {
@@ -2777,6 +2828,7 @@ export function mock(q: URLSearchParams): Transport {
       case 'roll': {
         const r = s.rolls.find((item) => item.id === c.id)!
         const result: FilmRoll = { ...r }
+        if (c.action === 'package') return packageRoll(r)
         switch (c.action) {
           case 'remove':
             {
@@ -3624,7 +3676,8 @@ export function mock(q: URLSearchParams): Transport {
             if (q.has('pickerError')) throw Error(t('pickError'))
             result = (
               {
-                import: q.has('card') ? ['E:/DCIM/100CAM/001.NEF', 'E:/DCIM/100CAM/001.JPG']
+                import: q.has('package') ? ['D:/Rolls/' + (q.get('package') || '京都') + '.jnlroll']
+                  : q.has('card') ? ['E:/DCIM/100CAM/001.NEF', 'E:/DCIM/100CAM/001.JPG']
                   : q.has('folders')
                   ? ['D:/Scans/Roll 10/01.tif', 'D:/Scans/Roll 2/01.tif', 'D:/Scans/Roll 2/02.tif', 'D:/Scans/京都/01.tif']
                   : ['Scan_001.tif', 'Scan_002.tif', 'Scan_007.tif'],

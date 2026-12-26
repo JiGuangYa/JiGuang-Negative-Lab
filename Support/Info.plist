@@ -40,7 +40,7 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>JNL 胶卷档案</string>
+			<string>JiGuang Negative Lab Roll</string>
 			<key>CFBundleTypeRole</key>
 			<string>Editor</string>
 			<key>LSHandlerRank</key>
@@ -55,8 +55,8 @@
 	<array>
 		<dict>
 			<key>UTTypeIdentifier</key><string>com.jiguang.jnlroll</string>
-			<key>UTTypeDescription</key><string>JiGuang Negative Lab roll package</string>
-			<key>UTTypeConformsTo</key><array><string>public.zip-archive</string></array>
+			<key>UTTypeDescription</key><string>JiGuang Negative Lab Roll</string>
+			<key>UTTypeConformsTo</key><array><string>public.data</string></array>
 			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>jnlroll</string></array><key>public.mime-type</key><string>application/vnd.jiguang.jnlroll</string></dict>
 		</dict>
 	</array>

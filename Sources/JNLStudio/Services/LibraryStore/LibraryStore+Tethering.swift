@@ -11,9 +11,6 @@ package struct TetherSettings: Codable, Equatable, Sendable {
     package var followsNewest = true
     /// Look at the film, not at the screen: a sound says the photo is in.
     package var playsSound = true
-    /// Queue each completed arrival using the last confirmed export recipe.
-    /// Optional storage keeps tether settings from older libraries readable.
-    package var exports = false
 
     package init() {}
 }
@@ -337,10 +334,6 @@ package extension LibraryStore {
             : StudioMessage("studio.tetherReceivedCount", "已收到 %@ 张", ids.count)
         if let initialRig {
             statusNotice = statusNotice + rigNotice(initialRig, skipped: initialRig.profile != nil && initialProfile == nil)
-        }
-        if tetherSettings.exports, exportDestinationFolder != nil, !ids.isEmpty {
-            exportDraftAssets = ids.compactMap(asset(withID:))
-            enqueueExportDraft(photos: exportDraftAssets)
         }
         // The analysis of every frame counts for the film base of the roll.
         for id in ids where !Task.isCancelled && id != selectedAssetID {

@@ -766,10 +766,13 @@ struct FilmPreviewView: View {
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                         }
-                        Text(L10n.catalogueTitle("import.guide", fallback: "从 Lightroom 或 Negative Lab 导出 XMP 后，和原片放在同一文件夹；JNL 只读取，不改原片。"))
-                            .font(.system(size: 8.5))
-                            .foregroundStyle(AppTheme.tertiaryLabel)
-                            .lineLimit(2)
+                        // jnl-feature: shell.import-package
+                        if progress.activity?.hasPrefix("package.") != true {
+                            Text(L10n.catalogueTitle("import.guide", fallback: "从 Lightroom 或 Negative Lab 导出 XMP 后，和原片放在同一文件夹；JNL 只读取，不改原片。"))
+                                .font(.system(size: 8.5))
+                                .foregroundStyle(AppTheme.tertiaryLabel)
+                                .lineLimit(2)
+                        }
                     }
                     .frame(maxWidth: 150, alignment: .leading)
                     .accessibilityElement(children: .combine)
@@ -784,7 +787,7 @@ struct FilmPreviewView: View {
                 .frame(height: 36)
                 .glassEffect(.regular, in: .capsule)
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel(L10n.catalogueTitle("windows.importing", fallback: "正在导入底片…"))
+                .accessibilityLabel(progress.activity.map { safetyText($0, "正在处理文件") } ?? L10n.catalogueTitle("windows.importing", fallback: "正在导入底片…"))
                 .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
 

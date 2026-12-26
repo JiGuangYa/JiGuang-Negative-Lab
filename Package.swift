@@ -20,7 +20,6 @@ var products: [Product] = [
     .library(name: "JNLCore", targets: ["JNLCore"]),
     .library(name: "JNLStudio", targets: ["JNLStudio"]),
     .executable(name: "jnl-studio-cli", targets: ["JNLStudioCLI"]),
-    .executable(name: "jnl", targets: ["JNLStudioCLI"]),
     .executable(name: "jnl-core-cli", targets: ["JNLCoreCLI"])
 ]
 

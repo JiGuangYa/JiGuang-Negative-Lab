@@ -53,13 +53,6 @@ public enum RenderTarget: Sendable {
     case export(ExportRecipe)
 }
 
-extension RenderTarget {
-    var recipe: ExportRecipe? {
-        if case .export(let recipe) = self { return recipe }
-        return nil
-    }
-}
-
 public enum HealInput: Sendable {
     case scan
     case raw(lensCorrection: Bool, preview: Bool)

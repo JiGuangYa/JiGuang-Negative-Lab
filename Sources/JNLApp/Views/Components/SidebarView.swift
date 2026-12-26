@@ -429,7 +429,7 @@ struct SidebarView: View {
                 rollCommand(.webAlbum, roll)
                 Divider()
                 // jnl-feature: library.package
-                Button("导出胶卷档案…") { store.exportRollPackage(roll.id) }
+                rollCommand(.packageRoll, roll)
             }
             // jnl-feature: library.records
             rollCommand(.frameLog, roll)

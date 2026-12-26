@@ -84,6 +84,9 @@ try {
         "Root: HKCU; Subkey: `"Software\Classes\$ext\OpenWithProgids`"; ValueType: string; ValueData: `"`"; ValueName: `"{#Product}`"; Flags: uninsdeletevalue uninsdeletekeyifempty"
         "Root: HKCU; Subkey: `"Software\Classes\Applications\{#Binary}\SupportedTypes`"; ValueType: string; ValueName: `"$ext`"; ValueData: `"`""
     } | Set-Content "$out/associations.iss" -Encoding ascii
+    # Only JNL knows its own roll packages, so a double click opens them.
+    "Root: HKCU; Subkey: `"Software\Classes\.jnlroll`"; ValueType: string; ValueData: `"{#Product}`"; Flags: uninsdeletevalue" |
+        Add-Content "$out/associations.iss" -Encoding ascii
     & "$inno/ISCC.exe" /Qp "/I$out" "$PSScriptRoot/JNL.iss"
     $archive = "$assets/$base.zip"
     Compress-Archive "$stage/*" $archive -Force -CompressionLevel Fastest

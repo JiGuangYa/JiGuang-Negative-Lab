@@ -29,15 +29,6 @@ public enum ExportColorSpace: String, CaseIterable, Codable, Hashable, Identifia
     public var id: String { rawValue }
 }
 
-/// Whether an export carries the finished creative look or a grading-ready
-/// density master. Optional recipe storage keeps old queue documents readable.
-public enum ExportRenderMode: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
-    case finished
-    case flatMaster
-
-    public var id: String { rawValue }
-}
-
 public enum SharpeningTarget: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     case screen, glossy, matte
     public var id: String { rawValue }
@@ -123,9 +114,6 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     public var frame: ExportFrame?
     /// Optional output sharpening; nil writes the pixels as rendered.
     public var sharpening: ExportSharpening?
-    /// A flat master intentionally omits creative tone and colour operations.
-    /// Missing means the normal finished export for pre-flat-master queues.
-    public var renderMode: ExportRenderMode?
     /// Optional paper size and resolution, in place of `maxLongEdge`.
     public var printSize: ExportPrintSize?
 
@@ -146,7 +134,6 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         filenameTemplate: String? = nil,
         frame: ExportFrame? = nil,
         sharpening: ExportSharpening? = nil,
-        renderMode: ExportRenderMode? = nil,
         printSize: ExportPrintSize? = nil
     ) {
         self.format = format
@@ -160,7 +147,6 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         self.filenameTemplate = filenameTemplate
         self.frame = frame
         self.sharpening = sharpening
-        self.renderMode = renderMode
         self.printSize = printSize
     }
 
@@ -188,13 +174,6 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         filenameSuffix: "-JNL"
     )
 
-    /// A grading master that preserves the scan's density range in a wide,
-    /// 16-bit TIFF. The suffix makes it hard to confuse with a finished print.
-    public static let flatMasterTIFF = ExportRecipe(
-        format: .tiff, bitDepth: .sixteen, colorSpace: .adobeRGB1998,
-        jpegQuality: 1, filenameSuffix: "-flat", renderMode: .flatMaster
-    )
-
     /// Switches to a quick preset's encoding (format, depth, color space,
     /// quality, suffix and size) while keeping the user's naming template,
     /// metadata choice, margin and sharpening.
@@ -205,7 +184,6 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         result.grayscale = grayscale
         result.frame = frame
         result.sharpening = sharpening
-        result.renderMode = renderMode
         return result
     }
 
@@ -216,13 +194,6 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         if value.grayscale == false { value.grayscale = nil }
         if value.format == .jpeg {
             value.bitDepth = .eight
-        }
-        if value.renderMode == .flatMaster {
-            value.format = .tiff
-            value.bitDepth = .sixteen
-            if value.filenameSuffix == "-JNL" || value.filenameSuffix.isEmpty { value.filenameSuffix = "-flat" }
-            value.sharpening = nil
-            value.grayscale = nil
         }
         value.jpegQuality = min(1, max(0.1, value.jpegQuality.isFinite ? value.jpegQuality : 0.95))
         value.filenameSuffix = Self.sanitizedSuffix(value.filenameSuffix)

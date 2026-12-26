@@ -38,56 +38,13 @@ package extension LibraryStore {
         let urls = urls.filter { !isOwnDrag($0) }
         guard !urls.isEmpty else { return }
         guard !refuseDuringBatch("导入"), !refuseDuringImport() else { return }
-        let packages = urls.filter { $0.pathExtension.caseInsensitiveCompare(RollPackage.extensionName) == .orderedSame }
-        for package in packages { await importRollPackage(package) }
-        let photos = urls.filter { $0.pathExtension.caseInsensitiveCompare(RollPackage.extensionName) != .orderedSame }
-        guard !photos.isEmpty else { return }
-        await withImportProgress { [self] id in await runImport(photos, into: targetRollID, id: id) }
-    }
-
-    /// Imports a self-contained roll without ever merging it into an existing
-    /// roll. Originals in the package are copied beside the library with
-    /// exclusive creates, while missing originals remain offline and can be
-    /// relinked in the normal way.
-    private func importRollPackage(_ url: URL) async {
-        do {
-            let contents = try await Task.detached(priority: .userInitiated) {
-                try RollPackage.read(from: url, sourceFolder: url.deletingLastPathComponent(), remapIDs: true)
-            }.value
-            var roll = contents.roll
-            let packageRoot = libraryFolderURL.appendingPathComponent("Roll Packages", isDirectory: true)
-                .appendingPathComponent(roll.id.uuidString, isDirectory: true)
-            var copied = [String: URL]()
-            if !contents.originals.isEmpty {
-                try FileManager.default.createDirectory(at: packageRoot, withIntermediateDirectories: true)
-                for (key, data) in contents.originals {
-                    let relative = String(key.dropFirst("originals/".count))
-                    guard !relative.isEmpty, !relative.contains(".."), !relative.hasPrefix("/") else { continue }
-                    let destination = packageRoot.appendingPathComponent(relative)
-                    try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
-                    guard FileManager.default.createFile(atPath: destination.path, contents: data) else { continue }
-                    copied[relative] = destination
-                }
-                for index in roll.assets.indices {
-                    let relative = roll.assets[index].url.path
-                    if let destination = copied[relative] { roll.assets[index].url = destination }
-                }
-                roll.sourceFolder = packageRoot
-            }
-            guard registerUndo("导入胶卷档案", snapshotRolls: rolls) else { return }
-            rolls.append(roll)
-            selectedRollID = roll.id
-            selectedSection = .roll
-            selectedAssetID = roll.assets.first?.id
-            selectedAssetIDs = Set(roll.assets.first.map { [$0.id] } ?? [])
-            selectionAnchorID = selectedAssetID
-            saveLibrary()
-            statusNotice = StudioMessage("studio.rollPackageImported", "已导入胶卷档案“%@”，共 %@ 张", roll.name, roll.assets.count)
-        } catch is CancellationError {
-            statusNotice = StudioMessage("studio.importCancelled", "已取消导入")
-        } catch {
-            alert = .failure(error)
+        let packages = urls.filter { $0.pathExtension.lowercased() == RollPackage.fileExtension }
+        for package in packages where !isImporting {
+            await withImportProgress { [self] id in await importRollPackage(package, id: id) }
         }
+        let photos = urls.filter { !packages.contains($0) }
+        guard !photos.isEmpty, !isImporting else { return }
+        await withImportProgress { [self] id in await runImport(photos, into: targetRollID, id: id) }
     }
 
     internal func withImportProgress(_ operation: @escaping @MainActor (UUID) async -> Void) async {

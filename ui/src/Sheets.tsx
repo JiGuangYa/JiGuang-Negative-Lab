@@ -237,26 +237,8 @@ function Recipe({ settings = false }: { settings?: boolean }) {
             })
           }
         />
-        <B
-          data-feature="export.flat-master"
-          icon={<Archive20Regular />}
-          children={t('export.flatMaster')}
-          onClick={() => update({
-            format: 'tiff', bitDepth: 16, colorSpace: 'adobeRGB1998', renderMode: 'flatMaster',
-            maxLongEdge: undefined, filenameSuffix: '-flat', jpegQuality: 1, sharpening: undefined, grayscale: undefined,
-          })}
-        />
       </div>
       <div className={s.form}>
-        <Pick
-          data-feature="export.flat-master.mode"
-          value={d.renderMode ?? 'finished'}
-          options={['finished', 'flatMaster']}
-          format={(v) => t(v === 'flatMaster' ? 'export.flatMaster' : 'export.finished')}
-          change={(renderMode) => renderMode === 'flatMaster'
-            ? update({ format: 'tiff', bitDepth: 16, colorSpace: 'adobeRGB1998', renderMode, filenameSuffix: '-flat', sharpening: undefined, grayscale: undefined })
-            : update({ renderMode: undefined })}
-        />
         <Pick
           data-feature="export.format"
           value={d.format}
