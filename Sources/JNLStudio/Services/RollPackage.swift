@@ -57,9 +57,9 @@ package struct RollPackage: Sendable {
         for url in roll.assets.map(\.url) where result[url] == nil {
             let parts = url.standardizedFileURL.pathComponents
             let inside = !folder.isEmpty && parts.count > folder.count && Array(parts.prefix(folder.count)) == folder
-            let own = (inside ? Array(parts.dropFirst(folder.count)) : [url.lastPathComponent]).map(StoredZip.safeName)
+            let own = (inside ? Array(parts.dropFirst(folder.count)) : [url.lastPathComponent]).map(StoredZip.boundedName)
             var path = own.joined(separator: "/"), number = 2
-            if path.utf8.count > 700 { path = StoredZip.safeName(url.lastPathComponent) }
+            if path.utf8.count > 700 { path = StoredZip.boundedName(url.lastPathComponent) }
             let first = path
             while !taken.insert(path.lowercased()).inserted {
                 path = "\(number)/\(first)"
@@ -99,11 +99,11 @@ package struct RollPackage: Sendable {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let stage = folder.appendingPathComponent(".jnl-\(UUID().uuidString).part")
-        let zip = try StoredZip.Writer(stage)
         defer {
-            zip.abandon()
             try? FileManager.default.removeItem(at: stage)
         }
+        let zip = try StoredZip.Writer(stage)
+        defer { zip.abandon() }
         var entries: [Manifest.Entry] = []
         func add(_ path: String, _ data: Data) throws {
             entries.append(.init(path: path, bytes: Int64(data.count), sha256: try zip.add(path, data)))
@@ -122,6 +122,9 @@ package struct RollPackage: Sendable {
                 defer { try? input.close() }
                 let path = Self.originals + original.value
                 let sha = try zip.add(path, bytes: bytes) { try input.read(upToCount: StoredZip.pieceSize) }
+                let afterBytes = try CardCopy.size(file)
+                let afterModified = try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+                guard afterBytes == bytes, afterModified == modified else { throw RollPackageError.original(name) }
                 entries.append(.init(path: path, bytes: bytes, sha256: sha, modified: modified))
             } catch RollPackageError.original {
                 throw RollPackageError.original(name)
@@ -167,7 +170,8 @@ package struct RollPackage: Sendable {
         self.url = url
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
-        let entries = Dictionary(uniqueKeysWithValues: try StoredZip.entries(of: file).map { ($0.path, $0) })
+        let zipEntries = try StoredZip.entries(of: file)
+        let entries = Dictionary(uniqueKeysWithValues: zipEntries.map { ($0.path, $0) })
         func content(_ path: String, limit: Int64) throws -> (data: Data, sha256: String) {
             guard let entry = entries[path], entry.bytes <= limit else { throw RollPackageError.damaged }
             var data = Data(capacity: Int(entry.bytes))
@@ -182,18 +186,36 @@ package struct RollPackage: Sendable {
         guard header.format == Self.fileExtension, header.version >= 1 else { throw RollPackageError.damaged }
         guard header.version <= Self.version else { throw RollPackageError.newer }
         let manifest = try decode(Manifest.self, head)
+        let hexadecimal = Set("0123456789abcdef".utf8)
+        guard manifest.name.utf8.count <= 1_024, manifest.created.timeIntervalSince1970.isFinite,
+              manifest.entries.count <= StoredZip.entryLimit else { throw RollPackageError.damaged }
         var listed: [String: Manifest.Entry] = [:]
         for item in manifest.entries {
-            guard listed.updateValue(item, forKey: item.path) == nil, entries[item.path]?.bytes == item.bytes
+            guard StoredZip.isSafe(item.path), item.path != "manifest.json",
+                  item.path == "roll.json" || item.path.hasPrefix("looks/") || item.path.hasPrefix(Self.originals),
+                  item.bytes >= 0, item.bytes < (1 << 32), item.sha256.utf8.count == 64,
+                  item.sha256.utf8.allSatisfy(hexadecimal.contains),
+                  item.modified?.timeIntervalSince1970.isFinite ?? true,
+                  listed.updateValue(item, forKey: item.path) == nil,
+                  entries[item.path]?.bytes == item.bytes
             else { throw RollPackageError.damaged }
         }
+        // Every non-manifest ZIP entry must be described exactly once. This
+        // keeps an attacker from hiding unchecked payloads in the archive.
+        guard entries.count == listed.count + 1, entries["manifest.json"] != nil,
+              zipEntries.filter({ $0.path != "manifest.json" }).allSatisfy({ listed[$0.path] != nil }),
+              listed["roll.json"] != nil else { throw RollPackageError.damaged }
         func checked(_ path: String, limit: Int64) throws -> Data {
             let (data, sha) = try content(path, limit: limit)
             guard listed[path]?.sha256 == sha else { throw RollPackageError.damaged }
             return data
         }
         let document = try decode(Document.self, checked("roll.json", limit: Self.documentLimit))
-        guard !document.roll.assets.isEmpty, Set(document.roll.assets.map(\.id)).count == document.roll.assets.count
+        let assetIDs = Set(document.roll.assets.map(\.id))
+        guard manifest.photos == document.roll.assets.count, !document.roll.assets.isEmpty,
+              assetIDs.count == document.roll.assets.count,
+              document.files.count == assetIDs.count,
+              Set(document.files.keys) == Set(assetIDs.map(\.uuidString))
         else { throw RollPackageError.damaged }
 
         var looks: [ColorLook] = [], room = Self.looksLimit

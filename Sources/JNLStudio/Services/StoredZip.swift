@@ -53,6 +53,22 @@ enum StoredZip {
         return result.isEmpty ? "_" : result
     }
 
+    /// Keeps an extracted component below the Windows component limit while
+    /// retaining a useful extension. Normal names are returned byte-for-byte.
+    static func boundedName(_ name: String) -> String {
+        let clean = safeName(name), limit = 180
+        guard clean.utf8.count > limit else { return clean }
+        let suffix = URL(fileURLWithPath: clean).pathExtension
+        let tail = suffix.isEmpty ? "" : "." + suffix
+        let room = max(1, limit - tail.utf8.count)
+        var prefix = ""
+        for scalar in clean.unicodeScalars {
+            guard prefix.utf8.count + String(scalar).utf8.count <= room else { break }
+            prefix.unicodeScalars.append(scalar)
+        }
+        return safeName(prefix + tail)
+    }
+
     // MARK: Writing
 
     final class Writer {
@@ -209,10 +225,20 @@ enum StoredZip {
         for _ in 0..<Int(count) {
             try Task.checkCancellation()
             guard at + 46 <= directory.count, directory.get32(at) == 0x0201_4b50 else { throw RollPackageError.damaged }
+            let madeBy = directory.get16(at + 4)
             let flags = directory.get16(at + 8), method = directory.get16(at + 10)
+            let externalAttributes = directory.get32(at + 38)
             let nameLength = Int(directory.get16(at + 28)), extraLength = Int(directory.get16(at + 30))
             let next = at + 46 + nameLength + extraLength + Int(directory.get16(at + 32))
-            guard next <= directory.count, flags & 1 == 0, method == 0 else { throw RollPackageError.damaged }
+            // Bit 11 is the UTF-8 name flag. Reject encryption, data
+            // descriptors, and every other feature this stored format does
+            // not understand. A ZIP symlink is executable metadata, even
+            // though its payload looks like an ordinary file.
+            let unixType = (externalAttributes >> 16) & 0xf000
+            let isUnixSymlink = madeBy >> 8 == 3 && unixType == 0xa000
+            let isWindowsReparsePoint = externalAttributes & 0x400 != 0
+            guard next <= directory.count, flags & ~0x0800 == 0, method == 0,
+                  !isUnixSymlink, !isWindowsReparsePoint else { throw RollPackageError.damaged }
             var sizes = [UInt64(directory.get32(at + 24)), UInt64(directory.get32(at + 20)), UInt64(directory.get32(at + 42))]
             // Fields that did not fit stand in the ZIP64 extra field, in this order.
             var extra = at + 46 + nameLength
@@ -233,6 +259,7 @@ enum StoredZip {
             let bytes = sizes[0], offset = sizes[2]
             let nameData = directory.subdata(in: at + 46..<at + 46 + nameLength)
             guard let path = String(data: nameData, encoding: .utf8), sizes[1] == bytes,
+                  bytes < full,
                   offset <= start, start - offset >= 30, bytes <= start - offset - 30 else { throw RollPackageError.damaged }
             let crc = directory.get32(at + 16)
             at = next
@@ -248,8 +275,17 @@ enum StoredZip {
             let offset = UInt64(entries[index].start)
             let header = try read(file, at: offset, 30)
             let skip = 30 + UInt64(header.get16(26)) + UInt64(header.get16(28))
-            guard header.get32(0) == 0x0403_4b50, header.get16(8) == 0, skip <= start - offset,
-                  UInt64(entries[index].bytes) <= start - offset - skip else { throw RollPackageError.damaged }
+            let nameLength = Int(header.get16(26))
+            let localName = try read(file, at: offset + 30, nameLength)
+            guard header.get32(0) == 0x0403_4b50, header.get16(6) >= 20,
+                  header.get16(8) & ~0x0800 == 0, header.get16(10) == 0,
+                  header.get16(26) == entries[index].path.utf8.count,
+                  localName == Data(entries[index].path.utf8),
+                  header.get32(14) == entries[index].crc,
+                  header.get32(18) == UInt32(entries[index].bytes),
+                  header.get32(22) == UInt32(entries[index].bytes),
+                  skip <= start - offset, UInt64(entries[index].bytes) <= start - offset - skip
+            else { throw RollPackageError.damaged }
             entries[index].start = Int64(offset + skip)
         }
         var taken: Int64 = 0
