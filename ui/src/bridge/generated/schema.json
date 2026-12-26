@@ -148,6 +148,61 @@
         "close"
       ]
     },
+    "FixedDustCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/FixedDustAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer"
+        },
+        "value": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "FixedDustAction": {
+      "enum": [
+        "open",
+        "include",
+        "all",
+        "apply",
+        "close"
+      ]
+    },
+    "WhiteSourceCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/WhiteSourceAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "WhiteSourceAction": {
+      "enum": [
+        "open",
+        "choose",
+        "apply",
+        "remove",
+        "close"
+      ]
+    },
     "RetakesCommand": {
       "type": "object",
       "properties": {
@@ -1534,6 +1589,30 @@
         "apply"
       ]
     },
+    "FadeCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/FadeAction"
+        },
+        "value": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "FadeAction": {
+      "enum": [
+        "open",
+        "strength",
+        "group",
+        "apply",
+        "keep",
+        "discard"
+      ]
+    },
     "ArchiveCommand": {
       "type": "object",
       "properties": {
@@ -1609,6 +1688,7 @@
         "none",
         "neutralWhiteBalance",
         "greyPair",
+        "fade",
         "radialMask",
         "densityFilmBase",
         "densityMaximum",
@@ -2467,6 +2547,8 @@
         "select",
         "outliers",
         "whites",
+        "range",
+        "ownRange",
         "groups",
         "group",
         "matchGroup"
@@ -3511,6 +3593,51 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "fixedDust"
+            },
+            "action": {
+              "$ref": "#/$defs/FixedDustAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "id": {
+              "type": "integer"
+            },
+            "value": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "whiteSource"
+            },
+            "action": {
+              "$ref": "#/$defs/WhiteSourceAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "retakes"
             },
             "action": {
@@ -3981,6 +4108,24 @@
               "type": "number"
             },
             "dy": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "fade"
+            },
+            "action": {
+              "$ref": "#/$defs/FadeAction"
+            },
+            "value": {
               "type": "number"
             }
           },
@@ -6194,6 +6339,12 @@
         "lightCheck": {
           "$ref": "#/$defs/LightCheck"
         },
+        "fixedDust": {
+          "$ref": "#/$defs/FixedDustState"
+        },
+        "whiteSource": {
+          "$ref": "#/$defs/WhiteSourceState"
+        },
         "retakes": {
           "$ref": "#/$defs/RetakeSession"
         },
@@ -6205,6 +6356,9 @@
         },
         "match": {
           "$ref": "#/$defs/MatchState"
+        },
+        "fade": {
+          "$ref": "#/$defs/FadeState"
         },
         "greyPair": {
           "$ref": "#/$defs/GreyPairState"
@@ -6471,6 +6625,9 @@
         },
         "staleReferences": {
           "type": "boolean"
+        },
+        "sharedRange": {
+          "$ref": "#/$defs/SharedRangeRole"
         }
       },
       "required": [
@@ -6494,6 +6651,13 @@
         "neutralHighlight",
         "limited",
         "roll"
+      ]
+    },
+    "SharedRangeRole": {
+      "enum": [
+        "shared",
+        "alone",
+        "different"
       ]
     },
     "StripLayout": {
@@ -6647,6 +6811,12 @@
         },
         "flatFieldProfile": {
           "$ref": "#/$defs/FlatFieldProfile"
+        },
+        "sharedRange": {
+          "$ref": "#/$defs/SharedDensityRange"
+        },
+        "borrowedWhite": {
+          "$ref": "#/$defs/BorrowedWhite"
         },
         "isSlide": {
           "type": "boolean"
@@ -6849,6 +7019,74 @@
         "residualTextureEV",
         "validPixelFraction",
         "clippedPixelFraction"
+      ]
+    },
+    "SharedDensityRange": {
+      "type": "object",
+      "properties": {
+        "setups": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SharedDensitySetup"
+          }
+        },
+        "flatFieldRevision": {
+          "type": "string"
+        },
+        "leftOut": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "setups"
+      ]
+    },
+    "SharedDensitySetup": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "ratio": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "level": {
+          "type": "number"
+        },
+        "frames": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "base",
+        "level",
+        "frames"
+      ]
+    },
+    "BorrowedWhite": {
+      "type": "object",
+      "properties": {
+        "ratio": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "frames": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ratio",
+        "rollID",
+        "name",
+        "frames"
       ]
     },
     "FilmAsset": {
@@ -8897,6 +9135,12 @@
         "withoutWhite": {
           "type": "integer"
         },
+        "range": {
+          "$ref": "#/$defs/SharedRangeState"
+        },
+        "whiteSource": {
+          "type": "string"
+        },
         "matchRefusal": {
           "type": "array",
           "items": {
@@ -8915,7 +9159,8 @@
         "report",
         "notes",
         "pending",
-        "withoutWhite"
+        "withoutWhite",
+        "range"
       ]
     },
     "RollConsistencyReport": {
@@ -8997,6 +9242,31 @@
         "exposure",
         "warmth",
         "tint"
+      ]
+    },
+    "SharedRangeState": {
+      "type": "object",
+      "properties": {
+        "isOn": {
+          "type": "boolean"
+        },
+        "shared": {
+          "type": "integer"
+        },
+        "alone": {
+          "type": "integer"
+        },
+        "refusal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        }
+      },
+      "required": [
+        "isOn",
+        "shared",
+        "alone"
       ]
     },
     "LightGroupsState": {
@@ -9462,6 +9732,161 @@
         "advice"
       ]
     },
+    "FixedDustState": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "phase": {
+          "$ref": "#/$defs/FixedDustPhase"
+        },
+        "seen": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "aspect": {
+          "type": "number"
+        },
+        "finds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FixedDustFindState"
+          }
+        },
+        "changes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "title",
+        "phase",
+        "seen",
+        "total",
+        "summary",
+        "aspect",
+        "finds",
+        "changes"
+      ]
+    },
+    "FixedDustPhase": {
+      "enum": [
+        "looking",
+        "few",
+        "clean",
+        "repaired",
+        "found"
+      ]
+    },
+    "FixedDustFindState": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
+        "radius": {
+          "type": "number"
+        },
+        "photos": {
+          "type": "integer"
+        },
+        "isIncluded": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "path",
+        "radius",
+        "photos",
+        "isIncluded"
+      ]
+    },
+    "WhiteSourceState": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "current": {
+          "type": "string"
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WhiteSourceChoice"
+          }
+        },
+        "selected": {
+          "type": "string"
+        },
+        "isSearching": {
+          "type": "boolean"
+        },
+        "samples": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "changes": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "choices",
+        "isSearching",
+        "samples",
+        "changes",
+        "summary"
+      ]
+    },
+    "WhiteSourceChoice": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "filmStock": {
+          "type": "string"
+        },
+        "frames": {
+          "type": "integer"
+        },
+        "hasSameStock": {
+          "type": "boolean"
+        },
+        "hasSameCamera": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "filmStock",
+        "frames",
+        "hasSameStock",
+        "hasSameCamera"
+      ]
+    },
     "RetakeSession": {
       "type": "object",
       "properties": {
@@ -9702,6 +10127,49 @@
         "light",
         "same",
         "failed"
+      ]
+    },
+    "FadeState": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "$ref": "#/$defs/FadePhase"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "strength": {
+          "type": "number"
+        },
+        "isBusy": {
+          "type": "boolean"
+        },
+        "group": {
+          "type": "integer"
+        },
+        "isSelection": {
+          "type": "boolean"
+        },
+        "targets": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "phase",
+        "summary",
+        "strength",
+        "isBusy",
+        "group",
+        "isSelection",
+        "targets"
+      ]
+    },
+    "FadePhase": {
+      "enum": [
+        "measuring",
+        "ready",
+        "even",
+        "unclear"
       ]
     },
     "GreyPairState": {

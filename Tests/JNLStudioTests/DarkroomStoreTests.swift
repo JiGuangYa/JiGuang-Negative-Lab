@@ -703,7 +703,7 @@ struct RecipeStoreTests {
         let shared = try #require(sender.store.sharedRecipe)
         #expect(shared.adjustments.healSpots == nil && shared.adjustments.rotationQuarterTurns == nil)
         #expect(sender.store.recipeLines.map(\.title.text) == ["曝光", "对比度", "色温", "阴影着色", "黑白"])
-        #expect(sender.store.recipeLines.map(\.value.text) == ["+0.40", "+10", "-300", "210° · 20", "红滤镜 · 100"])
+        #expect(sender.store.recipeLines.map(\.value.text) == ["+0.40", "+10", "+300", "210° · 20", "红滤镜 · 100"])
         let preview = try await sender.store.recipeImage(.card, maxDimension: 600)
         #expect(max(preview.width, preview.height) <= 600)
         // A cancelled panel writes nothing.

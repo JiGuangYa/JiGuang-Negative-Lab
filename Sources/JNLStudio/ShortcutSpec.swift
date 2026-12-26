@@ -149,6 +149,10 @@ package extension LibraryStore {
             if !repeating { key == "escape" ? discardGreyPair() : finishSpatialEditing() }
             return true
         }
+        if spatialEditingMode == .fade, modifiers.isEmpty, key == "escape" || key == "return" {
+            if !repeating { key == "escape" ? discardFade() : finishSpatialEditing() }
+            return true
+        }
         if spatialEditingMode == .greyPair, greyPair?.points.isEmpty == false, !adjustable, modifiers.isEmpty || modifiers == .shift,
            let way = ["left": (-1.0, 0.0), "right": (1, 0), "up": (0, -1), "down": (0, 1)][key] {
             let step = modifiers == .shift ? 0.01 : 0.002

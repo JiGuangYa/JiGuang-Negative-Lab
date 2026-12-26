@@ -70,7 +70,7 @@ import { DensitometerPanel } from './Densitometer'
 import { NegativePanel } from './NegativeHealth'
 import type { ClippingSummary } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
-import { balanceable, developed, filmKind, neutralTones } from './film'
+import { balanceable, developed, filmKind, neutralTones, shownValue } from './film'
 import { Processing } from './Processing'
 import s from './Inspector.module.css'
 const tabs = ['develop', 'color', 'local', 'frame', 'info']
@@ -355,10 +355,10 @@ function Develop({ a }: Photo) {
   const missing = useUI((s) => !!d.colorLookID && !s.state.colorLooks.some((l) => l.id === d.colorLookID))
   function tone(k: keyof typeof ranges & keyof typeof d) {
     return {
-      value: d[k] ?? 0,
-      reset: (a.isSlide ? { ...defaults, ...neutralTones } : defaults)[k] ?? 0,
+      value: shownValue(k, d[k] ?? 0),
+      reset: shownValue(k, (a.isSlide ? { ...defaults, ...neutralTones } : defaults)[k] ?? 0),
       range: ranges[k],
-      change: (v: number, g?: string) => adjust({ [k]: v }, g),
+      change: (v: number, g?: string) => adjust({ [k]: shownValue(k, v) }, g),
     }
   }
   const legacy = d.negativeConversionMethod !== 'densityV1'
@@ -369,8 +369,10 @@ function Develop({ a }: Photo) {
     [cal?.filmBase, cal?.maximumDensity, d.neutralWhiteBalance].some(
       (ref) => ref && ref.sourceFlatFieldRevision !== revision,
     )
-  const base = cal?.filmBase && !stale ? 'manual' : status?.filmBaseOrigin
-  const max = cal?.maximumDensity && !stale ? (cal.maximumDensity.isRollWhite ? 'roll' : 'manual') : status?.maximumSource
+  const sharing = status?.sharedRange,
+    lender = useUI((s) => s.state.rolls.find((r) => r.assets.some((x) => x.id === a.id))?.borrowedWhite?.name)
+  const base = sharing === 'shared' ? 'shared' : cal?.filmBase && !stale ? 'manual' : status?.filmBaseOrigin
+  const max = sharing === 'shared' ? 'shared' : cal?.maximumDensity && !stale ? (cal.maximumDensity.isRollWhite ? 'roll' : 'manual') : status?.maximumSource
   return (
     <div data-feature="inspector.develop">
       <fieldset className={s.part} disabled={!!a.isLocked}>
@@ -438,7 +440,7 @@ function Develop({ a }: Photo) {
                         .join(' / ')
                     }
                   >
-                    {t('maximum.' + max)} · ΔD{' '}
+                    {max === 'roll' && lender ? t('maximum.borrowed', lender) : t('maximum.' + max)} · ΔD{' '}
                     {cal?.maximumDensity && !stale
                       ? Math.log10(
                           (cal.filmBase?.linearRGB.red ?? 0.78) / cal.maximumDensity.linearRGB.red,
@@ -463,7 +465,17 @@ function Develop({ a }: Photo) {
                 )}
               </>
             )}
-            {(cal?.filmBase || cal?.maximumDensity) && (
+            {sharing && (
+              <div className="row">
+                <small className="grow">{t('ownRange.' + sharing)}</small>
+                {sharing !== 'different' && (
+                  <Action data-feature="inspector.develop.own-range">
+                    {t(sharing === 'shared' ? 'inspector.develop.own-range' : 'ownRange.join')}
+                  </Action>
+                )}
+              </div>
+            )}
+            {((cal?.filmBase && !cal.filmBase.isRollWhite) || (cal?.maximumDensity && !cal.maximumDensity.isRollWhite)) && (
               <div className={s.two}>
                 <B data-feature="inspector.develop.sync" onClick={() => command({ type: 'syncDensity' })} />
                 <B

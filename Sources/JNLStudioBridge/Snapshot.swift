@@ -49,6 +49,19 @@ extension StudioBridge {
         return result.isEmpty ? nil : result
     }
 
+    private func fixedDustState() -> FixedDustState? {
+        guard let session = store.fixedDust else { return nil }
+        return FixedDustState(
+            title: session.title, phase: session.phase, seen: session.seen, total: session.total, summary: store.fixedDustSummary,
+            aspect: session.aspect,
+            finds: session.finds.map { find in
+                .init(id: find.id, path: find.path, radius: find.radius, photos: find.photos, isIncluded: find.isIncluded)
+            },
+            changes: session.changes
+        )
+    }
+
+
     private func tetherState() -> TetherState? {
         guard store.tetherDraft != nil || store.tether != nil else { return nil }
         return TetherState(
@@ -138,7 +151,8 @@ extension StudioBridge {
                 maximumSource: s.densityInspector.rollWhite ? .roll : p.usesManualMaximumDensity ? .manual : source == .neutralHighlight ? .neutralHighlight
                     : source == .chromaLimited ? .limited : .automatic,
                 densityRange: p.densityRange, legacyFallback: !p.isValid,
-                staleReferences: s.densityReferencesNeedFlatFieldResampling || s.neutralWhiteBalanceNeedsFlatFieldResampling)
+                staleReferences: s.densityReferencesNeedFlatFieldResampling || s.neutralWhiteBalanceNeedsFlatFieldResampling,
+                sharedRange: s.densityInspector.sharedRange)
         }
         var strips = [String: FilmStripSegmentation]()
         if let draft = s.filmStripSplitDraft, draft.automaticSegmentation.hasUsableFrames {
@@ -220,6 +234,9 @@ extension StudioBridge {
             webAlbumRecipe: s.webAlbumRecipe, recipe: recipeState(),
             consistency: s.consistency.map {
                 .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, withoutWhite: $0.withoutWhite,
+                      range: .init(isOn: $0.range.isOn, shared: $0.range.shared, alone: $0.range.alone,
+                                   refusal: s.sharedRangeRefusal(ofRoll: $0.rollID)?.parts),
+                      whiteSource: $0.whiteSource,
                       matchRefusal: s.consistencyMatchRefusal?.parts, current: s.consistencyFrame,
                       lights: $0.lights.map {
                           .init(groups: $0.groups, ungrouped: $0.ungrouped, note: s.lightNote?.parts ?? [],
@@ -249,6 +266,13 @@ extension StudioBridge {
             printMapSettings: s.printMapSettings,
             autoLevel: autoLevelState(),
             lightCheck: s.lightCheck,
+            fixedDust: fixedDustState(),
+            whiteSource: s.whiteSource.map { panel in
+                .init(title: panel.title, current: panel.current,
+                      choices: panel.choices.map { .init(id: $0.id, name: $0.white.name, filmStock: $0.filmStock, frames: $0.white.frames,
+                                                         hasSameStock: $0.hasSameStock, hasSameCamera: $0.hasSameCamera) },
+                      selected: panel.selected, isSearching: panel.isSearching, samples: panel.samples, changes: panel.changes, summary: s.whiteSourceSummary)
+            },
             retakes: s.retakes,
             scanRigs: s.scanRigPanel.map { panel in
                 ScanRigState(items: s.scanRigs.items.map {
@@ -260,6 +284,10 @@ extension StudioBridge {
             },
             defaultRigName: s.scanRigs.current?.name,
             match: matchState(),
+            fade: s.fade.map {
+                .init(phase: $0.phase, summary: s.fadeSummary, strength: $0.strength, isBusy: $0.isBusy, group: s.fadeGroup.count,
+                      isSelection: s.selectedAssets.count > 1, targets: s.fadeTargets.count)
+            },
             greyPair: s.greyPair.map {
                 .init(points: $0.points, dark: $0.darkIndex, summary: s.greyPairSummary, isRefused: $0.refusal != nil, targets: s.greyPairTargets.count)
             },

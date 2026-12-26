@@ -358,6 +358,8 @@ struct SidebarView: View {
                 rollCommand(.scanRigs, roll)
                 Divider()
                 rollCommand(.retakes, roll)
+                // jnl-feature: library.fixed-dust
+                rollCommand(.fixedDust, roll)
             }
             Menu("RAW 方向") {
                 ForEach(StudioOptions.orientationPolicies, id: \.self) { policy in
@@ -401,6 +403,14 @@ struct SidebarView: View {
                 Divider()
                 // jnl-feature: library.whites
                 rollCommand(.rollWhites, roll)
+                // jnl-feature: library.white-source
+                rollCommand(.whiteSource, roll)
+                // jnl-feature: library.shared-range
+                Toggle(store.title(for: .sharedRange), isOn: Binding(
+                    get: { store.isOn(.sharedRange, source: .roll(roll.id)) == true },
+                    set: { _ in store.perform(.sharedRange, source: .roll(roll.id)) }
+                ))
+                .disabled(!store.canPerform(.sharedRange, source: .roll(roll.id)))
             }
             Divider()
             Menu(StudioMenu.Family.rollOutput.title) {

@@ -244,6 +244,7 @@ struct DensityStatus: Codable {
     let densityRange: RGBValue
     let legacyFallback: Bool?
     let staleReferences: Bool?
+    let sharedRange: SharedRangeRole?
 }
 
 enum Protection: String, Codable {
@@ -374,6 +375,31 @@ struct AutoLevelState: Codable {
     let frames: [LevelFrameState]
 }
 
+struct FixedDustFindState: Codable {
+    let id: Int
+    /// On the scan, from its top left corner.
+    let path: [NormalizedPoint]
+    /// Of the shorter side.
+    let radius: Double
+    /// Photos that would be repaired there.
+    let photos: Int
+    let isIncluded: Bool
+}
+
+/// The open look at dust that lies at the same place of every scan.
+struct FixedDustState: Codable {
+    let title: String
+    let phase: FixedDustPhase
+    let seen: Int
+    let total: Int
+    let summary: String
+    /// Width / height of the scans.
+    let aspect: Double
+    let finds: [FixedDustFindState]
+    /// Photos that change with the chosen places.
+    let changes: Int
+}
+
 struct MatchFrameState: Codable {
     let id: UUID
     let status: MatchStatus
@@ -381,6 +407,20 @@ struct MatchFrameState: Codable {
     let label: String
     /// Changes with the picture after matching. Absent while there is none.
     let picture: String?
+}
+
+/// The open tool against faded dyes.
+struct FadeState: Codable {
+    let phase: FadePhase
+    let summary: String
+    let strength: Double
+    let isBusy: Bool
+    /// Photos that can be measured together, 0 if there is only this one.
+    let group: Int
+    /// They are the selected ones, not the roll.
+    let isSelection: Bool
+    /// Photos that would take the values of the group once it is measured.
+    let targets: Int
 }
 
 /// The open two-point grey tool.
@@ -480,6 +520,37 @@ struct LightGroupsState: Codable {
     let matchRefusal: [StudioPhrase]?
 }
 
+/// The film base and density range the frames of the roll share.
+struct SharedRangeState: Codable {
+    let isOn: Bool
+    let shared: Int
+    let alone: Int
+    /// Why the roll cannot share them.
+    let refusal: [StudioPhrase]?
+}
+
+struct WhiteSourceChoice: Codable {
+    let id: UUID
+    let name: String
+    let filmStock: String
+    let frames: Int
+    let hasSameStock: Bool
+    let hasSameCamera: Bool
+}
+
+/// The open panel “white from another roll”.
+struct WhiteSourceState: Codable {
+    let title: String
+    let current: String?
+    let choices: [WhiteSourceChoice]
+    let selected: UUID?
+    let isSearching: Bool
+    /// Photos to look at before and after.
+    let samples: [UUID]
+    let changes: Int
+    let summary: String
+}
+
 struct ConsistencyState: Codable {
     let rollID: UUID
     let report: RollConsistencyReport
@@ -489,6 +560,9 @@ struct ConsistencyState: Codable {
     let pending: Int
     /// Developed frames without a white of their own that could take the roll's.
     let withoutWhite: Int
+    let range: SharedRangeState
+    /// The roll that lends its white.
+    let whiteSource: String?
     /// Why the outliers cannot be matched to the photo in view.
     let matchRefusal: [StudioPhrase]?
     /// The frame of the previewed photo.
@@ -664,10 +738,13 @@ struct StudioState: Codable {
     let printMapSettings: PrintMapSettings
     let autoLevel: AutoLevelState?
     let lightCheck: LightCheck?
+    let fixedDust: FixedDustState?
+    let whiteSource: WhiteSourceState?
     let retakes: RetakeSession?
     let scanRigs: ScanRigState?
     let defaultRigName: String?
     let match: MatchState?
+    let fade: FadeState?
     let greyPair: GreyPairState?
     let tether: TetherState?
     let frameLog: FrameLogState?
@@ -771,10 +848,11 @@ struct ScanRigsCommand: Codable {
 
 enum CommandName: String, Codable {
     case lightCheck
+    case fixedDust, whiteSource
     case retakes
     case scanRigs
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
-    case select, browse, mark, lock, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, reset, undo, redo
+    case select, browse, mark, lock, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, fade, reset, undo, redo
     case archive
     case findOriginals, copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, externalEdit, chooseEditor, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
@@ -1045,6 +1123,38 @@ struct AutoLevelCommand: Codable {
     let value: Bool?
 }
 
+enum FixedDustAction: String, Codable {
+    case open, include, all, apply, close
+}
+
+struct FixedDustCommand: Codable {
+    let action: FixedDustAction
+    let rollID: UUID?
+    let id: Int?
+    let value: Bool?
+}
+
+enum WhiteSourceAction: String, Codable {
+    /// `remove` gives the roll its own white again.
+    case open, choose, apply, remove, close
+}
+
+struct WhiteSourceCommand: Codable {
+    let action: WhiteSourceAction
+    let rollID: UUID?
+    let id: UUID?
+}
+
+enum FadeAction: String, Codable {
+    /// `group` measures several photos, `apply` writes the result to them.
+    case open, strength, group, apply, keep, discard
+}
+
+struct FadeCommand: Codable {
+    let action: FadeAction
+    let value: Double?
+}
+
 enum GreyPairAction: String, Codable {
     case open, place, move, nudge, keep, discard, apply
 }
@@ -1196,6 +1306,10 @@ enum ConsistencyAction: String, Codable {
     case open, close, select, outliers
     /// Lends the white of the roll to frames without one.
     case whites
+    /// One film base and density range for the roll, or each its own again.
+    case range
+    /// Takes the selected photos out of it, or back in.
+    case ownRange
     /// Shows the frames in similar light, or the chart again.
     case groups
     /// Selects the photos of one group.

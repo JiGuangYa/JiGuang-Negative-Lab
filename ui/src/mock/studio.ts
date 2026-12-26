@@ -55,21 +55,24 @@ import { around } from '../bridge/picture'
 import { clamp } from '../design/Controls'
 import { presetText, studioText, t } from '../i18n'
 import { filename, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
-import { consistency, lightGroups, withoutWhite } from './consistency'
+import { canShareRange, consistency, lightGroups, rangeRole, shareRange, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
 import { negative } from './negative'
 import { printCheck } from './print'
 import { printTitle } from '../PrintSize'
 import { changeGreyPair, openGreyPair, type GreyPair } from './greyPair'
+import { measureNext, measureOne, openFade, restored, type Fade } from './fade'
 import { changeMatch, changes, compareNext, matched, openMatch } from './match'
 import { changeLevel, lookAtNext, openLevel } from './level'
+import * as fixedDust from './fixedDust'
+import { chooseWhite, openWhiteSource, takeWhite, withWhite, type WhiteSource } from './whiteSource'
 import { changeTether } from './tether'
 import { adapt, complete, draftState, grayOutput, newRule, picture, searchRules } from './albums'
 import * as film from './processing'
 import { yearbook } from './yearbook'
 import { dayOf, rollList } from './rollList'
 import { rank } from '../palette'
-import { balanceable, developed, filmKind, monochrome, neutralTones, type FilmKind } from '../film'
+import { balanceable, developed, filmKind, monochrome, fixedDustPhotos, neutralTones, sharesRange, shownValue, type FilmKind } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 /** What the batch wrote after a snapshot; undo of an edit keeps it. */
@@ -426,6 +429,10 @@ export function mock(q: URLSearchParams): Transport {
     const active = state.rolls.filter((r) => !r.removedAt), photos = state.rolls.flatMap((r) => r.assets)
     state.maskHint = (active.length === 1 && !state.batch && state.selectedSection !== 'trash' && !photos.some((x) => x.isConverted) &&
       photos.some((x) => x.id === state.selectedAssetID && !x.isSlide)) || undefined
+    for (const r of state.rolls) for (const x of r.assets) {
+      const sharedRange = rangeRole(r, x), density = state.density[x.id]
+      if (density && density.sharedRange !== sharedRange) state.density = { ...state.density, [x.id]: { ...density, sharedRange } }
+    }
     if (state.consistency) {
       const roll = state.rolls.find((r) => r.assets.some((x) => x.id === state.selectedAssetID))
         ?? state.rolls.find((r) => r.id === state.consistency!.rollID)
@@ -846,7 +853,7 @@ export function mock(q: URLSearchParams): Transport {
       refresh = true
     }
     function choose(ids: string[], primary = ids.at(-1)) {
-      if (primary !== focus) s.greyPair = undefined
+      if (primary !== focus) s.greyPair = s.fade = undefined
       s.selectedAssetIDs = ids
       s.selectedAssetID = primary
       if (primary !== focus) {
@@ -1052,6 +1059,82 @@ export function mock(q: URLSearchParams): Transport {
         }
         return
       }
+
+      case 'fade': {
+        const session = s.fade as Fade | undefined,
+          channels = a?.adjustments.toneCurve,
+          roll = s.rolls.find((r) => r.assets.some((x) => x.id === focus)),
+          group = (selected.size > 1 ? s.rolls.flatMap((r) => r.assets).filter((x) => selected.has(x.id)) : roll?.assets ?? [])
+            .filter((x) => !x.trashedAt && developed(x) && !monochrome(x))
+        /** Everything the tool does to the photo is one step. */
+        const show = (next: Fade) => {
+          const curve = restored(next)
+          if (JSON.stringify(curve) === JSON.stringify(a!.adjustments.toneCurve)) return patch({ fade: next })
+          record = session?.step === undefined || session.step !== undo.length
+          s.fade = { ...next, step: undo.length + (record ? 1 : 0) } as Fade
+          edit(() => ({ toneCurve: curve }), new Set([focus!]))
+          bends = true
+        }
+        let bends = false
+        if (c.action === 'open') {
+          if (!a || !developed(a)) return
+          if (!checked && channels && [channels.red, channels.green, channels.blue].some((points) => !isLine(points))) {
+            promptReply = (accepted) => {
+              if (accepted) run(c, true)
+            }
+            receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
+              id: id(),
+              title: [{ key: 'studio.greyReplace', arguments: [] }],
+              message: [{ key: 'studio.fadeReplaceText', arguments: [] }],
+              accept: [{ key: 'studio.greyReplaceAccept', arguments: [] }],
+              cancel: [{ key: 'studio.cancel', arguments: [] }],
+              warning: false,
+            } })
+            return
+          }
+          setTimeout(() => state.fade?.phase === 'measuring' && run({ type: 'fade', action: 'strength', value: 1 }), 150)
+          return patch({ fade: openFade(a, group.length > 1 ? group.length : 0, selected.size > 1) })
+        }
+        if (!session || !a) return
+        if (c.action === 'keep') {
+          notice(t(session.step !== undefined && session.phase === 'ready' ? 'studio.fadeKept' : 'studio.fadeNothing'))
+          return patch({ fade: undefined })
+        }
+        if (c.action === 'discard') {
+          if (session.step === undo.length) run({ type: 'undo' })
+          notice(t('studio.fadeDiscarded'))
+          return patch({ fade: undefined })
+        }
+        if (c.action === 'group') {
+          if (session.isBusy) return
+          const next = () => {
+            const now = state.fade as Fade | undefined
+            if (!now?.isBusy) return
+            const after = measureNext(now)
+            patch({ fade: after })
+            if (after.isBusy) setTimeout(next, 60)
+            else run({ type: 'fade', action: 'strength', value: after.strength })
+          }
+          setTimeout(next, 60)
+          return patch({ fade: { ...session, isBusy: true, summary: t('fade.group.measuring', 1, group.length) } as Fade })
+        }
+        if (c.action === 'apply') {
+          if (session.step === undo.length) {
+            run({ type: 'undo' })
+            patch({ fade: { ...session, step: undefined } as Fade })
+            return run({ type: 'fade', action: 'apply' })
+          }
+          const bent = (x: FilmAsset) => !!x.adjustments.toneCurve && [x.adjustments.toneCurve.red, x.adjustments.toneCurve.green, x.adjustments.toneCurve.blue].some((p) => !isLine(p))
+          const targets = group.filter((x) => x.id === focus || !bent(x)), { red, green, blue } = restored(session)!
+          s.fade = undefined
+          edit((v) => ({ toneCurve: { master: v.toneCurve?.master ?? line, red, green, blue } }), new Set(targets.map((x) => x.id)))
+          notice(targets.length === group.length ? t('studio.fadeApplied', targets.length) : t('studio.fadeAppliedSome', targets.length, group.length - targets.length))
+          break
+        }
+        show(session.phase === 'measuring' ? measureOne(session, roll!.assets.findIndex((x) => x.id === focus)) : { ...session, strength: c.value ?? 1 })
+        if (!bends) return
+        break
+      }
       case 'greyPair': {
         const session = s.greyPair as GreyPair | undefined,
           channels = a?.adjustments.toneCurve,
@@ -1177,6 +1260,46 @@ export function mock(q: URLSearchParams): Transport {
             if (next) patch({ autoLevel: next })
             else clearInterval(printing)
           }, 30)
+        return
+      }
+      case 'whiteSource': {
+        const session = s.whiteSource as WhiteSource | undefined,
+          roll = s.rolls.find((r) => (session && c.action !== 'open' ? r.id === session.rollID : c.rollID ? r.id === c.rollID : r.assets.some((x) => x.id === focus)))
+        if (c.action === 'close') return patch({ whiteSource: undefined })
+        if (!roll) return
+        if (c.action === 'open') return patch({ whiteSource: openWhiteSource(s, roll) })
+        if (!session) return
+        if (c.action === 'choose') return patch({ whiteSource: chooseWhite(session, roll, c.id!) })
+        const next = takeWhite(roll, c.action === 'remove' ? { ...session, selected: undefined } : session, (x) => held(s, x))
+        s.rolls = s.rolls.map((r) => (r === roll ? next : r))
+        s.whiteSource = undefined
+        notice(next.borrowedWhite ? t('studio.whiteSourceTaken', session.changes, next.borrowedWhite.name) : t('studio.whiteSourceRemoved'))
+        break
+      }
+      case 'fixedDust': {
+        clearInterval(printing)
+        const session = s.fixedDust
+        if (c.action === 'apply' && session?.changes) {
+          s.fixedDust = undefined
+          const repairs = fixedDust.repairs(session)
+          change((item) => ({
+            isEdited: true,
+            adjustments: { ...item.adjustments, healSpots: [...(item.adjustments.healSpots ?? []), ...repairs.get(item.id)!] },
+          }), new Set(repairs.keys()))
+          notice(t('studio.fixedDustRepaired', repairs.size, session.finds.filter((f) => f.isIncluded).length))
+          break
+        }
+        if (c.action === 'close') return patch({ fixedDust: undefined })
+        if (c.action !== 'open') return patch({ fixedDust: session && fixedDust.changeFixedDust(session, c) })
+        const photos = fixedDustPhotos(s, s.rolls.find((r) => r.id === c.rollID), s.rolls.find((r) => r.assets.some((x) => x.id === s.selectedAssetID))),
+          title = s.rolls.find((r) => r.assets.some((x) => x.id === photos[0]?.id))?.name ?? ''
+        if (photos.length < 4) return
+        patch({ fixedDust: fixedDust.openFixedDust(photos, title) })
+        printing = window.setInterval(() => {
+          const next = state.fixedDust && fixedDust.compareNext(state.fixedDust)
+          if (next) patch({ fixedDust: next })
+          else clearInterval(printing)
+        }, 30)
         return
       }
       case 'retakes': {
@@ -1767,6 +1890,30 @@ export function mock(q: URLSearchParams): Transport {
           if (!s.consistency) run({ type: 'consistency', action: 'open' })
           return state.consistency && patch({ consistency: { ...state.consistency, lights: open ? lightGroups(state.consistency.report.frames, state.selectedAssetIDs, a) : undefined } })
         }
+        if (c.action === 'range') {
+          const roll = s.rolls.find((r) => (c.rollID ? r.id === c.rollID : r.assets.some((x) => x.id === s.selectedAssetID)))
+          if (!roll || !canShareRange(roll)) return notice(t('studio.sharedRangeFew'))
+          const next = shareRange(roll, sharesRange(roll) ? undefined : { setups: [], leftOut: roll.sharedRange?.leftOut }, (x) => held(s, x)),
+            negatives = next.assets.filter((x) => !x.trashedAt && x.isConverted && !x.isSlide),
+            shared = negatives.filter((x) => rangeRole(next, x) === 'shared').length
+          s.rolls = s.rolls.map((r) => (r === roll ? next : r))
+          notice(!next.sharedRange ? t('studio.sharedRangeOff')
+            : shared === negatives.length ? t('studio.sharedRangeOn', shared) : t('studio.sharedRangeSome', shared, negatives.length - shared))
+          break
+        }
+        if (c.action === 'ownRange') {
+          const role = (x: string) => state.density[x]?.sharedRange,
+            leaves = [...selected].some((x) => role(x) === 'shared'),
+            ids = [...selected].filter((x) => role(x) === (leaves ? 'shared' : 'alone') && !held(s, x))
+          if (!ids.length) return notice(t('studio.sharedRangeNone'))
+          s.rolls = s.rolls.map((r) => {
+            if (!r.sharedRange || !r.assets.some((x) => ids.includes(x.id))) return r
+            const leftOut = r.assets.map((x) => x.id).filter((x) => ids.includes(x) ? leaves : r.sharedRange!.leftOut?.includes(x))
+            return shareRange(r, { ...r.sharedRange, leftOut: leftOut.length ? leftOut : undefined }, (x) => held(s, x))
+          })
+          notice(t(leaves ? 'studio.sharedRangeLeft' : 'studio.sharedRangeJoined', ids.length))
+          break
+        }
         if (c.action === 'whites') {
           const roll = s.rolls.find((r) => (c.rollID ? r.id === c.rollID : r.assets.some((x) => x.id === s.selectedAssetID))),
             photos = new Set(roll ? withoutWhite(roll).map((a) => a.id) : [])
@@ -2141,7 +2288,7 @@ export function mock(q: URLSearchParams): Transport {
         if (copied && c.type === 'undo' && !s.rolls.some((r) => r.assets.some((a) => a.url.startsWith(cardFolder + '/')))) {
           notice(t('card.undo', cardFolder))
         }
-        s.greyPair = undefined
+        s.greyPair = s.fade = undefined
         refresh = true
         record = false
         break
@@ -2408,13 +2555,13 @@ export function mock(q: URLSearchParams): Transport {
       case 'fineTune': {
         if (!a) return
         const [min, max] = ranges[c.control],
-          was = a.adjustments[c.control],
+          was = shownValue(c.control, a.adjustments[c.control]),
           value = +clamp(was + (fineTuneSteps[c.control] / (c.fine ? 3 : 1)) * (c.up ? 1 : -1), min, max).toFixed(6)
         if (s.printer) s.printer = { changed: c.control, isAtLimit: value === was, count: s.printer.count + 1 }
         else notice(value === was ? t(c.up ? 'studio.atMaximum' : 'studio.atMinimum', t('inspector.' + c.control))
           : t('studio.fineTuned', t('inspector.' + c.control), String(value)))
         if (value === was) return s.printer && patch({ printer: s.printer })
-        edit(() => ({ [c.control]: value }), s.linkDevelopment ? selected : current)
+        edit(() => ({ [c.control]: shownValue(c.control, value) }), s.linkDevelopment ? selected : current)
         break
       }
       case 'aperture': {
@@ -3311,7 +3458,7 @@ export function mock(q: URLSearchParams): Transport {
     const shown = request.photoPrint ? printPhotos[request.page ?? 0] : request.assetID
     const r = state.rolls.find((r) => r.assets.some((a) => a.id === shown))!,
       a = r.assets.find((a) => a.id === shown)!
-    const asset = request.match ? matched(a, request.match, state.match)
+    const asset = request.match && state.whiteSource ? withWhite(a, request.match, state.whiteSource) : request.match ? matched(a, request.match, state.match)
       : request.strip ? { ...a, adjustments: { ...a.adjustments, ...request.strip } }
       : request.recipe === 'after' && opened
       ? { ...a, isConverted: !a.isSlide, adjustments: applied(a.adjustments, opened.adjustments) }

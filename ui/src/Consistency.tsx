@@ -9,8 +9,8 @@ import {
   Warning20Filled,
   WeatherSunny20Regular,
 } from '@fluentui/react-icons'
-import { canFindRetakes } from './commands'
-import { B } from './design/Controls'
+import { can, canFindRetakes } from './commands'
+import { B, Check } from './design/Controls'
 import { ScrollViewer } from './design/ScrollViewer'
 import { consistencyIssues } from './bridge/generated/spec'
 import type { LightGroupsState, RollConsistencyFrame, RollConsistencyIssue } from './bridge/generated/studio'
@@ -67,6 +67,7 @@ const useLayout = () => {
 
 /** Compares the frames of a roll with each other, below the photo. */
 export function Consistency() {
+  const canBorrow = useUI(() => can('consistency.white-source'))
   const session = useUI((s) => s.state.consistency),
     roll = useUI((s) => s.state.rolls.find((r) => r.id === s.state.consistency?.rollID)?.name)
   const canCheck = useUI((s) => canFindRetakes(s.state.rolls.find((r) => r.id === s.state.consistency?.rollID)))
@@ -165,6 +166,23 @@ export function Consistency() {
             {t('consistency.whites')}
           </B>
         </p>
+      )}
+      {!lights && (
+        <div className={s.note + ' row ' + s.range}>
+          <Check
+            data-feature="consistency.range"
+            value={session.range.isOn}
+            disabled={!!session.range.refusal}
+            title={session.range.refusal ? studioText(session.range.refusal) : t('consistency.range.hint')}
+            change={() => command({ type: 'consistency', action: 'range', rollID: session.rollID })}
+          />
+          {session.range.isOn && <span>{t('consistency.range.count', session.range.shared, session.range.alone)}</span>}
+          <span className="grow" />
+          {session.whiteSource && <span className="cut">{t('consistency.white', session.whiteSource)}</span>}
+          <Action data-feature="consistency.white-source" className="ghost" data-tip={canBorrow ? t('whiteSource.help') : t('studio.whiteSourceNone')}>
+            {t('consistency.white-source')}
+          </Action>
+        </div>
       )}
       {lights ? (
         <Lights frames={report.frames} lights={lights} />

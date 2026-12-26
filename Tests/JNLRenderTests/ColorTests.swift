@@ -1,6 +1,9 @@
 import Foundation
 import JNLCore
 import Testing
+#if canImport(CoreImage)
+import CoreImage
+#endif
 
 @testable import JNLRender
 
@@ -23,6 +26,40 @@ import Testing
         a.pausedSections = [.mixer]
         #expect(a.rendered.activeMixer == nil && a.activeMixer != nil)
         #expect(FilmAdjustments.neutral.applyingPreset(a, amount: 200).mixerBands[0].hue == 1)
+    }
+
+    /// To the right the slider promises warmer, or more magenta. Both renderers
+    /// read the stored values the other way round.
+    @Test func theSlidersPointTheWayTheyAreNamed() throws {
+        func portable(_ temperature: Double, _ tint: Double) -> RGB {
+            var a = FilmAdjustments.neutral
+            a.temperature = WhiteBalanceScale.flipped(temperature)
+            a.tint = WhiteBalanceScale.flipped(tint)
+            return GlobalTone(a).apply(RGB(0.4, 0.4, 0.4))
+        }
+        #if canImport(CoreImage)
+        let context = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull(), .workingFormat: CIFormat.RGBAf])
+        // The filter as ImagePipeline.swift sets it.
+        func native(_ temperature: Double, _ tint: Double) throws -> RGB {
+            let grey = CIImage(color: CIColor(red: 0.4, green: 0.4, blue: 0.4)).cropped(to: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let filter = try #require(CIFilter(name: "CITemperatureAndTint", parameters: [
+                kCIInputImageKey: grey, "inputNeutral": CIVector(x: 6_500, y: 0),
+                "inputTargetNeutral": CIVector(x: 6_500 + WhiteBalanceScale.flipped(temperature), y: WhiteBalanceScale.flipped(tint))
+            ])?.outputImage)
+            var pixel = [Float](repeating: 0, count: 4)
+            context.render(filter, toBitmap: &pixel, rowBytes: 16, bounds: grey.extent, format: .RGBAf, colorSpace: nil)
+            return RGB(pixel[0], pixel[1], pixel[2])
+        }
+        let renderers: [(Double, Double) throws -> RGB] = [portable, native]
+        #else
+        let renderers: [(Double, Double) throws -> RGB] = [portable]
+        #endif
+        for render in renderers {
+            let warmth = try [-800.0, -200, 0, 200, 800].map { let c = try render($0, 0); return c.x / c.z }
+            #expect(zip(warmth, warmth.dropFirst()).allSatisfy { $0 < $1 }, "\(warmth)")
+            let magenta = try [-40.0, -10, 0, 10, 40].map { let c = try render(0, $0); return (c.x + c.z) / c.y }
+            #expect(zip(magenta, magenta.dropFirst()).allSatisfy { $0 < $1 }, "\(magenta)")
+        }
     }
 
     @Test func primariesAndTransfer() {

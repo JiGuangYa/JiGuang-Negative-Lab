@@ -169,7 +169,7 @@ package final class StudioBridge {
     private var openPanels: [Bool] {
         let s = store
         return [s.isShowingExportSetup, s.contactSheet != nil, s.photoPrint != nil, s.recipe != nil, s.printMap != nil, s.frameLog != nil, s.webAlbum != nil,
-                s.lightCheck != nil, s.retakes != nil, s.scanRigPanel != nil,
+                s.lightCheck != nil, s.fixedDust != nil, s.whiteSource != nil, s.retakes != nil, s.scanRigPanel != nil,
                 s.level != nil, s.match != nil, s.tetherDraft != nil, s.releaseNotes != nil, s.renameDraft != nil, s.moveDraft != nil,
                 s.stockDraft != nil, s.rollHistory != nil, s.newPhotosDraft != nil, s.yearbook != nil,
                 s.albumDraft != nil, s.consistency != nil, s.lightbox != nil, s.isShowingBatchFailures]
@@ -367,7 +367,8 @@ package final class StudioBridge {
                             return try reply(nil as Bool?)
                         }
                         if let picture = p.match {
-                            let image = try await store.matchPicture(picture, of: asset.id)
+                            let image = store.whiteSource == nil ? try await store.matchPicture(picture, of: asset.id)
+                                : try await store.whiteSourcePicture(picture, of: asset.id)
                             guard frames[p.purpose]?.0 == uuid, let raster = image.storage as? RenderedPixels
                             else { throw CancellationError() }
                             try sendPixels(p, raster)

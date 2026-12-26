@@ -60,6 +60,8 @@ export type Sheet =
   | 'level'
   | 'lightCheck'
   | 'retakes'
+  | 'fixedDust'
+  | 'whiteSource'
   | 'scanRigs'
   | 'match'
   | 'tether'
@@ -214,9 +216,11 @@ function reuseInputs(old: FilmAsset | undefined, asset: FilmAsset) {
 let lastTool: string
 subscribe(() => {
   const { tool, state } = get(),
-    left = lastTool === 'greyPair' && tool !== 'greyPair'
+    left = lastTool === 'greyPair' && tool !== 'greyPair',
+    leftFade = lastTool === 'fade' && tool !== 'fade'
   lastTool = tool
   if (left && state.greyPair) void command({ type: 'greyPair', action: 'keep' })
+  if (leftFade && state.fade) void command({ type: 'fade', action: 'keep' })
 })
 export function receive(state: StudioState, delta?: StateDelta) {
   const prev = get()
@@ -303,12 +307,18 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
   if (state.lightCheck && !prev.state.lightCheck) patch.sheet = 'lightCheck'
   if (!state.lightCheck && prev.state.lightCheck && prev.sheet === 'lightCheck') patch.sheet = undefined
+  if (state.whiteSource && !prev.state.whiteSource) patch.sheet = 'whiteSource'
+  if (!state.whiteSource && prev.state.whiteSource && prev.sheet === 'whiteSource') patch.sheet = undefined
+  if (state.fixedDust && !prev.state.fixedDust) patch.sheet = 'fixedDust'
+  if (!state.fixedDust && prev.state.fixedDust && prev.sheet === 'fixedDust') patch.sheet = undefined
   if (state.retakes && !prev.state.retakes) patch.sheet = 'retakes'
   if (!state.retakes && prev.state.retakes && prev.sheet === 'retakes') patch.sheet = undefined
   if (state.scanRigs && !prev.state.scanRigs) patch.sheet = 'scanRigs'
   if (!state.scanRigs && prev.state.scanRigs && prev.sheet === 'scanRigs') patch.sheet = undefined
   if (state.greyPair && !prev.state.greyPair) Object.assign(patch, { tool: 'greyPair', compare: false, curveTool: undefined })
   if (!state.greyPair && prev.state.greyPair && prev.tool === 'greyPair') patch.tool = 'none'
+  if (state.fade && !prev.state.fade) Object.assign(patch, { tool: 'fade', compare: false, curveTool: undefined })
+  if (!state.fade && prev.state.fade && prev.tool === 'fade') patch.tool = 'none'
   if (state.match && !prev.state.match) patch.sheet = 'match'
   if (!state.match && prev.state.match && prev.sheet === 'match') patch.sheet = undefined
   if (state.tether?.draft && !prev.state.tether?.draft) patch.sheet = 'tether'

@@ -6069,6 +6069,84 @@
     ]
   },
   {
+    "id": "inspector.curve.fade",
+    "area": "inspector.curve",
+    "titleZh": "还原褪色",
+    "titleEn": "Restore faded colour",
+    "mac": "Sources/JNLApp/Views/Components/ToneCurveSection.swift#ToneCurveSection",
+    "windows": "ui/src/ToneCurve.tsx#inspector.curve.fade",
+    "tests": [
+      "Tests/JNLCoreTests/FadeRestorationTests.swift",
+      "Tests/JNLStudioTests/FadeStoreTests.swift",
+      "ui/e2e/fade.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.fade-summary",
+    "area": "canvas",
+    "titleZh": "还原褪色的结果或原因",
+    "titleEn": "What was restored, or why not",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#fadeControls",
+    "windows": "ui/src/Preview.tsx#canvas.fade-summary",
+    "tests": [
+      "Tests/JNLCoreTests/FadeRestorationTests.swift",
+      "Tests/JNLStudioTests/FadeStoreTests.swift",
+      "ui/e2e/fade.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.fade-strength",
+    "area": "canvas",
+    "titleZh": "还原褪色的强度",
+    "titleEn": "Strength of restoring",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#fadeControls",
+    "windows": "ui/src/Preview.tsx#canvas.fade-strength",
+    "tests": [
+      "Tests/JNLCoreTests/FadeRestorationTests.swift",
+      "Tests/JNLStudioTests/FadeStoreTests.swift",
+      "ui/e2e/fade.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.fade-group",
+    "area": "canvas",
+    "titleZh": "按整卷或所选照片估算",
+    "titleEn": "Estimate from the roll or selection",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#fadeControls",
+    "windows": "ui/src/Preview.tsx#canvas.fade-group",
+    "tests": [
+      "Tests/JNLCoreTests/FadeRestorationTests.swift",
+      "Tests/JNLStudioTests/FadeStoreTests.swift",
+      "ui/e2e/fade.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.fade-apply",
+    "area": "canvas",
+    "titleZh": "还原褪色应用到这些照片",
+    "titleEn": "Apply to these photos",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#fadeControls",
+    "windows": "ui/src/Preview.tsx#canvas.fade-apply",
+    "tests": [
+      "Tests/JNLCoreTests/FadeRestorationTests.swift",
+      "Tests/JNLStudioTests/FadeStoreTests.swift",
+      "ui/e2e/fade.spec.ts"
+    ]
+  },
+  {
+    "id": "canvas.fade-discard",
+    "area": "canvas",
+    "titleZh": "放弃还原褪色",
+    "titleEn": "Discard restoring",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#fadeControls",
+    "windows": "ui/src/Preview.tsx#canvas.fade-discard",
+    "tests": [
+      "Tests/JNLCoreTests/FadeRestorationTests.swift",
+      "Tests/JNLStudioTests/FadeStoreTests.swift",
+      "ui/e2e/fade.spec.ts"
+    ]
+  },
+  {
     "id": "canvas.grey-pair",
     "area": "canvas",
     "titleZh": "可拖动的灰点",
@@ -7546,6 +7624,214 @@
     "tests": [
       "Tests/JNLCoreTests/RetakeFinderTests.swift",
       "ui/e2e/stand.spec.ts"
+    ]
+  },
+  {
+    "id": "library.fixed-dust",
+    "area": "library",
+    "titleZh": "整卷固定灰尘",
+    "titleEn": "Dust in the same place of a roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#library.fixed-dust",
+    "tests": [
+      "Tests/JNLCoreTests/FixedDustTests.swift",
+      "Tests/JNLStudioTests/FixedDustStoreTests.swift",
+      "ui/e2e/fixed-dust.spec.ts"
+    ]
+  },
+  {
+    "id": "dust.fixed",
+    "area": "dust",
+    "titleZh": "固定位置的灰尘",
+    "titleEn": "Dust in the same place",
+    "mac": "Sources/JNLApp/Views/FixedDustView.swift#FixedDustView",
+    "windows": "ui/src/FixedDust.tsx#FixedDust",
+    "tests": [
+      "Tests/JNLCoreTests/FixedDustTests.swift",
+      "Tests/JNLStudioTests/FixedDustStoreTests.swift",
+      "ui/e2e/fixed-dust.spec.ts"
+    ]
+  },
+  {
+    "id": "dust.fixed.progress",
+    "area": "dust",
+    "titleZh": "比较进度",
+    "titleEn": "Comparison progress",
+    "mac": "Sources/JNLApp/Views/FixedDustView.swift#FixedDustView",
+    "windows": "ui/src/FixedDust.tsx#FixedDust",
+    "tests": [
+      "Tests/JNLCoreTests/FixedDustTests.swift",
+      "Tests/JNLStudioTests/FixedDustStoreTests.swift",
+      "ui/e2e/fixed-dust.spec.ts"
+    ]
+  },
+  {
+    "id": "dust.fixed.place",
+    "area": "dust",
+    "titleZh": "选择要修复的位置",
+    "titleEn": "Choose the places",
+    "mac": "Sources/JNLApp/Views/FixedDustView.swift#FixedDustView",
+    "windows": "ui/src/FixedDust.tsx#FixedDust",
+    "tests": [
+      "Tests/JNLCoreTests/FixedDustTests.swift",
+      "Tests/JNLStudioTests/FixedDustStoreTests.swift",
+      "ui/e2e/fixed-dust.spec.ts"
+    ]
+  },
+  {
+    "id": "dust.fixed.all",
+    "area": "dust",
+    "titleZh": "全选或全不选",
+    "titleEn": "Select all or none",
+    "mac": "Sources/JNLApp/Views/FixedDustView.swift#FixedDustView",
+    "windows": "ui/src/FixedDust.tsx#FixedDust",
+    "tests": [
+      "Tests/JNLCoreTests/FixedDustTests.swift",
+      "Tests/JNLStudioTests/FixedDustStoreTests.swift",
+      "ui/e2e/fixed-dust.spec.ts"
+    ]
+  },
+  {
+    "id": "dust.fixed.apply",
+    "area": "dust",
+    "titleZh": "修复所选位置",
+    "titleEn": "Repair the chosen places",
+    "mac": "Sources/JNLApp/Views/FixedDustView.swift#FixedDustView",
+    "windows": "ui/src/FixedDust.tsx#FixedDust",
+    "tests": [
+      "Tests/JNLCoreTests/FixedDustTests.swift",
+      "Tests/JNLStudioTests/FixedDustStoreTests.swift",
+      "ui/e2e/fixed-dust.spec.ts"
+    ]
+  },
+  {
+    "id": "library.white-source",
+    "area": "library",
+    "titleZh": "白点取自另一卷",
+    "titleEn": "White from another roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#library.white-source",
+    "tests": [
+      "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
+      "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "ui/e2e/white-source.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.white-source",
+    "area": "consistency",
+    "titleZh": "白点取自另一卷",
+    "titleEn": "White from another roll",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#ConsistencyView",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
+      "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "ui/e2e/white-source.spec.ts"
+    ]
+  },
+  {
+    "id": "white.source",
+    "area": "white",
+    "titleZh": "白点取自另一卷的面板",
+    "titleEn": "White from another roll panel",
+    "mac": "Sources/JNLApp/Views/WhiteSourceView.swift#WhiteSourceView",
+    "windows": "ui/src/WhiteSource.tsx#WhiteSource",
+    "tests": [
+      "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
+      "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "ui/e2e/white-source.spec.ts"
+    ]
+  },
+  {
+    "id": "white.choice",
+    "area": "white",
+    "titleZh": "可用的胶卷",
+    "titleEn": "Rolls to choose from",
+    "mac": "Sources/JNLApp/Views/WhiteSourceView.swift#WhiteSourceView",
+    "windows": "ui/src/WhiteSource.tsx#WhiteSource",
+    "tests": [
+      "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
+      "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "ui/e2e/white-source.spec.ts"
+    ]
+  },
+  {
+    "id": "white.picture",
+    "area": "white",
+    "titleZh": "现在与之后的画面",
+    "titleEn": "Pictures now and after",
+    "mac": "Sources/JNLApp/Views/WhiteSourceView.swift#WhiteSourceView",
+    "windows": "ui/src/WhiteSource.tsx#Picture",
+    "tests": [
+      "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
+      "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "ui/e2e/white-source.spec.ts"
+    ]
+  },
+  {
+    "id": "white.apply",
+    "area": "white",
+    "titleZh": "使用这卷的白点",
+    "titleEn": "Use the white of this roll",
+    "mac": "Sources/JNLApp/Views/WhiteSourceView.swift#WhiteSourceView",
+    "windows": "ui/src/WhiteSource.tsx#WhiteSource",
+    "tests": [
+      "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
+      "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "ui/e2e/white-source.spec.ts"
+    ]
+  },
+  {
+    "id": "white.remove",
+    "area": "white",
+    "titleZh": "恢复本卷的白点",
+    "titleEn": "Use the roll’s own white",
+    "mac": "Sources/JNLApp/Views/WhiteSourceView.swift#WhiteSourceView",
+    "windows": "ui/src/WhiteSource.tsx#WhiteSource",
+    "tests": [
+      "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
+      "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "ui/e2e/white-source.spec.ts"
+    ]
+  },
+  {
+    "id": "library.shared-range",
+    "area": "library",
+    "titleZh": "整卷共用片基与密度范围",
+    "titleEn": "Share film base and range",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#library.shared-range",
+    "tests": [
+      "Tests/JNLCoreTests/SharedDensityRangeTests.swift",
+      "Tests/JNLStudioTests/SharedRangeStoreTests.swift",
+      "ui/e2e/shared-range.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.range",
+    "area": "consistency",
+    "titleZh": "整卷共用片基与密度范围",
+    "titleEn": "Share film base and range",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#ConsistencyView",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLCoreTests/SharedDensityRangeTests.swift",
+      "Tests/JNLStudioTests/SharedRangeStoreTests.swift",
+      "ui/e2e/shared-range.spec.ts"
+    ]
+  },
+  {
+    "id": "inspector.develop.own-range",
+    "area": "inspector",
+    "titleZh": "单独计算片基与密度范围",
+    "titleEn": "Separate film base and range",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#inspector.develop.own-range",
+    "tests": [
+      "Tests/JNLCoreTests/SharedDensityRangeTests.swift",
+      "Tests/JNLStudioTests/SharedRangeStoreTests.swift",
+      "ui/e2e/shared-range.spec.ts"
     ]
   },
   {

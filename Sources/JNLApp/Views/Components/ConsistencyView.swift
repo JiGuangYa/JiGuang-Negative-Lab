@@ -87,6 +87,7 @@ struct ConsistencyView: View {
                             .foregroundStyle(.secondary)
                     }
                     whites(session)
+                    range(session)
                 }
                 if let lights = session.lights {
                     LightGroupsView(frames: session.report.frames, lights: lights)
@@ -238,6 +239,40 @@ struct ConsistencyView: View {
             }
         }
         .fixedSize()
+    }
+
+    /// One film base and density range for all, so a dim frame stays dim.
+    // jnl-feature: consistency.range
+    private func range(_ session: ConsistencySession) -> some View {
+        let refusal = store.sharedRangeRefusal(ofRoll: session.rollID)
+        let summary = session.range
+        return HStack(spacing: 8) {
+            Toggle(L10n.catalogueTitle("windows.consistency.range", fallback: "整卷共用片基与密度范围"), isOn: Binding(
+                get: { summary.isOn }, set: { _ in store.toggleSharedRange(ofRoll: session.rollID) }
+            ))
+            .toggleStyle(.switch)
+            .disabled(refusal != nil)
+            .help(refusal?.text ?? L10n.catalogueTitle("windows.consistency.range.hint", fallback: "暗的画格保持暗，亮的保持亮，不再各自拉满反差"))
+            if summary.isOn {
+                Text(StudioMessage("consistency.range.count", "共用 %@ 张 · 单独计算 %@ 张", summary.shared, summary.alone).text)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+            Spacer(minLength: 8)
+            if let source = session.whiteSource {
+                Text(StudioMessage("consistency.white", "白点取自「%@」", source).text)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            // jnl-feature: consistency.white-source
+            Button(store.title(for: .whiteSource)) { store.beginWhiteSource(ofRoll: session.rollID) }
+                .disabled(store.whiteSourceRefusal(ofRoll: session.rollID) != nil)
+                .help(store.whiteSourceRefusal(ofRoll: session.rollID)?.text
+                    ?? L10n.catalogueTitle("whiteSource.help", fallback: "整卷都没有白色时，改用同型号另一卷的白点颜色"))
+        }
+        .font(.caption)
+        .controlSize(.mini)
     }
 
     /// Frames without anything white have the opposite cast of what is there.

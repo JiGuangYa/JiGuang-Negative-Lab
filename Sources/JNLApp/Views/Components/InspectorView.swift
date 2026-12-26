@@ -148,7 +148,7 @@ struct InspectorView: View {
         // A tool brings the panel with its own controls, as on Windows.
         .onChange(of: store.spatialEditingMode) { _, tool in
             switch tool {
-            case .none, .greyPair: break
+            case .none, .greyPair, .fade: break
             case .crop, .straightenLine: tab = .frame
             case .radialMask, .healSpots, .neutralWhiteBalance: tab = .local
             case .densityFilmBase, .densityMaximum, .colorChecker: tab = .develop
@@ -818,6 +818,15 @@ struct InspectorView: View {
                     .font(.system(size: 10))
                     .foregroundStyle(AppTheme.tertiaryLabel)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if density.sharedRange == .shared || density.sharedRange == .alone {
+                // jnl-feature: inspector.develop.own-range
+                Button(density.sharedRange == .shared
+                    ? L10n.catalogueTitle("windows.inspector.develop.own-range", fallback: "本张单独计算")
+                    : L10n.catalogueTitle("ownRange.join", fallback: "与整卷共用")) { store.toggleOwnRange() }
+                    .buttonStyle(.glass)
+                    .controlSize(.mini)
             }
 
             if let range = density.rangeDescription {
@@ -1745,12 +1754,12 @@ struct InspectorView: View {
             if !store.foldedSections.contains(.whiteBalance), let adjustments = store.selectedAsset?.adjustments {
                 AdjustmentSlider(
                     // jnl-feature: inspector.develop.temperature
-                    store.control(.temperature), value: adjustments.temperature,
+                    store.control(.temperature), value: store.control(.temperature).shown(adjustments.temperature),
                     tint: LinearGradient(colors: [.blue, .white, .orange], startPoint: .leading, endPoint: .trailing), store: store
                 )
                 AdjustmentSlider(
                     // jnl-feature: inspector.develop.tint
-                    store.control(.tint), value: adjustments.tint,
+                    store.control(.tint), value: store.control(.tint).shown(adjustments.tint),
                     tint: LinearGradient(colors: [.green, .white, .pink], startPoint: .leading, endPoint: .trailing), store: store
                 )
                 automaticBalance(adjustments.neutralWhiteBalance)

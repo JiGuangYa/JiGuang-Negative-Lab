@@ -1,4 +1,5 @@
-import { canFindRetakes } from './commands'
+import { sharesRange } from './film'
+import { canFindFixedDust, canFindRetakes } from './commands'
 import { ScrollViewer } from './design/ScrollViewer'
 import { dragPhoto } from './dragOut'
 import { upload } from './bridge/client'
@@ -305,6 +306,9 @@ export function Library() {
                 <hr />
                 <MenuItem label={t('command.retakes')} disabled={!canFindRetakes(r)} title={!canFindRetakes(r) ? t('retake.need') : undefined}
                   onClick={() => command({ type: 'retakes', action: 'open', rollID: r.id })} />
+                <MenuItem data-feature="library.fixed-dust" label={t('command.fixedDust')} disabled={!canFindFixedDust(r)}
+                  title={!canFindFixedDust(r) ? t('studio.fixedDustFew') : undefined}
+                  onClick={() => command({ type: 'fixedDust', action: 'open', rollID: r.id })} />
               </SubMenu>
               <SubMenu name="orientation" data-feature="library.orientation">
                 {(['camera', 'ignore'] as const).map((policy) => (
@@ -332,6 +336,8 @@ export function Library() {
                 <MenuItem data-feature="library.consistency" {...of('library.consistency')} />
                 <hr />
                 <MenuItem data-feature="library.whites" {...of('library.whites')} />
+                <MenuItem data-feature="library.white-source" {...of('library.white-source')} />
+                <MenuItem data-feature="library.shared-range" checked={sharesRange(r)} {...of('library.shared-range')} />
               </SubMenu>
               <hr />
               <SubMenu name="rollOutput">

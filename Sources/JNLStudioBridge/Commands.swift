@@ -151,6 +151,16 @@ extension StudioBridge {
             case .reveal: s.revealWebAlbum()
             case .close: s.endWebAlbum()
             }
+        case .fade:
+            let c = try read(FadeCommand.self)
+            switch c.action {
+            case .open: try run(.restoreFade)
+            case .strength: s.setFadeStrength(c.value ?? 1)
+            case .group: s.estimateFadeOfGroup()
+            case .apply: s.applyFadeToGroup()
+            case .keep: if s.spatialEditingMode == .fade { s.finishSpatialEditing() }
+            case .discard: s.discardFade()
+            }
         case .greyPair:
             let c = try read(GreyPairCommand.self)
             switch c.action {
@@ -187,6 +197,28 @@ extension StudioBridge {
             case .all: s.includeAllLevelFrames(c.value == true)
             case .apply: s.applyLevel()
             case .close: s.endLevel()
+            }
+        case .whiteSource:
+            let c = try read(WhiteSourceCommand.self)
+            switch c.action {
+            case .open: try run(.whiteSource, (c.rollID ?? s.consistency?.rollID).map(StudioCommand.Source.roll) ?? .menu)
+            case .choose:
+                guard let id = c.id else { throw StudioError.invalid }
+                s.chooseWhiteSource(id)
+            case .apply: s.applyWhiteSource()
+            case .remove: s.removeWhiteSource()
+            case .close: s.endWhiteSource()
+            }
+        case .fixedDust:
+            let c = try read(FixedDustCommand.self)
+            switch c.action {
+            case .open: try run(.fixedDust, c.rollID.map(StudioCommand.Source.roll) ?? .menu)
+            case .include:
+                guard let id = c.id else { throw StudioError.invalid }
+                s.includeFixedDust(id, c.value == true)
+            case .all: s.includeAllFixedDust(c.value == true)
+            case .apply: s.applyFixedDust()
+            case .close: s.endFixedDust()
             }
         case .lightCheck:
             let c = try read(LightCheckCommand.self)
@@ -322,6 +354,8 @@ extension StudioBridge {
             case .groups: try run(.lightGroups)
             case .group: if let index = c.index { s.selectLightGroup(index) }
             case .matchGroup: s.matchLightGroup()
+            case .range: try run(.sharedRange, (c.rollID ?? s.consistency?.rollID).map(StudioCommand.Source.roll) ?? .menu)
+            case .ownRange: try run(.ownRange)
             case .whites: try run(.rollWhites, (c.rollID ?? s.consistency?.rollID).map(StudioCommand.Source.roll) ?? .menu)
             }
         case .densitometer:

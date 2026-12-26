@@ -37,6 +37,8 @@ import { PhotoPrint } from './PhotoPrint'
 import { PrintMap } from './PrintMap'
 import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
+import { FixedDust } from './FixedDust'
+import { WhiteSource } from './WhiteSource'
 import { LightCheckPanel } from './LightCheck'
 import { Retakes } from './Retakes'
 import { ScanRigs } from './ScanRigs'
@@ -1221,6 +1223,10 @@ export function Sheets() {
       return <Level />
     case 'lightCheck':
       return <LightCheckPanel />
+    case 'whiteSource':
+      return <WhiteSource />
+    case 'fixedDust':
+      return <FixedDust />
     case 'retakes':
       return <Retakes />
     case 'scanRigs':

@@ -35,7 +35,7 @@ import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeSc
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp } from './design/Controls'
-import { balanceable, developed, filmKind, monochrome } from './film'
+import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const kinds = {
@@ -51,6 +51,10 @@ const features: Record<string, string> = {
   findOriginals: 'library.find-originals',
   lightCheck: 'rig.light',
   retakes: 'rig.retakes',
+  fixedDust: 'dust.fixed',
+  sharedRange: 'consistency.range',
+  ownRange: 'inspector.develop.own-range',
+  whiteSource: 'consistency.white-source',
   scanRigs: 'rig.setup',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
@@ -124,6 +128,7 @@ const features: Record<string, string> = {
   rollHeadroom: 'inspector.develop.roll-headroom',
   matchReference: 'match.show',
   greyPair: 'inspector.local.grey-pair',
+  restoreFade: 'inspector.curve.fade',
   addMask: 'inspector.local.add',
   burnEdges: 'inspector.local.edges',
   printMap: 'inspector.local.print-map',
@@ -463,6 +468,10 @@ export function shortcut(e: KeyboardEvent) {
     if (key === 'Escape') return 'canvas.grey-discard'
     if (key === 'Enter') return 'edit.finish'
   }
+  if (get().tool === 'fade') {
+    if (key === 'Escape') return 'canvas.fade-discard'
+    if (key === 'Enter') return 'edit.finish'
+  }
   const name = (get().tool === 'crop' && cropKeys[key]) || shortcuts[key]
   if (e.repeat && !key.includes('Arrow') && !['[', ']'].includes(key)) return
   if (['smaller', 'larger'].includes(name) && get().tool !== 'healSpots') return
@@ -494,6 +503,10 @@ export const rollInView = (s: UI) =>
 export function canFindRetakes(r?: FilmRoll) {
   return !!r && !r.removedAt && r.assets.filter((a) => !a.trashedAt && !a.copyOf && !a.sourceAssetID && !a.isSlide).length >= 2
 }
+export const canFindFixedDust = (r?: FilmRoll) => {
+  const photos = fixedDustPhotos(get().state, r, rollInView(get()))
+  return photos.length >= 4 && photos.some((a) => !holds(get(), a.id, true))
+}
 export function canRoll(name: string, any = rollInView(get())) {
   // A removed roll can only be restored, from its photos.
   const r = any && isActive(any) ? any : undefined
@@ -510,6 +523,10 @@ export function canRoll(name: string, any = rollInView(get())) {
       return photos.length > 0
     case 'library.consistency':
       return photos.some((a) => !a.isSlide)
+    case 'library.shared-range':
+      return !batch && !!r && (sharesRange(r) || photos.filter((a) => a.isConverted && !a.isSlide && !a.copyOf).length >= 3)
+    case 'library.white-source':
+      return !batch && !!r && (!!r.borrowedWhite || photos.some((a) => a.isConverted && filmKind(a) === 'negative'))
     case 'library.whites':
       return !batch && photos.some((a) => a.isConverted && filmKind(a) === 'negative')
     case 'library.slides':
@@ -565,6 +582,8 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'compare.wipe': return comparing(s) && layout(s) === 'wipe'
     case 'compare.side': return comparing(s) && layout(s) === 'sideBySide'
     case 'consistency.show': return !!state.consistency
+    case 'consistency.range': return sharesRange(rollInView(get()))
+    case 'inspector.develop.own-range': return state.density[state.selectedAssetID ?? '']?.sharedRange === 'alone'
     case 'consistency.groups': return !!state.consistency?.lights
     case 'contact.favorite': return !!current(s)?.isFavorite
     case 'inspector.frame.crop': return s.tool === 'crop'
@@ -719,6 +738,13 @@ export function can(name: string) {
       return s.tool === 'greyPair'
     case 'canvas.grey-apply':
       return s.tool === 'greyPair' && !!state.greyPair?.targets
+    case 'canvas.fade-discard':
+      return s.tool === 'fade'
+    case 'canvas.fade-group':
+      return s.tool === 'fade' && !!state.fade?.group && !state.fade.isBusy
+    case 'canvas.fade-apply':
+      return s.tool === 'fade' && !!state.fade?.targets
+    case 'inspector.curve.fade':
     case 'inspector.local.grey-pair':
     case 'inspector.curve.grey-pair':
       return editable && developed(a!) && (!a!.adjustments.monochrome?.isEnabled || !!a!.adjustments.pausedSections?.includes('monochrome')) &&
@@ -759,6 +785,12 @@ export function can(name: string) {
       return !!a && editable
     case 'level.show':
       return !trash && !!currentRoll(s)?.assets.some((x) => !x.trashedAt && !holds(s, x.id, true))
+    case 'consistency.range':
+      return canRoll('library.shared-range')
+    case 'inspector.develop.own-range':
+      return !!a && !trash && !holds(s, a.id) && ['shared', 'alone'].includes(state.density[a.id]?.sharedRange ?? '')
+    case 'consistency.white-source':
+      return canRoll('library.white-source')
     case 'consistency.whites':
       return canRoll('library.whites')
     case 'consistency.show':
@@ -792,6 +824,8 @@ export function can(name: string) {
       return !!currentRoll(s)?.flatFieldProfile
     case 'rig.retakes':
       return !trash && canFindRetakes(rollInView(s))
+    case 'dust.fixed':
+      return !trash && canFindFixedDust()
     case 'rig.setup':
     case 'tether.setup':
       return true
@@ -923,6 +957,12 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.records':
       void command({ type: 'frameLog', action: 'open', rollID: r.id })
+      break
+    case 'library.shared-range':
+      void command({ type: 'consistency', action: 'range', rollID: r.id })
+      break
+    case 'library.white-source':
+      void command({ type: 'whiteSource', action: 'open', rollID: r.id })
       break
     case 'library.whites':
       void command({ type: 'consistency', action: 'whites', rollID: r.id })
@@ -1090,6 +1130,8 @@ export function execute(name: string, keyboard = false) {
       return pick('import', (_, paths) => command({ type: 'import', paths }))
     case 'rig.light':
       return void command({ type: 'lightCheck', action: 'open' })
+    case 'dust.fixed':
+      return void command({ type: 'fixedDust', action: 'open' })
     case 'rig.retakes':
       return void command({ type: 'retakes', action: 'open' })
     case 'rig.setup':
@@ -1196,6 +1238,16 @@ export function execute(name: string, keyboard = false) {
       if (s.tool === 'none' && !comparing(s) && state.densitometer)
         return void command({ type: 'densitometer', action: 'toggle' })
       return ui(s.tool === 'none' ? { comparison: undefined } : { tool: 'none' })
+    case 'inspector.curve.fade':
+      if (s.tool === 'fade') return ui({ tool: 'none' })
+      ui({ compare: false, tool: 'none', curveTool: undefined })
+      return void command({ type: 'fade', action: 'open' })
+    case 'canvas.fade-group':
+      return void command({ type: 'fade', action: 'group' })
+    case 'canvas.fade-apply':
+      return void command({ type: 'fade', action: 'apply' })
+    case 'canvas.fade-discard':
+      return void command({ type: 'fade', action: 'discard' })
     case 'inspector.local.grey-pair':
     case 'inspector.curve.grey-pair':
       if (s.tool === 'greyPair') return ui({ tool: 'none' })
@@ -1333,6 +1385,12 @@ export function execute(name: string, keyboard = false) {
       return lightboxSettings({ showsDetails: !state.lightboxSettings.showsDetails })
     case 'lightbox.zoom':
       return lightboxSettings({ loupeScale: after(loupeScales, state.lightboxSettings.loupeScale) })
+    case 'consistency.range':
+      return void command({ type: 'consistency', action: 'range', rollID: rollInView(get())?.id })
+    case 'inspector.develop.own-range':
+      return void command({ type: 'consistency', action: 'ownRange' })
+    case 'consistency.white-source':
+      return void command({ type: 'whiteSource', action: 'open', rollID: rollInView(get())?.id })
     case 'consistency.whites':
       return void command({ type: 'consistency', action: 'whites', rollID: rollInView(get())?.id })
     case 'consistency.groups':

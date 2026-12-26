@@ -611,6 +611,10 @@ export const commands = [
     "title": "command.greyPair"
   },
   {
+    "id": "restoreFade",
+    "title": "command.restoreFade"
+  },
+  {
     "id": "addMask",
     "title": "command.addMask"
   },
@@ -701,6 +705,22 @@ export const commands = [
   {
     "id": "rollWhites",
     "title": "command.rollWhites"
+  },
+  {
+    "id": "whiteSource",
+    "title": "command.whiteSource"
+  },
+  {
+    "id": "sharedRange",
+    "title": "command.sharedRange"
+  },
+  {
+    "id": "ownRange",
+    "title": "command.ownRange"
+  },
+  {
+    "id": "fixedDust",
+    "title": "command.fixedDust"
   },
   {
     "id": "level",
@@ -1539,7 +1559,7 @@ export const controls = [
     "title": "inspector.shadowRollOff"
   },
   {
-    "defaultValue": 200,
+    "defaultValue": -200,
     "format": "signedInteger",
     "id": "temperature",
     "kind": "slider",
@@ -1552,7 +1572,7 @@ export const controls = [
     "title": "inspector.temperature"
   },
   {
-    "defaultValue": 5,
+    "defaultValue": -5,
     "format": "signedInteger",
     "id": "tint",
     "kind": "slider",
@@ -2738,6 +2758,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "command": "lightCheck"
+              },
+              {
+                "command": "fixedDust"
               }
             ]
           ]
@@ -2795,6 +2818,12 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
             [
               {
                 "command": "rollWhites"
+              },
+              {
+                "command": "whiteSource"
+              },
+              {
+                "command": "sharedRange"
               }
             ]
           ]
@@ -3167,6 +3196,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "command": "automaticAperture"
+              },
+              {
+                "command": "ownRange"
               }
             ],
             [
@@ -3236,6 +3268,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "command": "greyPair"
+              },
+              {
+                "command": "restoreFade"
               }
             ],
             [
@@ -3693,6 +3728,10 @@ export const recordFields = [
   "place",
   "note"
 ] as const
+export const reversedControls = [
+  "temperature",
+  "tint"
+]
 export const sameNamePolicies = [
   "rename",
   "skip",

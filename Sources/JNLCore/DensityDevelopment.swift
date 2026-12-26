@@ -24,7 +24,8 @@ public struct DensityReference: Codable, Hashable, Sendable {
     /// nil means no flat field and remains compatible with v0.15 libraries.
     public var sourceFlatFieldRevision: UUID?
     public var sampledAt: Date
-    /// Taken over from the other frames, see `RollWhiteReference`, instead of
+    /// Taken over from the other frames, see `RollWhiteReference` and
+    /// `SharedDensityRange`, instead of
     /// being sampled by hand. Absent otherwise.
     public var isRollWhite: Bool?
 
@@ -204,10 +205,11 @@ public struct DensityCalibration: Codable, Hashable, Sendable {
         isHeadroomAutomatic = whiteHeadroom != nil && isAutomatic ? true : nil
     }
 
-    /// A white taken over from the roll belongs to one frame only.
+    /// What was taken over from the roll belongs to one frame only.
     public var withoutRollWhite: DensityCalibration {
         var copy = self
         if copy.maximumDensity?.isRollWhite == true { copy.maximumDensity = nil }
+        if copy.filmBase?.isRollWhite == true { copy.filmBase = nil }
         return copy
     }
 

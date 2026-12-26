@@ -31,6 +31,19 @@ export interface LightCheckCommand {
   labels?: Record<string, string>
 }
 export type LightCheckAction = "open" | "compare" | "save" | "close"
+export interface FixedDustCommand {
+  action: FixedDustAction
+  rollID?: string
+  id?: number
+  value?: boolean
+}
+export type FixedDustAction = "open" | "include" | "all" | "apply" | "close"
+export interface WhiteSourceCommand {
+  action: WhiteSourceAction
+  rollID?: string
+  id?: string
+}
+export type WhiteSourceAction = "open" | "choose" | "apply" | "remove" | "close"
 export interface RetakesCommand {
   action: RetakesAction
   rollID?: string
@@ -370,6 +383,11 @@ export interface GreyPairCommand {
   dy?: number
 }
 export type GreyPairAction = "open" | "place" | "move" | "nudge" | "keep" | "discard" | "apply"
+export interface FadeCommand {
+  action: FadeAction
+  value?: number
+}
+export type FadeAction = "open" | "strength" | "group" | "apply" | "keep" | "discard"
 export interface ArchiveCommand {
   action: ArchiveAction
 }
@@ -386,7 +404,7 @@ export interface SampleCommand {
   mode: SpatialEditingMode
   points: NormalizedPoint[]
 }
-export type SpatialEditingMode = "none" | "neutralWhiteBalance" | "greyPair" | "radialMask" | "densityFilmBase" | "densityMaximum" | "straightenLine" | "colorChecker" | "healSpots" | "crop"
+export type SpatialEditingMode = "none" | "neutralWhiteBalance" | "greyPair" | "fade" | "radialMask" | "densityFilmBase" | "densityMaximum" | "straightenLine" | "colorChecker" | "healSpots" | "crop"
 export interface HealCommand {
   values?: HealProperties
   assetID: string
@@ -587,7 +605,7 @@ export interface ConsistencyCommand {
   issue?: RollConsistencyIssue
   index?: number
 }
-export type ConsistencyAction = "open" | "close" | "select" | "outliers" | "whites" | "groups" | "group" | "matchGroup"
+export type ConsistencyAction = "open" | "close" | "select" | "outliers" | "whites" | "range" | "ownRange" | "groups" | "group" | "matchGroup"
 export type RollConsistencyIssue = "dimBase" | "brightBase" | "underexposed" | "overexposed" | "warm" | "cool" | "green" | "magenta"
 export interface LightboxCommand {
   action: LightboxAction
@@ -968,10 +986,13 @@ export interface StudioState {
   printMapSettings: PrintMapSettings
   autoLevel?: AutoLevelState
   lightCheck?: LightCheck
+  fixedDust?: FixedDustState
+  whiteSource?: WhiteSourceState
   retakes?: RetakeSession
   scanRigs?: ScanRigState
   defaultRigName?: string
   match?: MatchState
+  fade?: FadeState
   greyPair?: GreyPairState
   tether?: TetherState
   frameLog?: FrameLogState
@@ -1029,9 +1050,11 @@ export interface DensityStatus {
   densityRange: RGBValue
   legacyFallback?: boolean
   staleReferences?: boolean
+  sharedRange?: SharedRangeRole
 }
 export type DensityFilmBaseOrigin = "manual" | "filmBorder" | "roll" | "frameHighlight"
 export type Maximum = "manual" | "automatic" | "neutralHighlight" | "limited" | "roll"
+export type SharedRangeRole = "shared" | "alone" | "different"
 export interface StripLayout {
   axis: FilmStripAxis
   frames: FilmStripFrame[]
@@ -1073,6 +1096,8 @@ export interface FilmRoll {
   processing?: ProcessingRecord
   rawOrientationPolicy?: RAWOrientationPolicy
   flatFieldProfile?: FlatFieldProfile
+  sharedRange?: SharedDensityRange
+  borrowedWhite?: BorrowedWhite
   isSlide?: boolean
   isBlackAndWhite?: boolean
   removedAt?: number
@@ -1126,6 +1151,23 @@ export interface FlatFieldDiagnostics {
   validPixelFraction: number
   clippedPixelFraction: number
   bandingPercent?: number
+}
+export interface SharedDensityRange {
+  setups: SharedDensitySetup[]
+  flatFieldRevision?: string
+  leftOut?: string[]
+}
+export interface SharedDensitySetup {
+  base: RGBValue
+  ratio?: RGBValue
+  level: number
+  frames: number
+}
+export interface BorrowedWhite {
+  ratio: RGBValue
+  rollID: string
+  name: string
+  frames: number
 }
 export interface FilmAsset {
   id: string
@@ -1653,6 +1695,8 @@ export interface ConsistencyState {
   notes: StudioPhrase[][]
   pending: number
   withoutWhite: number
+  range: SharedRangeState
+  whiteSource?: string
   matchRefusal?: StudioPhrase[]
   current?: string
   lights?: LightGroupsState
@@ -1677,6 +1721,12 @@ export interface RollConsistencyLimits {
   exposure: number
   warmth: number
   tint: number
+}
+export interface SharedRangeState {
+  isOn: boolean
+  shared: number
+  alone: number
+  refusal?: StudioPhrase[]
 }
 export interface LightGroupsState {
   groups: LightGroup[]
@@ -1782,6 +1832,42 @@ export interface LightReading {
   value: string
   advice: string
 }
+export interface FixedDustState {
+  title: string
+  phase: FixedDustPhase
+  seen: number
+  total: number
+  summary: string
+  aspect: number
+  finds: FixedDustFindState[]
+  changes: number
+}
+export type FixedDustPhase = "looking" | "few" | "clean" | "repaired" | "found"
+export interface FixedDustFindState {
+  id: number
+  path: NormalizedPoint[]
+  radius: number
+  photos: number
+  isIncluded: boolean
+}
+export interface WhiteSourceState {
+  title: string
+  current?: string
+  choices: WhiteSourceChoice[]
+  selected?: string
+  isSearching: boolean
+  samples: string[]
+  changes: number
+  summary: string
+}
+export interface WhiteSourceChoice {
+  id: string
+  name: string
+  filmStock: string
+  frames: number
+  hasSameStock: boolean
+  hasSameCamera: boolean
+}
 export interface RetakeSession {
   rollID: string
   name: string
@@ -1843,6 +1929,16 @@ export interface MatchFrameState {
   picture?: string
 }
 export type MatchStatus = "waiting" | "matched" | "light" | "same" | "failed"
+export interface FadeState {
+  phase: FadePhase
+  summary: string
+  strength: number
+  isBusy: boolean
+  group: number
+  isSelection: boolean
+  targets: number
+}
+export type FadePhase = "measuring" | "ready" | "even" | "unclear"
 export interface GreyPairState {
   points: NormalizedPoint[]
   dark?: number
@@ -2034,6 +2130,8 @@ export type ColorLook = LookSummary
 export type ExportJob = JobSummary
 export type StudioCommand =
   | ({ type: "lightCheck" } & LightCheckCommand)
+  | ({ type: "fixedDust" } & FixedDustCommand)
+  | ({ type: "whiteSource" } & WhiteSourceCommand)
   | ({ type: "retakes" } & RetakesCommand)
   | ({ type: "scanRigs" } & ScanRigsCommand)
   | ({ type: "photo" } & PhotoCommand)
@@ -2058,6 +2156,7 @@ export type StudioCommand =
   | ({ type: "rollHeadroom" })
   | ({ type: "match" } & MatchCommand)
   | ({ type: "greyPair" } & GreyPairCommand)
+  | ({ type: "fade" } & FadeCommand)
   | ({ type: "reset" })
   | ({ type: "undo" })
   | ({ type: "redo" })

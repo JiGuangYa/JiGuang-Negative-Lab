@@ -120,11 +120,11 @@ private struct TestStripPicture: View {
     }
 
     private var numbers: String {
-        controls.map { $0.0.format.display($0.1) }.joined(separator: "  ")
+        controls.map { $0.0.format.display($0.0.shown($0.1)) }.joined(separator: "  ")
     }
 
     private var description: String {
-        controls.map { $0.0.title + " " + $0.0.format.display($0.1) }.joined(separator: "，")
+        controls.map { $0.0.title + " " + $0.0.format.display($0.0.shown($0.1)) }.joined(separator: "，")
     }
 }
 

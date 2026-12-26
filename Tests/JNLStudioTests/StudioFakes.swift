@@ -138,6 +138,8 @@ actor TestEngine: StudioImageEngine {
 
     var scans: [String: DensityStatistics] = [:]
     private(set) var scanMaps = 0
+    private var maps: [String: ScanMap] = [:]
+    func record(_ map: ScanMap, forFile name: String) { maps[name] = map }
     /// The frame that is found once the scan is upright.
     private var uprightFrame: NormalizedRect?
     func record(uprightFrame: NormalizedRect) { self.uprightFrame = uprightFrame }
@@ -397,6 +399,7 @@ actor TestEngine: StudioImageEngine {
     func scanMap(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, longEdge: Int) async throws -> ScanMap {
         scanMaps += 1
         if let scan = scanFiles[asset.sourceFilename] { return scan }
+        if let map = maps[asset.sourceFilename] { return map }
         if let film = films[asset.sourceFilename] { return Self.filmMap(film.frame, tilt: film.tilt) }
         if let tilt = tilts[asset.sourceFilename] {
             let width = 300, height = 200

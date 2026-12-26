@@ -331,6 +331,7 @@ package final class LibraryStore {
                 isCalibratingColorChecker = false
             }
             if oldValue == .greyPair, spatialEditingMode != .greyPair { closeGreyPair() }
+            if oldValue == .fade, spatialEditingMode != .fade { closeFade() }
             if oldValue == .healSpots, spatialEditingMode != .healSpots {
                 showsDustView = false
                 selectedHealSpotID = nil
@@ -551,12 +552,21 @@ package final class LibraryStore {
     @ObservationIgnored var webAlbumTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+Level.swift`.
     package internal(set) var level: LevelSession?
+    /// See `LibraryStore+FixedDust.swift`.
+    package internal(set) var fixedDust: FixedDustSession?
+    @ObservationIgnored var fixedDustTask: Task<Void, Never>?
+    /// See `LibraryStore+WhiteSource.swift`.
+    package internal(set) var whiteSource: WhiteSourceSession?
+    @ObservationIgnored var whiteSourceTask: Task<Void, Never>?
     /// See `LibraryStore+Match.swift`.
     package internal(set) var match: MatchSession?
     @ObservationIgnored var matchTask: Task<Void, Never>?
     package internal(set) var greyPair: GreyPairSession?
     @ObservationIgnored var greyPairInput: GreyPairInput?
     @ObservationIgnored var greyPairTask: Task<Void, Never>?
+    /// See `LibraryStore+Fade.swift`.
+    package internal(set) var fade: FadeSession?
+    @ObservationIgnored var fadeTask: Task<Void, Never>?
     @ObservationIgnored var matchPictures: [UUID: [LookMatch.Values: StudioImage]] = [:]
     /// Width / height of the scans that were looked at.
     @ObservationIgnored var levelAspects: [UUID: Double] = [:]
@@ -1824,6 +1834,8 @@ package final class LibraryStore {
             // Start from the calibration as it is now: chart edits made while
             // the sample was read (strength, clearing) must not be undone.
             var calibration = current.adjustments.densityCalibration ?? DensityCalibration()
+            // A frame with a sample of its own no longer shares the range.
+            if calibration.filmBase?.isRollWhite == true { calibration = calibration.withoutRollWhite }
             if mode == .densityFilmBase {
                 calibration.filmBase = reference
             } else {
@@ -1876,6 +1888,8 @@ package final class LibraryStore {
         guard selectedAsset?.adjustments.densityCalibration != nil else { return }
         invalidateDensityReferenceSampling()
         isShowingOriginal = false
+        // For a frame that shares the range of its roll, automatic is its own.
+        if selectedAsset.flatMap(sharedRangeRole) == .shared, !hasMultipleSelection { return toggleOwnRange() }
         guard registerUndo("恢复自动密度参考", changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             // A ColorChecker calibration is independent of the Dmin/Dmax
@@ -1915,6 +1929,7 @@ package final class LibraryStore {
                     // Unchanged.
                 } else {
                     var target = asset.adjustments.densityCalibration ?? DensityCalibration()
+                    if target.filmBase?.isRollWhite == true { target = target.withoutRollWhite }
                     target.filmBase = sharedBase
                     if sharedMaximum != nil || target.maximumDensity?.isRollWhite != true { target.maximumDensity = sharedMaximum }
                     asset.adjustments.densityCalibration = target.isEmpty ? nil : target

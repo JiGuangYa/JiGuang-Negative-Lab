@@ -100,6 +100,7 @@ package extension LibraryStore {
         case .densityMaximum: return "点选 Dmax · 充分曝光的最深区域"
         case .neutralWhiteBalance: return "点选中性灰或白色区域"
         case .greyPair: return greyPairSummary
+        case .fade: return fadeSummary
         case .radialMask:
             return switch selectedPart?.kind {
             case .luminance, .color: L10n.catalogueTitle("windows.mask.pick", fallback: "点按照片取样")
