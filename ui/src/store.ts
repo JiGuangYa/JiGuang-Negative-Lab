@@ -155,6 +155,25 @@ const store = createStore<UI>({
   mode: 'heal',
 })
 export const { use: useUI, set: ui, get, subscribe } = store
+
+// The delta path keeps the large indexes in place for memory and latency. A
+// revision subscription lets components that read a map directly observe an
+// in-place entry update without rebuilding the whole map.
+export function useAssets() {
+  useUI((s) => s.state.revision)
+  return get().assets
+}
+
+export function useRollFor() {
+  useUI((s) => s.state.revision)
+  return get().rollFor
+}
+
+export function useAsset(id: UUID | undefined) {
+  useUI((s) => s.state.revision)
+  return id ? get().assets.get(id) : undefined
+}
+
 let offlineList: UUID[] | undefined, offlineSet = new Set<UUID>()
 /** The photos whose original is offline, for one lookup per cell. */
 export function missingIn({ missingOriginals }: UI['state']) {

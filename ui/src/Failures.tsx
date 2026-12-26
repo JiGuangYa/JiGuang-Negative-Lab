@@ -1,4 +1,4 @@
-import { command, useUI } from './store'
+import { command, useAssets, useUI } from './store'
 import { studioText, t } from './i18n'
 import { Thumbnail } from './Library'
 import { B, Sheet } from './design/Controls'
@@ -7,7 +7,7 @@ import s from './Failures.module.css'
 /** The photos a batch left as they were, with the reason of each. */
 export function Failures() {
   const failures = useUI((s) => s.state.failures),
-    assets = useUI((s) => s.assets),
+    assets = useAssets(),
     busy = useUI((s) => !!s.state.batch)
   if (!failures) return null
   const { photos, work } = failures
