@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Folder20Regular, Options20Regular, Warning20Filled } from '@fluentui/react-icons'
+import { Folder20Regular, Options20Regular, Warning16Regular, Warning20Filled } from '@fluentui/react-icons'
 import { B, below, Check, Menu, Pick, Sheet, type Position } from './design/Controls'
 import type { TetherCommand, TetherSettings } from './bridge/generated/studio'
 import { t } from './i18n'
@@ -154,7 +154,7 @@ export function TetherBar() {
     received.current = count
   }, [count, sounds])
   if (!tether || !session) return null
-  const { status, failures, unseen } = session
+  const { status, failures, unseen, warnings } = session
   return (
     <div className={s.bar} data-status={status}>
       <span className={s.status} data-feature="tether.status" role="status" data-tip={session.folder}>
@@ -178,6 +178,12 @@ export function TetherBar() {
             .join('\n')}
         >
           {t('tether.failed', failures.length)}
+        </span>
+      )}
+      {warnings && (
+        <span className={'cut ' + s.scan} data-feature="tether.scan-warning" role="status" data-tip={[...warnings.map((x) => t('scan.' + x)), t('tether.scanHint')].join('\n')}>
+          <Warning16Regular />
+          {warnings.map((x) => t('scan.brief.' + x)).join(' · ')}
         </span>
       )}
       <span className="grow" />

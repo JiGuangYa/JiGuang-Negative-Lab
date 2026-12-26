@@ -23,7 +23,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position } from './design/Controls'
 import { language, t, studioText } from './i18n'
 import { displayPath } from './design/paths'
-import { client, sheet, command, useUI, get, ui, confirmAction, current } from './store'
+import { client, sheet, command, useUI, get, ui, confirmAction, current, textScale } from './store'
 import { rank } from './palette'
 import { standard, groups, recipe, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
 import { cropChoices, cropTitle } from './cropFormats'
@@ -807,6 +807,8 @@ function Settings() {
     state = useUI((s) => s.state),
     p = state.preferences
   const roll = state.rolls.find((r) => !r.removedAt && r.id === state.selectedRollID) ?? state.rolls.find((r) => !r.removedAt)
+  // Windows asks for more than the setting does.
+  const systemText = useUI((s) => textScale(s) > textScale({ ...s, systemText: 1 }))
   const set = (values: Partial<Preferences>) => command({ type: 'preferences', values })
   return (
     <Sheet title={t('shell.settings')} width={tab === 'settings.help' ? 820 : 580} close={close}
@@ -825,6 +827,14 @@ function Settings() {
             options={['dark', 'light', 'system', 'contrast'] as const}
             change={(appearance) => set({ appearance })}
           />
+          <Pick
+            data-feature="settings.text-size"
+            value={p.textSize ?? 'standard'}
+            options={['standard', 'large', 'larger'] as const}
+            format={(k) => t('text.' + k)}
+            change={(textSize) => set({ textSize })}
+          />
+          {systemText && <small>{t('text.system')}</small>}
           <Check
             data-feature="settings.advance"
             value={p.autoAdvance}
@@ -987,13 +997,17 @@ function Palette() {
   }, [text])
   const possible = allCommands.filter((x) => x.name !== 'palette' && can(x.name))
   const near = useUI((s) => s.state.nearCropFormat)
+  const albums = useUI((s) => s.state.photoAlbums)
   const choices = can('inspector.frame.ratio') ? cropChoices(near) : []
   const match = (name: string) => choices.find((o) => name === 'cropRatio.' + o.id)
   const title = (x: Listed) => {
     const option = match(x.name)
+    const album = albums.find((o) => x.name === 'toggleAlbum.' + o.id)
+    if (album) return t(album.holds ? 'album.take-from' : 'album.add-to', album.name)
     return option ? cropTitle(option.id, near) : rowLabel(x.row)
   }
   possible.push(...choices.map((o) => ({ name: 'cropRatio.' + o.id, row: {}, path: ['menu.develop', 'menu.ratio'] })))
+  if (can('album.toggle')) possible.push(...albums.map((x) => ({ name: 'toggleAlbum.' + x.id, row: {}, path: ['menu.photo', 'menu.photoAlbums'] })))
   const places = found.places.filter((p) => (p.group === 'recentPlaces') === !text)
     .map((place): Found => ({ group: place.group, rank: place.rank, place }))
   let rows: Found[]
@@ -1032,6 +1046,7 @@ function Palette() {
     const k = row.command!.name
     const option = match(k)
     if (option) return cropTo(option.id)
+    if (k.startsWith('toggleAlbum.')) return void command({ type: 'photoAlbum', action: 'toggle', id: k.slice(12) })
     void command({ type: 'preferences', values: { recentCommand: k } })
     // Picker commands expose their choices through the appropriate inspector tab.
     if (['contact.rating', 'contact.label', 'preset.choose', 'inspector.frame.ratio'].includes(k)) {

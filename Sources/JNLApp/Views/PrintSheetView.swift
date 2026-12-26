@@ -27,7 +27,7 @@ struct PrintSheetView: View {
                     .background(.black.opacity(0.18))
                     Divider()
                     settings($store.contactSheetRecipe, session, pages)
-                        .frame(width: 348)
+                        .frame(width: CGFloat(348).withText)
                         .disabled(session.isPrinting)
                 }
                 Divider()
@@ -52,7 +52,7 @@ struct PrintSheetView: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.glass)
-        .controlSize(.small)
+        .textControlSize(.small)
     }
 
     private func settings(_ recipe: Binding<ContactSheetRecipe>, _ session: ContactSheetSession, _ pages: Int) -> some View {

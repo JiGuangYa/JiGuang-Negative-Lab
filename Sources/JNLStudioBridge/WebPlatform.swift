@@ -47,6 +47,8 @@ package final class WebPlatform: StudioPlatformServices {
     package func copyPhotos(_ files: [URL]) throws { try writePhotos(files) }
     package var dragFiles: ([URL], @escaping @MainActor @Sendable (DragOutcome) -> Void) -> Void = { $1(.cancelled) }
     package func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) { dragFiles(files, done) }
+    package var pointerOutside: () -> Bool = { false }
+    package var isPointerOutside: Bool { pointerOutside() }
     var report: ((Error) -> Void)?
     var present: ((Prompt) -> Void)?
     var scriptReply: ((StudioPrompt) -> String?)?

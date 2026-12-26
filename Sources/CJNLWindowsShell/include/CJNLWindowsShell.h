@@ -18,6 +18,7 @@ void jnl_free(void *memory);
 typedef struct {
     int32_t mode, dark, highContrast, transparency, animations, mica, fullscreen;
     uint32_t accent;
+    int32_t textScale; /* percent, from the accessibility settings */
 } JNLTheme;
 JNLTheme jnl_theme(void);
 int32_t jnl_set_theme(int32_t mode);

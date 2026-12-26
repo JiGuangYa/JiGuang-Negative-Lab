@@ -76,6 +76,8 @@ export interface UI {
   assets: Map<UUID, FilmAsset>
   rollFor: Map<UUID, FilmRoll>
   tab: Tab
+  /** The text size of the system, 1 being its standard. */
+  systemText?: number
   curveTool?: CurveChannel
   tool: SpatialEditingMode
   perspective?: { x: number; y: number }[]
@@ -496,3 +498,9 @@ export function revise<K extends keyof Adjustments>(
   const value = entry ? (entry.value as Adjustments[K]) : current(s)?.adjustments[key]
   adjust({ [key]: change(value as Adjustments[K]) }, group)
 }
+
+const textSizes = { standard: 1, large: 1.15, larger: 1.3 }
+/** The setting, or the text size of Windows where that is larger. Beyond the
+ * largest setting the panels could not show their labels any more. */
+export const textScale = (s: UI) =>
+  Math.min(textSizes.larger, Math.max(textSizes[s.state.preferences.textSize ?? 'standard'], s.systemText ?? 1))

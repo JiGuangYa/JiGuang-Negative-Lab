@@ -551,6 +551,28 @@ struct BridgeTests {
         #expect(session.bridge.snapshot().yearbook == nil)
     }
 
+    @Test func theRollsOfTheSidebarAreFilteredAndGrouped() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        // One roll has nothing to sort.
+        #expect(try await session.send("command", ["type": "rollList", "action": "group", "grouping": "stock"])?["ok"] as? Bool == false)
+        var other = FilmRoll(name: "Harbour", filmStock: "HP5 Plus")
+        other.assets = []
+        store.rolls.append(other)
+        let first = try #require(store.activeRolls.first)
+        try await session.send("command", ["type": "rollList", "action": "group", "grouping": "stock"])
+        try await session.send("command", ["type": "rollList", "action": "filter", "value": "harb"])
+        var list = session.bridge.snapshot().rollList
+        #expect(list.grouping == .stock && list.filter == "harb" && list.groups.map(\.title) == ["HP5 Plus"])
+        #expect(list.groups[0].rolls == [other.id] && list.other == first.id)
+        try await session.send("command", ["type": "rollList", "action": "filter"])
+        try await session.send("command", ["type": "rollList", "action": "toggle", "value": "stock.hp5 plus"])
+        list = session.bridge.snapshot().rollList
+        #expect(list.other == nil && list.groups.first { $0.title == "HP5 Plus" }?.isFolded == true)
+    }
+
     /// The web UI opens a panel when its value appears. While the engine is
     /// busy, closing and opening arrive together, and a panel that was never
     /// seen closed would not come back.

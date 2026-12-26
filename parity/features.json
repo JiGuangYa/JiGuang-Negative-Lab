@@ -370,6 +370,90 @@
     ]
   },
   {
+    "id": "library.roll-filter",
+    "area": "library",
+    "titleZh": "筛选胶卷",
+    "titleEn": "Filter rolls",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#RollFilter",
+    "tests": [
+      "Tests/JNLStudioTests/RollListTests.swift",
+      "ui/e2e/roll-list.spec.ts"
+    ]
+  },
+  {
+    "id": "library.roll-none",
+    "area": "library",
+    "titleZh": "没有符合的胶卷",
+    "titleEn": "No rolls match",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Rolls",
+    "tests": [
+      "Tests/JNLStudioTests/RollListTests.swift",
+      "ui/e2e/roll-list.spec.ts"
+    ]
+  },
+  {
+    "id": "library.roll-other",
+    "area": "library",
+    "titleZh": "当前打开的胶卷不符合筛选",
+    "titleEn": "Open roll does not match",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Rolls",
+    "tests": [
+      "Tests/JNLStudioTests/RollListTests.swift",
+      "ui/e2e/roll-list.spec.ts"
+    ]
+  },
+  {
+    "id": "library.roll-group",
+    "area": "library",
+    "titleZh": "收起或展开胶卷分组",
+    "titleEn": "Collapse or expand a roll group",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Rolls",
+    "tests": [
+      "Tests/JNLStudioTests/RollListTests.swift",
+      "ui/e2e/roll-list.spec.ts"
+    ]
+  },
+  {
+    "id": "library.group-none",
+    "area": "library",
+    "titleZh": "胶卷不分组",
+    "titleEn": "Do not group rolls",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/RollListTests.swift",
+      "ui/e2e/roll-list.spec.ts"
+    ]
+  },
+  {
+    "id": "library.group-year",
+    "area": "library",
+    "titleZh": "胶卷按年份分组",
+    "titleEn": "Group rolls by year",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/RollListTests.swift",
+      "ui/e2e/roll-list.spec.ts"
+    ]
+  },
+  {
+    "id": "library.group-stock",
+    "area": "library",
+    "titleZh": "胶卷按胶片型号分组",
+    "titleEn": "Group rolls by film",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/RollListTests.swift",
+      "ui/e2e/roll-list.spec.ts"
+    ]
+  },
+  {
     "id": "library.add",
     "area": "library",
     "titleZh": "导入到本卷",
@@ -3980,6 +4064,18 @@
     ]
   },
   {
+    "id": "settings.text-size",
+    "area": "settings",
+    "titleZh": "较大的界面文字",
+    "titleEn": "Larger interface text",
+    "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
+    "windows": "ui/src/Sheets.tsx#Settings",
+    "tests": [
+      "Tests/JNLStudioBridgeTests/TextSizeTests.swift",
+      "ui/e2e/text-size.spec.ts"
+    ]
+  },
+  {
     "id": "settings.advance",
     "area": "settings",
     "titleZh": "标记后自动前进",
@@ -6026,6 +6122,174 @@
     ]
   },
   {
+    "id": "album.create",
+    "area": "album",
+    "titleZh": "新建自己排列的相簿",
+    "titleEn": "Create an album of your own",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.collect",
+    "area": "album",
+    "titleZh": "用所选照片新建相簿",
+    "titleEn": "Create an album from the selection",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.own",
+    "area": "album",
+    "titleZh": "打开自建的相簿",
+    "titleEn": "Open an album of your own",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.rename",
+    "area": "album",
+    "titleZh": "重命名相簿",
+    "titleEn": "Rename an album",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.toggle",
+    "area": "album",
+    "titleZh": "把照片加入或移出相簿",
+    "titleEn": "Add photos to or remove them from an album",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.remove",
+    "area": "album",
+    "titleZh": "移出当前相簿",
+    "titleEn": "Remove from the open album",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.order",
+    "area": "album",
+    "titleZh": "按相簿自己的顺序显示",
+    "titleEn": "Show photos in the order of the album",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.earlier",
+    "area": "album",
+    "titleZh": "在相簿里向前移",
+    "titleEn": "Move earlier in an album",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.later",
+    "area": "album",
+    "titleZh": "在相簿里向后移",
+    "titleEn": "Move later in an album",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.first",
+    "area": "album",
+    "titleZh": "移到相簿最前",
+    "titleEn": "Move to the start of an album",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.last",
+    "area": "album",
+    "titleZh": "移到相簿最后",
+    "titleEn": "Move to the end of an album",
+    "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.arrange-drag",
+    "area": "album",
+    "titleZh": "拖动排列相簿",
+    "titleEn": "Arrange an album by dragging",
+    "mac": "Sources/JNLApp/Views/Components/DragOutSource.swift#DragOutSource",
+    "windows": "ui/src/dragOut.ts#dragPhoto",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "album.drop",
+    "area": "album",
+    "titleZh": "把照片拖到相簿",
+    "titleEn": "Drop photos on an album",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/dragOut.ts#dragPhoto",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
+    "id": "library.drop",
+    "area": "library",
+    "titleZh": "把照片拖到胶卷",
+    "titleEn": "Drop photos on a roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/dragOut.ts#dragPhoto",
+    "tests": [
+      "Tests/JNLStudioTests/PhotoAlbumTests.swift",
+      "ui/e2e/photo-albums.spec.ts"
+    ]
+  },
+  {
     "id": "album.name",
     "area": "album",
     "titleZh": "相簿名称",
@@ -6508,6 +6772,19 @@
     "windows": "ui/src/Library.tsx#Contact",
     "tests": [
       "ui/e2e/reexport.spec.ts"
+    ]
+  },
+  {
+    "id": "contact.scan-warning",
+    "area": "contact",
+    "titleZh": "过曝、欠曝与失焦的翻拍提醒",
+    "titleEn": "Hints about overexposed, underexposed and soft camera scans",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Library",
+    "tests": [
+      "Tests/JNLCoreTests/ScanCheckTests.swift",
+      "Tests/JNLStudioTests/ScanCheckStoreTests.swift",
+      "ui/e2e/scan-warnings.spec.ts"
     ]
   },
   {
@@ -7210,6 +7487,19 @@
     "tests": [
       "Tests/JNLStudioTests/TetheringTests.swift",
       "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.scan-warning",
+    "area": "tether",
+    "titleZh": "联机翻拍时提醒最新一张",
+    "titleEn": "Hints about the newest tethered scan",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherBar",
+    "windows": "ui/src/Tether.tsx#TetherBar",
+    "tests": [
+      "Tests/JNLCoreTests/ScanCheckTests.swift",
+      "Tests/JNLStudioTests/ScanCheckStoreTests.swift",
+      "ui/e2e/scan-warnings.spec.ts"
     ]
   },
   {

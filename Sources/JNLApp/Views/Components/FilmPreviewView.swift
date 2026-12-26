@@ -697,7 +697,7 @@ struct FilmPreviewView: View {
                                     }
                                 }
                                 .buttonStyle(.glassProminent)
-                                .controlSize(.small)
+                                .textControlSize(.small)
                                 .keyboardShortcut(.cancelAction)
                             }
                         }
@@ -728,7 +728,7 @@ struct FilmPreviewView: View {
                     .frame(maxWidth: 150, alignment: .leading)
                     Button("取消") { store.cancelBatchOperation() }
                         .buttonStyle(.glass)
-                        .controlSize(.small)
+                        .textControlSize(.small)
                         .disabled(store.batchState.isCancelling)
                 }
                 .padding(.horizontal, 10)
@@ -764,7 +764,7 @@ struct FilmPreviewView: View {
                     // jnl-feature: shell.cancel-import
                     Button("取消") { store.perform(.cancelImport) }
                         .buttonStyle(.glass)
-                        .controlSize(.small)
+                        .textControlSize(.small)
                         .disabled(!store.canPerform(.cancelImport))
                         .accessibilityLabel(store.title(for: .cancelImport))
                 }
@@ -788,7 +788,7 @@ struct FilmPreviewView: View {
                     // jnl-feature: share.cancel
                     Button("取消") { store.perform(.cancelShare) }
                         .buttonStyle(.glass)
-                        .controlSize(.small)
+                        .textControlSize(.small)
                         .accessibilityLabel(store.title(for: .cancelShare))
                 }
                 .padding(.horizontal, 10)
@@ -817,12 +817,12 @@ struct FilmPreviewView: View {
             Image(systemName: "rotate.right")
         }
         .buttonStyle(.glass)
-        .controlSize(.small)
+        .textControlSize(.small)
         .help("色卡横放或倒置时，把四个角的对应关系转 90°")
         .accessibilityLabel("旋转色卡方向")
         Button("取消") { store.finishSpatialEditing() }
             .buttonStyle(.glass)
-            .controlSize(.small)
+            .textControlSize(.small)
             .keyboardShortcut(.cancelAction)
         Button {
             store.applyColorCheckerCalibration()
@@ -834,7 +834,7 @@ struct FilmPreviewView: View {
             }
         }
         .buttonStyle(.glassProminent)
-        .controlSize(.small)
+        .textControlSize(.small)
         .keyboardShortcut(.defaultAction)
         .disabled(store.isCalibratingColorChecker)
     }
@@ -847,7 +847,7 @@ struct FilmPreviewView: View {
             Image(systemName: "viewfinder.rectangular")
         }
         .buttonStyle(.glass)
-        .controlSize(.small)
+        .textControlSize(.small)
         .help(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"))
         .accessibilityLabel(L10n.catalogueTitle("windows.canvas.perspective", fallback: "四角裁剪"))
         if store.perspectiveCorners == nil {
@@ -859,11 +859,11 @@ struct FilmPreviewView: View {
         // jnl-feature: canvas.cancel
         Button("取消") { store.cancelCropEditing() }
             .buttonStyle(.glass)
-            .controlSize(.small)
+            .textControlSize(.small)
             .help(store.title(for: .cancelCrop) + "（Esc）")
         Button("完成") { store.perform(.finishEditing) }
             .buttonStyle(.glassProminent)
-            .controlSize(.small)
+            .textControlSize(.small)
             .keyboardShortcut(.defaultAction)
     }
 
@@ -873,17 +873,17 @@ struct FilmPreviewView: View {
         if !store.greyPairTargets.isEmpty {
             Button(L10n.catalogueTitle("windows.canvas.grey-apply", fallback: "应用到所选照片")) { store.applyGreyPairToSelection() }
                 .buttonStyle(.glass)
-                .controlSize(.small)
+                .textControlSize(.small)
                 .help(L10n.catalogueTitle("grey.applyHelp", fallback: "把同样的红、绿、蓝曲线写到其他所选照片，适合同一光线下拍的照片"))
         }
         // jnl-feature: canvas.grey-discard
         Button("取消") { store.discardGreyPair() }
             .buttonStyle(.glass)
-            .controlSize(.small)
+            .textControlSize(.small)
             .help(L10n.catalogueTitle("windows.canvas.grey-discard", fallback: "放弃两点校灰") + "（Esc）")
         Button("完成") { store.perform(.finishEditing) }
             .buttonStyle(.glassProminent)
-            .controlSize(.small)
+            .textControlSize(.small)
             .keyboardShortcut(.defaultAction)
     }
 
@@ -913,7 +913,7 @@ struct FilmPreviewView: View {
         }
         .menuStyle(.button)
         .buttonStyle(.glass)
-        .controlSize(.small)
+        .textControlSize(.small)
         .fixedSize()
         .help("裁剪比例")
         Button {
@@ -924,7 +924,7 @@ struct FilmPreviewView: View {
                 : "rectangle")
         }
         .buttonStyle(.glass)
-        .controlSize(.small)
+        .textControlSize(.small)
         .disabled(!store.cropSupportsOrientation)
         .help("切换横向 / 竖向（X）")
         .accessibilityLabel("切换裁剪方向")
@@ -942,13 +942,13 @@ struct FilmPreviewView: View {
         }
         .menuStyle(.button)
         .buttonStyle(.glass)
-        .controlSize(.small)
+        .textControlSize(.small)
         .fixedSize()
         .help(StudioMenu.Family.guide.title + "（O）")
         .accessibilityLabel(StudioMenu.Family.guide.title)
         Button("复位") { store.resetCrop() }
             .buttonStyle(.glass)
-            .controlSize(.small)
+            .textControlSize(.small)
             .disabled(store.selectedAsset?.adjustments.crop == nil)
     }
 
@@ -1091,7 +1091,7 @@ struct FilmPreviewView: View {
                             ),
                             in: zoom.range
                         )
-                        .controlSize(.mini)
+                        .textControlSize(.mini)
                         .frame(width: 84)
                         .accessibilityLabel("缩放")
                         .accessibilityValue(zoomLabel)

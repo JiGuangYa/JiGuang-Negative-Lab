@@ -40,7 +40,7 @@ package extension LibraryStore {
         guard canMakeWebAlbum else { return }
         let selection = selectedAssetCount > 1 ? selectedAssets : []
         let isSelection = selection.contains(where: \.isDeveloped)
-        beginWebAlbum(isSelection ? selection : filteredAssets, title: isSelection ? nil : selectedAlbum?.name)
+        beginWebAlbum(isSelection ? selection : filteredAssets, title: isSelection ? nil : selectedAlbum?.name ?? selectedPhotoAlbum?.name)
     }
 
     func beginWebAlbum(ofRoll id: UUID) {

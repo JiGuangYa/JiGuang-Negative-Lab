@@ -58,6 +58,7 @@ final class TestPlatform: StudioPlatformServices {
     }
     var dragged: [[URL]] = []
     var dragOutcome = DragOutcome.cancelled
+    var isPointerOutside = false
     func dragOut(_ files: [URL], done: @escaping @MainActor @Sendable (DragOutcome) -> Void) {
         dragged.append(files)
         done(dragOutcome)
@@ -327,6 +328,10 @@ actor TestEngine: StudioImageEngine {
     func tilt(_ degrees: Double?, forFile name: String) { tilts[name] = .some(degrees) }
     private var tilts: [String: Double?] = [:]
 
+    /// Exactly this scan.
+    func scan(_ map: ScanMap, forFile name: String) { scanFiles[name] = map }
+    private var scanFiles: [String: ScanMap] = [:]
+
     /// A frame with clear film around it, turned clockwise by so many degrees
     /// about the middle of the scan.
     func film(_ frame: NormalizedRect, tilt: Double, forFile name: String) { films[name] = (frame, tilt) }
@@ -353,6 +358,7 @@ actor TestEngine: StudioImageEngine {
     /// The film base in the lower half and a tenth of its light above.
     func scanMap(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, longEdge: Int) async throws -> ScanMap {
         scanMaps += 1
+        if let scan = scanFiles[asset.sourceFilename] { return scan }
         if let film = films[asset.sourceFilename] { return Self.filmMap(film.frame, tilt: film.tilt) }
         if let tilt = tilts[asset.sourceFilename] {
             let width = 300, height = 200

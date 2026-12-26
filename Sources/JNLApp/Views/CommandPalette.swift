@@ -66,7 +66,7 @@ struct CommandPalette: View {
             }
         }
         .padding()
-        .frame(width: 580, height: 440)
+        .frame(width: CGFloat(580).withText, height: 440)
         .onAppear { focused = true }
         .onExitCommand { store.showsCommandPalette = false }
     }
@@ -91,7 +91,7 @@ struct CommandPalette: View {
                     Spacer()
                     Text(action.path).foregroundStyle(.secondary)
                     if let shortcut = action.shortcut {
-                        Text(shortcut.display).monospaced().frame(minWidth: 46, alignment: .trailing)
+                        Text(shortcut.display).monospaced().frame(minWidth: CGFloat(46).withText, alignment: .trailing)
                     }
                 case .place(let place):
                     Text(place.title).layoutPriority(1)

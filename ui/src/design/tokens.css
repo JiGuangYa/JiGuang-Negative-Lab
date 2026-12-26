@@ -19,6 +19,9 @@
   /* https://learn.microsoft.com/windows/apps/design/layout/spacing
      Four effective pixel grid. CornerRadius_themeresources.xaml:
      ControlCornerRadius and OverlayCornerRadius. */
+  /* Panels grow less than their text; it may wrap. Boxes with one line of
+     text grow with it. */
+  --text-pane: calc(1 + (var(--text-size, 1) - 1) * 0.6);
   --unit: 4px;
   --gap: 8px;
   --inset: 12px;

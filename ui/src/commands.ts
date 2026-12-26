@@ -28,6 +28,8 @@ import type {
   LightboxSettings,
   FineTuneControl,
   CropAspectPreset,
+  RollGrouping,
+  AlbumStep,
 } from './bridge/generated/studio'
 import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeScales, type MenuRow } from './bridge/generated/spec'
 import { cropGuides, snapshotLimits } from './bridge/generated/spec'
@@ -61,6 +63,14 @@ const features: Record<string, string> = {
   newAlbum: 'album.new',
   editAlbum: 'album.edit',
   deleteAlbum: 'album.delete',
+  newPhotoAlbum: 'album.create',
+  albumFromSelection: 'album.collect',
+  renameAlbum: 'album.rename',
+  removeFromAlbum: 'album.remove',
+  'arrange.earlier': 'album.earlier',
+  'arrange.later': 'album.later',
+  'arrange.first': 'album.first',
+  'arrange.last': 'album.last',
   renameFiles: 'photo.rename',
   moveToRoll: 'photo.move',
   splitRoll: 'photo.split-roll',
@@ -101,6 +111,10 @@ const features: Record<string, string> = {
   deselect: 'contact.clear',
   palette: 'palette',
   search: 'workspace.search',
+  filterRolls: 'library.roll-filter',
+  'groupRolls.none': 'library.group-none',
+  'groupRolls.year': 'library.group-year',
+  'groupRolls.stock': 'library.group-stock',
   reveal: 'contact.reveal',
   convert: 'edit.convert',
   neutralBalance: 'inspector.local.sample',
@@ -519,6 +533,16 @@ export function canRoll(name: string, any = rollInView(get())) {
 /** What "export again" takes: of the selection, or else of everything on screen. */
 export const changedPhotos = ({ selectedAssetIDs, filteredAssets, changedExports }: UI['state']) =>
   (selectedAssetIDs.length > 1 ? selectedAssetIDs : filteredAssets).filter((id) => changedExports.includes(id))
+/** The album filled by hand that is open. */
+export const ownAlbum = ({ state }: UI) =>
+  state.selectedSection === 'smartAlbum' ? state.photoAlbums.find((x) => x.id === state.selectedAlbumID) : undefined
+const steps: Record<string, AlbumStep> = {
+  'album.earlier': 'earlier', 'album.later': 'later', 'album.first': 'first', 'album.last': 'last',
+}
+/** Why the photos of an album cannot be arranged, as LibraryStore says it. */
+export const arrangeRefusal = (s: UI) =>
+  !ownAlbum(s) ? t('studio.arrangeInAlbum') : !s.state.albumOrder ? t('studio.arrangeOrder')
+    : !current(s) ? t('studio.selectFirst') : s.state.protection ? t('studio.locked') : undefined
 /** The check mark of a menu row, or undefined for a plain command. */
 export function checked(name: string, s: UI): boolean | undefined {
   const { state } = s
@@ -543,6 +567,9 @@ export function checked(name: string, s: UI): boolean | undefined {
     case 'inspector.frame.crop': return s.tool === 'crop'
     case 'heal.brush': return s.tool === 'healSpots'
     case 'inspector.frame.bounds': return s.overlay
+    case 'library.group-none':
+    case 'library.group-year':
+    case 'library.group-stock': return state.rollList.grouping === name.slice(14)
     case 'edit.slide':
     case 'edit.negative':
     case 'edit.black-and-white': return !!current(s) && filmKind(current(s)!) === kinds[name]
@@ -616,8 +643,23 @@ export function can(name: string) {
     case 'yearbook.show':
       return state.rolls.length > 0
     case 'album.edit':
+      return state.selectedSection === 'smartAlbum' && !ownAlbum(s)
     case 'album.delete':
-      return state.selectedSection === 'smartAlbum'
+      return state.selectedSection === 'smartAlbum' && !state.protection
+    case 'album.create':
+      return state.rolls.some(isActive) && !state.protection
+    case 'album.rename':
+      return !!ownAlbum(s) && !state.protection
+    case 'album.collect':
+    case 'album.toggle':
+      return !!a && !trash && !state.protection
+    case 'album.remove':
+      return !!a && !!ownAlbum(s) && !state.protection
+    case 'album.earlier':
+    case 'album.later':
+    case 'album.first':
+    case 'album.last':
+      return !arrangeRefusal(s)
     case 'edit.undo':
       return state.canUndo || !!state.testStrip
     case 'edit.redo':
@@ -677,6 +719,11 @@ export function can(name: string) {
         !a!.adjustments.pausedSections?.includes('curve')
     case 'workspace.search':
       return state.rolls.length > 0
+    case 'library.roll-filter':
+    case 'library.group-none':
+    case 'library.group-year':
+    case 'library.group-stock':
+      return state.rolls.filter(isActive).length > 1
     case 'compare.wipe':
     case 'compare.side':
       return viewable
@@ -907,6 +954,9 @@ export function rollAction(name: string, r: FilmRoll) {
 }
 export function albumAction(name: string, id: string) {
   if (name === 'album.edit') return void command({ type: 'album', action: 'edit', id })
+  // Studio asks for the name, and before it deletes.
+  if (name === 'album.rename') return void command({ type: 'photoAlbum', action: 'rename', id })
+  if (get().state.photoAlbums.some((x) => x.id === id)) return void command({ type: 'photoAlbum', action: 'delete', id })
   const album = get().state.smartAlbums.find((a) => a.id === id)
   studioPrompt(t(name), () => command({ type: 'album', action: 'delete', id }), t('album.deleteText', album?.name ?? ''))
 }
@@ -1147,6 +1197,14 @@ export function execute(name: string, keyboard = false) {
       return ui({ tool: 'none' })
     case 'workspace.search':
       return void document.querySelector<HTMLInputElement>('[data-feature="workspace.search"]')?.focus()
+    case 'library.roll-filter':
+      ui({ photoOnly: false, sidebar: true })
+      // The sidebar may only just be on its way.
+      return void requestAnimationFrame(() => document.querySelector<HTMLInputElement>('[data-feature="library.roll-filter"] input')?.focus())
+    case 'library.group-none':
+    case 'library.group-year':
+    case 'library.group-stock':
+      return void command({ type: 'rollList', action: 'group', grouping: name.slice(14) as RollGrouping })
     case 'edit.undo':
       return simple('undo')
     case 'edit.redo':
@@ -1226,7 +1284,17 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'yearbook', action: 'open' })
     case 'album.new':
       return void command({ type: 'album', action: 'new' })
+    case 'album.create':
+    case 'album.collect':
+    case 'album.remove':
+      return void command({ type: 'photoAlbum', action: name.slice(6) as 'create' })
+    case 'album.earlier':
+    case 'album.later':
+    case 'album.first':
+    case 'album.last':
+      return void command({ type: 'photoAlbum', action: 'arrange', step: steps[name] })
     case 'album.edit':
+    case 'album.rename':
     case 'album.delete':
       return albumAction(name, state.selectedAlbumID!)
     case 'record.open':

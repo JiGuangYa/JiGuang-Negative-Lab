@@ -47,7 +47,7 @@ struct RenameFilesView: View {
                 }
             }
             .padding(20)
-            .frame(width: 560)
+            .frame(width: CGFloat(560).withText)
         }
     }
 }

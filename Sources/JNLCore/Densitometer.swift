@@ -100,6 +100,9 @@ public struct ScanMap: Hashable, Sendable {
         return result
     }
 
+    /// Red, green, blue and alpha of every pixel, the top row first.
+    func withPixels(_ body: (UnsafeBufferPointer<Float>) -> Void) { rgba.withUnsafeBufferPointer(body) }
+
     /// The light at a point of the frame, whose origin is at the bottom left.
     public func light(at point: NormalizedPoint) -> RGBValue? {
         guard (0...1).contains(point.x), (0...1).contains(point.y) else { return nil }

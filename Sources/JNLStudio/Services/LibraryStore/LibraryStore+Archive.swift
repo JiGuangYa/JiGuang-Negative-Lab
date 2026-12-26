@@ -84,7 +84,8 @@ package extension LibraryStore {
         queue.pause = exportPause
         queue.previous = previousExport
         let snapshot = ArchiveSnapshot(rolls: rolls, presets: customDevelopmentPresets, templates: customFilmStripTemplates,
-                                       looks: customColorLooks, albums: smartAlbums, rigs: scanRigs, queue: queue)
+                                       looks: customColorLooks, albums: smartAlbums, photoAlbums: photoAlbums,
+                                       rigs: scanRigs, queue: queue)
         let local = libraryFolderURL
         archive.busy = true
         if !automatic { statusNotice = StudioMessage("archive.busy", safetyText("archive.busy", "正在核对备份…")) }

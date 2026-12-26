@@ -21,7 +21,7 @@ export const neutralTones = {
 } satisfies Partial<FilmAdjustments>
 
 /** What a screen reader says for a photo, the name first, as assetDescription does in Swift. */
-export const spokenName = (a: FilmAsset, at: { index: number; count: number; roll?: string; offline?: boolean; changed?: boolean }) =>
+export const spokenName = (a: FilmAsset, at: { index: number; count: number; roll?: string; offline?: boolean; changed?: boolean; scan?: string[] }) =>
   [
     a.filename,
     at.roll,
@@ -32,6 +32,7 @@ export const spokenName = (a: FilmAsset, at: { index: number; count: number; rol
     a.isLocked && t('contact.locked'),
     at.offline && t('contact.offline'),
     a.isSlide ? t('slide') : !developed(a) && t('contact.negative'),
+    ...(at.scan ?? []),
     at.changed && t('contact.changed'),
     t('lightbox.position', at.index + 1, at.count),
   ].filter(Boolean).join(', ')

@@ -170,7 +170,7 @@ struct ConsistencyView: View {
                 }
             }
         }
-        .controlSize(.small)
+        .textControlSize(.small)
         .lineLimit(1)
         .frame(minHeight: 22)
     }
@@ -254,7 +254,7 @@ struct ConsistencyView: View {
                     .help(L10n.catalogueTitle("windows.consistency.whites.hint", fallback: "这些画格的白点改用同卷其他画格的，已手动取样的不变"))
             }
             .font(.caption)
-            .controlSize(.small)
+            .textControlSize(.small)
         }
     }
 }
@@ -367,7 +367,7 @@ private struct LightGroupsView: View {
                     .monospacedDigit()
             }
             .padding(.horizontal, 8)
-            .frame(height: 30)
+            .frame(height: CGFloat(30).withText)
             .background(isSelected ? AppTheme.selectedFill : .clear, in: .rect(cornerRadius: 6))
             .contentShape(Rectangle())
         }
@@ -394,7 +394,7 @@ private struct LightGroupsView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .controlSize(.small)
+        .textControlSize(.small)
         .lineLimit(1)
     }
 }

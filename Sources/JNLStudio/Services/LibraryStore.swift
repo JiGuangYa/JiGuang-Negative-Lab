@@ -140,6 +140,13 @@ package final class LibraryStore {
     package var smartAlbums: [SmartAlbum] = [] {
         didSet { invalidateVisibleAssets() }
     }
+    package var photoAlbums: [PhotoAlbum] = [] {
+        didSet { invalidateVisibleAssets() }
+    }
+    /// An album opens in its own order. Another one can be looked at until then.
+    package var usesAlbumOrder = true {
+        didSet { if oldValue != usesAlbumOrder { invalidateVisibleAssets() } }
+    }
     package var selectedAlbumID: UUID? {
         didSet { if oldValue != selectedAlbumID { invalidateVisibleAssets() } }
     }
@@ -188,6 +195,16 @@ package final class LibraryStore {
             invalidateVisibleAssets()
             platform.defaults.set(sortOrder.rawValue, forKey: Self.sortOrderDefaultsKey)
         }
+    }
+    /// What the rolls of the sidebar are filtered by, for this session.
+    package var rollFilter = ""
+    /// Set to put the cursor into the filter of the rolls, which takes it back.
+    package var wantsRollFilter = false
+    package var rollGrouping = RollGrouping.none {
+        didSet { platform.defaults.set(rollGrouping.rawValue, forKey: Self.rollGroupingDefaultsKey) }
+    }
+    package var foldedRollGroups = Set<String>() {
+        didSet { platform.defaults.set(foldedRollGroups.sorted(), forKey: Self.foldedRollGroupsDefaultsKey) }
     }
     package var libraryFilter = LibraryFilter() {
         didSet {
@@ -591,6 +608,10 @@ package final class LibraryStore {
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
     @ObservationIgnored var consistencyIsStale = false
+    /// See `LibraryStore+ScanCheck.swift`. By family.
+    package internal(set) var scanWarnings: [UUID: [ScanWarning]] = [:]
+    @ObservationIgnored var scanChecks: [UUID: MeasuredScan] = [:]
+    @ObservationIgnored var scanCheckTask: Task<Void, Never>?
     /// Developed one at a time and not measured yet; see `takeAwaitedRollWhites`.
     @ObservationIgnored var photosAwaitingRollWhite = Set<UUID>()
     package var customDevelopmentPresets: [DevelopmentPreset] = []
@@ -875,6 +896,8 @@ package final class LibraryStore {
            let order = AssetSortOrder(rawValue: raw) {
             sortOrder = order
         }
+        rollGrouping = defaults.string(forKey: Self.rollGroupingDefaultsKey).flatMap(RollGrouping.init) ?? .none
+        foldedRollGroups = Set(defaults.stringArray(forKey: Self.foldedRollGroupsDefaultsKey) ?? [])
         showsNegativeHealth = defaults.bool(forKey: "JNLShowsNegativeHealth")
         foldedSections = Set((defaults.stringArray(forKey: "JNLFoldedSections") ?? []).compactMap(DevelopmentSection.init(rawValue:)))
         photoScope = defaults.string(forKey: "JNLPhotoScope").flatMap(PhotoScope.init) ?? .histogram
@@ -1085,7 +1108,7 @@ package final class LibraryStore {
         case .trash:
             allAssets.filter { $0.trashedAt != nil }
         case .smartAlbum:
-            selectedAlbum.map(photos) ?? []
+            selectedAlbum.map(photos) ?? selectedPhotoAlbum.map(photos) ?? []
         }
     }
 
@@ -1103,7 +1126,7 @@ package final class LibraryStore {
         if libraryFilter.isActive {
             assets = assets.filter { libraryFilter.matches($0, exportState: exportState) }
         }
-        return sorted(assets)
+        return showsAlbumOrder ? assets : sorted(assets)
     }
 
     /// The order of the grid.
@@ -1180,6 +1203,7 @@ package final class LibraryStore {
                 return total + roll.assets.count { $0.trashedAt == nil && matches($0) }
             }
         }
+        for album in photoAlbums { counts.albums[album.id] = photos(in: album).count }
         cachedCounts = counts
         return counts
     }
@@ -1190,7 +1214,7 @@ package final class LibraryStore {
 
     package var collectionTitle: String {
         if activeRolls.isEmpty, selectedSection == .roll { return "图库" }
-        if let selectedAlbum { return selectedAlbum.name }
+        if let name = selectedAlbum?.name ?? selectedPhotoAlbum?.name { return name }
         return selectedSection == .roll ? (selectedRoll?.name ?? "未选择胶卷") : selectedSection.title
     }
 

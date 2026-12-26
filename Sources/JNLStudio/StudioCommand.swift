@@ -26,6 +26,12 @@ package enum StudioCommand: Hashable, Sendable {
     case newAlbum
     case editAlbum
     case deleteAlbum
+    /// Albums filled by hand: an empty one, one with the selected photos.
+    case newPhotoAlbum, albumFromSelection, renameAlbum, removeFromAlbum
+    /// The selected photos in or out of an album.
+    case toggleAlbum(UUID)
+    /// Where the selected photos go in the order of the open album.
+    case arrange(AlbumStep)
     /// What was shot, on which film and with which camera.
     case yearbook, renameFiles
     /// To another roll; the photo and all after it to a new one.
@@ -50,6 +56,8 @@ package enum StudioCommand: Hashable, Sendable {
     case selectAll
     case deselect
     case search, palette
+    /// The rolls of the sidebar.
+    case filterRolls, groupRolls(RollGrouping)
     case rate(Int)
     case label(FilmColorLabel)
     case favorite
@@ -195,6 +203,12 @@ package enum StudioCommand: Hashable, Sendable {
         case .newAlbum: "newAlbum"
         case .editAlbum: "editAlbum"
         case .deleteAlbum: "deleteAlbum"
+        case .newPhotoAlbum: "newPhotoAlbum"
+        case .albumFromSelection: "albumFromSelection"
+        case .renameAlbum: "renameAlbum"
+        case .removeFromAlbum: "removeFromAlbum"
+        case .toggleAlbum: "toggleAlbum"
+        case .arrange(let step): "arrange." + step.rawValue
         case .yearbook: "yearbook"
         case .renameFiles: "renameFiles"
         case .moveToRoll: "moveToRoll"
@@ -220,6 +234,8 @@ package enum StudioCommand: Hashable, Sendable {
         case .deselect: "deselect"
         case .search: "search"
         case .palette: "palette"
+        case .filterRolls: "filterRolls"
+        case .groupRolls(let grouping): "groupRolls." + grouping.rawValue
         case .rate: "rate"
         case .label: "label"
         case .favorite: "favorite"
@@ -353,7 +369,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .rawPolicy(let policy): action + "." + policy.rawValue
         case .applyPreset(let id), .applyTemplate(let id), .exportTemplate(let id), .deleteTemplate(let id),
              .applySnapshot(let id), .compareSnapshot(let id), .updateSnapshot(let id), .renameSnapshot(let id),
-             .deleteSnapshot(let id):
+             .deleteSnapshot(let id), .toggleAlbum(let id):
             action + "." + id.uuidString
         case .chooseStock(let id): action + "." + (id ?? "none")
         case .applyLook(let id): action + "." + (id?.uuidString ?? "none")
@@ -377,7 +393,8 @@ package extension LibraryStore {
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
             .lightCheck, .retakes, .scanRigs, .backupNow, .restoreArchive, .cancelArchive,
-            .importPhotos, .cancelImport, .tether, .exportSelection, .exportPrevious, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .cancelShare, .copy, .paste,
+            .importPhotos, .cancelImport, .tether, .exportSelection, .exportPrevious, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .frameLog, .newAlbum, .editAlbum, .deleteAlbum,
+            .newPhotoAlbum, .albumFromSelection, .renameAlbum, .removeFromAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .lock, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
             .emptyTrash, .trash, .convert, .treatAsNegative, .treatAsBlackAndWhite, .treatAsSlide, .reset, .neutralBalance, .autoBalance, .rollHeadroom, .matchReference, .greyPair, .addMask,
@@ -391,6 +408,8 @@ package extension LibraryStore {
             .exportRoll, .renameRoll, .filmStock, .rollHistory, .findNewPhotos, .relinkRoll, .revealRoll, .removeRoll, .clearFilter,
             .undo, .redo, .sidebar, .photoOnly, .settings, .checkUpdates, .importTemplates, .testStrip, .printerKeys, .burnEdges, .printMap,
         ]
+        result += [.filterRolls] + RollGrouping.allCases.map { .groupRolls($0) }
+        result += AlbumStep.allCases.map { .arrange($0) } + photoAlbums.map { .toggleAlbum($0.id) }
         result += StudioCommand.fineTuning
         result += StudioOptions.ratings.map(StudioCommand.rate)
         result += StudioOptions.colorLabels.map(StudioCommand.label)
@@ -417,6 +436,11 @@ package extension LibraryStore {
         return smartAlbums.first { $0.id == id }
     }
 
+    private func photoAlbum(for source: StudioCommand.Source) -> PhotoAlbum? {
+        guard case .album(let id) = source else { return selectedPhotoAlbum }
+        return photoAlbums.first { $0.id == id }
+    }
+
     private var canMark: Bool {
         selectedAsset != nil && selectedSection != .trash
     }
@@ -441,6 +465,8 @@ package extension LibraryStore {
             return isImporting ? importRefusal : isBatchRunning ? StudioMessage("studio.waitForBatch", "批量去色罩完成后再试") : nil
         case .retakes: return StudioMessage("retake.need", "本卷至少需要两张底片原片，不计虚拟副本和已分帧的底片。")
         case .reuse: return reuseRefusal
+        case .filterRolls, .groupRolls: return canArrangeRolls ? nil : StudioMessage("studio.rollsTooFew", "图库里有两卷以上胶卷时才需要筛选和分组")
+        case .arrange: return arrangeRefusal
         case .lock: return lockRefusal
         case .goToRoll:
             if selectedAsset == nil { return StudioMessage("studio.selectFirst", "先选择一张照片") }
@@ -563,6 +589,15 @@ package extension LibraryStore {
         case .newAlbum: L10n.catalogueTitle("command.newAlbum", fallback: "新建智能相簿…")
         case .editAlbum: L10n.catalogueTitle("command.editAlbum", fallback: "编辑相簿条件…")
         case .deleteAlbum: L10n.catalogueTitle("command.deleteAlbum", fallback: "删除相簿…")
+        case .newPhotoAlbum: L10n.catalogueTitle("command.newPhotoAlbum", fallback: "新建相簿…")
+        case .albumFromSelection: L10n.catalogueTitle("command.albumFromSelection", fallback: "用所选照片新建相簿…")
+        case .renameAlbum: L10n.catalogueTitle("command.renameAlbum", fallback: "重命名相簿…")
+        case .removeFromAlbum: L10n.catalogueTitle("command.removeFromAlbum", fallback: "移出当前相簿")
+        case .toggleAlbum(let id): photoAlbums.first { $0.id == id }?.name ?? ""
+        case .arrange(.earlier): L10n.catalogueTitle("command.arrange.earlier", fallback: "向前移动")
+        case .arrange(.later): L10n.catalogueTitle("command.arrange.later", fallback: "向后移动")
+        case .arrange(.first): L10n.catalogueTitle("command.arrange.first", fallback: "移到最前")
+        case .arrange(.last): L10n.catalogueTitle("command.arrange.last", fallback: "移到最后")
         case .renameFiles: L10n.catalogueTitle("command.renameFiles", fallback: "重命名文件…")
         case .moveToRoll: L10n.catalogueTitle("command.moveToRoll", fallback: "移到胶卷…")
         case .splitRoll: L10n.catalogueTitle("command.splitRoll", fallback: "从这张起拆成新胶卷…")
@@ -588,6 +623,8 @@ package extension LibraryStore {
         case .deselect: "取消选择"
         case .palette: L10n.catalogueTitle("command.palette", fallback: "命令面板")
         case .search: L10n.catalogueTitle("command.search", fallback: "搜索照片")
+        case .filterRolls: L10n.catalogueTitle("command.filterRolls", fallback: "筛选胶卷")
+        case .groupRolls(let grouping): grouping.title
         case .rate(let value): value == 0 ? "无评分（0）" : String(repeating: "★", count: min(5, max(0, value))) + "（\(value)）"
         case .label(let label): label.keyboardDigit.map { "\(label.title)（\(String($0))）" } ?? label.title
         case .favorite: selectionIsFavorite ? "取消收藏" : "收藏"
@@ -764,6 +801,10 @@ package extension LibraryStore {
             case .moveToRoll: return !isBatchRunning && !isLibraryWriteProtected
             case .splitRoll: return canSplitRoll(at: id)
             case .goToRoll: return canGoToRoll(of: id)
+            case .albumFromSelection: return canEditPhotoAlbums
+            case .toggleAlbum(let album): return canEditPhotoAlbums && photoAlbums.contains { $0.id == album }
+            case .removeFromAlbum: return canEditPhotoAlbums && selectedPhotoAlbum != nil
+            case .arrange: return showsAlbumOrder && canEditPhotoAlbums
             case .reveal: return !isSourceMissing(asset)
             case .copyPhotos: return !isBatchRunning
             case .exportSelection, .exportPrevious:
@@ -809,6 +850,7 @@ package extension LibraryStore {
         case .deselect: selectedAssetCount > 0
         case .palette: hasLayout
         case .search: !rolls.isEmpty
+        case .filterRolls, .groupRolls: canArrangeRolls
         case .rate(let value): canMark && StudioOptions.ratings.contains(value)
         case .label: canMark
         case .favorite: canMark
@@ -878,7 +920,14 @@ package extension LibraryStore {
         case .frameLog:
             if case .roll(let id) = source { canShowFrameLog(ofRoll: id) } else { canShowFrameLog() }
         case .newAlbum: canEditAlbums && !activeRolls.isEmpty
-        case .editAlbum, .deleteAlbum: canEditAlbums && album(for: source) != nil
+        case .editAlbum: canEditAlbums && album(for: source) != nil
+        case .deleteAlbum: canEditAlbums && album(for: source) != nil || canEditPhotoAlbums && photoAlbum(for: source) != nil
+        case .newPhotoAlbum: canEditPhotoAlbums && !activeRolls.isEmpty
+        case .renameAlbum: canEditPhotoAlbums && photoAlbum(for: source) != nil
+        case .albumFromSelection: canEditPhotoAlbums && canMark
+        case .toggleAlbum(let id): canEditPhotoAlbums && canMark && photoAlbums.contains { $0.id == id }
+        case .removeFromAlbum: canEditPhotoAlbums && canMark && selectedPhotoAlbum != nil
+        case .arrange: arrangeRefusal == nil
         case .renameFiles: canRenameFiles
         case .moveToRoll: canMovePhotos
         case .splitRoll: canSplitRoll(at: selectedAssetID)
@@ -996,7 +1045,15 @@ package extension LibraryStore {
         case .goToRoll: goToRoll(of: photo ?? selectedAssetID)
         case .yearbook: showYearbook()
         case .editAlbum: if let album = album(for: source) { editAlbum(album.id) }
-        case .deleteAlbum: if let album = album(for: source) { deleteAlbumWithConfirmation(album.id) }
+        case .deleteAlbum:
+            if let album = photoAlbum(for: source) { deletePhotoAlbumWithConfirmation(album.id) }
+            else if let album = album(for: source) { deleteAlbumWithConfirmation(album.id) }
+        case .newPhotoAlbum: newPhotoAlbum(collecting: false)
+        case .albumFromSelection: newPhotoAlbum(collecting: true)
+        case .renameAlbum: if let album = photoAlbum(for: source) { renamePhotoAlbumWithPrompt(album.id) }
+        case .toggleAlbum(let id): toggleAlbum(id)
+        case .removeFromAlbum: removeSelectionFromAlbum()
+        case .arrange(let step): arrange(step)
         case .backupNow: backUpNow()
         case .restoreArchive: chooseRestoreArchive()
         case .cancelArchive: cancelArchive()
@@ -1025,6 +1082,8 @@ package extension LibraryStore {
         case .deselect: clearSelection()
         case .palette: showsCommandPalette = true
         case .search: searchRequest &+= 1
+        case .filterRolls: wantsRollFilter = true
+        case .groupRolls(let grouping): rollGrouping = grouping
         case .rate(let value): setRating(value)
         case .label(let label): setColorLabel(label)
         case .favorite: toggleFavoriteForSelection()

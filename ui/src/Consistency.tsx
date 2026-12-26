@@ -17,7 +17,7 @@ import type { LightGroupsState, RollConsistencyFrame, RollConsistencyIssue } fro
 import { studioText, t } from './i18n'
 import { Action } from './Action'
 import { useSize } from './Library'
-import { command, get, useUI } from './store'
+import { command, get, textScale, useUI } from './store'
 import s from './Consistency.module.css'
 
 type Measure = 'baseDensity' | 'exposure' | 'warmth' | 'tint'
@@ -49,14 +49,21 @@ const describe = (frame: RollConsistencyFrame) =>
     ...(frame.exposure === undefined ? [t('consistency.unmeasured')] : frame.issues.map(title)),
   ].join(', ')
 
-const plots: { name: Measure; top: number; height: number }[] = [
+/** At the standard text size; the lines of the legend stand beside them. */
+const rows: { name: Measure; top: number; height: number }[] = [
   { name: 'baseDensity', top: 20, height: 46 },
   { name: 'exposure', top: 74, height: 52 },
   { name: 'warmth', top: 134, height: 46 },
 ]
-const strip = { top: 184, height: 8 },
-  axis = 210,
-  height = 216
+const useLayout = () => {
+  const text = useUI(textScale)
+  return {
+    plots: rows.map((x) => ({ ...x, top: x.top * text, height: x.height * text })),
+    strip: { top: 184 * text, height: 8 },
+    axis: 210 * text,
+    height: 216 * text,
+  }
+}
 
 /** Compares the frames of a roll with each other, below the photo. */
 export function Consistency() {
@@ -252,6 +259,7 @@ function Chart({
   limits: Record<Measure, number>
   current?: string
 }) {
+  const { plots, strip, axis, height } = useLayout()
   const [ref, size] = useSize<HTMLDivElement>(),
     viewport = useRef<HTMLDivElement>(null)
   const [pointed, point] = useState<string>()

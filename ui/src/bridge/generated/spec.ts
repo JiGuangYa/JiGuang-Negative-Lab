@@ -419,6 +419,22 @@ export const commands = [
     "title": "command.deleteAlbum"
   },
   {
+    "id": "newPhotoAlbum",
+    "title": "command.newPhotoAlbum"
+  },
+  {
+    "id": "albumFromSelection",
+    "title": "command.albumFromSelection"
+  },
+  {
+    "id": "renameAlbum",
+    "title": "command.renameAlbum"
+  },
+  {
+    "id": "removeFromAlbum",
+    "title": "command.removeFromAlbum"
+  },
+  {
     "id": "yearbook",
     "title": "command.yearbook"
   },
@@ -913,6 +929,38 @@ export const commands = [
   {
     "id": "printMap",
     "title": "command.printMap"
+  },
+  {
+    "id": "filterRolls",
+    "title": "command.filterRolls"
+  },
+  {
+    "id": "groupRolls.none",
+    "title": "command.groupRolls.none"
+  },
+  {
+    "id": "groupRolls.year",
+    "title": "command.groupRolls.year"
+  },
+  {
+    "id": "groupRolls.stock",
+    "title": "command.groupRolls.stock"
+  },
+  {
+    "id": "arrange.earlier",
+    "title": "command.arrange.earlier"
+  },
+  {
+    "id": "arrange.later",
+    "title": "command.arrange.later"
+  },
+  {
+    "id": "arrange.first",
+    "title": "command.arrange.first"
+  },
+  {
+    "id": "arrange.last",
+    "title": "command.arrange.last"
   },
   {
     "id": "fineTune.exposure.up",
@@ -2430,10 +2478,16 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
           "sections": [
             [
               {
+                "command": "newPhotoAlbum"
+              },
+              {
                 "command": "newAlbum"
               }
             ],
             [
+              {
+                "command": "renameAlbum"
+              },
               {
                 "command": "editAlbum"
               },
@@ -2537,6 +2591,27 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
       [
         {
           "command": "search"
+        },
+        {
+          "menu": "rollList",
+          "sections": [
+            [
+              {
+                "command": "filterRolls"
+              }
+            ],
+            [
+              {
+                "command": "groupRolls.none"
+              },
+              {
+                "command": "groupRolls.year"
+              },
+              {
+                "command": "groupRolls.stock"
+              }
+            ]
+          ]
         }
       ]
     ]
@@ -2836,6 +2911,40 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
             [
               {
                 "command": "lock"
+              }
+            ]
+          ]
+        },
+        {
+          "menu": "photoAlbums",
+          "sections": [
+            [
+              {
+                "command": "albumFromSelection"
+              }
+            ],
+            [
+              {
+                "choices": "photoAlbums"
+              }
+            ],
+            [
+              {
+                "command": "removeFromAlbum"
+              }
+            ],
+            [
+              {
+                "command": "arrange.earlier"
+              },
+              {
+                "command": "arrange.later"
+              },
+              {
+                "command": "arrange.first"
+              },
+              {
+                "command": "arrange.last"
               }
             ]
           ]
@@ -3678,6 +3787,13 @@ export const shortcutSpecs = [
     "slot": "menu.search.f"
   },
   {
+    "id": "filterRolls",
+    "key": "r",
+    "modifiers": 5,
+    "scope": "menu",
+    "slot": "menu.filterRolls.r"
+  },
+  {
     "id": "reveal",
     "key": "r",
     "modifiers": 3,
@@ -3739,6 +3855,20 @@ export const shortcutSpecs = [
     "modifiers": 1,
     "scope": "menu",
     "slot": "menu.virtualCopy.'"
+  },
+  {
+    "id": "arrange.earlier",
+    "key": "left",
+    "modifiers": 5,
+    "scope": "menu",
+    "slot": "menu.arrange.earlier.left"
+  },
+  {
+    "id": "arrange.later",
+    "key": "right",
+    "modifiers": 5,
+    "scope": "menu",
+    "slot": "menu.arrange.later.right"
   },
   {
     "id": "batch",

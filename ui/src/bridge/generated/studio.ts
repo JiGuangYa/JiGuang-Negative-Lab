@@ -139,6 +139,7 @@ export interface BrowseCommand {
 export interface BrowseValues {
   searchText?: string
   sortOrder?: AssetSortOrder
+  albumOrder?: boolean
   selectedRollID?: string
   selectedSection?: LibrarySection
   selectedAlbumID?: string
@@ -366,7 +367,9 @@ export interface ArchiveCommand {
 export type ArchiveAction = "choose" | "now" | "stop" | "restore" | "cancel"
 export interface DragOutCommand {
   id?: string
+  place?: DragOutPlace
 }
+export type DragOutPlace = "inside" | "back"
 export interface PasteCommand {
   groups: string[]
 }
@@ -464,6 +467,7 @@ export interface PreferencePatch {
   exportCopyright?: string
   recentCommand?: string
   dragOut?: DragOutFormat
+  textSize?: InterfaceTextSize
 }
 export interface WorkspaceLayout {
   sidebar: boolean
@@ -478,6 +482,7 @@ export type PreviewQuality = "standard" | "high" | "maximum"
 export type PhotoScope = "histogram" | "waveform" | "parade" | "vectorscope"
 export type CropGuide = "thirds" | "golden" | "diagonal" | "triangle" | "grid" | "center" | "none"
 export type DragOutFormat = "share" | "recipe"
+export type InterfaceTextSize = "standard" | "large" | "larger"
 export interface ExportCommand {
   recipe: ExportRecipe
   folder: string
@@ -726,6 +731,23 @@ export type NewPhotosAction = "open" | "toggle" | "add" | "close"
 export interface ExplainCommand {
   action: string
 }
+export interface RollListCommand {
+  action: RollListAction
+  value?: string
+  grouping?: RollGrouping
+}
+export type RollListAction = "filter" | "group" | "toggle" | "open"
+export type RollGrouping = "none" | "year" | "stock"
+export interface PhotoAlbumCommand {
+  action: PhotoAlbumAction
+  id?: string
+  photo?: string
+  step?: AlbumStep
+  target?: string
+  after?: boolean
+}
+export type PhotoAlbumAction = "create" | "collect" | "rename" | "delete" | "toggle" | "remove" | "arrange" | "add" | "place" | "roll"
+export type AlbumStep = "earlier" | "later" | "first" | "last"
 export interface FineTuneCommand {
   control: FineTuneControl
   up: boolean
@@ -853,6 +875,7 @@ export interface StudioState {
   missingOriginals: string[]
   changedExports: string[]
   degraded: Record<string, string>
+  scanWarnings?: Record<string, ScanWarning[]>
   renderRevisions: Record<string, number>
   metadata: Record<string, ImageMetadata>
   selectedAssetID?: string
@@ -862,8 +885,11 @@ export interface StudioState {
   searchText: string
   shortcutOverrides: Record<string, ShortcutBinding>
   shortcutIssue?: StudioPhrase[]
+  rollList: RollList
   selectedAlbumID?: string
   smartAlbums: SmartAlbum[]
+  photoAlbums: PhotoAlbumState[]
+  albumOrder?: boolean
   albumDraft?: AlbumDraftState
   yearbook?: Yearbook
   renameDraft?: RenameDraft
@@ -1244,6 +1270,7 @@ export interface ExportMeasurement {
   base: RGBValue
   maximum: RGBValue
 }
+export type ScanWarning = "clipped" | "underexposed" | "soft"
 export interface ImageMetadata {
   pixelWidth: number
   pixelHeight: number
@@ -1260,6 +1287,24 @@ export interface ImageMetadata {
   mayHaveInfraredChannel: boolean
   orientedPixelWidth: number
   orientedPixelHeight: number
+}
+export interface RollList {
+  filter: string
+  grouping: RollGrouping
+  groups: RollGroup[]
+  other?: string
+}
+export interface RollGroup {
+  id: string
+  title: string
+  count: number
+  rolls: string[]
+  isFolded: boolean
+}
+export interface PhotoAlbumState {
+  id: string
+  name: string
+  holds: boolean
 }
 export interface AlbumDraftState {
   album: SmartAlbum
@@ -1381,6 +1426,7 @@ export interface Preferences {
   exportAuthor?: string
   exportCopyright?: string
   dragOut?: DragOutFormat
+  textSize?: InterfaceTextSize
 }
 export interface DevelopmentPreset {
   version: number
@@ -1785,6 +1831,7 @@ export interface TetherSessionState {
   received: number
   unseen: number
   failures: TetherFailureState[]
+  warnings?: ScanWarning[]
 }
 export type TetherStatus = "waiting" | "receiving" | "offline"
 export interface TetherFailureState {
@@ -2033,6 +2080,8 @@ export type StudioCommand =
   | ({ type: "rollHistory" } & RollHistoryCommand)
   | ({ type: "newPhotos" } & NewPhotosCommand)
   | ({ type: "explain" } & ExplainCommand)
+  | ({ type: "rollList" } & RollListCommand)
+  | ({ type: "photoAlbum" } & PhotoAlbumCommand)
   | ({ type: "reuse" })
   | ({ type: "printerKeys" })
   | ({ type: "fineTune" } & FineTuneCommand)

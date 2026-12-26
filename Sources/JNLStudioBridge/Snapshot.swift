@@ -39,6 +39,16 @@ extension StudioBridge {
         )
     }
 
+    private func scanWarnings() -> [String: [ScanWarning]]? {
+        guard !store.scanWarnings.isEmpty else { return nil }
+        var result: [String: [ScanWarning]] = [:]
+        for asset in store.rolls.lazy.flatMap(\.assets) {
+            let warnings = store.scanWarnings(of: asset)
+            if !warnings.isEmpty { result[asset.id.uuidString] = warnings }
+        }
+        return result.isEmpty ? nil : result
+    }
+
     private func tetherState() -> TetherState? {
         guard store.tetherDraft != nil || store.tether != nil else { return nil }
         return TetherState(
@@ -49,7 +59,8 @@ extension StudioBridge {
             },
             session: store.tether.map { session in
                 .init(folder: session.folder.path, roll: store.tetherRollName, status: session.status, received: session.received,
-                      unseen: session.unseen, failures: session.failures.map { .init(filename: $0.filename, reason: $0.reason) })
+                      unseen: session.unseen, failures: session.failures.map { .init(filename: $0.filename, reason: $0.reason) },
+                      warnings: store.tetheredWarnings.isEmpty ? nil : store.tetheredWarnings)
             }
         )
     }
@@ -88,7 +99,7 @@ extension StudioBridge {
             "favorites": s.favoriteCount, "unconverted": s.unconvertedCount, "missingOriginals": s.missingOriginalCount,
             "trash": s.trashCount
         ]
-        for album in s.smartAlbums { counts[album.id.uuidString] = s.photoCount(ofAlbum: album.id) }
+        for id in s.smartAlbums.map(\.id) + s.photoAlbums.map(\.id) { counts[id.uuidString] = s.photoCount(ofAlbum: id) }
         var density = [String: DensityStatus]()
         var revisions = [String: Int]()
         var metadata = [String: ImageMetadata]()
@@ -144,7 +155,8 @@ extension StudioBridge {
             presetPreview: PresetHoverPreview.isOn(in: defaults), convertsImports: s.convertsImports,
             balancesColour: s.balancesColour, keepsQuietScenes: s.keepsQuietScenes,
             exportAuthor: s.exportAuthor.isEmpty ? nil : s.exportAuthor, exportCopyright: s.exportCopyright.isEmpty ? nil : s.exportCopyright,
-            dragOut: s.dragOutFormat == .share ? nil : s.dragOutFormat)
+            dragOut: s.dragOutFormat == .share ? nil : s.dragOutFormat,
+            textSize: InterfaceTextSize.current(in: defaults) == .standard ? nil : .current(in: defaults))
         let protection: Protection? = s.libraryLockMessage != nil ? .locked : s.libraryLoadFailure != nil ? .damaged
             : s.isLibraryWriteProtected ? .readonly : s.hasFailedWrites ? .saveFailed : nil
         let picture = s.pictureMap(whole: false)
@@ -159,11 +171,13 @@ extension StudioBridge {
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
             stripLayout: stripLayout(), stripAnalyses: strips,
-            rolls: s.rolls, missingOriginals: missing, changedExports: changed, degraded: degraded, renderRevisions: revisions, metadata: metadata,
+            rolls: s.rolls, missingOriginals: missing, changedExports: changed, degraded: degraded, scanWarnings: scanWarnings(), renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,
-            selectedAlbumID: s.selectedAlbumID, smartAlbums: s.smartAlbums,
+            rollList: s.rollList, selectedAlbumID: s.selectedAlbumID, smartAlbums: s.smartAlbums,
+            photoAlbums: s.photoAlbums.map { .init(id: $0.id, name: $0.name, holds: s.albumHoldsSelection($0)) },
+            albumOrder: s.showsAlbumOrder ? true : nil,
             albumDraft: s.albumDraft.map { draft in
                 .init(album: draft.album, isNew: draft.isNew, count: s.photos(in: draft.album).count, canSave: s.canSaveAlbumDraft,
                       suggestions: albumSuggestions(for: draft.album), leftOut: draft.leftOut)

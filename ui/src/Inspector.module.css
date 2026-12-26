@@ -167,6 +167,8 @@
 .beside > :first-child {
   flex: 1;
   min-width: 0;
+  /* Room for a longer name next to the button. */
+  grid-template-columns: minmax(64px, auto) minmax(40px, 1fr) 60px;
 }
 .group dl {
   margin: 0;
