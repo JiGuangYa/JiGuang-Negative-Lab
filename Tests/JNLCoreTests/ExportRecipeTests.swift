@@ -114,6 +114,8 @@ struct ExportRecipeTests {
         #expect(ExportFilenameTemplate.render("{name}", values: ["name": " .. "]) == "JNL")
         #expect(ExportFilenameTemplate.sanitizedComponent("a:b*c?\"d\nE") == "a b c d E")
         #expect(ExportFilenameTemplate.sanitizedComponent(String(repeating: "x", count: 300)).count == 120)
+        #expect(ExportFilenameTemplate.sanitizedComponent("CON.txt") == "_CON.txt")
+        #expect(ExportFilenameTemplate.sanitizedComponent("LPT1.jpeg") == "_LPT1.jpeg")
     }
 
     @Test("Roll archive filename tokens are optional and filename-safe")
