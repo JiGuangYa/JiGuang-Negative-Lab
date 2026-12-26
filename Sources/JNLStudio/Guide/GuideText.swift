@@ -558,6 +558,38 @@ JNL 会先问你，不会直接覆盖。你可以从最近的备份恢复，也�
 
 只想看照片时按 `H`，再按一次恢复面板。
 
+<!-- topic: speed-edit -->
+## 按住字母调整
+连续调很多张时，不用去找滑杆：按住一个字母，滚动滚轮、在照片上拖动，或者按方向键，对应的数值就会改变。向上、向右是增加。
+
+<!-- table: hold-keys -->
+| 操作 | macOS | Windows |
+| --- | --- | --- |
+| 曝光 | `E` | `E` |
+| 对比度 | `X` | `X` |
+| 色温 | `M` | `M` |
+| 色调 | `N` | `N` |
+| 黑色色阶 | `B` | `B` |
+| 白色色阶 | `W` | `W` |
+| 饱和度 | `S` | `S` |
+<!-- end -->
+
+- 所选照片一起改，每张保持原来的差别。锁定的照片和还没去色罩的底片会跳过。
+- 加按 Shift 更细。
+- 一次按住只算一步撤销。
+- 连按两下字母，或者按住时双击照片，恢复默认值。
+- 只按一下，仍然执行这个字母原来的命令。
+- 字母可以在[设置](app:settings)的“快捷键”里更改。
+
+<!-- topic: second-display -->
+## 第二显示器
+接了两块屏幕时，选[在第二显示器显示照片](app:command/secondDisplay)，照片会铺满另一块屏幕，主窗口照常操作。
+
+- “只看照片”、“前后对比”和“灯箱”三种内容可以随时换。灯箱里选中几张，就并排显示几张。
+- 选[锁定这张照片](app:command/secondDisplayLock)，那块屏幕就停在这一张，可以拿它和别的照片比较。
+- 显示器拔掉后窗口自动关闭，接回同一台会自动恢复。
+- 鼠标移到那块屏幕上会出现控制条，点关闭按钮就能结束。
+
 <!-- topic: browse-keys -->
 ## 浏览
 <!-- table: browse-keys -->
@@ -1347,6 +1379,38 @@ Keys with a modifier can be changed under Shortcuts in [Settings](app:settings).
 Choose “Large” or “Larger” for “Interface text” in [Settings](app:settings). Photos and exports stay the same.
 
 Press `H` to see only the photo, and again to bring the panels back.
+
+<!-- topic: speed-edit -->
+## Hold a letter to adjust
+When you work through many photos, leave the sliders alone: hold a letter and turn the wheel, drag on the photo or press the arrow keys. Up and right is more.
+
+<!-- table: hold-keys -->
+| Action | macOS | Windows |
+| --- | --- | --- |
+| Exposure | `E` | `E` |
+| Contrast | `X` | `X` |
+| Temperature | `M` | `M` |
+| Tint | `N` | `N` |
+| Blacks | `B` | `B` |
+| Whites | `W` | `W` |
+| Saturation | `S` | `S` |
+<!-- end -->
+
+- All selected photos change together and keep their differences. Locked photos and negatives that are not developed yet are left out.
+- Add Shift for finer steps.
+- One hold is one undo step.
+- Tap the letter twice, or double-click the photo while holding it, to go back to the default.
+- A single tap still does what the letter does otherwise.
+- You can change the letters in [Settings](app:settings) under “Keyboard shortcuts”.
+
+<!-- topic: second-display -->
+## Second display
+With two displays, choose [Show photo on second display](app:command/secondDisplay). The photo fills the other display while you go on working in the main window.
+
+- Switch between “Photo only”, “Before and after” and “Lightbox” at any time. In the lightbox, several selected photos are shown side by side.
+- Choose [Lock to this photo](app:command/secondDisplayLock) to keep one photo there and compare it with others.
+- Unplugging the display closes the window. It returns when the same display is connected again.
+- Move the pointer to that display to see its controls, and use the close button to end it.
 
 <!-- topic: browse-keys -->
 ## Browsing

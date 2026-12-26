@@ -21,7 +21,7 @@ test('the guide opens from the menu, is searched and brings a control into view'
   await text.getByRole('button', { name: 'Dust removal brush' }).click()
   await expect(guide).toHaveCount(0)
   const palette = feature(page, 'shell.palette')
-  await expect(palette.locator('[aria-selected=true]')).toContainText('Dust removal brush')
+  await expect(page.locator('#palette-rows [aria-selected=true]')).toContainText('Dust removal brush')
   await page.keyboard.press('Escape')
   // It opens again where it was left.
   await page.keyboard.press('Control+k')

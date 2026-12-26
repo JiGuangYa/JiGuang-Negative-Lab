@@ -7,6 +7,38 @@ Choose “Large” or “Larger” for “Interface text” in [Settings](app:se
 
 Press `H` to see only the photo, and again to bring the panels back.
 
+<!-- topic: speed-edit -->
+## Hold a letter to adjust
+When you work through many photos, leave the sliders alone: hold a letter and turn the wheel, drag on the photo or press the arrow keys. Up and right is more.
+
+<!-- table: hold-keys -->
+| Action | macOS | Windows |
+| --- | --- | --- |
+| Exposure | `E` | `E` |
+| Contrast | `X` | `X` |
+| Temperature | `M` | `M` |
+| Tint | `N` | `N` |
+| Blacks | `B` | `B` |
+| Whites | `W` | `W` |
+| Saturation | `S` | `S` |
+<!-- end -->
+
+- All selected photos change together and keep their differences. Locked photos and negatives that are not developed yet are left out.
+- Add Shift for finer steps.
+- One hold is one undo step.
+- Tap the letter twice, or double-click the photo while holding it, to go back to the default.
+- A single tap still does what the letter does otherwise.
+- You can change the letters in [Settings](app:settings) under “Keyboard shortcuts”.
+
+<!-- topic: second-display -->
+## Second display
+With two displays, choose [Show photo on second display](app:command/secondDisplay). The photo fills the other display while you go on working in the main window.
+
+- Switch between “Photo only”, “Before and after” and “Lightbox” at any time. In the lightbox, several selected photos are shown side by side.
+- Choose [Lock to this photo](app:command/secondDisplayLock) to keep one photo there and compare it with others.
+- Unplugging the display closes the window. It returns when the same display is connected again.
+- Move the pointer to that display to see its controls, and use the close button to end it.
+
 <!-- topic: browse-keys -->
 ## Browsing
 <!-- table: browse-keys -->

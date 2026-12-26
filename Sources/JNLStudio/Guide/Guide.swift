@@ -82,7 +82,7 @@ package enum Guide {
         func keys(_ specs: [ShortcutSpec]) -> String {
             var rows: [[String]] = [[say("操作", "Action"), "macOS", "Windows"]]
             for spec in specs where spec.hasKey {
-                var name = title(spec.command.titleKey)
+                var name = title(spec.speedEdit.map { "inspector.\($0.rawValue)" } ?? spec.command.titleKey)
                 switch spec.command {
                 case .rate(let rating): name += " \(rating)"
                 case .label(let label): name += say("：", ": ") + title("windows.label\(label.rawValue)")
@@ -116,6 +116,7 @@ package enum Guide {
         let browsing = ShortcutSpec.workspace.filter { $0.scope == .workspace }
         return [
             "menu-keys": keys(ShortcutSpec.menu), "browse-keys": keys(browsing),
+            "hold-keys": keys(ShortcutSpec.speedEdit),
             "tool-keys": keys(ShortcutSpec.workspace.filter { $0.scope == .crop || $0.scope == .heal }),
             "printer-keys": keys(ShortcutSpec.workspace.filter { $0.scope == .printer }),
             "lightbox-keys": keys(ShortcutSpec.workspace.filter { $0.scope == .lightbox }),
