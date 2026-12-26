@@ -543,15 +543,21 @@ inline float4 localTone(float4 pixel, float weight, float4 tone, float tint, flo
     if (amount <= 0.0) return pixel;
     const float3 weights = float3(0.2126, 0.7152, 0.0722);
     float centreLuma = dot(pixel.rgb, weights);
+    float3 centreChroma = pixel.rgb - centreLuma;
     float3 average = float3(0.0);
+    float totalWeight = 0.0;
     float4 samples[4] = { left, right, up, down };
     for (uint i = 0; i < 4; ++i) {
         float neighbourLuma = dot(samples[i].rgb, weights);
-        average += samples[i].rgb - neighbourLuma;
+        float3 chroma = samples[i].rgb - neighbourLuma;
+        float edge = max(abs(neighbourLuma - centreLuma), max(max(abs(chroma.r - centreChroma.r), abs(chroma.g - centreChroma.g)), abs(chroma.b - centreChroma.b)));
+        float neighbourWeight = max(0.0, 1.0 - edge / 0.12);
+        average += chroma * neighbourWeight;
+        totalWeight += neighbourWeight;
     }
-    average *= 0.25;
-    float3 chroma = pixel.rgb - centreLuma;
-    return float4(centreLuma + mix(chroma, average, amount), pixel.a);
+    if (totalWeight <= 0.0) return pixel;
+    average /= totalWeight;
+    return float4(centreLuma + mix(centreChroma, average, amount), pixel.a);
 }
 
 /// Output sharpening, part one: gamma 2 luminance of the finished pixels.

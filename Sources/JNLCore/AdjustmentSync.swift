@@ -43,11 +43,13 @@ public struct AdjustmentSyncGroups: OptionSet, Codable, Hashable, Sendable {
 
     /// Master and channel curves.
     public static let toneCurve = AdjustmentSyncGroups(rawValue: 1 << 12)
+    /// Chroma noise suppression strength.
+    public static let chromaNoiseReduction = AdjustmentSyncGroups(rawValue: 1 << 13)
 
     /// Global look settings that are always safe to share across a roll.
     public static let standard: AdjustmentSyncGroups = [
         .negativeConversion, .tone, .whiteBalance, .colorGrading,
-        .colorLook, .skinProtection, .sprocketBorder, .monochrome, .toneCurve
+        .colorLook, .skinProtection, .sprocketBorder, .monochrome, .toneCurve, .chromaNoiseReduction
     ]
 
     public static let all: AdjustmentSyncGroups = [
@@ -56,7 +58,7 @@ public struct AdjustmentSyncGroups: OptionSet, Codable, Hashable, Sendable {
 
     /// Stable display order for selective-paste UIs.
     public static let orderedGroups: [AdjustmentSyncGroups] = [
-        .negativeConversion, .tone, .toneCurve, .whiteBalance, .monochrome, .colorGrading,
+        .negativeConversion, .tone, .toneCurve, .chromaNoiseReduction, .whiteBalance, .monochrome, .colorGrading,
         .colorLook, .skinProtection, .sprocketBorder, .localAdjustments, .orientation,
         .crop, .healSpots
     ]
@@ -114,6 +116,9 @@ extension FilmAdjustments {
         }
         if groups.contains(.toneCurve) {
             result.toneCurve = source.toneCurve
+        }
+        if groups.contains(.chromaNoiseReduction) {
+            result.chromaNoiseReduction = source.chromaNoiseReduction
         }
         if groups.contains(.monochrome) {
             result.monochrome = source.monochrome

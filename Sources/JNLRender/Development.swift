@@ -255,25 +255,38 @@ struct Processing: Sendable {
         return picture(raw, x, y)
     }
 
+    /// The stage before local masks, channel mixing and monochrome. Chroma
+    /// suppression is inserted here to match the macOS pipeline.
+    @inline(__always) func preChroma(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {
+        let uv = SIMD2((x + 0.5) / width, (y + 0.5) / height)
+        let inside =
+            uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
+        var c = !inside && edge && development?.legacy == true ? matte(raw) : development?.apply(raw) ?? raw
+        if inside, let wb { c = Curve.decode((Curve.encode(c) * wb).bounded) }
+        return tone.apply(c)
+    }
+
+    @inline(__always) func postChroma(_ input: RGB, _ x: Float, _ y: Float) -> RGB {
+        let uv = SIMD2((x + 0.5) / width, (y + 0.5) / height)
+        let inside =
+            uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
+        var c = input
+        if inside { for mask in masks { c = mask.apply(c, at: uv, protection: protection) } }
+        if let mixer, inside || !edge { c = mixer.apply(c) }
+        if let monochrome, inside || !edge { c = monochrome.filter(c) }
+        return c
+    }
+
     @inline(__always) func picture(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {
         let uv = SIMD2((x + 0.5) / width, (y + 0.5) / height)
         let inside =
             uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
         if !inside && finalMatte { return matte(raw) }
-        return creative(base(raw, x, y), inside)
+        return creative(postChroma(preChroma(raw, x, y), x, y), inside)
     }
 
     func base(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {
-        let uv = SIMD2((Float(x) + 0.5) / width, (Float(y) + 0.5) / height)
-        let inside =
-            uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
-        var c = !inside && edge && development?.legacy == true ? matte(raw) : development?.apply(raw) ?? raw
-        if inside, let wb { c = Curve.decode((Curve.encode(c) * wb).bounded) }
-        c = tone.apply(c)
-        if inside { for mask in masks { c = mask.apply(c, at: uv, protection: protection) } }
-        if let mixer, inside || !edge { c = mixer.apply(c) }
-        if let monochrome, inside || !edge { c = monochrome.filter(c) }
-        return c
+        return postChroma(preChroma(raw, x, y), x, y)
     }
 
     func creative(_ input: RGB, _ inside: Bool, graded: RGB? = nil) -> RGB {

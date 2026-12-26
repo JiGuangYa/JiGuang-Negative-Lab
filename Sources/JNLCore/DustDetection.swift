@@ -234,7 +234,7 @@ public enum DustDetector {
                 var strongest = ratio[seed]
                 while let index = stack.popLast() {
                     members.append(index)
-                    strongest = min(strongest, ratio[index])
+                    strongest = options.polarity == .dark ? min(strongest, ratio[index]) : max(strongest, ratio[index])
                     let px = index % width
                     let py = index / width
                     for ny in max(bounds.minY, py - 1)...min(bounds.maxY - 1, py + 1) {

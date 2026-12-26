@@ -378,17 +378,23 @@ package extension LibraryStore {
             guard let asset = asset(withID: id) else { continue }
             batchState.currentFilename = asset.filename
             do {
+                let framing = asset.filmAnalysis == nil ? nil : asset.framing(aspect: scanAspect(of: asset))
                 let result = try await pipeline.detectDust(
                     for: asset,
                     flatFieldProfile: flatFieldProfile(for: asset),
                     sensitivity: dustDetectionSensitivity,
-                    searchArea: nil,
+                    searchArea: framing?.scanArea(inside: false),
                     existing: asset.adjustments.resolvedHealSpots,
                     maxDimension: 3_000
                 )
                 try Task.checkCancellation()
-                let current = self.asset(withID: id)?.adjustments.resolvedHealSpots ?? []
-                let aspect = 1.0
+                guard let currentAsset = self.asset(withID: id), currentAsset.url == asset.url,
+                      currentAsset.sourceCrop == asset.sourceCrop,
+                      !copyFamily(of: currentAsset).contains(where: { $0.isLocked == true }) else {
+                    continue
+                }
+                let current = currentAsset.adjustments.resolvedHealSpots
+                let aspect = scanAspect(of: asset)
                 let fresh = result.spots.filter { find in
                     !current.contains { Self.healSpot($0, covers: find, sourceAspect: aspect) }
                 }
@@ -437,9 +443,15 @@ package extension LibraryStore {
 
     /// Applies every proposed spot.
     func acceptHealProposals() {
-        let ids = selectedAssetCount > 1 ? effectiveSelectionIDs : Set(photoInView)
+        let requested = selectedAssetCount > 1 ? effectiveSelectionIDs : Set(photoInView)
+        let locked = requested.filter { isHeld($0, framing: true) }
+        let ids = requested.subtracting(locked)
         let counts = ids.compactMap { asset(withID: $0)?.adjustments.resolvedHealSpots.count(where: \.needsReview) }
         let count = counts.reduce(0, +)
+        guard !ids.isEmpty else {
+            if !locked.isEmpty { statusNotice = leftLocked(Array(locked)) }
+            return
+        }
         guard count > 0, registerUndo("应用除尘候选", changing: Array(ids), framing: true) else { return }
         for id in ids {
             mutateAsset(id) { asset in
@@ -455,13 +467,20 @@ package extension LibraryStore {
         }
         schedulePreviewRender()
         statusNotice = StudioMessage("studio.accepted", "已应用 %@ 处除尘候选", count)
+        if !locked.isEmpty { statusNotice += leftLocked(Array(locked)) }
     }
 
     /// Discards every proposed spot.
     func discardHealProposals() {
-        let ids = selectedAssetCount > 1 ? effectiveSelectionIDs : Set(photoInView)
+        let requested = selectedAssetCount > 1 ? effectiveSelectionIDs : Set(photoInView)
+        let locked = requested.filter { isHeld($0, framing: true) }
+        let ids = requested.subtracting(locked)
         let counts = ids.compactMap { asset(withID: $0)?.adjustments.resolvedHealSpots.count(where: \.needsReview) }
         let count = counts.reduce(0, +)
+        guard !ids.isEmpty else {
+            if !locked.isEmpty { statusNotice = leftLocked(Array(locked)) }
+            return
+        }
         guard count > 0, registerUndo("丢弃除尘候选", changing: Array(ids), framing: true) else { return }
         for id in ids {
             mutateAsset(id) { asset in
@@ -475,6 +494,7 @@ package extension LibraryStore {
         }
         schedulePreviewRender()
         statusNotice = StudioMessage("studio.discarded", "已丢弃 %@ 处除尘候选", count)
+        if !locked.isEmpty { statusNotice += leftLocked(Array(locked)) }
     }
 
     /// Applies or withdraws the selected spot (proposals start withdrawn).

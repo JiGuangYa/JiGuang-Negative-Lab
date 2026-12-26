@@ -455,6 +455,42 @@ struct DustRemovalTests {
         #expect(!defects.contains { hypot($0.path[0].x - 140.5, $0.path[0].y - 100.5) < 4 })
     }
 
+    @Test("Visible detection precision and recall stay measured across grain")
+    func visibleDetectionPrecisionRecall() {
+        let centres = [PixelPoint(x: 42.5, y: 42.5), PixelPoint(x: 126.5, y: 58.5), PixelPoint(x: 78.5, y: 118.5), PixelPoint(x: 166.5, y: 132.5)]
+        for grain in [0.003, 0.006, 0.012] {
+            var raster = scene(width: 208, height: 176, seed: UInt64(grain * 1_000_000), grain: grain)
+            for centre in centres { addDust(&raster, at: centre, radius: 2.8, transmission: 0.3) }
+            // Coloured detail, a text-like dark stroke and a bright sparkle
+            // should remain out of the proposal set.
+            for y in 0..<raster.height {
+                for x in 0..<raster.width where abs(Double(x) - 28) < 1 || abs(Double(y) - 145) < 1 {
+                    let offset = (y * raster.width + x) * 4
+                    raster.pixels[offset] *= 0.2
+                    raster.pixels[offset + 1] *= 0.8
+                }
+            }
+            for y in 0..<raster.height {
+                for x in 0..<raster.width where hypot(Double(x) + 0.5 - 178.5, Double(y) + 0.5 - 38.5) < 2 {
+                    let offset = (y * raster.width + x) * 4
+                    raster.pixels[offset] *= 0.2
+                }
+            }
+            let luma = (0..<(raster.width * raster.height)).map { index in
+                (raster.pixels[index * 4] + raster.pixels[index * 4 + 1] + raster.pixels[index * 4 + 2]) / 3
+            }
+            let defects = DustDetector.detect(
+                plane: luma, width: raster.width, height: raster.height,
+                options: DustDetectionOptions(channel: .visible, sensitivity: 0.7), rgb: raster
+            )
+            let truePositives = defects.filter { defect in centres.contains { hypot(defect.path[0].x - $0.x, defect.path[0].y - $0.y) < 5 } }.count
+            let recall = Double(truePositives) / Double(centres.count)
+            let precision = defects.isEmpty ? 1 : Double(truePositives) / Double(defects.count)
+            #expect(recall >= 0.75)
+            #expect(precision >= 0.5)
+        }
+    }
+
     @Test("Reversal detection uses the opposite polarity")
     func reversalDetection() {
         var raster = scene(width: 180, height: 140, seed: 37, grain: 0.004)
@@ -497,6 +533,14 @@ struct DustRemovalTests {
         let after = 0.2126 * reduced.red + 0.7152 * reduced.green + 0.0722 * reduced.blue
         #expect(abs(before - after) < 0.000_001)
         #expect(abs(reduced.red - centre.red) > 0.001)
+    }
+
+    @Test("Chroma suppression does not bleed across a colour edge")
+    func chromaNoiseKeepsColourEdges() {
+        let red = RGBValue(red: 0.8, green: 0.1, blue: 0.1)
+        let blue = RGBValue(red: 0.1, green: 0.1, blue: 0.8)
+        let reduced = ChromaNoiseReducer.apply(center: red, neighbours: [blue, red, red, red], strength: 1)
+        #expect(reduced.red > 0.79 && reduced.blue < 0.11)
     }
 
     @Test("Heal spots are per-frame: presets drop them, paste is opt-in")

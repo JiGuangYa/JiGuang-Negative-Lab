@@ -86,20 +86,28 @@ struct Pipeline: Sendable {
     }
 
     @inline(__always) func processed(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {
-        let centre = processing.apply(raw, x, y)
-        guard processing.chromaNoise > 0 else { return centre }
-        let ix = Int(x.rounded()), iy = Int(y.rounded())
+        guard processing.chromaNoise > 0 else { return processing.apply(raw, x, y) }
+        let centre = processing.preChroma(raw, x, y)
+        let ix = Int(floor(x)), iy = Int(floor(y))
         let neighbours = [
-            processing.apply(upright.read(max(0, min(upright.width - 1, ix - 1)), max(0, min(upright.height - 1, iy))), Float(ix - 1), Float(iy)),
-            processing.apply(upright.read(max(0, min(upright.width - 1, ix + 1)), max(0, min(upright.height - 1, iy))), Float(ix + 1), Float(iy)),
-            processing.apply(upright.read(max(0, min(upright.width - 1, ix)), max(0, min(upright.height - 1, iy - 1))), Float(ix), Float(iy - 1)),
-            processing.apply(upright.read(max(0, min(upright.width - 1, ix)), max(0, min(upright.height - 1, iy + 1))), Float(ix), Float(iy + 1))
+            processing.preChroma(upright.read(max(0, min(upright.width - 1, ix - 1)), max(0, min(upright.height - 1, iy))), Float(ix - 1), Float(iy)),
+            processing.preChroma(upright.read(max(0, min(upright.width - 1, ix + 1)), max(0, min(upright.height - 1, iy))), Float(ix + 1), Float(iy)),
+            processing.preChroma(upright.read(max(0, min(upright.width - 1, ix)), max(0, min(upright.height - 1, iy - 1))), Float(ix), Float(iy - 1)),
+            processing.preChroma(upright.read(max(0, min(upright.width - 1, ix)), max(0, min(upright.height - 1, iy + 1))), Float(ix), Float(iy + 1))
         ].map { RGBValue(red: Double($0.x), green: Double($0.y), blue: Double($0.z)) }
         let filtered = ChromaNoiseReducer.apply(
             center: RGBValue(red: Double(centre.x), green: Double(centre.y), blue: Double(centre.z)),
             neighbours: neighbours, strength: Double(processing.chromaNoise)
         )
-        return RGB(Float(filtered.red), Float(filtered.green), Float(filtered.blue))
+        let uv = SIMD2((x + 0.5) / processing.width, (y + 0.5) / processing.height)
+        let inside =
+            uv.x >= processing.apertureMin.x && uv.y >= processing.apertureMin.y
+            && uv.x <= processing.apertureMax.x && uv.y <= processing.apertureMax.y
+        if let window = processing.window, window.masks(x, y) { return processing.border }
+        if !inside && processing.finalMatte { return processing.matte(raw) }
+        return processing.creative(
+            processing.postChroma(RGB(Float(filtered.red), Float(filtered.green), Float(filtered.blue)), x, y), inside
+        )
     }
 
     func native(_ x: Int, _ y: Int) -> RGB {
