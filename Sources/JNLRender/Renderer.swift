@@ -1,6 +1,10 @@
 import Foundation
 import JNLCore
 
+private struct MutableBytes: @unchecked Sendable {
+    let base: UnsafeMutableRawPointer
+}
+
 struct Pipeline: Sendable {
     let repairs: Repairs
     let upright: UprightScan
@@ -381,19 +385,37 @@ extension Renderer {
             let c = RGBColor.fromLinearSRGB(read(x, y), to: space).bounded
             return RGB(channel(c.x), channel(c.y), channel(c.z))
         }
-        let data: Data
-        if depth == .eight {
-            let pixels = try parallelRows(w, h) { x, y -> SIMD4<UInt8> in
-                let v = (encoded(x, y) * 255).rounded(.toNearestOrEven)
-                return SIMD4(UInt8(v.x), UInt8(v.y), UInt8(v.z), 255)
+        // Write rows directly into the final byte buffer. The previous path
+        // materialized an array of SIMD pixels and copied it into Data, which
+        // doubled peak tile memory and made every slider step pay an extra
+        // full-frame copy. Each row has a unique destination, so this remains
+        // deterministic and bit-identical to the SIMD array path.
+        let bytesPerPixel = depth == .eight ? 4 : 8
+        var data = Data(count: w * h * bytesPerPixel)
+        data.withUnsafeMutableBytes { (raw: UnsafeMutableRawBufferPointer) -> Void in
+            guard let base = raw.baseAddress else { return }
+            let bytes = MutableBytes(base: base)
+            DispatchQueue.concurrentPerform(iterations: h) { y in
+                let row = bytes.base.advanced(by: y * w * bytesPerPixel)
+                for x in 0..<w {
+                    let v = encoded(x, y)
+                    let offset = x * bytesPerPixel
+                    if depth == .eight {
+                        let pixel = row.advanced(by: offset).assumingMemoryBound(to: UInt8.self)
+                        let q = (v * 255).rounded(.toNearestOrEven)
+                        pixel[0] = UInt8(q.x)
+                        pixel[1] = UInt8(q.y)
+                        pixel[2] = UInt8(q.z)
+                        pixel[3] = 255
+                    } else {
+                        let q = (v * 65535).rounded(.toNearestOrEven)
+                        row.storeBytes(of: UInt16(q.x).littleEndian, toByteOffset: offset, as: UInt16.self)
+                        row.storeBytes(of: UInt16(q.y).littleEndian, toByteOffset: offset + 2, as: UInt16.self)
+                        row.storeBytes(of: UInt16(q.z).littleEndian, toByteOffset: offset + 4, as: UInt16.self)
+                        row.storeBytes(of: UInt16.max, toByteOffset: offset + 6, as: UInt16.self)
+                    }
+                }
             }
-            data = pixels.withUnsafeBytes { Data($0) }
-        } else {
-            let pixels = try parallelRows(w, h) { x, y -> SIMD4<UInt16> in
-                let v = (encoded(x, y) * 65535).rounded(.toNearestOrEven)
-                return SIMD4(UInt16(v.x).littleEndian, UInt16(v.y).littleEndian, UInt16(v.z).littleEndian, 65535)
-            }
-            data = pixels.withUnsafeBytes { Data($0) }
         }
         return RenderedPixels(width: w, height: h, colorSpace: space, bitDepth: depth, data: data)
     }
