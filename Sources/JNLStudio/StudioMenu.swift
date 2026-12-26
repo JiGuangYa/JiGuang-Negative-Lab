@@ -82,9 +82,8 @@ package struct StudioMenu: Identifiable, Sendable {
                  [.command(.albumFromSelection)], [.choices(.photoAlbums)], [.command(.removeFromAlbum)],
                  AlbumStep.allCases.map { .command(.arrange($0)) },
              ])],
-            [.command(.virtualCopy), .command(.split), .command(.renameFiles), .command(.reveal),
+            [.command(.virtualCopy), .command(.split), .submenu(.output, [[.command(.externalEdit), .command(.renameFiles)]]), .command(.reveal),
              .submenu(.move, [[.command(.goToRoll)], [.command(.moveToRoll), .command(.splitRoll)]])],
-            [.submenu(.output, [[.command(.externalEdit)]])],
             [.command(.trash), .submenu(.trash, [[.command(.restore), .command(.restoreRoll)], [.command(.emptyTrash)]])],
         ]),
         .init(id: .develop, sections: [
