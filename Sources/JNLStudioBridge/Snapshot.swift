@@ -214,6 +214,7 @@ extension StudioBridge {
                 .init(rollID: $0.rollID, report: $0.report, notes: s.consistencyNotes.map(\.parts), pending: $0.pending, withoutWhite: $0.withoutWhite,
                       range: .init(isOn: $0.range.isOn, shared: $0.range.shared, alone: $0.range.alone,
                                    refusal: s.sharedRangeRefusal(ofRoll: $0.rollID)?.parts),
+                      whiteSource: $0.whiteSource,
                       matchRefusal: s.consistencyMatchRefusal?.parts, current: s.consistencyFrame,
                       lights: $0.lights.map {
                           .init(groups: $0.groups, ungrouped: $0.ungrouped, note: s.lightNote?.parts ?? [],
@@ -244,6 +245,12 @@ extension StudioBridge {
             autoLevel: autoLevelState(),
             lightCheck: s.lightCheck,
             fixedDust: fixedDustState(),
+            whiteSource: s.whiteSource.map { panel in
+                .init(title: panel.title, current: panel.current,
+                      choices: panel.choices.map { .init(id: $0.id, name: $0.white.name, filmStock: $0.filmStock, frames: $0.white.frames,
+                                                         hasSameStock: $0.hasSameStock, hasSameCamera: $0.hasSameCamera) },
+                      selected: panel.selected, isSearching: panel.isSearching, samples: panel.samples, changes: panel.changes, summary: s.whiteSourceSummary)
+            },
             retakes: s.retakes,
             scanRigs: s.scanRigPanel.map { panel in
                 ScanRigState(items: s.scanRigs.items.map {

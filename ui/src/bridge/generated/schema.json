@@ -174,6 +174,32 @@
         "close"
       ]
     },
+    "WhiteSourceCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/WhiteSourceAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "WhiteSourceAction": {
+      "enum": [
+        "open",
+        "choose",
+        "apply",
+        "remove",
+        "close"
+      ]
+    },
     "RetakesCommand": {
       "type": "object",
       "properties": {
@@ -3407,6 +3433,27 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "whiteSource"
+            },
+            "action": {
+              "$ref": "#/$defs/WhiteSourceAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "retakes"
             },
             "action": {
@@ -5990,6 +6037,9 @@
         "fixedDust": {
           "$ref": "#/$defs/FixedDustState"
         },
+        "whiteSource": {
+          "$ref": "#/$defs/WhiteSourceState"
+        },
         "retakes": {
           "$ref": "#/$defs/RetakeSession"
         },
@@ -6457,6 +6507,9 @@
         "sharedRange": {
           "$ref": "#/$defs/SharedDensityRange"
         },
+        "borrowedWhite": {
+          "$ref": "#/$defs/BorrowedWhite"
+        },
         "isSlide": {
           "type": "boolean"
         },
@@ -6702,6 +6755,29 @@
       "required": [
         "base",
         "level",
+        "frames"
+      ]
+    },
+    "BorrowedWhite": {
+      "type": "object",
+      "properties": {
+        "ratio": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "frames": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ratio",
+        "rollID",
+        "name",
         "frames"
       ]
     },
@@ -8589,6 +8665,9 @@
         "range": {
           "$ref": "#/$defs/SharedRangeState"
         },
+        "whiteSource": {
+          "type": "string"
+        },
         "matchRefusal": {
           "type": "array",
           "items": {
@@ -9259,6 +9338,80 @@
         "radius",
         "photos",
         "isIncluded"
+      ]
+    },
+    "WhiteSourceState": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "current": {
+          "type": "string"
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WhiteSourceChoice"
+          }
+        },
+        "selected": {
+          "type": "string"
+        },
+        "isSearching": {
+          "type": "boolean"
+        },
+        "samples": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "changes": {
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "title",
+        "choices",
+        "isSearching",
+        "samples",
+        "changes",
+        "summary"
+      ]
+    },
+    "WhiteSourceChoice": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "filmStock": {
+          "type": "string"
+        },
+        "frames": {
+          "type": "integer"
+        },
+        "hasSameStock": {
+          "type": "boolean"
+        },
+        "hasSameCamera": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "filmStock",
+        "frames",
+        "hasSameStock",
+        "hasSameCamera"
       ]
     },
     "RetakeSession": {

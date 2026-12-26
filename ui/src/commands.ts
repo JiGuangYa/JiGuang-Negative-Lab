@@ -52,6 +52,7 @@ const features: Record<string, string> = {
   fixedDust: 'dust.fixed',
   sharedRange: 'consistency.range',
   ownRange: 'inspector.develop.own-range',
+  whiteSource: 'consistency.white-source',
   scanRigs: 'rig.setup',
   tether: 'tether.setup',
   exportSelection: 'export.setup',
@@ -507,6 +508,8 @@ export function canRoll(name: string, any = rollInView(get())) {
       return photos.some((a) => !a.isSlide)
     case 'library.shared-range':
       return !batch && !!r && (sharesRange(r) || photos.filter((a) => a.isConverted && !a.isSlide && !a.copyOf).length >= 3)
+    case 'library.white-source':
+      return !batch && !!r && (!!r.borrowedWhite || photos.some((a) => a.isConverted && filmKind(a) === 'negative'))
     case 'library.whites':
       return !batch && photos.some((a) => a.isConverted && filmKind(a) === 'negative')
     case 'library.slides':
@@ -733,6 +736,8 @@ export function can(name: string) {
       return canRoll('library.shared-range')
     case 'inspector.develop.own-range':
       return !!a && !trash && !holds(s, a.id) && ['shared', 'alone'].includes(state.density[a.id]?.sharedRange ?? '')
+    case 'consistency.white-source':
+      return canRoll('library.white-source')
     case 'consistency.whites':
       return canRoll('library.whites')
     case 'consistency.show':
@@ -896,6 +901,9 @@ export function rollAction(name: string, r: FilmRoll) {
       break
     case 'library.shared-range':
       void command({ type: 'consistency', action: 'range', rollID: r.id })
+      break
+    case 'library.white-source':
+      void command({ type: 'whiteSource', action: 'open', rollID: r.id })
       break
     case 'library.whites':
       void command({ type: 'consistency', action: 'whites', rollID: r.id })
@@ -1296,6 +1304,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'consistency', action: 'range', rollID: rollInView(get())?.id })
     case 'inspector.develop.own-range':
       return void command({ type: 'consistency', action: 'ownRange' })
+    case 'consistency.white-source':
+      return void command({ type: 'whiteSource', action: 'open', rollID: rollInView(get())?.id })
     case 'consistency.whites':
       return void command({ type: 'consistency', action: 'whites', rollID: rollInView(get())?.id })
     case 'consistency.groups':

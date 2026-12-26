@@ -369,7 +369,8 @@ function Develop({ a }: Photo) {
     [cal?.filmBase, cal?.maximumDensity, d.neutralWhiteBalance].some(
       (ref) => ref && ref.sourceFlatFieldRevision !== revision,
     )
-  const sharing = status?.sharedRange
+  const sharing = status?.sharedRange,
+    lender = useUI((s) => s.state.rolls.find((r) => r.assets.some((x) => x.id === a.id))?.borrowedWhite?.name)
   const base = sharing === 'shared' ? 'shared' : cal?.filmBase && !stale ? 'manual' : status?.filmBaseOrigin
   const max = sharing === 'shared' ? 'shared' : cal?.maximumDensity && !stale ? (cal.maximumDensity.isRollWhite ? 'roll' : 'manual') : status?.maximumSource
   return (
@@ -439,7 +440,7 @@ function Develop({ a }: Photo) {
                         .join(' / ')
                     }
                   >
-                    {t('maximum.' + max)} · ΔD{' '}
+                    {max === 'roll' && lender ? t('maximum.borrowed', lender) : t('maximum.' + max)} · ΔD{' '}
                     {cal?.maximumDensity && !stale
                       ? Math.log10(
                           (cal.filmBase?.linearRGB.red ?? 0.78) / cal.maximumDensity.linearRGB.red,

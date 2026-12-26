@@ -79,13 +79,17 @@ package extension LibraryStore {
 
     /// New anchors, and what developing chose on the old ones once more.
     internal func takeAnchors(_ changes: [UUID: RollAnchors]) {
-        let automatic = Set(changes.keys.filter { id in
-            guard let adjustments = asset(withID: id)?.adjustments else { return false }
-            return adjustments.neutralWhiteBalance?.isAutomatic == true || adjustments.densityCalibration?.isHeadroomAutomatic == true
-                || adjustments.densityCalibration?.filmBase?.isRollWhite == true
-        })
+        let automatic = Set(changes.keys.filter { asset(withID: $0).map(Self.balancesItself) == true })
         apply(changes)
         balanceAgain(automatic)
+    }
+
+    /// Whether developing chose its balance or headroom, or left headroom to
+    /// the shared range.
+    internal static func balancesItself(_ asset: FilmAsset) -> Bool {
+        let adjustments = asset.adjustments
+        return adjustments.neutralWhiteBalance?.isAutomatic == true || adjustments.densityCalibration?.isHeadroomAutomatic == true
+            || adjustments.densityCalibration?.filmBase?.isRollWhite == true
     }
 
     internal func finishAnchors(_ changes: [UUID: RollAnchors]) {

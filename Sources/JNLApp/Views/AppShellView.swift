@@ -477,6 +477,9 @@ private struct RollSheets: ViewModifier {
             .sheet(isPresented: Binding(get: { store.fixedDust != nil }, set: { if !$0 { store.endFixedDust() } })) {
                 FixedDustView().workspaceAlert(store, in: .sheet)
             }
+            .sheet(isPresented: Binding(get: { store.whiteSource != nil }, set: { if !$0 { store.endWhiteSource() } })) {
+                WhiteSourceView().workspaceAlert(store, in: .sheet)
+            }
             .sheet(isPresented: Binding(get: { store.retakes != nil }, set: { if !$0, store.retakes != nil { store.closeRetakes() } })) {
                 RetakesView().environment(store.thumbnailCache).workspaceAlert(store, in: .sheet)
             }
@@ -694,7 +697,7 @@ extension View {
             if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil { return .sheet }
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.recipe != nil || store.printMap != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil || store.match != nil
-                || store.lightCheck != nil || store.fixedDust != nil || store.retakes != nil || store.scanRigPanel != nil || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
+                || store.lightCheck != nil || store.fixedDust != nil || store.whiteSource != nil || store.retakes != nil || store.scanRigPanel != nil || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

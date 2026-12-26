@@ -223,6 +223,7 @@ export function Library() {
                 <MenuItem data-feature="library.consistency" {...of('library.consistency')} />
                 <hr />
                 <MenuItem data-feature="library.whites" {...of('library.whites')} />
+                <MenuItem data-feature="library.white-source" {...of('library.white-source')} />
                 <MenuItem data-feature="library.shared-range" checked={sharesRange(r)} {...of('library.shared-range')} />
               </SubMenu>
               <hr />

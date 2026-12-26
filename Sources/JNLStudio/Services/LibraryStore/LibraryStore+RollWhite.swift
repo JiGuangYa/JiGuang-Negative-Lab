@@ -37,7 +37,7 @@ package extension LibraryStore {
             // copies show the same negative and count once.
             var seen = Set<UUID>()
             let white = frames.first?.asset.isBlackAndWhite == true ? nil
-                : RollWhiteReference(frames.filter { seen.insert($0.asset.familyID).inserted }.map(\.profile))
+                : roll.borrowedWhite.map(RollWhiteReference.init) ?? RollWhiteReference(frames.filter { seen.insert($0.asset.familyID).inserted }.map(\.profile))
             for (asset, analysis, profile) in frames where ids?.contains(asset.id) ?? true {
                 let calibration = asset.adjustments.densityCalibration
                 let current = RollAnchors(filmBase: calibration?.filmBase.flatMap { $0.isRollWhite == true ? $0 : nil },
@@ -45,7 +45,7 @@ package extension LibraryStore {
                 let own = calibration?.withoutRollWhite
                 var next = RollAnchors()
                 if let shared, own?.hasAnyManualReference != true, own?.hasColorChartCalibration != true, shared.leftOut?.contains(asset.id) != true,
-                   let anchors = analysis.densityStatistics.flatMap({ shared.anchors(for: $0, isBlackAndWhite: asset.isBlackAndWhite == true) }) {
+                   let anchors = analysis.densityStatistics.flatMap({ shared.anchors(for: $0, isBlackAndWhite: asset.isBlackAndWhite == true, white: roll.borrowedWhite?.ratio) }) {
                     next = RollAnchors(filmBase: reference(anchors.base, asset), maximumDensity: reference(anchors.maximum, asset))
                 } else if !resets, current.filmBase != nil, shared == nil {
                     // Moved here with the range of another roll.
@@ -53,7 +53,7 @@ package extension LibraryStore {
                 } else if own?.maximumDensity != nil {
                     // A sample is a sample.
                 } else if let white {
-                    next.maximumDensity = white.maximumDensity(for: profile).map { reference($0, asset) }
+                    next.maximumDensity = white.maximumDensity(for: profile, always: roll.borrowedWhite != nil).map { reference($0, asset) }
                 } else if !resets, current.filmBase == nil {
                     continue
                 }
@@ -98,7 +98,8 @@ package extension LibraryStore {
         for roll in rolls where roll.assets.contains(where: { ids.contains($0.id) }) {
             let changes = rollAnchors(of: roll, for: ids).filter { !isHeld($0.key) }
             apply(changes)
-            taken += changes.values.count(where: \.isWhite)
+            // Where the whole roll borrows its white, that is no news.
+            if roll.borrowedWhite == nil { taken += changes.values.count(where: \.isWhite) }
         }
         return taken
     }
@@ -111,8 +112,8 @@ package extension LibraryStore {
         photosAwaitingRollWhite.formIntersection(rolls.flatMap(\.assets).map(\.id))
         photosAwaitingRollWhite.subtract(measured)
         let whites = takeRollWhites(for: measured), balanced = balanceAutomatically(measured)
-        let isShared = selectedAsset?.adjustments.densityCalibration?.filmBase?.isRollWhite == true
-        guard whites + balanced > 0 || isShared, let selectedAssetID, measured.contains(selectedAssetID) else { return }
+        let isLent = selectedAsset?.adjustments.densityCalibration?.maximumDensity?.isRollWhite == true
+        guard whites + balanced > 0 || isLent, let selectedAssetID, measured.contains(selectedAssetID) else { return }
         schedulePreviewRender()
         guard whites > 0 else { return }
         statusNotice = StudioMessage("studio.rollWhite", "画面里没有白色，白点取自同卷的其他画格")
@@ -120,16 +121,18 @@ package extension LibraryStore {
 
     internal func apply(_ changes: [UUID: RollAnchors]) {
         for (id, anchors) in changes {
-            mutateAsset(id) { asset in
-                var calibration = asset.adjustments.densityCalibration?.withoutRollWhite ?? DensityCalibration()
-                if calibration.filmBase == nil { calibration.filmBase = anchors.filmBase }
-                if calibration.maximumDensity == nil { calibration.maximumDensity = anchors.maximumDensity }
-                // Room above a shared range would count twice.
-                if calibration.filmBase?.isRollWhite == true, calibration.isHeadroomAutomatic == true { calibration.setHeadroom(nil) }
-                asset.adjustments.densityCalibration = calibration.isEmpty ? nil : calibration
-                asset.isEdited = true
-            }
+            mutateAsset(id) { Self.take(anchors, &$0) }
         }
+    }
+
+    internal static func take(_ anchors: RollAnchors, _ asset: inout FilmAsset) {
+        var calibration = asset.adjustments.densityCalibration?.withoutRollWhite ?? DensityCalibration()
+        if calibration.filmBase == nil { calibration.filmBase = anchors.filmBase }
+        if calibration.maximumDensity == nil { calibration.maximumDensity = anchors.maximumDensity }
+        // Room above a shared range would count twice.
+        if calibration.filmBase?.isRollWhite == true, calibration.isHeadroomAutomatic == true { calibration.setHeadroom(nil) }
+        asset.adjustments.densityCalibration = calibration.isEmpty ? nil : calibration
+        asset.isEdited = true
     }
 
     func canTakeRollWhites(ofRoll id: UUID? = nil) -> Bool {

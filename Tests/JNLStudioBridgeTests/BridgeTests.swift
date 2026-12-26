@@ -419,6 +419,24 @@ struct BridgeTests {
         #expect(session.bridge.snapshot().contactSheet == nil && session.bridge.snapshot().contactSheetRecipe.layout == .medium)
     }
 
+    @Test func theWhiteOfAnotherRollNeedsOne() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        _ = try await session.load()
+        let store = session.bridge.store
+        #expect(try await session.send("command", ["type": "whiteSource", "action": "open"])?["ok"] as? Bool == false)
+        store.mutateSelectedAsset { $0.isConverted = true }
+        try await session.send("command", ["type": "whiteSource", "action": "open"])
+        for _ in 0..<800 where session.bridge.snapshot().whiteSource?.isSearching != false { try await Task.sleep(for: .milliseconds(5)) }
+        let state = try #require(session.bridge.snapshot().whiteSource)
+        #expect(state.choices.isEmpty && state.selected == nil && state.current == nil && !state.summary.isEmpty)
+        #expect(try await session.send("command", ["type": "whiteSource", "action": "choose"])?["ok"] as? Bool == false)
+        for action in ["apply", "remove"] { try await session.send("command", ["type": "whiteSource", "action": action]) }
+        #expect(store.rolls[0].borrowedWhite == nil && store.whiteSource != nil)
+        try await session.send("command", ["type": "whiteSource", "action": "close"])
+        #expect(session.bridge.snapshot().whiteSource == nil)
+    }
+
     @Test func rollsAreComparedFrameByFrame() async throws {
         let session = try Session()
         defer { session.cleanup() }

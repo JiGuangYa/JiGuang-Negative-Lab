@@ -111,6 +111,7 @@ export function consistency(roll: FilmRoll, selected: string | undefined, pendin
       isOn: sharesRange(roll), shared, alone: negatives.length - shared,
       refusal: canShareRange(roll) ? undefined : note('studio.sharedRangeFew'),
     },
+    whiteSource: roll.borrowedWhite?.name,
     matchRefusal: !family || !developed(family) ? note('studio.matchReference')
       : outliers.some((f) => f.id === (family.copyOf ?? family.id)) ? note('studio.matchOutlier')
       : undefined,

@@ -497,6 +497,28 @@ struct SharedRangeState: Codable {
     let refusal: [StudioPhrase]?
 }
 
+struct WhiteSourceChoice: Codable {
+    let id: UUID
+    let name: String
+    let filmStock: String
+    let frames: Int
+    let hasSameStock: Bool
+    let hasSameCamera: Bool
+}
+
+/// The open panel “white from another roll”.
+struct WhiteSourceState: Codable {
+    let title: String
+    let current: String?
+    let choices: [WhiteSourceChoice]
+    let selected: UUID?
+    let isSearching: Bool
+    /// Photos to look at before and after.
+    let samples: [UUID]
+    let changes: Int
+    let summary: String
+}
+
 struct ConsistencyState: Codable {
     let rollID: UUID
     let report: RollConsistencyReport
@@ -507,6 +529,8 @@ struct ConsistencyState: Codable {
     /// Developed frames without a white of their own that could take the roll's.
     let withoutWhite: Int
     let range: SharedRangeState
+    /// The roll that lends its white.
+    let whiteSource: String?
     /// Why the outliers cannot be matched to the photo in view.
     let matchRefusal: [StudioPhrase]?
     /// The frame of the previewed photo.
@@ -674,6 +698,7 @@ struct StudioState: Codable {
     let autoLevel: AutoLevelState?
     let lightCheck: LightCheck?
     let fixedDust: FixedDustState?
+    let whiteSource: WhiteSourceState?
     let retakes: RetakeSession?
     let scanRigs: ScanRigState?
     let defaultRigName: String?
@@ -782,7 +807,7 @@ struct ScanRigsCommand: Codable {
 
 enum CommandName: String, Codable {
     case lightCheck
-    case fixedDust
+    case fixedDust, whiteSource
     case retakes
     case scanRigs
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
@@ -1057,6 +1082,17 @@ struct FixedDustCommand: Codable {
     let rollID: UUID?
     let id: Int?
     let value: Bool?
+}
+
+enum WhiteSourceAction: String, Codable {
+    /// `remove` gives the roll its own white again.
+    case open, choose, apply, remove, close
+}
+
+struct WhiteSourceCommand: Codable {
+    let action: WhiteSourceAction
+    let rollID: UUID?
+    let id: UUID?
 }
 
 enum FadeAction: String, Codable {

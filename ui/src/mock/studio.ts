@@ -62,6 +62,7 @@ import { measureNext, measureOne, openFade, restored, type Fade } from './fade'
 import { changeMatch, changes, compareNext, matched, openMatch } from './match'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import * as fixedDust from './fixedDust'
+import { chooseWhite, openWhiteSource, takeWhite, withWhite, type WhiteSource } from './whiteSource'
 import { changeTether } from './tether'
 import { adapt, complete, draftState, grayOutput, newRule, picture, searchRules } from './albums'
 import * as film from './processing'
@@ -1153,6 +1154,20 @@ export function mock(q: URLSearchParams): Transport {
             else clearInterval(printing)
           }, 30)
         return
+      }
+      case 'whiteSource': {
+        const session = s.whiteSource as WhiteSource | undefined,
+          roll = s.rolls.find((r) => (session && c.action !== 'open' ? r.id === session.rollID : c.rollID ? r.id === c.rollID : r.assets.some((x) => x.id === focus)))
+        if (c.action === 'close') return patch({ whiteSource: undefined })
+        if (!roll) return
+        if (c.action === 'open') return patch({ whiteSource: openWhiteSource(s, roll) })
+        if (!session) return
+        if (c.action === 'choose') return patch({ whiteSource: chooseWhite(session, roll, c.id!) })
+        const next = takeWhite(roll, c.action === 'remove' ? { ...session, selected: undefined } : session, (x) => held(s, x))
+        s.rolls = s.rolls.map((r) => (r === roll ? next : r))
+        s.whiteSource = undefined
+        notice(next.borrowedWhite ? t('studio.whiteSourceTaken', session.changes, next.borrowedWhite.name) : t('studio.whiteSourceRemoved'))
+        break
       }
       case 'fixedDust': {
         clearInterval(printing)
@@ -3216,7 +3231,7 @@ export function mock(q: URLSearchParams): Transport {
     }
     const r = state.rolls.find((r) => r.assets.some((a) => a.id === request.assetID))!,
       a = r.assets.find((a) => a.id === request.assetID)!
-    const asset = request.match ? matched(a, request.match, state.match)
+    const asset = request.match && state.whiteSource ? withWhite(a, request.match, state.whiteSource) : request.match ? matched(a, request.match, state.match)
       : request.strip ? { ...a, adjustments: { ...a.adjustments, ...request.strip } }
       : request.recipe === 'after' && opened
       ? { ...a, isConverted: !a.isSlide, adjustments: applied(a.adjustments, opened.adjustments) }

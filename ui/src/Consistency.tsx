@@ -9,7 +9,7 @@ import {
   Warning20Filled,
   WeatherSunny20Regular,
 } from '@fluentui/react-icons'
-import { canFindRetakes } from './commands'
+import { can, canFindRetakes } from './commands'
 import { B, Check } from './design/Controls'
 import { ScrollViewer } from './design/ScrollViewer'
 import { consistencyIssues } from './bridge/generated/spec'
@@ -60,6 +60,7 @@ const strip = { top: 184, height: 8 },
 
 /** Compares the frames of a roll with each other, below the photo. */
 export function Consistency() {
+  const canBorrow = useUI(() => can('consistency.white-source'))
   const session = useUI((s) => s.state.consistency),
     roll = useUI((s) => s.state.rolls.find((r) => r.id === s.state.consistency?.rollID)?.name)
   const canCheck = useUI((s) => canFindRetakes(s.state.rolls.find((r) => r.id === s.state.consistency?.rollID)))
@@ -169,6 +170,11 @@ export function Consistency() {
             change={() => command({ type: 'consistency', action: 'range', rollID: session.rollID })}
           />
           {session.range.isOn && <span>{t('consistency.range.count', session.range.shared, session.range.alone)}</span>}
+          <span className="grow" />
+          {session.whiteSource && <span className="cut">{t('consistency.white', session.whiteSource)}</span>}
+          <Action data-feature="consistency.white-source" className="ghost" data-tip={canBorrow ? t('whiteSource.help') : t('studio.whiteSourceNone')}>
+            {t('consistency.white-source')}
+          </Action>
         </div>
       )}
       {lights ? (

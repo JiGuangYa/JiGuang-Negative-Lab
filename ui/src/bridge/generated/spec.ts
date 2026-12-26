@@ -683,6 +683,10 @@ export const commands = [
     "title": "command.rollWhites"
   },
   {
+    "id": "whiteSource",
+    "title": "command.whiteSource"
+  },
+  {
     "id": "sharedRange",
     "title": "command.sharedRange"
   },
@@ -2728,6 +2732,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
             [
               {
                 "command": "rollWhites"
+              },
+              {
+                "command": "whiteSource"
               },
               {
                 "command": "sharedRange"

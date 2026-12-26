@@ -37,6 +37,12 @@ export interface FixedDustCommand {
   value?: boolean
 }
 export type FixedDustAction = "open" | "include" | "all" | "apply" | "close"
+export interface WhiteSourceCommand {
+  action: WhiteSourceAction
+  rollID?: string
+  id?: string
+}
+export type WhiteSourceAction = "open" | "choose" | "apply" | "remove" | "close"
 export interface RetakesCommand {
   action: RetakesAction
   rollID?: string
@@ -933,6 +939,7 @@ export interface StudioState {
   autoLevel?: AutoLevelState
   lightCheck?: LightCheck
   fixedDust?: FixedDustState
+  whiteSource?: WhiteSourceState
   retakes?: RetakeSession
   scanRigs?: ScanRigState
   defaultRigName?: string
@@ -1042,6 +1049,7 @@ export interface FilmRoll {
   rawOrientationPolicy?: RAWOrientationPolicy
   flatFieldProfile?: FlatFieldProfile
   sharedRange?: SharedDensityRange
+  borrowedWhite?: BorrowedWhite
   isSlide?: boolean
   isBlackAndWhite?: boolean
   removedAt?: number
@@ -1105,6 +1113,12 @@ export interface SharedDensitySetup {
   base: RGBValue
   ratio?: RGBValue
   level: number
+  frames: number
+}
+export interface BorrowedWhite {
+  ratio: RGBValue
+  rollID: string
+  name: string
   frames: number
 }
 export interface FilmAsset {
@@ -1594,6 +1608,7 @@ export interface ConsistencyState {
   pending: number
   withoutWhite: number
   range: SharedRangeState
+  whiteSource?: string
   matchRefusal?: StudioPhrase[]
   current?: string
   lights?: LightGroupsState
@@ -1746,6 +1761,24 @@ export interface FixedDustFindState {
   radius: number
   photos: number
   isIncluded: boolean
+}
+export interface WhiteSourceState {
+  title: string
+  current?: string
+  choices: WhiteSourceChoice[]
+  selected?: string
+  isSearching: boolean
+  samples: string[]
+  changes: number
+  summary: string
+}
+export interface WhiteSourceChoice {
+  id: string
+  name: string
+  filmStock: string
+  frames: number
+  hasSameStock: boolean
+  hasSameCamera: boolean
 }
 export interface RetakeSession {
   rollID: string
@@ -2005,6 +2038,7 @@ export type ExportJob = JobSummary
 export type StudioCommand =
   | ({ type: "lightCheck" } & LightCheckCommand)
   | ({ type: "fixedDust" } & FixedDustCommand)
+  | ({ type: "whiteSource" } & WhiteSourceCommand)
   | ({ type: "retakes" } & RetakesCommand)
   | ({ type: "scanRigs" } & ScanRigsCommand)
   | ({ type: "photo" } & PhotoCommand)

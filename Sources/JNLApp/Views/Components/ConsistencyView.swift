@@ -258,6 +258,18 @@ struct ConsistencyView: View {
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
             }
+            Spacer(minLength: 8)
+            if let source = session.whiteSource {
+                Text(StudioMessage("consistency.white", "白点取自「%@」", source).text)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+            // jnl-feature: consistency.white-source
+            Button(store.title(for: .whiteSource)) { store.beginWhiteSource(ofRoll: session.rollID) }
+                .disabled(store.whiteSourceRefusal(ofRoll: session.rollID) != nil)
+                .help(store.whiteSourceRefusal(ofRoll: session.rollID)?.text
+                    ?? L10n.catalogueTitle("whiteSource.help", fallback: "整卷都没有白色时，改用同型号另一卷的白点颜色"))
         }
         .font(.caption)
         .controlSize(.mini)

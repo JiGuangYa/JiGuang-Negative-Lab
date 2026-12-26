@@ -188,6 +188,17 @@ extension StudioBridge {
             case .apply: s.applyLevel()
             case .close: s.endLevel()
             }
+        case .whiteSource:
+            let c = try read(WhiteSourceCommand.self)
+            switch c.action {
+            case .open: try run(.whiteSource, (c.rollID ?? s.consistency?.rollID).map(StudioCommand.Source.roll) ?? .menu)
+            case .choose:
+                guard let id = c.id else { throw StudioError.invalid }
+                s.chooseWhiteSource(id)
+            case .apply: s.applyWhiteSource()
+            case .remove: s.removeWhiteSource()
+            case .close: s.endWhiteSource()
+            }
         case .fixedDust:
             let c = try read(FixedDustCommand.self)
             switch c.action {

@@ -7189,6 +7189,97 @@
     ]
   },
   {
+    "id": "library.white-source",
+    "area": "library",
+    "titleZh": "白点取自另一卷",
+    "titleEn": "White from another roll",
+    "mac": "Sources/JNLApp/Views/Components/SidebarView.swift#SidebarView",
+    "windows": "ui/src/Library.tsx#library.white-source",
+    "tests": [
+      "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
+      "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "ui/e2e/white-source.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.white-source",
+    "area": "consistency",
+    "titleZh": "白点取自另一卷",
+    "titleEn": "White from another roll",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#ConsistencyView",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
+      "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "ui/e2e/white-source.spec.ts"
+    ]
+  },
+  {
+    "id": "white.source",
+    "area": "white",
+    "titleZh": "白点取自另一卷的面板",
+    "titleEn": "White from another roll panel",
+    "mac": "Sources/JNLApp/Views/WhiteSourceView.swift#WhiteSourceView",
+    "windows": "ui/src/WhiteSource.tsx#WhiteSource",
+    "tests": [
+      "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
+      "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "ui/e2e/white-source.spec.ts"
+    ]
+  },
+  {
+    "id": "white.choice",
+    "area": "white",
+    "titleZh": "可用的胶卷",
+    "titleEn": "Rolls to choose from",
+    "mac": "Sources/JNLApp/Views/WhiteSourceView.swift#WhiteSourceView",
+    "windows": "ui/src/WhiteSource.tsx#WhiteSource",
+    "tests": [
+      "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
+      "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "ui/e2e/white-source.spec.ts"
+    ]
+  },
+  {
+    "id": "white.picture",
+    "area": "white",
+    "titleZh": "现在与之后的画面",
+    "titleEn": "Pictures now and after",
+    "mac": "Sources/JNLApp/Views/WhiteSourceView.swift#WhiteSourceView",
+    "windows": "ui/src/WhiteSource.tsx#Picture",
+    "tests": [
+      "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
+      "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "ui/e2e/white-source.spec.ts"
+    ]
+  },
+  {
+    "id": "white.apply",
+    "area": "white",
+    "titleZh": "使用这卷的白点",
+    "titleEn": "Use the white of this roll",
+    "mac": "Sources/JNLApp/Views/WhiteSourceView.swift#WhiteSourceView",
+    "windows": "ui/src/WhiteSource.tsx#WhiteSource",
+    "tests": [
+      "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
+      "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "ui/e2e/white-source.spec.ts"
+    ]
+  },
+  {
+    "id": "white.remove",
+    "area": "white",
+    "titleZh": "恢复本卷的白点",
+    "titleEn": "Use the roll’s own white",
+    "mac": "Sources/JNLApp/Views/WhiteSourceView.swift#WhiteSourceView",
+    "windows": "ui/src/WhiteSource.tsx#WhiteSource",
+    "tests": [
+      "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
+      "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "ui/e2e/white-source.spec.ts"
+    ]
+  },
+  {
     "id": "library.shared-range",
     "area": "library",
     "titleZh": "整卷共用片基与密度范围",

@@ -65,7 +65,7 @@ package struct StudioMenu: Identifiable, Sendable {
              .submenu(.orientation, [[.choices(.orientations)]]),
              .submenu(.rollFilmKind, [[.roll(.treatAsNegative), .roll(.treatAsBlackAndWhite), .roll(.treatAsSlide)], [.roll(.filmStock)]])],
             [.roll(.convertRoll), .command(.levelRoll),
-             .submenu(.evenness, [[.command(.consistency), .command(.lightGroups)], [.command(.rollWhites), .command(.sharedRange)]])],
+             .submenu(.evenness, [[.command(.consistency), .command(.lightGroups)], [.command(.rollWhites), .command(.whiteSource), .command(.sharedRange)]])],
             [.submenu(.rollOutput, [[.roll(.exportRoll), .roll(.reexportChanged)], [.roll(.contactSheet), .roll(.webAlbum)]])],
             [.command(.frameLog), .command(.yearbook)],
             [.roll(.renameRoll), .roll(.findNewPhotos), .submenu(.sources, [[.roll(.relinkRoll), .roll(.revealRoll)]]), .roll(.rollHistory)],

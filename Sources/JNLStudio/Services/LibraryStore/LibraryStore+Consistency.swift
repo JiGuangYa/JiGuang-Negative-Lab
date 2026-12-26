@@ -10,6 +10,8 @@ package struct ConsistencySession: Equatable, Sendable {
     /// Developed frames without a white of their own that could take the roll's.
     package fileprivate(set) var withoutWhite = 0
     package fileprivate(set) var range = SharedRangeSummary(isOn: false, shared: 0, alone: 0)
+    /// The roll that lends its white.
+    package fileprivate(set) var whiteSource: String?
     /// Frames in similar light, while that view is shown.
     package fileprivate(set) var lights: LightGroups?
 }
@@ -169,6 +171,7 @@ package extension LibraryStore {
                                          pending: pending ?? missingConsistency(of: roll).count,
                                          withoutWhite: rollAnchors(of: roll).values.count(where: \.isWhite),
                                          range: sharedRangeSummary(of: roll),
+                                         whiteSource: roll.borrowedWhite?.name,
                                          lights: sortsByLight ? LightGroups(report.frames) : nil)
         if session != consistency { consistency = session }
     }

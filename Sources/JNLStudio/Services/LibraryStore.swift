@@ -526,6 +526,9 @@ package final class LibraryStore {
     /// See `LibraryStore+FixedDust.swift`.
     package internal(set) var fixedDust: FixedDustSession?
     @ObservationIgnored var fixedDustTask: Task<Void, Never>?
+    /// See `LibraryStore+WhiteSource.swift`.
+    package internal(set) var whiteSource: WhiteSourceSession?
+    @ObservationIgnored var whiteSourceTask: Task<Void, Never>?
     /// See `LibraryStore+Match.swift`.
     package internal(set) var match: MatchSession?
     @ObservationIgnored var matchTask: Task<Void, Never>?

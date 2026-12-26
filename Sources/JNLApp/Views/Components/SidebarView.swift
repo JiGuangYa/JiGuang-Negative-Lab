@@ -233,6 +233,8 @@ struct SidebarView: View {
                 Divider()
                 // jnl-feature: library.whites
                 rollCommand(.rollWhites, roll)
+                // jnl-feature: library.white-source
+                rollCommand(.whiteSource, roll)
                 // jnl-feature: library.shared-range
                 Toggle(store.title(for: .sharedRange), isOn: Binding(
                     get: { store.isOn(.sharedRange, source: .roll(roll.id)) == true },
