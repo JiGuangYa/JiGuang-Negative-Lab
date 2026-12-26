@@ -69,7 +69,7 @@ struct StitchStoreTests {
         #expect(store.alert == nil, "\(store.alert?.text ?? "")")
 
         #expect(store.rolls[0].assets.map(\.filename) == ["A.dng", "A-拼接.tif", "B.dng", "C.dng"])
-        let picture = try #require(store.rolls[0].assets.first(where: \.isStitched))
+        let picture = try #require(store.rolls[0].assets.first(where: { $0.isStitched }))
         #expect(picture.stitchedFrom == parts && store.selectedAssetIDs == [picture.id])
         #expect(picture.rating == 4 && picture.record?.number == "7" && picture.adjustments.rotationQuarterTurns == 1 && !picture.isConverted)
         #expect(picture.url.deletingLastPathComponent().standardizedFileURL == library.root.standardizedFileURL)
@@ -92,7 +92,7 @@ struct StitchStoreTests {
         #expect(store.batchConversionCandidates.map(\.filename) == ["A-拼接.tif", "C.dng"])
         // The library keeps it, and photos without it stay as they were.
         let saved = try library.saved()
-        #expect(saved.first(where: \.isStitched)?.stitchedFrom == parts)
+        #expect(saved.first(where: { $0.isStitched })?.stitchedFrom == parts)
         let json = try String(decoding: JSONEncoder().encode(saved.last!), as: UTF8.self)
         #expect(!json.contains("stitched"))
 
@@ -101,7 +101,7 @@ struct StitchStoreTests {
         #expect(store.rolls[0].assets.map(\.filename) == ["A.dng", "B.dng", "C.dng"] && store.rolls[0].assets.allSatisfy { $0.stitchedInto == nil })
         #expect(try files(library) == ["A-拼接.tif"] && store.statusNotice.text.contains("文件仍在"))
         store.perform(.redo)
-        #expect(store.rolls[0].assets.contains(where: \.isStitched))
+        #expect(store.rolls[0].assets.contains(where: { $0.isStitched }))
     }
 
     /// The flat field goes into the file and is not applied to it again.
@@ -112,7 +112,7 @@ struct StitchStoreTests {
         select(library, 2)
         store.stitchSelection()
         try await finish(store)
-        let picture = try #require(store.rolls[0].assets.first(where: \.isStitched)), part = store.rolls[0].assets[0]
+        let picture = try #require(store.rolls[0].assets.first(where: { $0.isStitched })), part = store.rolls[0].assets[0]
         #expect(picture.isEvenAlready && !part.isEvenAlready && store.flatFieldProfile(for: picture) == nil)
         #expect(store.isStitchPart(part))
         store.perform(.trash)
@@ -127,7 +127,7 @@ struct StitchStoreTests {
         store.stitchSelection()
         try await finish(store)
         #expect(store.alert?.text.contains("足够的重叠") == true && store.alert?.text.contains("B.dng") == true)
-        #expect(store.rolls[0].assets.count == 3 && !store.canUndo)
+        #expect(store.rolls[0].assets.count == 3 && store.undoManager?.canUndo != true)
         #expect(try files(library).isEmpty)
     }
 

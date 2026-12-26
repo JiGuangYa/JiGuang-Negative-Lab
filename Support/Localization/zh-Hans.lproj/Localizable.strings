@@ -3077,6 +3077,7 @@
 
 "command.stitch" = "拼接翻拍";
 "stitch.suffix" = "拼接";
+"windows.photo.stitch" = "拼接翻拍";
 "windows.stitch.progress" = "正在拼接 %@ 张";
 "windows.contact.stitched" = "拼接而成";
 "windows.contact.stitch-part" = "已拼入另一张照片";

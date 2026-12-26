@@ -3077,6 +3077,7 @@
 
 "command.stitch" = "Stitch Shots";
 "stitch.suffix" = "stitched";
+"windows.photo.stitch" = "Stitch Shots";
 "windows.stitch.progress" = "Stitching %@ shots";
 "windows.contact.stitched" = "Stitched from several shots";
 "windows.contact.stitch-part" = "Part of a stitched photo";

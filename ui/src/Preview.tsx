@@ -192,9 +192,13 @@ function Sharing() {
   return (
     <div className={'floating stack ' + s.batch} role="group" aria-label={label} data-feature="share.progress">
       <div className="row">
-        <span className="cut grow" data-feature={stitching ? 'stitch.progress' : undefined}>
-          {stitching ? label : t('share.preparing')}
-        </span>
+        {stitching ? (
+          <span className="cut grow" data-feature="stitch.progress">
+            {label}
+          </span>
+        ) : (
+          <span className="cut grow">{t('share.preparing')}</span>
+        )}
         {stitching ? progress.completed + '%' : progress.completed + ' / ' + progress.total}
         <Action data-feature="share.cancel">{t('cancel')}</Action>
       </div>

@@ -1,7 +1,7 @@
 import Foundation
 
-/// An uncompressed 16-bit TIFF in linear light with a wide profile. The
-/// decoders of both platforms read its colours alike.
+/// An uncompressed 16-bit TIFF in linear light, with an ICC
+/// profile that describes its wide primaries.
 public final class LinearTIFF {
     public struct Info: Sendable {
         public var make: String?

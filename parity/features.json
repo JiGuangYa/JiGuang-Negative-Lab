@@ -8738,7 +8738,7 @@
   },
   {
     "id": "stitch.progress",
-    "area": "photo",
+    "area": "stitch",
     "titleZh": "拼接进度",
     "titleEn": "Stitching progress",
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",

@@ -743,7 +743,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                     </small>
                   )}
                   {(a.stitchedFrom || part) && !missing && (
-                    <small className={s.retouched} data-feature="contact.stitched" title={t(a.stitchedFrom ? 'contact.stitched' : 'contact.stitch-part')}>
+                    <small className={s.stitched} data-feature="contact.stitched" title={t(a.stitchedFrom ? 'contact.stitched' : 'contact.stitch-part')}>
                       {a.stitchedFrom ? <Grid16Filled /> : <SquareHintArrowBack16Regular />}
                     </small>
                   )}

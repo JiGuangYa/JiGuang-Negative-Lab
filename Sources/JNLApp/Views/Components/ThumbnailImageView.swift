@@ -51,7 +51,7 @@ struct ThumbnailImageView: View {
                     .frame(width: 18, height: 15)
                     .background(.black.opacity(0.62), in: Capsule())
                     .padding(5)
-                    .offset(x: badgeNegative ? 32 : 0)
+                    .offset(y: badgeNegative ? -18 : 0)
                     .help(isPart ? L10n.catalogueTitle("windows.contact.stitch-part", fallback: "已拼入另一张照片")
                         : L10n.catalogueTitle("windows.contact.stitched", fallback: "拼接而成"))
                     .accessibilityHidden(true)

@@ -37,13 +37,18 @@ differently and given noise. Measured on macOS with an optimised build:
 | Registration, 2 x 2 shots with tilt and lens distortion, noise | < 0.3 px | 0.018 px worst |
 | Registration, 2 x 2 shots of 3000 x 2000 | < 0.3 px | 0.014 px worst |
 | Linearity of 16 px blocks, no noise | < 0.5 % | 0.04 % median, 0.12 % worst |
+| Linearity of 16 px blocks, two shots, 1 % noise | noise included | 0.21 % median |
+| Linearity of 16 px blocks, 2 x 2 shots of 3000 x 2000, 2 % noise | noise included | 0.40 % median, 1.9 % worst |
 | ΔE00 of 8 px blocks in the overlap, no noise (single shot) | within the noise | 0.012 (0.010) median, 0.034 (0.031) p99 |
 | ΔE00 of 8 px blocks in the overlap, 2 % noise (single shot) | within the noise | 0.115 (0.114) median, 0.381 (0.382) p99 |
 | Noise in the overlap (single shot) | unchanged | 2.354 % (2.355 %) |
 | Core Image reading the file, against its values | identical colour | 0.06 % worst |
 
-`Tests/JNLCoreTests/StitchingTests.swift` repeats the registration, linearity and refusal
-checks on both platforms.
+The numbers come from a separate measuring program, not from the test suite.
+`Tests/JNLCoreTests/StitchingTests.swift` keeps registration, linearity and the refusals
+within their goals. It is portable and part of the suite of both platforms; so far it has
+only been run on macOS. Reading the finished file with the Windows decoder has not been
+measured either. No real camera shots were used.
 
 ## Limits
 

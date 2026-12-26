@@ -14,6 +14,7 @@ private struct GradientDecoder: ScanDecoder {
         if url.lastPathComponent == "broken.tif" {
             throw StudioError(code: "decode", message: "broken.tif")
         }
+        if url.lastPathComponent.hasPrefix("part-") { return try StitchBridgeTests.part(url) }
         if url.lastPathComponent.hasPrefix("strip-") {
             let width = url.lastPathComponent == "strip-4.png" ? 640 : 960
             let pixels = (0..<(width * 112)).map { i -> SIMD4<Float> in
