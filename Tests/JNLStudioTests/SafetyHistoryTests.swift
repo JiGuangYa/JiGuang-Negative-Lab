@@ -91,6 +91,39 @@ struct HistoryBackupTests {
         #expect(preview.missing == ["Amber"] && preview.after.assets == [asset])
     }
 
+    @Test func restoringHistoryKeepsPhotoMetadataAndFrameIdentity() throws {
+        let capturedBefore = Date(timeIntervalSince1970: 100)
+        let capturedNow = Date(timeIntervalSince1970: 200)
+        var old = FilmAsset(url: URL(fileURLWithPath: "/scan.png"), capturedAt: capturedBefore)
+        var current = old
+        current.isFavorite = true
+        current.colorLabel = FilmColorLabel.red.rawValue
+        current.capturedAt = capturedNow
+        var record = FrameRecord()
+        record.number = "12"
+        record.place = "Kyoto"
+        current.record = record
+        current.sourceCrop = NormalizedRect(x: 0.1, y: 0.2, width: 0.6, height: 0.7)
+        current.sourceFrameIndex = 3
+        current.adjustments.exposure = 0.5
+        old.adjustments.exposure = -0.5
+        let rollID = UUID()
+        let roll = FilmRoll(id: rollID, name: "Roll", assets: [current])
+        let backup = HistoryBackup.Contents(rolls: [FilmRoll(id: rollID, name: "Roll", assets: [old])], looks: [:])
+
+        let preview = try #require(RollHistoryPreview(roll: roll, backup: backup,
+            allIDs: [current.id], looks: []))
+        let restored = try #require(preview.after.assets.first)
+        #expect(restored.importedAt == current.importedAt)
+        #expect(restored.isFavorite == current.isFavorite)
+        #expect(restored.colorLabel == current.colorLabel)
+        #expect(restored.capturedAt == current.capturedAt)
+        #expect(restored.record == current.record)
+        #expect(restored.sourceCrop == current.sourceCrop)
+        #expect(restored.sourceFrameIndex == current.sourceFrameIndex)
+        #expect(restored.adjustments.exposure == old.adjustments.exposure)
+    }
+
     @Test func skipCorruptedLatestCopyOnRecovery() async throws {
         let root = try temporaryFolder()
         let file = root.appendingPathComponent("library.json"), history = HistoryBackup(library: file)

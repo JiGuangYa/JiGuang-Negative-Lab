@@ -35,17 +35,25 @@ struct RollHistoryPreview: Sendable {
         for index in next.assets.indices {
             let current = roll.assets[index]
             guard var prior = saved[current.id] else { continue }
-            // Current disk identity, relationships and export history win.
+            // A dated restore changes development state only. Current file,
+            // culling, capture notes, frame identity and export metadata win.
             prior.url = current.url
             prior.filename = current.filename
+            prior.importedAt = current.importedAt
+            prior.capturedAt = current.capturedAt
+            prior.isFavorite = current.isFavorite
+            prior.colorLabel = current.colorLabel
             prior.originalFileInfo = current.originalFileInfo
             prior.lastExport = current.lastExport
             prior.trashedAt = current.trashedAt
+            prior.sourceCrop = current.sourceCrop
+            prior.sourceFrameIndex = current.sourceFrameIndex
             prior.copyOf = current.copyOf
             prior.copyIndex = current.copyIndex
             prior.sourceAssetID = current.sourceAssetID
             prior.rawSourceOrientation = current.rawSourceOrientation
             prior.rawEXIFOrientation = current.rawEXIFOrientation
+            prior.record = current.record
             prior.isLocked = current.isLocked
             guard current != prior else { continue }
             // The versions of a photo share its framing and kind of film.
