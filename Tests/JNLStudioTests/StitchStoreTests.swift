@@ -46,8 +46,11 @@ struct StitchStoreTests {
         await store.awaitPreview()
     }
 
+    /// What joining shots leaves beside them. The library in the same folder is
+    /// saved in the background, for a moment as a `.jnl-….part` of its own.
     private func files(_ library: DarkroomLibrary) throws -> [String] {
-        try FileManager.default.contentsOfDirectory(atPath: library.root.path).filter { $0.hasSuffix(".tif") || $0.hasPrefix(".jnl") }.sorted()
+        try FileManager.default.contentsOfDirectory(atPath: library.root.path)
+            .filter { $0.hasSuffix(".tif") || $0.hasPrefix(".jnl") && !$0.hasSuffix(".part") }.sorted()
     }
 
     @Test func twoShotsBecomeANewOriginal() async throws {
@@ -128,7 +131,7 @@ struct StitchStoreTests {
         try await finish(store)
         #expect(store.alert?.text.contains("足够的重叠") == true && store.alert?.text.contains("B.dng") == true)
         #expect(store.rolls[0].assets.count == 3 && store.undoManager?.canUndo != true)
-        #expect(try files(library).isEmpty)
+        #expect(try files(library) == [])
     }
 
     @Test func cancellingLeavesNothingBehind() async throws {
@@ -141,7 +144,7 @@ struct StitchStoreTests {
         try await finish(store)
         #expect(store.alert == nil && store.statusNotice.text == "已取消拼接")
         #expect(store.rolls[0].assets.count == 3)
-        #expect(try files(library).isEmpty)
+        #expect(try files(library) == [])
     }
 
     @Test func refusalsSayWhy() async throws {
