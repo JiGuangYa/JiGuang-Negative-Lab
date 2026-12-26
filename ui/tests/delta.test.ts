@@ -102,6 +102,8 @@ it('updates only rolls touched by an asset delta', () => {
     exportJobs: [],
   } as unknown as StudioState
   receive(previous)
+  const priorAssets = get().assets
+  const priorRollFor = get().rollFor
   const priorUntouchedRoll = get().rollFor.get('third')
   const delta: StateDelta = {
     baseRevision: 1000,
@@ -112,6 +114,8 @@ it('updates only rolls touched by an asset delta', () => {
   }
   const next = applyDelta(previous, delta)!
   receive(next, delta)
+  expect(get().assets).toBe(priorAssets)
+  expect(get().rollFor).toBe(priorRollFor)
   expect(get().assets.get('first')).toBe(first)
   expect(get().assets.get('second')?.rating).toBe(3)
   expect(get().rollFor.get('first')).toBe(get().rollFor.get('second'))

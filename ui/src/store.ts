@@ -242,8 +242,11 @@ export function receive(state: StudioState, delta?: StateDelta) {
     // with the whole library and briefly retained two complete maps. Update
     // only affected rolls and keep the maps shared for the common case.
     if (delta?.replacements.length && state.rolls.length === prev.state.rolls.length) {
-      const assets = new Map(prev.assets)
-      const rollFor = new Map(prev.rollFor)
+      // These maps are private to this store and are never exposed as
+      // historical snapshots. Mutating them avoids a second O(library-size)
+      // copy while the new immutable StudioState still carries the delta.
+      const assets = prev.assets
+      const rollFor = prev.rollFor
       const affected = new Set(delta.replacements.map(({ roll }) => roll))
       for (const index of affected) {
         const roll = state.rolls[index]
