@@ -34,6 +34,19 @@ struct ContactSheetView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 6)
                 }
+                if let roll = store.rollInView, let hint = store.exposureHintMessage(of: roll) {
+                    // jnl-feature: library.roll-exposure-hint
+                    Button { store.showConsistency(ofRoll: roll.id) } label: {
+                        Label(hint.text, systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .help(hint.text)
+                }
                 if store.isLibraryWriteProtected {
                     readOnlyBanner
                 }

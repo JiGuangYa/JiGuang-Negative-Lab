@@ -90,6 +90,7 @@ function Row({
     counts = useUI((s) => s.state.counts),
     selected = useUI((s) => (album ? s.state.selectedAlbumID : s.state.selectedRollID))
   const missing = useUI((s) => missingIn(s.state))
+  const exposureHint = useUI((s) => r && s.state.rollExposureHints?.[r.id])
   const item = r ?? album,
     hasMenu = !!item || id === 'trash'
   const active = section === id && (!item || item.id === selected)
@@ -127,6 +128,16 @@ function Row({
           <Badge>{counts[item?.id ?? id] ?? 0}</Badge>
         </span>
       </B>
+      {r && exposureHint && (
+        <B
+          data-feature="library.roll-exposure-hint"
+          className={s.more}
+          icon={<Warning16Regular className="warn" />}
+          title={exposureHint}
+          label={exposureHint}
+          onClick={() => command({ type: 'consistency', action: 'open', rollID: r.id })}
+        />
+      )}
       {hasMenu && (
         <B
           className={s.more}

@@ -25,7 +25,7 @@ int32_t jnl_scan_open(const uint16_t *path, uint32_t limit, JNLScan *scan);
 int32_t jnl_scan_read(JNLScan *scan, float *pixels, float *infrared);
 void jnl_scan_close(JNLScan *scan);
 int32_t jnl_raw_open(const uint16_t *path, uint32_t limit, JNLScan *scan);
-int32_t jnl_raw_read(JNLScan *scan, float *pixels, int legacy);
+int32_t jnl_raw_read(JNLScan *scan, float *pixels, uint8_t *clipping, int legacy);
 void jnl_raw_close(JNLScan *scan);
 const char *jnl_raw_error(int32_t status);
 

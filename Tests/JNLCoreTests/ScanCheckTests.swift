@@ -91,6 +91,17 @@ struct ScanCheckTests {
         #expect(ScanCheck(try map(red: 2, green: 2, blue: 2, mode: .unavailable), frame: .wholeFrame, base: nil).clipped == 0)
     }
 
+    @Test func rawClippingMaskIgnoresRedAloneButCountsGreen() throws {
+        let width = 1_200, height = 800
+        let pixels = [Float](repeating: 0.5, count: width * height * 4)
+        let redOnly = [UInt8](repeating: 1, count: width * height)
+        let redMap = try #require(ScanMap(width: width, height: height, rgba: pixels, clippingMode: .sensor, clippingMask: redOnly))
+        #expect(ScanCheck(redMap, frame: .wholeFrame, base: nil).clipped == 0)
+        let green = [UInt8](repeating: 2, count: width * height)
+        let greenMap = try #require(ScanMap(width: width, height: height, rgba: pixels, clippingMode: .sensor, clippingMask: green))
+        #expect(ScanCheck(greenMap, frame: .wholeFrame, base: nil).clipped > 0.2)
+    }
+
     @Test func aDarkFilmBaseIsUnderexposed() throws {
         let dark = RGBValue(red: 0.06, green: 0.04, blue: 0.02), map = try scan(light: dark)
         #expect(ScanCheck(map, frame: .wholeFrame, base: dark).isUnderexposed)

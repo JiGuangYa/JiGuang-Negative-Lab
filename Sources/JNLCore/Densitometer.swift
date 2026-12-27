@@ -90,15 +90,18 @@ public struct ScanMap: Hashable, Sendable {
     private let rgba: [Float]
     public let clippingMode: ScanClippingMode
     public let clippingLimits: RGBValue?
+    public let clippingMask: [UInt8]?
 
-    public init?(width: Int, height: Int, rgba: [Float], clippingMode: ScanClippingMode = .display, clippingLimits: RGBValue? = nil) {
+    public init?(width: Int, height: Int, rgba: [Float], clippingMode: ScanClippingMode = .display, clippingLimits: RGBValue? = nil, clippingMask: [UInt8]? = nil) {
         guard width > 0, height > 0, width <= Int.max / height / 4 else { return nil }
         guard rgba.count == width * height * 4 else { return nil }
+        guard clippingMask == nil || clippingMask?.count == width * height else { return nil }
         self.width = width
         self.height = height
         self.rgba = rgba
         self.clippingMode = clippingMode
         self.clippingLimits = clippingLimits
+        self.clippingMask = clippingMask
     }
 
     /// Density of every pixel, the top row first. Where the scan holds nothing

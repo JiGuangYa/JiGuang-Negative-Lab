@@ -1469,6 +1469,7 @@
 "consistency.aperture" = "Aperture %@";
 "consistency.iso" = "ISO %@";
 "consistency.exposure-hint" = "Roll exposure hint";
+"library.roll-exposure-hint" = "Roll exposure change hint";
 "windows.consistency.found" = "%@ frames differ from the roll";
 "windows.consistency.foundOne" = "1 frame differs from the roll";
 "windows.consistency.tooFew" = "Comparing takes at least 3 frames scanned with the same camera";
@@ -1951,8 +1952,6 @@
 "windows.scan.soft" = "Clearly less sharp than the rest of the roll; the scan may be out of focus";
 "windows.scan.brief.exposureChanged" = "Exposure changed";
 "windows.scan.exposureChanged" = "This frame was exposed differently from the earlier ones. The film is still on the stand, so you can shoot it again now.";
-"windows.scan.brief.rollExposureHint" = "Roll exposure changed";
-"windows.scan.rollExposureHint" = "The roll exposure changed. Open Roll Consistency for details, then use one manual exposure for the whole roll.";
 "windows.inspector.info.exported" = "Last export";
 "windows.inspector.info.exported-file" = "Show exported file";
 "windows.studio.nothingChanged" = "No photos have changed since their export";

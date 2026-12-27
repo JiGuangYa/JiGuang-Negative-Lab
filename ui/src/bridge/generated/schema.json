@@ -6318,6 +6318,12 @@
             }
           }
         },
+        "rollExposureHints": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
         "renderRevisions": {
           "type": "object",
           "additionalProperties": {
@@ -7979,8 +7985,7 @@
         "clipped",
         "underexposed",
         "soft",
-        "exposureChanged",
-        "rollExposureHint"
+        "exposureChanged"
       ]
     },
     "ImageMetadata": {

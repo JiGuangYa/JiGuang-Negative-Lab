@@ -168,7 +168,7 @@ int32_t jnl_raw_open(const uint16_t *path, uint32_t limit, JNLScan *s) {
     return 0;
 }
 
-int32_t jnl_raw_read(JNLScan *s, float *out, int legacy) {
+int32_t jnl_raw_read(JNLScan *s, float *out, uint8_t *clipping, int legacy) {
     libraw_data_t *raw = s->handle;
     int error = libraw_unpack(raw);
     if (!error) error = libraw_dcraw_process(raw);
@@ -255,8 +255,14 @@ int32_t jnl_raw_read(JNLScan *s, float *out, int legacy) {
                     ++count;
                 }
             }
+            uint8_t clipped = 0;
+            for (int k = 0; k < channels && k < 4; ++k) {
+                float white = 65535.f * fmaxf(0.0001f, raw->color.pre_mul[k]);
+                if (sums[k] / count >= 0.99f * white) clipped |= (uint8_t)(1u << k);
+            }
             size_t i = (size_t)y*s->width + x;
             if (reverse) i = (size_t)s->width*s->height - 1 - i;
+            if (clipping) clipping[i] = clipped;
             for (int c = 0; c < 3; ++c) {
                 double value = 0;
                 for (int k = 0; k < channels; ++k) value += matrix[c][k]*sums[k];

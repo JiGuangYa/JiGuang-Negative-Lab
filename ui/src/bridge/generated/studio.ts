@@ -946,6 +946,7 @@ export interface StudioState {
   changedExports: string[]
   degraded: Record<string, string>
   scanWarnings?: Record<string, ScanWarning[]>
+  rollExposureHints?: Record<string, string>
   renderRevisions: Record<string, number>
   metadata: Record<string, ImageMetadata>
   selectedAssetID?: string
@@ -1375,7 +1376,7 @@ export interface ExportMeasurement {
   base: RGBValue
   maximum: RGBValue
 }
-export type ScanWarning = "clipped" | "underexposed" | "soft" | "exposureChanged" | "rollExposureHint"
+export type ScanWarning = "clipped" | "underexposed" | "soft" | "exposureChanged"
 export interface ImageMetadata {
   pixelWidth: number
   pixelHeight: number

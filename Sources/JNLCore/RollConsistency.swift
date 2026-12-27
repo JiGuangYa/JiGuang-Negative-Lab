@@ -177,13 +177,20 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
                 - LinearDensityAnalyzer.median(Array(bases.prefix(third)))
             if abs(change) >= Self.minimumDrift { drift = change }
         }
-        exposureHint = Self.exposureHint(scans)
+        exposureHint = Self.exposureHint(scans, allowNewestOutlier: false)
+    }
+
+    /// Compares only the newest tethered frame with the earlier frames. A
+    /// single newest outlier is enough for this warning.
+    public static func latestExposureHint(_ scans: [RollScan]) -> RollExposureHint? {
+        guard scans.count >= 2 else { return nil }
+        return exposureHint(scans, allowNewestOutlier: true)
     }
 
     /// Decides from measured clear film first. EXIF is only a fallback when
     /// there is no trustworthy border series, because a lamp or aperture can
     /// compensate for a shutter change.
-    private static func exposureHint(_ scans: [RollScan]) -> RollExposureHint? {
+    private static func exposureHint(_ scans: [RollScan], allowNewestOutlier: Bool) -> RollExposureHint? {
         struct Border {
             let id: UUID
             let base: RGBValue
@@ -221,7 +228,11 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
             }
             let low = levels.min()!, high = levels.max()!, span = high - low
             guard span > 1 / 3 else { continue }
-            if levels.count >= 4 {
+            let latestDiffers = levels.count > 1
+                && abs(levels.last! - LinearDensityAnalyzer.median(Array(levels.dropLast()))) > 1 / 3
+            if allowNewestOutlier {
+                guard latestDiffers else { continue }
+            } else if levels.count >= 4 {
                 let hasSingleOutlier = levels.indices.contains { excluded in
                     let remaining = levels.enumerated().compactMap { index, value in index == excluded ? nil : value }
                     return (remaining.max()! - remaining.min()!) <= 1 / 3
@@ -271,6 +282,11 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
             }
             let low = values.min()!, high = values.max()!, span = high - low
             guard span > 1 / 3 else { continue }
+            if allowNewestOutlier {
+                let latestDiffers = values.count > 1
+                    && abs(values.last! - LinearDensityAnalyzer.median(Array(values.dropLast()))) > 1 / 3
+                guard latestDiffers else { continue }
+            }
             let changed: [UUID] = values.enumerated().compactMap { index, value in
                 guard index > 0 else { return nil }
                 let middle = LinearDensityAnalyzer.median(Array(values[..<index]))

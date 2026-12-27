@@ -1466,6 +1466,7 @@
 "consistency.aperture" = "絞り %@";
 "consistency.iso" = "ISO %@";
 "consistency.exposure-hint" = "ロール露出のヒント";
+"library.roll-exposure-hint" = "ロール露出変化のヒント";
 "windows.consistency.found" = "%@ コマがロール全体と異なります";
 "windows.consistency.foundOne" = "1 コマがロール全体と異なります";
 "windows.consistency.tooFew" = "比較するには、同じカメラでデジタイズしたコマが 3 つ以上必要です";
@@ -1928,8 +1929,6 @@
 "windows.scan.soft" = "ロールのほかのコマより明らかに甘く、ピントが外れている可能性があります";
 "windows.scan.brief.exposureChanged" = "露出が変わりました";
 "windows.scan.exposureChanged" = "このコマは前のコマと露出が違います。ネガがまだ複写台にあるので、今なら撮り直せます。";
-"windows.scan.brief.rollExposureHint" = "ロールの露出が変わりました";
-"windows.scan.rollExposureHint" = "ロール全体の複写露出が変わりました。ロールの一貫性で確認し、ロール全体で手動露出を使ってください。";
 "windows.inspector.info.exported" = "前回の書き出し";
 "windows.inspector.info.exported-file" = "書き出したファイルを表示";
 "windows.studio.nothingChanged" = "書き出し後に変更した写真はありません";

@@ -1466,6 +1466,7 @@
 "consistency.aperture" = "光圈 %@";
 "consistency.iso" = "ISO %@";
 "consistency.exposure-hint" = "整卷曝光提示";
+"library.roll-exposure-hint" = "膠卷曝光變化提示";
 "windows.consistency.found" = "%@ 張畫格與整卷不一致";
 "windows.consistency.foundOne" = "1 張畫格與整卷不一致";
 "windows.consistency.tooFew" = "至少要有 3 張用同一台相機翻拍的畫格才能比較";
@@ -1928,8 +1929,6 @@
 "windows.scan.soft" = "明顯不如整卷清晰，翻拍可能失焦";
 "windows.scan.brief.exposureChanged" = "曝光有變化";
 "windows.scan.exposureChanged" = "這一張的翻拍曝光和前面不同。底片還在翻拍架上，可以現在重拍。";
-"windows.scan.brief.rollExposureHint" = "整卷曝光有變化";
-"windows.scan.rollExposureHint" = "整卷翻拍曝光有變化。請查看整卷一致性，之後整卷使用手動曝光。";
 "windows.inspector.info.exported" = "上次匯出";
 "windows.inspector.info.exported-file" = "顯示匯出檔案";
 "windows.studio.nothingChanged" = "沒有匯出後改過的照片";

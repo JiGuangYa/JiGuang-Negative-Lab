@@ -1469,6 +1469,7 @@
 "consistency.aperture" = "光圈 %@";
 "consistency.iso" = "ISO %@";
 "consistency.exposure-hint" = "整卷曝光提示";
+"library.roll-exposure-hint" = "胶卷曝光变化提示";
 "windows.consistency.found" = "%@ 张画格与整卷不一致";
 "windows.consistency.foundOne" = "1 张画格与整卷不一致";
 "windows.consistency.tooFew" = "至少要有 3 张用同一台相机翻拍的画格才能比较";
@@ -1951,8 +1952,6 @@
 "windows.scan.soft" = "明显不如整卷清晰，翻拍可能失焦";
 "windows.scan.brief.exposureChanged" = "曝光有变化";
 "windows.scan.exposureChanged" = "这一张的翻拍曝光和前面不同。底片还在翻拍台上，可以现在重拍。";
-"windows.scan.brief.rollExposureHint" = "整卷曝光有变化";
-"windows.scan.rollExposureHint" = "整卷翻拍曝光有变化。请查看整卷一致性，之后整卷使用手动曝光。";
 "windows.inspector.info.exported" = "上次导出";
 "windows.inspector.info.exported-file" = "显示导出文件";
 "windows.studio.nothingChanged" = "没有导出后改过的照片";

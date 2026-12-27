@@ -59,9 +59,14 @@ extension WindowsImageDecoder {
                 throw WindowsImageDecoderError.imageTooLarge
             }
             var infrared = [Float](repeating: 0, count: scan.infrared == 0 ? 0 : count)
+            var clipping = [UInt8](repeating: 0, count: raw ? count : 0)
             let pixels = try [SIMD4<Float>](unsafeUninitializedCapacity: count) { pixels, initialized in
                 let result = pixels.withMemoryRebound(to: Float.self) { buffer -> Int32 in
-                    if raw { return jnl_raw_read(&scan, buffer.baseAddress, rawSourceOrientation == nil ? 1 : 0) }
+                    if raw {
+                        return clipping.withUnsafeMutableBufferPointer { mask in
+                            jnl_raw_read(&scan, buffer.baseAddress, mask.baseAddress, rawSourceOrientation == nil ? 1 : 0)
+                        }
+                    }
                     return infrared.withUnsafeMutableBufferPointer { plane in
                         jnl_scan_read(&scan, buffer.baseAddress, plane.isEmpty ? nil : plane.baseAddress)
                     }
@@ -81,7 +86,8 @@ extension WindowsImageDecoder {
                 : nil
             return (try LinearImage(width: width, height: height, pixels: pixels,
                                     infrared: infrared.isEmpty ? nil : infrared,
-                                    clippingMode: clippingMode, clippingLimits: limits), scan.metadata)
+                                    clippingMode: clippingMode, clippingLimits: limits,
+                                    clippingMask: clipping.isEmpty ? nil : clipping), scan.metadata)
         }
     }
 

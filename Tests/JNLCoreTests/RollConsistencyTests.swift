@@ -164,6 +164,17 @@ struct RollConsistencyTests {
         #expect(noBorder.exposureHint?.setting == .shutter)
     }
 
+    @Test("The newest tether frame is compared with earlier frames")
+    func latestTetherHint() {
+        let settings = DensityScanSession(camera: "X", exposureTimeSeconds: 1 / 80, apertureFNumber: 8, isoSpeed: 100)
+        for earlier in [3, 5, 20] {
+            let equal = (0...earlier).map { number in scan(number, light: 1, session: settings) }
+            #expect(RollConsistencyReport.latestExposureHint(equal) == nil)
+            let changed = (0...earlier).map { number in scan(number, light: number == earlier ? 0.5 : 1, session: settings) }
+            #expect(RollConsistencyReport.latestExposureHint(changed)?.changedFrameIDs.last == changed.last?.id)
+        }
+    }
+
     @Test("A constant shutter with a drifting base still produces a hint")
     func constantShutterBaseDrift() throws {
         let settings = DensityScanSession(camera: "X", exposureTimeSeconds: 1 / 80, apertureFNumber: 8, isoSpeed: 100)

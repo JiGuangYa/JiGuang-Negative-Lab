@@ -49,6 +49,13 @@ extension StudioBridge {
         return result.isEmpty ? nil : result
     }
 
+    private func rollExposureHints() -> [String: String]? {
+        let hints = Dictionary(uniqueKeysWithValues: store.rolls.compactMap { roll in
+            store.exposureHintMessage(of: roll).map { (roll.id.uuidString, $0.text) }
+        })
+        return hints.isEmpty ? nil : hints
+    }
+
     private func fixedDustState() -> FixedDustState? {
         guard let session = store.fixedDust else { return nil }
         return FixedDustState(
@@ -187,7 +194,7 @@ extension StudioBridge {
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
             stripLayout: stripLayout(), stripAnalyses: strips,
-            rolls: s.rolls, missingOriginals: missing, changedExports: changed, degraded: degraded, scanWarnings: scanWarnings(), renderRevisions: revisions, metadata: metadata,
+            rolls: s.rolls, missingOriginals: missing, changedExports: changed, degraded: degraded, scanWarnings: scanWarnings(), rollExposureHints: rollExposureHints(), renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,

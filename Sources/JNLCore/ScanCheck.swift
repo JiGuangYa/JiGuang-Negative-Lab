@@ -11,8 +11,6 @@ public enum ScanWarning: String, CaseIterable, Codable, Hashable, Sendable {
     case soft
     /// The newest tethered frame was exposed differently from earlier frames.
     case exposureChanged
-    /// A roll-level exposure change was found. This is attached to one frame only.
-    case rollExposureHint
 }
 
 /// One scan, measured before any correction.
@@ -67,9 +65,14 @@ public struct ScanCheck: Hashable, Sendable {
         case .display:
             limits = RGBValue(red: Double(displayFull), green: Double(displayFull), blue: Double(displayFull))
         case .sensor:
-            guard let supplied = scan.clippingLimits, supplied.red.isFinite, supplied.green.isFinite, supplied.blue.isFinite,
-                  supplied.red > 0, supplied.green > 0, supplied.blue > 0 else { return 0 }
-            limits = supplied
+            if let supplied = scan.clippingLimits, supplied.red.isFinite, supplied.green.isFinite, supplied.blue.isFinite,
+               supplied.red > 0, supplied.green > 0, supplied.blue > 0 {
+                limits = supplied
+            } else if scan.clippingMask != nil {
+                limits = RGBValue(red: 1, green: 1, blue: 1)
+            } else {
+                return 0
+            }
         case .unavailable:
             return 0
         }
@@ -77,10 +80,18 @@ public struct ScanCheck: Hashable, Sendable {
         scan.withPixels { pixels in
             for y in rows {
                 for x in columns {
-                    let i = (y * scan.width + x) * 4
-                    let count = (Double(pixels[i]) >= limits.red ? 1 : 0)
-                        + (Double(pixels[i + 1]) >= limits.green ? 1 : 0)
-                        + (Double(pixels[i + 2]) >= limits.blue ? 1 : 0)
+                    let pixelIndex = y * scan.width + x
+                    let i = pixelIndex * 4
+                    let count: Int
+                    if let mask = scan.clippingMask {
+                        let bits = mask[pixelIndex]
+                        let usable = bits & 0b110
+                        count = bits == 0b111 ? 3 : (usable == 0 ? 0 : (usable & 2 == 0 ? 1 : (usable & 4 == 0 ? 1 : 2)))
+                    } else {
+                        count = (Double(pixels[i]) >= limits.red ? 1 : 0)
+                            + (Double(pixels[i + 1]) >= limits.green ? 1 : 0)
+                            + (Double(pixels[i + 2]) >= limits.blue ? 1 : 0)
+                    }
                     if count == 3 { all += 1 } else if count > 0 { some += 1 }
                 }
             }
