@@ -46,12 +46,17 @@ struct RenamedFolderCasesTests {
         while store.sourceCheck.task != nil { try await Task.sleep(for: .milliseconds(5)) }
         store.cancelRenamedFolderSearch()
         let ids = store.rolls[0].assets.map(\.id)
+        // Long enough that a busy machine cannot let the wait run out here.
+        store.renamedFolderSelectionDelay = .seconds(600)
         await store.selectAsset(ids[1])
-        #expect(store.renamedFolderSelectionTask != nil)
+        let firstWait = try #require(store.renamedFolderSelectionTask)
         await store.selectAsset(ids[0])
-        #expect(store.renamedFolderSelectionTask != nil)
-        try await Task.sleep(for: .milliseconds(200))
-        #expect(store.renamedFolderOffer == nil)
+        let secondWait = try #require(store.renamedFolderSelectionTask)
+        #expect(firstWait.isCancelled && !secondWait.isCancelled)
+        #expect(store.renamedFolderSearchTask == nil && store.renamedFolderOffer == nil)
+        store.renamedFolderSelectionDelay = .milliseconds(10)
+        await store.selectAsset(ids[1])
+        #expect(secondWait.isCancelled)
         try await waitForSearch(store)
         let offer = try #require(store.renamedFolderOffer)
         #expect(offer.candidates.count == 1)
@@ -72,12 +77,13 @@ struct RenamedFolderCasesTests {
         store.refreshSourceAvailability()
         store.checkSources()
         while store.sourceCheck.task != nil { try await Task.sleep(for: .milliseconds(5)) }
+        store.renamedFolderSelectionDelay = .seconds(600)
         await store.selectAsset(try #require(store.rolls[0].assets.first?.id))
-        #expect(store.renamedFolderSelectionTask != nil)
+        let waiting = try #require(store.renamedFolderSelectionTask)
         store.cancelRenamedFolderSearch()
-        #expect(store.renamedFolderSelectionTask == nil)
-        try await Task.sleep(for: .milliseconds(500))
-        #expect(store.renamedFolderOffer == nil)
+        #expect(store.renamedFolderSelectionTask == nil && waiting.isCancelled)
+        await waiting.value
+        #expect(store.renamedFolderSearchTask == nil && store.renamedFolderOffer == nil)
     }
 
     private func equalNameFixture(twoOnlineAssets: Bool = false) throws ->
