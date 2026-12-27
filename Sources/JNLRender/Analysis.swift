@@ -59,7 +59,9 @@ extension Renderer {
         result.measureDensities(rgba: linear, width: 256, height: 192, on: canvas,
                                 manual: manual.map { _ in framing.aperture }, externalFilmBase: base)
         result.densityStatistics?.scanSession = session
+        result.densityStatistics?.rawDecodeRevision = .extendedHighlights
         result.sourceFlatFieldRevision = revision
+        result.rawDecodeRevision = .extendedHighlights
         if let manual { result.setManualAperture(manual, on: stored?.manualApertureLevel) }
         try Task.checkCancellation()
         return result

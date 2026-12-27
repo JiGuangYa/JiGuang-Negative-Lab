@@ -517,7 +517,8 @@ actor ImagePipeline: StudioSourceReader {
     func densityAnalysis(
         for asset: FilmAsset,
         flatFieldProfile: FlatFieldProfile? = nil,
-        maxDimension: CGFloat = 240
+        maxDimension: CGFloat = 240,
+        rawDecodeRevision: RawDecodeRevision? = nil
     ) throws -> FilmAnalysis {
         defer { context.clearCaches() }
         try Task.checkCancellation()
@@ -525,7 +526,9 @@ actor ImagePipeline: StudioSourceReader {
             for: asset,
             flatFieldProfile: flatFieldProfile,
             maxDimension: maxDimension,
-            rawDecodeRevision: .extendedHighlights
+            rawDecodeRevision: rawDecodeRevision
+                ?? asset.filmAnalysis?.effectiveRawDecodeRevision
+                ?? .extendedHighlights
         )
         try Task.checkCancellation()
         return try analyzeNegative(

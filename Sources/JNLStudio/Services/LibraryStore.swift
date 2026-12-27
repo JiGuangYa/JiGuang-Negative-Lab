@@ -2385,7 +2385,9 @@ package final class LibraryStore {
         do {
             let look = colorLook(for: renderAsset)
             let flatField = isShowingOriginal ? nil : flatFieldProfile(for: asset)
-            let rollReference = renderedFingerprint.rollDensityReference
+            let rollReference = forceAnalysis
+                ? renderedRollDensityReference(for: renderAsset, rawDecodeRevision: .extendedHighlights)
+                : renderedFingerprint.rollDensityReference
             let previewDimension = PreviewQuality.current(in: platform.defaults).maxDimension
             let first = renderAsset, source = asset
             async let rendered = pipeline.preview(
@@ -3171,21 +3173,41 @@ package final class LibraryStore {
     /// their own border, a manual Dmin sample or a brighter scan, so a roll
     /// change leaves their thumbnails and exports untouched; a frame that is
     /// about to be (re)analysed receives it in case it turns out borderless.
-    package func renderedRollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
-        Self.renderedReference(rollDensityReference(for: asset), for: asset)
+    package func renderedRollDensityReference(
+        for asset: FilmAsset, rawDecodeRevision: RawDecodeRevision? = nil
+    ) -> RollDensityReference? {
+        let reference: RollDensityReference?
+        if let rawDecodeRevision, let location = location(of: asset.id) {
+            reference = rollDensityReference(
+                in: rolls[location.roll],
+                session: asset.filmAnalysis?.densityStatistics?.scanSession,
+                rawDecodeRevision: rawDecodeRevision
+            )
+        } else {
+            reference = rollDensityReference(for: asset)
+        }
+        return Self.renderedReference(reference, for: asset, rawDecodeRevision: rawDecodeRevision)
     }
 
-    static func renderedReference(_ reference: RollDensityReference?, for asset: FilmAsset) -> RollDensityReference? {
+    static func renderedReference(
+        _ reference: RollDensityReference?, for asset: FilmAsset,
+        rawDecodeRevision: RawDecodeRevision? = nil
+    ) -> RollDensityReference? {
         guard asset.isConverted,
               asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
               let reference else { return nil }
         let revision = reference.sourceFlatFieldRevision
         if asset.adjustments.densityCalibration?.filmBaseReference(for: revision) != nil { return nil }
-        guard let analysis = asset.filmAnalysis,
-              analysis.sourceFlatFieldRevision == revision,
-              reference.rawDecodeRevision == analysis.effectiveRawDecodeRevision,
-              let statistics = analysis.densityStatistics else { return nil }
-        return reference.applies(to: statistics, flatFieldRevision: revision) ? reference : nil
+        if let analysis = asset.filmAnalysis {
+            guard analysis.sourceFlatFieldRevision == revision,
+                  reference.rawDecodeRevision == (rawDecodeRevision ?? analysis.effectiveRawDecodeRevision),
+                  let statistics = analysis.densityStatistics else { return nil }
+            return reference.applies(to: statistics, flatFieldRevision: revision) ? reference : nil
+        }
+        // A new borderless photo has no analysis yet, but can use the roll
+        // base matching the decoder that will measure it.
+        let expected = rawDecodeRevision ?? reference.rawDecodeRevision ?? .extendedHighlights
+        return reference.rawDecodeRevision == expected ? reference : nil
     }
 
     private func rollDensityReference(
@@ -3196,17 +3218,22 @@ package final class LibraryStore {
         let key = RollDensityKey(rollID: roll.id, session: session, rawDecodeRevision: rawDecodeRevision)
         if let cached = rollDensityReferenceCache[key] { return cached }
         let reference = Self.makeRollDensityReference(
-            in: roll, revision: roll.flatFieldProfile?.effectiveRenderRevision, session: session
+            in: roll, revision: roll.flatFieldProfile?.effectiveRenderRevision,
+            session: session, rawDecodeRevision: rawDecodeRevision
         )
         rollDensityReferenceCache[key] = reference
         return reference
     }
 
-    static func makeRollDensityReference(in roll: FilmRoll, revision: UUID?, session: DensityScanSession?) -> RollDensityReference? {
+    static func makeRollDensityReference(
+        in roll: FilmRoll, revision: UUID?, session: DensityScanSession?,
+        rawDecodeRevision: RawDecodeRevision? = nil
+    ) -> RollDensityReference? {
         // Virtual copies measure the same border and count once.
         var measured = Set<UUID>()
         let analyses = roll.assets.compactMap { sibling -> FilmAnalysis? in
             guard sibling.trashedAt == nil, sibling.isConverted, let analysis = sibling.filmAnalysis else { return nil }
+            if let rawDecodeRevision, analysis.effectiveRawDecodeRevision != rawDecodeRevision { return nil }
             if analysis.densityStatistics?.filmBaseSource == .filmBorder,
                !measured.insert(sibling.familyID).inserted { return nil }
             return analysis
