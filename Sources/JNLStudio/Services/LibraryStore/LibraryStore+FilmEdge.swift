@@ -117,7 +117,11 @@ package extension LibraryStore {
         let roll = rolls[location.roll].id
         func refuse(_ reason: FilmEdgeDetector.SourceFailure) { filmEdgeMeasurement = .init(phase: .refused, reason: reason.rawValue) }
         guard asset.isSlide != true else { return refuse(.slide) }
-        guard let aperture = asset.filmAnalysis?.effectiveAperture else { return refuse(.noBelievableAperture) }
+        guard let analysis = asset.filmAnalysis else { return refuse(.noBelievableAperture) }
+        // The scan is read as it lies. The frame of a straightened photo was
+        // found on the upright scan and stands askew on this one.
+        let aperture = analysis.frame(on: nil), frame = analysis.effectiveAperture
+        let level = analysis.manualAperture == nil ? analysis.apertureLevel : analysis.manualApertureLevel
         let engine = detailPipeline
         filmEdgeMeasurement = .init(phase: .measuring)
         filmEdgeMeasurementTask = Task { [weak self] in
@@ -125,8 +129,14 @@ package extension LibraryStore {
             do {
                 let measured = try await engine.measureFilmEdgeSource(for: asset, aperture: aperture, minimumLongEdge: 3_000)
                 guard !Task.isCancelled, let self else { return }
+                var edge = measured.snapshot
+                if let level, !measured.reliable {
+                    let canvas = ScanCanvas(level)
+                    edge.corners = [(frame.x, frame.y), (frame.maxX, frame.y), (frame.maxX, frame.maxY), (frame.x, frame.maxY)]
+                        .map { canvas.scanPoint(for: NormalizedPoint(x: $0.0, y: $0.1)) }
+                }
                 // The scan may have been turned into another photo meanwhile.
-                guard self.asset(withID: id)?.url == asset.url, setFilmEdgeSource(measured.snapshot, ofRoll: roll) else {
+                guard self.asset(withID: id)?.url == asset.url, setFilmEdgeSource(edge, ofRoll: roll) else {
                     throw FilmEdgeDetector.SourceFailure.outsideRoll
                 }
                 result = .init(phase: .ready, progress: 1)

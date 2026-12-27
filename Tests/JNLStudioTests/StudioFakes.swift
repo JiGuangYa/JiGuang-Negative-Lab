@@ -154,7 +154,7 @@ actor TestEngine: StudioImageEngine {
     ) async throws -> FilmEdgeDetector.SourceMeasurement {
         await Self.beforeEdge?()
         guard let edge = edges[asset.sourceFilename] else { throw FilmEdgeDetector.SourceFailure.noWholeHolesOnBothSides }
-        return .init(snapshot: edge, reliable: true)
+        return .init(snapshot: edge, reliable: edge.frameContour != nil)
     }
     /// Thumbnails drawn, and the film edge around each.
     private(set) var thumbnails: [(name: String, edge: UUID?)] = []

@@ -106,6 +106,26 @@ struct FilmEdgeStoreTests {
         #expect(store.rolls[0].filmEdgeSource == nil)
     }
 
+    @Test func theFrameOfAStraightenedPhotoIsFoundOnTheCrookedScan() async throws {
+        let level = ScanLevel(aspect: 1.5, degrees: 2)
+        let library = try await DarkroomLibrary(["A.png"]) { assets in
+            var analysis = FilmAnalysis.fallback
+            analysis.manualAperture = NormalizedRect(x: 0.2, y: 0.2, width: 0.6, height: 0.6)
+            analysis.manualApertureLevel = level
+            assets[0].filmAnalysis = analysis
+        }
+        defer { library.close() }
+        let store = library.store, id = library.asset.id
+        await library.engine.record(edge: testFilmEdge(of: id), forFile: "A.png")
+        store.measureFilmEdgeSource(id)
+        try await waitUntil { store.filmEdgeMeasurement.phase == .ready }
+        let corners = try #require(store.rolls[0].filmEdgeSource?.corners), canvas = ScanCanvas(level)
+        // On the upright scan the frame is level again.
+        let upright = corners.map(canvas.point(forScanPoint:))
+        #expect(abs(upright[0].x - 0.2) < 1e-9 && abs(upright[2].y - 0.8) < 1e-9 && abs(upright[0].y - upright[1].y) < 1e-9)
+        #expect(abs(corners[0].y - corners[1].y) > 0.01)
+    }
+
     @Test func theStageShowsTheFilmAroundThePictureUntilAToolNeedsTheSpace() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png"])
         defer { library.close() }
