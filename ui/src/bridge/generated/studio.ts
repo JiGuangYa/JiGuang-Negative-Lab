@@ -460,8 +460,13 @@ export interface RollCommand {
   id: string
   action: RollAction
   value?: string
+  relinkTargets?: RenamedFolderRelinkTarget[]
 }
 export type RollAction = "rename" | "remove" | "relink" | "relinkAll" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite" | "package"
+export interface RenamedFolderRelinkTarget {
+  rollID: string
+  folder: string
+}
 export interface CatalogCommand {
   action: CatalogAction
   id?: string
@@ -1394,10 +1399,6 @@ export interface RenamedFolderRollMatch {
   rollID: string
   matched: number
   total: number
-}
-export interface RenamedFolderRelinkTarget {
-  rollID: string
-  folder: string
 }
 export type ScanWarning = "clipped" | "underexposed" | "soft"
 export interface ImageMetadata {

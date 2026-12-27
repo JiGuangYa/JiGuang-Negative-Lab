@@ -1587,6 +1587,7 @@ struct RollCommand: Codable {
     let id: UUID
     let action: RollAction
     let value: String?
+    let relinkTargets: [RenamedFolderRelinkTarget]?
 }
 
 struct StripLayout: Codable {

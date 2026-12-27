@@ -433,7 +433,8 @@ struct FilmPreviewView: View {
                         let name = URL(fileURLWithPath: candidate.folder).lastPathComponent
                         Text(String(format: L10n.catalogueTitle("windows.preview.renamedFolder", fallback: "这个文件夹似乎改名为 %@。"), name))
                     }
-                    ForEach(renamedFolderCandidates, id: \.0.folder) { candidate, _ in
+                    let complete = renamedFolderCandidates.filter { $0.1.isFull }
+                    ForEach(complete.isEmpty ? renamedFolderCandidates : complete, id: \.0.folder) { candidate, _ in
                         Text(URL(fileURLWithPath: candidate.folder).lastPathComponent)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -446,9 +447,8 @@ struct FilmPreviewView: View {
                 if let offer = store.renamedFolderOffer,
                    !offer.searchIncomplete,
                    let (candidate, _) = renamedFolderCandidates.first(where: { $0.1.isFull }),
-                   renamedFolderCandidates.filter({ $0.1.isFull }).count == 1,
                    let rollID = renamedFolderRollID {
-                    if offer.relinkAllRollIDs.count > 1 {
+                    if offer.relinkAllRollIDs.count > 1 && renamedFolderCandidates.filter({ $0.1.isFull }).count == 1 {
                         Button(String(format: L10n.catalogueTitle("windows.preview.relinkAll", fallback: "重新关联全部 %@ 卷"), String(offer.relinkAllRollIDs.count))) {
                             let targets = Dictionary(uniqueKeysWithValues: offer.relinkAll.map {
                                 ($0.rollID, URL(fileURLWithPath: $0.folder, isDirectory: true))
@@ -461,6 +461,14 @@ struct FilmPreviewView: View {
                         Task { await store.relinkRoll(rollID, to: URL(fileURLWithPath: candidate.folder, isDirectory: true)) }
                     }
                     .buttonStyle(.glassProminent)
+                }
+                ForEach(Array(renamedFolderCandidates.dropFirst().enumerated()), id: \.offset) { _, pair in
+                    if pair.1.isFull, let rollID = renamedFolderRollID {
+                        Button(L10n.catalogueTitle("windows.preview.relink", fallback: "重新关联")) {
+                            Task { await store.relinkRoll(rollID, to: URL(fileURLWithPath: pair.0.folder, isDirectory: true)) }
+                        }
+                        .buttonStyle(.glassProminent)
+                    }
                 }
                 Button("重新定位胶卷…") {
                     store.relinkRollContainingAsset(asset.id)

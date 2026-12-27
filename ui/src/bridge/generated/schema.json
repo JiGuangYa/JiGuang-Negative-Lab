@@ -1912,6 +1912,12 @@
         },
         "value": {
           "type": "string"
+        },
+        "relinkTargets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RenamedFolderRelinkTarget"
+          }
         }
       },
       "required": [
@@ -1936,6 +1942,21 @@
         "negative",
         "blackAndWhite",
         "package"
+      ]
+    },
+    "RenamedFolderRelinkTarget": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "folder": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rollID",
+        "folder"
       ]
     },
     "CatalogCommand": {
@@ -4763,6 +4784,12 @@
             },
             "value": {
               "type": "string"
+            },
+            "relinkTargets": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/RenamedFolderRelinkTarget"
+              }
             }
           },
           "required": [
@@ -8067,21 +8094,6 @@
         "rollID",
         "matched",
         "total"
-      ]
-    },
-    "RenamedFolderRelinkTarget": {
-      "type": "object",
-      "properties": {
-        "rollID": {
-          "type": "string"
-        },
-        "folder": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "rollID",
-        "folder"
       ]
     },
     "ScanWarning": {

@@ -131,7 +131,7 @@ extension LibraryStore {
             var result = SourceRelinking()
             var move: SourceMove?
             if let primary {
-                result = await pipeline.relinkedSources(for: primary.assets, among: files,
+                result = await pipeline.relinkedSources(for: primary.assets.filter { $0.trashedAt == nil }, among: files,
                     flatFieldProfile: primary.flatFieldProfile, progress: progress)
                 for asset in primary.assets {
                     guard let match = result.matches[asset.id] else { continue }
@@ -150,7 +150,7 @@ extension LibraryStore {
                 var others = SourceRelinking(), ids = Set<UUID>()
                 for roll in before where roll.id != rollID {
                     guard !Task.isCancelled else { return }
-                    let found = await pipeline.movedOriginals(roll.assets, rule: move, profile: roll.flatFieldProfile, progress: progress)
+                    let found = await pipeline.movedOriginals(roll.assets.filter { $0.trashedAt == nil }, rule: move, profile: roll.flatFieldProfile, progress: progress)
                     if !found.matches.isEmpty { ids.insert(roll.id) }
                     others.add(found)
                 }
@@ -216,8 +216,16 @@ extension LibraryStore {
             var aggregate = SourceRelinking(), affected = Set<UUID>()
             for roll in before where folders[roll.id] != nil {
                 guard !Task.isCancelled, let folder = folders[roll.id] else { return }
-                let files = Self.expandURL(folder).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
-                let found = await pipeline.relinkedSources(for: roll.assets, among: files, flatFieldProfile: roll.flatFieldProfile)
+                let search = Task.detached {
+                    Self.expandURL(folder).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
+                }
+                let files = await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+                guard !Task.isCancelled else { return }
+                let progress: @MainActor @Sendable (String) -> Void = { [weak self] name in
+                    self?.importState?.filename = name
+                }
+                let found = await pipeline.relinkedSources(for: roll.assets.filter { $0.trashedAt == nil }, among: files,
+                                                            flatFieldProfile: roll.flatFieldProfile, progress: progress)
                 aggregate.add(found)
                 if found.matches.count == roll.assets.filter({ $0.trashedAt == nil }).count { affected.insert(roll.id) }
             }
@@ -225,6 +233,15 @@ extension LibraryStore {
                 statusNotice = aggregate.notice
                 alert = aggregate.notice
                 return
+            }
+            await awaitBatch()
+            guard !Task.isCancelled else { return }
+            for id in affected {
+                guard let old = before.first(where: { $0.id == id }), let current = activeRoll(id),
+                      old.assets.elementsEqual(current.assets, by: { $0.id == $1.id && $0.url == $1.url }) else {
+                    alert = StudioMessage("studio.relinkChanged", "核对期间胶卷内容已更改，请重新定位原片。")
+                    return
+                }
             }
             guard registerUndo("重新定位原片") else { return }
             var updated = rolls

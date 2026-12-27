@@ -65,6 +65,12 @@ private struct SearchPreparation: Sendable {
 }
 
 package extension StudioSourceReader {
+    private static func folderNameLikely(old: String, candidate: String) -> Bool {
+        let old = old.lowercased(), candidate = candidate.lowercased()
+        guard candidate.hasPrefix(old), candidate.count > old.count else { return candidate == old }
+        let next = candidate.dropFirst(old.count).first!
+        return !next.isLetter && !next.isNumber
+    }
     /// Search only the nearest reachable parent and its direct children. Each
     /// child may contain two levels of ordinary subfolders. Enumeration is
     /// capped by both count and wall time and always checks cancellation.
@@ -113,7 +119,7 @@ package extension StudioSourceReader {
         let values = candidates.map { key, matches in
             let likely = snapshot.compactMap { roll, assets -> UUID? in
                 let old = assets.first?.url.deletingLastPathComponent().lastPathComponent.lowercased() ?? ""
-                return URL(fileURLWithPath: key).lastPathComponent.lowercased().hasPrefix(old) ? roll.id : nil
+                return Self.folderNameLikely(old: old, candidate: URL(fileURLWithPath: key).lastPathComponent) ? roll.id : nil
             }
             return RenamedFolderCandidate(folder: key, matches: matches.values.sorted { $0.rollID.uuidString < $1.rollID.uuidString }, likelyRollIDs: likely)
         }.sorted { $0.folder.localizedStandardCompare($1.folder) == .orderedAscending }
