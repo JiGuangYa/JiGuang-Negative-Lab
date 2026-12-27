@@ -95,6 +95,7 @@ package extension LibraryStore {
             // As in the queue, the encoders open a file that is there.
             try Data().write(to: file, options: .withoutOverwriting)
             _ = try await withPagesPaused {
+                // Without `mounting`: the other application gets the photo itself.
                 try await exportPipeline.export(
                     asset: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),
                     rollDensityReference: renderedRollDensityReference(for: asset), to: file, recipe: recipe,

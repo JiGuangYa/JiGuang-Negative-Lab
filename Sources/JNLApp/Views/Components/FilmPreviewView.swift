@@ -29,6 +29,30 @@ struct FilmPreviewView: View {
             .disabled(!store.canPerform(command))
     }
 
+    private var renamedFolderRollID: UUID? {
+        store.selectedAsset.flatMap { asset in
+            store.rolls.first(where: { $0.assets.contains(where: { $0.id == asset.id }) })?.id
+        }
+    }
+
+    private var renamedFolderCandidates: [(RenamedFolderCandidate, RenamedFolderRollMatch)] {
+        guard let rollID = renamedFolderRollID, let offer = store.renamedFolderOffer else { return [] }
+        return offer.candidates.compactMap { candidate in
+            candidate.matches.first(where: { $0.rollID == rollID }).map { (candidate, $0) }
+        }
+        .enumerated()
+        // The likely folders first, otherwise as they were found.
+        .sorted { a, b in
+            let likely = (a.element.0.likelyRollIDs.contains(rollID), b.element.0.likelyRollIDs.contains(rollID))
+            return likely.0 == likely.1 ? a.offset < b.offset : likely.0
+        }
+        .map(\.element)
+    }
+
+    private func renamedFolderAlsoFits(_ candidate: RenamedFolderCandidate, rollID: UUID) -> Int {
+        candidate.matches.count { $0.rollID != rollID && $0.isFull }
+    }
+
     var body: some View {
         ZStack {
             AppTheme.canvas
@@ -179,7 +203,13 @@ struct FilmPreviewView: View {
                     width: max(1, proxy.size.width - horizontalPadding * 2),
                     height: max(1, proxy.size.height - verticalPadding * 2)
                 )
-                let fittedSize = aspectFit(image.size, inside: availableSize)
+                // The film of the roll lies around the picture, which keeps
+                // the middle of the stage and all of its coordinates.
+                let edge = isAhead ? nil : store.stageFilmEdge
+                let reach = edge?.reach ?? (x: 1, y: 1)
+                let fittedSize = aspectFit(image.size, inside: CGSize(
+                    width: availableSize.width / reach.x, height: availableSize.height / reach.y
+                ))
                 // The whole stage takes the hand, also beside the photo.
                 let stage = CGRect(
                     x: (fittedSize.width - proxy.size.width) / 2, y: (fittedSize.height - proxy.size.height) / 2,
@@ -232,6 +262,9 @@ struct FilmPreviewView: View {
                         }
                         // Beside a tilted scan there is no photo.
                         .clipShape(ScanShape(corners: isAhead ? nil : store.scanOutline))
+                        .background {
+                            if let edge { FilmEdgeCanvas(mount: edge, tone: store.selectedAsset?.adjustments.borderTone, picture: fittedSize) }
+                        }
 
                         if let preset = store.shownPresetPreview {
                             Image(nsImage: preset.image.nsImage)
@@ -364,6 +397,7 @@ struct FilmPreviewView: View {
                                 menuCommand(.copyPhotos)
                                 menuCommand(.copy)
                                 menuCommand(.paste)
+                                if let asset = store.selectedAsset { FilmEdgeSourceButton(asset: asset) }
                                 Divider()
                                 menuCommand(.exportSelection)
                                 menuCommand(.reveal)
@@ -408,8 +442,66 @@ struct FilmPreviewView: View {
             ContentUnavailableView {
                 Label("原片已离线", systemImage: "externaldrive.badge.exclamationmark")
             } description: {
-                Text("原片文件夹可能被移动或外置硬盘尚未连接。")
+                if let offer = store.renamedFolderOffer {
+                    let selectedOffline = renamedFolderRollID.map { offer.offlineRollIDs.contains($0) } ?? offer.offlineVolume
+                    if selectedOffline {
+                        Text(L10n.catalogueTitle("windows.preview.offlineVolume", fallback: "存放原片的磁盘未连接。连接后才能查找原片。"))
+                    } else if offer.searchIncomplete {
+                        Text(L10n.catalogueTitle("windows.preview.renamedFolderIncomplete", fallback: "附近查找尚未完成，暂不确定文件夹。"))
+                    } else if renamedFolderCandidates.isEmpty {
+                        Text("原片文件夹可能被移动或外置硬盘尚未连接。")
+                    } else if let candidate = renamedFolderCandidates.first(where: { $0.1.isFull })?.0 {
+                        let name = URL(fileURLWithPath: candidate.folder).lastPathComponent
+                        Text(String(format: L10n.catalogueTitle("windows.preview.renamedFolder", fallback: "这个文件夹似乎改名为 %@。"), name))
+                    } else {
+                        Text(L10n.catalogueTitle("windows.preview.renamedFolderPartial", fallback: "附近找到了一部分原片，但还不完整。"))
+                    }
+                } else {
+                    Text("原片文件夹可能被移动或外置硬盘尚未连接。")
+                }
             } actions: {
+                // jnl-feature: library.renamed-folder-relink
+                if let offer = store.renamedFolderOffer,
+                   !offer.searchIncomplete,
+                   let rollID = renamedFolderRollID {
+                    let complete = renamedFolderCandidates.filter { $0.1.isFull }
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(complete.enumerated()), id: \.offset) { _, pair in
+                            let candidate = pair.0
+                            let name = URL(fileURLWithPath: candidate.folder).lastPathComponent
+                            let alsoFits = renamedFolderAlsoFits(candidate, rollID: rollID)
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(name).lineLimit(1)
+                                    if candidate.likelyRollIDs.contains(rollID) {
+                                        Text(L10n.catalogueTitle("windows.preview.likely", fallback: "可能是"))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer(minLength: 4)
+                                Button(L10n.catalogueTitle("windows.preview.relink", fallback: "重新关联")) {
+                                    Task { await store.relinkRoll(rollID, to: URL(fileURLWithPath: candidate.folder, isDirectory: true)) }
+                                }
+                                .buttonStyle(.glassProminent)
+                                if alsoFits > 0 {
+                                    Text(String(format: L10n.catalogueTitle("windows.preview.relinkAlso", fallback: "也适用于其他 %@ 卷"), String(alsoFits)))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        if offer.relinkAllRollIDs.count > 1 && complete.count == 1 {
+                            Button(String(format: L10n.catalogueTitle("windows.preview.relinkAll", fallback: "重新关联全部 %@ 卷"), String(offer.relinkAllRollIDs.count))) {
+                                let grouped = Dictionary(grouping: offer.relinkAll, by: \.rollID)
+                                guard grouped.values.allSatisfy({ $0.count == 1 }) else { return }
+                                let targets = grouped.compactMapValues { $0.first.map { URL(fileURLWithPath: $0.folder, isDirectory: true) } }
+                                Task { await store.relinkRolls(to: targets) }
+                            }
+                            .buttonStyle(.glassProminent)
+                        }
+                    }
+                }
                 Button("重新定位胶卷…") {
                     store.relinkRollContainingAsset(asset.id)
                 }
@@ -423,9 +515,13 @@ struct FilmPreviewView: View {
                 } description: {
                     Text("支持 NEF、CR3、ARW、DNG 等相机 RAW 以及 TIFF、JPEG、PNG、HEIC。可直接把文件夹拖进窗口。")
                 } actions: {
-                    Button("导入胶片…") { store.importWithPanel() }
-                        .buttonStyle(.glassProminent)
-                        .disabled(store.isImporting)
+                    HStack(spacing: 10) {
+                        Button("导入胶片…") { store.importWithPanel() }
+                            .buttonStyle(.glassProminent)
+                            .disabled(store.isImporting)
+                        Button(L10n.catalogueTitle("tether.copyingGuide", fallback: "查看完整翻拍要点")) { store.openGuide("copying") }
+                            .buttonStyle(.link)
+                    }
                 }
             } else {
                 ContentUnavailableView {
@@ -2255,5 +2351,48 @@ private struct PerspectiveGuide: View {
         }
         .frame(width: canvas.width, height: canvas.height)
         .coordinateSpace(name: "perspective")
+    }
+}
+
+/// The film around the picture on the stage, in the colours of the export.
+// jnl-feature: frame.roll-edge
+private struct FilmEdgeCanvas: View {
+    let mount: FilmEdgeMount
+    let tone: BorderTone?
+    let picture: CGSize
+
+    var body: some View {
+        let tone = NegativeBorderTone(rawValue: (tone ?? .warmWhite).rawValue) ?? .warmWhite
+        let frame = mount.pictureFrame
+        let size = CGSize(width: picture.width / frame.width, height: picture.height / frame.height)
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(tone.film)))
+            var holes = Path()
+            for hole in mount.holes {
+                holes.addLines(hole.contour.map { CGPoint(x: $0.x * size.width, y: (1 - $0.y) * size.height) })
+                holes.closeSubpath()
+            }
+            context.fill(holes, with: .color(Color(tone.paper)))
+        }
+        .frame(width: size.width, height: size.height)
+        .offset(x: (0.5 - frame.x - frame.width / 2) * size.width, y: (frame.y + frame.height / 2 - 0.5) * size.height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private extension Color {
+    init(_ value: RGBValue) { self.init(.sRGB, red: value.red, green: value.green, blue: value.blue) }
+}
+
+/// Takes the film edge of this frame for its whole roll.
+struct FilmEdgeSourceButton: View {
+    @Environment(LibraryStore.self) private var store
+    let asset: FilmAsset
+
+    var body: some View {
+        if asset.isConverted, asset.isSlide != true {
+            Button(L10n.catalogueTitle("filmEdge.usePhoto", fallback: "本卷用这张的片边")) { store.measureFilmEdgeSource(asset.id) }
+        }
     }
 }

@@ -862,7 +862,7 @@ package extension FilmAsset {
     /// The same as `framing`, of the picture that a crop is taken from.
     private func picture(aspect: Double) -> ScanFraming {
         var bare = adjustments
-        bare.preserveSprockets = false
+        bare.setFilmEdgeChoice(.none)
         return ScanFraming(bare, analysis: isConverted ? filmAnalysis : nil, aspect: aspect)
     }
 
@@ -1095,6 +1095,9 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
     package var sharedRange: SharedDensityRange?
     /// The colour of white, taken from another roll.
     package var borrowedWhite: BorrowedWhite?
+    /// The optional physical edge used by photos that choose the roll edge.
+    /// Missing in older libraries, which therefore have no roll edge.
+    package var filmEdgeSource: FilmEdgeSourceSnapshot?
     /// Photos added to a roll of reversal film are slides from the start.
     /// Stored only when true.
     package var isSlide: Bool?
@@ -1128,6 +1131,7 @@ package struct FilmRoll: Identifiable, Codable, Hashable, Sendable {
         self.processing = processing
         self.rawOrientationPolicy = rawOrientationPolicy
         self.flatFieldProfile = flatFieldProfile
+        self.filmEdgeSource = nil
         self.assets = assets
         archive = FilmRollArchive(filmCamera: filmCamera, filmLens: filmLens, ratedISO: ratedISO, rollNotes: rollNotes)
     }

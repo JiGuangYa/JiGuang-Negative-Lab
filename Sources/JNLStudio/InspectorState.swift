@@ -65,7 +65,7 @@ package extension LibraryStore {
             return L10n.text("反转片的裁剪框位于整张扫描内，在拉直与梯形校正之后生效。按 R 进入裁剪，⏎ 完成，X 切换横竖。")
         }
         if asset.adjustments.preserveSprockets {
-            return L10n.text("保留齿孔时，裁去的画面以边框色遮挡、片边与齿孔保留；关闭“保留齿孔”即输出裁剪后的画面。裁剪在拉直与梯形校正之后，导出一致。")
+            return L10n.text("片边选“原片”时，裁去的画面以边框色遮挡，片边与齿孔保留；选“无”即输出裁剪后的画面。裁剪在拉直与梯形校正之后，导出一致。")
         }
         return L10n.text("裁剪在拉直与梯形校正之后生效，导出与缩略图一致。按 R 进入裁剪，⏎ 完成，X 切换横竖。")
     }

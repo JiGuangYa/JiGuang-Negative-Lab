@@ -406,7 +406,7 @@ package extension LibraryStore {
         case .ratio:
             return .init(.ratio, .frame, .crop, "裁剪比例", .picker, \FilmAdjustments.crop)
         case .sprockets:
-            return .init(.sprockets, .frame, .border, "保留齿孔", .toggle, \FilmAdjustments.preserveSprockets)
+            return .init(.sprockets, .frame, .border, "片边", .toggle, \FilmAdjustments.preserveSprockets)
         case .border:
             return .init(.border, .frame, .border, "边框底色", .picker, \FilmAdjustments.borderTone)
         case .flatField:

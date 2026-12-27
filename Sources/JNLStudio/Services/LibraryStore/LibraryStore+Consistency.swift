@@ -33,6 +33,27 @@ struct ConsistencyMeasurement {
     let statistics: DensityStatistics?
 }
 
+/// What decides whether and how a photo counts for the exposure hint.
+struct ExposureHintInput: Equatable {
+    let familyID: UUID
+    let isTrashed: Bool
+    let isBlackAndWhite: Bool
+    let isSlide: Bool
+    let isStitched: Bool
+    let stitchedInto: UUID?
+    let statistics: DensityStatistics?
+
+    init(_ asset: FilmAsset) {
+        familyID = asset.familyID
+        isTrashed = asset.trashedAt != nil
+        isBlackAndWhite = asset.isBlackAndWhite == true
+        isSlide = asset.isSlide == true
+        isStitched = asset.isStitched
+        stitchedInto = asset.stitchedInto
+        statistics = asset.filmAnalysis?.densityStatistics
+    }
+}
+
 package extension LibraryStore {
     private var consistencyRoll: FilmRoll? {
         rollInView ?? consistency.flatMap { session in activeRoll(session.rollID) }
@@ -51,7 +72,7 @@ package extension LibraryStore {
     /// The result in a sentence, followed by what may have caused it.
     var consistencyNotes: [StudioMessage] {
         guard let report = consistency?.report else { return [] }
-        guard report.measuredCount > 0 else {
+        guard report.measuredCount > 0 || report.exposureHint != nil else {
             return [StudioMessage("consistency.tooFew", "至少要有 3 张用同一台相机翻拍的画格才能比较")]
         }
         let outliers = report.outliers
@@ -66,9 +87,74 @@ package extension LibraryStore {
         } else if outliers.contains(where: { $0.issues.contains(.dimBase) || $0.issues.contains(.brightBase) }) {
             notes.append(StudioMessage("consistency.flicker", "片基忽明忽暗：胶片不会变，变的是翻拍的光源或曝光"))
         }
+        if let hint = report.exposureHint {
+            notes.append(StudioMessage("consistency.exposureHint", "翻拍曝光有变化：%@", exposureHintDetail(hint)))
+        }
         let colourless = activeRoll(consistency?.rollID).map(consistencyAssets)?.count { $0.isBlackAndWhite == true } ?? 0
         if colourless > 0 { notes.append(StudioMessage("consistency.blackAndWhite", "%@ 张黑白负片不比较偏色", colourless)) }
         return notes
+    }
+
+    /// A photo or the library changed in a way that can change the hints.
+    /// They are compared with their photos when they are next read.
+    func recheckExposureHints(of rollID: UUID? = nil) {
+        exposureHintRevision &+= 1
+        if let rollID { exposureHintsChecked.remove(rollID) } else { exposureHintsChecked.removeAll(keepingCapacity: true) }
+    }
+
+    /// Exposure hint for a roll even before its consistency panel is opened.
+    func exposureHintMessage(of roll: FilmRoll) -> StudioMessage? {
+        if !exposureHintsChecked.contains(roll.id) {
+            let scans = consistencyAssets(of: roll).enumerated().map { index, asset in
+                RollScan(id: asset.id, number: index + 1, statistics: asset.filmAnalysis?.densityStatistics,
+                         isBlackAndWhite: asset.isBlackAndWhite == true)
+            }
+            if exposureHints[roll.id]?.scans != scans {
+                exposureHints[roll.id] = (scans, RollConsistencyReport.exposureHint(scans))
+            }
+            exposureHintsChecked.insert(roll.id)
+        }
+        // Worded here: the language can change.
+        return exposureHints[roll.id]?.hint.map {
+            StudioMessage("consistency.exposureHint", "翻拍曝光有变化：%@", exposureHintDetail($0))
+        }
+    }
+
+    /// The hints of all rolls in the library, by roll.
+    func exposureHintMessages() -> [UUID: StudioMessage] {
+        let active = activeRolls, ids = Set(active.map(\.id))
+        exposureHints = exposureHints.filter { ids.contains($0.key) }
+        exposureHintsChecked.formIntersection(ids)
+        return Dictionary(uniqueKeysWithValues: active.compactMap { roll in exposureHintMessage(of: roll).map { (roll.id, $0) } })
+    }
+
+    private func exposureHintDetail(_ hint: RollExposureHint) -> String {
+        func phrase(_ key: String, _ fallback: String, _ value: String) -> String {
+            L10n.catalogueTitle(key, fallback: fallback).replacingOccurrences(of: "%@", with: value)
+        }
+        func range(_ low: Double?, _ high: Double?, _ format: (Double) -> String) -> String {
+            guard let low, let high else { return "" }
+            let a = format(low), b = format(high)
+            return a == b ? a : a + "–" + b
+        }
+        let shutter = range(hint.shutterMinimum, hint.shutterMaximum, Self.shutterText)
+        let shutterVaries = hint.shutterMinimum.flatMap { low in hint.shutterMaximum.map { abs(log2($0 / low)) > 1 / 3 } } == true
+        let isoVaries = hint.isoMinimum.flatMap { low in hint.isoMaximum.map { abs(log2($0 / low)) > 1 / 3 } } == true
+        switch hint.setting {
+        case .filmBase:
+            var text = phrase("consistency.baseDifference", "约 %@ 档", String(format: "%.1f", hint.rangeEV))
+            if !shutter.isEmpty { text += phrase("consistency.shutterRange", "（快门 %@）", shutter) }
+            text += (shutterVaries || isoVaries)
+                ? L10n.catalogueTitle("consistency.manualExposureAdvice", fallback: "，请整卷使用手动曝光")
+                : L10n.catalogueTitle("consistency.lampApertureAdvice", fallback: "，检查灯箱预热，并用胶带固定光圈环")
+            return text
+        case .shutter:
+            return phrase("consistency.shutter", "快门 %@", shutter) + L10n.catalogueTitle("consistency.manualExposureAdvice", fallback: "，请整卷使用手动曝光")
+        case .aperture:
+            return phrase("consistency.aperture", "光圈 %@", range(hint.apertureMinimum, hint.apertureMaximum) { "f/" + String(format: "%.1f", $0) })
+        case .iso:
+            return phrase("consistency.iso", "ISO %@", range(hint.isoMinimum, hint.isoMaximum) { String(Int($0.rounded())) }) + L10n.catalogueTitle("consistency.manualExposureAdvice", fallback: "，请整卷使用手动曝光")
+        }
     }
 
     func toggleConsistency() {
@@ -136,7 +222,10 @@ package extension LibraryStore {
     /// Every negative once, versions of a photo being one.
     private func consistencyAssets(of roll: FilmRoll) -> [FilmAsset] {
         var seen = Set<UUID>()
-        return roll.assets.filter { $0.trashedAt == nil && $0.isSlide != true && seen.insert($0.familyID).inserted }
+        return roll.assets.filter {
+            $0.trashedAt == nil && $0.isSlide != true && !$0.isStitched && !isStitchPart($0)
+                && seen.insert($0.familyID).inserted
+        }
     }
 
     private func consistencySource(_ asset: FilmAsset, _ roll: FilmRoll) -> ConsistencyMeasurement.Source {
@@ -198,6 +287,12 @@ package extension LibraryStore {
             guard !Task.isCancelled else { return }
             self?.consistencyTask = nil
         }
+    }
+
+    private static func shutterText(_ seconds: Double) -> String {
+        guard seconds > 0, seconds < 1 else { return String(format: "%.1fs", seconds) }
+        let denominator = (1 / seconds).rounded()
+        return "1/" + String(Int(denominator))
     }
 
     // MARK: Selecting frames

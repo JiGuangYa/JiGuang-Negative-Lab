@@ -341,19 +341,19 @@ Windows UI on target hardware, including decoding and presentation.
 | sweep-linear-local | JPEG adobeRGB1998 | 480×320 | 0.0198 | 0.5561 | — | pass |
 | sweep-linear-local | TIFF8 adobeRGB1998 | 480×320 | 0.0198 | 0.5561 | — | pass |
 | sweep-linear-local | TIFF16 adobeRGB1998 | 480×320 | 0.0154 | 0.0782 | — | pass |
-| sweep-flat-field | preview | 480×320 | 0.0398 | 0.5019 | 0.1440 | pass |
-| sweep-flat-field | preview thumb | 240×160 | 0.1142 | 0.6711 | — | pass |
+| sweep-flat-field | preview | 480×320 | 0.0251 | 0.4978 | 0.1440 | pass |
+| sweep-flat-field | preview thumb | 240×160 | 0.1042 | 0.6913 | — | pass |
 | sweep-flat-field | detail | 279×164 | 0.0277 | 0.4550 | — | pass |
-| sweep-flat-field | thumb | 240×160 | 0.0322 | 0.4762 | — | pass |
-| sweep-flat-field | JPEG sRGB | 480×320 | 0.0364 | 0.4622 | — | pass |
-| sweep-flat-field | TIFF8 sRGB | 480×320 | 0.0364 | 0.4622 | — | pass |
-| sweep-flat-field | TIFF16 sRGB | 480×320 | 0.0320 | 0.1508 | — | pass |
-| sweep-flat-field | JPEG displayP3 | 480×320 | 0.0398 | 0.5019 | — | pass |
-| sweep-flat-field | TIFF8 displayP3 | 480×320 | 0.0398 | 0.5019 | — | pass |
-| sweep-flat-field | TIFF16 displayP3 | 480×320 | 0.0329 | 0.1641 | — | pass |
-| sweep-flat-field | JPEG adobeRGB1998 | 480×320 | 0.0445 | 0.5277 | — | pass |
-| sweep-flat-field | TIFF8 adobeRGB1998 | 480×320 | 0.0445 | 0.5277 | — | pass |
-| sweep-flat-field | TIFF16 adobeRGB1998 | 480×320 | 0.0384 | 0.1629 | — | pass |
+| sweep-flat-field | thumb | 240×160 | 0.0217 | 0.4751 | — | pass |
+| sweep-flat-field | JPEG sRGB | 480×320 | 0.0217 | 0.4595 | — | pass |
+| sweep-flat-field | TIFF8 sRGB | 480×320 | 0.0217 | 0.4595 | — | pass |
+| sweep-flat-field | TIFF16 sRGB | 480×320 | 0.0173 | 0.1500 | — | pass |
+| sweep-flat-field | JPEG displayP3 | 480×320 | 0.0251 | 0.4978 | — | pass |
+| sweep-flat-field | TIFF8 displayP3 | 480×320 | 0.0251 | 0.4978 | — | pass |
+| sweep-flat-field | TIFF16 displayP3 | 480×320 | 0.0183 | 0.1628 | — | pass |
+| sweep-flat-field | JPEG adobeRGB1998 | 480×320 | 0.0298 | 0.5263 | — | pass |
+| sweep-flat-field | TIFF8 adobeRGB1998 | 480×320 | 0.0298 | 0.5263 | — | pass |
+| sweep-flat-field | TIFF16 adobeRGB1998 | 480×320 | 0.0233 | 0.1620 | — | pass |
 | heal-far | preview | 480×320 | 0.0177 | 0.5327 | 0.1709 | pass |
 | heal-far | preview thumb | 240×160 | 0.1228 | 1.0656 | — | pass |
 | heal-far | detail | 279×164 | 0.0220 | 0.4417 | — | pass |
@@ -367,19 +367,19 @@ Windows UI on target hardware, including decoding and presentation.
 | heal-far | JPEG adobeRGB1998 | 480×320 | 0.0216 | 0.5827 | — | pass |
 | heal-far | TIFF8 adobeRGB1998 | 480×320 | 0.0216 | 0.5827 | — | pass |
 | heal-far | TIFF16 adobeRGB1998 | 480×320 | 0.0169 | 0.0785 | — | pass |
-| heal-diagonal | preview | 480×320 | 0.0158 | 0.4170 | 0.1465 | pass |
-| heal-diagonal | preview thumb | 240×160 | 0.1015 | 0.6711 | — | pass |
+| heal-diagonal | preview | 480×320 | 0.0152 | 0.4169 | 0.1465 | pass |
+| heal-diagonal | preview thumb | 240×160 | 0.1027 | 0.7067 | — | pass |
 | heal-diagonal | detail | 279×164 | 0.0197 | 0.4079 | — | pass |
-| heal-diagonal | thumb | 240×160 | 0.0208 | 0.4130 | — | pass |
-| heal-diagonal | JPEG sRGB | 480×320 | 0.0138 | 0.3879 | — | pass |
-| heal-diagonal | TIFF8 sRGB | 480×320 | 0.0138 | 0.3879 | — | pass |
-| heal-diagonal | TIFF16 sRGB | 480×320 | 0.0113 | 0.0768 | — | pass |
-| heal-diagonal | JPEG displayP3 | 480×320 | 0.0158 | 0.4170 | — | pass |
-| heal-diagonal | TIFF8 displayP3 | 480×320 | 0.0158 | 0.4170 | — | pass |
-| heal-diagonal | TIFF16 displayP3 | 480×320 | 0.0125 | 0.0877 | — | pass |
-| heal-diagonal | JPEG adobeRGB1998 | 480×320 | 0.0192 | 0.4383 | — | pass |
-| heal-diagonal | TIFF8 adobeRGB1998 | 480×320 | 0.0192 | 0.4383 | — | pass |
-| heal-diagonal | TIFF16 adobeRGB1998 | 480×320 | 0.0172 | 0.0878 | — | pass |
+| heal-diagonal | thumb | 240×160 | 0.0165 | 0.4123 | — | pass |
+| heal-diagonal | JPEG sRGB | 480×320 | 0.0133 | 0.3875 | — | pass |
+| heal-diagonal | TIFF8 sRGB | 480×320 | 0.0133 | 0.3875 | — | pass |
+| heal-diagonal | TIFF16 sRGB | 480×320 | 0.0108 | 0.0768 | — | pass |
+| heal-diagonal | JPEG displayP3 | 480×320 | 0.0152 | 0.4169 | — | pass |
+| heal-diagonal | TIFF8 displayP3 | 480×320 | 0.0152 | 0.4169 | — | pass |
+| heal-diagonal | TIFF16 displayP3 | 480×320 | 0.0120 | 0.0877 | — | pass |
+| heal-diagonal | JPEG adobeRGB1998 | 480×320 | 0.0187 | 0.4383 | — | pass |
+| heal-diagonal | TIFF8 adobeRGB1998 | 480×320 | 0.0187 | 0.4383 | — | pass |
+| heal-diagonal | TIFF16 adobeRGB1998 | 480×320 | 0.0162 | 0.0878 | — | pass |
 | heal-overlap | preview | 480×320 | 0.0182 | 0.5427 | 0.1709 | pass |
 | heal-overlap | preview thumb | 240×160 | 0.1232 | 1.0656 | — | pass |
 | heal-overlap | detail | 279×164 | 0.0220 | 0.4417 | — | pass |
@@ -562,6 +562,54 @@ Windows UI on target hardware, including decoding and presentation.
 | colorchecker-creative | JPEG adobeRGB1998 | 960×1440 | 0.0618 | 0.9028 | — | pass |
 | colorchecker-creative | TIFF8 adobeRGB1998 | 960×1440 | 0.0618 | 0.9028 | — | pass |
 | colorchecker-creative | TIFF16 adobeRGB1998 | 960×1440 | 0.0324 | 0.1533 | — | pass |
+| film-edge-upright | preview | 404×236 | 0.0284 | 0.6251 | 0.1196 | pass |
+| film-edge-upright | preview thumb | 240×141 | 0.0433 | 0.6396 | — | pass |
+| film-edge-upright | detail | 235×121 | 0.0159 | 0.3988 | — | pass |
+| film-edge-upright | thumb | 240×160 | 0.0313 | 0.5974 | — | pass |
+| film-edge-upright | JPEG sRGB | 481×321 | 0.0139 | 0.4677 | — | pass |
+| film-edge-upright | TIFF8 sRGB | 481×321 | 0.0139 | 0.4677 | — | pass |
+| film-edge-upright | TIFF16 sRGB | 481×321 | 0.0093 | 0.0675 | — | pass |
+| film-edge-upright | JPEG displayP3 | 481×321 | 0.0175 | 0.5784 | — | pass |
+| film-edge-upright | TIFF8 displayP3 | 481×321 | 0.0175 | 0.5784 | — | pass |
+| film-edge-upright | TIFF16 displayP3 | 481×321 | 0.0104 | 0.0719 | — | pass |
+| film-edge-upright | JPEG adobeRGB1998 | 481×321 | 0.0201 | 0.5629 | — | pass |
+| film-edge-upright | TIFF8 adobeRGB1998 | 481×321 | 0.0201 | 0.5629 | — | pass |
+| film-edge-upright | TIFF16 adobeRGB1998 | 481×321 | 0.0162 | 0.0769 | — | pass |
+| film-edge-upright | Lanczos | 320×214 | 0.0137 | 0.0759 | — | pass |
+| film-edge-upright | sharpen | 481×321 | 0.0108 | 0.0759 | — | pass |
+| film-edge-upright | sheet | 400×500 | 0.0061 | 0.0648 | — | pass |
+| film-edge-quarter | preview | 236×404 | 0.0284 | 0.6251 | 0.2100 | pass |
+| film-edge-quarter | preview thumb | 141×240 | 0.0433 | 0.6396 | — | pass |
+| film-edge-quarter | detail | 137×207 | 0.0159 | 0.3822 | — | pass |
+| film-edge-quarter | thumb | 160×240 | 0.0301 | 0.6020 | — | pass |
+| film-edge-quarter | JPEG sRGB | 321×481 | 0.0139 | 0.4677 | — | pass |
+| film-edge-quarter | TIFF8 sRGB | 321×481 | 0.0139 | 0.4677 | — | pass |
+| film-edge-quarter | TIFF16 sRGB | 321×481 | 0.0093 | 0.0675 | — | pass |
+| film-edge-quarter | JPEG displayP3 | 321×481 | 0.0175 | 0.5784 | — | pass |
+| film-edge-quarter | TIFF8 displayP3 | 321×481 | 0.0175 | 0.5784 | — | pass |
+| film-edge-quarter | TIFF16 displayP3 | 321×481 | 0.0104 | 0.0719 | — | pass |
+| film-edge-quarter | JPEG adobeRGB1998 | 321×481 | 0.0201 | 0.5629 | — | pass |
+| film-edge-quarter | TIFF8 adobeRGB1998 | 321×481 | 0.0201 | 0.5629 | — | pass |
+| film-edge-quarter | TIFF16 adobeRGB1998 | 321×481 | 0.0162 | 0.0769 | — | pass |
+| film-edge-quarter | Lanczos | 214×320 | 0.0137 | 0.0748 | — | pass |
+| film-edge-quarter | sharpen | 321×481 | 0.0108 | 0.0757 | — | pass |
+| film-edge-quarter | sheet | 400×500 | 0.0089 | 0.0730 | — | pass |
+| film-edge-mirror | preview | 404×236 | 0.0284 | 0.6251 | 0.1196 | pass |
+| film-edge-mirror | preview thumb | 240×141 | 0.0433 | 0.6396 | — | pass |
+| film-edge-mirror | detail | 235×121 | 0.0159 | 0.4001 | — | pass |
+| film-edge-mirror | thumb | 240×160 | 0.0301 | 0.6020 | — | pass |
+| film-edge-mirror | JPEG sRGB | 481×321 | 0.0139 | 0.4677 | — | pass |
+| film-edge-mirror | TIFF8 sRGB | 481×321 | 0.0139 | 0.4677 | — | pass |
+| film-edge-mirror | TIFF16 sRGB | 481×321 | 0.0093 | 0.0675 | — | pass |
+| film-edge-mirror | JPEG displayP3 | 481×321 | 0.0175 | 0.5784 | — | pass |
+| film-edge-mirror | TIFF8 displayP3 | 481×321 | 0.0175 | 0.5784 | — | pass |
+| film-edge-mirror | TIFF16 displayP3 | 481×321 | 0.0104 | 0.0719 | — | pass |
+| film-edge-mirror | JPEG adobeRGB1998 | 481×321 | 0.0201 | 0.5629 | — | pass |
+| film-edge-mirror | TIFF8 adobeRGB1998 | 481×321 | 0.0201 | 0.5629 | — | pass |
+| film-edge-mirror | TIFF16 adobeRGB1998 | 481×321 | 0.0162 | 0.0769 | — | pass |
+| film-edge-mirror | Lanczos | 320×214 | 0.0137 | 0.0749 | — | pass |
+| film-edge-mirror | sharpen | 481×321 | 0.0108 | 0.0759 | — | pass |
+| film-edge-mirror | sheet | 400×500 | 0.0061 | 0.0650 | — | pass |
 | custom-domain | preview | 480×320 | 0.0278 | 0.5845 | 0.1758 | pass |
 | custom-domain | preview thumb | 240×160 | 0.1198 | 0.9862 | — | pass |
 | custom-domain | detail | 279×164 | 0.0319 | 0.6089 | — | pass |

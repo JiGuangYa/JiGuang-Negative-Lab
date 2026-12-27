@@ -4,7 +4,7 @@ import { click, feature, load, tab } from './helpers'
 test('only neutral prints export to a single channel', async ({ page }) => {
   await load(page, 'lang=en')
   await tab(page, 'frame')
-  await feature(page, 'inspector.frame.sprockets').locator('input').uncheck()
+  await feature(page, 'inspector.frame.sprockets').selectOption('none')
   await tab(page, 'color')
   await click(page, 'inspector.color.mono')
   await page.keyboard.press('Control+Shift+e')

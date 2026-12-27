@@ -17,6 +17,8 @@ struct FilmPerforationTests {
         var gap = 0
         /// Brightness at the edge of the light relative to its middle.
         var falloff = 1.0
+        /// Light scattered around the holes, up to this much either way.
+        var stray = 0.0
 
         func rgba(sideways: Bool = false) -> [Float] {
             let width = 256, height = 192, scale = 5.2
@@ -36,7 +38,8 @@ struct FilmPerforationTests {
                     }
                 } else if px >= film.maxX, px < film.maxX + Double(gap), py > film.y, py < film.maxY { value = light }
                 let edge = max(abs(px - 128) / 128, abs(py - 96) / 96), dim = 1 - (1 - falloff) * edge * edge
-                values.append(RGBValue(red: value.red * dim, green: value.green * dim, blue: value.blue * dim))
+                let extra = stray * sin(along * 1.9) * exp(-max(0, 9 - abs(across - 17.5)) - max(0, abs(across - 17.5) - 17.5))
+                values.append(RGBValue(red: value.red * dim + extra, green: value.green * dim + extra, blue: value.blue * dim + extra))
             } }
             if sideways {
                 // Turned a quarter, squeezed into the same raster like any other scan.
@@ -100,6 +103,20 @@ struct FilmPerforationTests {
         expect(statistics.filmBaseLinear, near: scan.base)
     }
 
+    @Test("Stray light in the little blue of a dense mask does not hide the clear film", arguments: [false, true])
+    func denseMaskInStrayLight(sideways: Bool) throws {
+        let film = RGBValue(red: 0.38, green: 0.146, blue: 0.045)
+        let scan = Scan(base: film, light: RGBValue(red: 0.88, green: 0.92, blue: 0.97),
+                        picture: { u, v in RGBValue(red: 0.1 + 0.15 * u, green: 0.03 + 0.05 * v, blue: 0.004 + 0.01 * u) }, stray: 0.025)
+        let found = try #require(FilmPerforations.find(rgba: scan.rgba(sideways: sideways), width: 256, height: 192))
+        #expect(found.count >= 12)
+        // A tenth of this blue is half a percent of the light.
+        expect(found.base, near: film, within: 0.12)
+        let statistics = try #require(scan.analysis(sideways: sideways).densityStatistics)
+        #expect(statistics.filmBaseSource == .filmBorder)
+        expect(statistics.filmBaseLinear, near: film, within: 0.12)
+    }
+
     @Test("A black-and-white film is told from its neutral holes")
     func clearBase() throws {
         var scan = Scan()
@@ -127,6 +144,21 @@ struct FilmPerforationTests {
         let result = Scan().analysis(confidence: 0, aperture: .nearlyFullFrame)
         #expect(result.hasDetectedAperture)
         #expect(result.aperture.y > 0.15 && result.aperture.maxY < 0.85)
+    }
+
+    @Test("Contour tracing does not alter analysis outputs")
+    func contourOptInKeepsAnalysisMaskIdentical() throws {
+        let scan = Scan(), rgba = scan.rgba(), aperture = scan.analysis().aperture
+        let plain = try #require(FilmPerforations.find(rgba: rgba, width: 256, height: 192))
+        let traced = try #require(FilmPerforations.find(
+            rgba: rgba, width: 256, height: 192, includeOutlines: true,
+            aperture: aperture
+        ))
+        #expect(plain.base == traced.base)
+        #expect(plain.baseSampleCount == traced.baseSampleCount)
+        #expect(plain.pictureLimits == traced.pictureLimits)
+        #expect(plain.openLight == traced.openLight)
+        #expect(plain.count == traced.count)
     }
 
     @Test("Bright spots in a picture are not perforations")

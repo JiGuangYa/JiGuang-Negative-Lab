@@ -36,6 +36,10 @@ package protocol StudioPrinter: Sendable {
 }
 
 package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
+    /// Reads the film edge around the frame of a scan, in full resolution.
+    func measureFilmEdgeSource(
+        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+    ) async throws -> FilmEdgeDetector.SourceMeasurement
     func thumbnail(
         for asset: FilmAsset,
         colorLook: ColorLook?,
@@ -167,6 +171,14 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
 }
 
 package extension StudioImageEngine {
+    /// Runs one of the calls that make a finished picture with the film edge
+    /// that belongs around it. All others show the photo on its own.
+    func mounting<Value>(
+        _ edge: FilmEdgeSourceSnapshot?, isolation: isolated (any Actor)? = #isolation, _ work: () async throws -> Value
+    ) async rethrows -> Value {
+        try await FilmEdgeRenderContext.$source.withValue(edge, operation: work)
+    }
+
     var largestScan: Int? { nil }
 
     func page(

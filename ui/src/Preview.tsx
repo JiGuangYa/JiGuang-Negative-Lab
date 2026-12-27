@@ -29,11 +29,12 @@ import {
 } from '@fluentui/react-icons'
 import { get, ui, useUI, isEmpty, client, current, command, fail, notice, subscribeDraft } from './store'
 import { mark, execute, can } from './commands'
+import { GuideLink } from './Guide'
 import { Action } from './Action'
 import { t } from './i18n'
 import { B, clamp, Rating, Menu, Dot, Colors, Pick, below, type Position } from './design/Controls'
 import { upload } from './bridge/client'
-import type { CropGrip, CropGuide, CropGuideLine, FilmAsset, NormalizedPoint as Point, PictureMap } from './bridge/generated/studio'
+import type { CropGrip, CropGuide, CropGuideLine, FilmAsset, FilmEdgeMountState, NormalizedPoint as Point, PictureMap, RenamedFolderOffer as NearbyOffer } from './bridge/generated/studio'
 import { cropGuides, quality, full, spotLimit, strokeLimit } from './bridge/generated/spec'
 import { at, Handles, type Handle } from './Geometry'
 import { around, flipY, inside, reach, through } from './bridge/picture'
@@ -57,6 +58,8 @@ import s from './Preview.module.css'
 export function Preview({ dropping }: { dropping: boolean }) {
   const a = useUI(current),
     offline = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
+    renamedFolder = useUI((s) => s.state.renamedFolderOffer),
+    renamedRollID = useUI((s) => s.state.rolls.find((r) => r.assets.some((x) => x.id === s.state.selectedAssetID))?.id),
     protection = useUI((s) => s.state.protection),
     empty = useUI(isEmpty),
     importable = useUI(() => can('shell.import')),
@@ -73,6 +76,7 @@ export function Preview({ dropping }: { dropping: boolean }) {
             <>
               <FolderProhibited20Regular />
               <h2 data-feature="preview.offline">{t('preview.offline')}</h2>
+              <RenamedFolderOffer offer={renamedFolder} rollID={renamedRollID} />
               <Action data-feature="library.relink" primary />
             </>
           ) : empty ? (
@@ -90,9 +94,12 @@ export function Preview({ dropping }: { dropping: boolean }) {
                     {dropping ? <span role="status">{t('shell.drop')}</span> : t('preview.welcome')}
                   </h1>
                   <p>{t('welcome')}</p>
-                  <Action primary data-feature="shell.import" icon={<ImageAdd20Regular />} disabled={!importable}>
-                    {t('shell.import')}
-                  </Action>
+                  <span className="row">
+                    <Action primary data-feature="shell.import" icon={<ImageAdd20Regular />} disabled={!importable}>
+                      {t('shell.import')}
+                    </Action>
+                    <GuideLink topic="copying" />
+                  </span>
                 </>
               )}
             </>
@@ -111,6 +118,74 @@ export function Preview({ dropping }: { dropping: boolean }) {
       <Importing />
       <Sharing />
     </main>
+  )
+}
+/** How much wider and higher the whole film is, with the picture in its middle. */
+function spread({ x, y, width, height }: FilmEdgeMountState['pictureFrame']) {
+  return { x: 1 + (2 * Math.max(x, 1 - x - width)) / width, y: 1 + (2 * Math.max(y, 1 - y - height)) / height }
+}
+/** The film of the roll behind the picture. It takes no place in the layout. */
+function FilmEdge({ mount: { canvas, pictureFrame: f, film, paper, holes } }: { mount: FilmEdgeMountState }) {
+  return (
+    <svg
+      className={s.film}
+      data-feature="frame.roll-edge"
+      aria-hidden="true"
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      data-canvas={canvas.width + 'x' + canvas.height}
+      style={{
+        left: (-f.x / f.width) * 100 + '%',
+        top: (-(1 - f.y - f.height) / f.height) * 100 + '%',
+        width: 100 / f.width + '%',
+        height: 100 / f.height + '%',
+        background: film,
+      }}
+    >
+      <path d={holes} fill={paper} />
+    </svg>
+  )
+}
+function RenamedFolderOffer({ offer, rollID }: { offer?: NearbyOffer; rollID?: string }) {
+  if (!offer) return null
+  if (offer.offlineRollIDs.includes(rollID ?? '') || (offer.offlineVolume && !rollID)) return <p data-feature="library.renamed-folder-relink" className={s.renamedFolder}>{t('preview.offlineVolume')}</p>
+  if (offer.searchIncomplete) return <p data-feature="library.renamed-folder-relink" className={s.renamedFolder}>{t('preview.renamedFolderIncomplete')}</p>
+  const candidates = offer.candidates.flatMap((candidate) => {
+    const match = candidate.matches.find((x) => x.rollID === rollID)
+    return match ? [{ candidate, match }] : []
+  }).sort((a, b) => Number(b.candidate.likelyRollIDs.includes(rollID ?? '')) - Number(a.candidate.likelyRollIDs.includes(rollID ?? '')))
+  const full = candidates.filter(({ match }) => match.matched === match.total)
+  const visible = full.length ? full : candidates
+  if (!visible.length) return null
+  return (
+    <div className={s.renamedFolder} data-feature="library.renamed-folder-relink">
+      <p>{full.length ? t('preview.renamedFolder', full[0].candidate.folder.split(/[\\/]/).pop() ?? '') : t('preview.renamedFolderPartial')}</p>
+      {visible.map(({ candidate, match }) => {
+        const name = candidate.folder.split(/[\\/]/).pop() ?? candidate.folder
+        const alsoFits = candidate.matches.filter((other) => other.rollID !== rollID && other.matched === other.total && other.total > 0).length
+        return (
+          <div key={candidate.folder} className={s.renamedCandidate}>
+            <span title={candidate.folder}>{name}</span>
+            {candidate.likelyRollIDs.includes(rollID ?? '') && <small>{t('preview.likely')}</small>}
+            {match.matched === match.total && rollID && (
+              <>
+                <button type="button" className="ghost" data-feature="library.renamed-folder-relink"
+                  onClick={() => void command({ type: 'roll', id: rollID, action: 'relink', value: candidate.folder })}>
+                  {t('preview.relink')}
+                </button>
+                {alsoFits > 0 && <small>{t('preview.relinkAlso', alsoFits)}</small>}
+              </>
+            )}
+          </div>
+        )
+      })}
+      {offer.relinkAllRollIDs.length > 1 && full.length === 1 && rollID && (
+        <button type="button" className="ghost" data-feature="library.renamed-folder-relink"
+          onClick={() => void command({ type: 'roll', id: rollID, action: 'relinkAll', relinkTargets: offer.relinkAll })}>
+          {t('preview.relinkAll', offer.relinkAllRollIDs.length)}
+        </button>
+      )}
+    </div>
   )
 }
 function Notice() {
@@ -262,7 +337,8 @@ function Photo({ a }: { a: FilmAsset }) {
   const looksAtPresets = mode === 'none' && !original
   const q = useUI((s) => s.state.preferences.previewQuality),
     m = useUI((s) => s.state.metadata[a.id]),
-    renderRevision = useUI((s) => s.state.renderRevisions[a.id])
+    renderRevision = useUI((s) => s.state.renderRevisions[a.id]),
+    mount = useUI((s) => (original || (s.tool !== 'none' && s.tool !== 'straightenLine') ? undefined : s.state.filmEdgeMount))
   const degraded = useUI((s) => s.state.degraded[a.id])
   const perspective = useUI((s) => s.perspective)
   useEffect(() => {
@@ -312,9 +388,10 @@ function Photo({ a }: { a: FilmAsset }) {
     h = (cropFrame ? cropHeight : map?.height) || (lying ? m.orientedPixelWidth : m.orientedPixelHeight) || m.pixelHeight,
     turn = compare ? 0 : (d.rotationQuarterTurns ?? 0)
   const margin = hasEdges(mode) ? Math.max(56, barSize.height + 28, headSize.height + 26) : 56
+  const film = mount ? spread(mount.pictureFrame) : { x: 1, y: 1 }
   const scale = Math.max(
     0.001,
-    Math.min((size.width - 32) / w, (size.height - 2 * margin) / h),
+    Math.min((size.width - 32) / (w * film.x), (size.height - 2 * margin) / (h * film.y)),
   )
   const actual = 1 / (scale * devicePixelRatio),
     max = Math.max(6, actual)
@@ -742,6 +819,7 @@ function Photo({ a }: { a: FilmAsset }) {
             transform: `translate(${view.x}px,${view.y}px) scale(${view.z}) translate(-50%,-50%)`,
           }}
         >
+          {mount && <FilmEdge mount={mount} />}
           {/* The handles of a tool reach over the edge of the picture. */}
           <div className={s.picture} style={{ clipPath: outline && `polygon(${outline.map((p) => p.x * 100 + '% ' + p.y * 100 + '%').join(',')})` }}>
           <canvas ref={canvas} data-feature="preview.ahead" />

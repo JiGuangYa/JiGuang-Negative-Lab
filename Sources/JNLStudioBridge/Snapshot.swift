@@ -10,6 +10,23 @@ package let pasteOptions: [(String, AdjustmentSyncGroups)] = [
 ]
 
 extension StudioBridge {
+    /// The holes are drawn by the page, so a snapshot carries their outlines once.
+    private func filmEdgeMountState() -> FilmEdgeMountState? {
+        guard let mount = store.stageFilmEdge, let tone = store.selectedAsset?.adjustments.borderTone else { return nil }
+        if let known = filmEdgeOutline, known.mount == mount, known.state.tone == tone { return known.state }
+        let colors = NegativeBorderTone(rawValue: tone.rawValue) ?? .warmWhite
+        func css(_ color: RGBValue) -> String {
+            "rgb(" + [color.red, color.green, color.blue].map { String(Int(($0 * 255).rounded())) }.joined(separator: " ") + ")"
+        }
+        let holes = mount.holes.map { hole in
+            "M" + hole.contour.map { String(format: "%.4f %.4f", $0.x * 100, (1 - $0.y) * 100) }.joined(separator: "L") + "Z"
+        }.joined()
+        let state = FilmEdgeMountState(canvas: mount.canvas, pictureFrame: mount.pictureFrame, tone: tone,
+                                       film: css(colors.film), paper: css(colors.paper), holes: holes)
+        filmEdgeOutline = (mount, state)
+        return state
+    }
+
     private func matchState() -> MatchState? {
         guard let session = store.match else { return nil }
         return MatchState(
@@ -47,6 +64,15 @@ extension StudioBridge {
             if !warnings.isEmpty { result[asset.id.uuidString] = warnings }
         }
         return result.isEmpty ? nil : result
+    }
+
+    private func rollExposureHints() -> [String: String]? {
+        let language = platform.defaults.string(forKey: "JNLLanguage"), revision = store.exposureHintRevision
+        if let known = exposureHints, known.language == language, known.revision == revision { return known.values }
+        let messages = store.exposureHintMessages()
+        let values = messages.isEmpty ? nil : Dictionary(uniqueKeysWithValues: messages.map { ($0.key.uuidString, $0.value.text) })
+        exposureHints = (language, revision, values)
+        return values
     }
 
     private func fixedDustState() -> FixedDustState? {
@@ -187,7 +213,7 @@ extension StudioBridge {
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
             stripLayout: stripLayout(), stripAnalyses: strips,
-            rolls: s.rolls, missingOriginals: missing, changedExports: changed, degraded: degraded, scanWarnings: scanWarnings(), renderRevisions: revisions, metadata: metadata,
+            rolls: s.rolls, missingOriginals: missing, renamedFolderOffer: s.renamedFolderOffer, changedExports: changed, degraded: degraded, scanWarnings: scanWarnings(), rollExposureHints: rollExposureHints(), renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,
@@ -260,6 +286,11 @@ extension StudioBridge {
                       roll: $0.roll?.parts, unmeasured: $0.unmeasured, pending: $0.pending,
                       lines: s.negativeReportLines.map(\.parts), isOpen: s.showsNegativeHealth)
             },
+            filmEdge: s.selectedAssetRoll.map { roll in
+                .init(measurement: s.filmEdgeMeasurement, sourceAssetID: roll.filmEdgeSource?.assetID,
+                      sourceAvailable: s.filmEdgeSourceAvailable, candidates: s.selectedAsset?.wantsRollEdge == true ? s.filmEdgeCandidates.map(\.id) : [])
+            },
+            filmEdgeMount: filmEdgeMountState(),
             printMap: s.printMap.map {
                 .init(assetID: $0.assetID, lines: $0.lines.map { .init(action: $0.action.parts, time: $0.time.parts) },
                       revision: $0.revision, isBusy: $0.isBusy, file: $0.file?.path)

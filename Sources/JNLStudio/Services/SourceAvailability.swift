@@ -131,5 +131,10 @@ package extension LibraryStore {
         guard hasMoved || isRedrawn else { return }
         sourceAvailabilityRevision &+= 1
         if hasMoved { invalidateVisibleAssets() }
+        if hasMoved, answers.available.values.contains(false) {
+            scheduleRenamedFolderSearch()
+        } else if hasMoved {
+            cancelRenamedFolderSearch()
+        }
     }
 }

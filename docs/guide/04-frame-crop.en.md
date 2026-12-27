@@ -27,5 +27,11 @@ After developing, press `R` or choose [Crop](app:command/crop).
 - Nothing is lost. [Clear crop](app:command/resetCrop) brings the whole frame back.
 
 <!-- topic: sprockets -->
-## Keep the sprocket holes
-Turn on “Keep sprockets” on the [Frame page](app:panel/sprockets) to export the film edge and the holes as well.
+## Film edge and sprocket holes
+“Film edge” on the [Frame page](app:panel/sprockets) has three choices:
+
+- **None**: only the picture, exported as cropped.
+- **Own**: keeps this frame’s own film edge and sprocket holes. The border color covers what is cropped away.
+- **Roll**: puts the film edge and sprocket holes of another frame of this roll around the picture. The picture stays the same. Use it for photos scanned without their holes.
+
+With “Roll”, first choose a frame that shows both rows of sprocket holes in full. The whole roll shares its edge. The preview, thumbnails, exports and prints show it; comparisons show only the picture. A long edge set for the export includes the film edge.

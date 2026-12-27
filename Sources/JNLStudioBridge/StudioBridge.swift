@@ -46,7 +46,9 @@ package final class StudioBridge {
     let hello: Hello
     var revision = 0
     var fingerprints = [UUID: (ThumbnailRenderFingerprint, Int)]()
+    var filmEdgeOutline: (mount: FilmEdgeMount, state: FilmEdgeMountState)?
     private var nextRenderRevision = 0
+    var exposureHints: (language: String?, revision: Int, values: [String: String]?)?
 
     func renderRevision(for asset: FilmAsset) -> Int {
         let fingerprint = store.thumbnailFingerprint(for: asset)
@@ -446,7 +448,7 @@ package final class StudioBridge {
     private func framed(_ sheet: ExportFrame, _ asset: FilmAsset, _ p: PixelRequest) async throws -> StudioImage {
         guard let engine = store.pipeline as? PortableEngine, let render = store.comparisonRender(nil, for: asset)
         else { throw ImagePipelineError.renderFailed }
-        let picture = try await store.comparisonImage(render, maxDimension: CGFloat(min(1200, p.maxDimension)))
+        let picture = try await store.comparisonImage(render, maxDimension: CGFloat(min(1200, p.maxDimension)), finished: true)
         var recipe = store.exportRecipe
         recipe.frame = sheet
         return try engine.framed(picture, sheet, recipe.normalized.captionLines(store.exportMetadata(for: asset)))

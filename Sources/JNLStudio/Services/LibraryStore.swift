@@ -5,12 +5,14 @@ import JNLCore
 private struct RollDensityKey: Hashable {
     var rollID: UUID
     var session: DensityScanSession?
+    var rawDecodeRevision: RawDecodeRevision
 }
 
 private struct RollDensityContribution: Equatable {
     var base: RGBValue
     var session: DensityScanSession?
     var flatFieldRevision: UUID?
+    var rawDecodeRevision: RawDecodeRevision
 }
 
 package struct ThumbnailRenderFingerprint: Equatable {
@@ -25,6 +27,8 @@ package struct ThumbnailRenderFingerprint: Equatable {
     package var colorLookImportedAt: Date?
     package var flatFieldRenderRevision: UUID?
     package var rollDensityReference: RollDensityReference?
+    /// The film edge of the roll, on photos that are shown in it.
+    package var filmEdge: String?
 }
 
 /// Rendered contact-sheet thumbnails, kept apart from `LibraryStore` so that
@@ -88,6 +92,7 @@ package final class LibraryStore {
         didSet {
             guard oldValue != selectedRollID else { return }
             invalidateVisibleAssets()
+            scheduleRenamedFolderSearchAfterSelection()
             platform.defaults.set(selectedRollID?.uuidString, forKey: Self.selectedRollDefaultsKey)
             setNeedsConsistency()
         }
@@ -130,6 +135,7 @@ package final class LibraryStore {
             setNeedsConsistency()
             lightboxDidShowPhoto()
             placeDidChange()
+            scheduleRenamedFolderSearchAfterSelection()
         }
     }
     package var selectedAssetIDs: Set<UUID> = [] {
@@ -401,6 +407,9 @@ package final class LibraryStore {
     @ObservationIgnored var dustDetectionGeneration = 0
     @ObservationIgnored var healSourceTasks: [UUID: Task<Void, Never>] = [:]
     package var isRendering = false
+    /// Reading the film edge of a frame for its roll.
+    package internal(set) var filmEdgeMeasurement = FilmEdgeMeasurementStatus()
+    @ObservationIgnored package var filmEdgeMeasurementTask: Task<Void, Never>?
     package var statusNotice = StudioMessage("studio.ready", "准备就绪") {
         didSet {
             noticeTime = .now
@@ -652,6 +661,11 @@ package final class LibraryStore {
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
     @ObservationIgnored var consistencyIsStale = false
+    /// By roll, with the scans each was made from.
+    @ObservationIgnored var exposureHints: [UUID: (scans: [RollScan], hint: RollExposureHint?)] = [:]
+    /// The rolls whose photos have not changed since.
+    @ObservationIgnored var exposureHintsChecked = Set<UUID>()
+    @ObservationIgnored package internal(set) var exposureHintRevision = 0
     /// See `LibraryStore+ScanCheck.swift`. By family.
     package internal(set) var scanWarnings: [UUID: [ScanWarning]] = [:]
     @ObservationIgnored var scanChecks: [UUID: MeasuredScan] = [:]
@@ -843,6 +857,17 @@ package final class LibraryStore {
     @ObservationIgnored internal var sourceAvailability: [URL: Bool] = [:]
     internal var sourceAvailabilityRevision = 0
     @ObservationIgnored internal var sourceCheck = SourceCheckState()
+    /// A nearby renamed-folder check is deliberately separate from source
+    /// availability. It may be cancelled without invalidating the quick
+    /// online/offline answers used to draw the library.
+    package var renamedFolderOffer: RenamedFolderOffer?
+    @ObservationIgnored var renamedFolderSearchTask: Task<Void, Never>?
+    /// Debounces selection changes before starting a nearby-folder search.
+    /// Keeping this task on the store makes a quick A → B → A change cancel
+    /// the earlier waits instead of letting all of them run.
+    @ObservationIgnored var renamedFolderSelectionTask: Task<Void, Never>?
+    @ObservationIgnored var renamedFolderSelectionDelay = Duration.milliseconds(450)
+    @ObservationIgnored var renamedFolderSearchAttempted = Set<URL>()
     @ObservationIgnored internal var renderSources: [UUID: PreviewSourceIdentity] = [:]
 
     /// The catalog and side files this store reads and writes, resolved once
@@ -979,6 +1004,11 @@ package final class LibraryStore {
         }
         platform.observeMemoryPressure { [weak self] in self?.dropPages() }
         startup = Task { [weak self] in await self?.bootstrap() }
+    }
+
+    deinit {
+        renamedFolderSelectionTask?.cancel()
+        renamedFolderSearchTask?.cancel()
     }
 
     /// The rolls to work with. A removed roll waits in the trash and takes no
@@ -2156,7 +2186,7 @@ package final class LibraryStore {
     }
 
     package func setPreserveSprockets(_ value: Bool) {
-        updateAdjustment(\.preserveSprockets, value, actionName: value ? "保留齿孔" : "裁去齿孔")
+        setFilmEdgeChoice(value ? .own : .none)
     }
 
     package func setBorderTone(_ value: BorderTone) {
@@ -2209,10 +2239,15 @@ package final class LibraryStore {
     }
 
     func finishRelink(_ result: SourceRelinking) async {
+        renamedFolderOffer = nil
+        renamedFolderSearchTask?.cancel()
+        renamedFolderSearchTask = nil
+        renamedFolderSearchAttempted.removeAll()
         if filmStripSplitDraft?.targetSourceAssetIDs.contains(where: { result.matches[$0] != nil }) == true {
             filmStripSplitDraft = nil
         }
         refreshSourceAvailability(of: allAssets.filter { result.matches[$0.id] != nil })
+        scheduleRenamedFolderSearch()
         if let selectedAssetID, result.matches[selectedAssetID] != nil {
             // The ID and orientation can survive a change of pixels.
             cancelDustTasks()
@@ -2384,7 +2419,9 @@ package final class LibraryStore {
         do {
             let look = colorLook(for: renderAsset)
             let flatField = isShowingOriginal ? nil : flatFieldProfile(for: asset)
-            let rollReference = renderedFingerprint.rollDensityReference
+            let rollReference = forceAnalysis
+                ? renderedRollDensityReference(for: renderAsset, rawDecodeRevision: .extendedHighlights)
+                : renderedFingerprint.rollDensityReference
             let previewDimension = PreviewQuality.current(in: platform.defaults).maxDimension
             let first = renderAsset, source = asset
             async let rendered = pipeline.preview(
@@ -2497,7 +2534,7 @@ package final class LibraryStore {
                     statusNotice = StudioMessage("studio.missingStep", "预览未应用%@，请恢复后重试", L10n.text(step))
                     return
                 }
-                if renderAsset == asset, let current = self.asset(withID: asset.id),
+                if renderAsset == asset, let current = self.asset(withID: asset.id), filmEdge(around: current) == nil,
                    renderedFingerprint == thumbnailFingerprint(for: current) {
                     cacheThumbnail(frame.thumbnail, for: current)
                 } else {
@@ -2564,7 +2601,7 @@ package final class LibraryStore {
         thumbnails[asset.id] != nil && thumbnailFingerprints[asset.id] == thumbnailFingerprint(for: asset)
     }
 
-    private func refreshThumbnailIfNeeded(_ id: UUID) {
+    func refreshThumbnailIfNeeded(_ id: UUID) {
         guard let asset = asset(withID: id), asset.trashedAt == nil, !thumbnailIsCurrent(for: asset) else { return }
         Task { [weak self] in await self?.loadThumbnail(for: asset) }
     }
@@ -2653,12 +2690,14 @@ package final class LibraryStore {
 
             thumbnailRequestsInFlight.insert(assetID)
             do {
-                let frame = try await pipeline.thumbnailFrame(
-                    for: currentAsset,
-                    colorLook: colorLook(for: currentAsset),
-                    flatFieldProfile: flatFieldProfile(for: currentAsset),
-                    rollDensityReference: renderedRollDensityReference(for: currentAsset), maxDimension: 240
-                )
+                let frame = try await pipeline.mounting(filmEdge(around: currentAsset)) {
+                    try await pipeline.thumbnailFrame(
+                        for: currentAsset,
+                        colorLook: colorLook(for: currentAsset),
+                        flatFieldProfile: flatFieldProfile(for: currentAsset),
+                        rollDensityReference: renderedRollDensityReference(for: currentAsset), maxDimension: 240
+                    )
+                }
                 thumbnailRequestsInFlight.remove(assetID)
                 guard !Task.isCancelled, let latestAsset = self.asset(withID: assetID) else { return }
                 // Keep the analysis a thumbnail had to compute, as batch
@@ -2757,7 +2796,8 @@ package final class LibraryStore {
             rawSourceOrientation: asset.rawSourceOrientation,
             colorLookImportedAt: colorLook(for: asset)?.importedAt,
             flatFieldRenderRevision: original ? nil : thumbnailFlatFieldRevision(for: asset),
-            rollDensityReference: renderedRollDensityReference(for: asset)
+            rollDensityReference: renderedRollDensityReference(for: asset),
+            filmEdge: filmEdge(around: asset)?.identity
         )
     }
 
@@ -2991,6 +3031,8 @@ package final class LibraryStore {
     package func mutateAsset(_ id: UUID, keepsLook: Bool = false, _ mutation: (inout FilmAsset) -> Void) {
         guard let location = location(of: id) else { return }
         let family = copyFamilies.isEmpty ? nil : copyFamilies[rolls[location.roll].assets[location.asset].familyID]
+        let rollID = rolls[location.roll].id
+        let beforeHint = ExposureHintInput(rolls[location.roll].assets[location.asset])
         let before = family == nil ? nil : rolls[location.roll].assets[location.asset]
         let contribution = Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset])
         let compared = showsConsistency ? rolls[location.roll].assets[location.asset] : nil
@@ -3012,6 +3054,12 @@ package final class LibraryStore {
             }
         }
         isMutatingAssetInPlace = false
+        let afterHint = ExposureHintInput(rolls[location.roll].assets[location.asset])
+        if beforeHint != afterHint {
+            // The shots of a panorama count again once it is in the trash,
+            // whichever roll they are in.
+            recheckExposureHints(of: beforeHint.isTrashed == afterHint.isTrashed ? rollID : nil)
+        }
         if let development { noteDevelopment(of: id, from: development, to: rolls[location.roll].assets[location.asset].adjustments) }
         if let family, let before {
             let asset = rolls[location.roll].assets[location.asset]
@@ -3086,6 +3134,7 @@ package final class LibraryStore {
 
     private func libraryContentDidChange() {
         if !isMutatingAssetInPlace {
+            recheckExposureHints()
             assetLocationsAreValid = false
             // Structural edits (including undo) can replace the profile at
             // any index. Even corrupt payloads can share a revision UUID.
@@ -3161,7 +3210,8 @@ package final class LibraryStore {
         guard let location = location(of: asset.id) else { return nil }
         return rollDensityReference(
             in: rolls[location.roll],
-            session: asset.filmAnalysis?.densityStatistics?.scanSession
+            session: asset.filmAnalysis?.densityStatistics?.scanSession,
+            rawDecodeRevision: asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights
         )
     }
 
@@ -3169,42 +3219,97 @@ package final class LibraryStore {
     /// their own border, a manual Dmin sample or a brighter scan, so a roll
     /// change leaves their thumbnails and exports untouched; a frame that is
     /// about to be (re)analysed receives it in case it turns out borderless.
-    package func renderedRollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
-        Self.renderedReference(rollDensityReference(for: asset), for: asset)
+    package func renderedRollDensityReference(
+        for asset: FilmAsset, rawDecodeRevision: RawDecodeRevision? = nil
+    ) -> RollDensityReference? {
+        let reference: RollDensityReference?
+        if let rawDecodeRevision, let location = location(of: asset.id) {
+            reference = rollDensityReference(
+                in: rolls[location.roll],
+                session: asset.filmAnalysis?.densityStatistics?.scanSession,
+                rawDecodeRevision: rawDecodeRevision
+            )
+        } else {
+            reference = rollDensityReference(for: asset)
+        }
+        return Self.renderedReference(reference, for: asset, rawDecodeRevision: rawDecodeRevision)
     }
 
-    static func renderedReference(_ reference: RollDensityReference?, for asset: FilmAsset) -> RollDensityReference? {
+    static func renderedReference(
+        _ reference: RollDensityReference?, for asset: FilmAsset,
+        rawDecodeRevision: RawDecodeRevision? = nil,
+        decoder: RawDecodeEngine = .platform
+    ) -> RollDensityReference? {
         guard asset.isConverted,
               asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
               let reference else { return nil }
         let revision = reference.sourceFlatFieldRevision
         if asset.adjustments.densityCalibration?.filmBaseReference(for: revision) != nil { return nil }
-        guard let analysis = asset.filmAnalysis,
-              analysis.sourceFlatFieldRevision == revision,
-              let statistics = analysis.densityStatistics else { return reference }
-        return reference.applies(to: statistics, flatFieldRevision: revision) ? reference : nil
+        if let analysis = asset.filmAnalysis {
+            guard analysis.sourceFlatFieldRevision == revision,
+                  (reference.rawDecodeRevision ?? .legacy).isEquivalent(
+                    to: rawDecodeRevision ?? analysis.effectiveRawDecodeRevision, engine: decoder
+                  ) else { return nil }
+            if let rawDecodeRevision,
+               !analysis.effectiveRawDecodeRevision.isEquivalent(to: rawDecodeRevision, engine: decoder) {
+                // The caller will immediately measure with this decoder. Old
+                // statistics cannot veto the matching roll base.
+                return reference
+            }
+            guard let statistics = analysis.densityStatistics else { return reference }
+            return reference.applies(to: statistics, flatFieldRevision: revision, decoder: decoder) ? reference : nil
+        }
+        // A new borderless photo has no analysis yet, but can use the roll
+        // base matching the decoder that will measure it.
+        let expected = rawDecodeRevision ?? reference.rawDecodeRevision ?? .extendedHighlights
+        return (reference.rawDecodeRevision ?? .legacy).isEquivalent(to: expected, engine: decoder) ? reference : nil
     }
 
-    private func rollDensityReference(in roll: FilmRoll, session: DensityScanSession?) -> RollDensityReference? {
-        let key = RollDensityKey(rollID: roll.id, session: session)
+    private func rollDensityReference(
+        in roll: FilmRoll,
+        session: DensityScanSession?,
+        rawDecodeRevision: RawDecodeRevision
+    ) -> RollDensityReference? {
+        let key = RollDensityKey(rollID: roll.id, session: session, rawDecodeRevision: rawDecodeRevision)
         if let cached = rollDensityReferenceCache[key] { return cached }
         let reference = Self.makeRollDensityReference(
-            in: roll, revision: roll.flatFieldProfile?.effectiveRenderRevision, session: session
+            in: roll, revision: roll.flatFieldProfile?.effectiveRenderRevision,
+            session: session, rawDecodeRevision: rawDecodeRevision
         )
         rollDensityReferenceCache[key] = reference
         return reference
     }
 
-    static func makeRollDensityReference(in roll: FilmRoll, revision: UUID?, session: DensityScanSession?) -> RollDensityReference? {
+    /// Below this level the first macOS decoder did not clip, and its film
+    /// base agrees with today's within 0.05 EV on camera scans of three rolls.
+    private static let legacyBaseCeiling = 0.98
+
+    static func makeRollDensityReference(
+        in roll: FilmRoll, revision: UUID?, session: DensityScanSession?,
+        rawDecodeRevision: RawDecodeRevision? = nil,
+        decoder: RawDecodeEngine = .platform
+    ) -> RollDensityReference? {
         // Virtual copies measure the same border and count once.
         var measured = Set<UUID>()
         let analyses = roll.assets.compactMap { sibling -> FilmAnalysis? in
-            guard sibling.trashedAt == nil, sibling.isConverted, let analysis = sibling.filmAnalysis else { return nil }
+            guard sibling.trashedAt == nil, sibling.isConverted, var analysis = sibling.filmAnalysis else { return nil }
+            if let rawDecodeRevision,
+               !analysis.effectiveRawDecodeRevision.isEquivalent(to: rawDecodeRevision, engine: decoder) {
+                // A roll that was developed before the update and is scanned
+                // on, or of which one frame is analysed again, keeps its base
+                // as long as the old decoder had not clipped it. The other way
+                // round never: a developed photo must not change by itself.
+                guard rawDecodeRevision == .extendedHighlights, let base = analysis.densityStatistics?.filmBaseLinear,
+                      max(base.red, base.green, base.blue) < legacyBaseCeiling else { return nil }
+                analysis.rawDecodeRevision = rawDecodeRevision
+            }
             if analysis.densityStatistics?.filmBaseSource == .filmBorder,
                !measured.insert(sibling.familyID).inserted { return nil }
             return analysis
         }
-        return RollDensityReference.make(from: analyses, flatFieldRevision: revision, scanSession: session)
+        return RollDensityReference.make(
+            from: analyses, flatFieldRevision: revision, scanSession: session, decoder: decoder
+        )
     }
 
     /// What a frame contributes to its roll base.
@@ -3216,7 +3321,8 @@ package final class LibraryStore {
         return RollDensityContribution(
             base: statistics.filmBaseLinear,
             session: statistics.scanSession,
-            flatFieldRevision: analysis.sourceFlatFieldRevision
+            flatFieldRevision: analysis.sourceFlatFieldRevision,
+            rawDecodeRevision: analysis.effectiveRawDecodeRevision
         )
     }
 
@@ -3229,7 +3335,9 @@ package final class LibraryStore {
         var changed = Set<UUID>()
         for (key, value) in previous {
             guard let roll = rolls.first(where: { $0.id == key.rollID }) else { continue }
-            if rollDensityReference(in: roll, session: key.session) != value { changed.insert(key.rollID) }
+            if rollDensityReference(in: roll, session: key.session, rawDecodeRevision: key.rawDecodeRevision) != value {
+                changed.insert(key.rollID)
+            }
         }
         guard !changed.isEmpty else { return }
         if let selectedAsset, let location = location(of: selectedAsset.id),

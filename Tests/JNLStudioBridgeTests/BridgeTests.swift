@@ -1646,7 +1646,9 @@ extension BridgeTests {
             }
         }
         #expect(notices().contains("studio.batchAutoProgress"))
-        while !notices().contains("studio.batchAutoDone") && ContinuousClock.now < deadline {
+        // Its own limit: the preview above may have used up most of the first.
+        let splitDeadline = ContinuousClock.now + .seconds(120)
+        while !notices().contains("studio.batchAutoDone") && ContinuousClock.now < splitDeadline {
             try await Task.sleep(for: .milliseconds(20))
         }
         #expect(notices().contains("studio.batchAutoDone"))

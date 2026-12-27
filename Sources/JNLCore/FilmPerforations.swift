@@ -18,6 +18,13 @@ struct FilmPerforations: Hashable, Sendable {
     var openLight: [Bool]
     /// Perforations found; 0 when only an open gap beside the film was seen.
     var count: Int
+    /// Measured hole outlines in source pixel coordinates, normalized from the
+    /// bottom left. These come from the same luminance mask as `openLight`.
+    var outlines: [FilmEdgeHole]
+    /// Usually nil because a frame edge may be hidden by its picture. A nonnil
+    /// value is only returned when the transition has enough contrast on all
+    /// four sides to be trusted.
+    var frameContour: [NormalizedPoint]?
 
     /// Kodak and Bell & Howell holes: 4.75 mm apart and 1.85 to 1.98 mm wide.
     private static let pitchToWidth = 1.9...3.1
@@ -28,6 +35,13 @@ struct FilmPerforations: Hashable, Sendable {
 
     /// `rgba` is a linear raster of the whole scan, the top row first.
     static func find(rgba: [Float], width: Int, height: Int) -> FilmPerforations? {
+        find(rgba: rgba, width: width, height: height, includeOutlines: false, aperture: nil)
+    }
+
+    static func find(
+        rgba: [Float], width: Int, height: Int, includeOutlines: Bool,
+        aperture: NormalizedRect?
+    ) -> FilmPerforations? {
         guard width >= 64, height >= 48, rgba.count >= width * height * 4 else { return nil }
         let pixels = (0..<width * height).map { i in
             SIMD3<Double>(Double(rgba[i * 4]), Double(rgba[i * 4 + 1]), Double(rgba[i * 4 + 2]))
@@ -37,8 +51,36 @@ struct FilmPerforations: Hashable, Sendable {
         // the film holds back most.
         let light = least.sorted()[min(least.count - 1, Int(Double(least.count) * 0.997))]
         guard light > 0.05 else { return nil }
+        if let film = besideHoles(pixels, least: least, light: light, width, height, allowance: 0, includeOutlines: includeOutlines, aperture: aperture) { return film }
+        // No holes in view, but a gap beside the film: accepted only for a
+        // clipped neutral light next to an orange mask.
+        let open = pixels.indices.map { least[$0] >= 0.95 && pixels[$0].max() <= least[$0] * 1.15 }
+        let area = open.reduce(0) { $0 + ($1 ? 1 : 0) }
+        if area >= width * height / 500, area <= width * height * 2 / 5,
+           let ring = clearFilm(pixels, beside: open, light: open, width, height, isMasked: true, allowance: 0) {
+            return FilmPerforations(base: ring.base, baseSampleCount: ring.count,
+                                    pictureLimits: .wholeFrame, openLight: ring.blocked, count: 0, outlines: [], frameContour: nil)
+        }
+        // A dense mask leaves so little blue that noise and stray light alone
+        // spread it by more than a share of its value. Last, so that every
+        // scan measured without this keeps its base.
+        return besideHoles(pixels, least: least, light: light, width, height, allowance: strayLight, includeOutlines: includeOutlines, aperture: aperture)
+    }
+
+    /// What noise and stray light may add to a channel of the clear film, as a
+    /// share of the bare light: the blue beside the holes of a dense mask lies
+    /// within 0.013 of its median on scans with the light at 0.85.
+    private static let strayLight = 0.015
+
+    private static func besideHoles(
+        _ pixels: [SIMD3<Double>], least: [Double], light: Double, _ width: Int, _ height: Int, allowance: Double,
+        includeOutlines: Bool, aperture: NormalizedRect?
+    ) -> FilmPerforations? {
         // Halfway to a mask, and close to the light for a clear base.
         for share in [0.5, 0.7, 0.88] {
+            // Keep the analysis mask byte-for-byte compatible with the old
+            // detector. Contour work is opt-in because every negative analysis
+            // calls this function and must not pay for edge tracing.
             let open = least.map { $0 >= light * share }
             let holes = blobs(open, width, height)
             for sideways in [false, true] {
@@ -50,22 +92,23 @@ struct FilmPerforations: Hashable, Sendable {
                     let hole = sideways ? hole.turned : hole
                     for y in hole.minY...hole.maxY { for x in hole.minX...hole.maxX { found[y * width + x] = true } }
                 }
-                guard let ring = clearFilm(pixels, beside: found, light: open, width, height, isMasked: false) else { continue }
+                guard let ring = clearFilm(pixels, beside: found, light: open, width, height, isMasked: false, allowance: allowance) else { continue }
+                let picture = limits(rows, along: sideways ? height : width, across: sideways ? width : height, sideways: sideways)
+                let frameContour = includeOutlines ? traceFrameContour(
+                    aperture ?? picture, luminance: least, width: width, height: height
+                ) : nil
                 return FilmPerforations(
                     base: ring.base, baseSampleCount: ring.count,
-                    pictureLimits: limits(rows, along: sideways ? height : width, across: sideways ? width : height, sideways: sideways),
-                    openLight: ring.blocked, count: rows.reduce(0) { $0 + $1.count }
+                    pictureLimits: picture,
+                    openLight: ring.blocked, count: rows.reduce(0) { $0 + $1.count },
+                    outlines: includeOutlines ? outlines(
+                        rows, width: width, height: height, sideways: sideways,
+                        luminance: least
+                    ) : [], frameContour: frameContour
                 )
             }
         }
-        // No holes in view, but a gap beside the film: accepted only for a
-        // clipped neutral light next to an orange mask.
-        let open = pixels.indices.map { least[$0] >= 0.95 && pixels[$0].max() <= least[$0] * 1.15 }
-        let area = open.reduce(0) { $0 + ($1 ? 1 : 0) }
-        guard area >= width * height / 500, area <= width * height * 2 / 5,
-              let ring = clearFilm(pixels, beside: open, light: open, width, height, isMasked: true) else { return nil }
-        return FilmPerforations(base: ring.base, baseSampleCount: ring.count,
-                                pictureLimits: .wholeFrame, openLight: ring.blocked, count: 0)
+        return nil
     }
 
     // MARK: Holes
@@ -100,6 +143,256 @@ struct FilmPerforations: Hashable, Sendable {
                Double(blob.area) >= 0.6 * blob.width * blob.height { result.append(blob) }
         }
         return result
+    }
+
+    private static func outlines(
+        _ rows: [[Blob]], width: Int, height: Int, sideways: Bool,
+        luminance: [Double]
+    ) -> [FilmEdgeHole] {
+        rows.joined().map { blob in
+            let hole = sideways ? blob.turned : blob
+            let threshold = localThreshold(for: hole, luminance: luminance, width: width, height: height)
+            let traced = traceContour(
+                hole, width: width, height: height, luminance: luminance,
+                threshold: threshold
+            )
+            return FilmEdgeHole(
+                contour: traced,
+                pixelSize: FilmEdgePixelSize(width: width, height: height)
+            )
+        }
+    }
+
+    /// Uneven illumination changes the film and clear-light levels across a
+    /// scan. Estimate both from a small ring around each perforation instead
+    /// of sharing one threshold for the whole source.
+    private static func localThreshold(
+        for blob: Blob, luminance: [Double], width: Int, height: Int
+    ) -> Double {
+        var light: [Double] = [], film: [Double] = []
+        let outer = 8
+        for y in max(0, blob.minY - outer)...min(height - 1, blob.maxY + outer) {
+            for x in max(0, blob.minX - outer)...min(width - 1, blob.maxX + outer) {
+                let value = luminance[y * width + x]
+                if x >= blob.minX && x <= blob.maxX && y >= blob.minY && y <= blob.maxY {
+                    light.append(value)
+                } else {
+                    film.append(value)
+                }
+            }
+        }
+        guard !light.isEmpty, !film.isEmpty else { return 0.5 }
+        let bright = LinearDensityAnalyzer.median(Array(light.sorted().suffix(max(1, light.count / 2))))
+        let base = LinearDensityAnalyzer.median(film)
+        return base + (bright - base) * 0.5
+    }
+
+    /// Traces the half-way luminance line around a component. Intersections
+    /// are sub-pixel linear interpolations, then a short-defect median smooth
+    /// and Ramer–Douglas–Peucker simplification keep the stored outline small.
+    private static func traceContour(
+        _ blob: Blob, width: Int, height: Int, luminance: [Double], threshold: Double
+    ) -> [NormalizedPoint] {
+        func value(_ x: Int, _ y: Int) -> Double {
+            return luminance[y * width + x]
+        }
+        var points: [NormalizedPoint] = []
+        for y in max(0, blob.minY - 1)...min(height - 1, blob.maxY + 1) {
+            for x in max(0, blob.minX - 1)..<min(width - 1, blob.maxX + 1) {
+                let a = value(x, y), b = value(x + 1, y)
+                if (a < threshold) != (b < threshold) {
+                    let t = min(1, max(0, (threshold - a) / (abs(b - a) < 1e-12 ? 1e-12 : b - a)))
+                    points.append(normalizedPoint(x: Double(x) + t + 0.5, y: Double(y) + 0.5, width: width, height: height))
+                }
+            }
+        }
+        for y in max(0, blob.minY - 1)..<min(height - 1, blob.maxY + 1) {
+            for x in max(0, blob.minX - 1)...min(width - 1, blob.maxX + 1) {
+                let a = value(x, y), b = value(x, y + 1)
+                if (a < threshold) != (b < threshold) {
+                    let t = min(1, max(0, (threshold - a) / (abs(b - a) < 1e-12 ? 1e-12 : b - a)))
+                    points.append(normalizedPoint(x: Double(x) + 0.5, y: Double(y) + t + 0.5, width: width, height: height))
+                }
+            }
+        }
+        if points.count < 8 {
+            let minX = Double(blob.minX), maxX = Double(blob.maxX + 1)
+            let minY = Double(blob.minY), maxY = Double(blob.maxY + 1)
+            return [
+                normalizedPoint(x: minX, y: minY, width: width, height: height),
+                normalizedPoint(x: maxX, y: minY, width: width, height: height),
+                normalizedPoint(x: maxX, y: maxY, width: width, height: height),
+                normalizedPoint(x: minX, y: maxY, width: width, height: height)
+            ]
+        }
+        let cx = points.map(\.x).reduce(0, +) / Double(points.count)
+        let cy = points.map(\.y).reduce(0, +) / Double(points.count)
+        points.sort {
+            atan2($0.y - cy, $0.x - cx) < atan2($1.y - cy, $1.x - cx)
+        }
+        // Remove near-duplicates before simplifying. At 3000 pixels a 0.15
+        // pixel tolerance is 5e-5 in normalized coordinates.
+        var unique: [NormalizedPoint] = []
+        for point in points where unique.last.map({ hypot($0.x - point.x, $0.y - point.y) > 1e-7 }) ?? true { unique.append(point) }
+        let tolerance = 0.15 / Double(max(width, height))
+        return simplifyClosed(convexHull(unique), tolerance: tolerance)
+    }
+
+    /// A perforation is convex. The convex hull removes inward dust and hair
+    /// notches while retaining straight sides and Bell & Howell's curved ends.
+    private static func convexHull(_ points: [NormalizedPoint]) -> [NormalizedPoint] {
+        let sorted = points.sorted { $0.x == $1.x ? $0.y < $1.y : $0.x < $1.x }
+        guard sorted.count > 3 else { return sorted }
+        func cross(_ a: NormalizedPoint, _ b: NormalizedPoint, _ c: NormalizedPoint) -> Double {
+            (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+        }
+        var lower: [NormalizedPoint] = []
+        for point in sorted {
+            while lower.count >= 2 && cross(lower[lower.count - 2], lower[lower.count - 1], point) <= 0 { lower.removeLast() }
+            lower.append(point)
+        }
+        var upper: [NormalizedPoint] = []
+        for point in sorted.reversed() {
+            while upper.count >= 2 && cross(upper[upper.count - 2], upper[upper.count - 1], point) <= 0 { upper.removeLast() }
+            upper.append(point)
+        }
+        lower.removeLast(); upper.removeLast()
+        return lower + upper
+    }
+
+    private static func normalizedPoint(
+        x: Double, y: Double, width: Int, height: Int
+    ) -> NormalizedPoint {
+        NormalizedPoint(x: x / Double(width), y: 1 - y / Double(height))
+    }
+
+    private static func simplifyClosed(_ points: [NormalizedPoint], tolerance: Double) -> [NormalizedPoint] {
+        guard points.count > 4 else { return points }
+        var open = points + [points[0]]
+        var changed = true
+        while changed && open.count > 5 {
+            changed = false
+            var kept: [NormalizedPoint] = [open[0]]
+            for i in 1..<(open.count - 1) {
+                let a = kept.last!, b = open[i], c = open[i + 1]
+                let area = abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x))
+                let length = max(1e-12, hypot(c.x - a.x, c.y - a.y))
+                if area / length > tolerance { kept.append(b) } else { changed = true }
+            }
+            kept.append(open.last!)
+            open = kept
+        }
+        return Array(open.dropLast())
+    }
+
+    /// Measures each side from a narrow band around the supplied aperture.
+    /// Samples are taken every few pixels, then a robust median line decides
+    /// whether that side is visible. A weak side rejects the whole contour so
+    /// callers use the aperture's four corners.
+    private static func traceFrameContour(
+        _ frame: NormalizedRect, luminance: [Double], width: Int, height: Int
+    ) -> [NormalizedPoint]? {
+        guard frame.width > 0.2, frame.height > 0.2 else { return nil }
+        let left = max(2, Int(frame.x * Double(width))), right = min(width - 3, Int(frame.maxX * Double(width)))
+        let bottom = max(2, Int((1 - frame.maxY) * Double(height))), top = min(height - 3, Int((1 - frame.y) * Double(height)))
+        guard left + 8 < right, bottom + 8 < top else { return nil }
+        let band = max(6, min(width, height) / 180)
+        let step = max(3, min(width, height) / 500)
+        func sample(_ x: Int, _ y: Int) -> Double { luminance[y * width + x] }
+        func median(_ values: [Double]) -> Double { LinearDensityAnalyzer.median(values) }
+        func candidate(_ expected: Int, _ lower: Int, _ upper: Int, _ values: (Int) -> [Double]) -> (position: Int, gradient: Double, contrast: Double) {
+            var best = (position: expected, gradient: 0.0, contrast: 0.0)
+            for position in max(lower, expected - band)...min(upper, expected + band) {
+                let gradients = values(position)
+                let gradient = median(gradients)
+                let contrast = gradients.map(abs).sorted().dropFirst(max(0, gradients.count / 4)).first ?? 0
+                if gradient > best.gradient { best = (position, gradient, contrast) }
+            }
+            return best
+        }
+        func horizontal(_ x: Int, around expected: Int) -> (Int, Double, Double) {
+            candidate(expected, 2, height - 3) { y in
+                let tangent = max(left + 2, x - step)...min(right - 2, x + step)
+                let differences = tangent.map { u in sample(u, min(height - 2, y + 2)) - sample(u, max(1, y - 2)) }
+                return differences.map(abs)
+            }
+        }
+        func vertical(_ y: Int, around expected: Int) -> (Int, Double, Double) {
+            candidate(expected, 2, width - 3) { x in
+                let tangent = max(bottom + 2, y - step)...min(top - 2, y + step)
+                return tangent.map { v in abs(sample(min(width - 2, x + 2), v) - sample(max(1, x - 2), v)) }
+            }
+        }
+        struct SideFit { let slope: Double; let intercept: Double }
+        func fitSide(_ values: [(Int, Double, Double)], coordinates: [Int]) -> SideFit? {
+            guard values.count >= 5 else { return nil }
+            let margin = max(1, values.count / 10)
+            let selected = Array(margin..<(values.count - margin))
+            let meanX = median(selected.map { Double(coordinates[$0]) })
+            let meanY = median(selected.map { Double(values[$0].0) })
+            let slopes = selected.compactMap { index -> Double? in
+                let dx = Double(coordinates[index]) - meanX
+                return abs(dx) > 0.001 ? (Double(values[index].0) - meanY) / dx : nil
+            }
+            var slope = slopes.isEmpty ? 0 : median(slopes)
+            var intercept = meanY - slope * meanX
+            for _ in 0..<2 {
+                let inliers = selected.filter {
+                    abs(Double(values[$0].0) - (slope * Double(coordinates[$0]) + intercept)) <= 1.5
+                }
+                guard inliers.count >= 3 else { break }
+                let xMean = inliers.reduce(0.0) { $0 + Double(coordinates[$1]) } / Double(inliers.count)
+                let yMean = inliers.reduce(0.0) { $0 + Double(values[$1].0) } / Double(inliers.count)
+                let denominator = inliers.reduce(0.0) { $0 + pow(Double(coordinates[$1]) - xMean, 2) }
+                slope = denominator > 0
+                    ? inliers.reduce(0.0) { $0 + (Double(coordinates[$1]) - xMean) * (Double(values[$1].0) - yMean) } / denominator
+                    : 0
+                intercept = yMean - slope * xMean
+            }
+            let share = Double(selected.filter {
+                abs(Double(values[$0].0) - (slope * Double(coordinates[$0]) + intercept)) <= 1.5
+            }.count) / Double(max(1, selected.count))
+            let contrast = median(selected.map { values[$0].2 })
+            guard share >= 0.65, contrast >= 0.008 else { return nil }
+            return SideFit(slope: slope, intercept: intercept)
+        }
+        let expectedBottom = bottom, expectedTop = top
+        let bottomValues = stride(from: left, through: right, by: step).map { x in horizontal(x, around: expectedBottom) }
+        let topValues = stride(from: left, through: right, by: step).map { x in horizontal(x, around: expectedTop) }
+        let leftValues = stride(from: bottom, through: top, by: step).map { y in vertical(y, around: left) }
+        let rightValues = stride(from: bottom, through: top, by: step).map { y in vertical(y, around: right) }
+        let horizontalCoordinates = Array(stride(from: left, through: right, by: step))
+        let verticalCoordinates = Array(stride(from: bottom, through: top, by: step))
+        guard let bottomFit = fitSide(bottomValues, coordinates: horizontalCoordinates),
+              let topFit = fitSide(topValues, coordinates: horizontalCoordinates),
+              let leftFit = fitSide(leftValues, coordinates: verticalCoordinates),
+              let rightFit = fitSide(rightValues, coordinates: verticalCoordinates) else { return nil }
+        func intersection(_ horizontal: SideFit, _ vertical: SideFit) -> (x: Double, y: Double) {
+            let denominator = 1 - horizontal.slope * vertical.slope
+            guard abs(denominator) > 1e-9 else { return (0, 0) }
+            let x = (vertical.slope * horizontal.intercept + vertical.intercept) / denominator
+            return (x, horizontal.slope * x + horizontal.intercept)
+        }
+        let cornerInset = max(step * 3, min(width, height) / 35)
+        let bottomLeft = intersection(bottomFit, leftFit)
+        let bottomRight = intersection(bottomFit, rightFit)
+        let topRight = intersection(topFit, rightFit)
+        let topLeft = intersection(topFit, leftFit)
+        let bottomCoordinates = Array(stride(from: left + cornerInset, through: right - cornerInset, by: step))
+        let outputVerticalCoordinates = Array(stride(from: bottom + cornerInset, through: top - cornerInset, by: step))
+        func point(_ x: Double, _ y: Double) -> NormalizedPoint {
+            .init(x: x / Double(width), y: 1 - y / Double(height))
+        }
+        var contour: [NormalizedPoint] = []
+        contour.append(point(bottomLeft.x, bottomLeft.y))
+        contour.append(contentsOf: bottomCoordinates.map { point(Double($0), bottomFit.slope * Double($0) + bottomFit.intercept) })
+        contour.append(point(bottomRight.x, bottomRight.y))
+        contour.append(contentsOf: outputVerticalCoordinates.map { point(rightFit.slope * Double($0) + rightFit.intercept, Double($0)) })
+        contour.append(point(topRight.x, topRight.y))
+        contour.append(contentsOf: bottomCoordinates.reversed().map { point(Double($0), topFit.slope * Double($0) + topFit.intercept) })
+        contour.append(point(topLeft.x, topLeft.y))
+        contour.append(contentsOf: outputVerticalCoordinates.reversed().map { point(leftFit.slope * Double($0) + leftFit.intercept, Double($0)) })
+        return simplifyClosed(contour, tolerance: 1.5 / Double(max(width, height)))
     }
 
     /// Up to two rows of equal holes at equal distances, the one with the
@@ -156,7 +449,7 @@ struct FilmPerforations: Hashable, Sendable {
     /// The flat tone of the film three to five pixels from the bare light. Any
     /// closer, a small decode mixes the two.
     private static func clearFilm(
-        _ pixels: [SIMD3<Double>], beside holes: [Bool], light open: [Bool], _ width: Int, _ height: Int, isMasked: Bool
+        _ pixels: [SIMD3<Double>], beside holes: [Bool], light open: [Bool], _ width: Int, _ height: Int, isMasked: Bool, allowance: Double
     ) -> (base: RGBValue, count: Int, blocked: [Bool])? {
         func grown(_ mask: [Bool]) -> [Bool] {
             var result = mask
@@ -181,8 +474,12 @@ struct FilmPerforations: Hashable, Sendable {
         }
         func value(_ v: SIMD3<Double>) -> RGBValue { RGBValue(red: v.x, green: v.y, blue: v.z) }
         let guess = value(middle(ring))
-        let flat = ring.filter { LinearDensityAnalyzer.agrees(value($0), guess, tolerance: log(1.12)) }
-        guard Double(flat.count) >= (isMasked ? 0.35 : 0.2) * Double(ring.count) else { return nil }
+        let near = allowance * light.max(), centre = SIMD3(guess.red, guess.green, guess.blue)
+        let flat = ring.filter { sample in
+            if near == 0 { return LinearDensityAnalyzer.agrees(value(sample), guess, tolerance: log(1.12)) }
+            return (0..<3).allSatisfy { abs(sample[$0] - centre[$0]) <= max(near, 0.12 * centre[$0]) }
+        }
+        guard Double(flat.count) >= (isMasked || near > 0 ? 0.35 : 0.2) * Double(ring.count) else { return nil }
         let estimate = middle(flat), base = value(estimate)
         // Film holds some light back, and a mask most of the blue. In a bright
         // scan the red of both is clipped.

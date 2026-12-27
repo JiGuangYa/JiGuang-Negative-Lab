@@ -22,21 +22,26 @@ struct NegativeHealthStoreTests {
     }
 
     private func library(_ scans: [DensityStatistics?], stock: String = "") async throws -> DarkroomLibrary {
+        // An analysis and its statistics name the decoder that made both.
+        func analysis(_ scan: DensityStatistics) -> FilmAnalysis {
+            var analysis = FilmAnalysis.fallback
+            analysis.densityStatistics = scan
+            analysis.rawDecodeRevision = .extendedHighlights
+            analysis.densityStatistics?.rawDecodeRevision = .extendedHighlights
+            return analysis
+        }
         let library = try await DarkroomLibrary(scans.indices.map { "F\($0 + 1).png" }) { assets in
             for (index, scan) in scans.enumerated() {
                 assets[index].isConverted = true
                 assets[index].adjustments.negativeConversionMethod = .densityV1
-                guard let scan else { continue }
-                var analysis = FilmAnalysis.fallback
-                analysis.densityStatistics = scan
-                assets[index].filmAnalysis = analysis
+                assets[index].filmAnalysis = scan.map(analysis)
             }
         }
         for (index, scan) in scans.enumerated() {
             guard let scan else { continue }
             await library.engine.record(developed: scan, forFile: "F\(index + 1).png")
             // A picture may have been made, and measured, before that.
-            library.store.mutateAsset(library.store.rolls[0].assets[index].id) { $0.filmAnalysis?.densityStatistics = scan }
+            library.store.mutateAsset(library.store.rolls[0].assets[index].id) { $0.filmAnalysis = analysis(scan) }
         }
         if !stock.isEmpty { library.store.rolls[0].filmStock = stock }
         return library

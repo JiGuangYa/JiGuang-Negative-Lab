@@ -74,6 +74,11 @@
   inset: 0;
   background: #08090a;
 }
+.film {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
 .layer canvas,
 .overlay {
   position: absolute;
@@ -282,6 +287,32 @@
 }
 .empty p {
   text-wrap: balance;
+}
+.renamedFolder {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.renamedFolder p {
+  margin: 0;
+  text-align: center;
+}
+.renamedCandidate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--pane) 75%, transparent);
+}
+.renamedCandidate span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
 }
 .empty > svg[width='236'] {
   height: min(160px, 30cqh);

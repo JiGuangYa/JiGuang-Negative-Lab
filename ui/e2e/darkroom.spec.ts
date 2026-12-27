@@ -300,6 +300,16 @@ test('a recipe is shared as a card or a link and tried before it is used', async
   await expect(page.locator('[data-preset]', { hasText: '清晨逆光' })).toHaveCount(1)
 })
 
+test('a roll whose scan exposure changed says so and opens the comparison', async ({ page }) => {
+  await load(page)
+  await expect(feature(page, 'library.roll-exposure-hint')).toHaveCount(0)
+  await load(page, 'exposureHint')
+  const hint = feature(page, 'library.roll-exposure-hint')
+  await expect(hint).toHaveAttribute('title', /0\.6 档/)
+  await hint.click()
+  await expect(feature(page, 'consistency.exposure-hint')).toBeVisible()
+})
+
 test('the frames of a roll are compared and the outliers selected', async ({ page }) => {
   await load(page)
   await page.keyboard.press('Control+Shift+K')
@@ -307,6 +317,7 @@ test('the frames of a roll are compared and the outliers selected', async ({ pag
     chart = feature(page, 'consistency.chart'),
     frames = page.locator('[data-feature="consistency.frame"]')
   await expect(panel).toBeVisible()
+  await expect(feature(page, 'consistency.exposure-hint')).toBeVisible()
   await expect(frames).toHaveCount(18)
   await expect(feature(page, 'consistency.summary')).toHaveText('3 张画格与整卷不一致')
   await expect(chart).toContainText('画格 1')

@@ -47,6 +47,7 @@ final class RenderStatus {
 
 private struct PreparedSource {
     var image: CIImage
+    var rawDecodeRevision: RawDecodeRevision = .extendedHighlights
     var flatFieldRevision: UUID?
     var healKey: HealPreviewKey?
     var healInput: HealInput = .scan
@@ -224,7 +225,7 @@ actor ImagePipeline: StudioSourceReader {
             colorLook: colorLook,
             rollDensityReference: rollDensityReference
         )
-        let image = try makeCGImage(rendered.image, maxDimension: maxDimension)
+        let image = try finishedCGImage(rendered.image, asset: asset, maxDimension: maxDimension)
         try finishPreview(rendered)
         return RenderedThumbnail(
             image: image,
@@ -307,7 +308,8 @@ actor ImagePipeline: StudioSourceReader {
             flatFieldProfile: flatFieldProfile,
             maxDimension: maxDimension,
             forPreview: true,
-            previewSource: sourceIdentity
+            previewSource: sourceIdentity,
+            rawDecodeRevision: forceAnalysis ? .extendedHighlights : nil
         )
         try Task.checkCancellation()
         let rendered = try process(
@@ -515,20 +517,25 @@ actor ImagePipeline: StudioSourceReader {
     func densityAnalysis(
         for asset: FilmAsset,
         flatFieldProfile: FlatFieldProfile? = nil,
-        maxDimension: CGFloat = 240
+        maxDimension: CGFloat = 240,
+        rawDecodeRevision: RawDecodeRevision? = nil
     ) throws -> FilmAnalysis {
         defer { context.clearCaches() }
         try Task.checkCancellation()
         let source = try preparedSource(
             for: asset,
             flatFieldProfile: flatFieldProfile,
-            maxDimension: maxDimension
+            maxDimension: maxDimension,
+            rawDecodeRevision: rawDecodeRevision
+                ?? asset.filmAnalysis?.effectiveRawDecodeRevision
+                ?? .extendedHighlights
         )
         try Task.checkCancellation()
         return try analyzeNegative(
             { try measurementSource(for: source) },
             for: asset,
             sourceFlatFieldRevision: source.flatFieldRevision,
+            rawDecodeRevision: source.rawDecodeRevision,
             scanSession: metadata(for: asset.url).densityScanSession
         )
     }
@@ -561,6 +568,7 @@ actor ImagePipeline: StudioSourceReader {
             for: asset,
             source: { try measurementSource(for: source) },
             sourceFlatFieldRevision: source.flatFieldRevision,
+            rawDecodeRevision: source.rawDecodeRevision,
             rollDensityReference: rollDensityReference
         ) : nil
 
@@ -754,7 +762,8 @@ actor ImagePipeline: StudioSourceReader {
             bounds: CGRect(x: 0, y: 0, width: width, height: height), format: .RGBAf, colorSpace: analysisColorSpace
         )
         try Task.checkCancellation()
-        guard let map = ScanMap(width: width, height: height, rgba: pixels) else { throw ImagePipelineError.renderFailed }
+        let clippingMode: ScanClippingMode = StudioGeometry.isRAW(asset.url) ? .unavailable : .display
+        guard let map = ScanMap(width: width, height: height, rgba: pixels, clippingMode: clippingMode) else { throw ImagePipelineError.renderFailed }
         return map
     }
 
@@ -987,6 +996,34 @@ actor ImagePipeline: StudioSourceReader {
         )
     }
 
+    func measureFilmEdgeSource(
+        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+    ) throws -> FilmEdgeDetector.SourceMeasurement {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
+        // A nil limit is deliberate.  Edge snapshots are never made from a
+        // preview raster, and the detector itself rejects anything below the
+        // requested long edge.
+        let prepared = try preparedSource(
+            for: asset, flatFieldProfile: nil, maxDimension: nil, forPreview: false,
+            rawDecodeRevision: asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights
+        )
+        let extent = prepared.image.extent.integral
+        try Task.checkCancellation()
+        let width = max(1, Int(extent.width)), height = max(1, Int(extent.height))
+        var rgba = [Float](repeating: 0, count: width * height * 4)
+        let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
+        context.render(prepared.image, toBitmap: &rgba, rowBytes: width * 16, bounds: extent,
+                       format: .RGBAf, colorSpace: space)
+        try Task.checkCancellation()
+        return try FilmEdgeDetector.measureSource(
+            rgba: rgba, width: width, height: height, aperture: aperture,
+            assetID: asset.id, fingerprint: asset.filmEdgeFingerprint,
+            isSlide: asset.isSlide == true, is35mmFullFrame: true, isInsideRoll: true,
+            minimumLongEdge: minimumLongEdge
+        )
+    }
+
     func analyzeFilmStrip(
         for asset: FilmAsset,
         batchSources: [FilmAsset] = [],
@@ -1002,7 +1039,8 @@ actor ImagePipeline: StudioSourceReader {
             at: asset.url,
             rawSourceOrientation: asset.rawSourceOrientation,
             maxDimension: previewMaxDimension,
-            disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true
+            disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true,
+            rawDecodeRevision: asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights
         )
         let source = try applyingFlatFieldIfCompatible(
             to: decoded,
@@ -1140,12 +1178,7 @@ actor ImagePipeline: StudioSourceReader {
         } else {
             colorSpace = outputColorSpace(for: recipe.colorSpace)
         }
-        let resized = try sharpened(
-            resizedForExport(rendered.image, recipe: recipe, captionLines: caption.count), for: recipe.sharpening
-        )
-        let limit = recipe.longEdgeLimit(width: rendered.image.extent.width, height: rendered.image.extent.height,
-                                         captionLines: caption.count)
-        let output = recipe.frame.map { onSheet(resized, frame: $0, caption: caption, longEdge: limit) } ?? resized
+        let output = try finishedExport(rendered.image, asset: asset, recipe: recipe, caption: caption)
         let size = output.extent.integral
         let resolution = recipe.pixelsPerInch(width: Int(size.width), height: Int(size.height))
 
@@ -1253,12 +1286,27 @@ actor ImagePipeline: StudioSourceReader {
         _ = try FileManager.default.replaceItemAt(url, withItemAt: temporary)
     }
 
+    /// The developed picture as the file shows it. Every limit counts for the
+    /// finished file, with the film and the sheet around the picture.
+    private func finishedExport(_ image: CIImage, asset: FilmAsset, recipe: ExportRecipe, caption: [FrameCaptionLine]) throws -> CIImage {
+        let whole = filmEdgeMount(for: asset, around: image.extent)
+        let full = whole.map { CGSize(width: $0.canvas.width, height: $0.canvas.height) } ?? image.extent.size
+        let scale = recipe.downscaleFactor(width: full.width, height: full.height, captionLines: caption.count)
+        var resized = try sharpened(resizedForExport(image, scale: scale), for: recipe.sharpening)
+        if let whole {
+            let size = resized.extent.integral.size
+            resized = try mounted(resized, in: whole.scaled(by: scale, picture: .init(width: Int(size.width), height: Int(size.height))),
+                                  tone: asset.adjustments.borderTone)
+        }
+        let limit = recipe.longEdgeLimit(width: full.width, height: full.height, captionLines: caption.count)
+        return recipe.frame.map { onSheet(resized, frame: $0, caption: caption, longEdge: limit) } ?? resized
+    }
+
     /// Full-quality render, then a Lanczos downsample to the recipe's long
     /// edge. Decoding stays at full resolution (no RAW draft mode) so small
     /// exports keep full demosaic quality.
-    private func resizedForExport(_ image: CIImage, recipe: ExportRecipe, captionLines: Int = 0) -> CIImage {
+    private func resizedForExport(_ image: CIImage, scale: Double) -> CIImage {
         let extent = image.extent
-        let scale = recipe.downscaleFactor(width: extent.width, height: extent.height, captionLines: captionLines)
         guard scale < 1 else { return image }
         let normalized = image.transformed(
             by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY)
@@ -1344,6 +1392,20 @@ actor ImagePipeline: StudioSourceReader {
         _ = fcntl(fd, F_RDADVISE, &hint)
     }
 
+    /// Keep the Core Image RAW decoder in extended linear mode. The extended
+    /// highlight range preserves scanner negatives whose clear base is above
+    /// 1.0 while gamut mapping still contains out-of-gamut fringes. This is
+    /// package-visible so the diagnostics can inject a
+    /// synthetic decoder and lock the contract without private photographs.
+    static func configureRAWForLinearOutput(
+        _ raw: CIRAWFilter, revision: RawDecodeRevision = .extendedHighlights
+    ) {
+        raw.boostAmount = 0
+        raw.localToneMapAmount = 0
+        raw.extendedDynamicRangeAmount = revision == .extendedHighlights ? 1 : 0
+        raw.isGamutMappingEnabled = true
+    }
+
     /// `frame` is the part of the source a virtual frame keeps. A RAW is
     /// decoded at a reduced size chosen for what will be shown, so a frame
     /// cut from a strip needs the strip decoded larger: sized for the whole
@@ -1353,7 +1415,8 @@ actor ImagePipeline: StudioSourceReader {
         rawSourceOrientation: RAWSourceOrientation?,
         maxDimension: CGFloat?,
         disableAutomaticLensCorrection: Bool = false,
-        frame: NormalizedRect? = nil
+        frame: NormalizedRect? = nil,
+        rawDecodeRevision: RawDecodeRevision = .extendedHighlights
     ) throws -> DecodedSource {
         if StudioGeometry.isRAW(url) {
             guard let raw = CIRAWFilter(imageURL: url) else {
@@ -1374,9 +1437,7 @@ actor ImagePipeline: StudioSourceReader {
                 raw.scaleFactor = 1
                 raw.isDraftModeEnabled = false
             }
-            raw.boostAmount = 0
-            raw.localToneMapAmount = 0
-            raw.extendedDynamicRangeAmount = 0
+            Self.configureRAWForLinearOutput(raw, revision: rawDecodeRevision)
             // A JNL flat-field map models the complete physical copy rig,
             // including lens falloff. Apple's RAW lens correction default
             // varies by image, so leaving it enabled would double-correct some
@@ -1458,7 +1519,8 @@ actor ImagePipeline: StudioSourceReader {
         flatFieldProfile: FlatFieldProfile?,
         maxDimension: CGFloat?,
         forPreview: Bool = false,
-        previewSource: PreviewSourceIdentity? = nil
+        previewSource: PreviewSourceIdentity? = nil,
+        rawDecodeRevision: RawDecodeRevision? = nil
     ) throws -> PreparedSource {
         let healKey = HealPreviewKey(asset: asset, dimension: maxDimension, source: previewSource)
         let sourceMetadata = flatFieldProfile?.isEnabled == true
@@ -1470,9 +1532,15 @@ actor ImagePipeline: StudioSourceReader {
             rawSourceOrientation: asset.rawSourceOrientation,
             maxDimension: maxDimension,
             disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true,
-            frame: frame.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
+            frame: frame.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil },
+            rawDecodeRevision: rawDecodeRevision
+                ?? asset.filmAnalysis?.effectiveRawDecodeRevision
+                ?? .extendedHighlights
         )
-        var prepared: PreparedSource
+        let selectedRawDecodeRevision = rawDecodeRevision
+            ?? asset.filmAnalysis?.effectiveRawDecodeRevision
+            ?? .extendedHighlights
+        var prepared = PreparedSource(image: decoded.image, rawDecodeRevision: selectedRawDecodeRevision)
         do {
             prepared = try applyingFlatFieldIfCompatible(
                 to: decoded,
@@ -1486,6 +1554,7 @@ actor ImagePipeline: StudioSourceReader {
         } catch ImagePipelineError.flatFieldRenderFailed where forPreview {
             prepared = PreparedSource(image: decoded.image, flatFieldFailure: "平场校正（渲染失败）")
         }
+        prepared.rawDecodeRevision = selectedRawDecodeRevision
         // A failed flat field has already changed the decoder's lens settings.
         if prepared.flatFieldFailure == nil {
             prepared.healKey = healKey
@@ -1678,6 +1747,7 @@ actor ImagePipeline: StudioSourceReader {
                 source: { try measurementSource(for: prepared) },
                 forceAnalysis: forceAnalysis,
                 sourceFlatFieldRevision: sourceFlatFieldRevision,
+                rawDecodeRevision: prepared.rawDecodeRevision,
                 rollDensityReference: rollDensityReference
             )
             analysis = resolvedAnalysis
@@ -1831,6 +1901,9 @@ actor ImagePipeline: StudioSourceReader {
                 source: uprightSource,
                 aperture: aperture,
                 borderTone: NegativeBorderTone(rawValue: adjustments.borderTone.rawValue) ?? .warmWhite,
+                clearFilm: analysis?.densityStatistics.flatMap { statistics in
+                    statistics.hasOwnFilmBorder ? statistics.filmBaseLinear : nil
+                } ?? analysis.map { $0.filmBase.linearRGB } ?? RGBValue(red: 1, green: 1, blue: 1),
                 status: status
             )
         }
@@ -1921,6 +1994,7 @@ actor ImagePipeline: StudioSourceReader {
         source: () throws -> CIImage,
         forceAnalysis: Bool = false,
         sourceFlatFieldRevision: UUID?,
+        rawDecodeRevision: RawDecodeRevision,
         rollDensityReference: RollDensityReference?
     ) rethrows -> FilmAnalysis {
         let stored = asset.filmAnalysis?.upgradedFromMirroredCoreImageRows()
@@ -1956,6 +2030,7 @@ actor ImagePipeline: StudioSourceReader {
             for: measured,
             sourceFlatFieldRevision: sourceFlatFieldRevision,
             rollDensityReference: rollDensityReference,
+            rawDecodeRevision: rawDecodeRevision,
             scanSession: metadata(for: asset.url).densityScanSession
         )
     }
@@ -2566,6 +2641,9 @@ actor ImagePipeline: StudioSourceReader {
         let useDensity = sharedSettings.conversionMethod == .densityV1 && density.isValid
         let borderColor = sharedSettings.borderTone.linearBorderColor
         let paperColor = sharedSettings.borderTone.linearPaperColor
+        let clearFilm = analysis.densityStatistics.flatMap { statistics in
+            statistics.hasOwnFilmBorder ? statistics.filmBaseLinear : nil
+        } ?? analysis.filmBase.linearRGB
         let matrix = density.crosstalkMatrix
 
         let arguments: [Any] = [
@@ -2586,6 +2664,7 @@ actor ImagePipeline: StudioSourceReader {
             useDensity ? 0.0 : (sharedSettings.preserveSprockets ? 1.0 : 0.0),
             CIVector(x: borderColor.red, y: borderColor.green, z: borderColor.blue, w: 1),
             CIVector(x: paperColor.red, y: paperColor.green, z: paperColor.blue, w: 1),
+            CIVector(x: clearFilm.red, y: clearFilm.green, z: clearFilm.blue, w: 1),
             useDensity ? 1.0 : 0.0,
             CIVector(x: density.baseLinear.red, y: density.baseLinear.green, z: density.baseLinear.blue, w: 1),
             CIVector(x: density.densityRange.red, y: density.densityRange.green, z: density.densityRange.blue, w: 1),
@@ -2611,6 +2690,7 @@ actor ImagePipeline: StudioSourceReader {
         source: CIImage,
         aperture: NormalizedRect,
         borderTone: NegativeBorderTone,
+        clearFilm: RGBValue,
         status: RenderStatus
     ) -> CIImage {
         let extent = developed.extent
@@ -2624,7 +2704,8 @@ actor ImagePipeline: StudioSourceReader {
                 CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
                 CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
                 CIVector(x: border.red, y: border.green, z: border.blue, w: 1),
-                CIVector(x: paper.red, y: paper.green, z: paper.blue, w: 1)
+                CIVector(x: paper.red, y: paper.green, z: paper.blue, w: 1),
+                CIVector(x: clearFilm.red, y: clearFilm.green, z: clearFilm.blue, w: 1)
             ]
         ) ?? status.fallback("片边合成", to: developed)
     }
@@ -2638,6 +2719,7 @@ actor ImagePipeline: StudioSourceReader {
         for asset: FilmAsset,
         sourceFlatFieldRevision: UUID? = nil,
         rollDensityReference: RollDensityReference? = nil,
+        rawDecodeRevision: RawDecodeRevision = .extendedHighlights,
         scanSession: DensityScanSession? = nil
     ) rethrows -> FilmAnalysis {
         // Keep the established 4:3 analysis raster so tonal percentiles remain
@@ -2706,7 +2788,9 @@ actor ImagePipeline: StudioSourceReader {
         // flat field lets a borderless frame check its Dmax chroma.
         let session = scanSession?.identifying
         let externalBase = rollDensityReference.flatMap { reference in
-            reference.sourceFlatFieldRevision == sourceFlatFieldRevision && reference.scanSession == session
+            reference.sourceFlatFieldRevision == sourceFlatFieldRevision
+                && reference.scanSession == session
+                && (reference.rawDecodeRevision ?? .legacy).isEquivalent(to: rawDecodeRevision)
                 ? reference.filmBaseLinear
                 : nil
         }
@@ -2716,6 +2800,8 @@ actor ImagePipeline: StudioSourceReader {
         )
         analysis.densityStatistics?.scanSession = session
         analysis.sourceFlatFieldRevision = sourceFlatFieldRevision
+        analysis.rawDecodeRevision = rawDecodeRevision
+        analysis.densityStatistics?.rawDecodeRevision = rawDecodeRevision
         if let manual { analysis.setManualAperture(manual, on: asset.filmAnalysis?.manualApertureLevel) }
         return analysis
     }
@@ -2769,6 +2855,47 @@ actor ImagePipeline: StudioSourceReader {
         try Task.checkCancellation()
         let output = scaledForPreview(image, maxDimension: maxDimension)
         return try drawPreview(output, from: output.extent)
+    }
+
+    /// The film edge of the roll around a finished picture of this size.
+    private func filmEdgeMount(for asset: FilmAsset, around extent: CGRect) -> FilmEdgeMount? {
+        FilmEdgeMount(
+            FilmEdgeRenderContext.source, for: asset.adjustments, isNegative: asset.isConverted && asset.isSlide != true,
+            picture: .init(width: max(1, Int(extent.width.rounded())), height: max(1, Int(extent.height.rounded())))
+        )
+    }
+
+    /// Lays the picture into its mount, pixel for pixel and in linear light.
+    private func mounted(_ picture: CIImage, in mount: FilmEdgeMount, tone: BorderTone) throws -> CIImage {
+        let canvas = CGRect(x: 0, y: 0, width: mount.canvas.width, height: mount.canvas.height)
+        let tone = NegativeBorderTone(rawValue: tone.rawValue) ?? .warmWhite
+        func plain(_ value: RGBValue) throws -> CIImage {
+            guard let color = CIColor(red: value.red, green: value.green, blue: value.blue, colorSpace: analysisColorSpace)
+            else { throw ImagePipelineError.missingRenderStep("片边合成") }
+            return CIImage(color: color).cropped(to: canvas)
+        }
+        let holes = CIImage(bitmapData: Data(mount.paper()), bytesPerRow: mount.canvas.width, size: canvas.size, format: .R8, colorSpace: nil)
+        let film = try plain(tone.linearPaperColor).applyingFilter("CIBlendWithRedMask", parameters: [
+            kCIInputBackgroundImageKey: try plain(tone.linearBorderColor), kCIInputMaskImageKey: holes
+        ])
+        // Core Image counts rows from the bottom.
+        let place = CGAffineTransform(
+            translationX: CGFloat(mount.pictureX) - picture.extent.minX,
+            y: CGFloat(mount.canvas.height - mount.pictureY - mount.picture.height) - picture.extent.minY
+        )
+        return picture.transformed(by: place).composited(over: film).cropped(to: canvas)
+    }
+
+    /// A finished photo within a size limit, in the film edge of its roll if
+    /// it asks for one. The limit counts for the film as well.
+    private func finishedCGImage(_ image: CIImage, asset: FilmAsset, maxDimension: CGFloat) throws -> CGImage {
+        guard let whole = filmEdgeMount(for: asset, around: image.extent) else { return try makeCGImage(image, maxDimension: maxDimension) }
+        let scale = min(1, maxDimension / CGFloat(max(whole.canvas.width, whole.canvas.height)))
+        let small = scaledForPreview(image, maxDimension: max(1, max(image.extent.width, image.extent.height) * scale))
+        // Whole pixels, so that nothing of the film shows through at the seam.
+        let extent = small.extent.insetBy(dx: 1e-6, dy: 1e-6).integral
+        let mount = whole.scaled(by: scale, picture: .init(width: Int(extent.width), height: Int(extent.height)))
+        return try makeCGImage(mounted(small.clampedToExtent().cropped(to: extent), in: mount, tone: asset.adjustments.borderTone), maxDimension: nil)
     }
 
     private func scaledForPreview(_ image: CIImage, maxDimension: CGFloat?) -> CIImage {

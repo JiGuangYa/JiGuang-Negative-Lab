@@ -173,6 +173,18 @@ struct FilmFrameAnalyzerTests {
         #expect(decoded.effectiveAperture == decoded.aperture)
     }
 
+    @Test("RAW decode revision round trips and old JSON means legacy")
+    func rawDecodeRevisionRoundTrip() throws {
+        var analysis = FilmAnalysis.fallback
+        analysis.rawDecodeRevision = .extendedHighlights
+        let decoded = try JSONDecoder().decode(FilmAnalysis.self, from: JSONEncoder().encode(analysis))
+        #expect(decoded.rawDecodeRevision == .extendedHighlights)
+        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(analysis)) as? [String: Any])
+        object.removeValue(forKey: "rawDecodeRevision")
+        let old = try JSONDecoder().decode(FilmAnalysis.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(old.rawDecodeRevision == nil && old.effectiveRawDecodeRevision == .legacy)
+    }
+
     @Test("Film analysis survives JSON persistence")
     func filmAnalysisJSONRoundTrip() throws {
         let pixels = syntheticNegative(

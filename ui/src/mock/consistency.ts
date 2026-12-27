@@ -96,6 +96,7 @@ export function consistency(roll: FilmRoll, selected: string | undefined, pendin
       ? [note('consistency.even')]
       : [outliers.length === 1 ? note('consistency.foundOne') : note('consistency.found', String(outliers.length))]
   if (outliers.some((f) => f.issues.some((i) => i.endsWith('Base')))) notes.push(note('consistency.flicker'))
+  notes.push(note('consistency.exposureHint', '约 0.6 档（快门 1/80–1/200）'))
   const colourless = photos.filter((a) => a.isBlackAndWhite).length
   if (colourless) notes.push(note('consistency.blackAndWhite', String(colourless)))
   const family = roll.assets.find((a) => a.id === selected),
@@ -103,7 +104,11 @@ export function consistency(roll: FilmRoll, selected: string | undefined, pendin
     shared = negatives.filter((a) => rangeRole(roll, a) === 'shared').length
   return {
     rollID: roll.id,
-    report: { frames, limits },
+    report: { frames, limits, exposureHint: {
+      setting: 'filmBase', minimum: -0.3, maximum: 0.3, rangeEV: 0.6,
+      shutterMinimum: 0.0125, shutterMaximum: 0.005, isoMinimum: 100, isoMaximum: 100,
+      apertureMinimum: 8, apertureMaximum: 8, changedFrameIDs: [],
+    } },
     notes,
     pending,
     withoutWhite: withoutWhite(roll).length,

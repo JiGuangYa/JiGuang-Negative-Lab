@@ -51,7 +51,13 @@ extension ImagePipeline {
         var thumbnail: CGImage?
         switch request.target {
         case .preview, .thumbnail:
-            result = try makeCGImage(frame.image, maxDimension: edge)
+            if case .thumbnail = request.target {
+                result = try FilmEdgeRenderContext.$source.withValue(request.filmEdgeSource) {
+                    try finishedCGImage(frame.image, asset: asset, maxDimension: edge ?? 240)
+                }
+            } else {
+                result = try makeCGImage(frame.image, maxDimension: edge)
+            }
             if case .preview = request.target {
                 hist = histogram(from: CIImage(cgImage: result))
                 thumbnail = try makeCGImage(CIImage(cgImage: result), maxDimension: 240)
@@ -73,12 +79,9 @@ extension ImagePipeline {
                 result = try drawPreview(output, from: draw)
             }
         case .export(let recipe):
-            let resized = try sharpened(
-                resizedForExport(frame.image, recipe: recipe, captionLines: request.frameLines.count),
-                for: recipe.sharpening)
-            let output = recipe.frame.map {
-                onSheet(resized, frame: $0, caption: request.frameLines, longEdge: recipe.maxLongEdge)
-            } ?? resized
+            let output = try FilmEdgeRenderContext.$source.withValue(request.filmEdgeSource) {
+                try finishedExport(frame.image, asset: asset, recipe: recipe, caption: request.frameLines)
+            }
             guard
                 let image = context.createCGImage(
                     output, from: output.extent,

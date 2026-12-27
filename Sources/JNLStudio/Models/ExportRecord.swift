@@ -15,18 +15,23 @@ package struct ExportRecord: Codable, Hashable, Sendable {
     package var source: String? = nil
     /// Absent for all prior and RGB exports.
     package var grayscale: Bool? = nil
+    /// The film edge of the roll around the photo. Absent without one.
+    package var filmEdge: String? = nil
 
-    package init(date: Date, url: URL, edits: String, measured: ExportMeasurement? = nil, source: String? = nil) {
+    package init(date: Date, url: URL, edits: String, measured: ExportMeasurement? = nil, source: String? = nil,
+                 filmEdge: String? = nil) {
         self.date = date
         self.url = url
         self.edits = edits
         self.measured = measured
         self.source = source
+        self.filmEdge = filmEdge
     }
 
     /// Whether a file made from `other` would show the same picture.
     package func shows(_ other: ExportRecord) -> Bool {
-        guard edits == other.edits, grayscale == other.grayscale else { return false }
+        guard edits == other.edits, grayscale == other.grayscale,
+              filmEdge == other.filmEdge else { return false }
         if let source, let now = other.source, source != now { return false }
         if let measured, let now = other.measured, measured.differs(from: now) { return false }
         return true
@@ -74,7 +79,7 @@ package extension ExportRecord {
     /// are left out: they do not show in the picture.
     init(
         of asset: FilmAsset, hasColorLook: Bool, flatField: UUID?, rollBase: RGBValue?,
-        date: Date = .distantPast, url: URL? = nil
+        date: Date = .distantPast, url: URL? = nil, filmEdge: String? = nil
     ) {
         var adjustments = asset.adjustments.rendered.thumbnailAdjustments
         adjustments.pausedSections = nil
@@ -100,7 +105,7 @@ package extension ExportRecord {
                     let saved = asset.isRetouched ? info.modifiedAt.map { "@\(Int($0.timeIntervalSince1970))" } ?? "" : ""
                     return "\(info.width)x\(info.height):\(bytes)" + saved
                 }
-            }
+            }, filmEdge: filmEdge
         )
     }
 

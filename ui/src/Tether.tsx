@@ -58,6 +58,10 @@ export function Tether() {
     >
       <div className={s.setup}>
         <p>{t('tether.subtitle')}</p>
+        <section className={s.hint}>
+          <small>{t('tether.copyingChecklist')}</small>
+          <GuideLink topic="copying" />
+        </section>
         <section>
           <div className={'row ' + s.folder} data-feature="tether.folder">
             <Folder20Regular />

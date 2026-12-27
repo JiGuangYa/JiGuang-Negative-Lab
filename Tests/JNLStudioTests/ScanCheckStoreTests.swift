@@ -11,7 +11,7 @@ struct ScanCheckStoreTests {
         for y in 0..<200 {
             for x in 0..<300 {
                 let through: Float = (x / 10 + y / 10).isMultiple(of: 2) ? 1 : 0.3
-                pixels += [min(1, light * through), min(1, light * 0.5 * through), min(1, light * 0.3 * through), 1]
+                pixels += [light * through, light * 0.5 * through, light * 0.3 * through, 1]
             }
         }
         return try #require(ScanMap(width: 300, height: 200, rgba: pixels))

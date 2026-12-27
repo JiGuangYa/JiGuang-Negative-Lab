@@ -3117,6 +3117,20 @@
     ]
   },
   {
+    "id": "frame.roll-edge",
+    "area": "frame",
+    "titleZh": "本卷片边",
+    "titleEn": "Roll film edge",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Frame",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/film-edge.spec.ts",
+      "Tests/JNLStudioBridgeTests/FilmEdgeBridgeTests.swift",
+      "Tests/JNLStudioTests/FilmEdgeStoreTests.swift"
+    ]
+  },
+  {
     "id": "inspector.frame.border",
     "area": "inspector.frame",
     "titleZh": "边框底色",
@@ -5828,6 +5842,31 @@
     "windows": "ui/src/Consistency.tsx#Consistency",
     "tests": [
       "Tests/JNLStudioTests/DarkroomStoreTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "library.roll-exposure-hint",
+    "area": "library",
+    "titleZh": "胶卷曝光变化提示",
+    "titleEn": "Roll exposure change hint",
+    "mac": "Sources/JNLApp/Views/Components/ContactSheetView.swift#ContactSheetView",
+    "windows": "ui/src/Library.tsx#Row",
+    "tests": [
+      "Tests/JNLCoreTests/RollConsistencyTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.exposure-hint",
+    "area": "consistency",
+    "titleZh": "整卷曝光变化提示",
+    "titleEn": "Roll exposure change hint",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#consistencyNotes",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLCoreTests/RollConsistencyTests.swift",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
       "ui/e2e/darkroom.spec.ts"
     ]
   },
@@ -8957,6 +8996,18 @@
     "tests": [
       "Tests/JNLStudioTests/StitchStoreTests.swift",
       "ui/e2e/stitch.spec.ts"
+    ]
+  },
+  {
+    "id": "library.renamed-folder-relink",
+    "area": "library",
+    "titleZh": "自动找回改名的原片文件夹",
+    "titleEn": "Find renamed original folders",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#RenamedFolderOffer",
+    "tests": [
+      "Tests/JNLStudioTests/RenamedFolderSearchTests.swift",
+      "ui/e2e/roll-package.spec.ts"
     ]
   }
 ]

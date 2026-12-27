@@ -53,6 +53,7 @@ import {
 import { t } from './i18n'
 import { get, ui, useAssets, useRollFor, useUI, command, client, fail, rememberLayout, missingIn, textScale } from './store'
 import { Action } from './Action'
+import { GuideLink } from './Guide'
 import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, RollGroup, LibraryFilter, PhotoAlbumState, SmartAlbum } from './bridge/generated/studio'
@@ -259,7 +260,10 @@ export function Library() {
                 onClick={(e) => group(grouping ? undefined : below(e.currentTarget))}
               />
             )}
-            <Action data-feature="shell.import" icon={<Add20Regular />} />
+            <span className="row">
+              <Action data-feature="shell.import" icon={<Add20Regular />} />
+              <GuideLink topic="copying" />
+            </span>
           </span>
         </h2>
         <Rolls open={toggle} />
@@ -527,6 +531,13 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="edit.reuse" label={rowLabel({ command: 'reuse' })} {...target('reuse')} />
           <Action menu data-feature="inspector.develop.auto-balance" {...target('autoBalance')} />
           <Action menu data-feature="match.show" {...target('matchReference')} />
+          {a.isConverted && !a.isSlide && (
+            <B
+              role="menuitem"
+              label={t('filmEdge.usePhoto')}
+              onClick={() => void command({ type: 'filmEdge', action: 'chooseSource', sourceID: a.id })}
+            />
+          )}
           <SubMenu name="output">
             <Action menu data-feature="edit.external" label={rowLabel({ command: 'externalEdit' })} {...target('externalEdit')} />
             <Action menu data-feature="photoprint.show" {...target('printPhotos')} />
@@ -622,6 +633,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     ordered = useUI((s) => !!s.state.albumOrder)
   const album = useUI((s) => ownAlbum(s) ?? s.state.smartAlbums.find((x) => x.id === s.state.selectedAlbumID))
   const title = section === 'roll' ? (r?.name ?? t('library')) : section === 'smartAlbum' && album ? album.name : t(section)
+  const rollExposureHint = useUI((s) => r && s.state.rollExposureHints?.[r.id])
   return (
     <section className={strip ? s.strip : s.contact} data-feature="share.drag-out" aria-label={strip ? t('shell.filmstrip') : undefined}>
       {strip && ids.length > 0 && (
@@ -638,6 +650,18 @@ export function Contact({ strip = false }: { strip?: boolean }) {
           <div className="grow cut">
             <h1 className="cut" data-tip={title}>{title}</h1>
             <small>{t(ids.length === 1 ? 'frame' : 'frames', ids.length)}</small>
+            {rollExposureHint && (
+              <button
+                type="button"
+                data-feature="library.roll-exposure-hint"
+                className="dim row"
+                title={rollExposureHint}
+                onClick={() => command({ type: 'consistency', action: 'open', rollID: r!.id })}
+              >
+                <Warning16Regular />
+                {t('consistency.exposure-short')}
+              </button>
+            )}
           </div>
           {section === 'missingOriginals' && (
             <Action data-feature="library.find-originals" icon={<FolderSearch20Regular />} />

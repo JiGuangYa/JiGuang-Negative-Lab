@@ -214,6 +214,7 @@ export interface AdjustmentPatch {
   temperature?: number
   tint?: number
   preserveSprockets?: boolean
+  filmEdgeChoice?: FilmEdgeChoice
   borderTone?: BorderTone
   colorMixer?: MixerBand[]
   colorGrading?: ThreeWayColorGrading
@@ -232,6 +233,7 @@ export interface AdjustmentPatch {
   crop?: FrameCrop
 }
 export type DevelopmentSection = "tone" | "whiteBalance" | "curve" | "grading" | "lut" | "monochrome" | "mixer" | "local" | "dust"
+export type FilmEdgeChoice = "none" | "own" | "roll"
 export type BorderTone = "warmWhite" | "charcoal" | "transparent"
 export interface MixerBand {
   hue: number
@@ -460,8 +462,13 @@ export interface RollCommand {
   id: string
   action: RollAction
   value?: string
+  relinkTargets?: RenamedFolderRelinkTarget[]
 }
-export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite" | "package"
+export type RollAction = "rename" | "remove" | "relink" | "relinkAll" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite" | "package"
+export interface RenamedFolderRelinkTarget {
+  rollID: string
+  folder: string
+}
 export interface CatalogCommand {
   action: CatalogAction
   id?: string
@@ -745,6 +752,12 @@ export interface NegativeCommand {
   action: NegativeAction
 }
 export type NegativeAction = "toggle" | "measure" | "measureRoll" | "stop"
+export interface FilmEdgeCommand {
+  action: FilmEdgeAction
+  sourceID?: string
+  choice?: FilmEdgeChoice
+}
+export type FilmEdgeAction = "chooseSource" | "clearSource" | "setChoice" | "cancelMeasurement"
 export interface PrintMapCommand {
   action: PrintMapAction
   settings?: PrintMapSettings
@@ -943,9 +956,11 @@ export interface StudioState {
   stripAnalyses: Record<string, FilmStripSegmentation>
   rolls: FilmRoll[]
   missingOriginals: string[]
+  renamedFolderOffer?: RenamedFolderOffer
   changedExports: string[]
   degraded: Record<string, string>
   scanWarnings?: Record<string, ScanWarning[]>
+  rollExposureHints?: Record<string, string>
   renderRevisions: Record<string, number>
   metadata: Record<string, ImageMetadata>
   selectedAssetID?: string
@@ -1014,6 +1029,8 @@ export interface StudioState {
   castView?: boolean
   paperAdvice?: StudioPhrase[]
   negative?: NegativeState
+  filmEdge?: FilmEdgeState
+  filmEdgeMount?: FilmEdgeMountState
   printMap?: PrintMapState
   printMapSettings: PrintMapSettings
   autoLevel?: AutoLevelState
@@ -1131,6 +1148,7 @@ export interface FilmRoll {
   flatFieldProfile?: FlatFieldProfile
   sharedRange?: SharedDensityRange
   borrowedWhite?: BorrowedWhite
+  filmEdgeSource?: FilmEdgeSourceSnapshot
   isSlide?: boolean
   isBlackAndWhite?: boolean
   removedAt?: number
@@ -1202,6 +1220,29 @@ export interface BorrowedWhite {
   name: string
   frames: number
 }
+export interface FilmEdgeSourceSnapshot {
+  assetID: string
+  fingerprint: string
+  corners: NormalizedPoint[]
+  sourceSize: FilmEdgePixelSize
+  matte?: FilmEdgeMatte
+  frameContour?: NormalizedPoint[]
+  frameContourWasFallback: boolean
+}
+export interface FilmEdgePixelSize {
+  width: number
+  height: number
+}
+export interface FilmEdgeMatte {
+  size: FilmEdgePixelSize
+  values: string
+  holes: FilmEdgeHole[]
+}
+export interface FilmEdgeHole {
+  contour: NormalizedPoint[]
+  bounds: NormalizedRect
+  pixelSize?: FilmEdgePixelSize
+}
 export interface FilmAsset {
   id: string
   url: string
@@ -1255,6 +1296,7 @@ export interface FilmAdjustments {
   saturation: number
   gamma: number
   preserveSprockets: boolean
+  filmEdgeChoice?: FilmEdgeChoice
   borderTone: BorderTone
   rotationQuarterTurns?: number
   isHorizontallyFlipped?: boolean
@@ -1295,6 +1337,7 @@ export interface FilmAnalysis {
   manualApertureLevel?: ScanLevel
   densityStatistics?: DensityStatistics
   sourceFlatFieldRevision?: string
+  rawDecodeRevision?: RawDecodeRevision
 }
 export interface FilmBaseColor {
   red: number
@@ -1319,6 +1362,7 @@ export interface DensityStatistics {
   shadowLinear?: RGBValue
   middleLinear?: RGBValue
   scanSession?: DensityScanSession
+  rawDecodeRevision?: RawDecodeRevision
   greenDensities?: number[]
 }
 export type DensityFilmBaseSource = "filmBorder" | "frameHighlight"
@@ -1329,6 +1373,7 @@ export interface DensityScanSession {
   apertureFNumber?: number
   isoSpeed?: number
 }
+export type RawDecodeRevision = "legacy" | "extendedHighlights"
 export interface OriginalFileInfo {
   width: number
   height: number
@@ -1369,13 +1414,33 @@ export interface ExportRecord {
   measured?: ExportMeasurement
   source?: string
   grayscale?: boolean
+  filmEdge?: string
 }
 export interface ExportMeasurement {
   aperture: NormalizedRect
   base: RGBValue
   maximum: RGBValue
 }
-export type ScanWarning = "clipped" | "underexposed" | "soft"
+export interface RenamedFolderOffer {
+  candidates: RenamedFolderCandidate[]
+  partial: boolean
+  offlineVolume: boolean
+  searchIncomplete: boolean
+  relinkAllRollIDs: string[]
+  relinkAll: RenamedFolderRelinkTarget[]
+  offlineRollIDs: string[]
+}
+export interface RenamedFolderCandidate {
+  folder: string
+  matches: RenamedFolderRollMatch[]
+  likelyRollIDs: string[]
+}
+export interface RenamedFolderRollMatch {
+  rollID: string
+  matched: number
+  total: number
+}
+export type ScanWarning = "clipped" | "underexposed" | "soft" | "exposureChanged"
 export interface ImageMetadata {
   pixelWidth: number
   pixelHeight: number
@@ -1749,6 +1814,7 @@ export interface RollConsistencyReport {
   frames: RollConsistencyFrame[]
   limits: RollConsistencyLimits
   drift?: number
+  exposureHint?: RollExposureHint
 }
 export interface RollConsistencyFrame {
   id: string
@@ -1766,6 +1832,20 @@ export interface RollConsistencyLimits {
   warmth: number
   tint: number
 }
+export interface RollExposureHint {
+  setting: RollExposureHintSetting
+  minimum: number
+  maximum: number
+  rangeEV: number
+  shutterMinimum?: number
+  shutterMaximum?: number
+  isoMinimum?: number
+  isoMaximum?: number
+  apertureMinimum?: number
+  apertureMaximum?: number
+  changedFrameIDs: string[]
+}
+export type RollExposureHintSetting = "filmBase" | "shutter" | "aperture" | "iso"
 export interface SharedRangeState {
   isOn: boolean
   shared: number
@@ -1828,6 +1908,27 @@ export interface NegativeState {
 }
 export type NegativeStatus = "ready" | "needsBase" | "needsMeasuring" | "analyzing" | "failed"
 export type NegativeVerdict = "thin" | "darkScene" | "normal" | "dense" | "veryDense"
+export interface FilmEdgeState {
+  measurement: FilmEdgeMeasurementStatus
+  sourceAssetID?: string
+  sourceAvailable: boolean
+  candidates: string[]
+}
+export interface FilmEdgeMeasurementStatus {
+  phase: FilmEdgeMeasurementPhase
+  progress: number
+  reason?: string
+  warning?: string
+}
+export type FilmEdgeMeasurementPhase = "idle" | "measuring" | "ready" | "refused" | "cancelled"
+export interface FilmEdgeMountState {
+  canvas: FilmEdgePixelSize
+  pictureFrame: NormalizedRect
+  tone: BorderTone
+  film: string
+  paper: string
+  holes: string
+}
 export interface PrintMapState {
   assetID: string
   lines: PrintMapLineState[]
@@ -2282,6 +2383,7 @@ export type StudioCommand =
   | ({ type: "tether" } & TetherCommand)
   | ({ type: "castView" } & CastViewCommand)
   | ({ type: "negative" } & NegativeCommand)
+  | ({ type: "filmEdge" } & FilmEdgeCommand)
   | ({ type: "printMap" } & PrintMapCommand)
   | ({ type: "burnEdges" } & BurnEdgesCommand)
   | ({ type: "movePhotos" } & MovePhotosCommand)
