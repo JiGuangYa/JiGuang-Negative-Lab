@@ -78,15 +78,10 @@ extension WindowsImageDecoder {
                 initialized = count
             }
             try Task.checkCancellation()
-            let clippingMode: ScanClippingMode = raw
-                ? (scan.clippingKnown != 0 ? .sensor : .unavailable)
-                : .display
-            let limits = scan.clippingKnown != 0
-                ? RGBValue(red: Double(scan.clippingRed), green: Double(scan.clippingGreen), blue: Double(scan.clippingBlue))
-                : nil
+            let clippingMode: ScanClippingMode = raw ? .sensor : .display
             return (try LinearImage(width: width, height: height, pixels: pixels,
                                     infrared: infrared.isEmpty ? nil : infrared,
-                                    clippingMode: clippingMode, clippingLimits: limits,
+                                    clippingMode: clippingMode,
                                     clippingMask: clipping.isEmpty ? nil : clipping), scan.metadata)
         }
     }

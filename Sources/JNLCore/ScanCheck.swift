@@ -60,22 +60,8 @@ public struct ScanCheck: Hashable, Sendable {
     }
 
     private static func clipping(_ scan: ScanMap, _ columns: Range<Int>, _ rows: Range<Int>, base: RGBValue?) -> Double {
-        let limits: RGBValue
-        switch scan.clippingMode {
-        case .display:
-            limits = RGBValue(red: Double(displayFull), green: Double(displayFull), blue: Double(displayFull))
-        case .sensor:
-            if let supplied = scan.clippingLimits, supplied.red.isFinite, supplied.green.isFinite, supplied.blue.isFinite,
-               supplied.red > 0, supplied.green > 0, supplied.blue > 0 {
-                limits = supplied
-            } else if scan.clippingMask != nil {
-                limits = RGBValue(red: 1, green: 1, blue: 1)
-            } else {
-                return 0
-            }
-        case .unavailable:
-            return 0
-        }
+        guard scan.clippingMode != .unavailable else { return 0 }
+        let limits = RGBValue(red: Double(displayFull), green: Double(displayFull), blue: Double(displayFull))
         var some = 0, all = 0
         scan.withPixels { pixels in
             for y in rows {

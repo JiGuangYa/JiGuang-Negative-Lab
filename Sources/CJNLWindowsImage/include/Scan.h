@@ -9,8 +9,6 @@ extern "C" {
 // Width/height describe the returned raster, native dimensions never shrink.
 typedef struct {
     uint32_t nativeWidth, nativeHeight, width, height, orientation, infrared;
-    uint32_t clippingKnown;
-    float clippingRed, clippingGreen, clippingBlue;
     char make[256], model[256], lens[256], serial[256], lensSerial[256], date[64];
     double focal, aperture, shutter, iso;
     char rating[16], label[64];

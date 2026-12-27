@@ -110,8 +110,7 @@ extension Renderer {
             mask = nil
         }
         guard let map = ScanMap(width: width, height: height, rgba: values,
-                                clippingMode: request.source.clippingMode, clippingLimits: request.source.clippingLimits,
-                                clippingMask: mask) else { throw RenderError.invalidSample }
+                                clippingMode: request.source.clippingMode, clippingMask: mask) else { throw RenderError.invalidSample }
         return map
     }
 

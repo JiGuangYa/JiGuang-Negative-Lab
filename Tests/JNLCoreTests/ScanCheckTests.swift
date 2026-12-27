@@ -52,46 +52,7 @@ struct ScanCheckTests {
         #expect(ScanCheck(grey, frame: .wholeFrame, base: RGBValue(red: 1, green: 1, blue: 1)).clipped > 0.2)
     }
 
-    @Test func extendedLinearCameraValuesBelowSensorLimitAreNotClipped() throws {
-        // Camera white balance and the colour matrix may lift an unclipped raw
-        // channel above 1.0. A value around 1.41 is still below the sensor
-        // limit and must not produce a camera-scan overexposure warning.
-        let width = 1_200, height = 800
-        var pixels = [Float](repeating: 1, count: width * height * 4)
-        for index in stride(from: 0, to: pixels.count, by: 4) {
-            pixels[index] = 1.41
-            pixels[index + 1] = 0.80
-            pixels[index + 2] = 0.70
-        }
-        let limits = RGBValue(red: 1.8, green: 1.05, blue: 1.8)
-        let map = try #require(ScanMap(width: width, height: height, rgba: pixels, clippingMode: .sensor, clippingLimits: limits))
-        #expect(ScanCheck(map, frame: .wholeFrame, base: nil).clipped == 0)
-
-        var clipped = pixels
-        for index in stride(from: 0, to: clipped.count, by: 4) { clipped[index] = 1.9 }
-        let clippedMap = try #require(ScanMap(width: width, height: height, rgba: clipped, clippingMode: .sensor, clippingLimits: limits))
-        #expect(ScanCheck(clippedMap, frame: .wholeFrame, base: nil).clipped > 0.2)
-    }
-
     @Test func clippingUsesPerChannelSensorCeilingsAndKeepsDisplayFiles() throws {
-        let width = 1_200, height = 800
-        func map(red: Float, green: Float, blue: Float, mode: ScanClippingMode = .sensor) throws -> ScanMap {
-            var pixels = [Float](repeating: 1, count: width * height * 4)
-            for index in stride(from: 0, to: pixels.count, by: 4) {
-                pixels[index] = red
-                pixels[index + 1] = green
-                pixels[index + 2] = blue
-            }
-            return try #require(ScanMap(width: width, height: height, rgba: pixels, clippingMode: mode,
-                                        clippingLimits: RGBValue(red: 1.8, green: 1.05, blue: 1.8)))
-        }
-        #expect(ScanCheck(try map(red: 1.4, green: 0.57, blue: 0.4), frame: .wholeFrame, base: nil).clipped == 0)
-        #expect(ScanCheck(try map(red: 1.4, green: 1.1, blue: 0.4), frame: .wholeFrame, base: nil).clipped > 0.2)
-        #expect(ScanCheck(try map(red: 1, green: 1, blue: 1, mode: .display), frame: .wholeFrame, base: RGBValue(red: 1, green: 1, blue: 1)).clipped > 0.2)
-        #expect(ScanCheck(try map(red: 2, green: 2, blue: 2, mode: .unavailable), frame: .wholeFrame, base: nil).clipped == 0)
-    }
-
-    @Test func rawClippingMaskIgnoresRedAloneButCountsGreen() throws {
         let width = 1_200, height = 800
         let pixels = [Float](repeating: 0.5, count: width * height * 4)
         let redOnly = [UInt8](repeating: 1, count: width * height)
@@ -100,6 +61,10 @@ struct ScanCheckTests {
         let green = [UInt8](repeating: 2, count: width * height)
         let greenMap = try #require(ScanMap(width: width, height: height, rgba: pixels, clippingMode: .sensor, clippingMask: green))
         #expect(ScanCheck(greenMap, frame: .wholeFrame, base: nil).clipped > 0.2)
+        let display = try #require(ScanMap(width: width, height: height, rgba: [Float](repeating: 1, count: width * height * 4)))
+        #expect(ScanCheck(display, frame: .wholeFrame, base: RGBValue(red: 1, green: 1, blue: 1)).clipped > 0.2)
+        let unavailable = try #require(ScanMap(width: width, height: height, rgba: pixels, clippingMode: .unavailable))
+        #expect(ScanCheck(unavailable, frame: .wholeFrame, base: nil).clipped == 0)
     }
 
     @Test func aDarkFilmBaseIsUnderexposed() throws {

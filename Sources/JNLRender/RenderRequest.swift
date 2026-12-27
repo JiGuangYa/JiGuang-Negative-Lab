@@ -17,12 +17,10 @@ public struct LinearImage: Sendable {
     public let pixels: [SIMD4<Float>]
     public let infrared: [Float]?
     public let clippingMode: ScanClippingMode
-    public let clippingLimits: RGBValue?
     public let clippingMask: [UInt8]?
 
     public init(width: Int, height: Int, pixels: [SIMD4<Float>], infrared: [Float]? = nil,
-                clippingMode: ScanClippingMode = .display, clippingLimits: RGBValue? = nil,
-                clippingMask: [UInt8]? = nil) throws {
+                clippingMode: ScanClippingMode = .display, clippingMask: [UInt8]? = nil) throws {
         guard width > 0, height > 0, width <= Int.max / 16 / height,
             pixels.count == width * height, infrared == nil || infrared?.count == pixels.count,
             clippingMask == nil || clippingMask?.count == pixels.count
@@ -36,7 +34,6 @@ public struct LinearImage: Sendable {
         self.pixels = pixels
         self.infrared = infrared
         self.clippingMode = clippingMode
-        self.clippingLimits = clippingLimits
         self.clippingMask = clippingMask
     }
 

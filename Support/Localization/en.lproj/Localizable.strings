@@ -1461,7 +1461,9 @@
 "windows.consistency.table" = "Show as a table";
 "windows.consistency.measuring" = "Measuring %@ frames…";
 "windows.consistency.even" = "The roll is even. No outliers";
-"consistency.exposureHint" = "Exposure changed: %@. Use one manual exposure for the whole roll.";
+"consistency.exposureHint" = "Exposure changed: %@";
+"consistency.lampApertureAdvice" = ", let the lamp warm up and tape the aperture ring";
+"consistency.manualExposureAdvice" = ", use one manual exposure for the whole roll";
 "consistency.baseDifference" = "about %@ EV";
 "consistency.shutterRange" = " (shutter %@)";
 "consistency.lightOrAperture" = ", likely a lamp or aperture change";
