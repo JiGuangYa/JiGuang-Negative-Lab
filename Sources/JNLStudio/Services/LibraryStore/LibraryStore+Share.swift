@@ -137,11 +137,12 @@ package extension LibraryStore {
                 try Data().write(to: file, options: .withoutOverwriting)
                 do {
                     _ = try await withPagesPaused {
-                        try await exportPipeline.export(
-                            asset: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),
-                            rollDensityReference: renderedRollDensityReference(for: asset), to: file, recipe: recipe, metadata: metadata,
-                            filmEdgeSource: filmEdgeSource(for: asset)
-                        )
+                        try await exportPipeline.mounting(filmEdge(around: asset)) {
+                            try await exportPipeline.export(
+                                asset: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),
+                                rollDensityReference: renderedRollDensityReference(for: asset), to: file, recipe: recipe, metadata: metadata
+                            )
+                        }
                     }
                     if !withMetadata { try SharedPhotoFile.removeMetadata(at: file) }
                     try Task.checkCancellation()

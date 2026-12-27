@@ -375,3 +375,19 @@
 .group[data-shown='true'] {
   box-shadow: inset 0 0 0 2px var(--accent);
 }
+.edgeFrames {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+.edgeFrames > button {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border-radius: 6px;
+}
+.edgeFrames > button > span {
+  max-width: 100%;
+}

@@ -1,14 +1,6 @@
 import Foundation
 import JNLCore
 
-package func filmEdgeFingerprint(_ asset: FilmAsset) -> String {
-    let info = asset.originalFileInfo
-    let size = info?.byteCount.map(String.init) ?? "?"
-    let changed = info?.modifiedAt?.timeIntervalSince1970.description ?? "?"
-    let dimensions = info.map { "\($0.width)x\($0.height)" } ?? "?"
-    return "\(asset.url.standardizedFileURL.path)|\(size)|\(changed)|\(dimensions)"
-}
-
 /// A retained native raster. The originating engine and its presentation
 /// adapter agree on the payload type. The store only needs dimensions and
 /// object identity and never copies or converts the pixels.
@@ -44,9 +36,7 @@ package protocol StudioPrinter: Sendable {
 }
 
 package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
-    /// Decode one real source at native resolution and run the shared roll
-    /// edge acceptance rules.  This is intentionally separate from preview
-    /// rendering so a thumbnail can never become a stored edge snapshot.
+    /// Reads the film edge around the frame of a scan, in full resolution.
     func measureFilmEdgeSource(
         for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
     ) async throws -> FilmEdgeDetector.SourceMeasurement
@@ -73,22 +63,6 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
         rollDensityReference: RollDensityReference?,
         maxDimension: CGFloat
     ) async throws -> StudioThumbnail<StudioImage>
-    func thumbnailFrame(
-        for asset: FilmAsset,
-        colorLook: ColorLook?,
-        flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?,
-        maxDimension: CGFloat,
-        filmEdgeSource: FilmEdgeSourceSnapshot?
-    ) async throws -> StudioThumbnail<StudioImage>
-    func thumbnail(
-        for asset: FilmAsset,
-        colorLook: ColorLook?,
-        flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?,
-        maxDimension: CGFloat,
-        filmEdgeSource: FilmEdgeSourceSnapshot?
-    ) async throws -> StudioImage
     func preview(
         for asset: FilmAsset,
         colorLook: ColorLook?,
@@ -96,15 +70,6 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
         rollDensityReference: RollDensityReference?,
         maxDimension: CGFloat,
         forceAnalysis: Bool
-    ) async throws -> StudioFrame<StudioImage>
-    func preview(
-        for asset: FilmAsset,
-        colorLook: ColorLook?,
-        flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?,
-        maxDimension: CGFloat,
-        forceAnalysis: Bool,
-        filmEdgeSource: FilmEdgeSourceSnapshot?
     ) async throws -> StudioFrame<StudioImage>
     func detailPreview(
         for asset: FilmAsset,
@@ -122,16 +87,6 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
         maxDimension: CGFloat,
         rect: CGRect?,
         allowFallback: Bool
-    ) async throws -> StudioDetailRegion<StudioImage>
-    func detailRegion(
-        for asset: FilmAsset,
-        colorLook: ColorLook?,
-        flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?,
-        maxDimension: CGFloat,
-        rect: CGRect?,
-        allowFallback: Bool,
-        filmEdgeSource: FilmEdgeSourceSnapshot?
     ) async throws -> StudioDetailRegion<StudioImage>
     /// Another development of a photo that is already open, for looking at
     /// several of them next to each other. The scan is decoded once, as large
@@ -192,16 +147,6 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
         recipe: ExportRecipe,
         metadata: ExportMetadata?
     ) async throws -> Bool
-    func export(
-        asset: FilmAsset,
-        colorLook: ColorLook?,
-        flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?,
-        to destination: URL,
-        recipe: ExportRecipe,
-        metadata: ExportMetadata?,
-        filmEdgeSource: FilmEdgeSourceSnapshot?
-    ) async throws -> Bool
     func suggestHealSource(
         for asset: FilmAsset,
         spot: HealSpot,
@@ -225,67 +170,15 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
     var largestScan: Int? { get }
 }
 
-package enum StudioImageEngineError: Error, Equatable {
-    case unsupported
-}
-
 package extension StudioImageEngine {
-    func thumbnailFrame(
-        for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?, maxDimension: CGFloat,
-        filmEdgeSource: FilmEdgeSourceSnapshot?
-    ) async throws -> StudioThumbnail<StudioImage> {
-        try await thumbnailFrame(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
-                                 rollDensityReference: rollDensityReference, maxDimension: maxDimension)
+    /// Runs one of the calls that make a finished picture with the film edge
+    /// that belongs around it. All others show the photo on its own.
+    func mounting<Value>(
+        _ edge: FilmEdgeSourceSnapshot?, isolation: isolated (any Actor)? = #isolation, _ work: () async throws -> Value
+    ) async rethrows -> Value {
+        try await FilmEdgeRenderContext.$source.withValue(edge, operation: work)
     }
 
-    func thumbnail(
-        for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?, maxDimension: CGFloat,
-        filmEdgeSource: FilmEdgeSourceSnapshot?
-    ) async throws -> StudioImage {
-        try await thumbnail(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
-                            rollDensityReference: rollDensityReference, maxDimension: maxDimension)
-    }
-
-    func detailRegion(
-        for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?, maxDimension: CGFloat, rect: CGRect?, allowFallback: Bool,
-        filmEdgeSource: FilmEdgeSourceSnapshot?
-    ) async throws -> StudioDetailRegion<StudioImage> {
-        try await detailRegion(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
-                               rollDensityReference: rollDensityReference, maxDimension: maxDimension,
-                               rect: rect, allowFallback: allowFallback)
-    }
-
-    func export(
-        asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?, to destination: URL, recipe: ExportRecipe,
-        metadata: ExportMetadata?, filmEdgeSource: FilmEdgeSourceSnapshot?
-    ) async throws -> Bool {
-        try await export(asset: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
-                         rollDensityReference: rollDensityReference, to: destination, recipe: recipe,
-                         metadata: metadata)
-    }
-
-    func preview(
-        for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?, maxDimension: CGFloat, forceAnalysis: Bool,
-        filmEdgeSource: FilmEdgeSourceSnapshot?
-    ) async throws -> StudioFrame<StudioImage> {
-        try await preview(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
-                          rollDensityReference: rollDensityReference, maxDimension: maxDimension,
-                          forceAnalysis: forceAnalysis)
-    }
-
-    func measureFilmEdgeSource(
-        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
-    ) async throws -> FilmEdgeDetector.SourceMeasurement {
-        throw StudioImageEngineError.unsupported
-    }
-}
-
-package extension StudioImageEngine {
     var largestScan: Int? { nil }
 
     func page(

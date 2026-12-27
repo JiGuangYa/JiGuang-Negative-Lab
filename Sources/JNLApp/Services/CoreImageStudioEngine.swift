@@ -126,30 +126,6 @@ struct CoreImageStudioEngine: StudioImageEngine {
         return .init(image: StudioImage(result.image), analysis: result.analysis, missingStep: result.missingStep)
     }
 
-    func thumbnailFrame(
-        for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?, maxDimension: CGFloat,
-        filmEdgeSource: FilmEdgeSourceSnapshot?
-    ) async throws -> StudioThumbnail<StudioImage> {
-        try await FilmEdgeRenderContext.$source.withValue(filmEdgeSource) {
-            try await thumbnailFrame(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
-                                     rollDensityReference: rollDensityReference, maxDimension: maxDimension)
-        }
-    }
-
-    func thumbnail(
-        for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?, maxDimension: CGFloat,
-        filmEdgeSource: FilmEdgeSourceSnapshot?
-    ) async throws -> StudioImage {
-        try await FilmEdgeRenderContext.$source.withValue(filmEdgeSource) {
-            StudioImage(try await pipeline.thumbnail(for: asset, colorLook: colorLook,
-                                                     flatFieldProfile: flatFieldProfile,
-                                                     rollDensityReference: rollDensityReference,
-                                                     maxDimension: maxDimension))
-        }
-    }
-
     func preview(
         for asset: FilmAsset,
         colorLook: ColorLook?,
@@ -166,22 +142,6 @@ struct CoreImageStudioEngine: StudioImageEngine {
         return .init(image: StudioImage(result.image), thumbnail: StudioImage(result.thumbnail),
                      histogram: result.histogram, filmBase: result.filmBase, analysis: result.analysis,
                      sourceIdentity: result.sourceIdentity, missingStep: result.missingStep, crop: result.crop)
-    }
-
-    func preview(
-        for asset: FilmAsset,
-        colorLook: ColorLook?,
-        flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?,
-        maxDimension: CGFloat,
-        forceAnalysis: Bool,
-        filmEdgeSource: FilmEdgeSourceSnapshot?
-    ) async throws -> StudioFrame<StudioImage> {
-        try await FilmEdgeRenderContext.$source.withValue(filmEdgeSource) {
-            try await preview(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
-                              rollDensityReference: rollDensityReference, maxDimension: maxDimension,
-                              forceAnalysis: forceAnalysis)
-        }
     }
 
     func detailPreview(
@@ -215,18 +175,6 @@ struct CoreImageStudioEngine: StudioImageEngine {
         )
         return .init(image: StudioImage(result.image), rect: result.rect, fullSize: result.fullSize,
                      targetLongEdge: result.targetLongEdge, sourceIdentity: result.sourceIdentity)
-    }
-
-    func detailRegion(
-        for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?, maxDimension: CGFloat, rect: CGRect?,
-        allowFallback: Bool, filmEdgeSource: FilmEdgeSourceSnapshot?
-    ) async throws -> StudioDetailRegion<StudioImage> {
-        try await FilmEdgeRenderContext.$source.withValue(filmEdgeSource) {
-            try await detailRegion(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
-                                   rollDensityReference: rollDensityReference, maxDimension: maxDimension,
-                                   rect: rect, allowFallback: allowFallback)
-        }
     }
 
     func densityAnalysis(
@@ -328,18 +276,6 @@ struct CoreImageStudioEngine: StudioImageEngine {
             rollDensityReference: rollDensityReference, to: destination, recipe: recipe,
             metadata: metadata
         )
-    }
-
-    func export(
-        asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
-        rollDensityReference: RollDensityReference?, to destination: URL, recipe: ExportRecipe,
-        metadata: ExportMetadata?, filmEdgeSource: FilmEdgeSourceSnapshot?
-    ) async throws -> Bool {
-        try await FilmEdgeRenderContext.$source.withValue(filmEdgeSource) {
-            try await export(asset: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
-                             rollDensityReference: rollDensityReference, to: destination,
-                             recipe: recipe, metadata: metadata)
-        }
     }
 
     func suggestHealSource(

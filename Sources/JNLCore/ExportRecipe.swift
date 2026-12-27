@@ -218,7 +218,7 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         let a = adjustments.rendered
         if let mono = a.activeMonochrome, mono.print == nil, a.resolvedColorGrading.isNeutral,
            (!hasColorLook || adjustments.pausedSections?.contains(.lut) == true),
-           !(isConverted && a.preserveSprockets), (frame?.matte ?? .white) == .white {
+           !(isConverted && a.resolvedFilmEdgeChoice != .none), (frame?.matte ?? .white) == .white {
             result.colorSpace = .sRGB
         } else {
             result.grayscale = nil

@@ -187,7 +187,7 @@ test('grid reflects editor crop, orientation and the last selective-paste choice
       .evaluate((c: HTMLCanvasElement) => [c.width, c.height])
   await expect.poll(() => dimensions(0)).toEqual([240, 160])
   await tab(page, 'frame')
-  await feature(page, 'inspector.frame.sprockets').locator('input').uncheck()
+  await feature(page, 'inspector.frame.sprockets').selectOption('none')
   await feature(page, 'inspector.frame.ratio').selectOption('square')
   await expect.poll(() => dimensions(0)).toEqual([123, 123])
   await page.keyboard.press('Enter')

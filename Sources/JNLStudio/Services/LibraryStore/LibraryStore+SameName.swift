@@ -39,7 +39,8 @@ package extension LibraryStore {
             let size = StudioGeometry.detailPixelSize(
                 metadata: ImageMetadata(pixelWidth: $0.width, pixelHeight: $0.height).oriented(for: asset), asset: asset
             )
-            return (Double(size.width), Double(size.height))
+            let whole = filmEdgeCanvas(around: asset, picture: size)
+            return (Double(whole.width), Double(whole.height))
         }
     }
 

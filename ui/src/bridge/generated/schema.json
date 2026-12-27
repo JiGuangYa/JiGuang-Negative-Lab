@@ -6678,6 +6678,9 @@
         "filmEdge": {
           "$ref": "#/$defs/FilmEdgeState"
         },
+        "filmEdgeMount": {
+          "$ref": "#/$defs/FilmEdgeMountState"
+        },
         "printMap": {
           "$ref": "#/$defs/PrintMapState"
         },
@@ -8158,6 +8161,9 @@
         },
         "grayscale": {
           "type": "boolean"
+        },
+        "filmEdge": {
+          "type": "string"
         }
       },
       "required": [
@@ -10202,13 +10208,17 @@
         "sourceAvailable": {
           "type": "boolean"
         },
-        "warning": {
-          "type": "string"
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
         "measurement",
-        "sourceAvailable"
+        "sourceAvailable",
+        "candidates"
       ]
     },
     "FilmEdgeMeasurementStatus": {
@@ -10239,6 +10249,37 @@
         "ready",
         "refused",
         "cancelled"
+      ]
+    },
+    "FilmEdgeMountState": {
+      "type": "object",
+      "properties": {
+        "canvas": {
+          "$ref": "#/$defs/FilmEdgePixelSize"
+        },
+        "pictureFrame": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "tone": {
+          "$ref": "#/$defs/BorderTone"
+        },
+        "film": {
+          "type": "string"
+        },
+        "paper": {
+          "type": "string"
+        },
+        "holes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvas",
+        "pictureFrame",
+        "tone",
+        "film",
+        "paper",
+        "holes"
       ]
     },
     "PrintMapState": {

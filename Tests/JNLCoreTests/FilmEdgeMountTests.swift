@@ -28,7 +28,7 @@ struct FilmEdgeMountTests {
         #expect(abs(Double(mount.pictureX) - 400 * scale) <= 1)
         // 2000 − 300 − 1473.33 of the scan lie above the opening.
         #expect(abs(Double(mount.pictureY) - 226.67 * 4000 / 1473.33) <= 2)
-        #expect(mount.matte.holes.count == 16 && mount.matte.isValid)
+        #expect(mount.holes.count == 16 && mount.holes.allSatisfy(\.isValid))
     }
 
     @Test("Holes lie where the scan has them and never on the picture", arguments: [0, 1, 2, 3])
@@ -39,7 +39,7 @@ struct FilmEdgeMountTests {
             #expect((mount.canvas.width > mount.canvas.height) == (turns % 2 == 0))
             let paper = mount.paper(), width = mount.canvas.width
             #expect(paper.count == width * mount.canvas.height)
-            let share = Double(paper.reduce(0, +)) / Double(paper.count), scan = 16 * 110.0 * 110 / (3000 * 2000)
+            let share = Double(paper.reduce(0) { $0 + Int($1) }) / 255 / Double(paper.count), scan = 16 * 110.0 * 110 / (3000 * 2000)
             #expect(abs(share / scan - 1) < 0.04)
             var onPicture = false
             for y in mount.pictureY..<mount.pictureY + picture.height { for x in mount.pictureX..<mount.pictureX + picture.width where paper[y * width + x] > 0 { onPicture = true } }
@@ -52,7 +52,7 @@ struct FilmEdgeMountTests {
         let picture = FilmEdgePixelSize(width: 1500, height: 1000)
         let straight = try #require(FilmEdgeMount(source(), picture: picture)), tilted = try #require(FilmEdgeMount(source(tilt: 1.2), picture: picture))
         #expect(abs(straight.canvas.width - tilted.canvas.width) <= 8 && abs(straight.canvas.height - tilted.canvas.height) <= 8)
-        let holes = tilted.matte.holes.map(\.contour)
+        let holes = tilted.holes.map(\.contour)
         #expect(holes.allSatisfy { abs($0[0].y - $0[1].y) * Double(tilted.canvas.height) < 1 })
     }
 
@@ -64,6 +64,30 @@ struct FilmEdgeMountTests {
         #expect(square.pictureFrame.width < 0.55 && abs(square.pictureFrame.x + square.pictureFrame.width / 2 - 0.502) < 0.01)
         let wide = try #require(FilmEdgeMount(source(), picture: .init(width: 1000, height: 400)))
         #expect(wide.picture == .init(width: 1000, height: 400) && wide.canvas.height > 900)
+    }
+
+    @Test("A size limit counts for the canvas and moves nothing")
+    func smaller() throws {
+        let whole = try #require(FilmEdgeMount(source(), picture: .init(width: 6000, height: 4000)))
+        for limit in [240, 1999, 3000, 6001] {
+            let scale = Double(limit) / Double(max(whole.canvas.width, whole.canvas.height))
+            let picture = FilmEdgePixelSize(width: Int((6000 * scale).rounded()), height: Int((4000 * scale).rounded()))
+            let small = whole.scaled(by: scale, picture: picture)
+            #expect(small.canvas.width == limit && small.picture == picture)
+            #expect(small.pictureX + picture.width <= small.canvas.width && small.pictureY + picture.height <= small.canvas.height)
+            #expect(abs(small.pictureFrame.x - whole.pictureFrame.x) * Double(limit) <= 1.01 && small.holes.map(\.contour) == whole.holes.map(\.contour))
+        }
+    }
+
+    @Test("Only a developed negative that asks for it is mounted")
+    func wanted() {
+        let picture = FilmEdgePixelSize(width: 600, height: 400)
+        var edits = FilmAdjustments.neutral
+        #expect(FilmEdgeMount(source(), for: edits, isNegative: true, picture: picture) == nil)
+        edits.setFilmEdgeChoice(.roll)
+        #expect(FilmEdgeMount(source(), for: edits, isNegative: true, picture: picture) != nil)
+        #expect(FilmEdgeMount(source(), for: edits, isNegative: false, picture: picture) == nil)
+        #expect(FilmEdgeMount(nil, for: edits, isNegative: true, picture: picture) == nil)
     }
 
     @Test("Without holes or a believable opening there is no mount")

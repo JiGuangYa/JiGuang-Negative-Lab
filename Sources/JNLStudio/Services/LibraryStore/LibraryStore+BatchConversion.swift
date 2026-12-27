@@ -124,13 +124,14 @@ package extension LibraryStore {
             batchState.currentFilename = asset.filename
 
             do {
-                let frame = try await pipeline.thumbnailFrame(
-                    for: asset,
-                    colorLook: colorLook(for: asset),
-                    flatFieldProfile: flatFieldProfile(for: asset),
-                    rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: 240,
-                    filmEdgeSource: filmEdgeSource(for: asset)
-                )
+                let frame = try await pipeline.mounting(filmEdge(around: asset)) {
+                    try await pipeline.thumbnailFrame(
+                        for: asset,
+                        colorLook: colorLook(for: asset),
+                        flatFieldProfile: flatFieldProfile(for: asset),
+                        rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: 240
+                    )
+                }
                 if Task.isCancelled { break }
                 if let step = frame.missingStep {
                     missingStep = missingStep ?? step

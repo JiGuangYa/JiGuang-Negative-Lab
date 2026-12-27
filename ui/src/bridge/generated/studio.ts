@@ -1030,6 +1030,7 @@ export interface StudioState {
   paperAdvice?: StudioPhrase[]
   negative?: NegativeState
   filmEdge?: FilmEdgeState
+  filmEdgeMount?: FilmEdgeMountState
   printMap?: PrintMapState
   printMapSettings: PrintMapSettings
   autoLevel?: AutoLevelState
@@ -1413,6 +1414,7 @@ export interface ExportRecord {
   measured?: ExportMeasurement
   source?: string
   grayscale?: boolean
+  filmEdge?: string
 }
 export interface ExportMeasurement {
   aperture: NormalizedRect
@@ -1910,7 +1912,7 @@ export interface FilmEdgeState {
   measurement: FilmEdgeMeasurementStatus
   sourceAssetID?: string
   sourceAvailable: boolean
-  warning?: string
+  candidates: string[]
 }
 export interface FilmEdgeMeasurementStatus {
   phase: FilmEdgeMeasurementPhase
@@ -1919,6 +1921,14 @@ export interface FilmEdgeMeasurementStatus {
   warning?: string
 }
 export type FilmEdgeMeasurementPhase = "idle" | "measuring" | "ready" | "refused" | "cancelled"
+export interface FilmEdgeMountState {
+  canvas: FilmEdgePixelSize
+  pictureFrame: NormalizedRect
+  tone: BorderTone
+  film: string
+  paper: string
+  holes: string
+}
 export interface PrintMapState {
   assetID: string
   lines: PrintMapLineState[]

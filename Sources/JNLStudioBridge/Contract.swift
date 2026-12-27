@@ -743,6 +743,7 @@ struct StudioState: Codable {
     let paperAdvice: [StudioPhrase]?
     let negative: NegativeState?
     let filmEdge: FilmEdgeState?
+    let filmEdgeMount: FilmEdgeMountState?
     let printMap: PrintMapState?
     let printMapSettings: PrintMapSettings
     let autoLevel: AutoLevelState?
@@ -1025,7 +1026,20 @@ struct FilmEdgeState: Codable {
     let measurement: FilmEdgeMeasurementStatus
     let sourceAssetID: UUID?
     let sourceAvailable: Bool
-    let warning: String?
+    /// Frames of the roll that can lend their edge, the likely ones first.
+    let candidates: [UUID]
+}
+
+/// The film around the picture on the stage. The picture keeps its place and
+/// size; the film lies behind it and sticks out on all sides.
+struct FilmEdgeMountState: Codable {
+    let canvas: FilmEdgePixelSize
+    let pictureFrame: NormalizedRect
+    let tone: BorderTone
+    let film: String
+    let paper: String
+    /// An SVG path, in percent of the canvas from its top left.
+    let holes: String
 }
 
 /// How the negative itself was exposed, for the section under the histogram.

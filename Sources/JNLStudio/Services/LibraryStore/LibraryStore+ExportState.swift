@@ -17,7 +17,7 @@ struct ExportStateInput: Equatable {
     let grayscale: Bool?
     let flatField: UUID?
     let rollBase: RGBValue?
-    let filmEdgeSourceFingerprint: String?
+    let filmEdge: String?
 }
 
 package extension LibraryStore {
@@ -33,13 +33,12 @@ package extension LibraryStore {
             grayscale: exportRecipe.forOutput(asset.adjustments, isConverted: asset.isConverted, hasColorLook: look).grayscale,
             flatField: thumbnailFlatFieldRevision(for: asset),
             rollBase: renderedRollDensityReference(for: asset)?.filmBaseLinear,
-            filmEdgeSourceFingerprint: asset.adjustments.resolvedFilmEdgeChoice == .roll
-                ? filmEdgeSource(for: asset)?.fingerprint : nil
+            filmEdge: filmEdge(around: asset)?.identity
         )
         if let known = exportStates[asset.id], known.input == input { return known.state }
         var now = ExportRecord(
             of: asset, hasColorLook: input.hasColorLook, flatField: input.flatField,
-            rollBase: input.rollBase, filmEdgeSourceFingerprint: input.filmEdgeSourceFingerprint
+            rollBase: input.rollBase, filmEdge: input.filmEdge
         )
         now.grayscale = input.grayscale
         let state: ExportState = record.shows(now) ? .current : .changed
@@ -78,8 +77,7 @@ package extension LibraryStore {
     func recordExport(_ job: ExportJob, date: Date = .now) {
         guard let asset = asset(withID: job.asset.id) else { return }
         var record = ExportRecord(job, date: date)
-        record.filmEdgeSourceFingerprint = job.asset.adjustments.resolvedFilmEdgeChoice == .roll
-            ? filmEdgeSource(for: job.asset)?.fingerprint : nil
+        record.filmEdge = filmEdge(around: job.asset)?.identity
         // A retried job may be older than a file that is still up to date.
         if exportState(of: asset) == .current, let last = asset.lastExport, !last.shows(record) { return }
         mutateAsset(asset.id) { $0.lastExport = record }

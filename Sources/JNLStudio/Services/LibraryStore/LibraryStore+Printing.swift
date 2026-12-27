@@ -116,7 +116,7 @@ package extension LibraryStore {
                     guard let asset = asset(withID: id) else { throw ImagePipelineError.renderFailed }
                     name = asset.filename
                     guard let render = comparisonRender(nil, for: asset) else { throw ImagePipelineError.renderFailed }
-                    let size = await comparisonPixelSize(render), width = Double(size.width), height = Double(size.height)
+                    let size = filmEdgeCanvas(around: asset, picture: await comparisonPixelSize(render)), width = Double(size.width), height = Double(size.height)
                     let edge = PrintPlacement.photo(width: width, height: height, on: printer.paper, settings)
                         .longEdge(width: width, height: height, pixelsPerInch: PrintJob.pixelsPerInch)
                     let picture = try await contactPicture(render, maxDimension: CGFloat(edge.rounded(.up)))

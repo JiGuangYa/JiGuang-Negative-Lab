@@ -48,26 +48,6 @@ public struct FilmEdgeOrientation: Equatable, Hashable, Sendable {
         self.quarterTurns = ((quarterTurns % 4) + 4) % 4
         self.horizontallyMirrored = horizontallyMirrored
     }
-
-    public func outputSize(for source: FilmEdgePixelSize) -> FilmEdgePixelSize {
-        quarterTurns % 2 == 0 ? source : FilmEdgePixelSize(width: source.height, height: source.width)
-    }
-
-    public func outputPoint(for sourcePoint: (x: Double, y: Double)) -> (x: Double, y: Double) {
-        let point = NormalizedPoint(x: sourcePoint.x, y: sourcePoint.y)
-        let turned = point.oriented(quarterTurns: quarterTurns, horizontallyFlipped: horizontallyMirrored)
-        return (turned.x, turned.y)
-    }
-
-    public func sourcePoint(for outputPoint: (x: Double, y: Double)) -> (x: Double, y: Double) {
-        let point = NormalizedPoint(x: outputPoint.x, y: outputPoint.y)
-        let source = inversePoint(point)
-        return (source.x, source.y)
-    }
-
-    func inversePoint(_ point: NormalizedPoint) -> NormalizedPoint {
-        point.unoriented(quarterTurns: quarterTurns, horizontallyFlipped: horizontallyMirrored)
-    }
 }
 
 public struct FilmEdgePixelSize: Codable, Equatable, Hashable, Sendable {
@@ -139,57 +119,6 @@ public struct FilmEdgeMatte: Codable, Equatable, Hashable, Sendable {
             )
         }
         return holes.map { $0.coverage(at: point, featherPixels: feather) }.max() ?? 0
-    }
-
-    /// Builds the edge coverage once for a destination canvas. Every traced
-    /// contour is restricted to its transformed bounding box, so a pixel is
-    /// never tested against all holes. The returned values are row-major with
-    /// a top-left row order, matching `LinearImage`.
-    public func coverageMask(
-        outputSize: FilmEdgePixelSize,
-        orientation: FilmEdgeOrientation = .init(),
-        featherPixels: Double = 1.5
-    ) -> [Float] {
-        guard outputSize.isValid, isValid else { return [] }
-        if holes.isEmpty {
-            var result = [Float](repeating: 0, count: outputSize.width * outputSize.height)
-            for y in 0..<outputSize.height {
-                for x in 0..<outputSize.width {
-                    let p = NormalizedPoint(
-                        x: (Double(x) + 0.5) / Double(outputSize.width),
-                        y: (Double(outputSize.height - y) - 0.5) / Double(outputSize.height)
-                    )
-                    result[y * outputSize.width + x] = Float(coverage(at: p, feather: featherPixels))
-                }
-            }
-            return result
-        }
-        var result = [Float](repeating: 0, count: outputSize.width * outputSize.height)
-        for hole in holes {
-            guard hole.isValid, hole.contour.count >= 3 else { continue }
-            let transformed = hole.contour.map { $0.oriented(
-                quarterTurns: orientation.quarterTurns,
-                horizontallyFlipped: orientation.horizontallyMirrored
-            ) }
-            let minX = max(0, Int(floor(transformed.map(\.x).min()! * Double(outputSize.width) - featherPixels - 1)))
-            let maxX = min(outputSize.width - 1, Int(ceil(transformed.map(\.x).max()! * Double(outputSize.width) + featherPixels + 1)))
-            let minY = max(0, Int(floor((1 - transformed.map(\.y).max()!) * Double(outputSize.height) - featherPixels - 1)))
-            let maxY = min(outputSize.height - 1, Int(ceil((1 - transformed.map(\.y).min()!) * Double(outputSize.height) + featherPixels + 1)))
-            guard minX <= maxX, minY <= maxY else { continue }
-            for y in minY...maxY {
-                for x in minX...maxX {
-                    let point = NormalizedPoint(
-                        x: (Double(x) + 0.5) / Double(outputSize.width),
-                        y: (Double(outputSize.height - y) - 0.5) / Double(outputSize.height)
-                    )
-                    let source = orientation.inversePoint(point)
-                    let value = hole.coverage(at: source, featherPixels: featherPixels)
-                    let index = y * outputSize.width + x
-                    if value > Double(result[index]) { result[index] = Float(value) }
-                }
-            }
-        }
-        return result
     }
 }
 
@@ -496,6 +425,12 @@ public struct FilmEdgeSourceSnapshot: Codable, Equatable, Hashable, Sendable {
         self.matte = matte
         self.frameContour = frameContour
         self.frameContourWasFallback = frameContourWasFallback
+    }
+
+    /// Changes whenever a photo mounted in this edge would look different.
+    public var identity: String {
+        let numbers = corners.flatMap { [$0.x, $0.y] } + (matte?.holes ?? []).flatMap { [$0.bounds.x, $0.bounds.y, $0.bounds.width, $0.bounds.height] }
+        return ([assetID.uuidString] + numbers.map { String(Int(($0 * 100_000).rounded())) }).joined(separator: ",")
     }
 
     private enum CodingKeys: String, CodingKey {

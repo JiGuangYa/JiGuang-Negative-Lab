@@ -398,8 +398,10 @@ extension StudioBridge {
         case .filmEdge:
             let c = try read(FilmEdgeCommand.self)
             switch c.action {
-            case .chooseSource: s.measureFilmEdgeSource(sourceID: c.sourceID)
-            case .clearSource: _ = s.setFilmEdgeSource(nil)
+            case .chooseSource:
+                guard let id = c.sourceID else { throw StudioError.invalid }
+                s.measureFilmEdgeSource(id)
+            case .clearSource: s.removeFilmEdgeSource()
             case .setChoice:
                 guard let choice = c.choice else { throw StudioError.invalid }
                 s.setFilmEdgeChoice(choice)

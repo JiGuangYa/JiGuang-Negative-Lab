@@ -412,6 +412,43 @@ export function mock(q: URLSearchParams): Transport {
       ? [{ key: 'mono.paperAdvice', arguments: ['1', '1.32', '130'] }] : undefined
   }
   readNegative()
+  /** `?filmEdge`: the first photo wants the film of its roll. A value names the state of the source. */
+  const edgeMode = q.get('filmEdge')
+  if (edgeMode !== null) {
+    const roll = state.rolls.find((r) => r.assets.some((a) => a.id === state.selectedAssetID))!
+    const source = roll.assets.find((a) => a.id !== state.selectedAssetID && a.isConverted && !a.isSlide)
+    state.rolls = state.rolls.map((r) => r !== roll ? r : {
+      ...r,
+      assets: r.assets.map((a) => a.id === state.selectedAssetID
+        ? { ...a, isConverted: true, isSlide: false, adjustments: { ...a.adjustments, filmEdgeChoice: 'roll' as const, preserveSprockets: false } } : a),
+    })
+    state.filmEdge = {
+      measurement: edgeMode === 'measuring' ? { phase: 'measuring', progress: 0 }
+        : ['', 'source', 'offline'].includes(edgeMode) ? { phase: 'idle', progress: 0 } : { phase: 'refused', progress: 0, reason: edgeMode },
+      sourceAssetID: edgeMode === 'source' || edgeMode === 'offline' ? source?.id : undefined,
+      sourceAvailable: edgeMode === 'source', candidates: [],
+    }
+  }
+  /** The roll's film, as Studio lays it out around a picture. */
+  function rollEdge(s: StudioState, a: FilmAsset, picture: { width: number; height: number }): Partial<StudioState> {
+    const wants = a.isConverted && !a.isSlide && a.adjustments.filmEdgeChoice === 'roll', base = s.filmEdge ?? { measurement: { phase: 'idle' as const, progress: 0 }, sourceAvailable: false, candidates: [] }
+    const roll = s.rolls.find((r) => r.assets.includes(a))
+    const filmEdge = { ...base, candidates: wants ? roll!.assets.filter((x) => x.isConverted && !x.isSlide && !x.trashedAt).map((x) => x.id) : [] }
+    if (!wants || !base.sourceAssetID) return { filmEdge, filmEdgeMount: undefined }
+    const wide = picture.width >= picture.height, frame = { x: 0.03, y: 0.16, width: 0.94, height: 0.68 }
+    const box = (x: number, y: number) => {
+      const [l, u, w, h] = wide ? [x, y, 5, 8] : [y, x, 8, 5]
+      return `M${l} ${u}L${l + w} ${u}L${l + w} ${u + h}L${l} ${u + h}Z`
+    }
+    const tones = { warmWhite: ['rgb(34 31 29)', 'rgb(247 243 236)'], charcoal: ['rgb(25 25 27)', 'rgb(226 227 228)'], transparent: ['rgb(53 53 55)', 'rgb(243 243 243)'] }
+    const pictureFrame = wide ? frame : { x: frame.y, y: frame.x, width: frame.height, height: frame.width }
+    const [film, paper] = tones[a.adjustments.borderTone]
+    return { filmEdge, filmEdgeMount: {
+      canvas: { width: Math.round(picture.width / pictureFrame.width), height: Math.round(picture.height / pictureFrame.height) },
+      pictureFrame, tone: a.adjustments.borderTone, film, paper,
+      holes: Array.from({ length: 8 }, (_, i) => box(4 + i * 12.5, 4) + box(4 + i * 12.5, 88)).join(''),
+    } }
+  }
   if (q.has('renamedFolder')) {
     const asset = state.rolls[0]?.assets[0]
     if (asset) {
@@ -444,7 +481,7 @@ export function mock(q: URLSearchParams): Transport {
   /** Where the photo in view lies on its scan, as StudioBridge+Snapshot tells. */
   function shown(s: StudioState): Partial<StudioState> {
     const a = s.rolls.flatMap((r) => r.assets).find((x) => x.id === s.selectedAssetID)
-    if (!a) return { picture: undefined, wholePicture: undefined, cropWidth: undefined, cropHeight: undefined, cropGuideLines: undefined }
+    if (!a) return { picture: undefined, wholePicture: undefined, cropWidth: undefined, cropHeight: undefined, cropGuideLines: undefined, filmEdge: undefined, filmEdgeMount: undefined }
     const m = s.metadata[a.id],
       scan = { width: m.pixelWidth, height: m.pixelHeight },
       crop = pictureOf(a, scan, 'crop'),
@@ -453,6 +490,7 @@ export function mock(q: URLSearchParams): Transport {
     return {
       metadata: { ...s.metadata, [a.id]: { ...m, orientedPixelWidth: odd ? m.pixelHeight : m.pixelWidth, orientedPixelHeight: odd ? m.pixelWidth : m.pixelHeight } },
       picture: pictureOf(a, scan, 'finished'),
+      ...rollEdge(s, a, pictureOf(a, scan, 'finished')),
       wholePicture: pictureOf(a, scan, 'whole'),
       nearCropFormat: cropOptions.filter((o) => o.size)
         .map(({ id }) => ({ id, distance: Math.abs(Math.log(ratios[id] / Math.max(crop.width / crop.height, crop.height / crop.width))) }))
@@ -2002,6 +2040,13 @@ export function mock(q: URLSearchParams): Transport {
           }
         }
         return
+      }
+      case 'filmEdge': {
+        const known = s.filmEdge ?? { measurement: { phase: 'idle' as const, progress: 0 }, sourceAvailable: false, candidates: [] }
+        if (c.action === 'setChoice') return edit(() => ({ filmEdgeChoice: c.choice, preserveSprockets: c.choice === 'own' }), selected)
+        if (c.action === 'cancelMeasurement') return patch({ filmEdge: { ...known, measurement: { phase: 'cancelled', progress: 0 } } })
+        const chosen = c.action === 'chooseSource'
+        return patch({ filmEdge: { ...known, measurement: { phase: chosen ? 'ready' : 'idle', progress: +chosen }, sourceAssetID: chosen ? c.sourceID : undefined, sourceAvailable: chosen } })
       }
       case 'negative': {
         clearTimeout(measureTimer)

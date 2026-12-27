@@ -12,7 +12,7 @@ public struct FilmEdgeMount: Equatable, Sendable {
     /// Where the picture starts on the canvas, from the top left.
     public let pictureX: Int, pictureY: Int
     /// The holes on the canvas. Everything else beside the picture is film.
-    public let matte: FilmEdgeMatte
+    public let holes: [FilmEdgeHole]
 
     /// A picture this close to the shape of the opening fills it; the holes
     /// become as much wider or narrower.
@@ -62,18 +62,71 @@ public struct FilmEdgeMount: Equatable, Sendable {
         pictureX = x
         pictureY = y
         let extent = SIMD2(Double(canvas.width), Double(canvas.height))
-        matte = FilmEdgeMatte(size: canvas, holes: holes.map { hole_ in
+        self.holes = holes.map { hole_ in
             FilmEdgeHole(contour: hole_.contour.map { point in
                 let p = (turned.shown(inOpening([point.x, point.y])) - low) * hole / extent
                 return NormalizedPoint(x: p.x, y: p.y)
             }, pixelSize: canvas)
-        })
+        }
     }
 
-    /// 0 on film to 1 in a hole, the top row first. 0 below the picture.
-    public func paper() -> [Float] { matte.coverageMask(outputSize: canvas, featherPixels: 1.5) }
+    /// The edge a photo asks for. Slides and scans that are not developed
+    /// have none, and the photo stays bare while its roll has no source.
+    public init?(_ source: FilmEdgeSourceSnapshot?, for adjustments: FilmAdjustments, isNegative: Bool, picture: FilmEdgePixelSize) {
+        guard isNegative, adjustments.resolvedFilmEdgeChoice == .roll, let source else { return nil }
+        self.init(source, picture: picture, orientation: .init(
+            quarterTurns: adjustments.rotationQuarterTurns ?? 0, horizontallyMirrored: adjustments.isHorizontallyFlipped == true))
+    }
 
-    /// The same mount for a picture shown `scale` times as large.
+    /// The same mount around the picture made smaller. A size limit counts for
+    /// the canvas, so its size is rounded from the whole canvas; the film
+    /// absorbs the last pixel.
+    public func scaled(by scale: Double, picture: FilmEdgePixelSize) -> FilmEdgeMount {
+        func place(_ start: Int, _ length: Int, _ whole: Int) -> (start: Int, whole: Int) {
+            let whole = max(length, Int((Double(whole) * scale).rounded()))
+            return (min(whole - length, Int((Double(start) * scale).rounded())), whole)
+        }
+        let x = place(pictureX, picture.width, canvas.width), y = place(pictureY, picture.height, canvas.height)
+        return FilmEdgeMount(canvas: .init(width: x.whole, height: y.whole), picture: picture, pictureX: x.start, pictureY: y.start,
+                             outlines: holes.map(\.contour))
+    }
+
+    private init(canvas: FilmEdgePixelSize, picture: FilmEdgePixelSize, pictureX: Int, pictureY: Int, outlines: [[NormalizedPoint]]) {
+        self.canvas = canvas
+        self.picture = picture
+        self.pictureX = pictureX
+        self.pictureY = pictureY
+        holes = outlines.map { FilmEdgeHole(contour: $0, pixelSize: canvas) }
+    }
+
+    /// 0 on film to 255 in a hole, the top row first.
+    public func paper() -> [UInt8] {
+        let feather = 1.5, width = Double(canvas.width), height = Double(canvas.height)
+        var result = [UInt8](repeating: 0, count: canvas.width * canvas.height)
+        for hole in holes where hole.isValid {
+            let box = hole.bounds
+            let left = max(0, Int(box.x * width - feather - 1)), right = min(canvas.width - 1, Int(box.maxX * width + feather + 1))
+            let top = max(0, Int((1 - box.maxY) * height - feather - 1)), bottom = min(canvas.height - 1, Int((1 - box.y) * height + feather + 1))
+            guard left <= right, top <= bottom else { continue }
+            for y in top...bottom {
+                for x in left...right {
+                    let point = NormalizedPoint(x: (Double(x) + 0.5) / width, y: 1 - (Double(y) + 0.5) / height)
+                    let value = UInt8((hole.coverage(at: point, featherPixels: feather) * 255).rounded())
+                    if value > result[y * canvas.width + x] { result[y * canvas.width + x] = value }
+                }
+            }
+        }
+        return result
+    }
+
+    /// How much wider and higher than the picture a space must be to show the
+    /// whole film while the picture stays in its middle.
+    public var reach: (x: Double, y: Double) {
+        func reach(_ start: Int, _ length: Int, _ whole: Int) -> Double { 1 + 2 * Double(max(start, whole - start - length)) / Double(length) }
+        return (reach(pictureX, picture.width, canvas.width), reach(pictureY, picture.height, canvas.height))
+    }
+
+    /// Where the picture lies on the canvas, from the bottom left.
     public var pictureFrame: NormalizedRect {
         NormalizedRect(
             x: Double(pictureX) / Double(canvas.width), y: 1 - Double(pictureY + picture.height) / Double(canvas.height),

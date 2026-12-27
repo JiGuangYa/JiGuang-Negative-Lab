@@ -145,6 +145,21 @@ actor TestEngine: StudioImageEngine {
     private var unreadable: Set<String> = []
     func refuse(_ names: Set<String>) { unreadable = names }
 
+    /// The film edge a file shows. Others show none.
+    private var edges: [String: FilmEdgeSourceSnapshot] = [:]
+    func record(edge: FilmEdgeSourceSnapshot, forFile name: String) { edges[name] = edge }
+    @TaskLocal static var beforeEdge: (@MainActor @Sendable () async -> Void)?
+    func measureFilmEdgeSource(
+        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+    ) async throws -> FilmEdgeDetector.SourceMeasurement {
+        await Self.beforeEdge?()
+        guard let edge = edges[asset.sourceFilename] else { throw FilmEdgeDetector.SourceFailure.noWholeHolesOnBothSides }
+        return .init(snapshot: edge, reliable: true)
+    }
+    /// Thumbnails drawn, and the film edge around each.
+    private(set) var thumbnails: [(name: String, edge: UUID?)] = []
+    func forgetThumbnails() { thumbnails = [] }
+
     /// What a camera saw, for joining shots: linear sRGB per pixel.
     private var shots: [String: @Sendable (Int, Int) -> SIMD3<Float>] = [:]
     private(set) var shotFlatFields: [UUID?] = []
@@ -275,6 +290,7 @@ actor TestEngine: StudioImageEngine {
         rollDensityReference: RollDensityReference?,
         maxDimension: CGFloat
     ) async throws -> StudioThumbnail<StudioImage> {
+        thumbnails.append((asset.sourceFilename, FilmEdgeRenderContext.source?.assetID))
         try await Task.sleep(for: .milliseconds(8))
         await Self.beforeThumbnail?(asset)
         guard !unreadable.contains(asset.sourceFilename), FileManager.default.fileExists(atPath: asset.url.path) else { throw ImagePipelineError.unsupportedImage(asset.url) }

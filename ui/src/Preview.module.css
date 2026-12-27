@@ -74,6 +74,11 @@
   inset: 0;
   background: #08090a;
 }
+.film {
+  position: absolute;
+  max-width: none;
+  pointer-events: none;
+}
 .layer canvas,
 .overlay {
   position: absolute;

@@ -160,8 +160,14 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 - 裁剪不会丢掉画面，随时可以[清除裁剪](app:command/resetCrop)。
 
 <!-- topic: sprockets -->
-## 保留齿孔
-在[画幅页](app:panel/sprockets)打开“保留齿孔”，导出时带上片边和齿孔。
+## 片边和齿孔
+[画幅页](app:panel/sprockets)的“片边”有三种：
+
+- **无**：只留画面，导出裁剪后的区域。
+- **原片**：留下这张自己的片边和齿孔，裁去的部分用边框色遮住。
+- **本卷**：在画面四周放上本卷另一张画格的片边和齿孔，画面本身不变。适合翻拍时没有拍到齿孔的照片。
+
+选“本卷”后，先选一张上下两排齿孔都拍全的画格，整卷共用它的片边。预览、缩略图、导出和打印都带片边，对比时只显示画面。导出时设的长边把片边算在内。
 """#)
 
     private static let chinese5 = Chapter(id: "05-negative", text: #"""
@@ -1004,8 +1010,14 @@ After developing, press `R` or choose [Crop](app:command/crop).
 - Nothing is lost. [Clear crop](app:command/resetCrop) brings the whole frame back.
 
 <!-- topic: sprockets -->
-## Keep the sprocket holes
-Turn on “Keep sprockets” on the [Frame page](app:panel/sprockets) to export the film edge and the holes as well.
+## Film edge and sprocket holes
+“Film edge” on the [Frame page](app:panel/sprockets) has three choices:
+
+- **None**: only the picture, exported as cropped.
+- **Own**: keeps this frame’s own film edge and sprocket holes. The border color covers what is cropped away.
+- **Roll**: puts the film edge and sprocket holes of another frame of this roll around the picture. The picture stays the same. Use it for photos scanned without their holes.
+
+With “Roll”, first choose a frame that shows both rows of sprocket holes in full. The whole roll shares its edge. The preview, thumbnails, exports and prints show it; comparisons show only the picture. A long edge set for the export includes the film edge.
 """#)
 
     private static let english5 = Chapter(id: "05-negative", text: #"""

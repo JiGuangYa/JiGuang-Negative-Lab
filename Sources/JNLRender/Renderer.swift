@@ -18,7 +18,7 @@ struct Pipeline: Sendable {
     /// A roll choice is mounted only for products that leave the renderer.
     /// Preview and detail targets remain the bare picture for the interface.
     let mount: FilmEdgeMount?
-    let mountMask: [Float]?
+    let mountMask: [UInt8]?
 
     init(_ request: RenderRequest) throws {
         var request = request
@@ -69,32 +69,23 @@ struct Pipeline: Sendable {
         direct =
             repairs.unmodified && framing.canvas == nil && geometry.turns == 0 && !geometry.flip && geometry.correction.isIdentity
             && processing.look == nil && processing.window == nil
-        let plan = try OutputPlan(geometry, request.target, captionLines: request.frameLines.count)
-        let mount: FilmEdgeMount?
-        let targetCanMount: Bool = switch request.target {
+        let isOutput: Bool = switch request.target {
         case .thumbnail, .export: true
         default: false
         }
-        if a.resolvedFilmEdgeChoice == .roll, targetCanMount {
-            mount = request.filmEdgeSource.flatMap {
-                FilmEdgeMount(
-                    $0,
-                    picture: .init(width: plan.width, height: plan.height),
-                    orientation: .init(
-                        quarterTurns: a.rotationQuarterTurns ?? 0,
-                        horizontallyMirrored: a.isHorizontallyFlipped == true
-                    )
-                )
-            }
-        } else {
-            mount = nil
-        }
+        let whole = isOutput ? FilmEdgeMount(
+            request.filmEdgeSource, for: a, isNegative: request.isConverted && !request.isSlide,
+            picture: .init(width: geometry.width, height: geometry.height)) : nil
+        let canvas = whole.map { RenderSize(width: $0.canvas.width, height: $0.canvas.height) }
+        let plan = try OutputPlan(geometry, request.target, captionLines: request.frameLines.count, canvas: canvas)
+        let mount = whole?.scaled(by: plan.scale, picture: .init(width: plan.width, height: plan.height))
         self.mount = mount
         mountMask = mount?.paper()
         let limit = plan.recipe?.longEdgeLimit(
-            width: Double(geometry.width), height: Double(geometry.height), captionLines: request.frameLines.count)
+            width: Double(canvas?.width ?? geometry.width), height: Double(canvas?.height ?? geometry.height),
+            captionLines: request.frameLines.count)
         let artwork = plan.recipe?.frame.map {
-            FrameArtwork(picture: plan.width, plan.height, frame: $0, lines: request.frameLines,
+            FrameArtwork(picture: mount?.canvas.width ?? plan.width, mount?.canvas.height ?? plan.height, frame: $0, lines: request.frameLines,
                          longEdge: limit, text: request.text)
         }
         self.plan = plan
@@ -349,9 +340,7 @@ struct Pipeline: Sendable {
                 strip = try sharpener.band(rows, top: top, width: pictureWidth, height: pictureHeight,
                                            first: pictureFirst, count: pictureCount)
             } else {
-                strip = try scaled(pictureFirst, pictureCount) ?? parallelRows(pictureWidth, pictureCount) { x, y in
-                    Pixel(preview(x + plan.startX, y + plan.startY + pictureFirst), 1)
-                }
+                strip = try scaled(pictureFirst, pictureCount)
             }
             var tile = try Renderer.encode(w, count, space, depth) { x, y in
                 if let mount {
@@ -364,7 +353,7 @@ struct Pipeline: Sendable {
                         }
                         return preview(px + plan.startX, py + plan.startY)
                     }
-                    let t = mountMask?[((first + y) * outputWidth) + x] ?? 0
+                    let t = Float(mountMask?[(first + y) * outputWidth + x] ?? 0) / 255
                     return processing.border + (processing.paper - processing.border) * t
                 }
                 if let strip {
