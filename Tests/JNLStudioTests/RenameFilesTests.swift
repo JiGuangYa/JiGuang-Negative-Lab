@@ -63,6 +63,21 @@ struct RenameFilesTests {
         }
     }
 
+    @Test func selectingOnlyJPEGDoesNotMoveRAWSharedXMP() async throws {
+        let library = try await DarkroomLibrary(["A.jpg", "A.nef"])
+        defer { library.close() }
+        let store = library.store
+        let jpeg = try #require(store.rolls[0].assets.first { $0.url.pathExtension.lowercased() == "jpg" })
+        try Data([7]).write(to: library.root.appendingPathComponent("A.xmp"))
+        await store.selectAsset(jpeg.id, mode: .single)
+        store.beginRename()
+        store.updateRename("Film-{seq}")
+        #expect(store.renameDraft?.canApply == true)
+        #expect(store.renameMoves.count == 1)
+        store.applyRename()
+        #expect(FileManager.default.fileExists(atPath: library.root.appendingPathComponent("A.xmp").path))
+    }
+
     @Test func startupRecoversEveryInterruption() async throws {
         // Two photos and an XMP. Stop before moving, after each move, or after writing the library.
         for point in 0...4 {
