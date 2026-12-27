@@ -186,6 +186,17 @@ public struct FilmBaseColor: Codable, Hashable, Sendable {
 public enum RawDecodeEngine: String, Codable, Hashable, Sendable {
     case coreImage
     case portable
+
+    /// The decoder of this platform's app. It is the default everywhere, so
+    /// that a caller that names none is right on both platforms; the portable
+    /// renderer names its own, because it also runs on macOS.
+    public static var platform: Self {
+        #if os(Windows)
+        .portable
+        #else
+        .coreImage
+        #endif
+    }
 }
 
 public enum RawDecodeRevision: String, Codable, Hashable, Sendable {
@@ -195,7 +206,7 @@ public enum RawDecodeRevision: String, Codable, Hashable, Sendable {
     case extendedHighlights
 
     /// Whether two stored revisions represent the same decoder behavior.
-    public func isEquivalent(to other: Self, engine: RawDecodeEngine = .coreImage) -> Bool {
+    public func isEquivalent(to other: Self, engine: RawDecodeEngine = .platform) -> Bool {
         engine == .portable || self == other
     }
 }

@@ -203,7 +203,7 @@ struct DensityAnchorRobustnessTests {
             return analysis
         }
         #expect(RollDensityReference.make(
-            from: [frame(.legacy), frame(.extendedHighlights)], flatFieldRevision: nil
+            from: [frame(.legacy), frame(.extendedHighlights)], flatFieldRevision: nil, decoder: .coreImage
         ) == nil)
         let reference = try #require(RollDensityReference.make(
             from: [frame(.extendedHighlights), frame(.extendedHighlights)], flatFieldRevision: nil
@@ -211,7 +211,23 @@ struct DensityAnchorRobustnessTests {
         #expect(reference.rawDecodeRevision == .extendedHighlights)
         var oldStats = frame(.legacy).densityStatistics!
         oldStats.filmBaseSource = .frameHighlight
-        #expect(!reference.applies(to: oldStats, flatFieldRevision: nil))
+        oldStats.apertureHighlightLinear = RGBValue(red: 0.4, green: 0.26, blue: 0.16)
+        #expect(!reference.applies(to: oldStats, flatFieldRevision: nil, decoder: .coreImage))
+        // The Windows decoder never changed: there both are one.
+        #expect(reference.applies(to: oldStats, flatFieldRevision: nil, decoder: .portable))
+        #if os(Windows)
+        #expect(RawDecodeEngine.platform == .portable)
+        #else
+        #expect(RawDecodeEngine.platform == .coreImage)
+        #endif
+        var borderless = frame(.legacy)
+        borderless.densityStatistics?.filmBaseSource = .frameHighlight
+        borderless.densityStatistics?.apertureHighlightLinear = RGBValue(red: 0.4, green: 0.26, blue: 0.16)
+        func origin(_ decoder: RawDecodeEngine) -> DensityFilmBaseOrigin {
+            DensityDevelopmentProfile(analysis: borderless, rollReference: reference, decoder: decoder).filmBaseOrigin
+        }
+        #expect(origin(.portable) != origin(.coreImage))
+        #expect(DensityDevelopmentProfile(analysis: borderless, rollReference: reference).filmBaseOrigin == origin(.platform))
     }
 
     @Test("Roll base is shared only within one scan session")

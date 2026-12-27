@@ -2,14 +2,6 @@ import Observation
 import Foundation
 import JNLCore
 
-let libraryRollDecodeEngine: RawDecodeEngine = {
-    #if os(Windows)
-    .portable
-    #else
-    .coreImage
-    #endif
-}()
-
 private struct RollDensityKey: Hashable {
     var rollID: UUID
     var session: DensityScanSession?
@@ -3201,7 +3193,7 @@ package final class LibraryStore {
     static func renderedReference(
         _ reference: RollDensityReference?, for asset: FilmAsset,
         rawDecodeRevision: RawDecodeRevision? = nil,
-        decoder: RawDecodeEngine = libraryRollDecodeEngine
+        decoder: RawDecodeEngine = .platform
     ) -> RollDensityReference? {
         guard asset.isConverted,
               asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
@@ -3250,7 +3242,7 @@ package final class LibraryStore {
     static func makeRollDensityReference(
         in roll: FilmRoll, revision: UUID?, session: DensityScanSession?,
         rawDecodeRevision: RawDecodeRevision? = nil,
-        decoder: RawDecodeEngine = libraryRollDecodeEngine
+        decoder: RawDecodeEngine = .platform
     ) -> RollDensityReference? {
         // Virtual copies measure the same border and count once.
         var measured = Set<UUID>()

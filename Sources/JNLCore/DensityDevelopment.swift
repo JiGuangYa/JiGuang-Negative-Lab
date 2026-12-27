@@ -426,7 +426,7 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
         from analyses: [FilmAnalysis],
         flatFieldRevision: UUID?,
         scanSession: DensityScanSession? = nil,
-        decoder: RawDecodeEngine = .coreImage
+        decoder: RawDecodeEngine = .platform
     ) -> RollDensityReference? {
         let session = scanSession?.identifying
         let contributing = analyses.filter { analysis in
@@ -468,7 +468,7 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
     /// session and flat field, and nothing inside its picture is brighter than
     /// the roll base (clear film is the brightest thing a negative transmits).
     public func applies(
-        to statistics: DensityStatistics, flatFieldRevision: UUID?, decoder: RawDecodeEngine = .coreImage
+        to statistics: DensityStatistics, flatFieldRevision: UUID?, decoder: RawDecodeEngine = .platform
     ) -> Bool {
         guard sourceFlatFieldRevision == flatFieldRevision,
               (statistics.rawDecodeRevision ?? .legacy).isEquivalent(
@@ -1108,7 +1108,7 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
         calibration: DensityCalibration? = nil,
         sourceFlatFieldRevision: UUID? = nil,
         rollReference: RollDensityReference? = nil,
-        decoder: RawDecodeEngine = .coreImage
+        decoder: RawDecodeEngine = .platform
     ) {
         var automaticBase: RGBValue
         let automaticDense: RGBValue
