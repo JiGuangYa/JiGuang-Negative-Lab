@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import JNLCore
 
@@ -25,7 +24,7 @@ package extension LibraryStore {
     /// The size of the finished photo with the film around it.
     func filmEdgeCanvas(around asset: FilmAsset, picture: CGSize) -> CGSize {
         guard let mount = filmEdgeMount(around: asset, picture: picture) else { return picture }
-        return CGSize(width: mount.canvas.width, height: mount.canvas.height)
+        return CGSize(width: Double(mount.canvas.width), height: Double(mount.canvas.height))
     }
 
     private func filmEdgeMount(around asset: FilmAsset, picture: CGSize) -> FilmEdgeMount? {
@@ -44,7 +43,7 @@ package extension LibraryStore {
         else { return nil }
         // Running through a roll shows the thumbnails, which have their edge.
         if let shown = stagePicture, shown !== picture { return nil }
-        return filmEdgeMount(around: asset, picture: CGSize(width: picture.width, height: picture.height))
+        return filmEdgeMount(around: asset, picture: CGSize(width: Double(picture.width), height: Double(picture.height)))
     }
 
     // MARK: Choice

@@ -477,7 +477,7 @@ public struct FilmEdgeSourceSnapshot: Codable, Equatable, Hashable, Sendable {
     public var isWithinStorageBudget: Bool {
         let contourPoints = matte?.holes.reduce(0) { $0 + $1.contour.count } ?? 0
         guard contourPoints <= 2_400, (matte?.values.count ?? 0) <= 30_000 else { return false }
-        return (try? JSONEncoder().encode(self).count).map { $0 <= 30 * 1024 } ?? false
+        return (try? JSONEncoder().encode(self).count).map { $0 <= 48 * 1024 } ?? false
     }
 }
 
