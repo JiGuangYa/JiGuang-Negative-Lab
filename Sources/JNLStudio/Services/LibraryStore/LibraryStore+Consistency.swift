@@ -76,19 +76,10 @@ package extension LibraryStore {
 
     /// Exposure hint for a roll even before its consistency panel is opened.
     func exposureHintMessage(of roll: FilmRoll) -> StudioMessage? {
-        exposureHintCache = exposureHintCache.filter { key, _ in rolls.contains { $0.id == key } }
-        var hasher = Hasher()
-        for asset in roll.assets {
-            hasher.combine(asset.id)
-            hasher.combine(asset.familyID)
-            hasher.combine(asset.trashedAt != nil)
-            hasher.combine(asset.filmAnalysis?.densityStatistics)
-            hasher.combine(asset.isBlackAndWhite)
-            hasher.combine(asset.isSlide)
-            hasher.combine(asset.isStitched)
-            hasher.combine(isStitchPart(asset))
-        }
-        let fingerprint = hasher.finalize()
+        exposureHintCache = exposureHintCache.filter { key, _ in activeRolls.contains { $0.id == key } }
+        // All edits to a photo or roll advance this revision. It avoids walking
+        // every photo merely to discover that the cached hint is still current.
+        let fingerprint = exposureHintRevision
         let hint: RollExposureHint?
         if let cached = exposureHintCache[roll.id], cached.fingerprint == fingerprint {
             hint = cached.hint

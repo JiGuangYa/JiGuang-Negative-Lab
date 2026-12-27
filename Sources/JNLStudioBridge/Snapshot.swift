@@ -50,7 +50,7 @@ extension StudioBridge {
     }
 
     private func rollExposureHints() -> [String: String]? {
-        let hints = Dictionary(uniqueKeysWithValues: store.rolls.compactMap { roll in
+        let hints = Dictionary(uniqueKeysWithValues: store.activeRolls.compactMap { roll in
             store.exposureHintMessage(of: roll).map { (roll.id.uuidString, $0.text) }
         })
         return hints.isEmpty ? nil : hints

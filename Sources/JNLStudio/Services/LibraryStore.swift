@@ -653,6 +653,7 @@ package final class LibraryStore {
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
     @ObservationIgnored var consistencyIsStale = false
     @ObservationIgnored var exposureHintCache: [UUID: (fingerprint: Int, hint: RollExposureHint?)] = [:]
+    @ObservationIgnored var exposureHintRevision = 0
     /// See `LibraryStore+ScanCheck.swift`. By family.
     package internal(set) var scanWarnings: [UUID: [ScanWarning]] = [:]
     @ObservationIgnored var scanChecks: [UUID: MeasuredScan] = [:]
@@ -3013,6 +3014,7 @@ package final class LibraryStore {
             }
         }
         isMutatingAssetInPlace = false
+        exposureHintRevision &+= 1
         if let development { noteDevelopment(of: id, from: development, to: rolls[location.roll].assets[location.asset].adjustments) }
         if let family, let before {
             let asset = rolls[location.roll].assets[location.asset]
@@ -3086,6 +3088,7 @@ package final class LibraryStore {
     }
 
     private func libraryContentDidChange() {
+        exposureHintRevision &+= 1
         if !isMutatingAssetInPlace {
             assetLocationsAreValid = false
             // Structural edits (including undo) can replace the profile at
