@@ -265,6 +265,8 @@
 "windows.preview.relink" = "重新关联";
 "windows.preview.relinkAll" = "重新关联全部 %@ 卷";
 "windows.preview.likely" = "可能是";
+"windows.preview.relinkAlso" = "也适用于其他 %@ 卷";
+"windows.studio.relinkSharedFolder" = "每卷必须使用不同的文件夹，未关联任何原片。";
 "windows.preview.offlineVolume" = "存放原片的磁盘未连接。连接后才能查找原片。";
 "windows.library.renamed-folder-relink" = "自动找回改名的原片文件夹";
 "windows.preview.degraded" = "缺少显影步骤";

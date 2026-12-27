@@ -131,15 +131,19 @@ function RenamedFolderOffer({ offer, rollID }: { offer?: NearbyOffer; rollID?: s
       {candidates.some(({ match }) => match.matched < match.total) ? <p>{t('preview.renamedFolderPartial')}</p> : full.length > 0 && <p>{t('preview.renamedFolder', candidates[0]?.candidate.folder.split(/[\\/]/).pop() ?? '')}</p>}
       {visible.map(({ candidate, match }) => {
         const name = candidate.folder.split(/[\\/]/).pop() ?? candidate.folder
+        const alsoFits = candidate.matches.filter((other) => other.rollID !== rollID && other.matched === other.total && other.total > 0).length
         return (
           <div key={candidate.folder} className={s.renamedCandidate}>
             <span title={candidate.folder}>{name}</span>
             {candidate.likelyRollIDs.includes(rollID ?? '') && <small>{t('preview.likely')}</small>}
             {match.matched === match.total && rollID && (
-              <button type="button" className="ghost" data-feature="library.renamed-folder-relink"
-                onClick={() => void command({ type: 'roll', id: rollID, action: 'relink', value: candidate.folder })}>
-                {t('preview.relink')}
-              </button>
+              <>
+                <button type="button" className="ghost" data-feature="library.renamed-folder-relink"
+                  onClick={() => void command({ type: 'roll', id: rollID, action: 'relink', value: candidate.folder })}>
+                  {t('preview.relink')}
+                </button>
+                {alsoFits > 0 && <small>{t('preview.relinkAlso', alsoFits)}</small>}
+              </>
             )}
           </div>
         )

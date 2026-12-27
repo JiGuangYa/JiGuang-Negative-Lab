@@ -211,8 +211,17 @@ extension LibraryStore {
     /// may have been renamed independently.
     package func relinkRolls(to folders: [UUID: URL]) async {
         let paths = folders.values.map { $0.standardizedFileURL.path.lowercased() }
-        guard !folders.isEmpty, Set(paths).count == paths.count,
-              !refuseDuringBatch("重新定位原片"), !refuseDuringImport() else { return }
+        guard !folders.isEmpty else { return }
+        guard Set(paths).count == paths.count else {
+            let notice = StudioMessage(
+                "studio.relinkSharedFolder",
+                L10n.catalogueTitle("windows.studio.relinkSharedFolder", fallback: "每卷必须使用不同的文件夹，未关联任何原片。")
+            )
+            statusNotice = notice
+            alert = notice
+            return
+        }
+        guard !refuseDuringBatch("重新定位原片"), !refuseDuringImport() else { return }
         await withImportProgress { [self] id in
             let before = activeRolls
             var aggregate = SourceRelinking(), affected = Set<UUID>()

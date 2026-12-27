@@ -80,8 +80,14 @@ package extension StudioSourceReader {
         guard !snapshot.isEmpty else { return nil }
         let search = prepared.search
         let offlineRollIDs = prepared.offlineRollIDs
-        let onlineFolders = Set(rolls.filter { $0.assets.contains { $0.trashedAt == nil && availability[$0.url] != false } }
-            .compactMap(\.sourceFolder).map { Self.pathKey($0) })
+        // A folder owned by another roll is reserved only when every active
+        // original in that roll is known to be online. Unknown probe answers
+        // and partially online rolls still need to participate in the search,
+        // because the folder may be the renamed home of an offline roll.
+        let onlineFolders = Set(rolls.filter { roll in
+            let assets = roll.assets.filter { $0.trashedAt == nil }
+            return !assets.isEmpty && assets.allSatisfy { availability[$0.url] == true }
+        }.compactMap(\.sourceFolder).map { Self.pathKey($0) })
         guard !search.folders.isEmpty else {
             if prepared.sawOfflineVolume { return RenamedFolderOffer(candidates: [], partial: false, offlineVolume: true, offlineRollIDs: offlineRollIDs) }
             return search.incomplete ? RenamedFolderOffer(candidates: [], partial: false, searchIncomplete: true) : nil
@@ -168,7 +174,12 @@ package extension StudioSourceReader {
                 }
                 if rollOffline { offlineRollIDs.append(roll.id) }
             }
-            let search = roots.isEmpty ? SearchFolders(folders: [], incomplete: false) : await nearbyFolders(in: unique(roots))
+            // A missing root that is not an offline volume could not be read
+            // at all. Preserve that distinction so the UI says the search is
+            // incomplete instead of claiming that no candidate exists.
+            let search = roots.isEmpty
+                ? SearchFolders(folders: [], incomplete: !sawOffline && !snapshot.isEmpty)
+                : await nearbyFolders(in: unique(roots))
             return SearchPreparation(snapshot: snapshot, search: search, offlineRollIDs: offlineRollIDs, sawOfflineVolume: sawOffline)
         }.value
     }
@@ -191,7 +202,14 @@ package extension StudioSourceReader {
         if volumeIsOffline(for: missingFolder) { return (nil, true) }
         var current = missingFolder
         for _ in 0..<4 {
-            if manager.fileExists(atPath: current.path) { return (current, false) }
+            let directory = try? current.resourceValues(forKeys: [.isDirectoryKey]).isDirectory
+            if manager.fileExists(atPath: current.path) || directory == false {
+                // A path can exist while still being unreadable as a folder
+                // (for example, a file where the old parent used to be). Keep
+                // that path so nearbyFolders can report an incomplete search
+                // instead of silently treating the grandparent as empty.
+                return (current, false)
+            }
             let parent = current.deletingLastPathComponent()
             guard parent.path != current.path else { break }
             current = parent

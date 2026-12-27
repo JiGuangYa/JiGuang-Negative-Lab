@@ -88,13 +88,7 @@ package final class LibraryStore {
         didSet {
             guard oldValue != selectedRollID else { return }
             invalidateVisibleAssets()
-            if selectedAsset?.trashedAt == nil, selectedAsset.map({ sourceAvailability[$0.url] == false }) == true {
-                Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(450))
-                    guard let self, !Task.isCancelled else { return }
-                    self.scheduleRenamedFolderSearch()
-                }
-            }
+            scheduleRenamedFolderSearchAfterSelection()
             platform.defaults.set(selectedRollID?.uuidString, forKey: Self.selectedRollDefaultsKey)
             setNeedsConsistency()
         }
@@ -137,6 +131,7 @@ package final class LibraryStore {
             setNeedsConsistency()
             lightboxDidShowPhoto()
             placeDidChange()
+            scheduleRenamedFolderSearchAfterSelection()
         }
     }
     package var selectedAssetIDs: Set<UUID> = [] {
@@ -855,6 +850,10 @@ package final class LibraryStore {
     /// online/offline answers used to draw the library.
     package var renamedFolderOffer: RenamedFolderOffer?
     @ObservationIgnored var renamedFolderSearchTask: Task<Void, Never>?
+    /// Debounces selection changes before starting a nearby-folder search.
+    /// Keeping this task on the store makes a quick A → B → A change cancel
+    /// the earlier waits instead of letting all of them run.
+    @ObservationIgnored var renamedFolderSelectionTask: Task<Void, Never>?
     @ObservationIgnored var renamedFolderSearchAttempted = Set<URL>()
     @ObservationIgnored internal var renderSources: [UUID: PreviewSourceIdentity] = [:]
 
@@ -992,6 +991,11 @@ package final class LibraryStore {
         }
         platform.observeMemoryPressure { [weak self] in self?.dropPages() }
         startup = Task { [weak self] in await self?.bootstrap() }
+    }
+
+    deinit {
+        renamedFolderSelectionTask?.cancel()
+        renamedFolderSearchTask?.cancel()
     }
 
     /// The rolls to work with. A removed roll waits in the trash and takes no

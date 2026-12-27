@@ -77,9 +77,10 @@ struct RenamedFolderStoreTests {
         let rollID = try #require(library.store.rolls.first?.id)
         let candidate = try #require(offer.candidates.first(where: { $0.matches.contains { $0.rollID == rollID && $0.isFull } }))
         await library.store.relinkRoll(rollID, to: URL(fileURLWithPath: candidate.folder, isDirectory: true))
-        #expect(library.store.rolls.first?.assets[0].url.path == renamed.appendingPathComponent("DSC_0001.png").path)
+        let canonical: (URL) -> String = { $0.standardizedFileURL.path.lowercased() }
+        #expect(library.store.rolls.first.map { canonical($0.assets[0].url) } == canonical(renamed.appendingPathComponent("DSC_0001.png")))
         library.undo()
-        #expect(library.store.rolls.first?.assets[0].url.path == firstURL.path)
+        #expect(library.store.rolls.first.map { canonical($0.assets[0].url) } == canonical(firstURL))
         #expect(library.store.rolls.first?.assets.last?.trashedAt != nil)
         try FileManager.default.removeItem(at: root)
     }

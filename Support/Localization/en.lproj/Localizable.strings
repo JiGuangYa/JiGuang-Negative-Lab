@@ -265,6 +265,8 @@
 "windows.preview.relink" = "Relink";
 "windows.preview.relinkAll" = "Relink all %@ rolls";
 "windows.preview.likely" = "Likely";
+"windows.preview.relinkAlso" = "Also matches %@ other rolls";
+"windows.studio.relinkSharedFolder" = "Each roll must use a different folder; no originals were relinked.";
 "windows.preview.offlineVolume" = "The drive is offline. Connect it to look for the originals.";
 "windows.library.renamed-folder-relink" = "Find renamed original folders";
 "windows.preview.degraded" = "Incomplete development";
