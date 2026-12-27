@@ -2156,7 +2156,9 @@ package final class LibraryStore {
     }
 
     package func setPreserveSprockets(_ value: Bool) {
-        updateAdjustment(\.preserveSprockets, value, actionName: value ? "保留齿孔" : "裁去齿孔")
+        // The old control now writes the three-way field so legacy callers
+        // cannot leave `preserveSprockets` disagreeing with the choice.
+        setFilmEdgeChoice(value ? .own : .none)
     }
 
     /// The three-way edge choice shares the old control's undo and selection
