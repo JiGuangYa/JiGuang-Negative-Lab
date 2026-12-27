@@ -122,7 +122,7 @@ package extension StudioSourceReader {
             }
         }
 
-        let values = candidates.map { key, matches in
+        let values = candidates.map { key, matches -> RenamedFolderCandidate in
             let likely = snapshot.compactMap { roll, assets -> UUID? in
                 let old = assets.first?.url.deletingLastPathComponent().lastPathComponent.lowercased() ?? ""
                 return Self.folderNameLikely(old: old, candidate: URL(fileURLWithPath: key).lastPathComponent) ? roll.id : nil
