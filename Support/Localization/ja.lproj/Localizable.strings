@@ -3190,3 +3190,5 @@
 "filmEdge.reason.outsideRoll" = "このロールの写真を選んでください。";
 "filmEdge.reason.noWholeHolesOnBothSides" = "両側に完全なパーフォレーション穴が見つかりません。";
 "filmEdge.reason.noBelievableAperture" = "保存されたコマがフルフレームの開口として信頼できません。";
+"片边" = "フィルムエッジ";
+"本卷片边" = "ロールのフィルムエッジ";
