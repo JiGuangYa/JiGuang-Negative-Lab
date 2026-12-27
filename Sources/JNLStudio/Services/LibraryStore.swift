@@ -88,6 +88,13 @@ package final class LibraryStore {
         didSet {
             guard oldValue != selectedRollID else { return }
             invalidateVisibleAssets()
+            if selectedAsset?.trashedAt == nil, selectedAsset.map({ sourceAvailability[$0.url] == false }) == true {
+                Task { [weak self] in
+                    try? await Task.sleep(for: .milliseconds(450))
+                    guard let self, !Task.isCancelled else { return }
+                    self.scheduleRenamedFolderSearch()
+                }
+            }
             platform.defaults.set(selectedRollID?.uuidString, forKey: Self.selectedRollDefaultsKey)
             setNeedsConsistency()
         }
