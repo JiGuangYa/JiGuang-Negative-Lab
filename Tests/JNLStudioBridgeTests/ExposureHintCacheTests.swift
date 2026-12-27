@@ -27,6 +27,10 @@ struct ExposureHintCacheTests {
         }
     }
 
+    private func hintText(_ session: Session, _ roll: FilmRoll) -> String? {
+        session.bridge.snapshot().rollExposureHints?[roll.id.uuidString]
+    }
+
     private func cacheFingerprint(_ session: Session, _ roll: FilmRoll) -> Int? {
         _ = session.bridge.snapshot()
         return session.bridge.store.exposureHintCache[roll.id]?.fingerprint
@@ -44,13 +48,15 @@ struct ExposureHintCacheTests {
         store.selectedAssetID = assets[0].id
 
         let first = try #require(cacheFingerprint(session, roll))
+        let firstText = try #require(hintText(session, roll))
         #expect(store.exposureHintCache.count == 1)
         #expect(cacheFingerprint(session, roll) == first)
 
         let photo = assets[0]
-        store.mutateAsset(photo.id) { $0.filmAnalysis?.densityStatistics = statistics(0.75) }
+        store.mutateAsset(photo.id) { $0.filmAnalysis?.densityStatistics = statistics(0.25) }
         let changedAnalysis = try #require(cacheFingerprint(session, roll))
         #expect(changedAnalysis != first)
+        #expect(try #require(hintText(session, roll)) != firstText)
 
         store.mutateAsset(photo.id) { $0.isBlackAndWhite = true }
         let changedKind = try #require(cacheFingerprint(session, roll))
@@ -82,6 +88,9 @@ struct ExposureHintCacheTests {
         _ = session.bridge.snapshot()
         #expect(store.exposureHintCache[second.id] == nil)
 
+        let slideIDs = store.rolls[0].assets.map(\.id)
+        for id in slideIDs { store.mutateAsset(id) { $0.isSlide = true } }
+        #expect(hintText(session, roll) == nil)
         let beforeLanguage = try #require(store.exposureHintCache[roll.id]?.fingerprint)
         session.platform.defaults.set("en", forKey: "JNLLanguage")
         let english = session.bridge.snapshot()
@@ -109,9 +118,14 @@ struct ExposureHintCacheTests {
             let nextStart = clock.now
             _ = session.bridge.snapshot()
             let next = nextStart.duration(to: clock.now)
+            let firstRoll = try #require(store.rolls.first)
+            let sliderPhoto = try #require(firstRoll.assets.first)
+            store.mutateAsset(sliderPhoto.id) { $0.adjustments.exposure += 0.1 }
+            let sliderStart = clock.now
+            _ = session.bridge.snapshot()
+            let slider = sliderStart.duration(to: clock.now)
             let revisions = Set(store.exposureHintCache.values.map(\.fingerprint))
-            print("revision=\(store.exposureHintRevision)")
-            print("exposure hint cache \(rollCount)x\(photoCount): first=\(first), next=\(next), cache=\(store.exposureHintCache.count), revisions=\(revisions.count)")
+            print("exposure hint cache \(rollCount)x\(photoCount): first=\(first), next=\(next), slider=\(slider), cache=\(store.exposureHintCache.count), revisions=\(revisions.count)")
             #expect(store.exposureHintCache.count == rollCount)
             #expect(revisions.count == 1)
         }

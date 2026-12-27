@@ -50,10 +50,23 @@ extension StudioBridge {
     }
 
     private func rollExposureHints() -> [String: String]? {
-        let hints = Dictionary(uniqueKeysWithValues: store.activeRolls.compactMap { roll in
+        let language = platform.defaults.string(forKey: "JNLLanguage")
+        let revision = store.exposureHintSnapshotRevision()
+        if let cached = exposureHintSnapshotCache,
+           cached.language == language,
+           cached.epoch == revision.epoch,
+           cached.collectionRevision == revision.collection {
+            return cached.values
+        }
+        let active = store.activeRolls
+        let activeIDs = Set(active.map(\.id))
+        store.pruneExposureHintCache(keeping: activeIDs)
+        let hints = Dictionary(uniqueKeysWithValues: active.compactMap { roll in
             store.exposureHintMessage(of: roll).map { (roll.id.uuidString, $0.text) }
         })
-        return hints.isEmpty ? nil : hints
+        let values = hints.isEmpty ? nil : hints
+        exposureHintSnapshotCache = (language, revision.epoch, revision.collection, values)
+        return values
     }
 
     private func fixedDustState() -> FixedDustState? {

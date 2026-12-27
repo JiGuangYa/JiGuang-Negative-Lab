@@ -82,7 +82,7 @@ package struct PreviewRenderGeometry: Equatable {
 @Observable
 package final class LibraryStore {
     package var rolls: [FilmRoll] = [] {
-        didSet { libraryContentDidChange() }
+        didSet { libraryContentDidChange(from: oldValue) }
     }
     package var selectedRollID: UUID? {
         didSet {
@@ -652,8 +652,10 @@ package final class LibraryStore {
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
     @ObservationIgnored var consistencyIsStale = false
-    @ObservationIgnored var exposureHintCache: [UUID: (fingerprint: Int, hint: RollExposureHint?)] = [:]
-    @ObservationIgnored var exposureHintRevision = 0
+    @ObservationIgnored var exposureHintCache: [UUID: (fingerprint: Int, hint: RollExposureHint?, message: StudioMessage?)] = [:]
+    @ObservationIgnored var exposureHintRevisions: [UUID: Int] = [:]
+    @ObservationIgnored var exposureHintEpoch = 0
+    @ObservationIgnored var exposureHintCollectionRevision = 0
     /// See `LibraryStore+ScanCheck.swift`. By family.
     package internal(set) var scanWarnings: [UUID: [ScanWarning]] = [:]
     @ObservationIgnored var scanChecks: [UUID: MeasuredScan] = [:]
@@ -2993,6 +2995,8 @@ package final class LibraryStore {
     package func mutateAsset(_ id: UUID, keepsLook: Bool = false, _ mutation: (inout FilmAsset) -> Void) {
         guard let location = location(of: id) else { return }
         let family = copyFamilies.isEmpty ? nil : copyFamilies[rolls[location.roll].assets[location.asset].familyID]
+        let rollID = rolls[location.roll].id
+        let beforeHint = ExposureHintSignature(rolls[location.roll].assets[location.asset])
         let before = family == nil ? nil : rolls[location.roll].assets[location.asset]
         let contribution = Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset])
         let compared = showsConsistency ? rolls[location.roll].assets[location.asset] : nil
@@ -3014,7 +3018,14 @@ package final class LibraryStore {
             }
         }
         isMutatingAssetInPlace = false
-        exposureHintRevision &+= 1
+        let afterHint = ExposureHintSignature(rolls[location.roll].assets[location.asset])
+        if beforeHint != afterHint {
+            invalidateExposureHint(for: rollID)
+            if beforeHint.trashed != afterHint.trashed || beforeHint.stitchedInto != afterHint.stitchedInto {
+                let affected = rolls.filter { $0.assets.contains { $0.stitchedInto == id } }.map(\.id)
+                invalidateExposureHints(for: affected)
+            }
+        }
         if let development { noteDevelopment(of: id, from: development, to: rolls[location.roll].assets[location.asset].adjustments) }
         if let family, let before {
             let asset = rolls[location.roll].assets[location.asset]
@@ -3087,8 +3098,25 @@ package final class LibraryStore {
         return found
     }
 
-    private func libraryContentDidChange() {
-        exposureHintRevision &+= 1
+    private func libraryContentDidChange(from previous: [FilmRoll]) {
+        let old = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0.exposureHintSignature) })
+        let current = Dictionary(uniqueKeysWithValues: rolls.map { ($0.id, $0.exposureHintSignature) })
+        let oldActive = Set(previous.filter { $0.removedAt == nil }.map(\.id))
+        let currentActive = Set(rolls.filter { $0.removedAt == nil }.map(\.id))
+        if oldActive != currentActive { exposureHintCollectionRevision &+= 1 }
+        let changedIDs = Set(old.keys).union(current.keys).filter { old[$0] != current[$0] }
+        for id in changedIDs {
+            if current[id] == nil {
+                exposureHintCache.removeValue(forKey: id)
+                exposureHintRevisions.removeValue(forKey: id)
+            } else {
+                invalidateExposureHint(for: id)
+            }
+        }
+        let stitchedParts = rolls.filter { roll in
+            roll.assets.contains { asset in asset.stitchedInto.map(changedIDs.contains) == true }
+        }.map(\.id)
+        invalidateExposureHints(for: stitchedParts)
         if !isMutatingAssetInPlace {
             assetLocationsAreValid = false
             // Structural edits (including undo) can replace the profile at

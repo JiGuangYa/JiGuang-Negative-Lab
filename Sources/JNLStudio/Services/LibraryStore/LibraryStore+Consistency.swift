@@ -33,6 +33,38 @@ struct ConsistencyMeasurement {
     let statistics: DensityStatistics?
 }
 
+struct ExposureHintSignature: Equatable {
+    let id: UUID
+    let familyID: UUID
+    let trashed: Bool
+    let statistics: DensityStatistics?
+    let isBlackAndWhite: Bool
+    let isSlide: Bool
+    let isStitched: Bool
+    let isVirtualCopy: Bool
+    let isVirtualFrame: Bool
+    let stitchedFrom: [UUID]?
+    let stitchedInto: UUID?
+
+    init(_ asset: FilmAsset) {
+        id = asset.id
+        familyID = asset.familyID
+        trashed = asset.trashedAt != nil
+        statistics = asset.filmAnalysis?.densityStatistics
+        isBlackAndWhite = asset.isBlackAndWhite == true
+        isSlide = asset.isSlide == true
+        isStitched = asset.isStitched
+        isVirtualCopy = asset.isVirtualCopy
+        isVirtualFrame = asset.isVirtualFrame
+        stitchedFrom = asset.stitchedFrom
+        stitchedInto = asset.stitchedInto
+    }
+}
+
+extension FilmRoll {
+    var exposureHintSignature: [ExposureHintSignature] { assets.map(ExposureHintSignature.init) }
+}
+
 package extension LibraryStore {
     private var consistencyRoll: FilmRoll? {
         rollInView ?? consistency.flatMap { session in activeRoll(session.rollID) }
@@ -74,24 +106,39 @@ package extension LibraryStore {
         return notes
     }
 
+    func invalidateExposureHint(for rollID: UUID) {
+        exposureHintEpoch &+= 1
+        exposureHintRevisions[rollID, default: 0] &+= 1
+        exposureHintCache.removeValue(forKey: rollID)
+    }
+
+    func invalidateExposureHints(for rollIDs: some Sequence<UUID>) {
+        for rollID in rollIDs { invalidateExposureHint(for: rollID) }
+    }
+
+    func pruneExposureHintCache(keeping ids: Set<UUID>) {
+        exposureHintCache = exposureHintCache.filter { ids.contains($0.key) }
+        exposureHintRevisions = exposureHintRevisions.filter { ids.contains($0.key) }
+    }
+
+    func exposureHintSnapshotRevision() -> (epoch: Int, collection: Int) {
+        (exposureHintEpoch, exposureHintCollectionRevision)
+    }
+
     /// Exposure hint for a roll even before its consistency panel is opened.
     func exposureHintMessage(of roll: FilmRoll) -> StudioMessage? {
-        exposureHintCache = exposureHintCache.filter { key, _ in activeRolls.contains { $0.id == key } }
-        // All edits to a photo or roll advance this revision. It avoids walking
-        // every photo merely to discover that the cached hint is still current.
-        let fingerprint = exposureHintRevision
-        let hint: RollExposureHint?
+        let fingerprint = exposureHintRevisions[roll.id, default: 0]
         if let cached = exposureHintCache[roll.id], cached.fingerprint == fingerprint {
-            hint = cached.hint
-        } else {
-            let scans = consistencyAssets(of: roll).enumerated().compactMap { index, asset -> RollScan? in
-                RollScan(id: asset.id, number: index + 1, statistics: asset.filmAnalysis?.densityStatistics,
-                         isBlackAndWhite: asset.isBlackAndWhite == true)
-            }
-            hint = RollConsistencyReport(scans).exposureHint
-            exposureHintCache[roll.id] = (fingerprint, hint)
+            return cached.message
         }
-        return hint.map { StudioMessage("consistency.exposureHint", "翻拍曝光有变化：%@", exposureHintDetail($0)) }
+        let scans = consistencyAssets(of: roll).enumerated().compactMap { index, asset -> RollScan? in
+            RollScan(id: asset.id, number: index + 1, statistics: asset.filmAnalysis?.densityStatistics,
+                     isBlackAndWhite: asset.isBlackAndWhite == true)
+        }
+        let hint = RollConsistencyReport(scans).exposureHint
+        let message = hint.map { StudioMessage("consistency.exposureHint", "翻拍曝光有变化：%@", exposureHintDetail($0)) }
+        exposureHintCache[roll.id] = (fingerprint, hint, message)
+        return message
     }
 
     private func exposureHintDetail(_ hint: RollExposureHint) -> String {
