@@ -27,6 +27,7 @@ package struct ThumbnailRenderFingerprint: Equatable {
     package var colorLookImportedAt: Date?
     package var flatFieldRenderRevision: UUID?
     package var rollDensityReference: RollDensityReference?
+    package var filmEdgeSourceFingerprint: String?
 }
 
 /// Rendered contact-sheet thumbnails, kept apart from `LibraryStore` so that
@@ -2907,7 +2908,9 @@ package final class LibraryStore {
             rawSourceOrientation: asset.rawSourceOrientation,
             colorLookImportedAt: colorLook(for: asset)?.importedAt,
             flatFieldRenderRevision: original ? nil : thumbnailFlatFieldRevision(for: asset),
-            rollDensityReference: renderedRollDensityReference(for: asset)
+            rollDensityReference: renderedRollDensityReference(for: asset),
+            filmEdgeSourceFingerprint: asset.adjustments.resolvedFilmEdgeChoice == .roll
+                ? filmEdgeSource(for: asset)?.fingerprint : nil
         )
     }
 
