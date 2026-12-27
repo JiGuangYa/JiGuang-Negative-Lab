@@ -69,6 +69,22 @@ public struct FilmEdgeMatte: Codable, Equatable, Hashable, Sendable {
         self.holes = holes
     }
 
+    private enum CodingKeys: String, CodingKey { case size, values, holes }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        size = try container.decode(FilmEdgePixelSize.self, forKey: .size)
+        values = try container.decodeIfPresent(Data.self, forKey: .values) ?? Data()
+        holes = try container.decodeIfPresent([FilmEdgeHole].self, forKey: .holes) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(size, forKey: .size)
+        try container.encode(holes, forKey: .holes)
+        if holes.isEmpty { try container.encode(values, forKey: .values) }
+    }
+
     public var isValid: Bool {
         size.isValid && ((size.width <= 512 && size.height <= 512 && values.count == size.width * size.height)
             || (!holes.isEmpty && holes.allSatisfy(\.isValid)))

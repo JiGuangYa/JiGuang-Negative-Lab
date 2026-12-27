@@ -14,6 +14,9 @@ struct FilmEdgeTests {
         #expect(changed.filmEdgeChoice == FilmEdgeChoice.none && !changed.preserveSprockets)
         changed.setFilmEdgeChoice(.roll)
         #expect(changed.filmEdgeChoice == .roll && changed.preserveSprockets)
+        changed.setFilmEdgeChoice(.own)
+        changed.preserveSprockets = false
+        #expect(changed.resolvedFilmEdgeChoice == .own)
     }
 
     @Test func sourceSnapshotValidatesCornersAndMatte() throws {
@@ -29,6 +32,11 @@ struct FilmEdgeTests {
         #expect(matte.coverage(x: 1, y: 0) == 1)
         let decoded = try JSONDecoder().decode(FilmEdgeSourceSnapshot.self, from: JSONEncoder().encode(source))
         #expect(source == decoded)
+        let outlined = FilmEdgeMatte(size: .init(width: 64, height: 64), holes: [
+            FilmEdgeHole(center: .center, width: 0.1, height: 0.2)
+        ])
+        let outlinedJSON = try JSONEncoder().encode(outlined)
+        #expect(outlinedJSON.count < 1_000)
     }
 
     @Test func tiltedOpeningAndOddTurnUseTheSameSharedGeometry() throws {
