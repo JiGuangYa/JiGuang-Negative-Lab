@@ -498,6 +498,10 @@ package extension LibraryStore {
                 lastExportedFile = exportJobs[current].destinationURL
                 // Starts with what was known before rendering (a missing LUT).
                 var warnings = [job.failureMessage].compactMap { $0 }
+                if job.asset.adjustments.resolvedFilmEdgeChoice == .roll,
+                   filmEdgeSource(for: job.asset) == nil {
+                    warnings.append("filmEdge.sourceMissing")
+                }
                 if !metadataWritten {
                     warnings.append(ImagePipelineError.metadataWriteFailed.localizedDescription)
                 }

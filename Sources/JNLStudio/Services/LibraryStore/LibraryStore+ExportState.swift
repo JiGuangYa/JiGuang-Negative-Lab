@@ -17,6 +17,7 @@ struct ExportStateInput: Equatable {
     let grayscale: Bool?
     let flatField: UUID?
     let rollBase: RGBValue?
+    let filmEdgeSourceFingerprint: String?
 }
 
 package extension LibraryStore {
@@ -31,10 +32,15 @@ package extension LibraryStore {
             hasColorLook: look,
             grayscale: exportRecipe.forOutput(asset.adjustments, isConverted: asset.isConverted, hasColorLook: look).grayscale,
             flatField: thumbnailFlatFieldRevision(for: asset),
-            rollBase: renderedRollDensityReference(for: asset)?.filmBaseLinear
+            rollBase: renderedRollDensityReference(for: asset)?.filmBaseLinear,
+            filmEdgeSourceFingerprint: asset.adjustments.resolvedFilmEdgeChoice == .roll
+                ? filmEdgeSource(for: asset)?.fingerprint : nil
         )
         if let known = exportStates[asset.id], known.input == input { return known.state }
-        var now = ExportRecord(of: asset, hasColorLook: input.hasColorLook, flatField: input.flatField, rollBase: input.rollBase)
+        var now = ExportRecord(
+            of: asset, hasColorLook: input.hasColorLook, flatField: input.flatField,
+            rollBase: input.rollBase, filmEdgeSourceFingerprint: input.filmEdgeSourceFingerprint
+        )
         now.grayscale = input.grayscale
         let state: ExportState = record.shows(now) ? .current : .changed
         exportStates[asset.id] = (input, state)
@@ -71,7 +77,9 @@ package extension LibraryStore {
     /// the record of the file before.
     func recordExport(_ job: ExportJob, date: Date = .now) {
         guard let asset = asset(withID: job.asset.id) else { return }
-        let record = ExportRecord(job, date: date)
+        var record = ExportRecord(job, date: date)
+        record.filmEdgeSourceFingerprint = job.asset.adjustments.resolvedFilmEdgeChoice == .roll
+            ? filmEdgeSource(for: job.asset)?.fingerprint : nil
         // A retried job may be older than a file that is still up to date.
         if exportState(of: asset) == .current, let last = asset.lastExport, !last.shows(record) { return }
         mutateAsset(asset.id) { $0.lastExport = record }

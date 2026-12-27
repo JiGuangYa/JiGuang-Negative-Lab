@@ -150,6 +150,9 @@ struct ExportStateTests {
         #expect(record(base).shows(record(near)) && record(base).shows(record(nil)) && record(nil).shows(record(far)))
         #expect(!record(base).shows(record(far)) && !record(base).shows(record(framed)))
         #expect(!record(base).shows(record(base, source: "1x1:8")) && record(base).shows(record(base, source: nil)))
+        let edgeA = ExportRecord(date: .now, url: URL(fileURLWithPath: "/a"), edits: "e", filmEdgeSourceFingerprint: "a")
+        let edgeB = ExportRecord(date: .now, url: URL(fileURLWithPath: "/a"), edits: "e", filmEdgeSourceFingerprint: "b")
+        #expect(!edgeA.shows(edgeB) && edgeA.shows(ExportRecord(date: .now, url: URL(fileURLWithPath: "/a"), edits: "e", filmEdgeSourceFingerprint: "a")))
     }
 
     @Test func filterSearchAndAlbumsKnowTheState() async throws {
