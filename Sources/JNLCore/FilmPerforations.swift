@@ -34,9 +34,13 @@ struct FilmPerforations: Hashable, Sendable {
     private static let rowDistance = 28.17, holeHeight = 2.79, pictureMargin = 0.55
 
     /// `rgba` is a linear raster of the whole scan, the top row first.
+    static func find(rgba: [Float], width: Int, height: Int) -> FilmPerforations? {
+        find(rgba: rgba, width: width, height: height, includeOutlines: false, aperture: nil)
+    }
+
     static func find(
-        rgba: [Float], width: Int, height: Int, includeOutlines: Bool = false,
-        aperture: NormalizedRect? = nil
+        rgba: [Float], width: Int, height: Int, includeOutlines: Bool,
+        aperture: NormalizedRect?
     ) -> FilmPerforations? {
         guard width >= 64, height >= 48, rgba.count >= width * height * 4 else { return nil }
         let pixels = (0..<width * height).map { i in
@@ -65,13 +69,9 @@ struct FilmPerforations: Hashable, Sendable {
                 }
                 guard let ring = clearFilm(pixels, beside: found, light: open, width, height, isMasked: false) else { continue }
                 let picture = limits(rows, along: sideways ? height : width, across: sideways ? width : height, sideways: sideways)
-                let frameContour = includeOutlines
-                    ? traceFrameContour(
-                        aperture ?? inferredAperture(luminance: least, width: width, height: height, hint: picture)
-                            ?? picture,
-                        luminance: least, width: width, height: height
-                    )
-                    : nil
+                let frameContour = includeOutlines ? traceFrameContour(
+                    aperture ?? picture, luminance: least, width: width, height: height
+                ) : nil
                 return FilmPerforations(
                     base: ring.base, baseSampleCount: ring.count,
                     pictureLimits: picture,
@@ -267,42 +267,6 @@ struct FilmPerforations: Hashable, Sendable {
         return Array(open.dropLast())
     }
 
-    /// An automatic aperture estimate used by the detector-only entry point.
-    /// The application normally supplies its measured aperture. Column and
-    /// row medians keep picture content and individual holes from moving the
-    /// four side lines.
-    private static func inferredAperture(
-        luminance: [Double], width: Int, height: Int, hint: NormalizedRect
-    ) -> NormalizedRect? {
-        func sample(_ x: Int, _ y: Int) -> Double { luminance[y * width + x] }
-        func median(_ values: [Double]) -> Double { LinearDensityAnalyzer.median(values) }
-        let ys = max(0, Int(hint.y * Double(height)))...min(height - 1, Int(hint.maxY * Double(height)))
-        let xs = max(0, Int(hint.x * Double(width)))...min(width - 1, Int(hint.maxX * Double(width)))
-        guard ys.count > 20, xs.count > 20 else { return nil }
-        let columns = (0..<width).map { x in median(ys.map { sample(x, $0) }) }
-        let rows = (0..<height).map { y in median(xs.map { sample($0, y) }) }
-        func edge(_ values: [Double], _ range: ClosedRange<Int>) -> Int? {
-            guard range.lowerBound + 2 <= range.upperBound - 2 else { return nil }
-            var best = (range.lowerBound, 0.0)
-            for i in range.lowerBound...range.upperBound {
-                let gradient = abs(values[i + 1] - values[i - 1])
-                if gradient > best.1 { best = (i, gradient) }
-            }
-            return best.1 > 0.001 ? best.0 : nil
-        }
-        guard let left = edge(columns, Int(Double(width) * 0.08)...Int(Double(width) * 0.45)),
-              let right = edge(columns, Int(Double(width) * 0.55)...Int(Double(width) * 0.92)),
-              let top = edge(rows, Int(Double(height) * 0.05)...Int(Double(height) * 0.45)),
-              let bottom = edge(rows, Int(Double(height) * 0.55)...Int(Double(height) * 0.95)),
-              right - left > width / 4, bottom - top > height / 4 else { return nil }
-        return .init(
-            x: Double(left) / Double(width),
-            y: 1 - Double(bottom) / Double(height),
-            width: Double(right - left) / Double(width),
-            height: Double(bottom - top) / Double(height)
-        )
-    }
-
     /// Measures each side from a narrow band around the supplied aperture.
     /// Samples are taken every few pixels, then a robust median line decides
     /// whether that side is visible. A weak side rejects the whole contour so
@@ -328,12 +292,11 @@ struct FilmPerforations: Hashable, Sendable {
             }
             return best
         }
-        func horizontal(_ x: Int, around expected: Int, topSide: Bool) -> (Int, Double, Double) {
+        func horizontal(_ x: Int, around expected: Int) -> (Int, Double, Double) {
             candidate(expected, 2, height - 3) { y in
                 let tangent = max(left + 2, x - step)...min(right - 2, x + step)
                 let differences = tangent.map { u in sample(u, min(height - 2, y + 2)) - sample(u, max(1, y - 2)) }
-                let contrast = topSide ? differences.map(abs) : differences.map(abs)
-                return contrast
+                return differences.map(abs)
             }
         }
         func vertical(_ y: Int, around expected: Int) -> (Int, Double, Double) {
@@ -342,47 +305,75 @@ struct FilmPerforations: Hashable, Sendable {
                 return tangent.map { v in abs(sample(min(width - 2, x + 2), v) - sample(max(1, x - 2), v)) }
             }
         }
-        func robustSide(_ values: [(Int, Double, Double)], coordinates: [Int]) -> Bool {
-            guard values.count >= 5 else { return false }
+        struct SideFit { let slope: Double; let intercept: Double }
+        func fitSide(_ values: [(Int, Double, Double)], coordinates: [Int]) -> SideFit? {
+            guard values.count >= 5 else { return nil }
             let margin = max(1, values.count / 10)
             let selected = Array(margin..<(values.count - margin))
             let meanX = median(selected.map { Double(coordinates[$0]) })
             let meanY = median(selected.map { Double(values[$0].0) })
-            let denominator = selected.reduce(0.0) { $0 + pow(Double(coordinates[$1]) - meanX, 2) }
-            let slope = denominator > 0
-                ? selected.reduce(0.0) { $0 + (Double(coordinates[$1]) - meanX) * (Double(values[$1].0) - meanY) } / denominator
-                : 0
-            let intercept = meanY - slope * meanX
+            let slopes = selected.compactMap { index -> Double? in
+                let dx = Double(coordinates[index]) - meanX
+                return abs(dx) > 0.001 ? (Double(values[index].0) - meanY) / dx : nil
+            }
+            var slope = slopes.isEmpty ? 0 : median(slopes)
+            var intercept = meanY - slope * meanX
+            for _ in 0..<2 {
+                let inliers = selected.filter {
+                    abs(Double(values[$0].0) - (slope * Double(coordinates[$0]) + intercept)) <= 1.5
+                }
+                guard inliers.count >= 3 else { break }
+                let xMean = inliers.reduce(0.0) { $0 + Double(coordinates[$1]) } / Double(inliers.count)
+                let yMean = inliers.reduce(0.0) { $0 + Double(values[$1].0) } / Double(inliers.count)
+                let denominator = inliers.reduce(0.0) { $0 + pow(Double(coordinates[$1]) - xMean, 2) }
+                slope = denominator > 0
+                    ? inliers.reduce(0.0) { $0 + (Double(coordinates[$1]) - xMean) * (Double(values[$1].0) - yMean) } / denominator
+                    : 0
+                intercept = yMean - slope * xMean
+            }
             let share = Double(selected.filter {
                 abs(Double(values[$0].0) - (slope * Double(coordinates[$0]) + intercept)) <= 1.5
             }.count) / Double(max(1, selected.count))
             let contrast = median(selected.map { values[$0].2 })
-            return share >= 0.65 && contrast >= 0.008
+            guard share >= 0.65, contrast >= 0.008 else { return nil }
+            return SideFit(slope: slope, intercept: intercept)
         }
         let expectedBottom = bottom, expectedTop = top
-        let bottomValues = stride(from: left, through: right, by: step).map { x in horizontal(x, around: expectedBottom, topSide: false) }
-        let topValues = stride(from: left, through: right, by: step).map { x in horizontal(x, around: expectedTop, topSide: true) }
+        let bottomValues = stride(from: left, through: right, by: step).map { x in horizontal(x, around: expectedBottom) }
+        let topValues = stride(from: left, through: right, by: step).map { x in horizontal(x, around: expectedTop) }
         let leftValues = stride(from: bottom, through: top, by: step).map { y in vertical(y, around: left) }
         let rightValues = stride(from: bottom, through: top, by: step).map { y in vertical(y, around: right) }
         let horizontalCoordinates = Array(stride(from: left, through: right, by: step))
         let verticalCoordinates = Array(stride(from: bottom, through: top, by: step))
-        guard robustSide(bottomValues, coordinates: horizontalCoordinates),
-              robustSide(topValues, coordinates: horizontalCoordinates),
-              robustSide(leftValues, coordinates: verticalCoordinates),
-              robustSide(rightValues, coordinates: verticalCoordinates) else { return nil }
+        guard let bottomFit = fitSide(bottomValues, coordinates: horizontalCoordinates),
+              let topFit = fitSide(topValues, coordinates: horizontalCoordinates),
+              let leftFit = fitSide(leftValues, coordinates: verticalCoordinates),
+              let rightFit = fitSide(rightValues, coordinates: verticalCoordinates) else { return nil }
+        func intersection(_ horizontal: SideFit, _ vertical: SideFit) -> (x: Double, y: Double) {
+            let denominator = 1 - horizontal.slope * vertical.slope
+            guard abs(denominator) > 1e-9 else { return (0, 0) }
+            let x = (vertical.slope * horizontal.intercept + vertical.intercept) / denominator
+            return (x, horizontal.slope * x + horizontal.intercept)
+        }
+        let cornerInset = max(step * 3, min(width, height) / 35)
+        let bottomLeft = intersection(bottomFit, leftFit)
+        let bottomRight = intersection(bottomFit, rightFit)
+        let topRight = intersection(topFit, rightFit)
+        let topLeft = intersection(topFit, leftFit)
+        let bottomCoordinates = Array(stride(from: left + cornerInset, through: right - cornerInset, by: step))
+        let outputVerticalCoordinates = Array(stride(from: bottom + cornerInset, through: top - cornerInset, by: step))
+        func point(_ x: Double, _ y: Double) -> NormalizedPoint {
+            .init(x: x / Double(width), y: 1 - y / Double(height))
+        }
         var contour: [NormalizedPoint] = []
-        for (x, y) in zip(stride(from: left, through: right, by: step), bottomValues) {
-            contour.append(.init(x: Double(x) / Double(width), y: 1 - Double(y.0) / Double(height)))
-        }
-        for (y, x) in zip(stride(from: bottom, through: top, by: step), rightValues) {
-            contour.append(.init(x: Double(x.0) / Double(width), y: 1 - Double(y) / Double(height)))
-        }
-        for (x, y) in zip(stride(from: right, through: left, by: -step), topValues.reversed()) {
-            contour.append(.init(x: Double(x) / Double(width), y: 1 - Double(y.0) / Double(height)))
-        }
-        for (y, x) in zip(stride(from: top, through: bottom, by: -step), leftValues.reversed()) {
-            contour.append(.init(x: Double(x.0) / Double(width), y: 1 - Double(y) / Double(height)))
-        }
+        contour.append(point(bottomLeft.x, bottomLeft.y))
+        contour.append(contentsOf: bottomCoordinates.map { point(Double($0), bottomFit.slope * Double($0) + bottomFit.intercept) })
+        contour.append(point(bottomRight.x, bottomRight.y))
+        contour.append(contentsOf: outputVerticalCoordinates.map { point(rightFit.slope * Double($0) + rightFit.intercept, Double($0)) })
+        contour.append(point(topRight.x, topRight.y))
+        contour.append(contentsOf: bottomCoordinates.reversed().map { point(Double($0), topFit.slope * Double($0) + topFit.intercept) })
+        contour.append(point(topLeft.x, topLeft.y))
+        contour.append(contentsOf: outputVerticalCoordinates.reversed().map { point(leftFit.slope * Double($0) + leftFit.intercept, Double($0)) })
         return simplifyClosed(contour, tolerance: 1.5 / Double(max(width, height)))
     }
 

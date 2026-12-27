@@ -131,9 +131,12 @@ struct FilmPerforationTests {
 
     @Test("Contour tracing does not alter analysis outputs")
     func contourOptInKeepsAnalysisMaskIdentical() throws {
-        let scan = Scan(), rgba = scan.rgba()
+        let scan = Scan(), rgba = scan.rgba(), aperture = scan.analysis().aperture
         let plain = try #require(FilmPerforations.find(rgba: rgba, width: 256, height: 192))
-        let traced = try #require(FilmPerforations.find(rgba: rgba, width: 256, height: 192, includeOutlines: true))
+        let traced = try #require(FilmPerforations.find(
+            rgba: rgba, width: 256, height: 192, includeOutlines: true,
+            aperture: aperture
+        ))
         #expect(plain.base == traced.base)
         #expect(plain.baseSampleCount == traced.baseSampleCount)
         #expect(plain.pictureLimits == traced.pictureLimits)

@@ -25,7 +25,7 @@ struct FilmEdgeTests {
         #expect(!changed.preserveSprockets && changed.resolvedFilmEdgeChoice == .none)
         changed.setFilmEdgeChoice(.own)
         changed.preserveSprockets = false
-        #expect(changed.filmEdgeChoice == FilmEdgeChoice.none && changed.resolvedFilmEdgeChoice == FilmEdgeChoice.none)
+        #expect(changed.filmEdgeChoice == nil && changed.resolvedFilmEdgeChoice == FilmEdgeChoice.none)
     }
 
     @Test func sourceSnapshotValidatesCornersAndMatte() throws {
@@ -138,7 +138,10 @@ struct FilmEdgeTests {
         }
         // A dark hair reaching one hole's side must not turn into a notch.
         set(48, 28, 0.02)
-        let outline = try #require(FilmEdgeDetector.outlines(rgba: rgba, width: width, height: height, minimumLongEdge: 0))
+        let outline = try #require(FilmEdgeDetector.outlines(
+            rgba: rgba, width: width, height: height,
+            aperture: .init(x: 0.08, y: 0.08, width: 0.84, height: 0.84), minimumLongEdge: 0
+        ))
         #expect(outline.holes.count >= 8)
         let bell = try #require(outline.holes.first)
         #expect(bell.contour.count >= 4)
@@ -179,7 +182,8 @@ struct FilmEdgeTests {
         }
         for (hairWidth, hairLength) in [(2, 12), (4, 12), (8, 14), (3, 40)] {
             let result = try #require(FilmEdgeDetector.outlines(
-                rgba: scan(hairWidth: hairWidth, hairLength: hairLength), width: width, height: height, minimumLongEdge: 0
+                rgba: scan(hairWidth: hairWidth, hairLength: hairLength), width: width, height: height,
+                aperture: .init(x: 0.08, y: 0.08, width: 0.84, height: 0.84), minimumLongEdge: 0
             ))
             #expect(result.holes.count >= 8)
             let first = try #require(result.holes.first)
@@ -196,5 +200,22 @@ struct FilmEdgeTests {
         let x = hole.coverage(at: .init(x: 0.8 + 1 / 300.0, y: 0.5), featherPixels: 2)
         let y = hole.coverage(at: .init(x: 0.5, y: 0.7 + 1 / 200.0), featherPixels: 2)
         #expect(abs(x - y) < 0.02)
+    }
+
+    @Test func allFilmEdgeChoiceTransitionsRestoreStoredState() throws {
+        let base = FilmAdjustments()
+        for start in FilmEdgeChoice.allCases {
+            for end in FilmEdgeChoice.allCases where start != end {
+                var value = base
+                value.setFilmEdgeChoice(start)
+                let before = value
+                value.setFilmEdgeChoice(end)
+                value.setFilmEdgeChoice(start)
+                #expect(value == before)
+                let beforeJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(before)) as? NSDictionary
+                let afterJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? NSDictionary
+                #expect(beforeJSON == afterJSON)
+            }
+        }
     }
 }

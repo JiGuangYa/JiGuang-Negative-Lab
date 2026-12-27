@@ -328,8 +328,8 @@ public enum FilmEdgeDetector {
     /// come from a real decode whose long edge has at least 3000 pixels. Small
     /// synthetic rasters can opt out explicitly in tests.
     public static func outlines(
-        rgba: [Float], width: Int, height: Int, minimumLongEdge: Int = 3_000,
-        aperture: NormalizedRect? = nil
+        rgba: [Float], width: Int, height: Int, aperture: NormalizedRect,
+        minimumLongEdge: Int = 3_000
     ) -> FilmEdgeOutline? {
         guard max(width, height) >= minimumLongEdge else { return nil }
         guard let film = FilmPerforations.find(
@@ -337,7 +337,7 @@ public enum FilmEdgeDetector {
         ), !film.outlines.isEmpty else {
             return nil
         }
-        let frame = aperture ?? inferredAperture(rgba: rgba, width: width, height: height, hint: film.pictureLimits) ?? film.pictureLimits
+        let frame = aperture
         return FilmEdgeOutline(
             holes: film.outlines,
             frameCorners: [
@@ -347,35 +347,6 @@ public enum FilmEdgeDetector {
         )
     }
 
-    private static func inferredAperture(
-        rgba: [Float], width: Int, height: Int, hint: NormalizedRect
-    ) -> NormalizedRect? {
-        guard width > 8, height > 8 else { return nil }
-        let pixels = (0..<width * height).map { i in
-            min(Double(rgba[i * 4]), Double(rgba[i * 4 + 1]), Double(rgba[i * 4 + 2]))
-        }
-        func median(_ values: [Double]) -> Double { LinearDensityAnalyzer.median(values) }
-        let ys = max(0, Int(hint.y * Double(height)))...min(height - 1, Int(hint.maxY * Double(height)))
-        let xs = max(0, Int(hint.x * Double(width)))...min(width - 1, Int(hint.maxX * Double(width)))
-        guard ys.count > 20, xs.count > 20 else { return nil }
-        let columns = (0..<width).map { x in median(ys.map { pixels[$0 * width + x] }) }
-        let rows = (0..<height).map { y in median(xs.map { pixels[y * width + $0] }) }
-        func edge(_ values: [Double], _ range: ClosedRange<Int>) -> Int? {
-            var best: (Int, Double) = (range.lowerBound, 0)
-            for i in range where i > 0 && i + 1 < values.count {
-                let gradient = abs(values[i + 1] - values[i - 1])
-                if gradient > best.1 { best = (i, gradient) }
-            }
-            return best.1 > 0.001 ? best.0 : nil
-        }
-        guard let left = edge(columns, Int(Double(width) * 0.08)...Int(Double(width) * 0.45)),
-              let right = edge(columns, Int(Double(width) * 0.55)...Int(Double(width) * 0.92)),
-              let top = edge(rows, Int(Double(height) * 0.05)...Int(Double(height) * 0.45)),
-              let bottom = edge(rows, Int(Double(height) * 0.55)...Int(Double(height) * 0.95)),
-              right - left > width / 4, bottom - top > height / 4 else { return nil }
-        return .init(x: Double(left) / Double(width), y: 1 - Double(bottom) / Double(height),
-                     width: Double(right - left) / Double(width), height: Double(bottom - top) / Double(height))
-    }
 }
 
 /// The roll-level reference needed to reproduce a selected edge. The source

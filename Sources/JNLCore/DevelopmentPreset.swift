@@ -68,22 +68,16 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// in lockstep so old callers cannot create two different truths.
     public var preserveSprockets: Bool {
         didSet {
-            if !preserveSprockets {
-                if filmEdgeChoice == FilmEdgeChoice.own || filmEdgeChoice == FilmEdgeChoice.roll {
-                    filmEdgeChoice = FilmEdgeChoice.none
-                }
-            } else if filmEdgeChoice == FilmEdgeChoice.none {
-                filmEdgeChoice = FilmEdgeChoice.own
-            }
+            if filmEdgeChoice == FilmEdgeChoice.roll, preserveSprockets == false { filmEdgeChoice = nil }
         }
     }
     /// Optional so older libraries retain their exact edge behaviour. When
     /// absent, `preserveSprockets` resolves to `.own` or `.none`.
     public var filmEdgeChoice: FilmEdgeChoice? {
         didSet {
-            if let filmEdgeChoice, preserveSprockets != (filmEdgeChoice != FilmEdgeChoice.none) {
-                preserveSprockets = filmEdgeChoice != FilmEdgeChoice.none
-            }
+            if filmEdgeChoice == FilmEdgeChoice.own { filmEdgeChoice = nil; preserveSprockets = true }
+            else if filmEdgeChoice == FilmEdgeChoice.none { filmEdgeChoice = nil; preserveSprockets = false }
+            else if filmEdgeChoice == FilmEdgeChoice.roll { preserveSprockets = true }
         }
     }
     public var borderTone: BorderTone
@@ -224,7 +218,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// The new three-way choice, with a source-compatible fallback for old
     /// libraries that only stored `preserveSprockets`.
     public var resolvedFilmEdgeChoice: FilmEdgeChoice {
-        filmEdgeChoice ?? (preserveSprockets ? .own : .none)
+        filmEdgeChoice == FilmEdgeChoice.roll ? .roll : (preserveSprockets ? .own : .none)
     }
 
     public mutating func setFilmEdgeChoice(_ choice: FilmEdgeChoice) {
@@ -233,14 +227,11 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
             filmEdgeChoice = .roll
             preserveSprockets = true
         case .own:
-            if filmEdgeChoice == .roll { filmEdgeChoice = .own }
+            filmEdgeChoice = nil
             preserveSprockets = true
         case .none:
-            if filmEdgeChoice == nil { preserveSprockets = false }
-            else {
-                filmEdgeChoice = FilmEdgeChoice.none
-                preserveSprockets = false
-            }
+            filmEdgeChoice = nil
+            preserveSprockets = false
         }
     }
 
