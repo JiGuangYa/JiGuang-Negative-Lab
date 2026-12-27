@@ -76,25 +76,31 @@ package extension LibraryStore {
 
     /// Exposure hint for a roll even before its consistency panel is opened.
     func exposureHintMessage(of roll: FilmRoll) -> StudioMessage? {
+        exposureHintCache = exposureHintCache.filter { key, _ in rolls.contains { $0.id == key } }
         var hasher = Hasher()
-        for asset in roll.assets where asset.trashedAt == nil {
+        for asset in roll.assets {
             hasher.combine(asset.id)
+            hasher.combine(asset.familyID)
+            hasher.combine(asset.trashedAt != nil)
             hasher.combine(asset.filmAnalysis?.densityStatistics)
+            hasher.combine(asset.isBlackAndWhite)
             hasher.combine(asset.isSlide)
             hasher.combine(asset.isStitched)
             hasher.combine(isStitchPart(asset))
         }
         let fingerprint = hasher.finalize()
-        if let cached = exposureHintCache[roll.id], cached.fingerprint == fingerprint { return cached.message }
-        let scans = consistencyAssets(of: roll).enumerated().compactMap { index, asset -> RollScan? in
-            RollScan(id: asset.id, number: index + 1, statistics: asset.filmAnalysis?.densityStatistics,
-                     isBlackAndWhite: asset.isBlackAndWhite == true)
+        let hint: RollExposureHint?
+        if let cached = exposureHintCache[roll.id], cached.fingerprint == fingerprint {
+            hint = cached.hint
+        } else {
+            let scans = consistencyAssets(of: roll).enumerated().compactMap { index, asset -> RollScan? in
+                RollScan(id: asset.id, number: index + 1, statistics: asset.filmAnalysis?.densityStatistics,
+                         isBlackAndWhite: asset.isBlackAndWhite == true)
+            }
+            hint = RollConsistencyReport(scans).exposureHint
+            exposureHintCache[roll.id] = (fingerprint, hint)
         }
-        let message = RollConsistencyReport(scans).exposureHint.map {
-            StudioMessage("consistency.exposureHint", "翻拍曝光有变化：%@", exposureHintDetail($0))
-        }
-        exposureHintCache[roll.id] = (fingerprint, message)
-        return message
+        return hint.map { StudioMessage("consistency.exposureHint", "翻拍曝光有变化：%@", exposureHintDetail($0)) }
     }
 
     private func exposureHintDetail(_ hint: RollExposureHint) -> String {

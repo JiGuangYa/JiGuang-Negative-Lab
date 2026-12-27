@@ -652,7 +652,7 @@ package final class LibraryStore {
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
     @ObservationIgnored var consistencyIsStale = false
-    @ObservationIgnored var exposureHintCache: [UUID: (fingerprint: Int, message: StudioMessage?)] = [:]
+    @ObservationIgnored var exposureHintCache: [UUID: (fingerprint: Int, hint: RollExposureHint?)] = [:]
     /// See `LibraryStore+ScanCheck.swift`. By family.
     package internal(set) var scanWarnings: [UUID: [ScanWarning]] = [:]
     @ObservationIgnored var scanChecks: [UUID: MeasuredScan] = [:]
