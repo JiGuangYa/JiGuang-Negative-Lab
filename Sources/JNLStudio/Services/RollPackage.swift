@@ -252,13 +252,38 @@ package struct RollPackage: Sendable {
         let manager = FileManager.default
         try manager.createDirectory(at: folder, withIntermediateDirectories: false)
         do {
+            // Never let an existing or newly-arrived symlink redirect an
+            // extracted path outside the folder the user chose. Creating all
+            // components one by one also avoids FileManager following a
+            // symlink when `withIntermediateDirectories` is true.
+            func createDirectoryWithoutSymlink(_ directory: URL) throws {
+                let root = folder.standardizedFileURL
+                let destination = directory.standardizedFileURL
+                let rootComponents = root.pathComponents
+                let destinationComponents = destination.pathComponents
+                guard destinationComponents.starts(with: rootComponents) else { throw RollPackageError.damaged }
+                let rootValues = try root.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                guard rootValues.isDirectory == true, rootValues.isSymbolicLink != true else {
+                    throw RollPackageError.damaged
+                }
+                var current = root
+                for component in destinationComponents.dropFirst(rootComponents.count) {
+                    current.appendPathComponent(component, isDirectory: true)
+                    let values = try? current.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                    if values?.isSymbolicLink == true { throw RollPackageError.damaged }
+                    if values?.isDirectory == true { continue }
+                    try manager.createDirectory(at: current, withIntermediateDirectories: false)
+                }
+            }
             let file = try FileHandle(forReadingFrom: url)
             defer { try? file.close() }
             var result: [String: URL] = [:]
             for (path, item) in contained.sorted(by: { $0.key < $1.key }) {
                 let target = folder.appendingPathComponent(path)
                 progress(result.count, contained.count, target.lastPathComponent)
-                try manager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try createDirectoryWithoutSymlink(target.deletingLastPathComponent())
+                let targetValues = try? target.resourceValues(forKeys: [.isSymbolicLinkKey])
+                guard targetValues?.isSymbolicLink != true else { throw RollPackageError.damaged }
                 try Data().write(to: target, options: .withoutOverwriting)
                 let output = try FileHandle(forWritingTo: target)
                 do {
