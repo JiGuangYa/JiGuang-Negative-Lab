@@ -68,8 +68,13 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     /// in lockstep so old callers cannot create two different truths.
     public var preserveSprockets: Bool {
         didSet {
-            if !preserveSprockets { filmEdgeChoice = FilmEdgeChoice.none }
-            else if filmEdgeChoice == nil || filmEdgeChoice == FilmEdgeChoice.none { filmEdgeChoice = FilmEdgeChoice.own }
+            if !preserveSprockets {
+                if filmEdgeChoice == FilmEdgeChoice.own || filmEdgeChoice == FilmEdgeChoice.roll {
+                    filmEdgeChoice = FilmEdgeChoice.none
+                }
+            } else if filmEdgeChoice == FilmEdgeChoice.none {
+                filmEdgeChoice = FilmEdgeChoice.own
+            }
         }
     }
     /// Optional so older libraries retain their exact edge behaviour. When
@@ -223,8 +228,20 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     }
 
     public mutating func setFilmEdgeChoice(_ choice: FilmEdgeChoice) {
-        filmEdgeChoice = choice
-        preserveSprockets = choice != .none
+        switch choice {
+        case .roll:
+            filmEdgeChoice = .roll
+            preserveSprockets = true
+        case .own:
+            if filmEdgeChoice == .roll { filmEdgeChoice = .own }
+            preserveSprockets = true
+        case .none:
+            if filmEdgeChoice == nil { preserveSprockets = false }
+            else {
+                filmEdgeChoice = FilmEdgeChoice.none
+                preserveSprockets = false
+            }
+        }
     }
 
     /// Applies a reusable look without changing per-frame orientation.

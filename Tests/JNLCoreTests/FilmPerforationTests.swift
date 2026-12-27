@@ -129,6 +129,18 @@ struct FilmPerforationTests {
         #expect(result.aperture.y > 0.15 && result.aperture.maxY < 0.85)
     }
 
+    @Test("Contour tracing does not alter analysis outputs")
+    func contourOptInKeepsAnalysisMaskIdentical() throws {
+        let scan = Scan(), rgba = scan.rgba()
+        let plain = try #require(FilmPerforations.find(rgba: rgba, width: 256, height: 192))
+        let traced = try #require(FilmPerforations.find(rgba: rgba, width: 256, height: 192, includeOutlines: true))
+        #expect(plain.base == traced.base)
+        #expect(plain.baseSampleCount == traced.baseSampleCount)
+        #expect(plain.pictureLimits == traced.pictureLimits)
+        #expect(plain.openLight == traced.openLight)
+        #expect(plain.count == traced.count)
+    }
+
     @Test("Bright spots in a picture are not perforations")
     func pictureWithoutHoles() {
         var scan = Scan()

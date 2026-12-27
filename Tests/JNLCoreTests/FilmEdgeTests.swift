@@ -11,7 +11,14 @@ struct FilmEdgeTests {
         #expect(adjustment.resolvedFilmEdgeChoice == .own)
         var changed = adjustment
         changed.setFilmEdgeChoice(.none)
-        #expect(changed.filmEdgeChoice == FilmEdgeChoice.none && !changed.preserveSprockets)
+        #expect(changed.filmEdgeChoice == nil && !changed.preserveSprockets)
+        var toggled = adjustment
+        toggled.setFilmEdgeChoice(.none)
+        toggled.setFilmEdgeChoice(.own)
+        #expect(toggled == adjustment)
+        let originalJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(adjustment)) as? NSDictionary
+        let toggledJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(toggled)) as? NSDictionary
+        #expect(originalJSON == toggledJSON)
         changed.setFilmEdgeChoice(.roll)
         #expect(changed.filmEdgeChoice == FilmEdgeChoice.roll && changed.preserveSprockets)
         changed.filmEdgeChoice = FilmEdgeChoice.none
@@ -146,5 +153,48 @@ struct FilmEdgeTests {
         ], pixelSize: .init(width: 3000, height: 2000))
         #expect(hole.isValid)
         #expect(hole.coverage(at: .init(x: 0.01, y: 0.5)) == 1)
+    }
+
+    @Test func hairsAndFreeSpecksDoNotMakeContourNotches() throws {
+        let width = 256, height = 192
+        func scan(hairWidth: Int, hairLength: Int) -> [Float] {
+            var rgba = [Float](repeating: 0.02, count: width * height * 4)
+            func set(_ x: Int, _ y: Int, _ value: Float) {
+                guard x >= 0, x < width, y >= 0, y < height else { return }
+                let i = (y * width + x) * 4
+                rgba[i] = value; rgba[i + 1] = value * 0.35; rgba[i + 2] = value * 0.1; rgba[i + 3] = 1
+            }
+            for y in 8..<184 { for x in 20..<236 { set(x, y, 0.22) } }
+            for row in [28, 164] {
+                for centre in stride(from: 48, through: 198, by: 30) {
+                    for y in -8...8 {
+                        let ay = abs(y), half = ay <= 5 ? 5 : Int(round(5 - 2 * Double(ay - 5) * Double(ay - 5) / 9))
+                        for x in -half...half { set(centre + x, row + y, 1) }
+                    }
+                }
+            }
+            for y in 28..<(28 + hairLength) { for x in 48 - hairWidth..<48 { set(x, y, 0.02) } }
+            set(110, 28, 0.02)
+            return rgba
+        }
+        for (hairWidth, hairLength) in [(2, 12), (4, 12), (8, 14), (3, 40)] {
+            let result = try #require(FilmEdgeDetector.outlines(
+                rgba: scan(hairWidth: hairWidth, hairLength: hairLength), width: width, height: height, minimumLongEdge: 0
+            ))
+            #expect(result.holes.count >= 8)
+            let first = try #require(result.holes.first)
+            #expect(first.bounds.width > 0.025)
+        }
+    }
+
+    @Test func contourFeatherUsesSourcePixelsInBothDirections() {
+        let size = FilmEdgePixelSize(width: 300, height: 200)
+        let hole = FilmEdgeHole(points: [
+            .init(x: 0.2, y: 0.3), .init(x: 0.8, y: 0.3),
+            .init(x: 0.8, y: 0.7), .init(x: 0.2, y: 0.7)
+        ], pixelSize: size)
+        let x = hole.coverage(at: .init(x: 0.8 + 1 / 300.0, y: 0.5), featherPixels: 2)
+        let y = hole.coverage(at: .init(x: 0.5, y: 0.7 + 1 / 200.0), featherPixels: 2)
+        #expect(abs(x - y) < 0.02)
     }
 }

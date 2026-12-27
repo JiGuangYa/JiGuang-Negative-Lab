@@ -34,7 +34,10 @@ struct FilmPerforations: Hashable, Sendable {
     private static let rowDistance = 28.17, holeHeight = 2.79, pictureMargin = 0.55
 
     /// `rgba` is a linear raster of the whole scan, the top row first.
-    static func find(rgba: [Float], width: Int, height: Int) -> FilmPerforations? {
+    static func find(
+        rgba: [Float], width: Int, height: Int, includeOutlines: Bool = false,
+        aperture: NormalizedRect? = nil
+    ) -> FilmPerforations? {
         guard width >= 64, height >= 48, rgba.count >= width * height * 4 else { return nil }
         let pixels = (0..<width * height).map { i in
             SIMD3<Double>(Double(rgba[i * 4]), Double(rgba[i * 4 + 1]), Double(rgba[i * 4 + 2]))
@@ -46,7 +49,10 @@ struct FilmPerforations: Hashable, Sendable {
         guard light > 0.05 else { return nil }
         // Halfway to a mask, and close to the light for a clear base.
         for share in [0.5, 0.7, 0.88] {
-            let open = repairShortDefects(least.map { $0 >= light * share }, width: width, height: height)
+            // Keep the analysis mask byte-for-byte compatible with the old
+            // detector. Contour work is opt-in because every negative analysis
+            // calls this function and must not pay for edge tracing.
+            let open = least.map { $0 >= light * share }
             let holes = blobs(open, width, height)
             for sideways in [false, true] {
                 let rows = self.rows(sideways ? holes.map(\.turned) : holes)
@@ -59,15 +65,21 @@ struct FilmPerforations: Hashable, Sendable {
                 }
                 guard let ring = clearFilm(pixels, beside: found, light: open, width, height, isMasked: false) else { continue }
                 let picture = limits(rows, along: sideways ? height : width, across: sideways ? width : height, sideways: sideways)
-                let frameContour = traceFrameContour(picture, luminance: least, width: width, height: height)
+                let frameContour = includeOutlines
+                    ? traceFrameContour(
+                        aperture ?? inferredAperture(luminance: least, width: width, height: height, hint: picture)
+                            ?? picture,
+                        luminance: least, width: width, height: height
+                    )
+                    : nil
                 return FilmPerforations(
                     base: ring.base, baseSampleCount: ring.count,
                     pictureLimits: picture,
                     openLight: ring.blocked, count: rows.reduce(0) { $0 + $1.count },
-                    outlines: outlines(
+                    outlines: includeOutlines ? outlines(
                         rows, width: width, height: height, sideways: sideways,
-                        luminance: least, threshold: (light + min(ring.base.red, ring.base.green, ring.base.blue)) / 2
-                    ), frameContour: frameContour
+                        luminance: least
+                    ) : [], frameContour: frameContour
                 )
             }
         }
@@ -117,10 +129,11 @@ struct FilmPerforations: Hashable, Sendable {
 
     private static func outlines(
         _ rows: [[Blob]], width: Int, height: Int, sideways: Bool,
-        luminance: [Double], threshold: Double
+        luminance: [Double]
     ) -> [FilmEdgeHole] {
         rows.joined().map { blob in
             let hole = sideways ? blob.turned : blob
+            let threshold = localThreshold(for: hole, luminance: luminance, width: width, height: height)
             let traced = traceContour(
                 hole, width: width, height: height, luminance: luminance,
                 threshold: threshold
@@ -132,22 +145,28 @@ struct FilmPerforations: Hashable, Sendable {
         }
     }
 
-    /// Dust and hair can turn a few clear pixels dark at a hole's edge. A
-    /// single 3×3 majority pass repairs only short defects and leaves the
-    /// straight sides and curved Bell & Howell ends intact.
-    private static func repairShortDefects(_ mask: [Bool], width: Int, height: Int) -> [Bool] {
-        var repaired = mask
-        guard width > 2, height > 2 else { return repaired }
-        for y in 1..<(height - 1) {
-            for x in 1..<(width - 1) {
-                let index = y * width + x
-                guard !mask[index] else { continue }
-                var neighbours = 0
-                for v in (y - 1)...(y + 1) { for u in (x - 1)...(x + 1) where mask[v * width + u] { neighbours += 1 } }
-                if neighbours >= 6 { repaired[index] = true }
+    /// Uneven illumination changes the film and clear-light levels across a
+    /// scan. Estimate both from a small ring around each perforation instead
+    /// of sharing one threshold for the whole source.
+    private static func localThreshold(
+        for blob: Blob, luminance: [Double], width: Int, height: Int
+    ) -> Double {
+        var light: [Double] = [], film: [Double] = []
+        let outer = 8
+        for y in max(0, blob.minY - outer)...min(height - 1, blob.maxY + outer) {
+            for x in max(0, blob.minX - outer)...min(width - 1, blob.maxX + outer) {
+                let value = luminance[y * width + x]
+                if x >= blob.minX && x <= blob.maxX && y >= blob.minY && y <= blob.maxY {
+                    light.append(value)
+                } else {
+                    film.append(value)
+                }
             }
         }
-        return repaired
+        guard !light.isEmpty, !film.isEmpty else { return 0.5 }
+        let bright = LinearDensityAnalyzer.median(Array(light.sorted().suffix(max(1, light.count / 2))))
+        let base = LinearDensityAnalyzer.median(film)
+        return base + (bright - base) * 0.5
     }
 
     /// Traces the half-way luminance line around a component. Intersections
@@ -198,7 +217,29 @@ struct FilmPerforations: Hashable, Sendable {
         var unique: [NormalizedPoint] = []
         for point in points where unique.last.map({ hypot($0.x - point.x, $0.y - point.y) > 1e-7 }) ?? true { unique.append(point) }
         let tolerance = 0.15 / Double(max(width, height))
-        return simplifyClosed(unique, tolerance: tolerance)
+        return simplifyClosed(convexHull(unique), tolerance: tolerance)
+    }
+
+    /// A perforation is convex. The convex hull removes inward dust and hair
+    /// notches while retaining straight sides and Bell & Howell's curved ends.
+    private static func convexHull(_ points: [NormalizedPoint]) -> [NormalizedPoint] {
+        let sorted = points.sorted { $0.x == $1.x ? $0.y < $1.y : $0.x < $1.x }
+        guard sorted.count > 3 else { return sorted }
+        func cross(_ a: NormalizedPoint, _ b: NormalizedPoint, _ c: NormalizedPoint) -> Double {
+            (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+        }
+        var lower: [NormalizedPoint] = []
+        for point in sorted {
+            while lower.count >= 2 && cross(lower[lower.count - 2], lower[lower.count - 1], point) <= 0 { lower.removeLast() }
+            lower.append(point)
+        }
+        var upper: [NormalizedPoint] = []
+        for point in sorted.reversed() {
+            while upper.count >= 2 && cross(upper[upper.count - 2], upper[upper.count - 1], point) <= 0 { upper.removeLast() }
+            upper.append(point)
+        }
+        lower.removeLast(); upper.removeLast()
+        return lower + upper
     }
 
     private static func normalizedPoint(
@@ -226,10 +267,46 @@ struct FilmPerforations: Hashable, Sendable {
         return Array(open.dropLast())
     }
 
-    /// Measures the picture boundary from the luminance transition around the
-    /// detected aperture. A central running average rejects picture content,
-    /// while the confidence gate leaves the four-corner fallback in place when
-    /// one or more sides are hidden or too weak.
+    /// An automatic aperture estimate used by the detector-only entry point.
+    /// The application normally supplies its measured aperture. Column and
+    /// row medians keep picture content and individual holes from moving the
+    /// four side lines.
+    private static func inferredAperture(
+        luminance: [Double], width: Int, height: Int, hint: NormalizedRect
+    ) -> NormalizedRect? {
+        func sample(_ x: Int, _ y: Int) -> Double { luminance[y * width + x] }
+        func median(_ values: [Double]) -> Double { LinearDensityAnalyzer.median(values) }
+        let ys = max(0, Int(hint.y * Double(height)))...min(height - 1, Int(hint.maxY * Double(height)))
+        let xs = max(0, Int(hint.x * Double(width)))...min(width - 1, Int(hint.maxX * Double(width)))
+        guard ys.count > 20, xs.count > 20 else { return nil }
+        let columns = (0..<width).map { x in median(ys.map { sample(x, $0) }) }
+        let rows = (0..<height).map { y in median(xs.map { sample($0, y) }) }
+        func edge(_ values: [Double], _ range: ClosedRange<Int>) -> Int? {
+            guard range.lowerBound + 2 <= range.upperBound - 2 else { return nil }
+            var best = (range.lowerBound, 0.0)
+            for i in range.lowerBound...range.upperBound {
+                let gradient = abs(values[i + 1] - values[i - 1])
+                if gradient > best.1 { best = (i, gradient) }
+            }
+            return best.1 > 0.001 ? best.0 : nil
+        }
+        guard let left = edge(columns, Int(Double(width) * 0.08)...Int(Double(width) * 0.45)),
+              let right = edge(columns, Int(Double(width) * 0.55)...Int(Double(width) * 0.92)),
+              let top = edge(rows, Int(Double(height) * 0.05)...Int(Double(height) * 0.45)),
+              let bottom = edge(rows, Int(Double(height) * 0.55)...Int(Double(height) * 0.95)),
+              right - left > width / 4, bottom - top > height / 4 else { return nil }
+        return .init(
+            x: Double(left) / Double(width),
+            y: 1 - Double(bottom) / Double(height),
+            width: Double(right - left) / Double(width),
+            height: Double(bottom - top) / Double(height)
+        )
+    }
+
+    /// Measures each side from a narrow band around the supplied aperture.
+    /// Samples are taken every few pixels, then a robust median line decides
+    /// whether that side is visible. A weak side rejects the whole contour so
+    /// callers use the aperture's four corners.
     private static func traceFrameContour(
         _ frame: NormalizedRect, luminance: [Double], width: Int, height: Int
     ) -> [NormalizedPoint]? {
@@ -237,60 +314,76 @@ struct FilmPerforations: Hashable, Sendable {
         let left = max(2, Int(frame.x * Double(width))), right = min(width - 3, Int(frame.maxX * Double(width)))
         let bottom = max(2, Int((1 - frame.maxY) * Double(height))), top = min(height - 3, Int((1 - frame.y) * Double(height)))
         guard left + 8 < right, bottom + 8 < top else { return nil }
-        let sideWindow = max(3, Int(Double(min(width, height)) * 0.025))
+        let band = max(6, min(width, height) / 180)
+        let step = max(3, min(width, height) / 500)
         func sample(_ x: Int, _ y: Int) -> Double { luminance[y * width + x] }
-        func horizontalBoundary(_ x: Int, around: Int) -> (Int, Double) {
-            var best = (around, 0.0)
-            for y in max(1, around - sideWindow)...min(height - 2, around + sideWindow) {
-                var gradient = 0.0
-                for u in max(left + 2, x - 4)...min(right - 2, x + 4) {
-                    gradient += abs(sample(u, y + 1) - sample(u, y - 1))
-                }
-                if gradient > best.1 { best = (y, gradient) }
+        func median(_ values: [Double]) -> Double { LinearDensityAnalyzer.median(values) }
+        func candidate(_ expected: Int, _ lower: Int, _ upper: Int, _ values: (Int) -> [Double]) -> (position: Int, gradient: Double, contrast: Double) {
+            var best = (position: expected, gradient: 0.0, contrast: 0.0)
+            for position in max(lower, expected - band)...min(upper, expected + band) {
+                let gradients = values(position)
+                let gradient = median(gradients)
+                let contrast = gradients.map(abs).sorted().dropFirst(max(0, gradients.count / 4)).first ?? 0
+                if gradient > best.gradient { best = (position, gradient, contrast) }
             }
             return best
         }
-        func verticalBoundary(_ y: Int, around: Int) -> (Int, Double) {
-            var best = (around, 0.0)
-            for x in max(1, around - sideWindow)...min(width - 2, around + sideWindow) {
-                var gradient = 0.0
-                for v in max(bottom + 2, y - 4)...min(top - 2, y + 4) {
-                    gradient += abs(sample(x + 1, v) - sample(x - 1, v))
-                }
-                if gradient > best.1 { best = (x, gradient) }
+        func horizontal(_ x: Int, around expected: Int, topSide: Bool) -> (Int, Double, Double) {
+            candidate(expected, 2, height - 3) { y in
+                let tangent = max(left + 2, x - step)...min(right - 2, x + step)
+                let differences = tangent.map { u in sample(u, min(height - 2, y + 2)) - sample(u, max(1, y - 2)) }
+                let contrast = topSide ? differences.map(abs) : differences.map(abs)
+                return contrast
             }
-            return best
         }
-        let count = 13
+        func vertical(_ y: Int, around expected: Int) -> (Int, Double, Double) {
+            candidate(expected, 2, width - 3) { x in
+                let tangent = max(bottom + 2, y - step)...min(top - 2, y + step)
+                return tangent.map { v in abs(sample(min(width - 2, x + 2), v) - sample(max(1, x - 2), v)) }
+            }
+        }
+        func robustSide(_ values: [(Int, Double, Double)], coordinates: [Int]) -> Bool {
+            guard values.count >= 5 else { return false }
+            let margin = max(1, values.count / 10)
+            let selected = Array(margin..<(values.count - margin))
+            let meanX = median(selected.map { Double(coordinates[$0]) })
+            let meanY = median(selected.map { Double(values[$0].0) })
+            let denominator = selected.reduce(0.0) { $0 + pow(Double(coordinates[$1]) - meanX, 2) }
+            let slope = denominator > 0
+                ? selected.reduce(0.0) { $0 + (Double(coordinates[$1]) - meanX) * (Double(values[$1].0) - meanY) } / denominator
+                : 0
+            let intercept = meanY - slope * meanX
+            let share = Double(selected.filter {
+                abs(Double(values[$0].0) - (slope * Double(coordinates[$0]) + intercept)) <= 1.5
+            }.count) / Double(max(1, selected.count))
+            let contrast = median(selected.map { values[$0].2 })
+            return share >= 0.65 && contrast >= 0.008
+        }
+        let expectedBottom = bottom, expectedTop = top
+        let bottomValues = stride(from: left, through: right, by: step).map { x in horizontal(x, around: expectedBottom, topSide: false) }
+        let topValues = stride(from: left, through: right, by: step).map { x in horizontal(x, around: expectedTop, topSide: true) }
+        let leftValues = stride(from: bottom, through: top, by: step).map { y in vertical(y, around: left) }
+        let rightValues = stride(from: bottom, through: top, by: step).map { y in vertical(y, around: right) }
+        let horizontalCoordinates = Array(stride(from: left, through: right, by: step))
+        let verticalCoordinates = Array(stride(from: bottom, through: top, by: step))
+        guard robustSide(bottomValues, coordinates: horizontalCoordinates),
+              robustSide(topValues, coordinates: horizontalCoordinates),
+              robustSide(leftValues, coordinates: verticalCoordinates),
+              robustSide(rightValues, coordinates: verticalCoordinates) else { return nil }
         var contour: [NormalizedPoint] = []
-        var confidence = 0.0
-        for i in 0..<count {
-            let x = left + (right - left) * i / (count - 1)
-            let boundary = horizontalBoundary(x, around: bottom)
-            confidence += boundary.1
-            contour.append(.init(x: Double(x) / Double(width), y: 1 - Double(boundary.0) / Double(height)))
+        for (x, y) in zip(stride(from: left, through: right, by: step), bottomValues) {
+            contour.append(.init(x: Double(x) / Double(width), y: 1 - Double(y.0) / Double(height)))
         }
-        for i in 1..<count {
-            let y = bottom + (top - bottom) * i / (count - 1)
-            let boundary = verticalBoundary(y, around: right)
-            confidence += boundary.1
-            contour.append(.init(x: Double(boundary.0) / Double(width), y: 1 - Double(y) / Double(height)))
+        for (y, x) in zip(stride(from: bottom, through: top, by: step), rightValues) {
+            contour.append(.init(x: Double(x.0) / Double(width), y: 1 - Double(y) / Double(height)))
         }
-        for i in stride(from: count - 2, through: 0, by: -1) {
-            let x = left + (right - left) * i / (count - 1)
-            let boundary = horizontalBoundary(x, around: top)
-            confidence += boundary.1
-            contour.append(.init(x: Double(x) / Double(width), y: 1 - Double(boundary.0) / Double(height)))
+        for (x, y) in zip(stride(from: right, through: left, by: -step), topValues.reversed()) {
+            contour.append(.init(x: Double(x) / Double(width), y: 1 - Double(y.0) / Double(height)))
         }
-        for i in stride(from: count - 2, through: 1, by: -1) {
-            let y = bottom + (top - bottom) * i / (count - 1)
-            let boundary = verticalBoundary(y, around: left)
-            confidence += boundary.1
-            contour.append(.init(x: Double(boundary.0) / Double(width), y: 1 - Double(y) / Double(height)))
+        for (y, x) in zip(stride(from: top, through: bottom, by: -step), leftValues.reversed()) {
+            contour.append(.init(x: Double(x.0) / Double(width), y: 1 - Double(y) / Double(height)))
         }
-        let meanGradient = confidence / Double(max(1, contour.count) * 9)
-        guard meanGradient > 0.015, contour.count >= 16 else { return nil }
-        return simplifyClosed(contour, tolerance: 0.15 / Double(max(width, height)))
+        return simplifyClosed(contour, tolerance: 1.5 / Double(max(width, height)))
     }
 
     /// Up to two rows of equal holes at equal distances, the one with the

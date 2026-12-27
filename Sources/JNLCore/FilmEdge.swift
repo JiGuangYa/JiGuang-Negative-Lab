@@ -186,11 +186,15 @@ public struct FilmEdgeHole: Codable, Equatable, Hashable, Sendable {
         pixelSize: FilmEdgePixelSize? = nil
     ) {
         let finite = contour.filter { $0.x.isFinite && $0.y.isFinite }
-        self.contour = finite
-        if let bounds { self.bounds = bounds }
-        else if finite.isEmpty { self.bounds = .init(x: 0, y: 0, width: 0, height: 0) }
+        func rounded(_ value: Double) -> Double { (value * 1_000_000).rounded() / 1_000_000 }
+        let normalized = finite.map { NormalizedPoint(x: rounded($0.x), y: rounded($0.y)) }
+        self.contour = normalized
+        if let bounds {
+            self.bounds = .init(x: rounded(bounds.x), y: rounded(bounds.y), width: rounded(bounds.width), height: rounded(bounds.height))
+        }
+        else if normalized.isEmpty { self.bounds = .init(x: 0, y: 0, width: 0, height: 0) }
         else {
-            let xs = finite.map(\.x), ys = finite.map(\.y)
+            let xs = normalized.map(\.x), ys = normalized.map(\.y)
             self.bounds = .init(
                 x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!
             )
@@ -245,6 +249,8 @@ public struct FilmEdgeHole: Codable, Equatable, Hashable, Sendable {
     public func coverage(at point: NormalizedPoint, featherPixels: Double = 0) -> Double {
         guard isValid, bounds.x - 0.001...bounds.maxX + 0.001 ~= point.x,
               bounds.y - 0.001...bounds.maxY + 0.001 ~= point.y else { return 0 }
+        let size = pixelSize ?? .init(width: 1_000, height: 1_000)
+        let sx = Double(size.width), sy = Double(size.height)
         var inside = false
         var distance = Double.greatestFiniteMagnitude
         for index in contour.indices {
@@ -252,13 +258,12 @@ public struct FilmEdgeHole: Codable, Equatable, Hashable, Sendable {
             let dy = b.y - a.y
             if ((a.y > point.y) != (b.y > point.y)) &&
                 point.x < (b.x - a.x) * (point.y - a.y) / (abs(dy) < 1e-15 ? 1e-15 : dy) + a.x { inside.toggle() }
-            let dx = b.x - a.x
-            let t = min(1, max(0, ((point.x - a.x) * dx + (point.y - a.y) * dy) / max(1e-15, dx * dx + dy * dy)))
-            distance = min(distance, hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy)))
+            let ax = a.x * sx, ay = a.y * sy, bx = b.x * sx, by = b.y * sy
+            let px = point.x * sx, py = point.y * sy, dx = bx - ax, dyPixels = by - ay
+            let t = min(1, max(0, ((px - ax) * dx + (py - ay) * dyPixels) / max(1e-15, dx * dx + dyPixels * dyPixels)))
+            distance = min(distance, hypot(px - (ax + t * dx), py - (ay + t * dyPixels)))
         }
-        let size = pixelSize ?? .init(width: 1_000, height: 1_000)
-        let scale = max(Double(size.width), Double(size.height))
-        let signedDistance = (inside ? 1 : -1) * distance * scale
+        let signedDistance = (inside ? 1 : -1) * distance
         guard featherPixels > 0 else { return inside ? 1 : 0 }
         let t = min(1, max(0, 0.5 + signedDistance / featherPixels))
         return t * t * (3 - 2 * t)
@@ -286,8 +291,11 @@ public struct FilmEdgeHole: Codable, Equatable, Hashable, Sendable {
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(contour, forKey: .contour)
-        try container.encode(bounds, forKey: .bounds)
+        func rounded(_ value: Double) -> Double { (value * 1_000_000).rounded() / 1_000_000 }
+        let points = contour.map { NormalizedPoint(x: rounded($0.x), y: rounded($0.y)) }
+        let box = NormalizedRect(x: rounded(bounds.x), y: rounded(bounds.y), width: rounded(bounds.width), height: rounded(bounds.height))
+        try container.encode(points, forKey: .contour)
+        try container.encode(box, forKey: .bounds)
         try container.encodeIfPresent(pixelSize, forKey: .pixelSize)
     }
 }
@@ -320,13 +328,16 @@ public enum FilmEdgeDetector {
     /// come from a real decode whose long edge has at least 3000 pixels. Small
     /// synthetic rasters can opt out explicitly in tests.
     public static func outlines(
-        rgba: [Float], width: Int, height: Int, minimumLongEdge: Int = 3_000
+        rgba: [Float], width: Int, height: Int, minimumLongEdge: Int = 3_000,
+        aperture: NormalizedRect? = nil
     ) -> FilmEdgeOutline? {
         guard max(width, height) >= minimumLongEdge else { return nil }
-        guard let film = FilmPerforations.find(rgba: rgba, width: width, height: height), !film.outlines.isEmpty else {
+        guard let film = FilmPerforations.find(
+            rgba: rgba, width: width, height: height, includeOutlines: true, aperture: aperture
+        ), !film.outlines.isEmpty else {
             return nil
         }
-        let frame = film.pictureLimits
+        let frame = aperture ?? inferredAperture(rgba: rgba, width: width, height: height, hint: film.pictureLimits) ?? film.pictureLimits
         return FilmEdgeOutline(
             holes: film.outlines,
             frameCorners: [
@@ -334,6 +345,36 @@ public enum FilmEdgeDetector {
                 .init(x: frame.maxX, y: frame.maxY), .init(x: frame.x, y: frame.maxY)
             ], frameContour: film.frameContour, frameContourWasFallback: film.frameContour == nil
         )
+    }
+
+    private static func inferredAperture(
+        rgba: [Float], width: Int, height: Int, hint: NormalizedRect
+    ) -> NormalizedRect? {
+        guard width > 8, height > 8 else { return nil }
+        let pixels = (0..<width * height).map { i in
+            min(Double(rgba[i * 4]), Double(rgba[i * 4 + 1]), Double(rgba[i * 4 + 2]))
+        }
+        func median(_ values: [Double]) -> Double { LinearDensityAnalyzer.median(values) }
+        let ys = max(0, Int(hint.y * Double(height)))...min(height - 1, Int(hint.maxY * Double(height)))
+        let xs = max(0, Int(hint.x * Double(width)))...min(width - 1, Int(hint.maxX * Double(width)))
+        guard ys.count > 20, xs.count > 20 else { return nil }
+        let columns = (0..<width).map { x in median(ys.map { pixels[$0 * width + x] }) }
+        let rows = (0..<height).map { y in median(xs.map { pixels[y * width + $0] }) }
+        func edge(_ values: [Double], _ range: ClosedRange<Int>) -> Int? {
+            var best: (Int, Double) = (range.lowerBound, 0)
+            for i in range where i > 0 && i + 1 < values.count {
+                let gradient = abs(values[i + 1] - values[i - 1])
+                if gradient > best.1 { best = (i, gradient) }
+            }
+            return best.1 > 0.001 ? best.0 : nil
+        }
+        guard let left = edge(columns, Int(Double(width) * 0.08)...Int(Double(width) * 0.45)),
+              let right = edge(columns, Int(Double(width) * 0.55)...Int(Double(width) * 0.92)),
+              let top = edge(rows, Int(Double(height) * 0.05)...Int(Double(height) * 0.45)),
+              let bottom = edge(rows, Int(Double(height) * 0.55)...Int(Double(height) * 0.95)),
+              right - left > width / 4, bottom - top > height / 4 else { return nil }
+        return .init(x: Double(left) / Double(width), y: 1 - Double(bottom) / Double(height),
+                     width: Double(right - left) / Double(width), height: Double(bottom - top) / Double(height))
     }
 }
 
@@ -389,12 +430,15 @@ public struct FilmEdgeSourceSnapshot: Codable, Equatable, Hashable, Sendable {
 
     public func encode(to encoder: Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
+        func rounded(_ value: Double) -> Double { (value * 1_000_000).rounded() / 1_000_000 }
         try values.encode(assetID, forKey: .assetID)
         try values.encode(fingerprint, forKey: .fingerprint)
-        try values.encode(corners, forKey: .corners)
+        let roundedCorners: [NormalizedPoint] = corners.map { NormalizedPoint(x: rounded($0.x), y: rounded($0.y)) }
+        try values.encode(roundedCorners, forKey: .corners)
         try values.encode(sourceSize, forKey: .sourceSize)
         try values.encodeIfPresent(matte, forKey: .matte)
-        try values.encodeIfPresent(frameContour, forKey: .frameContour)
+        let roundedFrame: [NormalizedPoint]? = frameContour?.map { NormalizedPoint(x: rounded($0.x), y: rounded($0.y)) }
+        try values.encodeIfPresent(roundedFrame, forKey: .frameContour)
         try values.encode(frameContourWasFallback, forKey: .frameContourWasFallback)
     }
 
