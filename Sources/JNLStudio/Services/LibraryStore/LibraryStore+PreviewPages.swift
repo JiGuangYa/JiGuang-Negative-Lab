@@ -114,9 +114,10 @@ package extension LibraryStore {
                 // No export is running, so its lane is free. The other two
                 // stay with the photo in view.
                 async let tags = exportPipeline.metadata(for: photo.url)
-                guard let image = try? await exportPipeline.page(
+                guard let image = try? await exportPipeline.thumbnail(
                     for: photo, colorLook: colorLook(for: photo), flatFieldProfile: flatFieldProfile(for: photo),
-                    rollDensityReference: renderedRollDensityReference(for: photo), maxDimension: edge
+                    rollDensityReference: renderedRollDensityReference(for: photo), maxDimension: edge,
+                    filmEdgeSource: filmEdgeSource(for: photo)
                 ) else { continue }
                 let metadata = await tags.oriented(for: photo)
                 guard !Task.isCancelled, !platform.isShortOfMemory else { return }

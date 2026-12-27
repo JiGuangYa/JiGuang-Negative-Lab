@@ -131,7 +131,8 @@ package extension LibraryStore {
         let asset = render.asset
         let image = try await exportPipeline.thumbnail(
             for: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),
-            rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: maxDimension
+            rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: maxDimension,
+            filmEdgeSource: filmEdgeSource(for: asset)
         )
         let engine = exportPipeline
         return try await Task.detached(priority: .userInitiated) { try engine.raster(image) }.value
