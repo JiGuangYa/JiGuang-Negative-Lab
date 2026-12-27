@@ -115,8 +115,9 @@ package extension LibraryStore {
         tetherDraft?.existing = 0
         tetherDraft?.includesExisting = false
         tetherDraft?.files = []
-        guard folder.standardizedFileURL.path != exportDestinationFolder?.standardizedFileURL.path else {
-            // Every export would come back as a new negative.
+        if let exports = exportDestinationFolder, Self.isSameOrBelow(folder, exports) {
+            // Every export would come back as a new negative. A watched
+            // subfolder below the export root is just as unsafe as the root.
             tetherDraft?.problem = .exportFolder
             return nil
         }
@@ -214,6 +215,16 @@ package extension LibraryStore {
 
     private nonisolated static func look(in folder: URL, leavingOut exports: URL?) async -> [WatchedFile]? {
         await Task.detached(priority: .utility) { FolderWatch.files(in: folder, leavingOut: exports) }.value
+    }
+
+    private static func isSameOrBelow(_ folder: URL, _ root: URL) -> Bool {
+        var folder = folder.standardizedFileURL.pathComponents
+        var root = root.standardizedFileURL.pathComponents
+        #if os(Windows)
+        folder = folder.map { $0.lowercased() }
+        root = root.map { $0.lowercased() }
+        #endif
+        return folder.count >= root.count && zip(folder, root).allSatisfy { $0 == $1 }
     }
 
     private func watchTetherFolder(_ id: UUID, takingAll: Bool, seen: [URL]) async {

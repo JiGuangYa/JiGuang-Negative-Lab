@@ -57,6 +57,7 @@ private func names(_ urls: [URL]) -> [String] { urls.map(\.lastPathComponent) }
         #expect(names(watch.ready([file("a.jpg")], at: start + 3)) == ["a.jpg"])
     }
 
+
     @Test func aLockedFileIsTriedAgainBeforeItIsGivenUp() {
         var watch = FolderWatch()
         let shot = file("a.nef")
@@ -341,5 +342,20 @@ struct TetheringTests {
         #expect(store.tether == nil && store.tetherDraft != nil)
         store.endTetherSetup()
         #expect(store.tetherDraft == nil)
+    }
+
+    @Test func aTetherFolderBelowTheExportFolderIsRejected() async throws {
+        let (library, folder) = try await library()
+        defer { library.close() }
+        let exports = library.root.appendingPathComponent("exports", isDirectory: true)
+        let child = exports.appendingPathComponent("camera", isDirectory: true)
+        try FileManager.default.createDirectory(at: child, withIntermediateDirectories: true)
+        let store = library.store
+        store.exportDestinationFolder = exports
+        store.beginTether()
+        await store.setTetherFolder(child)?.value
+        #expect(store.tetherDraft?.problem == .exportFolder)
+        #expect(store.tetherDraft?.canStart == false)
+        _ = folder
     }
 }
