@@ -73,6 +73,9 @@ public struct RenderRequest: Sendable {
     /// A zoom overlay normally refuses any incomplete render.
     public var allowDetailFallback = false
     public var rollReference: RollDensityReference?
+    /// Roll edge metadata and its small matte cache. A missing source is
+    /// surfaced by the caller and can still render the cached two-tone edge.
+    public var filmEdgeSource: FilmEdgeSourceSnapshot? = nil
     public var scanSession: DensityScanSession?
     public var sourceCrop: NormalizedRect?
     public var sourceAssetID: UUID?

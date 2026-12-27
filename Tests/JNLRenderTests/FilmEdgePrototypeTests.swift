@@ -43,7 +43,9 @@ import Testing
                     edgeOrientation: orientation,
                     pictureOrientation: orientation
                 )
-                #expect(geometry.outputSize == orientation.outputSize(for: .init(width: 7, height: 5)))
+                let expectedSize = orientation.quarterTurns % 2 == 0
+                    ? RenderSize(width: 7, height: 5) : RenderSize(width: 5, height: 7)
+                #expect(geometry.outputSize == expectedSize)
                 let expected = 5 * 3
                 var count = 0
                 for y in 0..<geometry.outputSize.height {
@@ -70,7 +72,41 @@ import Testing
         }
     }
 
-    @Test func compositorUsesRealEdgeAndPictureOnlyInsideOpening() throws {
+    @Test func nonSquarePatternKeepsBothScalesForAllOrientationPairs() throws {
+        for edgeTurns in 0...1 {
+            for pictureTurns in 0...1 {
+                for mirrored in [false, true] {
+                    let edgeOrientation = FilmEdgeOrientation(quarterTurns: edgeTurns)
+                    let pictureOrientation = FilmEdgeOrientation(quarterTurns: pictureTurns, horizontallyMirrored: mirrored)
+                    let geometry = try FilmEdgeCompositeGeometry(
+                        edgeSize: .init(width: 120, height: 100),
+                        opening: .init(x: 20, y: 20, width: 80, height: 60),
+                        pictureSize: .init(width: 30, height: 20),
+                        edgeOrientation: edgeOrientation,
+                        pictureOrientation: pictureOrientation
+                    )
+                    func picturePoint(_ x: Double, _ y: Double) -> (Double, Double) {
+                        let cropped = (
+                            x: geometry.pictureCrop.x + x * geometry.pictureCrop.width,
+                            y: geometry.pictureCrop.y + y * geometry.pictureCrop.height
+                        )
+                        return pictureOrientation.sourcePoint(for: cropped)
+                    }
+                    let centre = picturePoint(0.5, 0.5)
+                    let horizontal = picturePoint(0.6, 0.5)
+                    let vertical = picturePoint(0.5, 0.6)
+                    let horizontalScale = hypot(horizontal.0 - centre.0, horizontal.1 - centre.1)
+                    let verticalScale = hypot(vertical.0 - centre.0, vertical.1 - centre.1)
+                    #expect(horizontalScale > 0.01)
+                    #expect(verticalScale > 0.01)
+                    let ratio = horizontalScale / verticalScale
+                    #expect(ratio.isFinite && ratio > 0.35 && ratio < 2.8)
+                }
+            }
+        }
+    }
+
+    @Test func compatibilityCompositorUsesExplicitRasterAndPictureInsideOpening() throws {
         let edge = try raster(4, 4) { _, _ in SIMD4(0, 0, 1, 1) }
         let picture = try raster(2, 2) { _, _ in SIMD4(1, 0, 0, 1) }
         let geometry = try FilmEdgeCompositeGeometry(
@@ -84,6 +120,28 @@ import Testing
                 #expect(inside ? p.x == 1 && p.z == 0 : p.x == 0 && p.z == 1)
             }
         }
+    }
+
+    @Test func matteCompositorUsesBorderToneInsteadOfEdgePixels() throws {
+        let picture = try raster(4, 3) { _, _ in SIMD4(1, 0, 0, 1) }
+        let matte = FilmEdgeMatte(size: .init(width: 2, height: 2), values: Data(repeating: 255, count: 4))
+        let geometry = try FilmEdgeGeometry(
+            edgeSize: .init(width: 8, height: 6),
+            corners: [
+                .init(x: 0.25, y: 0.25), .init(x: 0.75, y: 0.25),
+                .init(x: 0.75, y: 0.75), .init(x: 0.25, y: 0.75)
+            ], pictureSize: .init(width: 4, height: 3)
+        )
+        let result = try Renderer.compositeFilmEdge(
+            picture: picture, geometry: geometry, matte: matte, borderTone: .charcoal
+        )
+        let paper = NegativeBorderTone.charcoal.linearPaperColor
+        let outside = result.pixels[0]
+        #expect(abs(Double(outside.x) - paper.red) < 0.02)
+        #expect(abs(Double(outside.y) - paper.green) < 0.02)
+        #expect(abs(Double(outside.z) - paper.blue) < 0.02)
+        let inside = result.pixels[3 * 8 + 3]
+        #expect(inside.x > 0.9 && inside.y < 0.1 && inside.z < 0.1)
     }
 
     @Test func plainPhotoRenderHasNoEdgePrototypeSideEffects() throws {

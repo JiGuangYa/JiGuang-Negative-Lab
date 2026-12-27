@@ -2159,6 +2159,38 @@ package final class LibraryStore {
         updateAdjustment(\.preserveSprockets, value, actionName: value ? "保留齿孔" : "裁去齿孔")
     }
 
+    /// The three-way edge choice shares the old control's undo and selection
+    /// behaviour. The optional field keeps old libraries byte-compatible until
+    /// the user changes this control.
+    package func setFilmEdgeChoice(_ choice: FilmEdgeChoice) {
+        guard selectedSection != .trash, let selectedAssetID,
+              selectedAsset?.adjustments.resolvedFilmEdgeChoice != choice else { return }
+        guard registerUndo("片边", coalescing: "film-edge|\(selectedAssetID)", changing: photoInView) else { return }
+        isShowingOriginal = false
+        mutateSelectedAsset { asset in
+            asset.adjustments.setFilmEdgeChoice(choice)
+            asset.isEdited = true
+        }
+        syncActiveDevelopmentPreset()
+        schedulePreviewRender()
+    }
+
+    /// Saves a validated roll source. Picker code supplies the source
+    /// fingerprint and four corners so this operation never guesses a format.
+    @discardableResult
+    package func setFilmEdgeSource(_ snapshot: FilmEdgeSourceSnapshot?) -> Bool {
+        guard let selectedAssetID, let location = location(of: selectedAssetID) else { return false }
+        if let snapshot {
+            guard snapshot.isValid,
+                  let source = rolls[location.roll].assets.first(where: { $0.id == snapshot.assetID }),
+                  source.isSlide != true else { return false }
+        }
+        guard rolls[location.roll].filmEdgeSource != snapshot else { return true }
+        guard registerUndo("本卷片边", changing: photoInView) else { return false }
+        rolls[location.roll].filmEdgeSource = snapshot
+        return true
+    }
+
     package func setBorderTone(_ value: BorderTone) {
         updateAdjustment(\.borderTone, value, actionName: "边框色调")
     }

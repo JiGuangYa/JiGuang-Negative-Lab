@@ -65,6 +65,9 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     public var saturation: Double
     public var gamma: Double
     public var preserveSprockets: Bool
+    /// Optional so older libraries retain their exact edge behaviour. When
+    /// absent, `preserveSprockets` resolves to `.own` or `.none`.
+    public var filmEdgeChoice: FilmEdgeChoice?
     public var borderTone: BorderTone
     /// Optional so libraries written before orientation controls decode without migration.
     public var rotationQuarterTurns: Int?
@@ -124,6 +127,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         saturation: Double = 0,
         gamma: Double = 0.88,
         preserveSprockets: Bool = true,
+        filmEdgeChoice: FilmEdgeChoice? = nil,
         borderTone: BorderTone = .warmWhite,
         rotationQuarterTurns: Int? = nil,
         isHorizontallyFlipped: Bool? = nil,
@@ -157,6 +161,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.saturation = saturation
         self.gamma = gamma
         self.preserveSprockets = preserveSprockets
+        self.filmEdgeChoice = filmEdgeChoice
         self.borderTone = borderTone
         self.rotationQuarterTurns = rotationQuarterTurns
         self.isHorizontallyFlipped = isHorizontallyFlipped
@@ -194,6 +199,17 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         preserveSprockets: true,
         borderTone: .warmWhite
     )
+
+    /// The new three-way choice, with a source-compatible fallback for old
+    /// libraries that only stored `preserveSprockets`.
+    public var resolvedFilmEdgeChoice: FilmEdgeChoice {
+        filmEdgeChoice ?? (preserveSprockets ? .own : .none)
+    }
+
+    public mutating func setFilmEdgeChoice(_ choice: FilmEdgeChoice) {
+        filmEdgeChoice = choice
+        preserveSprockets = choice != .none
+    }
 
     /// Applies a reusable look without changing per-frame orientation.
     public func applyingPreset(_ preset: FilmAdjustments) -> FilmAdjustments {
