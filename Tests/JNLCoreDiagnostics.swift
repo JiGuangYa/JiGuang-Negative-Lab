@@ -621,12 +621,28 @@ struct JNLCoreDiagnostics {
         defer { try? FileManager.default.removeItem(at: folder) }
         let url = try writeHeadroomDNG(in: folder)
         let raw = try requireValue(CIRAWFilter(imageURL: url), "无法打开合成 DNG")
-        ImagePipeline.configureRAWForLinearOutput(raw)
+        ImagePipeline.configureRAWForLinearOutput(raw, revision: .legacy)
+        let context = CIContext(options: [.workingColorSpace: CGColorSpace(name: CGColorSpace.linearSRGB)!])
+        func maxOutput(_ raw: CIRAWFilter) -> Float {
+            guard let image = raw.outputImage else { return 0 }
+            let e = image.extent.integral
+            let width = max(1, Int(e.width)), height = max(1, Int(e.height))
+            var pixels = [Float](repeating: 0, count: width * height * 4)
+            context.render(image, toBitmap: &pixels, rowBytes: width * 16, bounds: e, format: .RGBAf, colorSpace: CGColorSpace(name: CGColorSpace.linearSRGB)!)
+            return pixels.reduce(0) { max($0, $1) }
+        }
+        let legacyMaximum = maxOutput(raw)
+        ImagePipeline.configureRAWForLinearOutput(raw, revision: .extendedHighlights)
+        let extendedMaximum = maxOutput(raw)
+        print("RAW synthetic maxima legacy=\(legacyMaximum) extended=\(extendedMaximum)")
+        ImagePipeline.configureRAWForLinearOutput(raw, revision: .legacy)
         try require(raw.boostAmount == 0, "RAW boost 未关闭")
         try require(raw.localToneMapAmount == 0, "RAW 局部色调映射未关闭")
-        try require(raw.extendedDynamicRangeAmount == 1, "RAW 扩展动态范围未打开")
+        try require(raw.extendedDynamicRangeAmount == 0, "旧 RAW 扩展动态范围应关闭")
+        ImagePipeline.configureRAWForLinearOutput(raw, revision: .extendedHighlights)
+        try require(raw.extendedDynamicRangeAmount == 1, "新 RAW 扩展动态范围未打开")
         try require(raw.isGamutMappingEnabled, "RAW 显示色域映射状态异常")
-        print("✓ 合成 DNG 的 RAW 配置保留扩展线性高光并维持色域映射")
+        print("✓ 合成 DNG 的旧/新 RAW 配置分别保持历史范围和扩展线性高光")
     }
 
     private static func writeHeadroomDNG(in folder: URL) throws -> URL {

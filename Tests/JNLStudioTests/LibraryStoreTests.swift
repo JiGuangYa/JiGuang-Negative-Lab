@@ -305,6 +305,25 @@ final class LibraryStoreTests {
         return store
     }
 
+    @Test func rawDecodeRevisionUndoRestoresLegacyPhoto() async throws {
+        let undo = StudioUndoHistory()
+        let store = try await editingStore(undo)
+        let id = try #require(store.selectedAssetID)
+        store.mutateAsset(id) { asset in
+            asset.isConverted = true
+            asset.filmAnalysis = .fallback
+        }
+        let before = store.selectedAsset?.filmAnalysis?.rawDecodeRevision
+        #expect(before == nil)
+        try #require(store.registerUndo("重新分析片基", changing: [id]))
+        store.mutateAsset(id) { asset in
+            asset.filmAnalysis?.rawDecodeRevision = .extendedHighlights
+        }
+        #expect(store.selectedAsset?.filmAnalysis?.rawDecodeRevision == .extendedHighlights)
+        undo.undo()
+        #expect(store.selectedAsset?.filmAnalysis?.rawDecodeRevision == nil)
+    }
+
     @Test func mixerEdits() async throws {
         let undo = StudioUndoHistory()
         let store = try await editingStore(undo)

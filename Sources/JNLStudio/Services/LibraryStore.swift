@@ -5,6 +5,7 @@ import JNLCore
 private struct RollDensityKey: Hashable {
     var rollID: UUID
     var session: DensityScanSession?
+    var rawDecodeRevision: RawDecodeRevision
 }
 
 private struct RollDensityContribution: Equatable {
@@ -3161,7 +3162,8 @@ package final class LibraryStore {
         guard let location = location(of: asset.id) else { return nil }
         return rollDensityReference(
             in: rolls[location.roll],
-            session: asset.filmAnalysis?.densityStatistics?.scanSession
+            session: asset.filmAnalysis?.densityStatistics?.scanSession,
+            rawDecodeRevision: asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights
         )
     }
 
@@ -3181,12 +3183,17 @@ package final class LibraryStore {
         if asset.adjustments.densityCalibration?.filmBaseReference(for: revision) != nil { return nil }
         guard let analysis = asset.filmAnalysis,
               analysis.sourceFlatFieldRevision == revision,
-              let statistics = analysis.densityStatistics else { return reference }
+              reference.rawDecodeRevision == analysis.effectiveRawDecodeRevision,
+              let statistics = analysis.densityStatistics else { return nil }
         return reference.applies(to: statistics, flatFieldRevision: revision) ? reference : nil
     }
 
-    private func rollDensityReference(in roll: FilmRoll, session: DensityScanSession?) -> RollDensityReference? {
-        let key = RollDensityKey(rollID: roll.id, session: session)
+    private func rollDensityReference(
+        in roll: FilmRoll,
+        session: DensityScanSession?,
+        rawDecodeRevision: RawDecodeRevision
+    ) -> RollDensityReference? {
+        let key = RollDensityKey(rollID: roll.id, session: session, rawDecodeRevision: rawDecodeRevision)
         if let cached = rollDensityReferenceCache[key] { return cached }
         let reference = Self.makeRollDensityReference(
             in: roll, revision: roll.flatFieldProfile?.effectiveRenderRevision, session: session
@@ -3229,7 +3236,9 @@ package final class LibraryStore {
         var changed = Set<UUID>()
         for (key, value) in previous {
             guard let roll = rolls.first(where: { $0.id == key.rollID }) else { continue }
-            if rollDensityReference(in: roll, session: key.session) != value { changed.insert(key.rollID) }
+            if rollDensityReference(in: roll, session: key.session, rawDecodeRevision: key.rawDecodeRevision) != value {
+                changed.insert(key.rollID)
+            }
         }
         guard !changed.isEmpty else { return }
         if let selectedAsset, let location = location(of: selectedAsset.id),

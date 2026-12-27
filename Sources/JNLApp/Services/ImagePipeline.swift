@@ -47,6 +47,7 @@ final class RenderStatus {
 
 private struct PreparedSource {
     var image: CIImage
+    var rawDecodeRevision: RawDecodeRevision = .extendedHighlights
     var flatFieldRevision: UUID?
     var healKey: HealPreviewKey?
     var healInput: HealInput = .scan
@@ -307,7 +308,8 @@ actor ImagePipeline: StudioSourceReader {
             flatFieldProfile: flatFieldProfile,
             maxDimension: maxDimension,
             forPreview: true,
-            previewSource: sourceIdentity
+            previewSource: sourceIdentity,
+            rawDecodeRevision: forceAnalysis ? .extendedHighlights : nil
         )
         try Task.checkCancellation()
         let rendered = try process(
@@ -522,13 +524,15 @@ actor ImagePipeline: StudioSourceReader {
         let source = try preparedSource(
             for: asset,
             flatFieldProfile: flatFieldProfile,
-            maxDimension: maxDimension
+            maxDimension: maxDimension,
+            rawDecodeRevision: .extendedHighlights
         )
         try Task.checkCancellation()
         return try analyzeNegative(
             { try measurementSource(for: source) },
             for: asset,
             sourceFlatFieldRevision: source.flatFieldRevision,
+            rawDecodeRevision: source.rawDecodeRevision,
             scanSession: metadata(for: asset.url).densityScanSession
         )
     }
@@ -561,6 +565,7 @@ actor ImagePipeline: StudioSourceReader {
             for: asset,
             source: { try measurementSource(for: source) },
             sourceFlatFieldRevision: source.flatFieldRevision,
+            rawDecodeRevision: source.rawDecodeRevision,
             rollDensityReference: rollDensityReference
         ) : nil
 
@@ -1002,7 +1007,8 @@ actor ImagePipeline: StudioSourceReader {
             at: asset.url,
             rawSourceOrientation: asset.rawSourceOrientation,
             maxDimension: previewMaxDimension,
-            disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true
+            disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true,
+            rawDecodeRevision: asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights
         )
         let source = try applyingFlatFieldIfCompatible(
             to: decoded,
@@ -1349,10 +1355,12 @@ actor ImagePipeline: StudioSourceReader {
     /// 1.0 while gamut mapping still contains out-of-gamut fringes. This is
     /// package-visible so the diagnostics can inject a
     /// synthetic decoder and lock the contract without private photographs.
-    static func configureRAWForLinearOutput(_ raw: CIRAWFilter) {
+    static func configureRAWForLinearOutput(
+        _ raw: CIRAWFilter, revision: RawDecodeRevision = .extendedHighlights
+    ) {
         raw.boostAmount = 0
         raw.localToneMapAmount = 0
-        raw.extendedDynamicRangeAmount = 1
+        raw.extendedDynamicRangeAmount = revision == .extendedHighlights ? 1 : 0
         raw.isGamutMappingEnabled = true
     }
 
@@ -1365,7 +1373,8 @@ actor ImagePipeline: StudioSourceReader {
         rawSourceOrientation: RAWSourceOrientation?,
         maxDimension: CGFloat?,
         disableAutomaticLensCorrection: Bool = false,
-        frame: NormalizedRect? = nil
+        frame: NormalizedRect? = nil,
+        rawDecodeRevision: RawDecodeRevision = .extendedHighlights
     ) throws -> DecodedSource {
         if StudioGeometry.isRAW(url) {
             guard let raw = CIRAWFilter(imageURL: url) else {
@@ -1386,7 +1395,7 @@ actor ImagePipeline: StudioSourceReader {
                 raw.scaleFactor = 1
                 raw.isDraftModeEnabled = false
             }
-            Self.configureRAWForLinearOutput(raw)
+            Self.configureRAWForLinearOutput(raw, revision: rawDecodeRevision)
             // A JNL flat-field map models the complete physical copy rig,
             // including lens falloff. Apple's RAW lens correction default
             // varies by image, so leaving it enabled would double-correct some
@@ -1468,7 +1477,8 @@ actor ImagePipeline: StudioSourceReader {
         flatFieldProfile: FlatFieldProfile?,
         maxDimension: CGFloat?,
         forPreview: Bool = false,
-        previewSource: PreviewSourceIdentity? = nil
+        previewSource: PreviewSourceIdentity? = nil,
+        rawDecodeRevision: RawDecodeRevision? = nil
     ) throws -> PreparedSource {
         let healKey = HealPreviewKey(asset: asset, dimension: maxDimension, source: previewSource)
         let sourceMetadata = flatFieldProfile?.isEnabled == true
@@ -1480,9 +1490,15 @@ actor ImagePipeline: StudioSourceReader {
             rawSourceOrientation: asset.rawSourceOrientation,
             maxDimension: maxDimension,
             disableAutomaticLensCorrection: flatFieldProfile?.isEnabled == true,
-            frame: frame.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil }
+            frame: frame.flatMap { $0.width > 0 && $0.height > 0 ? $0 : nil },
+            rawDecodeRevision: rawDecodeRevision
+                ?? asset.filmAnalysis?.effectiveRawDecodeRevision
+                ?? .extendedHighlights
         )
-        var prepared: PreparedSource
+        let selectedRawDecodeRevision = rawDecodeRevision
+            ?? asset.filmAnalysis?.effectiveRawDecodeRevision
+            ?? .extendedHighlights
+        var prepared = PreparedSource(image: decoded.image, rawDecodeRevision: selectedRawDecodeRevision)
         do {
             prepared = try applyingFlatFieldIfCompatible(
                 to: decoded,
@@ -1496,6 +1512,7 @@ actor ImagePipeline: StudioSourceReader {
         } catch ImagePipelineError.flatFieldRenderFailed where forPreview {
             prepared = PreparedSource(image: decoded.image, flatFieldFailure: "平场校正（渲染失败）")
         }
+        prepared.rawDecodeRevision = selectedRawDecodeRevision
         // A failed flat field has already changed the decoder's lens settings.
         if prepared.flatFieldFailure == nil {
             prepared.healKey = healKey
@@ -1688,6 +1705,7 @@ actor ImagePipeline: StudioSourceReader {
                 source: { try measurementSource(for: prepared) },
                 forceAnalysis: forceAnalysis,
                 sourceFlatFieldRevision: sourceFlatFieldRevision,
+                rawDecodeRevision: prepared.rawDecodeRevision,
                 rollDensityReference: rollDensityReference
             )
             analysis = resolvedAnalysis
@@ -1931,6 +1949,7 @@ actor ImagePipeline: StudioSourceReader {
         source: () throws -> CIImage,
         forceAnalysis: Bool = false,
         sourceFlatFieldRevision: UUID?,
+        rawDecodeRevision: RawDecodeRevision,
         rollDensityReference: RollDensityReference?
     ) rethrows -> FilmAnalysis {
         let stored = asset.filmAnalysis?.upgradedFromMirroredCoreImageRows()
@@ -1966,6 +1985,7 @@ actor ImagePipeline: StudioSourceReader {
             for: measured,
             sourceFlatFieldRevision: sourceFlatFieldRevision,
             rollDensityReference: rollDensityReference,
+            rawDecodeRevision: rawDecodeRevision,
             scanSession: metadata(for: asset.url).densityScanSession
         )
     }
@@ -2648,6 +2668,7 @@ actor ImagePipeline: StudioSourceReader {
         for asset: FilmAsset,
         sourceFlatFieldRevision: UUID? = nil,
         rollDensityReference: RollDensityReference? = nil,
+        rawDecodeRevision: RawDecodeRevision = .extendedHighlights,
         scanSession: DensityScanSession? = nil
     ) rethrows -> FilmAnalysis {
         // Keep the established 4:3 analysis raster so tonal percentiles remain
@@ -2726,6 +2747,8 @@ actor ImagePipeline: StudioSourceReader {
         )
         analysis.densityStatistics?.scanSession = session
         analysis.sourceFlatFieldRevision = sourceFlatFieldRevision
+        analysis.rawDecodeRevision = rawDecodeRevision
+        analysis.densityStatistics?.rawDecodeRevision = rawDecodeRevision
         if let manual { analysis.setManualAperture(manual, on: asset.filmAnalysis?.manualApertureLevel) }
         return analysis
     }
