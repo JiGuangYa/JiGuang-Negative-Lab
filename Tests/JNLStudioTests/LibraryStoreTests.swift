@@ -183,7 +183,10 @@ final class LibraryStoreTests {
     }
 
     private func checkNoExportFragments(_ folder: URL) throws {
-        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) {
+        // A library in the same folder is saved in the background, for a moment
+        // as a `.jnl-….part` of its own. Exports stage as `.jnl-export-…`.
+        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        where !name.hasSuffix(".part") || name.hasPrefix(".jnl-export-") {
             try require(!name.hasPrefix(".jnl-") && !name.hasPrefix("._"), "导出目录残留文件：\(name)")
         }
     }
