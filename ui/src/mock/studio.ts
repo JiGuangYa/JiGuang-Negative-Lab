@@ -412,6 +412,25 @@ export function mock(q: URLSearchParams): Transport {
       ? [{ key: 'mono.paperAdvice', arguments: ['1', '1.32', '130'] }] : undefined
   }
   readNegative()
+  if (q.has('renamedFolder')) {
+    const asset = state.rolls[0]?.assets[0]
+    if (asset) {
+      state.missingOriginals = [asset.id]
+      state.renamedFolderOffer = {
+        partial: false,
+        offlineVolume: false,
+        searchIncomplete: false,
+        relinkAllRollIDs: [state.rolls[0].id],
+        relinkAll: [{ rollID: state.rolls[0].id, folder: 'file:///Scans/胶卷 100_20250605-柯达GC400' }],
+        offlineRollIDs: [],
+        candidates: [{ folder: 'file:///Scans/胶卷 100_20250605-柯达GC400', likelyRollIDs: [state.rolls[0].id], matches: [{ rollID: state.rolls[0].id, matched: 1, total: 1 }] }],
+      }
+      // A folder with only some of the originals: beside the whole one, or alone.
+      const part = { folder: 'file:///Scans/选片', likelyRollIDs: [], matches: [{ rollID: state.rolls[0].id, matched: 1, total: 2 }] }
+      if (q.get('renamedFolder') === 'mixed') state.renamedFolderOffer.candidates.unshift(part)
+      if (q.get('renamedFolder') === 'part') state.renamedFolderOffer = { ...state.renamedFolderOffer, partial: true, relinkAll: [], relinkAllRollIDs: [], candidates: [part] }
+    }
+  }
   /** What the button of the import notice converts, while it is shown. */
   let imported: string[] = []
   let offered: NoticeAction | undefined

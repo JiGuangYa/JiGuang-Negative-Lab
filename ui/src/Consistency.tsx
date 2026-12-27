@@ -150,7 +150,11 @@ export function Consistency() {
           />
         )}
       </div>
-      {!lights && notes.map((note, i) => (
+      {!lights && notes.map((note, i) => note[0]?.key === 'consistency.exposureHint' ? (
+        <p key={i} className={s.note} data-feature="consistency.exposure-hint">
+          {studioText(note)}
+        </p>
+      ) : (
         <p key={i} className={s.note}>
           {studioText(note)}
         </p>

@@ -51,6 +51,31 @@ struct FilmPerforations: Hashable, Sendable {
         // the film holds back most.
         let light = least.sorted()[min(least.count - 1, Int(Double(least.count) * 0.997))]
         guard light > 0.05 else { return nil }
+        if let film = besideHoles(pixels, least: least, light: light, width, height, allowance: 0, includeOutlines: includeOutlines, aperture: aperture) { return film }
+        // No holes in view, but a gap beside the film: accepted only for a
+        // clipped neutral light next to an orange mask.
+        let open = pixels.indices.map { least[$0] >= 0.95 && pixels[$0].max() <= least[$0] * 1.15 }
+        let area = open.reduce(0) { $0 + ($1 ? 1 : 0) }
+        if area >= width * height / 500, area <= width * height * 2 / 5,
+           let ring = clearFilm(pixels, beside: open, light: open, width, height, isMasked: true, allowance: 0) {
+            return FilmPerforations(base: ring.base, baseSampleCount: ring.count,
+                                    pictureLimits: .wholeFrame, openLight: ring.blocked, count: 0, outlines: [], frameContour: nil)
+        }
+        // A dense mask leaves so little blue that noise and stray light alone
+        // spread it by more than a share of its value. Last, so that every
+        // scan measured without this keeps its base.
+        return besideHoles(pixels, least: least, light: light, width, height, allowance: strayLight, includeOutlines: includeOutlines, aperture: aperture)
+    }
+
+    /// What noise and stray light may add to a channel of the clear film, as a
+    /// share of the bare light: the blue beside the holes of a dense mask lies
+    /// within 0.013 of its median on scans with the light at 0.85.
+    private static let strayLight = 0.015
+
+    private static func besideHoles(
+        _ pixels: [SIMD3<Double>], least: [Double], light: Double, _ width: Int, _ height: Int, allowance: Double,
+        includeOutlines: Bool, aperture: NormalizedRect?
+    ) -> FilmPerforations? {
         // Halfway to a mask, and close to the light for a clear base.
         for share in [0.5, 0.7, 0.88] {
             // Keep the analysis mask byte-for-byte compatible with the old
@@ -67,7 +92,7 @@ struct FilmPerforations: Hashable, Sendable {
                     let hole = sideways ? hole.turned : hole
                     for y in hole.minY...hole.maxY { for x in hole.minX...hole.maxX { found[y * width + x] = true } }
                 }
-                guard let ring = clearFilm(pixels, beside: found, light: open, width, height, isMasked: false) else { continue }
+                guard let ring = clearFilm(pixels, beside: found, light: open, width, height, isMasked: false, allowance: allowance) else { continue }
                 let picture = limits(rows, along: sideways ? height : width, across: sideways ? width : height, sideways: sideways)
                 let frameContour = includeOutlines ? traceFrameContour(
                     aperture ?? picture, luminance: least, width: width, height: height
@@ -83,14 +108,7 @@ struct FilmPerforations: Hashable, Sendable {
                 )
             }
         }
-        // No holes in view, but a gap beside the film: accepted only for a
-        // clipped neutral light next to an orange mask.
-        let open = pixels.indices.map { least[$0] >= 0.95 && pixels[$0].max() <= least[$0] * 1.15 }
-        let area = open.reduce(0) { $0 + ($1 ? 1 : 0) }
-        guard area >= width * height / 500, area <= width * height * 2 / 5,
-              let ring = clearFilm(pixels, beside: open, light: open, width, height, isMasked: true) else { return nil }
-        return FilmPerforations(base: ring.base, baseSampleCount: ring.count,
-                                pictureLimits: .wholeFrame, openLight: ring.blocked, count: 0, outlines: [], frameContour: nil)
+        return nil
     }
 
     // MARK: Holes
@@ -431,7 +449,7 @@ struct FilmPerforations: Hashable, Sendable {
     /// The flat tone of the film three to five pixels from the bare light. Any
     /// closer, a small decode mixes the two.
     private static func clearFilm(
-        _ pixels: [SIMD3<Double>], beside holes: [Bool], light open: [Bool], _ width: Int, _ height: Int, isMasked: Bool
+        _ pixels: [SIMD3<Double>], beside holes: [Bool], light open: [Bool], _ width: Int, _ height: Int, isMasked: Bool, allowance: Double
     ) -> (base: RGBValue, count: Int, blocked: [Bool])? {
         func grown(_ mask: [Bool]) -> [Bool] {
             var result = mask
@@ -456,8 +474,12 @@ struct FilmPerforations: Hashable, Sendable {
         }
         func value(_ v: SIMD3<Double>) -> RGBValue { RGBValue(red: v.x, green: v.y, blue: v.z) }
         let guess = value(middle(ring))
-        let flat = ring.filter { LinearDensityAnalyzer.agrees(value($0), guess, tolerance: log(1.12)) }
-        guard Double(flat.count) >= (isMasked ? 0.35 : 0.2) * Double(ring.count) else { return nil }
+        let near = allowance * light.max(), centre = SIMD3(guess.red, guess.green, guess.blue)
+        let flat = ring.filter { sample in
+            if near == 0 { return LinearDensityAnalyzer.agrees(value(sample), guess, tolerance: log(1.12)) }
+            return (0..<3).allSatisfy { abs(sample[$0] - centre[$0]) <= max(near, 0.12 * centre[$0]) }
+        }
+        guard Double(flat.count) >= (isMasked || near > 0 ? 0.35 : 0.2) * Double(ring.count) else { return nil }
         let estimate = middle(flat), base = value(estimate)
         // Film holds some light back, and a mask most of the blue. In a bright
         // scan the red of both is clipped.

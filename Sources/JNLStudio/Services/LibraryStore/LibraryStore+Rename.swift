@@ -86,7 +86,10 @@ package extension LibraryStore {
         let files = FileManager.default
         let catalogued = Set(allAssets.map { $0.url.standardizedFileURL.path.lowercased() })
         let selected = selectedAssets
-        let rawStems = Set(selected.map(\.url).filter(StudioGeometry.isRAW).map {
+        // A shared `frame.xmp` belongs to the RAW even when only its paired
+        // JPEG is selected. Look across the whole library so renaming that
+        // JPEG never steals the RAW's sidecar.
+        var rawStems = Set(allAssets.map(\.url).filter(StudioGeometry.isRAW).map {
             $0.standardizedFileURL.deletingPathExtension().path.lowercased()
         })
         for asset in selected {
@@ -107,6 +110,9 @@ package extension LibraryStore {
                 let folder = original.deletingLastPathComponent()
                 if sidecars[folder] == nil {
                     let entries = try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                    rawStems.formUnion(entries.filter(StudioGeometry.isRAW).map {
+                        $0.standardizedFileURL.deletingPathExtension().path.lowercased()
+                    })
                     sidecars[folder] = Dictionary(grouping: entries.filter { $0.pathExtension.lowercased() == "xmp" }) {
                         $0.deletingPathExtension().lastPathComponent.lowercased()
                     }

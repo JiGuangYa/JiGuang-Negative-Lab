@@ -462,8 +462,13 @@ export interface RollCommand {
   id: string
   action: RollAction
   value?: string
+  relinkTargets?: RenamedFolderRelinkTarget[]
 }
-export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite" | "package"
+export type RollAction = "rename" | "remove" | "relink" | "relinkAll" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite" | "package"
+export interface RenamedFolderRelinkTarget {
+  rollID: string
+  folder: string
+}
 export interface CatalogCommand {
   action: CatalogAction
   id?: string
@@ -951,9 +956,11 @@ export interface StudioState {
   stripAnalyses: Record<string, FilmStripSegmentation>
   rolls: FilmRoll[]
   missingOriginals: string[]
+  renamedFolderOffer?: RenamedFolderOffer
   changedExports: string[]
   degraded: Record<string, string>
   scanWarnings?: Record<string, ScanWarning[]>
+  rollExposureHints?: Record<string, string>
   renderRevisions: Record<string, number>
   metadata: Record<string, ImageMetadata>
   selectedAssetID?: string
@@ -1412,7 +1419,26 @@ export interface ExportMeasurement {
   base: RGBValue
   maximum: RGBValue
 }
-export type ScanWarning = "clipped" | "underexposed" | "soft"
+export interface RenamedFolderOffer {
+  candidates: RenamedFolderCandidate[]
+  partial: boolean
+  offlineVolume: boolean
+  searchIncomplete: boolean
+  relinkAllRollIDs: string[]
+  relinkAll: RenamedFolderRelinkTarget[]
+  offlineRollIDs: string[]
+}
+export interface RenamedFolderCandidate {
+  folder: string
+  matches: RenamedFolderRollMatch[]
+  likelyRollIDs: string[]
+}
+export interface RenamedFolderRollMatch {
+  rollID: string
+  matched: number
+  total: number
+}
+export type ScanWarning = "clipped" | "underexposed" | "soft" | "exposureChanged"
 export interface ImageMetadata {
   pixelWidth: number
   pixelHeight: number
@@ -1786,6 +1812,7 @@ export interface RollConsistencyReport {
   frames: RollConsistencyFrame[]
   limits: RollConsistencyLimits
   drift?: number
+  exposureHint?: RollExposureHint
 }
 export interface RollConsistencyFrame {
   id: string
@@ -1803,6 +1830,20 @@ export interface RollConsistencyLimits {
   warmth: number
   tint: number
 }
+export interface RollExposureHint {
+  setting: RollExposureHintSetting
+  minimum: number
+  maximum: number
+  rangeEV: number
+  shutterMinimum?: number
+  shutterMaximum?: number
+  isoMinimum?: number
+  isoMaximum?: number
+  apertureMinimum?: number
+  apertureMaximum?: number
+  changedFrameIDs: string[]
+}
+export type RollExposureHintSetting = "filmBase" | "shutter" | "aperture" | "iso"
 export interface SharedRangeState {
   isOn: boolean
   shared: number

@@ -49,6 +49,15 @@ extension StudioBridge {
         return result.isEmpty ? nil : result
     }
 
+    private func rollExposureHints() -> [String: String]? {
+        let language = platform.defaults.string(forKey: "JNLLanguage"), revision = store.exposureHintRevision
+        if let known = exposureHints, known.language == language, known.revision == revision { return known.values }
+        let messages = store.exposureHintMessages()
+        let values = messages.isEmpty ? nil : Dictionary(uniqueKeysWithValues: messages.map { ($0.key.uuidString, $0.value.text) })
+        exposureHints = (language, revision, values)
+        return values
+    }
+
     private func fixedDustState() -> FixedDustState? {
         guard let session = store.fixedDust else { return nil }
         return FixedDustState(
@@ -187,7 +196,7 @@ extension StudioBridge {
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
             stripLayout: stripLayout(), stripAnalyses: strips,
-            rolls: s.rolls, missingOriginals: missing, changedExports: changed, degraded: degraded, scanWarnings: scanWarnings(), renderRevisions: revisions, metadata: metadata,
+            rolls: s.rolls, missingOriginals: missing, renamedFolderOffer: s.renamedFolderOffer, changedExports: changed, degraded: degraded, scanWarnings: scanWarnings(), rollExposureHints: rollExposureHints(), renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,

@@ -131,7 +131,7 @@ extension LibraryStore {
             var result = SourceRelinking()
             var move: SourceMove?
             if let primary {
-                result = await pipeline.relinkedSources(for: primary.assets, among: files,
+                result = await pipeline.relinkedSources(for: primary.assets.filter { $0.trashedAt == nil }, among: files,
                     flatFieldProfile: primary.flatFieldProfile, progress: progress)
                 for asset in primary.assets {
                     guard let match = result.matches[asset.id] else { continue }
@@ -150,7 +150,7 @@ extension LibraryStore {
                 var others = SourceRelinking(), ids = Set<UUID>()
                 for roll in before where roll.id != rollID {
                     guard !Task.isCancelled else { return }
-                    let found = await pipeline.movedOriginals(roll.assets, rule: move, profile: roll.flatFieldProfile, progress: progress)
+                    let found = await pipeline.movedOriginals(roll.assets.filter { $0.trashedAt == nil }, rule: move, profile: roll.flatFieldProfile, progress: progress)
                     if !found.matches.isEmpty { ids.insert(roll.id) }
                     others.add(found)
                 }
@@ -203,6 +203,72 @@ extension LibraryStore {
             rolls = updated
             endImport(id)
             await finishRelink(result)
+        }
+    }
+
+    /// Apply an already verified roll-to-folder map as one user action. This
+    /// deliberately does not infer a shared SourceMove because several rolls
+    /// may have been renamed independently.
+    package func relinkRolls(to folders: [UUID: URL]) async {
+        let paths = folders.values.map { $0.standardizedFileURL.path.lowercased() }
+        guard !folders.isEmpty else { return }
+        guard Set(paths).count == paths.count else {
+            let notice = StudioMessage(
+                "studio.relinkSharedFolder",
+                L10n.catalogueTitle("windows.studio.relinkSharedFolder", fallback: "每卷必须使用不同的文件夹，未关联任何原片。")
+            )
+            statusNotice = notice
+            alert = notice
+            return
+        }
+        guard !refuseDuringBatch("重新定位原片"), !refuseDuringImport() else { return }
+        await withImportProgress { [self] id in
+            let before = activeRolls
+            var aggregate = SourceRelinking(), affected = Set<UUID>()
+            for roll in before where folders[roll.id] != nil {
+                guard !Task.isCancelled, let folder = folders[roll.id] else { return }
+                let search = Task.detached {
+                    Self.expandURL(folder).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
+                }
+                let files = await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+                guard !Task.isCancelled else { return }
+                let progress: @MainActor @Sendable (String) -> Void = { [weak self] name in
+                    self?.importState?.filename = name
+                }
+                let found = await pipeline.relinkedSources(for: roll.assets.filter { $0.trashedAt == nil }, among: files,
+                                                            flatFieldProfile: roll.flatFieldProfile, progress: progress)
+                aggregate.add(found)
+                if found.matches.count == roll.assets.filter({ $0.trashedAt == nil }).count { affected.insert(roll.id) }
+            }
+            guard !Task.isCancelled, !affected.isEmpty else {
+                statusNotice = aggregate.notice
+                alert = aggregate.notice
+                return
+            }
+            await awaitBatch()
+            guard !Task.isCancelled else { return }
+            for id in affected {
+                guard let old = before.first(where: { $0.id == id }), let current = activeRoll(id),
+                      old.assets.elementsEqual(current.assets, by: { $0.id == $1.id && $0.url == $1.url }) else {
+                    alert = StudioMessage("studio.relinkChanged", "核对期间胶卷内容已更改，请重新定位原片。")
+                    return
+                }
+            }
+            guard registerUndo("重新定位原片") else { return }
+            var updated = rolls
+            for index in updated.indices where affected.contains(updated[index].id) {
+                var roll = updated[index]
+                for i in roll.assets.indices where roll.assets[i].trashedAt == nil {
+                    guard let match = aggregate.matches[roll.assets[i].id] else { continue }
+                    roll.assets[i].relink(to: match.url, info: match.info, changed: match.changed)
+                    thumbnails.removeValue(forKey: roll.assets[i].id)
+                }
+                if let folder = folders[roll.id] { roll.sourceFolder = folder }
+                updated[index] = roll
+            }
+            rolls = updated
+            endImport(id)
+            await finishRelink(aggregate)
         }
     }
 }

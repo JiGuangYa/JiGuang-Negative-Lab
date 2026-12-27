@@ -91,7 +91,26 @@ extension Renderer {
         var values = [Float]()
         values.reserveCapacity(pixels.count * 4)
         for pixel in pixels { for channel in 0..<4 { values.append(pixel[channel]) } }
-        guard let map = ScanMap(width: width, height: height, rgba: values) else { throw RenderError.invalidSample }
+        var mask: [UInt8]?
+        if let sourceMask = request.source.clippingMask {
+            var resized = [UInt8](repeating: 0, count: width * height)
+            for y in 0..<height {
+                let y0 = y * scan.height / height, y1 = max(y0 + 1, (y + 1) * scan.height / height)
+                for x in 0..<width {
+                    let x0 = x * scan.width / width, x1 = max(x0 + 1, (x + 1) * scan.width / width)
+                    var bits: UInt8 = 0
+                    for sy in y0..<min(scan.height, y1) {
+                        for sx in x0..<min(scan.width, x1) { bits |= sourceMask[sy * scan.width + sx] }
+                    }
+                    resized[y * width + x] = bits
+                }
+            }
+            mask = resized
+        } else {
+            mask = nil
+        }
+        guard let map = ScanMap(width: width, height: height, rgba: values,
+                                clippingMode: request.source.clippingMode, clippingMask: mask) else { throw RenderError.invalidSample }
         return map
     }
 

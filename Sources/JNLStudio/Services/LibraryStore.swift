@@ -90,6 +90,7 @@ package final class LibraryStore {
         didSet {
             guard oldValue != selectedRollID else { return }
             invalidateVisibleAssets()
+            scheduleRenamedFolderSearchAfterSelection()
             platform.defaults.set(selectedRollID?.uuidString, forKey: Self.selectedRollDefaultsKey)
             setNeedsConsistency()
         }
@@ -132,6 +133,7 @@ package final class LibraryStore {
             setNeedsConsistency()
             lightboxDidShowPhoto()
             placeDidChange()
+            scheduleRenamedFolderSearchAfterSelection()
         }
     }
     package var selectedAssetIDs: Set<UUID> = [] {
@@ -658,6 +660,11 @@ package final class LibraryStore {
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
     @ObservationIgnored var consistencyIsStale = false
+    /// By roll, with the scans each was made from.
+    @ObservationIgnored var exposureHints: [UUID: (scans: [RollScan], hint: RollExposureHint?)] = [:]
+    /// The rolls whose photos have not changed since.
+    @ObservationIgnored var exposureHintsChecked = Set<UUID>()
+    @ObservationIgnored package internal(set) var exposureHintRevision = 0
     /// See `LibraryStore+ScanCheck.swift`. By family.
     package internal(set) var scanWarnings: [UUID: [ScanWarning]] = [:]
     @ObservationIgnored var scanChecks: [UUID: MeasuredScan] = [:]
@@ -849,6 +856,16 @@ package final class LibraryStore {
     @ObservationIgnored internal var sourceAvailability: [URL: Bool] = [:]
     internal var sourceAvailabilityRevision = 0
     @ObservationIgnored internal var sourceCheck = SourceCheckState()
+    /// A nearby renamed-folder check is deliberately separate from source
+    /// availability. It may be cancelled without invalidating the quick
+    /// online/offline answers used to draw the library.
+    package var renamedFolderOffer: RenamedFolderOffer?
+    @ObservationIgnored var renamedFolderSearchTask: Task<Void, Never>?
+    /// Debounces selection changes before starting a nearby-folder search.
+    /// Keeping this task on the store makes a quick A → B → A change cancel
+    /// the earlier waits instead of letting all of them run.
+    @ObservationIgnored var renamedFolderSelectionTask: Task<Void, Never>?
+    @ObservationIgnored var renamedFolderSearchAttempted = Set<URL>()
     @ObservationIgnored internal var renderSources: [UUID: PreviewSourceIdentity] = [:]
 
     /// The catalog and side files this store reads and writes, resolved once
@@ -985,6 +1002,11 @@ package final class LibraryStore {
         }
         platform.observeMemoryPressure { [weak self] in self?.dropPages() }
         startup = Task { [weak self] in await self?.bootstrap() }
+    }
+
+    deinit {
+        renamedFolderSelectionTask?.cancel()
+        renamedFolderSearchTask?.cancel()
     }
 
     /// The rolls to work with. A removed roll waits in the trash and takes no
@@ -2328,10 +2350,15 @@ package final class LibraryStore {
     }
 
     func finishRelink(_ result: SourceRelinking) async {
+        renamedFolderOffer = nil
+        renamedFolderSearchTask?.cancel()
+        renamedFolderSearchTask = nil
+        renamedFolderSearchAttempted.removeAll()
         if filmStripSplitDraft?.targetSourceAssetIDs.contains(where: { result.matches[$0] != nil }) == true {
             filmStripSplitDraft = nil
         }
         refreshSourceAvailability(of: allAssets.filter { result.matches[$0.id] != nil })
+        scheduleRenamedFolderSearch()
         if let selectedAssetID, result.matches[selectedAssetID] != nil {
             // The ID and orientation can survive a change of pixels.
             cancelDustTasks()
@@ -3115,6 +3142,8 @@ package final class LibraryStore {
     package func mutateAsset(_ id: UUID, keepsLook: Bool = false, _ mutation: (inout FilmAsset) -> Void) {
         guard let location = location(of: id) else { return }
         let family = copyFamilies.isEmpty ? nil : copyFamilies[rolls[location.roll].assets[location.asset].familyID]
+        let rollID = rolls[location.roll].id
+        let beforeHint = ExposureHintInput(rolls[location.roll].assets[location.asset])
         let before = family == nil ? nil : rolls[location.roll].assets[location.asset]
         let contribution = Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset])
         let compared = showsConsistency ? rolls[location.roll].assets[location.asset] : nil
@@ -3136,6 +3165,12 @@ package final class LibraryStore {
             }
         }
         isMutatingAssetInPlace = false
+        let afterHint = ExposureHintInput(rolls[location.roll].assets[location.asset])
+        if beforeHint != afterHint {
+            // The shots of a panorama count again once it is in the trash,
+            // whichever roll they are in.
+            recheckExposureHints(of: beforeHint.isTrashed == afterHint.isTrashed ? rollID : nil)
+        }
         if let development { noteDevelopment(of: id, from: development, to: rolls[location.roll].assets[location.asset].adjustments) }
         if let family, let before {
             let asset = rolls[location.roll].assets[location.asset]
@@ -3210,6 +3245,7 @@ package final class LibraryStore {
 
     private func libraryContentDidChange() {
         if !isMutatingAssetInPlace {
+            recheckExposureHints()
             assetLocationsAreValid = false
             // Structural edits (including undo) can replace the profile at
             // any index. Even corrupt payloads can share a revision UUID.

@@ -27,6 +27,14 @@ struct TetherView: View {
 
                 Form {
                     Section {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(text("tether.copyingChecklist", "开始前：整卷固定曝光和白平衡；在片基上看绿色直方图；每格留片边或间隙；用 RAW 和均匀光；拍一张空白灯箱图作平场。"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Button(text("tether.copyingGuide", "查看完整翻拍要点")) { store.openGuide("copying") }
+                                .buttonStyle(.link)
+                                .font(.caption)
+                        }
                         folderRow(draft)
                         if draft.existing > 0 {
                             // jnl-feature: tether.existing

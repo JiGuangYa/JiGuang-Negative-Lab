@@ -658,11 +658,16 @@ struct StudioState: Codable {
     let stripAnalyses: [String: FilmStripSegmentation]
     var rolls: [FilmRoll]
     var missingOriginals: [UUID]
+    /// Nearby folders that may be a renamed source location. The user must
+    /// choose a candidate before any relink occurs.
+    let renamedFolderOffer: RenamedFolderOffer?
     /// Edited since their last export.
     let changedExports: [UUID]
     let degraded: [String: String]
     /// Hints about how a photo was scanned. Absent without any.
     let scanWarnings: [String: [ScanWarning]]?
+    /// One roll-level capture hint per affected roll.
+    let rollExposureHints: [String: String]?
     var renderRevisions: [String: Int]
     var metadata: [String: ImageMetadata]
     let selectedAssetID: UUID?
@@ -1575,7 +1580,7 @@ struct ImportCommand: Codable {
 }
 
 enum RollAction: String, Codable {
-    case rename, remove, relink, camera, ignore, stock, flat, disable, enable, clear, slide, negative, blackAndWhite, package
+    case rename, remove, relink, relinkAll, camera, ignore, stock, flat, disable, enable, clear, slide, negative, blackAndWhite, package
 }
 
 struct RollArchiveCommand: Codable {
@@ -1602,6 +1607,7 @@ struct RollCommand: Codable {
     let id: UUID
     let action: RollAction
     let value: String?
+    let relinkTargets: [RenamedFolderRelinkTarget]?
 }
 
 struct StripLayout: Codable {

@@ -1922,6 +1922,12 @@
         },
         "value": {
           "type": "string"
+        },
+        "relinkTargets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RenamedFolderRelinkTarget"
+          }
         }
       },
       "required": [
@@ -1934,6 +1940,7 @@
         "rename",
         "remove",
         "relink",
+        "relinkAll",
         "camera",
         "ignore",
         "stock",
@@ -1945,6 +1952,21 @@
         "negative",
         "blackAndWhite",
         "package"
+      ]
+    },
+    "RenamedFolderRelinkTarget": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "folder": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rollID",
+        "folder"
       ]
     },
     "CatalogCommand": {
@@ -4797,6 +4819,12 @@
             },
             "value": {
               "type": "string"
+            },
+            "relinkTargets": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/RenamedFolderRelinkTarget"
+              }
             }
           },
           "required": [
@@ -6353,6 +6381,9 @@
             "type": "string"
           }
         },
+        "renamedFolderOffer": {
+          "$ref": "#/$defs/RenamedFolderOffer"
+        },
         "changedExports": {
           "type": "array",
           "items": {
@@ -6372,6 +6403,12 @@
             "items": {
               "$ref": "#/$defs/ScanWarning"
             }
+          }
+        },
+        "rollExposureHints": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
           }
         },
         "renderRevisions": {
@@ -8148,11 +8185,103 @@
         "maximum"
       ]
     },
+    "RenamedFolderOffer": {
+      "type": "object",
+      "properties": {
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RenamedFolderCandidate"
+          }
+        },
+        "partial": {
+          "type": "boolean"
+        },
+        "offlineVolume": {
+          "type": "boolean"
+        },
+        "searchIncomplete": {
+          "type": "boolean"
+        },
+        "relinkAllRollIDs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "relinkAll": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RenamedFolderRelinkTarget"
+          }
+        },
+        "offlineRollIDs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "candidates",
+        "partial",
+        "offlineVolume",
+        "searchIncomplete",
+        "relinkAllRollIDs",
+        "relinkAll",
+        "offlineRollIDs"
+      ]
+    },
+    "RenamedFolderCandidate": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "matches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RenamedFolderRollMatch"
+          }
+        },
+        "likelyRollIDs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "folder",
+        "matches",
+        "likelyRollIDs"
+      ]
+    },
+    "RenamedFolderRollMatch": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "matched": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rollID",
+        "matched",
+        "total"
+      ]
+    },
     "ScanWarning": {
       "enum": [
         "clipped",
         "underexposed",
-        "soft"
+        "soft",
+        "exposureChanged"
       ]
     },
     "ImageMetadata": {
@@ -9652,6 +9781,9 @@
         },
         "drift": {
           "type": "number"
+        },
+        "exposureHint": {
+          "$ref": "#/$defs/RollExposureHint"
         }
       },
       "required": [
@@ -9717,6 +9849,62 @@
         "exposure",
         "warmth",
         "tint"
+      ]
+    },
+    "RollExposureHint": {
+      "type": "object",
+      "properties": {
+        "setting": {
+          "$ref": "#/$defs/RollExposureHintSetting"
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "maximum": {
+          "type": "number"
+        },
+        "rangeEV": {
+          "type": "number"
+        },
+        "shutterMinimum": {
+          "type": "number"
+        },
+        "shutterMaximum": {
+          "type": "number"
+        },
+        "isoMinimum": {
+          "type": "number"
+        },
+        "isoMaximum": {
+          "type": "number"
+        },
+        "apertureMinimum": {
+          "type": "number"
+        },
+        "apertureMaximum": {
+          "type": "number"
+        },
+        "changedFrameIDs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "setting",
+        "minimum",
+        "maximum",
+        "rangeEV",
+        "changedFrameIDs"
+      ]
+    },
+    "RollExposureHintSetting": {
+      "enum": [
+        "filmBase",
+        "shutter",
+        "aperture",
+        "iso"
       ]
     },
     "SharedRangeState": {

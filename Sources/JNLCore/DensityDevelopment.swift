@@ -704,11 +704,13 @@ public enum LinearDensityAnalyzer {
 
     private static func looksLikeFilmBase(_ sample: RGBValue) -> Bool {
         // Clear C-41 base is chromatic; near-neutral high values are usually
-        // illuminated sprocket holes and must not become Dmin.
+        // illuminated sprocket holes and must not become Dmin. Bare light can
+        // be slightly tinted by the white balance, so close to the top of the
+        // range a little chroma does not make it a base.
         let maximum = max(sample.red, sample.green, sample.blue)
         let minimum = min(sample.red, sample.green, sample.blue)
         let relativeChroma = (maximum - minimum) / max(maximum, 0.000_001)
-        let looksLikeColorBase = relativeChroma > 0.035
+        let looksLikeColorBase = relativeChroma > (maximum >= 0.85 ? 0.10 : 0.035)
         let looksLikeNeutralFilmBase = relativeChroma <= 0.035
             && maximum > 0.08
             && maximum < 0.90

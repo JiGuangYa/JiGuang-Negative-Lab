@@ -29,6 +29,30 @@ struct FilmPreviewView: View {
             .disabled(!store.canPerform(command))
     }
 
+    private var renamedFolderRollID: UUID? {
+        store.selectedAsset.flatMap { asset in
+            store.rolls.first(where: { $0.assets.contains(where: { $0.id == asset.id }) })?.id
+        }
+    }
+
+    private var renamedFolderCandidates: [(RenamedFolderCandidate, RenamedFolderRollMatch)] {
+        guard let rollID = renamedFolderRollID, let offer = store.renamedFolderOffer else { return [] }
+        return offer.candidates.compactMap { candidate in
+            candidate.matches.first(where: { $0.rollID == rollID }).map { (candidate, $0) }
+        }
+        .enumerated()
+        // The likely folders first, otherwise as they were found.
+        .sorted { a, b in
+            let likely = (a.element.0.likelyRollIDs.contains(rollID), b.element.0.likelyRollIDs.contains(rollID))
+            return likely.0 == likely.1 ? a.offset < b.offset : likely.0
+        }
+        .map(\.element)
+    }
+
+    private func renamedFolderAlsoFits(_ candidate: RenamedFolderCandidate, rollID: UUID) -> Int {
+        candidate.matches.count { $0.rollID != rollID && $0.isFull }
+    }
+
     var body: some View {
         ZStack {
             AppTheme.canvas
@@ -408,8 +432,66 @@ struct FilmPreviewView: View {
             ContentUnavailableView {
                 Label("原片已离线", systemImage: "externaldrive.badge.exclamationmark")
             } description: {
-                Text("原片文件夹可能被移动或外置硬盘尚未连接。")
+                if let offer = store.renamedFolderOffer {
+                    let selectedOffline = renamedFolderRollID.map { offer.offlineRollIDs.contains($0) } ?? offer.offlineVolume
+                    if selectedOffline {
+                        Text(L10n.catalogueTitle("windows.preview.offlineVolume", fallback: "存放原片的磁盘未连接。连接后才能查找原片。"))
+                    } else if offer.searchIncomplete {
+                        Text(L10n.catalogueTitle("windows.preview.renamedFolderIncomplete", fallback: "附近查找尚未完成，暂不确定文件夹。"))
+                    } else if renamedFolderCandidates.isEmpty {
+                        Text("原片文件夹可能被移动或外置硬盘尚未连接。")
+                    } else if let candidate = renamedFolderCandidates.first(where: { $0.1.isFull })?.0 {
+                        let name = URL(fileURLWithPath: candidate.folder).lastPathComponent
+                        Text(String(format: L10n.catalogueTitle("windows.preview.renamedFolder", fallback: "这个文件夹似乎改名为 %@。"), name))
+                    } else {
+                        Text(L10n.catalogueTitle("windows.preview.renamedFolderPartial", fallback: "附近找到了一部分原片，但还不完整。"))
+                    }
+                } else {
+                    Text("原片文件夹可能被移动或外置硬盘尚未连接。")
+                }
             } actions: {
+                // jnl-feature: library.renamed-folder-relink
+                if let offer = store.renamedFolderOffer,
+                   !offer.searchIncomplete,
+                   let rollID = renamedFolderRollID {
+                    let complete = renamedFolderCandidates.filter { $0.1.isFull }
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(complete.enumerated()), id: \.offset) { _, pair in
+                            let candidate = pair.0
+                            let name = URL(fileURLWithPath: candidate.folder).lastPathComponent
+                            let alsoFits = renamedFolderAlsoFits(candidate, rollID: rollID)
+                            HStack(spacing: 8) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(name).lineLimit(1)
+                                    if candidate.likelyRollIDs.contains(rollID) {
+                                        Text(L10n.catalogueTitle("windows.preview.likely", fallback: "可能是"))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Spacer(minLength: 4)
+                                Button(L10n.catalogueTitle("windows.preview.relink", fallback: "重新关联")) {
+                                    Task { await store.relinkRoll(rollID, to: URL(fileURLWithPath: candidate.folder, isDirectory: true)) }
+                                }
+                                .buttonStyle(.glassProminent)
+                                if alsoFits > 0 {
+                                    Text(String(format: L10n.catalogueTitle("windows.preview.relinkAlso", fallback: "也适用于其他 %@ 卷"), String(alsoFits)))
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        if offer.relinkAllRollIDs.count > 1 && complete.count == 1 {
+                            Button(String(format: L10n.catalogueTitle("windows.preview.relinkAll", fallback: "重新关联全部 %@ 卷"), String(offer.relinkAllRollIDs.count))) {
+                                let grouped = Dictionary(grouping: offer.relinkAll, by: \.rollID)
+                                guard grouped.values.allSatisfy({ $0.count == 1 }) else { return }
+                                let targets = grouped.compactMapValues { $0.first.map { URL(fileURLWithPath: $0.folder, isDirectory: true) } }
+                                Task { await store.relinkRolls(to: targets) }
+                            }
+                            .buttonStyle(.glassProminent)
+                        }
+                    }
+                }
                 Button("重新定位胶卷…") {
                     store.relinkRollContainingAsset(asset.id)
                 }
@@ -423,9 +505,13 @@ struct FilmPreviewView: View {
                 } description: {
                     Text("支持 NEF、CR3、ARW、DNG 等相机 RAW 以及 TIFF、JPEG、PNG、HEIC。可直接把文件夹拖进窗口。")
                 } actions: {
-                    Button("导入胶片…") { store.importWithPanel() }
-                        .buttonStyle(.glassProminent)
-                        .disabled(store.isImporting)
+                    HStack(spacing: 10) {
+                        Button("导入胶片…") { store.importWithPanel() }
+                            .buttonStyle(.glassProminent)
+                            .disabled(store.isImporting)
+                        Button(L10n.catalogueTitle("tether.copyingGuide", fallback: "查看完整翻拍要点")) { store.openGuide("copying") }
+                            .buttonStyle(.link)
+                    }
                 }
             } else {
                 ContentUnavailableView {

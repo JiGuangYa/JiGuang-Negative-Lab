@@ -705,6 +705,10 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await key('Control+Alt+c')
   await expect(feature(page, 'share.cancel')).toBeVisible()
   await collect()
+  // Its originals are offline, so there is no picture for `load` to wait for.
+  await page.goto('/?mock=1&renamedFolder')
+  await expect(feature(page, 'library.renamed-folder-relink').first()).toBeVisible()
+  await collect()
   expect(errors).toEqual([])
   expect(inventory.map((f) => f.id).filter((id) => !seen.has(id))).toEqual([])
 })

@@ -30,7 +30,7 @@ struct ScanCheckTests {
         for y in 0..<h {
             for x in 0..<w {
                 let clear = hole && x < 330 && y < 260, through = clear ? 9 : pow(10, -density[y * w + x])
-                pixels += [light.red, light.green, light.blue].map { Float(min(1, (clear ? 1 : $0) * through)) } + [1]
+                pixels += [light.red, light.green, light.blue].map { Float((clear ? 1 : $0) * through) } + [1]
             }
         }
         return try #require(ScanMap(width: w, height: h, rgba: pixels))
@@ -50,6 +50,21 @@ struct ScanCheckTests {
         let white = RGBValue(red: 1.4, green: 1.4, blue: 1.4), grey = try scan(light: white)
         #expect(ScanCheck(grey, frame: .wholeFrame, base: nil).clipped == 0)
         #expect(ScanCheck(grey, frame: .wholeFrame, base: RGBValue(red: 1, green: 1, blue: 1)).clipped > 0.2)
+    }
+
+    @Test func clippingUsesPerChannelSensorCeilingsAndKeepsDisplayFiles() throws {
+        let width = 1_200, height = 800
+        let pixels = [Float](repeating: 0.5, count: width * height * 4)
+        let redOnly = [UInt8](repeating: 1, count: width * height)
+        let redMap = try #require(ScanMap(width: width, height: height, rgba: pixels, clippingMode: .sensor, clippingMask: redOnly))
+        #expect(ScanCheck(redMap, frame: .wholeFrame, base: nil).clipped == 0)
+        let green = [UInt8](repeating: 2, count: width * height)
+        let greenMap = try #require(ScanMap(width: width, height: height, rgba: pixels, clippingMode: .sensor, clippingMask: green))
+        #expect(ScanCheck(greenMap, frame: .wholeFrame, base: nil).clipped > 0.2)
+        let display = try #require(ScanMap(width: width, height: height, rgba: [Float](repeating: 1, count: width * height * 4)))
+        #expect(ScanCheck(display, frame: .wholeFrame, base: RGBValue(red: 1, green: 1, blue: 1)).clipped > 0.2)
+        let unavailable = try #require(ScanMap(width: width, height: height, rgba: pixels, clippingMode: .unavailable))
+        #expect(ScanCheck(unavailable, frame: .wholeFrame, base: nil).clipped == 0)
     }
 
     @Test func aDarkFilmBaseIsUnderexposed() throws {
