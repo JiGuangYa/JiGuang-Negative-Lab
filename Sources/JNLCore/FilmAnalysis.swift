@@ -181,6 +181,12 @@ public struct FilmBaseColor: Codable, Hashable, Sendable {
     }
 
     public static let fallback = FilmBaseColor(red: 0.92, green: 0.62, blue: 0.58)
+
+    /// The legacy analysis stores its clear-film anchor in encoded sRGB,
+    /// while the render kernels compare source samples in linear light.
+    public var linearRGB: RGBValue {
+        RGBValue(red: RGBValue.decode(red), green: RGBValue.decode(green), blue: RGBValue.decode(blue))
+    }
 }
 
 public enum RawDecodeEngine: String, Codable, Hashable, Sendable {

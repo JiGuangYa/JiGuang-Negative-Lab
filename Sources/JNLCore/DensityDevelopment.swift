@@ -585,7 +585,8 @@ public enum LinearDensityAnalyzer {
                 let sample = RGBValue(red: red, green: green, blue: blue)
                 if x >= minX && x < maxX && y >= minY && y < maxY {
                     apertureSamples.append(sample)
-                    if x >= minX + innerX, x < maxX - innerX, y >= minY + innerY, y < maxY - innerY, !looksLikeIlluminatedHole(sample) {
+                    if x >= minX + innerX, x < maxX - innerX, y >= minY + innerY, y < maxY - innerY,
+                       !looksLikeIlluminatedHole(sample, above: film?.base) {
                         innerSamples.append(sample)
                     }
                 } else if searchesFilmBorder, looksLikeFilmBase(sample) {
@@ -608,7 +609,7 @@ public enum LinearDensityAnalyzer {
 
         guard apertureSamples.count >= 128 else { return nil }
         // Neutral illuminated holes inside a loose aperture are not picture.
-        var pictureSamples = apertureSamples.filter { !looksLikeIlluminatedHole($0) }
+        var pictureSamples = apertureSamples.filter { !looksLikeIlluminatedHole($0, above: film?.base) }
         if let film {
             // Nor is the light of a gap beside the film. The red of both may
             // be clipped, so green and blue tell.
@@ -714,7 +715,8 @@ public enum LinearDensityAnalyzer {
         return maximum > 0.002 && maximum < 8 && (looksLikeColorBase || looksLikeNeutralFilmBase)
     }
 
-    private static func looksLikeIlluminatedHole(_ sample: RGBValue) -> Bool {
+    private static func looksLikeIlluminatedHole(_ sample: RGBValue, above clearFilm: RGBValue? = nil) -> Bool {
+        if let clearFilm { return FilmHole.isIlluminated(sample, above: clearFilm) }
         let maximum = max(sample.red, sample.green, sample.blue)
         let minimum = min(sample.red, sample.green, sample.blue)
         return maximum >= 0.90 && (maximum - minimum) / maximum <= 0.035
