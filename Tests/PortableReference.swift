@@ -50,12 +50,17 @@ extension ImagePipeline {
         var hist: HistogramData?
         var thumbnail: CGImage?
         switch request.target {
-        case .preview, .thumbnail:
+        case .preview:
             result = try makeCGImage(frame.image, maxDimension: edge)
             if case .preview = request.target {
                 hist = histogram(from: CIImage(cgImage: result))
                 thumbnail = try makeCGImage(CIImage(cgImage: result), maxDimension: 240)
             }
+        case .thumbnail:
+            result = try makeCGImage(
+                mountedFilmEdgeIfNeeded(frame.image, asset: asset, maxDimension: edge, source: request.filmEdgeSource),
+                maxDimension: nil
+            )
         case .detail(let n, let region):
             let extent = frame.image.extent
             let aligned = frame.image.transformed(by: .init(translationX: -extent.minX, y: -extent.minY))
@@ -73,8 +78,9 @@ extension ImagePipeline {
                 result = try drawPreview(output, from: draw)
             }
         case .export(let recipe):
+            let mounted = mountedFilmEdgeIfNeeded(frame.image, asset: asset, maxDimension: nil, source: request.filmEdgeSource)
             let resized = try sharpened(
-                resizedForExport(frame.image, recipe: recipe, captionLines: request.frameLines.count),
+                resizedForExport(mounted, recipe: recipe, captionLines: request.frameLines.count),
                 for: recipe.sharpening)
             let output = recipe.frame.map {
                 onSheet(resized, frame: $0, caption: request.frameLines, longEdge: recipe.maxLongEdge)
