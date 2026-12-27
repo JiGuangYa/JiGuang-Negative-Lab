@@ -67,3 +67,14 @@ test('offers a unique nearby renamed folder and relinks it', async ({ page }) =>
   await feature(page, 'library.renamed-folder-relink').getByRole('button', { name: '重新关联', exact: true }).click()
   await expect(feature(page, 'preview.offline')).toHaveCount(0)
 })
+
+test('names the whole folder although another holds only a part', async ({ page }) => {
+  const offer = feature(page, 'library.renamed-folder-relink')
+  await page.goto('/?mock=1&renamedFolder=mixed')
+  await expect(offer.first()).toContainText('胶卷 100_20250605-柯达GC400')
+  await expect(offer.first()).not.toContainText('选片')
+  await expect(offer.getByRole('button', { name: '重新关联', exact: true })).toHaveCount(1)
+  await page.goto('/?mock=1&renamedFolder=part')
+  await expect(offer.first()).toContainText('还不完整')
+  await expect(offer.getByRole('button')).toHaveCount(0)
+})

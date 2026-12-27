@@ -126,9 +126,10 @@ function RenamedFolderOffer({ offer, rollID }: { offer?: NearbyOffer; rollID?: s
   }).sort((a, b) => Number(b.candidate.likelyRollIDs.includes(rollID ?? '')) - Number(a.candidate.likelyRollIDs.includes(rollID ?? '')))
   const full = candidates.filter(({ match }) => match.matched === match.total)
   const visible = full.length ? full : candidates
+  if (!visible.length) return null
   return (
     <div className={s.renamedFolder} data-feature="library.renamed-folder-relink">
-      {candidates.some(({ match }) => match.matched < match.total) ? <p>{t('preview.renamedFolderPartial')}</p> : full.length > 0 && <p>{t('preview.renamedFolder', candidates[0]?.candidate.folder.split(/[\\/]/).pop() ?? '')}</p>}
+      <p>{full.length ? t('preview.renamedFolder', full[0].candidate.folder.split(/[\\/]/).pop() ?? '') : t('preview.renamedFolderPartial')}</p>
       {visible.map(({ candidate, match }) => {
         const name = candidate.folder.split(/[\\/]/).pop() ?? candidate.folder
         const alsoFits = candidate.matches.filter((other) => other.rollID !== rollID && other.matched === other.total && other.total > 0).length

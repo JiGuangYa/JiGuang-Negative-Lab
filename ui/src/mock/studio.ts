@@ -425,6 +425,10 @@ export function mock(q: URLSearchParams): Transport {
         offlineRollIDs: [],
         candidates: [{ folder: 'file:///Scans/胶卷 100_20250605-柯达GC400', likelyRollIDs: [state.rolls[0].id], matches: [{ rollID: state.rolls[0].id, matched: 1, total: 1 }] }],
       }
+      // A folder with only some of the originals: beside the whole one, or alone.
+      const part = { folder: 'file:///Scans/选片', likelyRollIDs: [], matches: [{ rollID: state.rolls[0].id, matched: 1, total: 2 }] }
+      if (q.get('renamedFolder') === 'mixed') state.renamedFolderOffer.candidates.unshift(part)
+      if (q.get('renamedFolder') === 'part') state.renamedFolderOffer = { ...state.renamedFolderOffer, partial: true, relinkAll: [], relinkAllRollIDs: [], candidates: [part] }
     }
   }
   /** What the button of the import notice converts, while it is shown. */
