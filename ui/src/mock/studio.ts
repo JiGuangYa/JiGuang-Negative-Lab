@@ -419,7 +419,9 @@ export function mock(q: URLSearchParams): Transport {
       state.renamedFolderOffer = {
         partial: false,
         offlineVolume: false,
-        candidates: [{ folder: 'file:///Scans/胶卷 100_20250605-柯达GC400', rollIDs: [state.rolls[0].id], matched: 1, total: 1 }],
+        searchIncomplete: false,
+        relinkAllRollIDs: [state.rolls[0].id],
+        candidates: [{ folder: 'file:///Scans/胶卷 100_20250605-柯达GC400', matches: [{ rollID: state.rolls[0].id, matched: 1, total: 1 }] }],
       }
     }
   }

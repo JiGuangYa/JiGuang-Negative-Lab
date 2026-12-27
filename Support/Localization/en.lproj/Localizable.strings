@@ -261,7 +261,9 @@
 "windows.preview.offline" = "Original offline";
 "windows.preview.renamedFolder" = "This folder seems to have been renamed to %@.";
 "windows.preview.renamedFolderPartial" = "Some originals were found nearby, but the match is incomplete.";
+"windows.preview.renamedFolderIncomplete" = "The nearby search is still incomplete, so no folder is marked as unique.";
 "windows.preview.relink" = "Relink";
+"windows.preview.relinkAll" = "Relink all %@ rolls";
 "windows.preview.offlineVolume" = "The drive is offline. Connect it to look for the originals.";
 "windows.library.renamed-folder-relink" = "Find renamed original folders";
 "windows.preview.degraded" = "Incomplete development";

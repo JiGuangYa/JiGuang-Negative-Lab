@@ -29,6 +29,19 @@ struct FilmPreviewView: View {
             .disabled(!store.canPerform(command))
     }
 
+    private var renamedFolderRollID: UUID? {
+        store.selectedAsset.flatMap { asset in
+            store.rolls.first(where: { $0.assets.contains(where: { $0.id == asset.id }) })?.id
+        }
+    }
+
+    private var renamedFolderCandidates: [(RenamedFolderCandidate, RenamedFolderRollMatch)] {
+        guard let rollID = renamedFolderRollID, let offer = store.renamedFolderOffer else { return [] }
+        return offer.candidates.compactMap { candidate in
+            candidate.matches.first(where: { $0.rollID == rollID }).map { (candidate, $0) }
+        }
+    }
+
     var body: some View {
         ZStack {
             AppTheme.canvas
@@ -411,13 +424,15 @@ struct FilmPreviewView: View {
                 if let offer = store.renamedFolderOffer {
                     if offer.offlineVolume {
                         Text(L10n.catalogueTitle("windows.preview.offlineVolume", fallback: "存放原片的磁盘未连接。连接后才能查找原片。"))
+                    } else if offer.searchIncomplete {
+                        Text(L10n.catalogueTitle("windows.preview.renamedFolderIncomplete", fallback: "附近查找尚未完成，暂不确定文件夹。"))
                     } else if offer.partial {
                         Text(L10n.catalogueTitle("windows.preview.renamedFolderPartial", fallback: "附近找到了一部分原片，但还不完整。"))
-                    } else if let candidate = offer.candidates.first {
+                    } else if let candidate = renamedFolderCandidates.first?.0 {
                         let name = URL(fileURLWithPath: candidate.folder).lastPathComponent
                         Text(String(format: L10n.catalogueTitle("windows.preview.renamedFolder", fallback: "这个文件夹似乎改名为 %@。"), name))
                     }
-                    ForEach(offer.candidates, id: \.folder) { candidate in
+                    ForEach(renamedFolderCandidates, id: \.0.folder) { candidate, _ in
                         Text(URL(fileURLWithPath: candidate.folder).lastPathComponent)
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -428,9 +443,16 @@ struct FilmPreviewView: View {
             } actions: {
                 // jnl-feature: library.renamed-folder-relink
                 if let offer = store.renamedFolderOffer,
-                   let candidate = offer.candidates.first(where: { $0.isFull }),
-                   offer.candidates.filter(\.isFull).count == 1,
-                   let rollID = candidate.rollIDs.first {
+                   !offer.searchIncomplete,
+                   let (candidate, _) = renamedFolderCandidates.first(where: { $0.1.isFull }),
+                   renamedFolderCandidates.filter({ $0.1.isFull }).count == 1,
+                   let rollID = renamedFolderRollID {
+                    if offer.relinkAllRollIDs.count > 1 {
+                        Button(String(format: L10n.catalogueTitle("windows.preview.relinkAll", fallback: "重新关联全部 %@ 卷"), offer.relinkAllRollIDs.count)) {
+                            Task { await store.relinkRoll(rollID, to: URL(fileURLWithPath: candidate.folder, isDirectory: true)) }
+                        }
+                        .buttonStyle(.glassProminent)
+                    }
                     Button(L10n.catalogueTitle("windows.preview.relink", fallback: "重新关联")) {
                         Task { await store.relinkRoll(rollID, to: URL(fileURLWithPath: candidate.folder, isDirectory: true)) }
                     }

@@ -260,7 +260,9 @@
 "windows.preview.offline" = "元画像がオフライン";
 "windows.preview.renamedFolder" = "このフォルダーは %@ に名前が変更されたようです。";
 "windows.preview.renamedFolderPartial" = "近くで一部の元画像が見つかりましたが、すべては揃っていません。";
+"windows.preview.renamedFolderIncomplete" = "近くの検索がまだ終わっていないため、フォルダーを一意と判定できません。";
 "windows.preview.relink" = "再リンク";
+"windows.preview.relinkAll" = "%@ ロールをすべて再リンク";
 "windows.preview.offlineVolume" = "元画像のドライブがオフラインです。接続すると検索できます。";
 "windows.library.renamed-folder-relink" = "名前を変更した元画像フォルダーを自動で探す";
 "windows.preview.degraded" = "一部の現像工程が未適用";

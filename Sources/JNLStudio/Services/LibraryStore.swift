@@ -848,6 +848,7 @@ package final class LibraryStore {
     /// online/offline answers used to draw the library.
     package var renamedFolderOffer: RenamedFolderOffer?
     @ObservationIgnored var renamedFolderSearchTask: Task<Void, Never>?
+    @ObservationIgnored var renamedFolderSearchAttempted = Set<URL>()
     @ObservationIgnored internal var renderSources: [UUID: PreviewSourceIdentity] = [:]
 
     /// The catalog and side files this store reads and writes, resolved once
@@ -2217,10 +2218,12 @@ package final class LibraryStore {
         renamedFolderOffer = nil
         renamedFolderSearchTask?.cancel()
         renamedFolderSearchTask = nil
+        renamedFolderSearchAttempted.removeAll()
         if filmStripSplitDraft?.targetSourceAssetIDs.contains(where: { result.matches[$0] != nil }) == true {
             filmStripSplitDraft = nil
         }
         refreshSourceAvailability(of: allAssets.filter { result.matches[$0.id] != nil })
+        scheduleRenamedFolderSearch()
         if let selectedAssetID, result.matches[selectedAssetID] != nil {
             // The ID and orientation can survive a change of pixels.
             cancelDustTasks()

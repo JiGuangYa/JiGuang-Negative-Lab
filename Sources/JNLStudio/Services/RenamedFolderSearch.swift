@@ -4,24 +4,35 @@ import JNLCore
 /// A bounded, read-only hint shown when an offline roll looks like its folder
 /// was renamed.  Paths are strings at the bridge boundary so a host never has
 /// to make assumptions about URL encoding or path separators.
-package struct RenamedFolderCandidate: Codable, Equatable, Sendable {
-    package let folder: String
-    package let rollIDs: [UUID]
+package struct RenamedFolderRollMatch: Codable, Equatable, Sendable {
+    package let rollID: UUID
     package let matched: Int
     package let total: Int
 
     package var isFull: Bool { matched == total && total > 0 }
 }
 
+package struct RenamedFolderCandidate: Codable, Equatable, Sendable {
+    package let folder: String
+    package let matches: [RenamedFolderRollMatch]
+}
+
 package struct RenamedFolderOffer: Codable, Equatable, Sendable {
     package let candidates: [RenamedFolderCandidate]
     package let partial: Bool
     package let offlineVolume: Bool
+    package let searchIncomplete: Bool
+    /// Rolls for which exactly one complete candidate exists. The UI may ask
+    /// the existing relink path to include them in one undoable operation.
+    package let relinkAllRollIDs: [UUID]
 
-    package init(candidates: [RenamedFolderCandidate], partial: Bool, offlineVolume: Bool = false) {
+    package init(candidates: [RenamedFolderCandidate], partial: Bool, offlineVolume: Bool = false,
+                 searchIncomplete: Bool = false, relinkAllRollIDs: [UUID] = []) {
         self.candidates = candidates
         self.partial = partial
         self.offlineVolume = offlineVolume
+        self.searchIncomplete = searchIncomplete
+        self.relinkAllRollIDs = relinkAllRollIDs
     }
 }
 
@@ -30,13 +41,18 @@ private struct SearchFolder: Sendable {
     let files: [URL]
 }
 
+private struct SearchFolders: Sendable {
+    let folders: [SearchFolder]
+    let incomplete: Bool
+}
+
 package extension StudioSourceReader {
     /// Search only the nearest reachable parent and its direct children. Each
     /// child may contain two levels of ordinary subfolders. Enumeration is
     /// capped by both count and wall time and always checks cancellation.
-    func renamedFolderOffer(for rolls: [FilmRoll]) async -> RenamedFolderOffer? {
+    func renamedFolderOffer(for rolls: [FilmRoll], availability: [URL: Bool]) async -> RenamedFolderOffer? {
         let snapshot = rolls.compactMap { roll -> (FilmRoll, [FilmAsset])? in
-            let missing = roll.assets.filter { !FileManager.default.fileExists(atPath: $0.url.path) }
+            let missing = roll.assets.filter { $0.trashedAt == nil && availability[$0.url] == false }
             return missing.isEmpty ? nil : (roll, missing)
         }
         guard !snapshot.isEmpty else { return nil }
@@ -55,9 +71,11 @@ package extension StudioSourceReader {
             return sawOfflineVolume ? RenamedFolderOffer(candidates: [], partial: false, offlineVolume: true) : nil
         }
 
-        let folders = await Self.nearbyFolders(in: roots)
-        guard !folders.isEmpty else { return nil }
-        var candidates: [String: RenamedFolderCandidate] = [:]
+        let search = await Self.nearbyFolders(in: roots)
+        guard !search.folders.isEmpty else {
+            return search.incomplete ? RenamedFolderOffer(candidates: [], partial: false, searchIncomplete: true) : nil
+        }
+        var candidates: [String: [UUID: RenamedFolderRollMatch]] = [:]
         var sawPartial = false
 
         for (roll, assets) in snapshot {
@@ -67,7 +85,7 @@ package extension StudioSourceReader {
                 guard let size = asset.originalFileInfo?.byteCount else { return nil }
                 return (asset.url.lastPathComponent.lowercased(), size)
             }, by: { $0.0 }).mapValues { Set($0.map { $0.1 }) }
-            for folder in folders {
+            for folder in search.folders {
                 if Task.isCancelled { return nil }
                 let files = folder.files.filter { file in
                     let name = file.lastPathComponent.lowercased()
@@ -82,21 +100,28 @@ package extension StudioSourceReader {
                 let matched = ranked.matches.count
                 guard matched > 0 else { continue }
                 let key = Self.pathKey(folder.url)
-                let previous = candidates[key]
-                let ids = Set((previous?.rollIDs ?? []) + [roll.id]).sorted { $0.uuidString < $1.uuidString }
-                candidates[key] = .init(folder: folder.url.path, rollIDs: ids,
-                                        matched: (previous?.matched ?? 0) + matched,
-                                        total: (previous?.total ?? 0) + assets.count)
+                candidates[key, default: [:]][roll.id] = .init(rollID: roll.id, matched: matched, total: assets.count)
                 if matched < assets.count { sawPartial = true }
             }
         }
 
-        let values = candidates.values.sorted { $0.folder.localizedStandardCompare($1.folder) == .orderedAscending }
+        let values = candidates.map { key, matches in
+            RenamedFolderCandidate(folder: key, matches: matches.values.sorted { $0.rollID.uuidString < $1.rollID.uuidString })
+        }.sorted { $0.folder.localizedStandardCompare($1.folder) == .orderedAscending }
         guard !values.isEmpty else {
-            return sawOfflineVolume ? RenamedFolderOffer(candidates: [], partial: false, offlineVolume: true) : nil
+            if sawOfflineVolume { return RenamedFolderOffer(candidates: [], partial: false, offlineVolume: true) }
+            return search.incomplete ? RenamedFolderOffer(candidates: [], partial: false, searchIncomplete: true) : nil
         }
-        let hasFull = values.contains(where: \.isFull)
-        return RenamedFolderOffer(candidates: Array(values.prefix(8)), partial: !hasFull && sawPartial)
+        var relinkAll: [UUID] = []
+        for (roll, assets) in snapshot {
+            let full = values.filter { candidate in
+                candidate.matches.first(where: { $0.rollID == roll.id })?.isFull == true
+            }
+            if full.count == 1 { relinkAll.append(roll.id) }
+            _ = assets
+        }
+        return RenamedFolderOffer(candidates: Array(values.prefix(32)), partial: search.incomplete ? false : sawPartial,
+                                  searchIncomplete: search.incomplete, relinkAllRollIDs: relinkAll)
     }
 
     private static func pathKey(_ url: URL) -> String {
@@ -134,44 +159,57 @@ package extension StudioSourceReader {
         }
         #endif
         #if os(Windows)
+        let raw = url.path.replacingOccurrences(of: "\\", with: "/")
+        if raw.hasPrefix("//") {
+            let parts = raw.split(separator: "/")
+            if parts.count >= 2 {
+                return !FileManager.default.fileExists(atPath: "//\(parts[0])/\(parts[1])")
+            }
+        }
         if let first = components.first, first.count >= 2, first[first.index(first.startIndex, offsetBy: 1)] == ":" {
-            return !FileManager.default.fileExists(atPath: first)
+            return !FileManager.default.fileExists(atPath: String(first.prefix(2)) + "/")
         }
         #endif
         return false
     }
 
-    private static func nearbyFolders(in roots: [URL]) async -> [SearchFolder] {
+    private static func nearbyFolders(in roots: [URL]) async -> SearchFolders {
         await Task.detached(priority: .utility) {
             let manager = FileManager.default
-            let deadline = Date().addingTimeInterval(1.0)
+            // This is background work. Give a sleeping NAS time to answer,
+            // while keeping the search bounded and cancellable.
+            let deadline = Date().addingTimeInterval(10.0)
             var result: [SearchFolder] = []
             var seen = Set<String>()
             var count = 0
+            var incomplete = false
             for root in roots where Date() < deadline && !Task.isCancelled {
                 guard let children = try? manager.contentsOfDirectory(at: root,
                     includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else { continue }
-                for child in children where Date() < deadline && !Task.isCancelled && count < 128 {
+                for child in children where Date() < deadline && !Task.isCancelled && count < 512 {
                     guard (try? child.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
                     let key = pathKey(child)
                     guard seen.insert(key).inserted else { continue }
                     count += 1
-                    result.append(SearchFolder(url: child, files: files(in: child, deadline: deadline)))
+                    var filesIncomplete = false
+                    result.append(SearchFolder(url: child, files: files(in: child, deadline: deadline, incomplete: &filesIncomplete)))
+                    incomplete = incomplete || filesIncomplete
                 }
             }
-            return result
+            if Date() >= deadline || count >= 512 { incomplete = true }
+            return SearchFolders(folders: result, incomplete: incomplete || Task.isCancelled)
         }.value
     }
 
-    private static func files(in folder: URL, deadline: Date) -> [URL] {
+    private static func files(in folder: URL, deadline: Date, incomplete: inout Bool) -> [URL] {
         let manager = FileManager.default
         var result: [URL] = [], queue: [(URL, Int)] = [(folder, 0)]
-        while let (current, depth) = queue.first, result.count < 2_048,
+        while let (current, depth) = queue.first, result.count < 16_384,
               Date() < deadline, !Task.isCancelled {
             queue.removeFirst()
             guard let children = try? manager.contentsOfDirectory(at: current,
                 includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey], options: [.skipsHiddenFiles]) else { continue }
-            for child in children where result.count < 2_048 && Date() < deadline && !Task.isCancelled {
+            for child in children where result.count < 16_384 && Date() < deadline && !Task.isCancelled {
                 let values = try? child.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
                 if values?.isRegularFile == true && StudioGeometry.supportedExtensions.contains(child.pathExtension.lowercased()) {
                     result.append(child)
@@ -180,6 +218,7 @@ package extension StudioSourceReader {
                 }
             }
         }
+        if result.count >= 16_384 || Date() >= deadline || Task.isCancelled { incomplete = true }
         return result
     }
 }

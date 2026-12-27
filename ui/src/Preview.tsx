@@ -58,6 +58,7 @@ export function Preview({ dropping }: { dropping: boolean }) {
   const a = useUI(current),
     offline = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
     renamedFolder = useUI((s) => s.state.renamedFolderOffer),
+    renamedRollID = useUI((s) => s.state.rolls.find((r) => r.assets.some((x) => x.id === s.state.selectedAssetID))?.id),
     protection = useUI((s) => s.state.protection),
     empty = useUI(isEmpty),
     importable = useUI(() => can('shell.import')),
@@ -74,7 +75,7 @@ export function Preview({ dropping }: { dropping: boolean }) {
             <>
               <FolderProhibited20Regular />
               <h2 data-feature="preview.offline">{t('preview.offline')}</h2>
-              <RenamedFolderOffer offer={renamedFolder} />
+              <RenamedFolderOffer offer={renamedFolder} rollID={renamedRollID} />
               <Action data-feature="library.relink" primary />
             </>
           ) : empty ? (
@@ -115,27 +116,38 @@ export function Preview({ dropping }: { dropping: boolean }) {
     </main>
   )
 }
-function RenamedFolderOffer({ offer }: { offer?: NearbyOffer }) {
+function RenamedFolderOffer({ offer, rollID }: { offer?: NearbyOffer; rollID?: string }) {
   if (!offer) return null
   if (offer.offlineVolume) return <p data-feature="library.renamed-folder-relink" className={s.renamedFolder}>{t('preview.offlineVolume')}</p>
-  const full = offer.candidates.filter((candidate) => candidate.matched === candidate.total)
+  if (offer.searchIncomplete) return <p data-feature="library.renamed-folder-relink" className={s.renamedFolder}>{t('preview.renamedFolderIncomplete')}</p>
+  const candidates = offer.candidates.flatMap((candidate) => {
+    const match = candidate.matches.find((x) => x.rollID === rollID)
+    return match ? [{ candidate, match }] : []
+  })
+  const full = candidates.filter(({ match }) => match.matched === match.total)
   return (
     <div className={s.renamedFolder} data-feature="library.renamed-folder-relink">
-      {offer.partial ? <p>{t('preview.renamedFolderPartial')}</p> : full.length > 0 && <p>{t('preview.renamedFolder', offer.candidates[0]?.folder.split(/[\\/]/).pop() ?? '')}</p>}
-      {offer.candidates.map((candidate) => {
+      {offer.partial ? <p>{t('preview.renamedFolderPartial')}</p> : full.length > 0 && <p>{t('preview.renamedFolder', candidates[0]?.candidate.folder.split(/[\\/]/).pop() ?? '')}</p>}
+      {candidates.map(({ candidate, match }) => {
         const name = candidate.folder.split(/[\\/]/).pop() ?? candidate.folder
         return (
           <div key={candidate.folder} className={s.renamedCandidate}>
             <span title={candidate.folder}>{name}</span>
-            {candidate.matched === candidate.total && full.length === 1 && candidate.rollIDs[0] && (
+            {match.matched === match.total && full.length === 1 && rollID && (
               <button type="button" className="ghost" data-feature="library.renamed-folder-relink"
-                onClick={() => void command({ type: 'roll', id: candidate.rollIDs[0], action: 'relink', value: candidate.folder })}>
+                onClick={() => void command({ type: 'roll', id: rollID, action: 'relink', value: candidate.folder })}>
                 {t('preview.relink')}
               </button>
             )}
           </div>
         )
       })}
+      {offer.relinkAllRollIDs.length > 1 && full.length === 1 && rollID && (
+        <button type="button" className="ghost" data-feature="library.renamed-folder-relink"
+          onClick={() => void command({ type: 'roll', id: rollID, action: 'relink', value: full[0].candidate.folder })}>
+          {t('preview.relinkAll', offer.relinkAllRollIDs.length)}
+        </button>
+      )}
     </div>
   )
 }

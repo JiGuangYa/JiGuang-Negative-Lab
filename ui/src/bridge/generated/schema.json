@@ -7991,12 +7991,23 @@
         },
         "offlineVolume": {
           "type": "boolean"
+        },
+        "searchIncomplete": {
+          "type": "boolean"
+        },
+        "relinkAllRollIDs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
         "candidates",
         "partial",
-        "offlineVolume"
+        "offlineVolume",
+        "searchIncomplete",
+        "relinkAllRollIDs"
       ]
     },
     "RenamedFolderCandidate": {
@@ -8005,11 +8016,23 @@
         "folder": {
           "type": "string"
         },
-        "rollIDs": {
+        "matches": {
           "type": "array",
           "items": {
-            "type": "string"
+            "$ref": "#/$defs/RenamedFolderRollMatch"
           }
+        }
+      },
+      "required": [
+        "folder",
+        "matches"
+      ]
+    },
+    "RenamedFolderRollMatch": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
         },
         "matched": {
           "type": "integer"
@@ -8019,8 +8042,7 @@
         }
       },
       "required": [
-        "folder",
-        "rollIDs",
+        "rollID",
         "matched",
         "total"
       ]

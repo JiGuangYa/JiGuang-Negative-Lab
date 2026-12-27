@@ -1380,10 +1380,15 @@ export interface RenamedFolderOffer {
   candidates: RenamedFolderCandidate[]
   partial: boolean
   offlineVolume: boolean
+  searchIncomplete: boolean
+  relinkAllRollIDs: string[]
 }
 export interface RenamedFolderCandidate {
   folder: string
-  rollIDs: string[]
+  matches: RenamedFolderRollMatch[]
+}
+export interface RenamedFolderRollMatch {
+  rollID: string
   matched: number
   total: number
 }

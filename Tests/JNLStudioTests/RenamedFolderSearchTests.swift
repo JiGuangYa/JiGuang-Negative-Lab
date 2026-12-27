@@ -31,9 +31,9 @@ struct RenamedFolderSearchTests {
     @Test func renamedFolderIsFoundAndDuplicateIsListed() async throws {
         let (engine, roll, root) = try await fixture(["one.png", "two.png"], copies: 2)
         defer { try? FileManager.default.removeItem(at: root) }
-        let offer = try #require(await engine.renamedFolderOffer(for: [roll]))
+        let offer = try #require(await engine.renamedFolderOffer(for: [roll], availability: Dictionary(uniqueKeysWithValues: roll.assets.map { ($0.url, false) })))
         #expect(offer.candidates.count == 2)
-        #expect(offer.candidates.allSatisfy { $0.isFull })
+        #expect(offer.candidates.allSatisfy { $0.matches.allSatisfy { $0.isFull } })
     }
 
     @Test func partialAndDifferentSizeAreNotFullMatches() async throws {
@@ -41,9 +41,9 @@ struct RenamedFolderSearchTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let candidate = root.appendingPathComponent("scans/胶卷 100_20250605-柯达GC400/two.png")
         try FileManager.default.removeItem(at: candidate)
-        let offer = try #require(await engine.renamedFolderOffer(for: [roll]))
+        let offer = try #require(await engine.renamedFolderOffer(for: [roll], availability: Dictionary(uniqueKeysWithValues: roll.assets.map { ($0.url, false) })))
         #expect(offer.partial)
-        #expect(offer.candidates.allSatisfy { !$0.isFull })
+        #expect(offer.candidates.allSatisfy { $0.matches.allSatisfy { !$0.isFull } })
     }
 
     @Test func renamedParentIsFoundThroughItsReachableGrandparent() async throws {
@@ -57,8 +57,8 @@ struct RenamedFolderSearchTests {
         try FileManager.default.moveItem(at: existing, to: newParent.appendingPathComponent("胶卷 100_20250605-柯达GC400"))
         try FileManager.default.removeItem(at: oldParent)
         let moved = FilmRoll(name: original.name, sourceFolder: oldRoll, assets: original.assets)
-        let offer = try #require(await engine.renamedFolderOffer(for: [moved]))
-        #expect(offer.candidates.contains { $0.isFull && $0.folder.hasSuffix("renamed-scans") })
+        let offer = try #require(await engine.renamedFolderOffer(for: [moved], availability: Dictionary(uniqueKeysWithValues: moved.assets.map { ($0.url, false) })))
+        #expect(offer.candidates.contains { $0.matches.contains(where: { $0.isFull }) && $0.folder.hasSuffix("renamed-scans") })
     }
 
     @Test func sameNamesWithDifferentBytesDoNotBecomeAFullMatch() async throws {
@@ -66,7 +66,18 @@ struct RenamedFolderSearchTests {
         defer { try? FileManager.default.removeItem(at: root) }
         let wrong = root.appendingPathComponent("scans/胶卷 100_20250605-柯达GC400/one.png")
         try Data(repeating: 0, count: 999).write(to: wrong)
-        let offer = await engine.renamedFolderOffer(for: [roll])
-        #expect(offer?.candidates.allSatisfy { !$0.isFull } != false)
+        let offer = await engine.renamedFolderOffer(for: [roll], availability: Dictionary(uniqueKeysWithValues: roll.assets.map { ($0.url, false) }))
+        #expect(offer != nil)
+        #expect(offer?.candidates.allSatisfy { $0.matches.allSatisfy { !$0.isFull } } == true)
     }
+
+    #if os(Windows)
+    @Test func unreachableUNCVolumeIsReportedOffline() async throws {
+        let engine = TestEngine()
+        let asset = FilmAsset(url: URL(fileURLWithPath: #"\\nas\share\胶卷 100\DSC_0001.png"#))
+        let roll = FilmRoll(name: "UNC", assets: [asset])
+        let offer = await engine.renamedFolderOffer(for: [roll], availability: [asset.url: false])
+        #expect(offer?.offlineVolume == true)
+    }
+    #endif
 }
