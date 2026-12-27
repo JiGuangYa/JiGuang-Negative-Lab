@@ -64,11 +64,11 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     public var tint: Double
     public var saturation: Double
     public var gamma: Double
-    /// Legacy storage for the edge choice. Assigning it keeps the new choice
-    /// in lockstep so old callers cannot create two different truths.
+    /// Whether the scan's own edge is rendered. Off with `.roll`, whose picture
+    /// is rendered bare and then mounted; turning it on chooses the own edge.
     public var preserveSprockets: Bool {
         didSet {
-            if filmEdgeChoice == FilmEdgeChoice.roll, preserveSprockets == false { filmEdgeChoice = nil }
+            if filmEdgeChoice == FilmEdgeChoice.roll, preserveSprockets { filmEdgeChoice = nil }
         }
     }
     /// Optional so older libraries retain their exact edge behaviour. When
@@ -77,7 +77,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         didSet {
             if filmEdgeChoice == FilmEdgeChoice.own { filmEdgeChoice = nil; preserveSprockets = true }
             else if filmEdgeChoice == FilmEdgeChoice.none { filmEdgeChoice = nil; preserveSprockets = false }
-            else if filmEdgeChoice == FilmEdgeChoice.roll { preserveSprockets = true }
+            else if filmEdgeChoice == FilmEdgeChoice.roll { preserveSprockets = false }
         }
     }
     public var borderTone: BorderTone
@@ -196,7 +196,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.chromaNoiseReduction = chromaNoiseReduction.map { min(1, max(0, $0.isFinite ? $0 : 0)) }
         self.geometryOrder = geometryOrder
         if let filmEdgeChoice {
-            self.preserveSprockets = filmEdgeChoice != FilmEdgeChoice.none
+            setFilmEdgeChoice(filmEdgeChoice)
         }
     }
 
@@ -224,8 +224,9 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     public mutating func setFilmEdgeChoice(_ choice: FilmEdgeChoice) {
         switch choice {
         case .roll:
+            // The picture itself is rendered without an edge and then mounted.
             filmEdgeChoice = .roll
-            preserveSprockets = true
+            preserveSprockets = false
         case .own:
             filmEdgeChoice = nil
             preserveSprockets = true

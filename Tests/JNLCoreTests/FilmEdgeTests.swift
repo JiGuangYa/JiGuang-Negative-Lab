@@ -20,7 +20,7 @@ struct FilmEdgeTests {
         let toggledJSON = try JSONSerialization.jsonObject(with: JSONEncoder().encode(toggled)) as? NSDictionary
         #expect(originalJSON == toggledJSON)
         changed.setFilmEdgeChoice(.roll)
-        #expect(changed.filmEdgeChoice == FilmEdgeChoice.roll && changed.preserveSprockets)
+        #expect(changed.filmEdgeChoice == FilmEdgeChoice.roll && !changed.preserveSprockets)
         changed.filmEdgeChoice = FilmEdgeChoice.none
         #expect(!changed.preserveSprockets && changed.resolvedFilmEdgeChoice == .none)
         changed.setFilmEdgeChoice(.own)
