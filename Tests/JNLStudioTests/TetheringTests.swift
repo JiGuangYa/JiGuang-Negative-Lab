@@ -113,6 +113,70 @@ struct TetheringTests {
     /// Selecting follows only when nothing was edited just now.
     private func rest(_ store: LibraryStore) { store.lastUndoRegistration = .distantPast }
 
+    private func statistics(_ base: Double, shutter: Double = 1 / 80, iso: Double = 100) -> DensityStatistics {
+        let session = DensityScanSession(camera: "Tether camera", exposureTimeSeconds: shutter,
+                                         apertureFNumber: 8, isoSpeed: iso)
+        return DensityStatistics(
+            filmBaseLinear: RGBValue(red: base, green: base, blue: base),
+            maximumDensityLinear: RGBValue(red: base * 0.08, green: base * 0.08, blue: base * 0.08),
+            apertureSampleCount: 100, filmBaseSampleCount: 100, filmBaseSource: .filmBorder,
+            apertureHighlightLinear: RGBValue(red: base * 0.2, green: base * 0.2, blue: base * 0.2),
+            scanSession: session)
+    }
+
+    private func receive(_ count: Int, in folder: URL, store: LibraryStore) async throws {
+        store.beginTether(into: try #require(store.rolls.first?.id))
+        await store.setTetherFolder(folder)?.value
+        store.startTether()
+        try await Task.sleep(for: .milliseconds(100))
+        for index in 0...count { try shoot("F\(index).nef", into: folder) }
+        try await waitUntil { store.tether?.received == count + 1 }
+    }
+
+    @Test("Tethered exposure warnings use only this session", arguments: [3, 5, 20])
+    func newestBaseChangeWarnsAfterEarlierFrames(_ earlier: Int) async throws {
+        let (library, folder) = try await library()
+        defer { library.close() }
+        let store = library.store
+        try await receive(earlier, in: folder, store: store)
+        let ids = try #require(store.tether?.receivedIDs), newest = try #require(store.tether?.latestID)
+        for id in ids {
+            store.mutateAsset(id) { $0.filmAnalysis = .fallback; $0.filmAnalysis?.densityStatistics = statistics(id == newest ? 0.5 : 1) }
+        }
+        // A very different photo before the session cannot affect this warning.
+        let old = try #require(store.rolls.first?.assets.first { !ids.contains($0.id) })
+        store.mutateAsset(old.id) { $0.filmAnalysis = .fallback; $0.filmAnalysis?.densityStatistics = statistics(0.05) }
+        #expect(store.tetheredWarnings == [.exposureChanged])
+
+        store.mutateAsset(newest) { $0.filmAnalysis?.densityStatistics = statistics(1) }
+        #expect(store.tetheredWarnings.isEmpty)
+    }
+
+    @Test("Exposure hint wording follows shutter, ISO and stable capture metadata")
+    func exposureHintWording() async throws {
+        let (library, _) = try await library()
+        defer { library.close() }
+        let store = library.store
+        let assets = (0..<6).map { FilmAsset(url: library.root.appendingPathComponent("W\($0).png"), isConverted: true, filmAnalysis: .fallback) }
+        store.rolls[0].assets = assets
+        let modes = ["shutter", "iso", "stable"]
+        for mode in modes {
+            for index in assets.indices {
+                let shutter: Double = mode == "shutter" && index >= 3 ? 1 / 160 : 1 / 80
+                let iso: Double = mode == "iso" && index >= 3 ? 200 : 100
+                store.mutateAsset(assets[index].id) {
+                    $0.filmAnalysis?.densityStatistics = statistics(index < 3 ? 1 : 0.5, shutter: shutter, iso: iso)
+                }
+            }
+            let text = try #require(store.exposureHintMessage(of: store.rolls[0])).text
+            if mode == "stable" {
+                #expect(text.contains("灯箱预热"))
+            } else {
+                #expect(text.contains("手动曝光"))
+            }
+        }
+    }
+
     @Test func staysAwakeUntilTheLastJobEnds() async throws {
         let (library, folder) = try await library()
         defer { library.close() }

@@ -34,6 +34,19 @@ struct ContactSheetView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 6)
                 }
+                if let roll = store.rollInView, let hint = store.exposureHintMessage(of: roll) {
+                    // jnl-feature: library.roll-exposure-hint
+                    Button { store.showConsistency(ofRoll: roll.id) } label: {
+                        Label(hint.text, systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                    .help(hint.text)
+                }
                 if store.isLibraryWriteProtected {
                     readOnlyBanner
                 }
@@ -427,9 +440,15 @@ struct ContactSheetView: View {
                 Text(store.emptyStateDescription)
             } actions: {
                 if store.selectedSection != .trash, store.selectedPhotoAlbum == nil {
-                    Button("导入胶片…") { store.importWithPanel() }
-                        .buttonStyle(.glassProminent)
-                        .disabled(store.isBatchRunning || store.isImporting)
+                    HStack(spacing: 10) {
+                        Button("导入胶片…") { store.importWithPanel() }
+                            .buttonStyle(.glassProminent)
+                            .disabled(store.isBatchRunning || store.isImporting)
+                        if store.activeRolls.isEmpty {
+                            Button(L10n.catalogueTitle("tether.copyingGuide", fallback: "查看完整翻拍要点")) { store.openGuide("copying") }
+                                .buttonStyle(.link)
+                        }
+                    }
                 }
             }
         }

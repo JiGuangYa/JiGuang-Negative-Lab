@@ -1458,6 +1458,17 @@
 "windows.consistency.table" = "表で表示";
 "windows.consistency.measuring" = "%@ 枚を測定中…";
 "windows.consistency.even" = "ロール全体がそろっています。外れたコマはありません";
+"consistency.exposureHint" = "複写の露出が変わりました：%@";
+"consistency.exposure-short" = "複写の露出が変わりました";
+"consistency.lampApertureAdvice" = "。光源を十分に暖め、絞りリングをテープで固定してください";
+"consistency.manualExposureAdvice" = "。ロール全体で手動露出を使ってください";
+"consistency.baseDifference" = "約 %@ EV";
+"consistency.shutterRange" = "（シャッター %@）";
+"consistency.shutter" = "シャッター %@";
+"consistency.aperture" = "絞り %@";
+"consistency.iso" = "ISO %@";
+"consistency.exposure-hint" = "ロール露出のヒント";
+"library.roll-exposure-hint" = "ロール露出変化のヒント";
 "windows.consistency.found" = "%@ コマがロール全体と異なります";
 "windows.consistency.foundOne" = "1 コマがロール全体と異なります";
 "windows.consistency.tooFew" = "比較するには、同じカメラでデジタイズしたコマが 3 つ以上必要です";
@@ -1918,6 +1929,8 @@
 "windows.scan.brief.soft" = "ピンぼけの可能性";
 "windows.scan.underexposed" = "デジタイズが露出アンダーで、ベースがとても暗くなっています";
 "windows.scan.soft" = "ロールのほかのコマより明らかに甘く、ピントが外れている可能性があります";
+"windows.scan.brief.exposureChanged" = "露出が変わりました";
+"windows.scan.exposureChanged" = "このコマは前のコマと露出が違います。ネガがまだ複写台にあるので、今なら撮り直せます。";
 "windows.inspector.info.exported" = "前回の書き出し";
 "windows.inspector.info.exported-file" = "書き出したファイルを表示";
 "windows.studio.nothingChanged" = "書き出し後に変更した写真はありません";
@@ -2034,6 +2047,8 @@
 "tether.title" = "テザー撮影";
 "tether.subtitle" = "カメラで撮るたびに、写真が自動で JNL に入ります。";
 "tether.hint" = "カメラのテザー撮影ソフトで、保存先をこのフォルダに設定してください。RAW と JPEG を同時に保存する場合は、RAW だけを読み込みます。";
+"tether.copyingChecklist" = "始める前に：ロール全体で手動露出と固定ホワイトバランス。透明な片で緑のヒストグラムを合わせます。各コマに片辺か隙間を残し、RAW と均一な光を使い、平場用に空の光源を一枚撮ります。";
+"tether.copyingGuide" = "複写の詳しいチェックリストを見る";
 "tether.noFolder" = "未選択";
 "tether.choose" = "選択…";
 "tether.change" = "変更…";

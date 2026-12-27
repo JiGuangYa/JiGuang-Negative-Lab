@@ -10,18 +10,21 @@ public enum RollConsistencyIssue: String, CaseIterable, Codable, Hashable, Senda
 }
 
 /// One frame of a roll with the measurements of its scan, if there are any.
-public struct RollScan: Sendable {
+public struct RollScan: Hashable, Sendable {
     public var id: UUID
     public var number: Int
     public var statistics: DensityStatistics?
     /// Black-and-white film: its brightness is compared, its colour is not.
     public var isBlackAndWhite: Bool
+    /// Ephemeral tether session scope. nil means the whole roll.
+    public var exposureSessionID: UUID?
 
-    public init(id: UUID, number: Int, statistics: DensityStatistics?, isBlackAndWhite: Bool = false) {
+    public init(id: UUID, number: Int, statistics: DensityStatistics?, isBlackAndWhite: Bool = false, exposureSessionID: UUID? = nil) {
         self.id = id
         self.number = number
         self.statistics = statistics
         self.isBlackAndWhite = isBlackAndWhite
+        self.exposureSessionID = exposureSessionID
     }
 }
 
@@ -51,6 +54,52 @@ public struct RollConsistencyLimits: Codable, Hashable, Sendable {
     public var tint: Double
 }
 
+/// Which capture value best explains a roll-level exposure change.
+public enum RollExposureHintSetting: String, Codable, Hashable, Sendable {
+    case filmBase, shutter, aperture, iso
+}
+
+/// A single quiet hint for a roll whose camera exposure changed. Values are
+/// measured before any development adjustment.
+public struct RollExposureHint: Codable, Hashable, Sendable {
+    public var setting: RollExposureHintSetting
+    /// The low and high values of the setting. For `filmBase`, these are EV
+    /// relative to the roll median.
+    public var minimum: Double
+    public var maximum: Double
+    /// EV span of the evidence that triggered the hint.
+    public var rangeEV: Double
+    /// EXIF values available to explain a film-base drift.
+    public var shutterMinimum: Double?
+    public var shutterMaximum: Double?
+    public var isoMinimum: Double?
+    public var isoMaximum: Double?
+    public var apertureMinimum: Double?
+    public var apertureMaximum: Double?
+    /// Frames that differ from the earlier frames by more than one third EV.
+    public var changedFrameIDs: [UUID]
+
+    public init(
+        setting: RollExposureHintSetting, minimum: Double, maximum: Double, rangeEV: Double,
+        shutterMinimum: Double? = nil, shutterMaximum: Double? = nil,
+        isoMinimum: Double? = nil, isoMaximum: Double? = nil,
+        apertureMinimum: Double? = nil, apertureMaximum: Double? = nil,
+        changedFrameIDs: [UUID] = []
+    ) {
+        self.setting = setting
+        self.minimum = minimum
+        self.maximum = maximum
+        self.rangeEV = rangeEV
+        self.shutterMinimum = shutterMinimum
+        self.shutterMaximum = shutterMaximum
+        self.isoMinimum = isoMinimum
+        self.isoMaximum = isoMaximum
+        self.apertureMinimum = apertureMinimum
+        self.apertureMaximum = apertureMaximum
+        self.changedFrameIDs = changedFrameIDs
+    }
+}
+
 /// Compares the frames of one roll with each other. Everything is relative to
 /// the median of the roll, so a film, a light source or a camera shared by all
 /// frames leaves no trace and only what changes along the roll shows.
@@ -78,6 +127,8 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
     /// Change of the clear film's density from the start of the roll to its
     /// end, if there is one: a light source that slowly fades or warms up.
     public var drift: Double?
+    /// One roll-level warning when the capture exposure changed.
+    public var exposureHint: RollExposureHint?
 
     public var measuredCount: Int { frames.reduce(0) { $0 + ($1.exposure == nil ? 0 : 1) } }
     public var outliers: [RollConsistencyFrame] { frames.filter { !$0.issues.isEmpty } }
@@ -126,6 +177,148 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
                 - LinearDensityAnalyzer.median(Array(bases.prefix(third)))
             if abs(change) >= Self.minimumDrift { drift = change }
         }
+        exposureHint = Self.exposureHint(scans)
+    }
+
+    /// The warning alone, without comparing the pictures.
+    public static func exposureHint(_ scans: [RollScan]) -> RollExposureHint? {
+        exposureHint(scans, allowNewestOutlier: false)
+    }
+
+    /// Compares only the newest tethered frame with the earlier frames. A
+    /// single newest outlier is enough for this warning.
+    public static func latestExposureHint(_ scans: [RollScan]) -> RollExposureHint? {
+        guard scans.count >= 2 else { return nil }
+        return exposureHint(scans, allowNewestOutlier: true)
+    }
+
+    /// Decides from measured clear film first. EXIF is only a fallback when
+    /// there is no trustworthy border series, because a lamp or aperture can
+    /// compensate for a shutter change.
+    private static func exposureHint(_ scans: [RollScan], allowNewestOutlier: Bool) -> RollExposureHint? {
+        struct Border {
+            let id: UUID
+            let base: RGBValue
+            let session: DensityScanSession
+            let exposureSessionID: UUID?
+        }
+        let borders = scans.compactMap { scan -> Border? in
+            guard let statistics = scan.statistics, statistics.filmBaseSource == .filmBorder,
+                  let session = statistics.scanSession, session.camera != nil,
+                  statistics.filmBaseLinear.red > 0, statistics.filmBaseLinear.green > 0, statistics.filmBaseLinear.blue > 0
+            else { return nil }
+            return Border(id: scan.id, base: statistics.filmBaseLinear, session: session, exposureSessionID: scan.exposureSessionID)
+        }
+        struct CaptureGroupKey: Hashable {
+            let camera: String
+            let sessionID: UUID?
+        }
+        let ratioTolerance = log(1.08)
+        let grouped = Dictionary(grouping: borders, by: { CaptureGroupKey(camera: $0.session.camera!, sessionID: $0.exposureSessionID) })
+        var sawTrustworthyBorder = false
+        for group in grouped.values where group.count >= Self.minimumFrames {
+            let medianRed = LinearDensityAnalyzer.median(group.map { log(max($0.base.red / $0.base.green, 1e-9)) })
+            let medianBlue = LinearDensityAnalyzer.median(group.map { log(max($0.base.blue / $0.base.green, 1e-9)) })
+            let matching = group.filter {
+                abs(log(max($0.base.red / $0.base.green, 1e-9)) - medianRed) <= ratioTolerance
+                    && abs(log(max($0.base.blue / $0.base.green, 1e-9)) - medianBlue) <= ratioTolerance
+            }
+            guard matching.count >= Self.minimumFrames else { continue }
+            sawTrustworthyBorder = true
+            let levels = matching.map { item -> Double in
+                let red = log2(max(item.base.red, 1e-9))
+                let green = log2(max(item.base.green, 1e-9))
+                let blue = log2(max(item.base.blue, 1e-9))
+                return (red + 2 * green + blue) / 4
+            }
+            let low = levels.min()!, high = levels.max()!, span = high - low
+            guard span > 1 / 3 else { continue }
+            let latestDiffers = levels.count > 1
+                && abs(levels.last! - LinearDensityAnalyzer.median(Array(levels.dropLast()))) > 1 / 3
+            if allowNewestOutlier {
+                guard latestDiffers else { continue }
+            } else if levels.count >= 4 {
+                let sorted = levels.sorted()
+                if min(sorted[sorted.count - 1] - sorted[1], sorted[sorted.count - 2] - sorted[0]) <= 1 / 3 { continue }
+            }
+            let changed = Self.changes(in: levels).map { matching[$0].id }
+            let middle = LinearDensityAnalyzer.median(levels)
+            let metadata = Self.metadataRanges(matching.map { $0.session })
+            return RollExposureHint(setting: .filmBase, minimum: low - middle, maximum: high - middle, rangeEV: span,
+                                    shutterMinimum: metadata.shutter.min, shutterMaximum: metadata.shutter.max,
+                                    isoMinimum: metadata.iso.min, isoMaximum: metadata.iso.max,
+                                    apertureMinimum: metadata.aperture.min, apertureMaximum: metadata.aperture.max,
+                                    changedFrameIDs: changed)
+        }
+        if sawTrustworthyBorder { return nil }
+
+        // No usable border series. Compare only EXIF dimensions present on all
+        // frames of one camera. Missing and zero apertures are ignored.
+        let sessions = scans.compactMap { scan -> (id: UUID, session: DensityScanSession, exposureSessionID: UUID?)? in
+            guard let session = scan.statistics?.scanSession, session.camera != nil else { return nil }
+            return (scan.id, session, scan.exposureSessionID)
+        }
+        for group in Dictionary(grouping: sessions, by: { CaptureGroupKey(camera: $0.session.camera!, sessionID: $0.exposureSessionID) }).values where group.count >= Self.minimumFrames {
+            let times = group.compactMap { $0.session.exposureTimeSeconds }
+            let isos = group.compactMap { $0.session.isoSpeed }
+            let apertures = group.compactMap { $0.session.apertureFNumber }
+            let useTime = times.count == group.count
+            let useISO = isos.count == group.count
+            let useAperture = apertures.count == group.count
+            guard useTime || useISO || useAperture else { continue }
+            let values = group.map { item in
+                let session = item.session
+                return log2(useTime ? session.exposureTimeSeconds! : 1)
+                    + log2(useISO ? session.isoSpeed! : 1)
+                    - 2 * log2(useAperture ? session.apertureFNumber! : 1)
+            }
+            let low = values.min()!, high = values.max()!, span = high - low
+            guard span > 1 / 3 else { continue }
+            if allowNewestOutlier {
+                let latestDiffers = values.count > 1
+                    && abs(values.last! - LinearDensityAnalyzer.median(Array(values.dropLast()))) > 1 / 3
+                guard latestDiffers else { continue }
+            }
+            let changed = Self.changes(in: values).map { group[$0].id }
+            let setting: RollExposureHintSetting
+            let minimum: Double, maximum: Double
+            if useTime, let min = times.min(), let max = times.max(), log2(max / min) > 1 / 3 { setting = .shutter; minimum = min; maximum = max
+            } else if useAperture, let min = apertures.min(), let max = apertures.max(), 2 * log2(max / min) > 1 / 3 { setting = .aperture; minimum = min; maximum = max
+            } else if useISO, let min = isos.min(), let max = isos.max() { setting = .iso; minimum = min; maximum = max
+            } else { setting = .shutter; minimum = low; maximum = high }
+            return RollExposureHint(setting: setting, minimum: minimum, maximum: maximum, rangeEV: span,
+                                    shutterMinimum: times.min(), shutterMaximum: times.max(),
+                                    isoMinimum: isos.min(), isoMaximum: isos.max(),
+                                    apertureMinimum: apertures.min(), apertureMaximum: apertures.max(),
+                                    changedFrameIDs: changed)
+        }
+        return nil
+    }
+
+    /// The values more than a third of a stop from the median of those before.
+    private static func changes(in values: [Double]) -> [Int] {
+        var sorted = [Double](), found = [Int]()
+        for (index, value) in values.enumerated() {
+            if index > 0 {
+                let middle = (sorted[(index - 1) / 2] + sorted[index / 2]) / 2
+                if abs(value - middle) > 1 / 3 { found.append(index) }
+            }
+            var low = 0, high = index
+            while low < high {
+                let half = (low + high) / 2
+                if sorted[half] < value { low = half + 1 } else { high = half }
+            }
+            sorted.insert(value, at: low)
+        }
+        return found
+    }
+
+    private static func metadataRanges(_ sessions: [DensityScanSession]) -> (shutter: (min: Double?, max: Double?), iso: (min: Double?, max: Double?), aperture: (min: Double?, max: Double?)) {
+        (
+            shutter: (sessions.compactMap(\.exposureTimeSeconds).min(), sessions.compactMap(\.exposureTimeSeconds).max()),
+            iso: (sessions.compactMap(\.isoSpeed).min(), sessions.compactMap(\.isoSpeed).max()),
+            aperture: (sessions.compactMap(\.apertureFNumber).min(), sessions.compactMap(\.apertureFNumber).max())
+        )
     }
 
     /// Scans that can be compared: the same camera, and either the same

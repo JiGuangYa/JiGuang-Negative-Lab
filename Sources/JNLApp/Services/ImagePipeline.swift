@@ -762,7 +762,8 @@ actor ImagePipeline: StudioSourceReader {
             bounds: CGRect(x: 0, y: 0, width: width, height: height), format: .RGBAf, colorSpace: analysisColorSpace
         )
         try Task.checkCancellation()
-        guard let map = ScanMap(width: width, height: height, rgba: pixels) else { throw ImagePipelineError.renderFailed }
+        let clippingMode: ScanClippingMode = StudioGeometry.isRAW(asset.url) ? .unavailable : .display
+        guard let map = ScanMap(width: width, height: height, rgba: pixels, clippingMode: clippingMode) else { throw ImagePipelineError.renderFailed }
         return map
     }
 

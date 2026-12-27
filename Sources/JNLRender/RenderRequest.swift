@@ -16,10 +16,14 @@ public struct LinearImage: Sendable {
     public let height: Int
     public let pixels: [SIMD4<Float>]
     public let infrared: [Float]?
+    public let clippingMode: ScanClippingMode
+    public let clippingMask: [UInt8]?
 
-    public init(width: Int, height: Int, pixels: [SIMD4<Float>], infrared: [Float]? = nil) throws {
+    public init(width: Int, height: Int, pixels: [SIMD4<Float>], infrared: [Float]? = nil,
+                clippingMode: ScanClippingMode = .display, clippingMask: [UInt8]? = nil) throws {
         guard width > 0, height > 0, width <= Int.max / 16 / height,
-            pixels.count == width * height, infrared == nil || infrared?.count == pixels.count
+            pixels.count == width * height, infrared == nil || infrared?.count == pixels.count,
+            clippingMask == nil || clippingMask?.count == pixels.count
         else { throw RenderError.invalidImage }
         // Validate once at the decoder boundary, never in a slider pass.
         guard pixels.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.z.isFinite && $0.w.isFinite }),
@@ -29,6 +33,8 @@ public struct LinearImage: Sendable {
         self.height = height
         self.pixels = pixels
         self.infrared = infrared
+        self.clippingMode = clippingMode
+        self.clippingMask = clippingMask
     }
 
     public init(width: Int, height: Int, rgba: [Float], rowOrder: RGBA8RowOrder) throws {

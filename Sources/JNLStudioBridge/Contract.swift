@@ -663,6 +663,8 @@ struct StudioState: Codable {
     let degraded: [String: String]
     /// Hints about how a photo was scanned. Absent without any.
     let scanWarnings: [String: [ScanWarning]]?
+    /// One roll-level capture hint per affected roll.
+    let rollExposureHints: [String: String]?
     var renderRevisions: [String: Int]
     var metadata: [String: ImageMetadata]
     let selectedAssetID: UUID?

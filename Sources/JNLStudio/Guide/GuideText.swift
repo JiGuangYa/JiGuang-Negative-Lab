@@ -38,14 +38,16 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 
 <!-- topic: copying -->
 ## 拍摄要点
-- 灯箱亮度要均匀、颜色要稳定。关掉房间里的灯，避免反光。
-- 相机与底片保持平行，对焦放在颗粒上。
-- 用 RAW 拍摄，整卷使用同一组手动曝光和白平衡。
-- 曝光以片边的透明片基为准：越亮越好，但任何一个颜色都不能过曝。
-- 画面四周留一点片边。JNL 靠它测量片基的颜色。
-- 齿孔可以拍进来，JNL 会自己避开。
+1. 整卷使用同一组手动快门、光圈和 ISO，不要用光圈优先或自动 ISO。厚片和薄片都保持同样的曝光，JNL 会校正它们的亮度。某一格特别厚时，可以用更长曝光重拍，但要留出片边。
+2. 在片边或画格之间的空隙上设曝光，不要对着画面或裸灯。尽量拍亮，但绿色不能溢出。相机直方图来自 JPEG，所以让绿色峰值靠近右边但不要碰到边缘。橙色片基的红色峰值可以碰到边缘，齿孔溢出也不影响结果。不同相机和胶片会有一点差别，拍一组包围曝光测试最可靠。
+3. 使用任意固定白平衡、RAW 和相机的基础 ISO。
+4. 每格都留一点片边或间隙，JNL 靠它测量片基。
+5. 使用均匀、全亮度且颜色好的光源，先预热；关掉房间里的灯，并遮住胶片周围的裸光，避免眩光。
+6. 相机与底片保持平行，在工作光圈（约 f/5.6–f/8）手动对焦到颗粒上；用自拍或遥控，压平底片并吹干净灰尘。
+7. 每套机位拍一张空白灯箱图作平场，任何设置改变后都要再拍一张。
+8. 按画格顺序拍摄，中途不要碰翻拍台。
 
-翻拍过曝、欠曝或者明显不如整卷清晰时，画格号旁边会出现一个小标记，把指针停在上面可以看到原因。
+画格号旁边的小标记表示翻拍过曝、欠曝或明显不如整卷清晰，把指针停在上面可以看到原因。
 
 <!-- topic: flat-field -->
 ## 平场：四角发暗时
@@ -880,12 +882,14 @@ A good copy saves work in every later step.
 
 <!-- topic: copying -->
 ## What matters
-- Use an even light with steady colour. Switch off the room lights to avoid reflections.
-- Keep the camera parallel to the film and focus on the grain.
-- Shoot RAW, with the same manual exposure and white balance for the whole roll.
-- Expose for the clear film at the edge: as bright as possible, but with no colour clipped.
-- Leave a little film edge around the picture. JNL measures the film base there.
-- Sprocket holes may be in the picture. JNL avoids them.
+1. Use one manual shutter speed, aperture and ISO for the whole roll. Do not use aperture priority or auto ISO. Dense and thin frames keep the same exposure because JNL corrects their brightness. If a frame is unusually dense, you may retake it longer with some rebate visible.
+2. Set the exposure on clear film at the rebate or the gap between frames, never on the picture or bare light. Make it as bright as possible without clipping green. The camera histogram is made from its JPEG, so bring the green peak close to the right edge without touching it. The red peak may touch the edge on orange clear film. Clipped sprocket holes do not matter. This differs a little by camera and film, so a bracketed test shot is the sure way to check.
+3. Use any fixed white balance, RAW and base ISO.
+4. Leave some rebate or a gap in every frame. JNL measures the film base there.
+5. Use even, full-brightness light with good colour. Let it warm up, switch off room lights and mask bare light around the film to avoid flare.
+6. Keep the camera parallel, focus manually on grain at the working aperture (about f/5.6–f/8), use a self-timer or remote, keep the film flat and blow dust clean.
+7. Take one blank-light shot per setup for the flat field, and take it again after any change.
+8. Keep frame order and do not touch the setup in the middle of a roll.
 
 A small mark beside the frame number means that the copy is overexposed, underexposed or clearly softer than the rest of the roll. Point at it to see why.
 

@@ -9,6 +9,8 @@ public enum ScanWarning: String, CaseIterable, Codable, Hashable, Sendable {
     case underexposed
     /// Fine detail is much weaker than in the rest of the roll.
     case soft
+    /// The newest tethered frame was exposed differently from earlier frames.
+    case exposureChanged
 }
 
 /// One scan, measured before any correction.
@@ -30,8 +32,8 @@ public struct ScanCheck: Hashable, Sendable {
     /// The scan is measured this large, and not at all if it is much smaller.
     public static let longEdge = 1_600
     private static let smallestEdge = 1_100
-    /// Full, less what resampling and rounding take away.
-    private static let full: Float = 0.985
+    /// Display-referred clipping is measured just below the nominal 1.0 ceiling.
+    private static let displayFull: Float = 0.985
 
     /// - Parameters:
     ///   - frame: the picture on the film, its origin at the bottom left.
@@ -58,12 +60,24 @@ public struct ScanCheck: Hashable, Sendable {
     }
 
     private static func clipping(_ scan: ScanMap, _ columns: Range<Int>, _ rows: Range<Int>, base: RGBValue?) -> Double {
+        guard scan.clippingMode != .unavailable else { return 0 }
+        let limits = RGBValue(red: Double(displayFull), green: Double(displayFull), blue: Double(displayFull))
         var some = 0, all = 0
         scan.withPixels { pixels in
             for y in rows {
                 for x in columns {
-                    let i = (y * scan.width + x) * 4
-                    let count = (pixels[i] >= full ? 1 : 0) + (pixels[i + 1] >= full ? 1 : 0) + (pixels[i + 2] >= full ? 1 : 0)
+                    let pixelIndex = y * scan.width + x
+                    let i = pixelIndex * 4
+                    let count: Int
+                    if let mask = scan.clippingMask {
+                        let bits = mask[pixelIndex]
+                        let usable = bits & 0b110
+                        count = bits == 0b111 ? 3 : (usable == 0 ? 0 : (usable & 2 == 0 ? 1 : (usable & 4 == 0 ? 1 : 2)))
+                    } else {
+                        count = (Double(pixels[i]) >= limits.red ? 1 : 0)
+                            + (Double(pixels[i + 1]) >= limits.green ? 1 : 0)
+                            + (Double(pixels[i + 2]) >= limits.blue ? 1 : 0)
+                    }
                     if count == 3 { all += 1 } else if count > 0 { some += 1 }
                 }
             }

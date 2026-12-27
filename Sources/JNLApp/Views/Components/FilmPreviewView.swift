@@ -423,9 +423,13 @@ struct FilmPreviewView: View {
                 } description: {
                     Text("支持 NEF、CR3、ARW、DNG 等相机 RAW 以及 TIFF、JPEG、PNG、HEIC。可直接把文件夹拖进窗口。")
                 } actions: {
-                    Button("导入胶片…") { store.importWithPanel() }
-                        .buttonStyle(.glassProminent)
-                        .disabled(store.isImporting)
+                    HStack(spacing: 10) {
+                        Button("导入胶片…") { store.importWithPanel() }
+                            .buttonStyle(.glassProminent)
+                            .disabled(store.isImporting)
+                        Button(L10n.catalogueTitle("tether.copyingGuide", fallback: "查看完整翻拍要点")) { store.openGuide("copying") }
+                            .buttonStyle(.link)
+                    }
                 }
             } else {
                 ContentUnavailableView {

@@ -1458,6 +1458,17 @@
 "windows.consistency.table" = "以表格顯示";
 "windows.consistency.measuring" = "正在測量 %@ 張…";
 "windows.consistency.even" = "整卷一致，沒有異常畫格";
+"consistency.exposureHint" = "翻拍曝光有變化：%@";
+"consistency.exposure-short" = "翻拍曝光有變化";
+"consistency.lampApertureAdvice" = "，檢查燈箱預熱，並用膠帶固定光圈環";
+"consistency.manualExposureAdvice" = "，請整卷使用手動曝光";
+"consistency.baseDifference" = "約 %@ 檔";
+"consistency.shutterRange" = "（快門 %@）";
+"consistency.shutter" = "快門 %@";
+"consistency.aperture" = "光圈 %@";
+"consistency.iso" = "ISO %@";
+"consistency.exposure-hint" = "整卷曝光提示";
+"library.roll-exposure-hint" = "膠卷曝光變化提示";
 "windows.consistency.found" = "%@ 張畫格與整卷不一致";
 "windows.consistency.foundOne" = "1 張畫格與整卷不一致";
 "windows.consistency.tooFew" = "至少要有 3 張用同一台相機翻拍的畫格才能比較";
@@ -1918,6 +1929,8 @@
 "windows.scan.brief.soft" = "可能失焦";
 "windows.scan.underexposed" = "翻拍曝光不足，片基太暗";
 "windows.scan.soft" = "明顯不如整卷清晰，翻拍可能失焦";
+"windows.scan.brief.exposureChanged" = "曝光有變化";
+"windows.scan.exposureChanged" = "這一張的翻拍曝光和前面不同。底片還在翻拍架上，可以現在重拍。";
 "windows.inspector.info.exported" = "上次匯出";
 "windows.inspector.info.exported-file" = "顯示匯出檔案";
 "windows.studio.nothingChanged" = "沒有匯出後改過的照片";
@@ -2034,6 +2047,8 @@
 "tether.title" = "連線翻拍";
 "tether.subtitle" = "相機每拍一張，照片就自動進入 JNL。";
 "tether.hint" = "在相機的連線拍攝軟體裡把儲存位置設為這個資料夾。RAW 和 JPEG 一起儲存時，只匯入 RAW。";
+"tether.copyingChecklist" = "開始前：整卷固定曝光和白平衡；在片基上看綠色直方圖；每格留片邊或間隙；用 RAW 和均勻光；拍一張空白燈箱圖作平場。";
+"tether.copyingGuide" = "查看完整翻拍要點";
 "tether.noFolder" = "尚未選擇";
 "tether.choose" = "選擇…";
 "tether.change" = "更改…";

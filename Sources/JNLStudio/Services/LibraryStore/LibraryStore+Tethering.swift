@@ -73,6 +73,8 @@ package struct TetherSession: Equatable, Sendable {
     package fileprivate(set) var rollID: UUID?
     package fileprivate(set) var received = 0
     package fileprivate(set) var latestID: UUID?
+    /// Originals received during this tether session, excluding older roll photos.
+    package fileprivate(set) var receivedIDs = Set<UUID>()
     /// Photos that arrived while another one had to stay in view.
     package fileprivate(set) var unseen = 0
     package fileprivate(set) var pending = 0
@@ -324,6 +326,7 @@ package extension LibraryStore {
         let newest = ids.last!, isFirst = session.received == 0
         tether?.rollID = roll.id
         tether?.received += ids.count
+        tether?.receivedIDs.formUnion(ids)
         tether?.latestID = newest
         countPending()
         let follows = canShowArrival(in: session) && (isFirst || isShowing(roll: roll.id))
