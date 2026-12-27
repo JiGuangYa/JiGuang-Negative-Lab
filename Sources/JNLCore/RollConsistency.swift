@@ -10,7 +10,7 @@ public enum RollConsistencyIssue: String, CaseIterable, Codable, Hashable, Senda
 }
 
 /// One frame of a roll with the measurements of its scan, if there are any.
-public struct RollScan: Sendable {
+public struct RollScan: Hashable, Sendable {
     public var id: UUID
     public var number: Int
     public var statistics: DensityStatistics?
@@ -177,7 +177,12 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
                 - LinearDensityAnalyzer.median(Array(bases.prefix(third)))
             if abs(change) >= Self.minimumDrift { drift = change }
         }
-        exposureHint = Self.exposureHint(scans, allowNewestOutlier: false)
+        exposureHint = Self.exposureHint(scans)
+    }
+
+    /// The warning alone, without comparing the pictures.
+    public static func exposureHint(_ scans: [RollScan]) -> RollExposureHint? {
+        exposureHint(scans, allowNewestOutlier: false)
     }
 
     /// Compares only the newest tethered frame with the earlier frames. A
@@ -233,23 +238,10 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
             if allowNewestOutlier {
                 guard latestDiffers else { continue }
             } else if levels.count >= 4 {
-                let hasSingleOutlier = levels.indices.contains { excluded in
-                    let remaining = levels.enumerated().compactMap { index, value in index == excluded ? nil : value }
-                    return (remaining.max()! - remaining.min()!) <= 1 / 3
-                }
-                if hasSingleOutlier { continue }
+                let sorted = levels.sorted()
+                if min(sorted[sorted.count - 1] - sorted[1], sorted[sorted.count - 2] - sorted[0]) <= 1 / 3 { continue }
             }
-            let previous = matching.map { item -> (id: UUID, value: Double) in
-                let red = log2(max(item.base.red, 1e-9))
-                let green = log2(max(item.base.green, 1e-9))
-                let blue = log2(max(item.base.blue, 1e-9))
-                return (id: item.id, value: (red + 2 * green + blue) / 4)
-            }
-            let changed: [UUID] = previous.enumerated().compactMap { index, frame in
-                guard index > 0 else { return nil }
-                let middle = LinearDensityAnalyzer.median(previous[..<index].map(\.value))
-                return abs(frame.value - middle) > 1 / 3 ? frame.id : nil
-            }
+            let changed = Self.changes(in: levels).map { matching[$0].id }
             let middle = LinearDensityAnalyzer.median(levels)
             let metadata = Self.metadataRanges(matching.map { $0.session })
             return RollExposureHint(setting: .filmBase, minimum: low - middle, maximum: high - middle, rangeEV: span,
@@ -287,11 +279,7 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
                     && abs(values.last! - LinearDensityAnalyzer.median(Array(values.dropLast()))) > 1 / 3
                 guard latestDiffers else { continue }
             }
-            let changed: [UUID] = values.enumerated().compactMap { index, value in
-                guard index > 0 else { return nil }
-                let middle = LinearDensityAnalyzer.median(Array(values[..<index]))
-                return abs(value - middle) > 1 / 3 ? group[index].id : nil
-            }
+            let changed = Self.changes(in: values).map { group[$0].id }
             let setting: RollExposureHintSetting
             let minimum: Double, maximum: Double
             if useTime, let min = times.min(), let max = times.max(), log2(max / min) > 1 / 3 { setting = .shutter; minimum = min; maximum = max
@@ -305,6 +293,24 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
                                     changedFrameIDs: changed)
         }
         return nil
+    }
+
+    /// The values more than a third of a stop from the median of those before.
+    private static func changes(in values: [Double]) -> [Int] {
+        var sorted = [Double](), found = [Int]()
+        for (index, value) in values.enumerated() {
+            if index > 0 {
+                let middle = (sorted[(index - 1) / 2] + sorted[index / 2]) / 2
+                if abs(value - middle) > 1 / 3 { found.append(index) }
+            }
+            var low = 0, high = index
+            while low < high {
+                let half = (low + high) / 2
+                if sorted[half] < value { low = half + 1 } else { high = half }
+            }
+            sorted.insert(value, at: low)
+        }
+        return found
     }
 
     private static func metadataRanges(_ sessions: [DensityScanSession]) -> (shutter: (min: Double?, max: Double?), iso: (min: Double?, max: Double?), aperture: (min: Double?, max: Double?)) {

@@ -31,105 +31,74 @@ struct ExposureHintCacheTests {
         session.bridge.snapshot().rollExposureHints?[roll.id.uuidString]
     }
 
-    private func cacheFingerprint(_ session: Session, _ roll: FilmRoll) -> Int? {
-        _ = session.bridge.snapshot()
-        return session.bridge.store.exposureHintCache[roll.id]?.fingerprint
+    /// A hint made afresh, whatever was kept.
+    private func freshText(_ session: Session, _ roll: FilmRoll) -> String? {
+        session.bridge.store.exposureHints.removeAll()
+        session.bridge.store.recheckExposureHints()
+        return hintText(session, roll)
     }
 
-    @Test("Exposure hint cache fingerprints every analysis-relevant change")
-    func invalidatesForPhotoChangesAndLanguage() throws {
+    @Test("Every change that matters for the exposure hint reaches the snapshot, in the language of the app")
+    func followsPhotosAndLanguage() throws {
         let session = try Session()
         defer { session.cleanup() }
         let store = session.bridge.store
-        let assets = makeAssets(6, in: session.root)
-        let roll = FilmRoll(name: "Cache", assets: assets)
-        store.rolls = [roll]
+        let assets = makeAssets(8, in: session.root), roll = FilmRoll(name: "Cache", assets: assets)
+        let other = FilmRoll(name: "Other", assets: makeAssets(6, in: session.root))
+        store.rolls = [roll, other]
         store.selectedRollID = roll.id
         store.selectedAssetID = assets[0].id
+        let first = try #require(hintText(session, roll))
 
-        let first = try #require(cacheFingerprint(session, roll))
-        let firstText = try #require(hintText(session, roll))
-        #expect(store.exposureHintCache.count == 1)
-        #expect(cacheFingerprint(session, roll) == first)
+        func check(changes: Bool, _ what: Comment, _ edit: () -> Void) {
+            let before = hintText(session, roll)
+            edit()
+            let after = hintText(session, roll)
+            #expect((after != before) == changes, what)
+            #expect(after == freshText(session, roll), what)
+        }
+        check(changes: false, "slider") { store.mutateAsset(assets[0].id) { $0.adjustments.exposure = 1 } }
+        check(changes: true, "analysis") { store.mutateAsset(assets[0].id) { $0.filmAnalysis?.densityStatistics = statistics(0.25) } }
+        check(changes: true, "trash") { store.mutateAsset(assets[0].id) { $0.trashedAt = .now } }
+        check(changes: true, "restored") { store.mutateAsset(assets[0].id) { $0.trashedAt = nil } }
+        // The shot of a panorama does not count, unless that is in the trash.
+        let panorama = other.assets[0].id
+        check(changes: true, "stitched") { store.mutateAsset(assets[0].id) { $0.stitchedInto = panorama } }
+        check(changes: true, "panorama in the trash") { store.mutateAsset(panorama) { $0.trashedAt = .now } }
+        check(changes: true, "panorama restored") { store.mutateAsset(panorama) { $0.trashedAt = nil } }
+        check(changes: true, "panorama deleted") { store.rolls[1].assets.removeFirst() }
+        check(changes: true, "written directly") { store.rolls[0].assets[0].filmAnalysis?.densityStatistics = statistics(1) }
+        check(changes: false, "copy") { store.createVirtualCopies() }
+        #expect(hintText(session, roll) == first)
 
-        let photo = assets[0]
-        store.mutateAsset(photo.id) { $0.filmAnalysis?.densityStatistics = statistics(0.25) }
-        let changedAnalysis = try #require(cacheFingerprint(session, roll))
-        #expect(changedAnalysis != first)
-        #expect(try #require(hintText(session, roll)) != firstText)
-
-        store.mutateAsset(photo.id) { $0.isBlackAndWhite = true }
-        let changedKind = try #require(cacheFingerprint(session, roll))
-        #expect(changedKind != changedAnalysis)
-
-        store.createVirtualCopies()
-        let changedCopy = try #require(cacheFingerprint(session, roll))
-        #expect(store.rolls[0].assets.map(\.isVirtualCopy).contains(true))
-        #expect(changedCopy == changedKind)
-        #expect(hintText(session, roll) != nil)
-
-        let copy = try #require(store.rolls[0].assets.first { $0.isVirtualCopy })
-        store.mutateAsset(copy.id) { $0.trashedAt = Date(timeIntervalSinceReferenceDate: 1) }
-        let trashed = try #require(cacheFingerprint(session, roll))
-        #expect(trashed != changedCopy)
-        store.mutateAsset(copy.id) { $0.trashedAt = nil }
-        let restored = try #require(cacheFingerprint(session, roll))
-        #expect(restored != trashed)
-
-        store.mutateAsset(copy.id) { $0.stitchedFrom = [UUID()] }
-        let stitched = try #require(cacheFingerprint(session, roll))
-        #expect(stitched != restored)
-
-        let second = FilmRoll(name: "Removed", assets: makeAssets(6, in: session.root))
-        store.rolls.append(second)
-        _ = cacheFingerprint(session, second)
-        #expect(store.exposureHintCache[second.id] != nil)
-        if let index = store.rolls.firstIndex(where: { $0.id == second.id }) { store.rolls[index].removedAt = Date.now }
-        #expect(store.rolls.first { $0.id == second.id }?.removedAt != nil)
-        _ = session.bridge.snapshot()
-        #expect(store.exposureHintCache[second.id] == nil)
-
-        let slideIDs = store.rolls[0].assets.map(\.id)
-        for id in slideIDs { store.mutateAsset(id) { $0.isSlide = true } }
-        #expect(hintText(session, roll) == nil)
-        let beforeLanguage = try #require(store.exposureHintCache[roll.id]?.fingerprint)
         session.platform.defaults.set("en", forKey: "JNLLanguage")
-        let english = session.bridge.snapshot()
-        #expect(english.preferences.language == .english)
-        #expect(store.exposureHintCache[roll.id]?.fingerprint == beforeLanguage)
-        session.platform.defaults.set("zh-Hans", forKey: "JNLLanguage")
-        let chinese = session.bridge.snapshot()
-        #expect(chinese.preferences.language == .simplifiedChinese)
-        #expect(store.exposureHintCache[roll.id]?.fingerprint == beforeLanguage)
+        // The tests have no tables, so only that it is worded again.
+        _ = session.bridge.snapshot()
+        #expect(session.bridge.exposureHints?.language == "en")
+        session.platform.defaults.removeObject(forKey: "JNLLanguage")
+
+        #expect(store.exposureHints[other.id] != nil)
+        store.rolls[1].removedAt = .now
+        #expect(hintText(session, other) == nil && store.exposureHints[other.id] == nil)
+        for asset in store.rolls[0].assets { store.mutateAsset(asset.id) { $0.isSlide = true } }
+        #expect(hintText(session, roll) == nil)
     }
-    @Test("Bridge snapshots reuse cached exposure analyses")
-    func snapshotCachePerformance() throws {
+
+    @Test("Only a roll whose photos changed is compared again")
+    func comparesOnlyWhatChanged() throws {
         let session = try Session()
         defer { session.cleanup() }
         let store = session.bridge.store
-        for (rollCount, photoCount) in [(100, 36), (300, 36), (3, 1_000)] {
-            store.rolls = (0..<rollCount).map { index in
-                FilmRoll(name: "R\(index)", assets: makeAssets(photoCount, in: session.root))
-            }
-            store.exposureHintCache.removeAll()
-            let clock = ContinuousClock()
-            let firstStart = clock.now
-            _ = session.bridge.snapshot()
-            let first = firstStart.duration(to: clock.now)
-            let nextStart = clock.now
-            _ = session.bridge.snapshot()
-            let next = nextStart.duration(to: clock.now)
-            let firstRoll = try #require(store.rolls.first)
-            let sliderPhoto = try #require(firstRoll.assets.first)
-            store.mutateAsset(sliderPhoto.id) { $0.adjustments.exposure += 0.1 }
-            let sliderStart = clock.now
-            _ = session.bridge.snapshot()
-            let slider = sliderStart.duration(to: clock.now)
-            let revisions = Set(store.exposureHintCache.values.map(\.fingerprint))
-            print("exposure hint cache \(rollCount)x\(photoCount): first=\(first), next=\(next), slider=\(slider), cache=\(store.exposureHintCache.count), revisions=\(revisions.count)")
-            #expect(store.exposureHintCache.count == rollCount)
-            #expect(revisions.count == 1)
-        }
+        store.rolls = (0..<20).map { FilmRoll(name: "R\($0)", assets: makeAssets(36, in: session.root)) }
+        _ = session.bridge.snapshot()
+        #expect(store.exposureHintsChecked.count == 20 && store.exposureHints.count == 20)
+        let revision = store.exposureHintRevision, id = store.rolls[3].assets[5].id
+        store.mutateAsset(id) { $0.adjustments.exposure += 0.1 }
+        #expect(store.exposureHintRevision == revision && store.exposureHintsChecked.count == 20)
+        store.mutateAsset(id) { $0.filmAnalysis?.densityStatistics = statistics(0.3) }
+        #expect(store.exposureHintsChecked == Set(store.rolls.map(\.id)).subtracting([store.rolls[3].id]))
+        _ = session.bridge.snapshot()
+        #expect(store.exposureHintsChecked.count == 20)
     }
 
     @Test("Undo restores hint text after trash and reanalysis")

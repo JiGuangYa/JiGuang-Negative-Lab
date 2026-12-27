@@ -652,12 +652,11 @@ package final class LibraryStore {
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
     @ObservationIgnored var consistencyIsStale = false
-    @ObservationIgnored var exposureHintCache: [UUID: (fingerprint: Int, signature: [ExposureHintSignature], hint: RollExposureHint?, message: StudioMessage?)] = [:]
-    @ObservationIgnored var exposureHintRevisions: [UUID: Int] = [:]
-    @ObservationIgnored var exposureHintDirtyRolls = Set<UUID>()
-    @ObservationIgnored var exposureHintEpoch = 0
-    @ObservationIgnored var exposureHintCollectionRevision = 0
-    @ObservationIgnored var exposureHintLastCheck = Date.distantPast
+    /// By roll, with the scans each was made from.
+    @ObservationIgnored var exposureHints: [UUID: (scans: [RollScan], hint: RollExposureHint?)] = [:]
+    /// The rolls whose photos have not changed since.
+    @ObservationIgnored var exposureHintsChecked = Set<UUID>()
+    @ObservationIgnored package internal(set) var exposureHintRevision = 0
     /// See `LibraryStore+ScanCheck.swift`. By family.
     package internal(set) var scanWarnings: [UUID: [ScanWarning]] = [:]
     @ObservationIgnored var scanChecks: [UUID: MeasuredScan] = [:]
@@ -2998,7 +2997,7 @@ package final class LibraryStore {
         guard let location = location(of: id) else { return }
         let family = copyFamilies.isEmpty ? nil : copyFamilies[rolls[location.roll].assets[location.asset].familyID]
         let rollID = rolls[location.roll].id
-        let beforeHint = ExposureHintSignature(rolls[location.roll].assets[location.asset])
+        let beforeHint = ExposureHintInput(rolls[location.roll].assets[location.asset])
         let before = family == nil ? nil : rolls[location.roll].assets[location.asset]
         let contribution = Self.rollDensityContribution(of: rolls[location.roll].assets[location.asset])
         let compared = showsConsistency ? rolls[location.roll].assets[location.asset] : nil
@@ -3020,13 +3019,11 @@ package final class LibraryStore {
             }
         }
         isMutatingAssetInPlace = false
-        let afterHint = ExposureHintSignature(rolls[location.roll].assets[location.asset])
+        let afterHint = ExposureHintInput(rolls[location.roll].assets[location.asset])
         if beforeHint != afterHint {
-            invalidateExposureHint(for: rollID)
-            if beforeHint.trashed != afterHint.trashed || beforeHint.stitchedInto != afterHint.stitchedInto {
-                let affected = rolls.filter { $0.assets.contains { $0.stitchedInto == id } }.map(\.id)
-                invalidateExposureHints(for: affected)
-            }
+            // The shots of a panorama count again once it is in the trash,
+            // whichever roll they are in.
+            recheckExposureHints(of: beforeHint.isTrashed == afterHint.isTrashed ? rollID : nil)
         }
         if let development { noteDevelopment(of: id, from: development, to: rolls[location.roll].assets[location.asset].adjustments) }
         if let family, let before {
@@ -3102,8 +3099,7 @@ package final class LibraryStore {
 
     private func libraryContentDidChange() {
         if !isMutatingAssetInPlace {
-            exposureHintDirtyRolls.formUnion(rolls.map(\.id))
-            exposureHintCollectionRevision &+= 1
+            recheckExposureHints()
             assetLocationsAreValid = false
             // Structural edits (including undo) can replace the profile at
             // any index. Even corrupt payloads can share a revision UUID.
@@ -3113,7 +3109,7 @@ package final class LibraryStore {
                 }
             }
             // Imports, undo, trash, flat-field changes and the like can move
-            // any roll base. In-place edits are checked in `mutateAsset`.
+            // any roll base; in-place edits are checked in `mutateAsset`.
             refreshRollDensityReferences(in: nil)
             setNeedsConsistency()
         }

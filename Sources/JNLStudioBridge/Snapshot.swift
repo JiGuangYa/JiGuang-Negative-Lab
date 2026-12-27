@@ -50,23 +50,11 @@ extension StudioBridge {
     }
 
     private func rollExposureHints() -> [String: String]? {
-        let language = platform.defaults.string(forKey: "JNLLanguage")
-        let revision = store.exposureHintSnapshotRevision()
-        if let cached = exposureHintSnapshotCache,
-           cached.language == language,
-           cached.epoch == revision.epoch,
-           cached.collectionRevision == revision.collection {
-            return cached.values
-        }
-        let active = store.activeRolls
-        let activeIDs = Set(active.map(\.id))
-        store.pruneExposureHintCache(keeping: activeIDs)
-        store.refreshExposureHints(for: active)
-        let hints = Dictionary(uniqueKeysWithValues: active.compactMap { roll in
-            store.exposureHintMessage(of: roll).map { (roll.id.uuidString, $0.text) }
-        })
-        let values = hints.isEmpty ? nil : hints
-        exposureHintSnapshotCache = (language, revision.epoch, revision.collection, values)
+        let language = platform.defaults.string(forKey: "JNLLanguage"), revision = store.exposureHintRevision
+        if let known = exposureHints, known.language == language, known.revision == revision { return known.values }
+        let messages = store.exposureHintMessages()
+        let values = messages.isEmpty ? nil : Dictionary(uniqueKeysWithValues: messages.map { ($0.key.uuidString, $0.value.text) })
+        exposureHints = (language, revision, values)
         return values
     }
 

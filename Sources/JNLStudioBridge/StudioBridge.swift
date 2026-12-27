@@ -47,7 +47,7 @@ package final class StudioBridge {
     var revision = 0
     var fingerprints = [UUID: (ThumbnailRenderFingerprint, Int)]()
     private var nextRenderRevision = 0
-    var exposureHintSnapshotCache: (language: String?, epoch: Int, collectionRevision: Int, values: [String: String]?)?
+    var exposureHints: (language: String?, revision: Int, values: [String: String]?)?
 
     func renderRevision(for asset: FilmAsset) -> Int {
         let fingerprint = store.thumbnailFingerprint(for: asset)

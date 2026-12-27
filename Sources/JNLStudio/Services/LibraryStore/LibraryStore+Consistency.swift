@@ -33,36 +33,25 @@ struct ConsistencyMeasurement {
     let statistics: DensityStatistics?
 }
 
-struct ExposureHintSignature: Equatable {
-    let id: UUID
+/// What decides whether and how a photo counts for the exposure hint.
+struct ExposureHintInput: Equatable {
     let familyID: UUID
-    let trashed: Bool
-    let statistics: DensityStatistics?
+    let isTrashed: Bool
     let isBlackAndWhite: Bool
     let isSlide: Bool
     let isStitched: Bool
-    let isVirtualCopy: Bool
-    let isVirtualFrame: Bool
-    let stitchedFrom: [UUID]?
     let stitchedInto: UUID?
+    let statistics: DensityStatistics?
 
     init(_ asset: FilmAsset) {
-        id = asset.id
         familyID = asset.familyID
-        trashed = asset.trashedAt != nil
-        statistics = asset.filmAnalysis?.densityStatistics
+        isTrashed = asset.trashedAt != nil
         isBlackAndWhite = asset.isBlackAndWhite == true
         isSlide = asset.isSlide == true
         isStitched = asset.isStitched
-        isVirtualCopy = asset.isVirtualCopy
-        isVirtualFrame = asset.isVirtualFrame
-        stitchedFrom = asset.stitchedFrom
         stitchedInto = asset.stitchedInto
+        statistics = asset.filmAnalysis?.densityStatistics
     }
-}
-
-extension FilmRoll {
-    var exposureHintSignature: [ExposureHintSignature] { assets.map(ExposureHintSignature.init) }
 }
 
 package extension LibraryStore {
@@ -106,63 +95,37 @@ package extension LibraryStore {
         return notes
     }
 
-    private func computeExposureHint(for roll: FilmRoll, signature: [ExposureHintSignature]) {
-        let fingerprint = exposureHintRevisions[roll.id, default: 0]
-        let scans = consistencyAssets(of: roll).enumerated().compactMap { index, asset -> RollScan? in
-            RollScan(id: asset.id, number: index + 1, statistics: asset.filmAnalysis?.densityStatistics,
-                     isBlackAndWhite: asset.isBlackAndWhite == true)
-        }
-        let hint = RollConsistencyReport(scans).exposureHint
-        let message = hint.map { StudioMessage("consistency.exposureHint", "翻拍曝光有变化：%@", exposureHintDetail($0)) }
-        exposureHintCache[roll.id] = (fingerprint, signature, hint, message)
-        exposureHintDirtyRolls.remove(roll.id)
-    }
-
-    private func refreshExposureHint(for roll: FilmRoll) {
-        let signature = roll.exposureHintSignature
-        if let cached = exposureHintCache[roll.id], cached.signature == signature,
-           !exposureHintDirtyRolls.contains(roll.id) { return }
-        computeExposureHint(for: roll, signature: signature)
-    }
-
-    func refreshExposureHints(for rolls: [FilmRoll]) {
-        let now = Date.now
-        guard now.timeIntervalSince(exposureHintLastCheck) >= 0.5 else { return }
-        exposureHintLastCheck = now
-        let dirty = exposureHintDirtyRolls
-        for roll in rolls where dirty.contains(roll.id) || exposureHintCache[roll.id] == nil {
-            let signature = roll.exposureHintSignature
-            guard exposureHintCache[roll.id]?.signature != signature || dirty.contains(roll.id) else { continue }
-            computeExposureHint(for: roll, signature: signature)
-        }
-        exposureHintDirtyRolls.subtract(dirty)
-    }
-
-    func invalidateExposureHint(for rollID: UUID) {
-        exposureHintEpoch &+= 1
-        exposureHintRevisions[rollID, default: 0] &+= 1
-        exposureHintDirtyRolls.insert(rollID)
-        exposureHintCache.removeValue(forKey: rollID)
-    }
-
-    func invalidateExposureHints(for rollIDs: some Sequence<UUID>) {
-        for rollID in rollIDs { invalidateExposureHint(for: rollID) }
-    }
-
-    func pruneExposureHintCache(keeping ids: Set<UUID>) {
-        exposureHintCache = exposureHintCache.filter { ids.contains($0.key) }
-        exposureHintRevisions = exposureHintRevisions.filter { ids.contains($0.key) }
-        exposureHintDirtyRolls = exposureHintDirtyRolls.filter { ids.contains($0) }
-    }
-
-    func exposureHintSnapshotRevision() -> (epoch: Int, collection: Int) {
-        (exposureHintEpoch, exposureHintCollectionRevision)
+    /// A photo or the library changed in a way that can change the hints.
+    /// They are compared with their photos when they are next read.
+    func recheckExposureHints(of rollID: UUID? = nil) {
+        exposureHintRevision &+= 1
+        if let rollID { exposureHintsChecked.remove(rollID) } else { exposureHintsChecked.removeAll(keepingCapacity: true) }
     }
 
     /// Exposure hint for a roll even before its consistency panel is opened.
     func exposureHintMessage(of roll: FilmRoll) -> StudioMessage? {
-        refreshExposureHint(for: roll)
-        return exposureHintCache[roll.id]?.message
+        if !exposureHintsChecked.contains(roll.id) {
+            let scans = consistencyAssets(of: roll).enumerated().map { index, asset in
+                RollScan(id: asset.id, number: index + 1, statistics: asset.filmAnalysis?.densityStatistics,
+                         isBlackAndWhite: asset.isBlackAndWhite == true)
+            }
+            if exposureHints[roll.id]?.scans != scans {
+                exposureHints[roll.id] = (scans, RollConsistencyReport.exposureHint(scans))
+            }
+            exposureHintsChecked.insert(roll.id)
+        }
+        // Worded here: the language can change.
+        return exposureHints[roll.id]?.hint.map {
+            StudioMessage("consistency.exposureHint", "翻拍曝光有变化：%@", exposureHintDetail($0))
+        }
+    }
+
+    /// The hints of all rolls in the library, by roll.
+    func exposureHintMessages() -> [UUID: StudioMessage] {
+        let active = activeRolls, ids = Set(active.map(\.id))
+        exposureHints = exposureHints.filter { ids.contains($0.key) }
+        exposureHintsChecked.formIntersection(ids)
+        return Dictionary(uniqueKeysWithValues: active.compactMap { roll in exposureHintMessage(of: roll).map { (roll.id, $0) } })
     }
 
     private func exposureHintDetail(_ hint: RollExposureHint) -> String {
