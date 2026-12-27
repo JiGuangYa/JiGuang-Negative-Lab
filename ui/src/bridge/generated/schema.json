@@ -3222,6 +3222,31 @@
         "stop"
       ]
     },
+    "FilmEdgeCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/FilmEdgeAction"
+        },
+        "sourceID": {
+          "type": "string"
+        },
+        "choice": {
+          "$ref": "#/$defs/FilmEdgeChoice"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "FilmEdgeAction": {
+      "enum": [
+        "chooseSource",
+        "clearSource",
+        "setChoice",
+        "cancelMeasurement"
+      ]
+    },
     "PrintMapCommand": {
       "type": "object",
       "properties": {
@@ -5531,6 +5556,27 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "filmEdge"
+            },
+            "action": {
+              "$ref": "#/$defs/FilmEdgeAction"
+            },
+            "sourceID": {
+              "type": "string"
+            },
+            "choice": {
+              "$ref": "#/$defs/FilmEdgeChoice"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "printMap"
             },
             "action": {
@@ -6591,6 +6637,9 @@
         },
         "negative": {
           "$ref": "#/$defs/NegativeState"
+        },
+        "filmEdge": {
+          "$ref": "#/$defs/FilmEdgeState"
         },
         "printMap": {
           "$ref": "#/$defs/PrintMapState"
@@ -9951,6 +10000,57 @@
         "normal",
         "dense",
         "veryDense"
+      ]
+    },
+    "FilmEdgeState": {
+      "type": "object",
+      "properties": {
+        "measurement": {
+          "$ref": "#/$defs/FilmEdgeMeasurementStatus"
+        },
+        "sourceAssetID": {
+          "type": "string"
+        },
+        "sourceAvailable": {
+          "type": "boolean"
+        },
+        "warning": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "measurement",
+        "sourceAvailable"
+      ]
+    },
+    "FilmEdgeMeasurementStatus": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "$ref": "#/$defs/FilmEdgeMeasurementPhase"
+        },
+        "progress": {
+          "type": "number"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "warning": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "phase",
+        "progress"
+      ]
+    },
+    "FilmEdgeMeasurementPhase": {
+      "enum": [
+        "idle",
+        "measuring",
+        "ready",
+        "refused",
+        "cancelled"
       ]
     },
     "PrintMapState": {

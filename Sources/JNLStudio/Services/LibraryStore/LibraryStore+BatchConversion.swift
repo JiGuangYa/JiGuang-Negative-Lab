@@ -128,7 +128,8 @@ package extension LibraryStore {
                     for: asset,
                     colorLook: colorLook(for: asset),
                     flatFieldProfile: flatFieldProfile(for: asset),
-                    rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: 240
+                    rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: 240,
+                    filmEdgeSource: filmEdgeSource(for: asset)
                 )
                 if Task.isCancelled { break }
                 if let step = frame.missingStep {

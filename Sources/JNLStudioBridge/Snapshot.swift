@@ -260,6 +260,18 @@ extension StudioBridge {
                       roll: $0.roll?.parts, unmeasured: $0.unmeasured, pending: $0.pending,
                       lines: s.negativeReportLines.map(\.parts), isOpen: s.showsNegativeHealth)
             },
+            filmEdge: s.selectedAssetRoll.map { roll in
+                let source = roll.filmEdgeSource
+                let available = source.flatMap { snapshot in
+                    roll.assets.first(where: { $0.id == snapshot.assetID }).map {
+                        !s.isSourceMissing($0) && filmEdgeFingerprint($0) == snapshot.fingerprint
+                    }
+                } ?? false
+                return .init(measurement: s.filmEdgeMeasurement, sourceAssetID: source?.assetID,
+                             sourceAvailable: available,
+                             warning: (!available && s.selectedAsset?.adjustments.resolvedFilmEdgeChoice == .roll)
+                                ? "filmEdge.sourceMissing" : nil)
+            },
             printMap: s.printMap.map {
                 .init(assetID: $0.assetID, lines: $0.lines.map { .init(action: $0.action.parts, time: $0.time.parts) },
                       revision: $0.revision, isBusy: $0.isBusy, file: $0.file?.path)

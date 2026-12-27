@@ -139,7 +139,8 @@ package extension LibraryStore {
                     _ = try await withPagesPaused {
                         try await exportPipeline.export(
                             asset: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),
-                            rollDensityReference: renderedRollDensityReference(for: asset), to: file, recipe: recipe, metadata: metadata
+                            rollDensityReference: renderedRollDensityReference(for: asset), to: file, recipe: recipe, metadata: metadata,
+                            filmEdgeSource: filmEdgeSource(for: asset)
                         )
                     }
                     if !withMetadata { try SharedPhotoFile.removeMetadata(at: file) }

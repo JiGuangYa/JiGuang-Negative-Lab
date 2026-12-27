@@ -94,13 +94,15 @@ public struct RenderRequest: Sendable {
 
     public init(
         source: LinearImage, adjustments: FilmAdjustments = FilmAdjustments(), isConverted: Bool = true,
-        analysis: FilmAnalysis? = nil, target: RenderTarget = .preview(longEdge: 1800)
+        analysis: FilmAnalysis? = nil, target: RenderTarget = .preview(longEdge: 1800),
+        filmEdgeSource: FilmEdgeSourceSnapshot? = nil
     ) {
         self.source = source
         self.adjustments = adjustments
         self.isConverted = isConverted
         self.analysis = analysis
         self.target = target
+        self.filmEdgeSource = filmEdgeSource ?? FilmEdgeRenderContext.source
     }
 }
 

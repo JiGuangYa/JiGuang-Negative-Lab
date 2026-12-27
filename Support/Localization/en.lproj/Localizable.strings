@@ -3181,3 +3181,11 @@
 "windows.studio.stitchLarge" = "The stitched photo would be too large to open on this computer. Use fewer shots.";
 "windows.studio.stitchUnreadable" = "The originals could not be read completely. Check them and try again.";
 "windows.studio.stitchFolder" = "The stitched photo could not be saved in the originals folder “%@”: %@";
+"filmEdge.frameFallback" = "The frame outline was not reliable, so the saved aperture corners were used.";
+"filmEdge.sourceMissing" = "The roll-edge source is unavailable or has changed. The saved snapshot is still used.";
+"filmEdge.reason.insufficientResolution" = "The source needs a real decode with a long edge of at least 3000 pixels.";
+"filmEdge.reason.slide" = "Slides cannot provide a negative roll edge.";
+"filmEdge.reason.not35mmFullFrame" = "Choose a full-frame 35 mm negative.";
+"filmEdge.reason.outsideRoll" = "Choose a photo from this roll.";
+"filmEdge.reason.noWholeHolesOnBothSides" = "Whole perforation holes were not found on both sides.";
+"filmEdge.reason.noBelievableAperture" = "The saved aperture is not a believable full-frame opening.";

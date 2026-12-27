@@ -22,7 +22,8 @@ package extension LibraryStore {
             asset.adjustments.monochrome = nil
             asset.adjustments.toneCurve = nil
             input = try await pipeline.thumbnail(for: asset, colorLook: nil, flatFieldProfile: flatFieldProfile(for: asset),
-                                                 rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: 512)
+                                                 rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: 512,
+                                                 filmEdgeSource: filmEdgeSource(for: asset))
             if source, let input { return input }
         }
         try Task.checkCancellation()

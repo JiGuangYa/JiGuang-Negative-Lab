@@ -747,6 +747,12 @@ export interface NegativeCommand {
   action: NegativeAction
 }
 export type NegativeAction = "toggle" | "measure" | "measureRoll" | "stop"
+export interface FilmEdgeCommand {
+  action: FilmEdgeAction
+  sourceID?: string
+  choice?: FilmEdgeChoice
+}
+export type FilmEdgeAction = "chooseSource" | "clearSource" | "setChoice" | "cancelMeasurement"
 export interface PrintMapCommand {
   action: PrintMapAction
   settings?: PrintMapSettings
@@ -1016,6 +1022,7 @@ export interface StudioState {
   castView?: boolean
   paperAdvice?: StudioPhrase[]
   negative?: NegativeState
+  filmEdge?: FilmEdgeState
   printMap?: PrintMapState
   printMapSettings: PrintMapSettings
   autoLevel?: AutoLevelState
@@ -1858,6 +1865,19 @@ export interface NegativeState {
 }
 export type NegativeStatus = "ready" | "needsBase" | "needsMeasuring" | "analyzing" | "failed"
 export type NegativeVerdict = "thin" | "darkScene" | "normal" | "dense" | "veryDense"
+export interface FilmEdgeState {
+  measurement: FilmEdgeMeasurementStatus
+  sourceAssetID?: string
+  sourceAvailable: boolean
+  warning?: string
+}
+export interface FilmEdgeMeasurementStatus {
+  phase: FilmEdgeMeasurementPhase
+  progress: number
+  reason?: string
+  warning?: string
+}
+export type FilmEdgeMeasurementPhase = "idle" | "measuring" | "ready" | "refused" | "cancelled"
 export interface PrintMapState {
   assetID: string
   lines: PrintMapLineState[]
@@ -2312,6 +2332,7 @@ export type StudioCommand =
   | ({ type: "tether" } & TetherCommand)
   | ({ type: "castView" } & CastViewCommand)
   | ({ type: "negative" } & NegativeCommand)
+  | ({ type: "filmEdge" } & FilmEdgeCommand)
   | ({ type: "printMap" } & PrintMapCommand)
   | ({ type: "burnEdges" } & BurnEdgesCommand)
   | ({ type: "movePhotos" } & MovePhotosCommand)

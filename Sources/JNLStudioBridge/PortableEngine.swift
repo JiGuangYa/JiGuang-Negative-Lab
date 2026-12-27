@@ -132,7 +132,8 @@ private actor ScanCache {
 
     func request(_ asset: FilmAsset, _ flat: FlatFieldProfile? = nil, _ look: ColorLook? = nil,
                  _ reference: RollDensityReference? = nil, _ target: RenderTarget? = nil,
-                 forceAnalysis: Bool = false, draft: Bool = false, keeping: Bool = true) throws -> RenderRequest {
+                 forceAnalysis: Bool = false, draft: Bool = false, keeping: Bool = true,
+                 filmEdgeSource: FilmEdgeSourceSnapshot? = nil) throws -> RenderRequest {
         let edge: Int?
         var retain = keeping
         switch target {
@@ -159,7 +160,7 @@ private actor ScanCache {
         try Task.checkCancellation()
         var input = RenderRequest(source: scan.image, adjustments: asset.adjustments,
                                   isConverted: asset.isConverted, analysis: measured.filmAnalysis,
-                                  target: target ?? .preview(longEdge: 1800))
+                                  target: target ?? .preview(longEdge: 1800), filmEdgeSource: filmEdgeSource)
         input.isSlide = asset.isSlide == true
         input.forceAnalysis = forceAnalysis && !measureScanner
         input.sourceCrop = asset.sourceCrop
@@ -242,6 +243,30 @@ package final class PortableEngine: StudioImageEngine {
         self.encoder = encoder
     }
 
+    package func measureFilmEdgeSource(
+        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+    ) async throws -> FilmEdgeDetector.SourceMeasurement {
+        // No preview limit here.  The cache retains at most this one decode in
+        // the lane and releases it as soon as the measurement is complete.
+        let request = try await cache.request(asset, nil, nil, nil, nil, keeping: false)
+        try Task.checkCancellation()
+        let image = request.source
+        var rgba = [Float](repeating: 0, count: image.pixels.count * 4)
+        for (index, pixel) in image.pixels.enumerated() {
+            let offset = index * 4
+            rgba[offset] = pixel.x
+            rgba[offset + 1] = pixel.y
+            rgba[offset + 2] = pixel.z
+            rgba[offset + 3] = pixel.w
+        }
+        return try FilmEdgeDetector.measureSource(
+            rgba: rgba, width: image.width, height: image.height, aperture: aperture,
+            assetID: asset.id, fingerprint: filmEdgeFingerprint(asset),
+            isSlide: asset.isSlide == true, is35mmFullFrame: true, isInsideRoll: true,
+            minimumLongEdge: minimumLongEdge
+        )
+    }
+
     package func metadata(for url: URL) async -> ImageMetadata {
         // Import keeps unreadable and offline links. The throwing raster
         // request later supplies the actual decoder error to the inspector.
@@ -310,6 +335,24 @@ package final class PortableEngine: StudioImageEngine {
         return try await lane.thumbnail(asset, flatFieldProfile, colorLook, rollDensityReference, Int(maxDimension))
     }
 
+    package func thumbnailFrame(for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
+                                rollDensityReference: RollDensityReference?, maxDimension: CGFloat,
+                                filmEdgeSource: FilmEdgeSourceSnapshot?) async throws -> StudioThumbnail<StudioImage> {
+        try await FilmEdgeRenderContext.$source.withValue(filmEdgeSource) {
+            try await thumbnailFrame(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+                                     rollDensityReference: rollDensityReference, maxDimension: maxDimension)
+        }
+    }
+
+    package func thumbnail(for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
+                           rollDensityReference: RollDensityReference?, maxDimension: CGFloat,
+                           filmEdgeSource: FilmEdgeSourceSnapshot?) async throws -> StudioImage {
+        try await FilmEdgeRenderContext.$source.withValue(filmEdgeSource) {
+            try await thumbnail(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+                                rollDensityReference: rollDensityReference, maxDimension: maxDimension)
+        }
+    }
+
     package func preview(for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
                          rollDensityReference: RollDensityReference?, maxDimension: CGFloat, forceAnalysis: Bool)
         async throws -> StudioFrame<StudioImage> {
@@ -326,6 +369,16 @@ package final class PortableEngine: StudioImageEngine {
                                       clipping: histogram.clipping),
                      filmBase: frame.info.analysis?.filmBase ?? .fallback, analysis: frame.info.analysis,
                      sourceIdentity: identity, missingStep: frame.info.missingStep, crop: frame.info.crop)
+    }
+
+    package func preview(for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
+                         rollDensityReference: RollDensityReference?, maxDimension: CGFloat, forceAnalysis: Bool,
+                         filmEdgeSource: FilmEdgeSourceSnapshot?) async throws -> StudioFrame<StudioImage> {
+        try await FilmEdgeRenderContext.$source.withValue(filmEdgeSource) {
+            try await preview(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+                              rollDensityReference: rollDensityReference, maxDimension: maxDimension,
+                              forceAnalysis: forceAnalysis)
+        }
     }
 
     package func detailPreview(for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
@@ -352,6 +405,17 @@ package final class PortableEngine: StudioImageEngine {
                      rect: CGRect(origin: CGPoint(x: CGFloat(r.x), y: CGFloat(r.y)), size: CGSize(width: CGFloat(r.width), height: CGFloat(r.height))),
                      fullSize: CGSize(width: CGFloat(size.width), height: CGFloat(size.height)),
                      targetLongEdge: CGFloat(frame.info.targetLongEdge), sourceIdentity: identity)
+    }
+
+    package func detailRegion(for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
+                              rollDensityReference: RollDensityReference?, maxDimension: CGFloat,
+                              rect: CGRect?, allowFallback: Bool,
+                              filmEdgeSource: FilmEdgeSourceSnapshot?) async throws -> StudioDetailRegion<StudioImage> {
+        try await FilmEdgeRenderContext.$source.withValue(filmEdgeSource) {
+            try await detailRegion(for: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+                                   rollDensityReference: rollDensityReference, maxDimension: maxDimension,
+                                   rect: rect, allowFallback: allowFallback)
+        }
     }
 
     // ImagePipeline.preparedSource scales the RAW before density, patch
@@ -430,6 +494,16 @@ package final class PortableEngine: StudioImageEngine {
         input.frameLines = settings.captionLines(metadata)
         input.text = text
         return try encoder.export(input, to: destination, recipe: settings, metadata: metadata, sourceURL: asset.url)
+    }
+
+    package func export(asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
+                        rollDensityReference: RollDensityReference?, to destination: URL, recipe: ExportRecipe,
+                        metadata: ExportMetadata?, filmEdgeSource: FilmEdgeSourceSnapshot?) async throws -> Bool {
+        try await FilmEdgeRenderContext.$source.withValue(filmEdgeSource) {
+            try await export(asset: asset, colorLook: colorLook, flatFieldProfile: flatFieldProfile,
+                             rollDensityReference: rollDensityReference, to: destination,
+                             recipe: recipe, metadata: metadata)
+        }
     }
 
     package func stitchShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> StitchShot {

@@ -995,6 +995,33 @@ actor ImagePipeline: StudioSourceReader {
         )
     }
 
+    func measureFilmEdgeSource(
+        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+    ) throws -> FilmEdgeDetector.SourceMeasurement {
+        defer { context.clearCaches() }
+        try Task.checkCancellation()
+        // A nil limit is deliberate.  Edge snapshots are never made from a
+        // preview raster, and the detector itself rejects anything below the
+        // requested long edge.
+        let prepared = try preparedSource(
+            for: asset, flatFieldProfile: nil, maxDimension: nil, forPreview: false,
+            rawDecodeRevision: asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights
+        )
+        let extent = prepared.image.extent.integral
+        let width = max(1, Int(extent.width)), height = max(1, Int(extent.height))
+        var rgba = [Float](repeating: 0, count: width * height * 4)
+        let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
+        context.render(prepared.image, toBitmap: &rgba, rowBytes: width * 16, bounds: extent,
+                       format: .RGBAf, colorSpace: space)
+        try Task.checkCancellation()
+        return try FilmEdgeDetector.measureSource(
+            rgba: rgba, width: width, height: height, aperture: aperture,
+            assetID: asset.id, fingerprint: filmEdgeFingerprint(asset),
+            isSlide: asset.isSlide == true, is35mmFullFrame: true, isInsideRoll: true,
+            minimumLongEdge: minimumLongEdge
+        )
+    }
+
     func analyzeFilmStrip(
         for asset: FilmAsset,
         batchSources: [FilmAsset] = [],
@@ -1865,7 +1892,8 @@ actor ImagePipeline: StudioSourceReader {
                 clearFilm: analysis?.densityStatistics.flatMap { statistics in
                     statistics.hasOwnFilmBorder ? statistics.filmBaseLinear : nil
                 } ?? analysis.map { $0.filmBase.linearRGB } ?? RGBValue(red: 1, green: 1, blue: 1),
-                status: status
+                status: status,
+                sourceSnapshot: FilmEdgeRenderContext.source
             )
         }
 
@@ -2652,8 +2680,16 @@ actor ImagePipeline: StudioSourceReader {
         aperture: NormalizedRect,
         borderTone: NegativeBorderTone,
         clearFilm: RGBValue,
-        status: RenderStatus
+        status: RenderStatus,
+        sourceSnapshot: FilmEdgeSourceSnapshot? = nil
     ) -> CIImage {
+        if let sourceSnapshot, let matte = sourceSnapshot.matte,
+           let roll = compositeRollFilmEdge(
+               developed: developed, aperture: aperture, snapshot: sourceSnapshot,
+               matte: matte, borderTone: borderTone
+           ) {
+            return roll
+        }
         let extent = developed.extent
         let border = borderTone.linearBorderColor
         let paper = borderTone.linearPaperColor
@@ -2669,6 +2705,67 @@ actor ImagePipeline: StudioSourceReader {
                 CIVector(x: clearFilm.red, y: clearFilm.green, z: clearFilm.blue, w: 1)
             ]
         ) ?? status.fallback("片边合成", to: developed)
+    }
+
+    /// Composes a source snapshot after colour work.  The small mask is built
+    /// at the destination size, then Core Image blends the two-tone edge over
+    /// the developed picture.  No source colour or texture is sampled.
+    private func compositeRollFilmEdge(
+        developed: CIImage, aperture: NormalizedRect,
+        snapshot: FilmEdgeSourceSnapshot, matte: FilmEdgeMatte,
+        borderTone: NegativeBorderTone
+    ) -> CIImage? {
+        let extent = developed.extent.integral
+        let width = max(1, Int(extent.width)), height = max(1, Int(extent.height))
+        guard snapshot.corners.count == 4 else { return nil }
+        let border = borderTone.linearBorderColor
+        let paper = borderTone.linearPaperColor
+        var edge = [Float](repeating: 0, count: width * height * 4)
+        var mask = [Float](repeating: 0, count: width * height * 4)
+        let c = snapshot.corners
+        for y in 0..<height {
+            for x in 0..<width {
+                let uv = NormalizedPoint(
+                    x: (Double(x) + 0.5) / Double(width),
+                    y: (Double(y) + 0.5) / Double(height)
+                )
+                let outside = uv.x < aperture.x || uv.y < aperture.y
+                    || uv.x > aperture.maxX || uv.y > aperture.maxY
+                let i = (y * width + x) * 4
+                guard outside else {
+                    edge[i + 3] = 1
+                    continue
+                }
+                let u = (uv.x - aperture.x) / max(1e-9, aperture.width)
+                let v = (uv.y - aperture.y) / max(1e-9, aperture.height)
+                let sourcePoint = NormalizedPoint(
+                    x: c[0].x * ((1 - u) * (1 - v)) + c[1].x * (u * (1 - v))
+                        + c[2].x * (u * v) + c[3].x * ((1 - u) * v),
+                    y: c[0].y * ((1 - u) * (1 - v)) + c[1].y * (u * (1 - v))
+                        + c[2].y * (u * v) + c[3].y * ((1 - u) * v)
+                )
+                let coverage = Float(matte.coverage(at: sourcePoint, feather: 1.5))
+                edge[i] = Float(border.red + (paper.red - border.red) * Double(coverage))
+                edge[i + 1] = Float(border.green + (paper.green - border.green) * Double(coverage))
+                edge[i + 2] = Float(border.blue + (paper.blue - border.blue) * Double(coverage))
+                edge[i + 3] = 1
+                mask[i] = 1
+                mask[i + 3] = 1
+            }
+        }
+        let colorSpace = CGColorSpace(name: CGColorSpace.linearSRGB)!
+        let edgeData = edge.withUnsafeBytes { Data($0) }
+        let maskData = mask.withUnsafeBytes { Data($0) }
+        let edgeImage = CIImage(bitmapData: edgeData, bytesPerRow: width * 16,
+                                size: CGSize(width: width, height: height),
+                                format: .RGBAf, colorSpace: colorSpace)
+        let maskImage = CIImage(bitmapData: maskData, bytesPerRow: width * 16,
+                                size: CGSize(width: width, height: height),
+                                format: .RGBAf, colorSpace: colorSpace)
+        return edgeImage.applyingFilter("CIBlendWithMask", parameters: [
+            kCIInputBackgroundImageKey: developed,
+            kCIInputMaskImageKey: maskImage
+        ]).cropped(to: extent)
     }
 
     /// Each of the two rasters renders its own decode: see `measurementSource`.

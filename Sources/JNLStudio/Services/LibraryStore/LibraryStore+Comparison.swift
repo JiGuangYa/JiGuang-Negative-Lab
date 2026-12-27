@@ -239,7 +239,8 @@ package extension LibraryStore {
         return try await detailPipeline.thumbnail(
             for: asset, colorLook: colorLook(for: asset),
             flatFieldProfile: render.isOriginal ? nil : flatFieldProfile(for: asset),
-            rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: maxDimension
+            rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: maxDimension,
+            filmEdgeSource: filmEdgeSource(for: asset)
         )
     }
 
@@ -251,7 +252,8 @@ package extension LibraryStore {
             for: asset, colorLook: colorLook(for: asset),
             flatFieldProfile: render.isOriginal ? nil : flatFieldProfile(for: asset),
             rollDensityReference: renderedRollDensityReference(for: asset),
-            maxDimension: targetLongEdge, rect: rect, allowFallback: false
+            maxDimension: targetLongEdge, rect: rect, allowFallback: false,
+            filmEdgeSource: filmEdgeSource(for: asset)
         )
     }
 

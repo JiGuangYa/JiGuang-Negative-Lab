@@ -201,6 +201,8 @@ struct Processing: Sendable {
     let chromaNoise: Float
     let apertureMin, apertureMax: SIMD2<Float>
     let border, paper, clearFilm: RGB
+    let rollEdgeSource: FilmEdgeSourceSnapshot?
+    let rollEdgeAperture: NormalizedRect
     let edge, finalMatte: Bool
     let window: CropWindow?
     let width, height: Float
@@ -244,6 +246,9 @@ struct Processing: Sendable {
         let color = NegativeBorderTone(rawValue: a.borderTone.rawValue)!
         border = RGB(color.linearBorderColor)
         paper = RGB(color.linearPaperColor)
+        rollEdgeSource = request.adjustments.resolvedFilmEdgeChoice == .roll
+            ? request.filmEdgeSource : nil
+        rollEdgeAperture = aperture
         if let analysis {
             let base = analysis.densityStatistics.flatMap { statistics in
                 statistics.hasOwnFilmBorder ? statistics.filmBaseLinear : nil
@@ -259,6 +264,32 @@ struct Processing: Sendable {
         edge = a.preserveSprockets && analysis != nil
         finalMatte = edge && a.resolvedNegativeConversionMethod == .densityV1
         window = edge ? CropWindow(upright.extent, a, aperture) : nil
+    }
+
+    /// Returns the stable two-tone edge from the roll snapshot.  The source
+    /// is sampled in its own frame coordinates, then mapped through the
+    /// target aperture.  A missing snapshot deliberately returns nil so the
+    /// caller keeps the existing own-edge behaviour and can show a warning.
+    func rollEdge(_ x: Float, _ y: Float) -> RGB? {
+        guard let source = rollEdgeSource, let matte = source.matte,
+              source.corners.count == 4 else { return nil }
+        let uv = NormalizedPoint(
+            x: (Double(x) + 0.5) / Double(width),
+            y: (Double(y) + 0.5) / Double(height)
+        )
+        guard uv.x < rollEdgeAperture.x || uv.y < rollEdgeAperture.y
+                || uv.x > rollEdgeAperture.maxX || uv.y > rollEdgeAperture.maxY else { return nil }
+        let u = (uv.x - rollEdgeAperture.x) / max(1e-9, rollEdgeAperture.width)
+        let v = (uv.y - rollEdgeAperture.y) / max(1e-9, rollEdgeAperture.height)
+        let c = source.corners
+        let sourcePoint = NormalizedPoint(
+            x: c[0].x * ((1 - u) * (1 - v)) + c[1].x * (u * (1 - v))
+                + c[2].x * (u * v) + c[3].x * ((1 - u) * v),
+            y: c[0].y * ((1 - u) * (1 - v)) + c[1].y * (u * (1 - v))
+                + c[2].y * (u * v) + c[3].y * ((1 - u) * v)
+        )
+        let coverage = matte.coverage(at: sourcePoint, feather: 1.5)
+        return border + (paper - border) * Float(coverage)
     }
 
     /// The nearest pixel of the picture.

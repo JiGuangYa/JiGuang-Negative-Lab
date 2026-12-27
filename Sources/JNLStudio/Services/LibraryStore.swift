@@ -403,6 +403,10 @@ package final class LibraryStore {
     @ObservationIgnored var dustDetectionGeneration = 0
     @ObservationIgnored var healSourceTasks: [UUID: Task<Void, Never>] = [:]
     package var isRendering = false
+    /// State for the asynchronous roll-edge source measurement.  The decode
+    /// is owned by the image engine and never runs on the store's actor.
+    package private(set) var filmEdgeMeasurement = FilmEdgeMeasurementStatus()
+    @ObservationIgnored package var filmEdgeMeasurementTask: Task<Void, Never>?
     package var statusNotice = StudioMessage("studio.ready", "准备就绪") {
         didSet {
             noticeTime = .now
@@ -2185,7 +2189,7 @@ package final class LibraryStore {
     package func setFilmEdgeSource(_ snapshot: FilmEdgeSourceSnapshot?) -> Bool {
         guard let selectedAssetID, let location = location(of: selectedAssetID) else { return false }
         if let snapshot {
-            guard snapshot.isValid,
+            guard snapshot.isValid, snapshot.isWithinStorageBudget,
                   let source = rolls[location.roll].assets.first(where: { $0.id == snapshot.assetID }),
                   source.isSlide != true else { return false }
         }
@@ -2201,6 +2205,77 @@ package final class LibraryStore {
         // restores the look. Renderers must show an own-edge fallback and the
         // export queue must surface that fallback instead of silently changing it.
         return true
+    }
+
+    package func filmEdgeSource(for asset: FilmAsset) -> FilmEdgeSourceSnapshot? {
+        guard let location = location(of: asset.id) else { return nil }
+        return rolls[location.roll].filmEdgeSource
+    }
+
+    /// Starts a native-resolution source measurement.  A source ID may point
+    /// at any photo in the selected roll, which lets the picker choose a frame
+    /// without changing the active photo in the editor.
+    package func measureFilmEdgeSource(sourceID: UUID? = nil) {
+        filmEdgeMeasurementTask?.cancel()
+        guard let selected = selectedAsset,
+              let selectedLocation = location(of: selected.id),
+              let source = rolls[selectedLocation.roll].assets.first(where: { $0.id == (sourceID ?? selected.id) })
+        else {
+            filmEdgeMeasurement = .init(phase: .refused, reason: FilmEdgeDetector.SourceFailure.outsideRoll.rawValue)
+            return
+        }
+        guard source.isSlide != true else {
+            filmEdgeMeasurement = .init(phase: .refused, reason: FilmEdgeDetector.SourceFailure.slide.rawValue)
+            return
+        }
+        guard let aperture = source.filmAnalysis?.effectiveAperture else {
+            filmEdgeMeasurement = .init(phase: .refused, reason: FilmEdgeDetector.SourceFailure.noBelievableAperture.rawValue)
+            return
+        }
+        let rollID = rolls[selectedLocation.roll].id
+        let engine = pipeline
+        let sourceID = source.id
+        filmEdgeMeasurement = .init(phase: .measuring, progress: 0.05)
+        filmEdgeMeasurementTask = Task { [weak self] in
+            do {
+                let measured = try await engine.measureFilmEdgeSource(
+                    for: source, aperture: aperture, minimumLongEdge: 3_000
+                )
+                try Task.checkCancellation()
+                await MainActor.run {
+                    guard let self, self.rolls.first(where: { $0.id == rollID }) != nil,
+                          self.rolls.contains(where: { $0.id == rollID && $0.assets.contains(where: { $0.id == sourceID }) })
+                    else { return }
+                    _ = self.setFilmEdgeSource(measured.snapshot)
+                    self.filmEdgeMeasurement = .init(
+                        phase: .ready, progress: 1,
+                        warning: measured.reliable ? nil : "filmEdge.frameFallback",
+                    )
+                    self.filmEdgeMeasurementTask = nil
+                }
+            } catch is CancellationError {
+                await MainActor.run { [weak self] in
+                    self?.filmEdgeMeasurement = .init(phase: .cancelled)
+                    self?.filmEdgeMeasurementTask = nil
+                }
+            } catch let reason as FilmEdgeDetector.SourceFailure {
+                await MainActor.run { [weak self] in
+                    self?.filmEdgeMeasurement = .init(phase: .refused, reason: reason.rawValue)
+                    self?.filmEdgeMeasurementTask = nil
+                }
+            } catch {
+                await MainActor.run { [weak self] in
+                    self?.filmEdgeMeasurement = .init(phase: .refused, warning: error.localizedDescription)
+                    self?.filmEdgeMeasurementTask = nil
+                }
+            }
+        }
+    }
+
+    package func cancelFilmEdgeMeasurement() {
+        filmEdgeMeasurementTask?.cancel()
+        filmEdgeMeasurementTask = nil
+        filmEdgeMeasurement = .init(phase: .cancelled)
     }
 
     package func setBorderTone(_ value: BorderTone) {
@@ -2432,6 +2507,7 @@ package final class LibraryStore {
                 ? renderedRollDensityReference(for: renderAsset, rawDecodeRevision: .extendedHighlights)
                 : renderedFingerprint.rollDensityReference
             let previewDimension = PreviewQuality.current(in: platform.defaults).maxDimension
+            let filmEdgeSource = selectedAssetRoll?.filmEdgeSource
             let first = renderAsset, source = asset
             async let rendered = pipeline.preview(
                 for: first,
@@ -2439,7 +2515,8 @@ package final class LibraryStore {
                 flatFieldProfile: flatField,
                 rollDensityReference: rollReference,
                 maxDimension: previewDimension,
-                forceAnalysis: forceAnalysis
+                forceAnalysis: forceAnalysis,
+                filmEdgeSource: filmEdgeSource
             )
             async let loadedMetadata = pipeline.metadata(for: source)
             var (frame, metadataValue) = try await (rendered, loadedMetadata)
@@ -2453,7 +2530,7 @@ package final class LibraryStore {
                 if renderAsset.adjustments.crop != nil {
                     frame = try await pipeline.preview(
                         for: renderAsset, colorLook: look, flatFieldProfile: flatField, rollDensityReference: rollReference,
-                        maxDimension: previewDimension, forceAnalysis: false)
+                        maxDimension: previewDimension, forceAnalysis: false, filmEdgeSource: filmEdgeSource)
                 }
             }
             PreviewTrace.record("rendered \(generation)")
@@ -2703,7 +2780,8 @@ package final class LibraryStore {
                     for: currentAsset,
                     colorLook: colorLook(for: currentAsset),
                     flatFieldProfile: flatFieldProfile(for: currentAsset),
-                    rollDensityReference: renderedRollDensityReference(for: currentAsset), maxDimension: 240
+                    rollDensityReference: renderedRollDensityReference(for: currentAsset), maxDimension: 240,
+                    filmEdgeSource: filmEdgeSource(for: currentAsset)
                 )
                 thumbnailRequestsInFlight.remove(assetID)
                 guard !Task.isCancelled, let latestAsset = self.asset(withID: assetID) else { return }
@@ -3495,7 +3573,8 @@ package extension LibraryStore {
             do {
                 let base = try await detailPipeline.detailRegion(
                     for: input.asset, colorLook: input.look, flatFieldProfile: input.flat,
-                    rollDensityReference: input.reference, maxDimension: target, rect: nil, allowFallback: false
+                    rollDensityReference: input.reference, maxDimension: target, rect: nil, allowFallback: false,
+                    filmEdgeSource: filmEdgeSource(for: input.asset)
                 )
                 guard !Task.isCancelled, generation == detailPreviewGeneration,
                       acceptsDetail(input, source: base.sourceIdentity) else { return }

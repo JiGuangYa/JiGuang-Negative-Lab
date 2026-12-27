@@ -3182,3 +3182,11 @@
 "windows.studio.stitchLarge" = "つないだ写真が大きすぎて、このコンピュータでは開けません。枚数を減らしてください。";
 "windows.studio.stitchUnreadable" = "元画像を最後まで読み込めませんでした。確認してからもう一度試してください。";
 "windows.studio.stitchFolder" = "元画像のフォルダ「%@」に保存できませんでした：%@";
+"filmEdge.frameFallback" = "コマの境界を信頼できないため、保存した四隅を使いました。";
+"filmEdge.sourceMissing" = "ロールのフィルムエッジの元画像がないか変更されています。保存したスナップショットを使います。";
+"filmEdge.reason.insufficientResolution" = "長辺 3000 ピクセル以上の実サイズで読み込める元画像が必要です。";
+"filmEdge.reason.slide" = "スライドからネガのロールエッジは作れません。";
+"filmEdge.reason.not35mmFullFrame" = "35 mm のフルフレームネガを選んでください。";
+"filmEdge.reason.outsideRoll" = "このロールの写真を選んでください。";
+"filmEdge.reason.noWholeHolesOnBothSides" = "両側に完全なパーフォレーション穴が見つかりません。";
+"filmEdge.reason.noBelievableAperture" = "保存されたコマがフルフレームの開口として信頼できません。";

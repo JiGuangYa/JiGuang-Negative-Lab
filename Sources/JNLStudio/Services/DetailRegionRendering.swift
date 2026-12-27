@@ -219,7 +219,8 @@ package extension LibraryStore {
             do {
                 let region = try await detailPipeline.detailRegion(
                     for: input.asset, colorLook: input.look, flatFieldProfile: input.flat,
-                    rollDensityReference: input.reference, maxDimension: plan.longEdge, rect: plan.rect, allowFallback: false
+                    rollDensityReference: input.reference, maxDimension: plan.longEdge, rect: plan.rect, allowFallback: false,
+                    filmEdgeSource: filmEdgeSource(for: input.asset)
                 )
                 #if JNL_STORE_DIAGNOSTICS
                 await beforeDetailRegionCommit?()

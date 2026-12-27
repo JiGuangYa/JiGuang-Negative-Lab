@@ -3182,3 +3182,11 @@
 "windows.studio.stitchLarge" = "拼接後的照片太大，這台電腦打不開。請減少張數。";
 "windows.studio.stitchUnreadable" = "沒能完整讀取這幾張原檔，請檢查後再試。";
 "windows.studio.stitchFolder" = "沒能在原檔資料夾「%@」中儲存拼接結果：%@";
+"filmEdge.frameFallback" = "畫幅邊界不可靠，已使用儲存的畫幅四角。";
+"filmEdge.sourceMissing" = "卷片邊來源無法使用或已改變，仍使用儲存的快照。";
+"filmEdge.reason.insufficientResolution" = "來源必須以長邊至少 3000 像素的原尺寸解碼。";
+"filmEdge.reason.slide" = "反轉片不能提供負片卷片邊。";
+"filmEdge.reason.not35mmFullFrame" = "請選擇完整畫幅的 35 毫米負片。";
+"filmEdge.reason.outsideRoll" = "請選擇本卷中的照片。";
+"filmEdge.reason.noWholeHolesOnBothSides" = "兩側都沒有找到完整的齒孔。";
+"filmEdge.reason.noBelievableAperture" = "儲存的畫幅不是可信的完整畫幅開口。";

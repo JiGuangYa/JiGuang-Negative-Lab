@@ -8,6 +8,36 @@ public enum FilmEdgeChoice: String, Codable, Hashable, CaseIterable, Sendable {
     case roll
 }
 
+/// Renderers receive the roll snapshot through a task-local value so every
+/// output path can share one request without storing roll metadata on each
+/// photo.  The store sets it around a single engine operation.
+public enum FilmEdgeRenderContext {
+    @TaskLocal public static var source: FilmEdgeSourceSnapshot?
+}
+
+public enum FilmEdgeMeasurementPhase: String, Codable, Equatable, Sendable {
+    case idle
+    case measuring
+    case ready
+    case refused
+    case cancelled
+}
+
+public struct FilmEdgeMeasurementStatus: Codable, Equatable, Sendable {
+    public var phase: FilmEdgeMeasurementPhase
+    public var progress: Double
+    public var reason: String?
+    public var warning: String?
+
+    public init(phase: FilmEdgeMeasurementPhase = .idle, progress: Double = 0,
+                reason: String? = nil, warning: String? = nil) {
+        self.phase = phase
+        self.progress = min(1, max(0, progress))
+        self.reason = reason
+        self.warning = warning
+    }
+}
+
 /// A quarter-turn followed by an optional horizontal mirror in the displayed
 /// image. Both renderers use this same source-to-output convention.
 public struct FilmEdgeOrientation: Equatable, Hashable, Sendable {
@@ -347,6 +377,86 @@ public enum FilmEdgeDetector {
         )
     }
 
+    /// Reasons a roll-edge source cannot be accepted.  The values are stable
+    /// so the bridge can expose them without having to translate a Swift
+    /// error on either platform.
+    public enum SourceFailure: String, Codable, Equatable, Hashable, Sendable, Error {
+        case insufficientResolution
+        case slide
+        case not35mmFullFrame
+        case outsideRoll
+        case noWholeHolesOnBothSides
+        case noBelievableAperture
+    }
+
+    public struct SourceMeasurement: Codable, Equatable, Hashable, Sendable {
+        public let snapshot: FilmEdgeSourceSnapshot
+        public let reliable: Bool
+        /// Median distance between the saved aperture and the traced frame,
+        /// in source pixels.  A nil value means the four aperture corners were
+        /// used as the deliberate fallback.
+        public let frameErrorPixels: Double?
+        public let searchBandPixels: Double
+
+        public init(snapshot: FilmEdgeSourceSnapshot, reliable: Bool,
+                    frameErrorPixels: Double? = nil, searchBandPixels: Double = 11) {
+            self.snapshot = snapshot
+            self.reliable = reliable
+            self.frameErrorPixels = frameErrorPixels
+            self.searchBandPixels = searchBandPixels
+        }
+    }
+
+    /// Measures a real, full-frame roll source from a linear RGBA decode.  It
+    /// intentionally has no file or actor dependencies so both render engines
+    /// run exactly the same acceptance rules.
+    public static func measureSource(
+        rgba: [Float], width: Int, height: Int, aperture: NormalizedRect,
+        assetID: UUID, fingerprint: String, isSlide: Bool = false,
+        is35mmFullFrame: Bool = true, isInsideRoll: Bool = true,
+        minimumLongEdge: Int = 3_000
+    ) throws -> SourceMeasurement {
+        guard max(width, height) >= minimumLongEdge else { throw SourceFailure.insufficientResolution }
+        guard !isSlide else { throw SourceFailure.slide }
+        guard is35mmFullFrame else { throw SourceFailure.not35mmFullFrame }
+        guard isInsideRoll else { throw SourceFailure.outsideRoll }
+        let frame = aperture.clamped()
+        let frameAspect = max(frame.width / max(frame.height, 0.000_001),
+                              frame.height / max(frame.width, 0.000_001))
+        guard frame.width >= 0.25, frame.height >= 0.25, frame.width <= 0.98, frame.height <= 0.98,
+              frameAspect > 1.15, frameAspect < 1.85 else {
+            throw SourceFailure.noBelievableAperture
+        }
+        guard let outline = outlines(rgba: rgba, width: width, height: height,
+                                     aperture: frame, minimumLongEdge: minimumLongEdge),
+              outline.holes.count >= 4 else {
+            throw SourceFailure.noWholeHolesOnBothSides
+        }
+        let outside = outline.holes.map(\.center)
+        let horizontal = outside.filter { $0.y < frame.y || $0.y > frame.maxY }.count
+        let vertical = outside.filter { $0.x < frame.x || $0.x > frame.maxX }.count
+        guard horizontal >= 2 || vertical >= 2 else { throw SourceFailure.noWholeHolesOnBothSides }
+        let corners = outline.frameCorners
+        let snapshot = FilmEdgeSourceSnapshot(
+            assetID: assetID, fingerprint: fingerprint, corners: corners,
+            sourceSize: .init(width: width, height: height),
+            matte: .init(size: .init(width: width, height: height), holes: outline.holes),
+            frameContour: outline.frameContour,
+            frameContourWasFallback: outline.frameContourWasFallback
+        )
+        let error = outline.frameContour.map { contour in
+            let points = contour.map { p in
+                min(
+                    min(abs(p.x - frame.x), abs(p.x - frame.maxX)) * Double(width),
+                    min(abs(p.y - frame.y), abs(p.y - frame.maxY)) * Double(height)
+                )
+            }
+            return points.sorted()[points.count / 2]
+        }
+        return SourceMeasurement(snapshot: snapshot, reliable: !outline.frameContourWasFallback,
+                                 frameErrorPixels: error, searchBandPixels: 11)
+    }
+
 }
 
 /// The roll-level reference needed to reproduce a selected edge. The source
@@ -419,6 +529,14 @@ public struct FilmEdgeSourceSnapshot: Codable, Equatable, Hashable, Sendable {
         } && (frameContour != nil || frameContourWasFallback)
             && (frameContour == nil || (frameContour!.count >= 3 && frameContour!.allSatisfy { $0.x.isFinite && $0.y.isFinite }))
             && (matte == nil || matte?.isValid == true)
+    }
+
+    /// Roll metadata is deliberately small enough to travel in a library
+    /// package and a clipboard copy.  This estimate is conservative and does
+    /// not require encoding on a render thread.
+    public var isWithinStorageBudget: Bool {
+        let contourPoints = matte?.holes.reduce(0) { $0 + $1.contour.count } ?? 0
+        return contourPoints <= 2_400 && (matte?.values.count ?? 0) <= 30_000
     }
 }
 

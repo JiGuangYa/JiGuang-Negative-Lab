@@ -447,7 +447,8 @@ package extension LibraryStore {
                     rollDensityReference: job.rollDensityReference,
                     to: output.temporaryURL,
                     recipe: job.recipe,
-                    metadata: job.metadata
+                    metadata: job.metadata,
+                    filmEdgeSource: filmEdgeSource(for: job.asset)
                 )
                 encoding = false
                 #if DEBUG || JNL_STORE_DIAGNOSTICS
