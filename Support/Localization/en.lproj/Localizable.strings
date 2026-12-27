@@ -3230,3 +3230,4 @@
 "filmEdge.reason.noBelievableAperture" = "No reliable frame outline was found. Adjust it on the Frame page first.";
 "片边" = "Film Edge";
 "本卷片边" = "Roll Film Edge";
+"frame.roll-edge" = "Roll film edge";

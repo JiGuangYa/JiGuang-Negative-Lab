@@ -331,10 +331,11 @@ struct PortableParity {
             )
         }
         let mountSource = edgeSource(for: cases[0].asset)
+        var edges: [String: FilmEdgeSourceSnapshot] = [:]
         for (name, turns, mirrored) in [("film-edge-upright", 0, false), ("film-edge-quarter", 1, false), ("film-edge-mirror", 0, true)] {
             var mounted = cases[0]
             mounted.name = name
-            mounted.filmEdgeSource = mountSource
+            edges[name] = mountSource
             mounted.asset.adjustments.setFilmEdgeChoice(.roll)
             mounted.asset.adjustments.rotationQuarterTurns = turns
             mounted.asset.adjustments.isHorizontallyFlipped = mirrored
@@ -405,12 +406,24 @@ struct PortableParity {
             request.sourceCrop = asset.sourceCrop
             request.flatField = scenario.flatFieldProfile
             request.colorLook = scenario.colorLook?.cube
-            request.filmEdgeSource = scenario.filmEdgeSource
+            request.filmEdgeSource = edges[scenario.name]
             if scenario.name == "virtual-roll" {
                 request.rollReference = RollDensityReference(
                     filmBaseLinear: .init(red: 0.85, green: 0.55, blue: 0.35),
                     contributingFrameCount: 3, sourceFlatFieldRevision: nil,
                     rawDecodeRevision: .extendedHighlights)
+            }
+            // The limits and the sheet count for the film around the picture.
+            if edges[scenario.name] != nil {
+                request.text = BoxCaption()
+                request.frameLines = [.init(text: "Portra 400", isTitle: true)]
+                targets += [
+                    ("Lanczos", .export(ExportRecipe(format: .tiff, bitDepth: .sixteen, maxLongEdge: 320))),
+                    ("sharpen", .export(ExportRecipe(format: .tiff, bitDepth: .sixteen, maxLongEdge: 640,
+                                                     sharpening: ExportSharpening(target: .matte, strength: .high)))),
+                    ("sheet", .export(ExportRecipe(format: .tiff, bitDepth: .sixteen, maxLongEdge: 500,
+                                                   frame: ExportFrame(matte: .charcoal, shape: .portrait))))
+                ]
             }
             if scenario.name == "sweep-density-edge" {
                 targets.append(

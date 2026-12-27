@@ -120,8 +120,8 @@ export function Preview({ dropping }: { dropping: boolean }) {
     </main>
   )
 }
-/** Half as much again on both sides, so that the picture stays in the middle. */
-function reach({ x, y, width, height }: FilmEdgeMountState['pictureFrame']) {
+/** How much wider and higher the whole film is, with the picture in its middle. */
+function spread({ x, y, width, height }: FilmEdgeMountState['pictureFrame']) {
   return { x: 1 + (2 * Math.max(x, 1 - x - width)) / width, y: 1 + (2 * Math.max(y, 1 - y - height)) / height }
 }
 /** The film of the roll behind the picture. It takes no place in the layout. */
@@ -388,7 +388,7 @@ function Photo({ a }: { a: FilmAsset }) {
     h = (cropFrame ? cropHeight : map?.height) || (lying ? m.orientedPixelWidth : m.orientedPixelHeight) || m.pixelHeight,
     turn = compare ? 0 : (d.rotationQuarterTurns ?? 0)
   const margin = hasEdges(mode) ? Math.max(56, barSize.height + 28, headSize.height + 26) : 56
-  const film = mount ? reach(mount.pictureFrame) : { x: 1, y: 1 }
+  const film = mount ? spread(mount.pictureFrame) : { x: 1, y: 1 }
   const scale = Math.max(
     0.001,
     Math.min((size.width - 32) / (w * film.x), (size.height - 2 * margin) / (h * film.y)),

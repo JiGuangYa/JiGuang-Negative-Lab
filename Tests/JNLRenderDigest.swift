@@ -56,19 +56,7 @@ struct JNLRenderDigest {
         var asset: FilmAsset
         var colorLook: ColorLook?
         var flatFieldProfile: FlatFieldProfile?
-        var filmEdgeSource: FilmEdgeSourceSnapshot?
         var previewSize: CGFloat = 900
-
-        init(name: String, asset: FilmAsset, colorLook: ColorLook? = nil,
-             flatFieldProfile: FlatFieldProfile? = nil,
-             filmEdgeSource: FilmEdgeSourceSnapshot? = nil, previewSize: CGFloat = 900) {
-            self.name = name
-            self.asset = asset
-            self.colorLook = colorLook
-            self.flatFieldProfile = flatFieldProfile
-            self.filmEdgeSource = filmEdgeSource
-            self.previewSize = previewSize
-        }
     }
 
     private static func render(to output: URL) async throws {

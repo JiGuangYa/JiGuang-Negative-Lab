@@ -2045,7 +2045,10 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'filmEdge': {
         const known = s.filmEdge ?? { measurement: { phase: 'idle' as const, progress: 0 }, sourceAvailable: false, candidates: [] }
-        if (c.action === 'setChoice') return edit(() => ({ filmEdgeChoice: c.choice, preserveSprockets: c.choice === 'own' }), selected)
+        if (c.action === 'setChoice') {
+          edit(() => ({ filmEdgeChoice: c.choice, preserveSprockets: c.choice === 'own' }), selected)
+          break
+        }
         if (c.action === 'cancelMeasurement') return patch({ filmEdge: { ...known, measurement: { phase: 'cancelled', progress: 0 } } })
         const chosen = c.action === 'chooseSource'
         return patch({ filmEdge: { ...known, measurement: { phase: chosen ? 'ready' : 'idle', progress: +chosen }, sourceAssetID: chosen ? c.sourceID : undefined, sourceAvailable: chosen } })

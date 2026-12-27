@@ -9,8 +9,7 @@ test('the film lies whole on the stage and the picture keeps its place in it', a
   await load(page, 'filmEdge=source')
   await expect(film(page)).toBeVisible()
   const boxes = async () => {
-    const stage = (await feature(page, 'preview.zoom').first().boundingBox().catch(() => null)) && (await page.locator('main').boundingBox())
-    return { stage: stage!, film: (await film(page).boundingBox())!, picture: (await picture(page).boundingBox())! }
+    return { stage: (await page.locator('main').boundingBox())!, film: (await film(page).boundingBox())!, picture: (await picture(page).boundingBox())! }
   }
   const fitted = await boxes()
   expect(fitted.film.x).toBeGreaterThanOrEqual(fitted.stage.x)
@@ -23,7 +22,7 @@ test('the film lies whole on the stage and the picture keeps its place in it', a
   for (const [i, value] of [0.03, 0.16, 0.94, 0.68].entries()) expect(place[i]).toBeCloseTo(value, 2)
 
   // Zoomed in, both move as one.
-  await picture(page).dblclick({ position: { x: fitted.picture.width * 0.3, y: fitted.picture.height * 0.3 } })
+  await page.mouse.dblclick(fitted.picture.x + fitted.picture.width * 0.3, fitted.picture.y + fitted.picture.height * 0.3)
   await expect.poll(async () => (await boxes()).picture.width).toBeGreaterThan(fitted.picture.width * 1.2)
   await page.waitForTimeout(400)
   for (const [i, value] of share(await boxes()).entries()) expect(value).toBeCloseTo(place[i], 2)
@@ -75,7 +74,8 @@ test('says what is wrong with a frame and lets one cancel', async ({ page }) => 
 test('a photo offers its own film to the roll', async ({ page }) => {
   await load(page, 'lang=en&filmEdge')
   await expect(film(page)).toHaveCount(0)
-  await feature(page, 'contact.select').nth(1).click({ button: 'right' })
+  await page.locator('[data-feature="contact.select"]').nth(1).click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Use This Film Edge for the Roll' }).click()
+  await page.locator('[data-feature="contact.select"]').first().click()
   await expect(film(page)).toBeVisible()
 })

@@ -173,7 +173,6 @@
 "完成画幅微调" = "Finish Adjusting Frame";
 "完成裁剪" = "Finish Cropping";
 "完成除尘" = "Finish Removing Dust";
-"完整保留片基与齿孔，画面主体不会被覆盖或裁切。" = "Keeps the whole film base and sprocket holes. The picture is never covered or cropped.";
 "实际像素（100%，⌥⌘0）" = "Actual pixels (100%, ⌥⌘0)";
 "对比%@" = "Compare %@";
 "对比“%@”" = "Compare “%@”";
@@ -518,7 +517,6 @@
 "裁剪比例" = "Crop ratio";
 "裁剪比例与裁剪框；按相同画面内容对应方向" = "Crop ratio and frame; the orientation follows the picture";
 "裁剪（R）" = "Crop (R)";
-"裁去齿孔" = "Remove Sprocket Holes";
 "记录当前显影，随时恢复或对比（⌘S）" = "Keep the current development to restore or compare later (⌘S)";
 "设置胶片型号" = "Set Film Stock";
 "评为 %@ 星" = "Rate %@ Stars";

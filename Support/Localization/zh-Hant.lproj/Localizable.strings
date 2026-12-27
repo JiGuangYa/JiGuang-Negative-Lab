@@ -3231,3 +3231,4 @@
 "filmEdge.reason.noBelievableAperture" = "沒有找到可靠的畫幅，請先在畫幅頁調整邊界。";
 "片边" = "片邊";
 "本卷片边" = "本卷片邊";
+"frame.roll-edge" = "本卷片邊";

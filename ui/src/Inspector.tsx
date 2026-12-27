@@ -60,7 +60,6 @@ import { photoScopes, namedStocks, defaults, ranges, mixerHues, frame, brushDefa
 import type {
   DevelopmentSection,
   FilmAsset,
-  FilmEdgeChoice,
   FilmRoll,
   RollArchiveField,
   MonochromeSettings,

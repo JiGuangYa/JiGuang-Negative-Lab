@@ -53,7 +53,7 @@ extension ImagePipeline {
         case .preview, .thumbnail:
             if case .thumbnail = request.target {
                 result = try FilmEdgeRenderContext.$source.withValue(request.filmEdgeSource) {
-                    try finishedCGImage(frame.image, asset: asset, maxDimension: edge)
+                    try finishedCGImage(frame.image, asset: asset, maxDimension: edge ?? 240)
                 }
             } else {
                 result = try makeCGImage(frame.image, maxDimension: edge)
