@@ -261,9 +261,9 @@ export function Library() {
               />
             )}
             <span className="row">
-            <Action data-feature="shell.import" icon={<Add20Regular />} />
-            <GuideLink topic="copying" />
-          </span>
+              <Action data-feature="shell.import" icon={<Add20Regular />} />
+              <GuideLink topic="copying" />
+            </span>
           </span>
         </h2>
         <Rolls open={toggle} />

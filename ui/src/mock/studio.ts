@@ -412,6 +412,8 @@ export function mock(q: URLSearchParams): Transport {
       ? [{ key: 'mono.paperAdvice', arguments: ['1', '1.32', '130'] }] : undefined
   }
   readNegative()
+  if (q.has('exposureHint') && state.rolls[0])
+    state.rollExposureHints = { [state.rolls[0].id]: '翻拍曝光在这一卷里变化了约 0.6 档（快门 1/80–1/200）' }
   if (q.has('renamedFolder')) {
     const asset = state.rolls[0]?.assets[0]
     if (asset) {
