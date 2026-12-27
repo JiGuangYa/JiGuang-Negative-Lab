@@ -223,7 +223,10 @@ actor ImagePipeline: StudioSourceReader {
             colorLook: colorLook,
             rollDensityReference: rollDensityReference
         )
-        let image = try makeCGImage(rendered.image, maxDimension: maxDimension)
+        let image = try makeCGImage(
+            mountedFilmEdgeIfNeeded(rendered.image, asset: asset, maxDimension: maxDimension),
+            maxDimension: nil
+        )
         try finishPreview(rendered)
         return RenderedThumbnail(
             image: image,
@@ -250,7 +253,10 @@ actor ImagePipeline: StudioSourceReader {
             source, asset: asset, maxDimension: maxDimension, colorLook: colorLook,
             rollDensityReference: rollDensityReference
         )
-        return try makeCGImage(rendered.image, maxDimension: maxDimension)
+        return try makeCGImage(
+            mountedFilmEdgeIfNeeded(rendered.image, asset: asset, maxDimension: maxDimension),
+            maxDimension: nil
+        )
     }
 
     func releaseVariants() { variantSource = nil }
@@ -1175,8 +1181,9 @@ actor ImagePipeline: StudioSourceReader {
         } else {
             colorSpace = outputColorSpace(for: recipe.colorSpace)
         }
+        let mounted = mountedFilmEdgeIfNeeded(rendered.image, asset: asset, maxDimension: nil)
         let resized = try sharpened(
-            resizedForExport(rendered.image, recipe: recipe, captionLines: caption.count), for: recipe.sharpening
+            resizedForExport(mounted, recipe: recipe, captionLines: caption.count), for: recipe.sharpening
         )
         let limit = recipe.longEdgeLimit(width: rendered.image.extent.width, height: rendered.image.extent.height,
                                          captionLines: caption.count)
@@ -2798,6 +2805,61 @@ actor ImagePipeline: StudioSourceReader {
         try Task.checkCancellation()
         let output = scaledForPreview(image, maxDimension: maxDimension)
         return try drawPreview(output, from: output.extent)
+    }
+
+    /// Mounts the finished picture in linear light. The picture has already
+    /// received its crop, rotation, geometry correction, look and sharpening
+    /// inputs by this point. Preview and detail callers never invoke this
+    /// helper, so their image remains the bare picture for the interface.
+    private func mountedFilmEdgeIfNeeded(
+        _ image: CIImage, asset: FilmAsset, maxDimension: CGFloat?
+    ) -> CIImage {
+        guard asset.isConverted, asset.adjustments.resolvedFilmEdgeChoice == .roll,
+              let source = FilmEdgeRenderContext.source else { return image }
+        let extent = image.extent
+        guard extent.width > 0, extent.height > 0 else { return image }
+        let normalized = image.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
+        let picture = scaledForPreview(normalized, maxDimension: maxDimension)
+        let pictureExtent = picture.extent.integral
+        let pictureSize = FilmEdgePixelSize(width: max(1, Int(pictureExtent.width)), height: max(1, Int(pictureExtent.height)))
+        guard let mount = FilmEdgeMount(
+            source,
+            picture: pictureSize,
+            orientation: .init(
+                quarterTurns: asset.adjustments.rotationQuarterTurns ?? 0,
+                horizontallyMirrored: asset.adjustments.isHorizontallyFlipped == true
+            )
+        ) else { return image }
+
+        let borderTone = NegativeBorderTone(rawValue: asset.adjustments.borderTone.rawValue) ?? .warmWhite
+        let border = borderTone.linearBorderColor
+        let paper = borderTone.linearPaperColor
+        var rgba = [Float](repeating: 1, count: mount.canvas.width * mount.canvas.height * 4)
+        let mask = mount.paper()
+        for y in 0..<mount.canvas.height {
+            for x in 0..<mount.canvas.width {
+                let i = (y * mount.canvas.width + x) * 4
+                let coverage = Double(mask[y * mount.canvas.width + x])
+                rgba[i] = Float(border.red + (paper.red - border.red) * coverage)
+                rgba[i + 1] = Float(border.green + (paper.green - border.green) * coverage)
+                rgba[i + 2] = Float(border.blue + (paper.blue - border.blue) * coverage)
+                rgba[i + 3] = 1
+            }
+        }
+        let edge = CIImage(
+            bitmapData: Data(rgba.withUnsafeBytes { Data($0) }),
+            bytesPerRow: mount.canvas.width * MemoryLayout<Float>.size * 4,
+            size: CGSize(width: mount.canvas.width, height: mount.canvas.height),
+            format: .RGBAf,
+            colorSpace: analysisColorSpace
+        )
+        let placed = picture.transformed(by: CGAffineTransform(
+            translationX: CGFloat(mount.pictureX) - picture.extent.minX,
+            y: CGFloat(mount.canvas.height - mount.pictureY - mount.picture.height) - picture.extent.minY
+        ))
+        return placed.composited(over: edge).cropped(
+            to: CGRect(x: 0, y: 0, width: mount.canvas.width, height: mount.canvas.height)
+        )
     }
 
     private func scaledForPreview(_ image: CIImage, maxDimension: CGFloat?) -> CIImage {

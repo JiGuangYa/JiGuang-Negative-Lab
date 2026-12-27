@@ -23,25 +23,33 @@ struct FilmEdgeOutputPathTests {
 
     private func snapshot() -> FilmEdgeSourceSnapshot {
         let size = FilmEdgePixelSize(width: 96, height: 64)
-        let matte = FilmEdgeMatte(size: size, values: Data(repeating: 255, count: size.width * size.height))
+        func hole(_ x: Double, _ y: Double) -> FilmEdgeHole {
+            FilmEdgeHole(points: [
+                .init(x: x, y: y), .init(x: x + 0.08, y: y),
+                .init(x: x + 0.08, y: y + 0.16), .init(x: x, y: y + 0.16)
+            ], pixelSize: size)
+        }
+        let matte = FilmEdgeMatte(size: size, holes: [hole(0.02, 0.20), hole(0.90, 0.20), hole(0.02, 0.64), hole(0.90, 0.64)])
         return FilmEdgeSourceSnapshot(
             assetID: UUID(), fingerprint: "test", corners: [.init(x: 0.2, y: 0.2), .init(x: 0.8, y: 0.2), .init(x: 0.8, y: 0.8), .init(x: 0.2, y: 0.8)], sourceSize: size,
             matte: matte
         )
     }
 
-    @Test func previewThumbnailAndExportUseTheSameSnapshot() throws {
+    @Test func previewStaysBareWhileThumbnailAndExportMount() throws {
         let snapshot = snapshot()
         let plain = try Renderer.render(request(.preview(longEdge: 96), snapshot: nil)).image
         let preview = try Renderer.render(request(.preview(longEdge: 96), snapshot: snapshot)).image
         #expect(preview.width == plain.width && preview.height == plain.height)
-        #expect(preview.data != plain.data)
+        #expect(preview.data == plain.data)
 
+        let bareThumb = try Renderer.render(request(.thumbnail(longEdge: 48), snapshot: nil)).image
         let thumb = try Renderer.render(request(.thumbnail(longEdge: 48), snapshot: snapshot)).image
-        #expect(thumb.width > 0 && thumb.height > 0)
+        #expect(thumb.width > bareThumb.width || thumb.height > bareThumb.height)
 
+        let bareExport = try Renderer.render(request(.export(.standardJPEG), snapshot: nil)).image
         let export = try Renderer.render(request(.export(.standardJPEG), snapshot: snapshot)).image
-        #expect(export.width > 0 && export.height > 0)
+        #expect(export.width > bareExport.width || export.height > bareExport.height)
     }
 
     @Test func taskLocalContextSuppliesSnapshotToRenderRequest() throws {
