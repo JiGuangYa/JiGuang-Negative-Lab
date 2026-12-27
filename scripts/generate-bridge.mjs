@@ -53,8 +53,15 @@ function schema(name) {
     else {
       const properties = {}, required = []
       definitions[name] = {type:'object',properties,required}
-      for (const line of body.split('\n')) {
-        const match = /^    (?:public |package (?:(?:private|internal)\(set\) )?)?(?:let|var) (\w+)(?:: (\[.*?\]|\w+)(\??))?(?: = (.*))?$/.exec(line)
+      // Property observers are still stored Codable fields. Strip only the
+      // observer body before parsing the declaration so a didSet-backed
+      // compatibility field remains in the generated bridge contract.
+      const storedBody = body.replace(
+        /(^    (?:public |package (?:(?:private|internal)\(set\) )?)?var \w+:[^\n{]+)\s*\{\n(?=\s*didSet)[\s\S]*?^    \}/gm,
+        '$1'
+      )
+      for (const line of storedBody.split('\n')) {
+        const match = /^    (?:public |package (?:(?:private|internal)\(set\) )?)?(?:let|var) (\w+)(?:: (\[.*?\]|\w+)(\??))?(?: = (.*))?$/.exec(line.replace(/\s+$/, ''))
         if (!match) continue
         const [, key, explicit, optional, initial] = match
         const inferred = /^"/.test(initial) ? 'String' : /^(true|false)$/.test(initial) ? 'Bool' : /^\d+$/.test(initial) ? 'Int' : undefined

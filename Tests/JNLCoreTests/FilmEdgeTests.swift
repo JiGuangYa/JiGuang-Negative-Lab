@@ -13,10 +13,12 @@ struct FilmEdgeTests {
         changed.setFilmEdgeChoice(.none)
         #expect(changed.filmEdgeChoice == FilmEdgeChoice.none && !changed.preserveSprockets)
         changed.setFilmEdgeChoice(.roll)
-        #expect(changed.filmEdgeChoice == .roll && changed.preserveSprockets)
+        #expect(changed.filmEdgeChoice == FilmEdgeChoice.roll && changed.preserveSprockets)
+        changed.filmEdgeChoice = FilmEdgeChoice.none
+        #expect(!changed.preserveSprockets && changed.resolvedFilmEdgeChoice == .none)
         changed.setFilmEdgeChoice(.own)
         changed.preserveSprockets = false
-        #expect(changed.resolvedFilmEdgeChoice == .own)
+        #expect(changed.filmEdgeChoice == FilmEdgeChoice.none && changed.resolvedFilmEdgeChoice == FilmEdgeChoice.none)
     }
 
     @Test func sourceSnapshotValidatesCornersAndMatte() throws {
@@ -108,5 +110,41 @@ struct FilmEdgeTests {
         }
         #expect(transition(straight) >= 1 && transition(straight) <= 3)
         #expect(transition(corner) >= 1 && transition(corner) <= 3)
+    }
+
+    @Test func tracedContoursKeepBellHowellEndsAndRepairDust() throws {
+        let width = 256, height = 192
+        var rgba = [Float](repeating: 0.02, count: width * height * 4)
+        func set(_ x: Int, _ y: Int, _ value: Float) {
+            let i = (y * width + x) * 4
+            rgba[i] = value; rgba[i + 1] = value * 0.35; rgba[i + 2] = value * 0.1; rgba[i + 3] = 1
+        }
+        for y in 8..<184 { for x in 20..<236 { set(x, y, 0.22) } }
+        for row in [28, 164] {
+            for centre in stride(from: 48, through: 198, by: 30) {
+                for y in -8...8 {
+                    let ay = abs(y)
+                    let half = ay <= 5 ? 5 : Int(round(5 - 2 * Double(ay - 5) * Double(ay - 5) / 9))
+                    for x in -half...half where centre + x >= 0 && centre + x < width { set(centre + x, row + y, 1) }
+                }
+            }
+        }
+        // A dark hair reaching one hole's side must not turn into a notch.
+        set(48, 28, 0.02)
+        let outline = try #require(FilmEdgeDetector.outlines(rgba: rgba, width: width, height: height, minimumLongEdge: 0))
+        #expect(outline.holes.count >= 8)
+        let bell = try #require(outline.holes.first)
+        #expect(bell.contour.count >= 4)
+        #expect(bell.bounds.width > 0.025 && bell.bounds.height > 0.045)
+        #expect(outline.frameContour == nil || outline.frameContour!.count >= 4)
+    }
+
+    @Test func clippedContourAtImageEdgeRemainsRenderable() {
+        let hole = FilmEdgeHole(points: [
+            .init(x: 0, y: 0.42), .init(x: 0.035, y: 0.42),
+            .init(x: 0.035, y: 0.58), .init(x: 0, y: 0.58)
+        ], pixelSize: .init(width: 3000, height: 2000))
+        #expect(hole.isValid)
+        #expect(hole.coverage(at: .init(x: 0.01, y: 0.5)) == 1)
     }
 }

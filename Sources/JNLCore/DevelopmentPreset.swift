@@ -64,10 +64,23 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     public var tint: Double
     public var saturation: Double
     public var gamma: Double
-    public var preserveSprockets: Bool
+    /// Legacy storage for the edge choice. Assigning it keeps the new choice
+    /// in lockstep so old callers cannot create two different truths.
+    public var preserveSprockets: Bool {
+        didSet {
+            if !preserveSprockets { filmEdgeChoice = FilmEdgeChoice.none }
+            else if filmEdgeChoice == nil || filmEdgeChoice == FilmEdgeChoice.none { filmEdgeChoice = FilmEdgeChoice.own }
+        }
+    }
     /// Optional so older libraries retain their exact edge behaviour. When
     /// absent, `preserveSprockets` resolves to `.own` or `.none`.
-    public var filmEdgeChoice: FilmEdgeChoice?
+    public var filmEdgeChoice: FilmEdgeChoice? {
+        didSet {
+            if let filmEdgeChoice, preserveSprockets != (filmEdgeChoice != FilmEdgeChoice.none) {
+                preserveSprockets = filmEdgeChoice != FilmEdgeChoice.none
+            }
+        }
+    }
     public var borderTone: BorderTone
     /// Optional so libraries written before orientation controls decode without migration.
     public var rotationQuarterTurns: Int?
@@ -183,6 +196,9 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.toneCurve = toneCurve
         self.chromaNoiseReduction = chromaNoiseReduction.map { min(1, max(0, $0.isFinite ? $0 : 0)) }
         self.geometryOrder = geometryOrder
+        if let filmEdgeChoice {
+            self.preserveSprockets = filmEdgeChoice != FilmEdgeChoice.none
+        }
     }
 
     public static let neutral = FilmAdjustments(

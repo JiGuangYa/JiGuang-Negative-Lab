@@ -214,6 +214,7 @@ export interface AdjustmentPatch {
   temperature?: number
   tint?: number
   preserveSprockets?: boolean
+  filmEdgeChoice?: FilmEdgeChoice
   borderTone?: BorderTone
   colorMixer?: MixerBand[]
   colorGrading?: ThreeWayColorGrading
@@ -232,6 +233,7 @@ export interface AdjustmentPatch {
   crop?: FrameCrop
 }
 export type DevelopmentSection = "tone" | "whiteBalance" | "curve" | "grading" | "lut" | "monochrome" | "mixer" | "local" | "dust"
+export type FilmEdgeChoice = "none" | "own" | "roll"
 export type BorderTone = "warmWhite" | "charcoal" | "transparent"
 export interface MixerBand {
   hue: number
@@ -1131,6 +1133,7 @@ export interface FilmRoll {
   flatFieldProfile?: FlatFieldProfile
   sharedRange?: SharedDensityRange
   borrowedWhite?: BorrowedWhite
+  filmEdgeSource?: FilmEdgeSourceSnapshot
   isSlide?: boolean
   isBlackAndWhite?: boolean
   removedAt?: number
@@ -1202,6 +1205,29 @@ export interface BorrowedWhite {
   name: string
   frames: number
 }
+export interface FilmEdgeSourceSnapshot {
+  assetID: string
+  fingerprint: string
+  corners: NormalizedPoint[]
+  sourceSize: FilmEdgePixelSize
+  matte?: FilmEdgeMatte
+  frameContour?: NormalizedPoint[]
+  frameContourWasFallback: boolean
+}
+export interface FilmEdgePixelSize {
+  width: number
+  height: number
+}
+export interface FilmEdgeMatte {
+  size: FilmEdgePixelSize
+  values: string
+  holes: FilmEdgeHole[]
+}
+export interface FilmEdgeHole {
+  contour: NormalizedPoint[]
+  bounds: NormalizedRect
+  pixelSize?: FilmEdgePixelSize
+}
 export interface FilmAsset {
   id: string
   url: string
@@ -1255,6 +1281,7 @@ export interface FilmAdjustments {
   saturation: number
   gamma: number
   preserveSprockets: boolean
+  filmEdgeChoice?: FilmEdgeChoice
   borderTone: BorderTone
   rotationQuarterTurns?: number
   isHorizontallyFlipped?: boolean

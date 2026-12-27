@@ -29,4 +29,27 @@ import Testing
         let inside = result.pixels[3 * 8 + 3]
         #expect(inside.x > 0.9 && inside.y < 0.1 && inside.z < 0.1)
     }
+
+    @Test func contourMatteBuildsOneCoverageMaskPerDestination() throws {
+        let picture = try raster(16, 12, SIMD4(1, 0, 0, 1))
+        let contour = [
+            NormalizedPoint(x: 0.10, y: 0.10), NormalizedPoint(x: 0.30, y: 0.10),
+            NormalizedPoint(x: 0.30, y: 0.35), NormalizedPoint(x: 0.10, y: 0.35)
+        ]
+        let matte = FilmEdgeMatte(size: .init(width: 100, height: 80), holes: [
+            FilmEdgeHole(points: contour, pixelSize: .init(width: 100, height: 80))
+        ])
+        let geometry = try FilmEdgeGeometry(
+            edgeSize: .init(width: 100, height: 80),
+            corners: [
+                .init(x: 0.35, y: 0.2), .init(x: 0.65, y: 0.2),
+                .init(x: 0.65, y: 0.8), .init(x: 0.35, y: 0.8)
+            ], pictureSize: .init(width: 16, height: 12)
+        )
+        let result = try Renderer.compositeFilmEdge(
+            picture: picture, geometry: geometry, matte: matte, borderTone: .warmWhite
+        )
+        #expect(result.pixels.count == geometry.outputSize.width * geometry.outputSize.height)
+        #expect(result.pixels.contains { $0.x > 0.7 && $0.y > 0.7 })
+    }
 }

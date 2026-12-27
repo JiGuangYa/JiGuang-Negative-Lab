@@ -21,6 +21,10 @@ struct FilmPerforations: Hashable, Sendable {
     /// Measured hole outlines in source pixel coordinates, normalized from the
     /// bottom left. These come from the same luminance mask as `openLight`.
     var outlines: [FilmEdgeHole]
+    /// Usually nil because a frame edge may be hidden by its picture. A nonnil
+    /// value is only returned when the transition has enough contrast on all
+    /// four sides to be trusted.
+    var frameContour: [NormalizedPoint]?
 
     /// Kodak and Bell & Howell holes: 4.75 mm apart and 1.85 to 1.98 mm wide.
     private static let pitchToWidth = 1.9...3.1
@@ -42,7 +46,7 @@ struct FilmPerforations: Hashable, Sendable {
         guard light > 0.05 else { return nil }
         // Halfway to a mask, and close to the light for a clear base.
         for share in [0.5, 0.7, 0.88] {
-            let open = least.map { $0 >= light * share }
+            let open = repairShortDefects(least.map { $0 >= light * share }, width: width, height: height)
             let holes = blobs(open, width, height)
             for sideways in [false, true] {
                 let rows = self.rows(sideways ? holes.map(\.turned) : holes)
@@ -54,11 +58,16 @@ struct FilmPerforations: Hashable, Sendable {
                     for y in hole.minY...hole.maxY { for x in hole.minX...hole.maxX { found[y * width + x] = true } }
                 }
                 guard let ring = clearFilm(pixels, beside: found, light: open, width, height, isMasked: false) else { continue }
+                let picture = limits(rows, along: sideways ? height : width, across: sideways ? width : height, sideways: sideways)
+                let frameContour = traceFrameContour(picture, luminance: least, width: width, height: height)
                 return FilmPerforations(
                     base: ring.base, baseSampleCount: ring.count,
-                    pictureLimits: limits(rows, along: sideways ? height : width, across: sideways ? width : height, sideways: sideways),
+                    pictureLimits: picture,
                     openLight: ring.blocked, count: rows.reduce(0) { $0 + $1.count },
-                    outlines: outlines(rows, width: width, height: height, sideways: sideways)
+                    outlines: outlines(
+                        rows, width: width, height: height, sideways: sideways,
+                        luminance: least, threshold: (light + min(ring.base.red, ring.base.green, ring.base.blue)) / 2
+                    ), frameContour: frameContour
                 )
             }
         }
@@ -69,7 +78,7 @@ struct FilmPerforations: Hashable, Sendable {
         guard area >= width * height / 500, area <= width * height * 2 / 5,
               let ring = clearFilm(pixels, beside: open, light: open, width, height, isMasked: true) else { return nil }
         return FilmPerforations(base: ring.base, baseSampleCount: ring.count,
-                                pictureLimits: .wholeFrame, openLight: ring.blocked, count: 0, outlines: [])
+                                pictureLimits: .wholeFrame, openLight: ring.blocked, count: 0, outlines: [], frameContour: nil)
     }
 
     // MARK: Holes
@@ -106,25 +115,182 @@ struct FilmPerforations: Hashable, Sendable {
         return result
     }
 
-    private static func outlines(_ rows: [[Blob]], width: Int, height: Int, sideways: Bool) -> [FilmEdgeHole] {
+    private static func outlines(
+        _ rows: [[Blob]], width: Int, height: Int, sideways: Bool,
+        luminance: [Double], threshold: Double
+    ) -> [FilmEdgeHole] {
         rows.joined().map { blob in
             let hole = sideways ? blob.turned : blob
-            let center = NormalizedPoint(
-                x: hole.x / Double(width),
-                y: 1 - hole.y / Double(height)
+            let traced = traceContour(
+                hole, width: width, height: height, luminance: luminance,
+                threshold: threshold
             )
-            let area = Double(hole.area)
-            let rectangle = hole.width * hole.height
-            let radius = min(hole.width, hole.height) * 0.45
-            let estimated = sqrt(max(0, rectangle - area) / max(1, 4 - Double.pi))
             return FilmEdgeHole(
-                center: center,
-                width: hole.width / Double(width),
-                height: hole.height / Double(height),
-                cornerRadiusPixels: min(radius, estimated),
+                contour: traced,
                 pixelSize: FilmEdgePixelSize(width: width, height: height)
             )
         }
+    }
+
+    /// Dust and hair can turn a few clear pixels dark at a hole's edge. A
+    /// single 3×3 majority pass repairs only short defects and leaves the
+    /// straight sides and curved Bell & Howell ends intact.
+    private static func repairShortDefects(_ mask: [Bool], width: Int, height: Int) -> [Bool] {
+        var repaired = mask
+        guard width > 2, height > 2 else { return repaired }
+        for y in 1..<(height - 1) {
+            for x in 1..<(width - 1) {
+                let index = y * width + x
+                guard !mask[index] else { continue }
+                var neighbours = 0
+                for v in (y - 1)...(y + 1) { for u in (x - 1)...(x + 1) where mask[v * width + u] { neighbours += 1 } }
+                if neighbours >= 6 { repaired[index] = true }
+            }
+        }
+        return repaired
+    }
+
+    /// Traces the half-way luminance line around a component. Intersections
+    /// are sub-pixel linear interpolations, then a short-defect median smooth
+    /// and Ramer–Douglas–Peucker simplification keep the stored outline small.
+    private static func traceContour(
+        _ blob: Blob, width: Int, height: Int, luminance: [Double], threshold: Double
+    ) -> [NormalizedPoint] {
+        func value(_ x: Int, _ y: Int) -> Double {
+            return luminance[y * width + x]
+        }
+        var points: [NormalizedPoint] = []
+        for y in max(0, blob.minY - 1)...min(height - 1, blob.maxY + 1) {
+            for x in max(0, blob.minX - 1)..<min(width - 1, blob.maxX + 1) {
+                let a = value(x, y), b = value(x + 1, y)
+                if (a < threshold) != (b < threshold) {
+                    let t = min(1, max(0, (threshold - a) / (abs(b - a) < 1e-12 ? 1e-12 : b - a)))
+                    points.append(normalizedPoint(x: Double(x) + t + 0.5, y: Double(y) + 0.5, width: width, height: height))
+                }
+            }
+        }
+        for y in max(0, blob.minY - 1)..<min(height - 1, blob.maxY + 1) {
+            for x in max(0, blob.minX - 1)...min(width - 1, blob.maxX + 1) {
+                let a = value(x, y), b = value(x, y + 1)
+                if (a < threshold) != (b < threshold) {
+                    let t = min(1, max(0, (threshold - a) / (abs(b - a) < 1e-12 ? 1e-12 : b - a)))
+                    points.append(normalizedPoint(x: Double(x) + 0.5, y: Double(y) + t + 0.5, width: width, height: height))
+                }
+            }
+        }
+        if points.count < 8 {
+            let minX = Double(blob.minX), maxX = Double(blob.maxX + 1)
+            let minY = Double(blob.minY), maxY = Double(blob.maxY + 1)
+            return [
+                normalizedPoint(x: minX, y: minY, width: width, height: height),
+                normalizedPoint(x: maxX, y: minY, width: width, height: height),
+                normalizedPoint(x: maxX, y: maxY, width: width, height: height),
+                normalizedPoint(x: minX, y: maxY, width: width, height: height)
+            ]
+        }
+        let cx = points.map(\.x).reduce(0, +) / Double(points.count)
+        let cy = points.map(\.y).reduce(0, +) / Double(points.count)
+        points.sort {
+            atan2($0.y - cy, $0.x - cx) < atan2($1.y - cy, $1.x - cx)
+        }
+        // Remove near-duplicates before simplifying. At 3000 pixels a 0.15
+        // pixel tolerance is 5e-5 in normalized coordinates.
+        var unique: [NormalizedPoint] = []
+        for point in points where unique.last.map({ hypot($0.x - point.x, $0.y - point.y) > 1e-7 }) ?? true { unique.append(point) }
+        let tolerance = 0.15 / Double(max(width, height))
+        return simplifyClosed(unique, tolerance: tolerance)
+    }
+
+    private static func normalizedPoint(
+        x: Double, y: Double, width: Int, height: Int
+    ) -> NormalizedPoint {
+        NormalizedPoint(x: x / Double(width), y: 1 - y / Double(height))
+    }
+
+    private static func simplifyClosed(_ points: [NormalizedPoint], tolerance: Double) -> [NormalizedPoint] {
+        guard points.count > 4 else { return points }
+        var open = points + [points[0]]
+        var changed = true
+        while changed && open.count > 5 {
+            changed = false
+            var kept: [NormalizedPoint] = [open[0]]
+            for i in 1..<(open.count - 1) {
+                let a = kept.last!, b = open[i], c = open[i + 1]
+                let area = abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x))
+                let length = max(1e-12, hypot(c.x - a.x, c.y - a.y))
+                if area / length > tolerance { kept.append(b) } else { changed = true }
+            }
+            kept.append(open.last!)
+            open = kept
+        }
+        return Array(open.dropLast())
+    }
+
+    /// Measures the picture boundary from the luminance transition around the
+    /// detected aperture. A central running average rejects picture content,
+    /// while the confidence gate leaves the four-corner fallback in place when
+    /// one or more sides are hidden or too weak.
+    private static func traceFrameContour(
+        _ frame: NormalizedRect, luminance: [Double], width: Int, height: Int
+    ) -> [NormalizedPoint]? {
+        guard frame.width > 0.2, frame.height > 0.2 else { return nil }
+        let left = max(2, Int(frame.x * Double(width))), right = min(width - 3, Int(frame.maxX * Double(width)))
+        let bottom = max(2, Int((1 - frame.maxY) * Double(height))), top = min(height - 3, Int((1 - frame.y) * Double(height)))
+        guard left + 8 < right, bottom + 8 < top else { return nil }
+        let sideWindow = max(3, Int(Double(min(width, height)) * 0.025))
+        func sample(_ x: Int, _ y: Int) -> Double { luminance[y * width + x] }
+        func horizontalBoundary(_ x: Int, around: Int) -> (Int, Double) {
+            var best = (around, 0.0)
+            for y in max(1, around - sideWindow)...min(height - 2, around + sideWindow) {
+                var gradient = 0.0
+                for u in max(left + 2, x - 4)...min(right - 2, x + 4) {
+                    gradient += abs(sample(u, y + 1) - sample(u, y - 1))
+                }
+                if gradient > best.1 { best = (y, gradient) }
+            }
+            return best
+        }
+        func verticalBoundary(_ y: Int, around: Int) -> (Int, Double) {
+            var best = (around, 0.0)
+            for x in max(1, around - sideWindow)...min(width - 2, around + sideWindow) {
+                var gradient = 0.0
+                for v in max(bottom + 2, y - 4)...min(top - 2, y + 4) {
+                    gradient += abs(sample(x + 1, v) - sample(x - 1, v))
+                }
+                if gradient > best.1 { best = (x, gradient) }
+            }
+            return best
+        }
+        let count = 13
+        var contour: [NormalizedPoint] = []
+        var confidence = 0.0
+        for i in 0..<count {
+            let x = left + (right - left) * i / (count - 1)
+            let boundary = horizontalBoundary(x, around: bottom)
+            confidence += boundary.1
+            contour.append(.init(x: Double(x) / Double(width), y: 1 - Double(boundary.0) / Double(height)))
+        }
+        for i in 1..<count {
+            let y = bottom + (top - bottom) * i / (count - 1)
+            let boundary = verticalBoundary(y, around: right)
+            confidence += boundary.1
+            contour.append(.init(x: Double(boundary.0) / Double(width), y: 1 - Double(y) / Double(height)))
+        }
+        for i in stride(from: count - 2, through: 0, by: -1) {
+            let x = left + (right - left) * i / (count - 1)
+            let boundary = horizontalBoundary(x, around: top)
+            confidence += boundary.1
+            contour.append(.init(x: Double(x) / Double(width), y: 1 - Double(boundary.0) / Double(height)))
+        }
+        for i in stride(from: count - 2, through: 1, by: -1) {
+            let y = bottom + (top - bottom) * i / (count - 1)
+            let boundary = verticalBoundary(y, around: left)
+            confidence += boundary.1
+            contour.append(.init(x: Double(boundary.0) / Double(width), y: 1 - Double(y) / Double(height)))
+        }
+        let meanGradient = confidence / Double(max(1, contour.count) * 9)
+        guard meanGradient > 0.015, contour.count >= 16 else { return nil }
+        return simplifyClosed(contour, tolerance: 0.15 / Double(max(width, height)))
     }
 
     /// Up to two rows of equal holes at equal distances, the one with the

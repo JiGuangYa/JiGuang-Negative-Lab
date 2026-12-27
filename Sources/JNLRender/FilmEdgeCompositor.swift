@@ -23,37 +23,30 @@ public extension Renderer {
                 return picture.pixels[(picture.height - 1 - py) * picture.width + px]
             }
         }
-        func coverage(_ point: NormalizedPoint) -> Double {
-            guard let matte, matte.isValid else { return 0 }
-            if !matte.holes.isEmpty {
-                let sourcePerOutput = max(
-                    Double(matte.size.width) / Double(geometry.outputSize.width),
-                    Double(matte.size.height) / Double(geometry.outputSize.height)
-                )
-                let feather = 1.5 * sourcePerOutput
-                return matte.coverage(at: point, feather: feather)
-            }
-            let x = point.x * Double(matte.size.width) - 0.5
-            let y = point.y * Double(matte.size.height) - 0.5
-            let ix = Int(floor(x)), iy = Int(floor(y))
-            let fx = x - Double(ix), fy = y - Double(iy)
-            func sample(_ x: Int, _ y: Int) -> Double { matte.coverage(x: x, y: y) }
-            let a = sample(ix, iy) * (1 - fx) + sample(ix + 1, iy) * fx
-            let b = sample(ix, iy + 1) * (1 - fx) + sample(ix + 1, iy + 1) * fx
-            return min(1, max(0, a * (1 - fy) + b * fy))
-        }
         let border = borderTone.linearBorderColor
         let paper = borderTone.linearPaperColor
         let borderPixel = SIMD4<Float>(Float(border.red), Float(border.green), Float(border.blue), 1)
         let paperPixel = SIMD4<Float>(Float(paper.red), Float(paper.green), Float(paper.blue), 1)
+        // Rasterize all contours once at the destination size. The mask
+        // builder walks only each contour's transformed bounding box.
+        let coverageMask = matte?.coverageMask(
+            outputSize: geometry.outputSize,
+            orientation: geometry.edgeOrientation,
+            featherPixels: matte.map {
+                1.5 * max(
+                    Double($0.size.width) / Double(geometry.outputSize.width),
+                    Double($0.size.height) / Double(geometry.outputSize.height)
+                )
+            } ?? 1.5
+        ) ?? []
         var output = [SIMD4<Float>]()
         output.reserveCapacity(geometry.outputSize.width * geometry.outputSize.height)
         for y in 0..<geometry.outputSize.height {
             for x in 0..<geometry.outputSize.width {
                 switch geometry.source(forOutputPixelX: x, yTopFirst: y) {
                 case .picture(let point): output.append(pictureSample(point))
-                case .edge(let point):
-                    let t = Float(coverage(point))
+                case .edge:
+                    let t = coverageMask.isEmpty ? 0 : coverageMask[y * geometry.outputSize.width + x]
                     output.append(borderPixel + (paperPixel - borderPixel) * t)
                 }
             }

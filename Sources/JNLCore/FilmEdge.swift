@@ -110,54 +110,205 @@ public struct FilmEdgeMatte: Codable, Equatable, Hashable, Sendable {
         }
         return holes.map { $0.coverage(at: point, featherPixels: feather) }.max() ?? 0
     }
+
+    /// Builds the edge coverage once for a destination canvas. Every traced
+    /// contour is restricted to its transformed bounding box, so a pixel is
+    /// never tested against all holes. The returned values are row-major with
+    /// a top-left row order, matching `LinearImage`.
+    public func coverageMask(
+        outputSize: FilmEdgePixelSize,
+        orientation: FilmEdgeOrientation = .init(),
+        featherPixels: Double = 1.5
+    ) -> [Float] {
+        guard outputSize.isValid, isValid else { return [] }
+        if holes.isEmpty {
+            var result = [Float](repeating: 0, count: outputSize.width * outputSize.height)
+            for y in 0..<outputSize.height {
+                for x in 0..<outputSize.width {
+                    let p = NormalizedPoint(
+                        x: (Double(x) + 0.5) / Double(outputSize.width),
+                        y: (Double(outputSize.height - y) - 0.5) / Double(outputSize.height)
+                    )
+                    result[y * outputSize.width + x] = Float(coverage(at: p, feather: featherPixels))
+                }
+            }
+            return result
+        }
+        var result = [Float](repeating: 0, count: outputSize.width * outputSize.height)
+        for hole in holes {
+            guard hole.isValid, hole.contour.count >= 3 else { continue }
+            let transformed = hole.contour.map { $0.oriented(
+                quarterTurns: orientation.quarterTurns,
+                horizontallyFlipped: orientation.horizontallyMirrored
+            ) }
+            let minX = max(0, Int(floor(transformed.map(\.x).min()! * Double(outputSize.width) - featherPixels - 1)))
+            let maxX = min(outputSize.width - 1, Int(ceil(transformed.map(\.x).max()! * Double(outputSize.width) + featherPixels + 1)))
+            let minY = max(0, Int(floor((1 - transformed.map(\.y).max()!) * Double(outputSize.height) - featherPixels - 1)))
+            let maxY = min(outputSize.height - 1, Int(ceil((1 - transformed.map(\.y).min()!) * Double(outputSize.height) + featherPixels + 1)))
+            guard minX <= maxX, minY <= maxY else { continue }
+            for y in minY...maxY {
+                for x in minX...maxX {
+                    let point = NormalizedPoint(
+                        x: (Double(x) + 0.5) / Double(outputSize.width),
+                        y: (Double(outputSize.height - y) - 0.5) / Double(outputSize.height)
+                    )
+                    let source = orientation.inversePoint(point)
+                    let value = hole.coverage(at: source, featherPixels: featherPixels)
+                    let index = y * outputSize.width + x
+                    if value > Double(result[index]) { result[index] = Float(value) }
+                }
+            }
+        }
+        return result
+    }
 }
 
 public struct FilmEdgeHole: Codable, Equatable, Hashable, Sendable {
-    public let center: NormalizedPoint
-    public let width, height: Double
-    public let cornerRadiusPixels: Double
+    /// A clockwise or counter-clockwise contour in normalized bottom-left
+    /// coordinates. Points are measured from the source scan, not generated
+    /// from a rounded-rectangle model.
+    public let contour: [NormalizedPoint]
+    public let bounds: NormalizedRect
     public let pixelSize: FilmEdgePixelSize?
 
+    public var points: [NormalizedPoint] { contour }
+    public var center: NormalizedPoint {
+        .init(x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2)
+    }
+    public var width: Double { bounds.width }
+    public var height: Double { bounds.height }
+    /// Kept as a source-compatibility view for old callers. New contours do
+    /// not have a single radius.
+    public var cornerRadiusPixels: Double { 0 }
+
+    public init(
+        contour: [NormalizedPoint], bounds: NormalizedRect? = nil,
+        pixelSize: FilmEdgePixelSize? = nil
+    ) {
+        let finite = contour.filter { $0.x.isFinite && $0.y.isFinite }
+        self.contour = finite
+        if let bounds { self.bounds = bounds }
+        else if finite.isEmpty { self.bounds = .init(x: 0, y: 0, width: 0, height: 0) }
+        else {
+            let xs = finite.map(\.x), ys = finite.map(\.y)
+            self.bounds = .init(
+                x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!
+            )
+        }
+        self.pixelSize = pixelSize
+    }
+
+    public init(
+        points: [NormalizedPoint], bounds: NormalizedRect? = nil,
+        pixelSize: FilmEdgePixelSize? = nil
+    ) {
+        self.init(contour: points, bounds: bounds, pixelSize: pixelSize)
+    }
+
+    /// Compatibility initializer for pre-contour snapshots. It creates a
+    /// polygon only for old data; detected holes always use `contour:`.
     public init(
         center: NormalizedPoint, width: Double, height: Double,
         cornerRadiusPixels: Double = 0, pixelSize: FilmEdgePixelSize? = nil
     ) {
-        self.center = center
-        self.width = width
-        self.height = height
-        self.cornerRadiusPixels = cornerRadiusPixels
-        self.pixelSize = pixelSize
+        let size = pixelSize ?? .init(width: 1_000, height: 1_000)
+        let radius = min(cornerRadiusPixels / max(Double(size.width), Double(size.height)), min(width, height) / 2)
+        let left = center.x - width / 2, right = center.x + width / 2
+        let bottom = center.y - height / 2, top = center.y + height / 2
+        if radius <= 0 {
+            self.init(contour: [
+                .init(x: left, y: bottom), .init(x: right, y: bottom),
+                .init(x: right, y: top), .init(x: left, y: top)
+            ], pixelSize: pixelSize)
+            return
+        }
+        let steps = 8
+        var polygon: [NormalizedPoint] = []
+        for (cx, cy, start) in [(right - radius, bottom + radius, -Double.pi / 2), (right - radius, top - radius, 0.0),
+                                (left + radius, top - radius, Double.pi / 2), (left + radius, bottom + radius, Double.pi)] {
+            for i in 0...steps {
+                let a = start + Double(i) * (Double.pi / 2) / Double(steps)
+                polygon.append(.init(x: cx + radius * cos(a), y: cy + radius * sin(a)))
+            }
+        }
+        self.init(contour: polygon, pixelSize: pixelSize)
     }
 
     public var isValid: Bool {
-        width > 0 && height > 0 && width <= 1 && height <= 1
-            && center.x.isFinite && center.y.isFinite && cornerRadiusPixels >= 0
+        contour.count >= 3 && width > 0 && height > 0 && width <= 1 && height <= 1
+            && contour.allSatisfy { $0.x.isFinite && $0.y.isFinite }
     }
 
-    /// Smooth rounded-rectangle coverage in normalized matte coordinates.
+    /// Coverage of the traced contour. The signed distance is evaluated only
+    /// against this hole's edges, and feathering is expressed in destination
+    /// pixels by the caller.
     public func coverage(at point: NormalizedPoint, featherPixels: Double = 0) -> Double {
-        let size = pixelSize ?? FilmEdgePixelSize(width: 1_000, height: 1_000)
-        let px = (point.x - center.x) * Double(size.width)
-        let py = (point.y - center.y) * Double(size.height)
-        let halfWidth = width * Double(size.width) / 2
-        let halfHeight = height * Double(size.height) / 2
-        let radius = min(cornerRadiusPixels, min(halfWidth, halfHeight))
-        let qx = max(abs(px) - (halfWidth - radius), 0)
-        let qy = max(abs(py) - (halfHeight - radius), 0)
-        let distance = radius - hypot(qx, qy)
-        guard featherPixels > 0 else { return distance >= 0 ? 1 : 0 }
-        let t = min(1, max(0, 0.5 + distance / featherPixels))
+        guard isValid, bounds.x - 0.001...bounds.maxX + 0.001 ~= point.x,
+              bounds.y - 0.001...bounds.maxY + 0.001 ~= point.y else { return 0 }
+        var inside = false
+        var distance = Double.greatestFiniteMagnitude
+        for index in contour.indices {
+            let a = contour[index], b = contour[(index + 1) % contour.count]
+            let dy = b.y - a.y
+            if ((a.y > point.y) != (b.y > point.y)) &&
+                point.x < (b.x - a.x) * (point.y - a.y) / (abs(dy) < 1e-15 ? 1e-15 : dy) + a.x { inside.toggle() }
+            let dx = b.x - a.x
+            let t = min(1, max(0, ((point.x - a.x) * dx + (point.y - a.y) * dy) / max(1e-15, dx * dx + dy * dy)))
+            distance = min(distance, hypot(point.x - (a.x + t * dx), point.y - (a.y + t * dy)))
+        }
+        let size = pixelSize ?? .init(width: 1_000, height: 1_000)
+        let scale = max(Double(size.width), Double(size.height))
+        let signedDistance = (inside ? 1 : -1) * distance * scale
+        guard featherPixels > 0 else { return inside ? 1 : 0 }
+        let t = min(1, max(0, 0.5 + signedDistance / featherPixels))
         return t * t * (3 - 2 * t)
+    }
+
+    private enum CodingKeys: String, CodingKey { case contour, points, bounds, pixelSize, center, width, height, cornerRadiusPixels }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let size = try container.decodeIfPresent(FilmEdgePixelSize.self, forKey: .pixelSize)
+        let decodedContour = try container.decodeIfPresent([NormalizedPoint].self, forKey: .contour)
+            ?? container.decodeIfPresent([NormalizedPoint].self, forKey: .points)
+        if let points = decodedContour {
+            self.init(contour: points, bounds: try container.decodeIfPresent(NormalizedRect.self, forKey: .bounds), pixelSize: size)
+        } else {
+            self.init(
+                center: try container.decode(NormalizedPoint.self, forKey: .center),
+                width: try container.decode(Double.self, forKey: .width),
+                height: try container.decode(Double.self, forKey: .height),
+                cornerRadiusPixels: try container.decodeIfPresent(Double.self, forKey: .cornerRadiusPixels) ?? 0,
+                pixelSize: size
+            )
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(contour, forKey: .contour)
+        try container.encode(bounds, forKey: .bounds)
+        try container.encodeIfPresent(pixelSize, forKey: .pixelSize)
     }
 }
 
 public struct FilmEdgeOutline: Codable, Equatable, Hashable, Sendable {
     public let holes: [FilmEdgeHole]
     public let frameCorners: [NormalizedPoint]
+    /// The measured picture boundary. `nil` means the detector could not
+    /// separate the frame edge from a dark picture and the four corners are
+    /// deliberately used as the fallback.
+    public let frameContour: [NormalizedPoint]?
+    public let frameContourWasFallback: Bool
 
-    public init(holes: [FilmEdgeHole], frameCorners: [NormalizedPoint]) {
+    public init(
+        holes: [FilmEdgeHole], frameCorners: [NormalizedPoint],
+        frameContour: [NormalizedPoint]? = nil, frameContourWasFallback: Bool = true
+    ) {
         self.holes = holes
         self.frameCorners = frameCorners
+        self.frameContour = frameContour
+        self.frameContourWasFallback = frameContourWasFallback
     }
 }
 
@@ -165,7 +316,13 @@ public struct FilmEdgeOutline: Codable, Equatable, Hashable, Sendable {
 /// luminance classifier inside `FilmPerforations.find` without changing either
 /// renderer or the picker.
 public enum FilmEdgeDetector {
-    public static func outlines(rgba: [Float], width: Int, height: Int) -> FilmEdgeOutline? {
+    /// Detection is deliberately refused for a thumbnail. Roll snapshots must
+    /// come from a real decode whose long edge has at least 3000 pixels. Small
+    /// synthetic rasters can opt out explicitly in tests.
+    public static func outlines(
+        rgba: [Float], width: Int, height: Int, minimumLongEdge: Int = 3_000
+    ) -> FilmEdgeOutline? {
+        guard max(width, height) >= minimumLongEdge else { return nil }
         guard let film = FilmPerforations.find(rgba: rgba, width: width, height: height), !film.outlines.isEmpty else {
             return nil
         }
@@ -175,7 +332,7 @@ public enum FilmEdgeDetector {
             frameCorners: [
                 .init(x: frame.x, y: frame.y), .init(x: frame.maxX, y: frame.y),
                 .init(x: frame.maxX, y: frame.maxY), .init(x: frame.x, y: frame.maxY)
-            ]
+            ], frameContour: film.frameContour, frameContourWasFallback: film.frameContour == nil
         )
     }
 }
@@ -191,25 +348,62 @@ public struct FilmEdgeSourceSnapshot: Codable, Equatable, Hashable, Sendable {
     public var corners: [NormalizedPoint]
     public var sourceSize: FilmEdgePixelSize
     public var matte: FilmEdgeMatte?
+    /// A traced picture boundary when it was reliable. The fallback status is
+    /// persisted so an export can explain why a quadrilateral was used.
+    public var frameContour: [NormalizedPoint]?
+    public var frameContourWasFallback: Bool
 
     public init(
         assetID: UUID,
         fingerprint: String,
         corners: [NormalizedPoint],
         sourceSize: FilmEdgePixelSize,
-        matte: FilmEdgeMatte? = nil
+        matte: FilmEdgeMatte? = nil,
+        frameContour: [NormalizedPoint]? = nil,
+        frameContourWasFallback: Bool = true
     ) {
         self.assetID = assetID
         self.fingerprint = fingerprint
         self.corners = corners
         self.sourceSize = sourceSize
         self.matte = matte
+        self.frameContour = frameContour
+        self.frameContourWasFallback = frameContourWasFallback
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case assetID, fingerprint, corners, sourceSize, matte, frameContour, frameContourWasFallback
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        assetID = try values.decode(UUID.self, forKey: .assetID)
+        fingerprint = try values.decode(String.self, forKey: .fingerprint)
+        corners = try values.decode([NormalizedPoint].self, forKey: .corners)
+        sourceSize = try values.decode(FilmEdgePixelSize.self, forKey: .sourceSize)
+        matte = try values.decodeIfPresent(FilmEdgeMatte.self, forKey: .matte)
+        frameContour = try values.decodeIfPresent([NormalizedPoint].self, forKey: .frameContour)
+        frameContourWasFallback = try values.decodeIfPresent(Bool.self, forKey: .frameContourWasFallback)
+            ?? (frameContour == nil)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(assetID, forKey: .assetID)
+        try values.encode(fingerprint, forKey: .fingerprint)
+        try values.encode(corners, forKey: .corners)
+        try values.encode(sourceSize, forKey: .sourceSize)
+        try values.encodeIfPresent(matte, forKey: .matte)
+        try values.encodeIfPresent(frameContour, forKey: .frameContour)
+        try values.encode(frameContourWasFallback, forKey: .frameContourWasFallback)
     }
 
     public var isValid: Bool {
         sourceSize.isValid && corners.count == 4 && corners.allSatisfy { point in
             point.x.isFinite && point.y.isFinite
-        } && (matte == nil || matte?.isValid == true)
+        } && (frameContour != nil || frameContourWasFallback)
+            && (frameContour == nil || (frameContour!.count >= 3 && frameContour!.allSatisfy { $0.x.isFinite && $0.y.isFinite }))
+            && (matte == nil || matte?.isValid == true)
     }
 }
 
