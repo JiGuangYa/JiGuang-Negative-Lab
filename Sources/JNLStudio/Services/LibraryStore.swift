@@ -2,6 +2,14 @@ import Observation
 import Foundation
 import JNLCore
 
+private let libraryRollDecodeEngine: RawDecodeEngine = {
+    #if os(Windows)
+    .portable
+    #else
+    .coreImage
+    #endif
+}()
+
 private struct RollDensityKey: Hashable {
     var rollID: UUID
     var session: DensityScanSession?
@@ -3210,7 +3218,7 @@ package final class LibraryStore {
                 return reference
             }
             guard let statistics = analysis.densityStatistics else { return reference }
-            return reference.applies(to: statistics, flatFieldRevision: revision) ? reference : nil
+            return reference.applies(to: statistics, flatFieldRevision: revision, decoder: libraryRollDecodeEngine) ? reference : nil
         }
         // A new borderless photo has no analysis yet, but can use the roll
         // base matching the decoder that will measure it.
@@ -3247,7 +3255,9 @@ package final class LibraryStore {
                !measured.insert(sibling.familyID).inserted { return nil }
             return analysis
         }
-        return RollDensityReference.make(from: analyses, flatFieldRevision: revision, scanSession: session)
+        return RollDensityReference.make(
+            from: analyses, flatFieldRevision: revision, scanSession: session, decoder: libraryRollDecodeEngine
+        )
     }
 
     /// What a frame contributes to its roll base.

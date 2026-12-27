@@ -15,7 +15,7 @@ struct Developer: Sendable {
     init(_ analysis: FilmAnalysis, _ a: FilmAdjustments, _ revision: UUID?, _ roll: RollDensityReference?) {
         let profile = DensityDevelopmentProfile(
             analysis: analysis, calibration: a.densityCalibration,
-            sourceFlatFieldRevision: revision, rollReference: roll)
+            sourceFlatFieldRevision: revision, rollReference: roll, decoder: .portable)
         let settings = NegativeDevelopmentSettings(
             gammaScale: a.gamma, conversionMethod: a.resolvedNegativeConversionMethod,
             paperResponse: a.paperResponse)

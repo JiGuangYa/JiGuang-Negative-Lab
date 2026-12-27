@@ -183,19 +183,20 @@ public struct FilmBaseColor: Codable, Hashable, Sendable {
     public static let fallback = FilmBaseColor(red: 0.92, green: 0.62, blue: 0.58)
 }
 
+public enum RawDecodeEngine: String, Codable, Hashable, Sendable {
+    case coreImage
+    case portable
+}
+
 public enum RawDecodeRevision: String, Codable, Hashable, Sendable {
     /// The macOS decoder used by analyses written before extended RAW headroom.
     case legacy
     /// The decoder keeps Core Image highlights above 1.0 for linear analysis.
     case extendedHighlights
 
-    /// Windows and the portable decoder have no 1.0 RAW highlight limit.
-    public func isEquivalent(to other: Self) -> Bool {
-        #if os(Windows)
-        true
-        #else
-        self == other
-        #endif
+    /// Whether two stored revisions represent the same decoder behavior.
+    public func isEquivalent(to other: Self, engine: RawDecodeEngine = .coreImage) -> Bool {
+        engine == .portable || self == other
     }
 }
 

@@ -14,7 +14,7 @@ extension Renderer {
         let staleRoll =
             stored?.densityStatistics.map { stats in
                 let base = reference.flatMap {
-                    $0.applies(to: stats, flatFieldRevision: revision) ? $0.filmBaseLinear : nil
+                    $0.applies(to: stats, flatFieldRevision: revision, decoder: .portable) ? $0.filmBaseLinear : nil
                 }
                 return stats.filmBaseSource == .frameHighlight && stats.maximumDensityBaseLinear != base
             } ?? false
@@ -56,7 +56,7 @@ extension Renderer {
         let base = reference.flatMap {
             $0.sourceFlatFieldRevision == revision
                 && $0.scanSession == session
-                && ($0.rawDecodeRevision ?? .legacy).isEquivalent(to: rawDecodeRevision)
+                && ($0.rawDecodeRevision ?? .legacy).isEquivalent(to: rawDecodeRevision, engine: .portable)
                 ? $0.filmBaseLinear
                 : nil
         }
