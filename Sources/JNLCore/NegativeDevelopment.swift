@@ -171,6 +171,17 @@ public enum NegativeDeveloper {
         let useDensity = settings.conversionMethod == .densityV1 && densityProfile.isValid
         let border = encoded(settings.borderTone.linearBorderColor)
         let paper = encoded(settings.borderTone.linearPaperColor)
+        // Matte classification is done in source linear light, before any
+        // white balance or density matrix can give each channel a new ceiling.
+        // Prefer a verified border from the full-precision analysis and keep
+        // the encoded legacy anchor as the fallback for older libraries.
+        let clearFilm = analysis.densityStatistics.flatMap { statistics in
+            statistics.hasOwnFilmBorder ? statistics.filmBaseLinear : nil
+        } ?? RGBValue(
+            red: sRGBDecode(analysis.filmBase.red),
+            green: sRGBDecode(analysis.filmBase.green),
+            blue: sRGBDecode(analysis.filmBase.blue)
+        )
         var output = image.pixels
 
         for y in 0..<image.height {
@@ -192,10 +203,7 @@ public enum NegativeDeveloper {
                     || normalizedY > aperture.maxY
                 let result: RGBValue
                 if settings.preserveSprockets && isOutsideAperture {
-                    let luma = source.red * 0.2126 + source.green * 0.7152 + source.blue * 0.0722
-                    let chroma = max(source.red, source.green, source.blue)
-                        - min(source.red, source.green, source.blue)
-                    result = luma > 0.90 && chroma < 0.14 ? paper : border
+                    result = FilmHole.isIlluminated(decoded(source), above: clearFilm) ? paper : border
                 } else {
                     let positive: RGBValue
                     if useDensity {

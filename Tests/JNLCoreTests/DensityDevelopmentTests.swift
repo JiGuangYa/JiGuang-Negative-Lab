@@ -139,6 +139,29 @@ struct DensityDevelopmentTests {
         #expect(abs(statistics.filmBaseLinear.blue - 0.62) < 0.001)
     }
 
+    /// The light of a stand whose white balance is a little off, then clear
+    /// films with as much colour that hold a good part of the light back.
+    @Test("Tinted bare light is no film base, a tinted clear film is one", arguments: [
+        (RGBValue(red: 0.875, green: 0.914, blue: 0.963), false),
+        (RGBValue(red: 0.60, green: 0.57, blue: 0.55), true),
+        (RGBValue(red: 0.80, green: 0.76, blue: 0.73), true),
+        (RGBValue(red: 0.95, green: 0.60, blue: 0.40), true)
+    ])
+    func tintedLight(border: RGBValue, isFilm: Bool) throws {
+        let width = 64, height = 48
+        let aperture = NormalizedRect(x: 0.20, y: 0.20, width: 0.60, height: 0.60)
+        for picture in [RGBValue(red: 0.08, green: 0.04, blue: 0.02), RGBValue(red: 0.42, green: 0.39, blue: 0.34)] {
+            let pixels = (0..<width * height).flatMap { index -> [Float] in
+                let u = (Double(index % width) + 0.5) / Double(width), v = (Double(index / width) + 0.5) / Double(height)
+                let inside = u >= aperture.x && u <= aperture.maxX && v >= aperture.y && v <= aperture.maxY
+                let value = inside ? picture : border
+                return [Float(value.red), Float(value.green), Float(value.blue), 1]
+            }
+            let statistics = try #require(LinearDensityAnalyzer.analyze(rgba: pixels, width: width, height: height, aperture: aperture))
+            #expect(statistics.filmBaseSource == (isFilm ? .filmBorder : .frameHighlight))
+        }
+    }
+
     @Test("Float analyzer maps top-first and bottom-first rasters identically")
     func floatAnalyzerRowOrder() throws {
         let width = 44

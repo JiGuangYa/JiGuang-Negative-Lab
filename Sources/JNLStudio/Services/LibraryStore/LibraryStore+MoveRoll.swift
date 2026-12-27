@@ -292,7 +292,11 @@ package extension LibraryStore {
 private final class RollBases {
     let roll: FilmRoll
     let revision: UUID?
-    private var references: [DensityScanSession?: RollDensityReference?] = [:]
+    private struct Key: Hashable {
+        var session: DensityScanSession?
+        var rawDecodeRevision: RawDecodeRevision
+    }
+    private var references: [Key: RollDensityReference?] = [:]
 
     init(_ roll: FilmRoll) {
         self.roll = roll
@@ -302,8 +306,12 @@ private final class RollBases {
     @MainActor
     func rendered(for asset: FilmAsset) -> RollDensityReference? {
         let session = asset.filmAnalysis?.densityStatistics?.scanSession
-        let reference = references[session] ?? LibraryStore.makeRollDensityReference(in: roll, revision: revision, session: session)
-        references[session] = .some(reference)
+        let rawDecodeRevision = asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights
+        let key = Key(session: session, rawDecodeRevision: rawDecodeRevision)
+        let reference = references[key] ?? LibraryStore.makeRollDensityReference(
+            in: roll, revision: revision, session: session, rawDecodeRevision: rawDecodeRevision
+        )
+        references[key] = .some(reference)
         return LibraryStore.renderedReference(reference, for: asset)
     }
 }

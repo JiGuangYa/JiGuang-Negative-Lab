@@ -198,3 +198,18 @@ struct SourceAvailabilityTests {
         #expect(store.assetDescription(store.rolls[0].assets[0], index: 0).components(separatedBy: ", ").count == 2)
     }
 }
+
+@Test("Preview identity separates RAW decoder revisions")
+func previewIdentityIncludesRawDecoderRevision() throws {
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("jnl-raw-revision-\(UUID().uuidString).nef")
+    try Data([0]).write(to: url)
+    defer { try? FileManager.default.removeItem(at: url) }
+    var legacy = FilmAsset(url: url, isConverted: true, filmAnalysis: .fallback)
+    var currentAnalysis = FilmAnalysis.fallback
+    currentAnalysis.rawDecodeRevision = .extendedHighlights
+    var current = legacy
+    current.filmAnalysis = currentAnalysis
+    let oldIdentity = try #require(PreviewSourceIdentity(legacy))
+    let newIdentity = try #require(PreviewSourceIdentity(current))
+    #expect(oldIdentity != newIdentity)
+}

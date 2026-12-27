@@ -189,6 +189,47 @@ struct DensityAnchorRobustnessTests {
         #expect(RollDensityReference.make(from: [frame(base, source: .filmBorder, revision: nil)], flatFieldRevision: nil) == nil)
     }
 
+    @Test("Roll base never combines legacy and extended RAW analyses")
+    func rollReferenceDecodeRevisionAgreement() throws {
+        func frame(_ revision: RawDecodeRevision) -> FilmAnalysis {
+            var analysis = FilmAnalysis.fallback
+            analysis.rawDecodeRevision = revision
+            analysis.densityStatistics = DensityStatistics(
+                filmBaseLinear: RGBValue(red: 0.8, green: 0.52, blue: 0.33),
+                maximumDensityLinear: RGBValue(red: 0.02, green: 0.01, blue: 0.006),
+                apertureSampleCount: 1_000, filmBaseSampleCount: 500,
+                filmBaseSource: .filmBorder, rawDecodeRevision: revision
+            )
+            return analysis
+        }
+        #expect(RollDensityReference.make(
+            from: [frame(.legacy), frame(.extendedHighlights)], flatFieldRevision: nil, decoder: .coreImage
+        ) == nil)
+        let reference = try #require(RollDensityReference.make(
+            from: [frame(.extendedHighlights), frame(.extendedHighlights)], flatFieldRevision: nil
+        ))
+        #expect(reference.rawDecodeRevision == .extendedHighlights)
+        var oldStats = frame(.legacy).densityStatistics!
+        oldStats.filmBaseSource = .frameHighlight
+        oldStats.apertureHighlightLinear = RGBValue(red: 0.4, green: 0.26, blue: 0.16)
+        #expect(!reference.applies(to: oldStats, flatFieldRevision: nil, decoder: .coreImage))
+        // The Windows decoder never changed: there both are one.
+        #expect(reference.applies(to: oldStats, flatFieldRevision: nil, decoder: .portable))
+        #if os(Windows)
+        #expect(RawDecodeEngine.platform == .portable)
+        #else
+        #expect(RawDecodeEngine.platform == .coreImage)
+        #endif
+        var borderless = frame(.legacy)
+        borderless.densityStatistics?.filmBaseSource = .frameHighlight
+        borderless.densityStatistics?.apertureHighlightLinear = RGBValue(red: 0.4, green: 0.26, blue: 0.16)
+        func origin(_ decoder: RawDecodeEngine) -> DensityFilmBaseOrigin {
+            DensityDevelopmentProfile(analysis: borderless, rollReference: reference, decoder: decoder).filmBaseOrigin
+        }
+        #expect(origin(.portable) != origin(.coreImage))
+        #expect(DensityDevelopmentProfile(analysis: borderless, rollReference: reference).filmBaseOrigin == origin(.platform))
+    }
+
     @Test("Roll base is shared only within one scan session")
     func rollReferenceScanSession() throws {
         let session = DensityScanSession(camera: "Nikon Z 7", exposureTimeSeconds: 1.0 / 60, apertureFNumber: 8, isoSpeed: 64)

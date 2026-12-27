@@ -183,7 +183,10 @@ final class LibraryStoreTests {
     }
 
     private func checkNoExportFragments(_ folder: URL) throws {
-        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path) {
+        // A library in the same folder is saved in the background, for a moment
+        // as a `.jnl-….part` of its own. Exports stage as `.jnl-export-…`.
+        for name in try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        where !name.hasSuffix(".part") || name.hasPrefix(".jnl-export-") {
             try require(!name.hasPrefix(".jnl-") && !name.hasPrefix("._"), "导出目录残留文件：\(name)")
         }
     }
@@ -303,6 +306,25 @@ final class LibraryStoreTests {
         try await waitUntil("图库载入") { store.selectedAssetID != nil }
         store.undoManager = undo
         return store
+    }
+
+    @Test func rawDecodeRevisionUndoRestoresLegacyPhoto() async throws {
+        let undo = StudioUndoHistory()
+        let store = try await editingStore(undo)
+        let id = try #require(store.selectedAssetID)
+        store.mutateAsset(id) { asset in
+            asset.isConverted = true
+            asset.filmAnalysis = .fallback
+        }
+        let before = store.selectedAsset?.filmAnalysis?.rawDecodeRevision
+        #expect(before == nil)
+        try #require(store.registerUndo("重新分析片基", changing: [id]))
+        store.mutateAsset(id) { asset in
+            asset.filmAnalysis?.rawDecodeRevision = .extendedHighlights
+        }
+        #expect(store.selectedAsset?.filmAnalysis?.rawDecodeRevision == .extendedHighlights)
+        undo.undo()
+        #expect(store.selectedAsset?.filmAnalysis?.rawDecodeRevision == nil)
     }
 
     @Test func mixerEdits() async throws {

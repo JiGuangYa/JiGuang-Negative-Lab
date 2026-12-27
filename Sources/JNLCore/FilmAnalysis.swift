@@ -181,6 +181,40 @@ public struct FilmBaseColor: Codable, Hashable, Sendable {
     }
 
     public static let fallback = FilmBaseColor(red: 0.92, green: 0.62, blue: 0.58)
+
+    /// The legacy analysis stores its clear-film anchor in encoded sRGB,
+    /// while the render kernels compare source samples in linear light.
+    public var linearRGB: RGBValue {
+        RGBValue(red: RGBValue.decode(red), green: RGBValue.decode(green), blue: RGBValue.decode(blue))
+    }
+}
+
+public enum RawDecodeEngine: String, Codable, Hashable, Sendable {
+    case coreImage
+    case portable
+
+    /// The decoder of this platform's app. It is the default everywhere, so
+    /// that a caller that names none is right on both platforms; the portable
+    /// renderer names its own, because it also runs on macOS.
+    public static var platform: Self {
+        #if os(Windows)
+        .portable
+        #else
+        .coreImage
+        #endif
+    }
+}
+
+public enum RawDecodeRevision: String, Codable, Hashable, Sendable {
+    /// The macOS decoder used by analyses written before extended RAW headroom.
+    case legacy
+    /// The decoder keeps Core Image highlights above 1.0 for linear analysis.
+    case extendedHighlights
+
+    /// Whether two stored revisions represent the same decoder behavior.
+    public func isEquivalent(to other: Self, engine: RawDecodeEngine = .platform) -> Bool {
+        engine == .portable || self == other
+    }
 }
 
 public struct FilmAnalysis: Codable, Hashable, Sendable {
@@ -212,6 +246,9 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
     /// Identifies the exact flat-field map applied before this analysis. A nil
     /// value means the source was analyzed without flat-field correction.
     public var sourceFlatFieldRevision: UUID?
+    /// The RAW decoder used to measure this analysis. Missing means the
+    /// legacy decoder, preserving analyses written before extended headroom.
+    public var rawDecodeRevision: RawDecodeRevision?
 
     public init(
         version: Int = FilmAnalysis.currentVersion,
@@ -227,6 +264,7 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
         manualAperture: NormalizedRect? = nil,
         densityStatistics: DensityStatistics? = nil,
         sourceFlatFieldRevision: UUID? = nil,
+        rawDecodeRevision: RawDecodeRevision? = nil,
         apertureLevel: ScanLevel? = nil,
         manualApertureLevel: ScanLevel? = nil
     ) {
@@ -243,6 +281,7 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
         self.manualAperture = manualAperture
         self.densityStatistics = densityStatistics
         self.sourceFlatFieldRevision = sourceFlatFieldRevision
+        self.rawDecodeRevision = rawDecodeRevision
         self.apertureLevel = apertureLevel
         self.manualApertureLevel = manualApertureLevel
     }
@@ -253,6 +292,10 @@ public struct FilmAnalysis: Codable, Hashable, Sendable {
 
     public var isManuallyAdjusted: Bool {
         manualAperture != nil
+    }
+
+    public var effectiveRawDecodeRevision: RawDecodeRevision {
+        rawDecodeRevision ?? .legacy
     }
 
     /// False when the aperture is only the detector's near-full-frame
