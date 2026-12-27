@@ -137,7 +137,7 @@ public struct SharedRecipe: Hashable, Sendable {
         var result = source.reusablePresetAdjustments
         let neutral = FilmAdjustments.neutral
         for (path, range) in ranges { result[keyPath: path] = round(result[keyPath: path], range, or: neutral[keyPath: path]) }
-        result.preserveSprockets = neutral.preserveSprockets
+        result.setFilmEdgeChoice(.none)
         result.borderTone = neutral.borderTone
         result.colorLookID = nil
         result.toneModel = source.resolvedToneModel

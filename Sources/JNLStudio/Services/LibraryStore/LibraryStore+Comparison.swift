@@ -252,8 +252,7 @@ package extension LibraryStore {
             for: asset, colorLook: colorLook(for: asset),
             flatFieldProfile: render.isOriginal ? nil : flatFieldProfile(for: asset),
             rollDensityReference: renderedRollDensityReference(for: asset),
-            maxDimension: targetLongEdge, rect: rect, allowFallback: false,
-            filmEdgeSource: filmEdgeSource(for: asset)
+            maxDimension: targetLongEdge, rect: rect, allowFallback: false
         )
     }
 

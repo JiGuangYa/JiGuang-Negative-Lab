@@ -862,7 +862,7 @@ package extension FilmAsset {
     /// The same as `framing`, of the picture that a crop is taken from.
     private func picture(aspect: Double) -> ScanFraming {
         var bare = adjustments
-        bare.preserveSprockets = false
+        bare.setFilmEdgeChoice(.none)
         return ScanFraming(bare, analysis: isConverted ? filmAnalysis : nil, aspect: aspect)
     }
 

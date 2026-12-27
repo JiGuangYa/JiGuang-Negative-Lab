@@ -59,4 +59,21 @@ struct FilmEdgeOutputPathTests {
         }
         #expect(request.filmEdgeSource == snapshot)
     }
+
+    @Test("A caller that draws the film keeps the picture bare")
+    func explicitNoneDoesNotMountAgain() throws {
+        var adjustments = FilmAdjustments()
+        adjustments.negativeConversionMethod = .densityV1
+        adjustments.setFilmEdgeChoice(.none)
+        let mountedSource = snapshot()
+        let bare = try Renderer.render(RenderRequest(
+            source: try source(), adjustments: adjustments, isConverted: true,
+            analysis: .fallback, target: .thumbnail(longEdge: 48), filmEdgeSource: nil
+        )).image
+        let withSource = try Renderer.render(RenderRequest(
+            source: try source(), adjustments: adjustments, isConverted: true,
+            analysis: .fallback, target: .thumbnail(longEdge: 48), filmEdgeSource: mountedSource
+        )).image
+        #expect(withSource.data == bare.data && withSource.width == bare.width && withSource.height == bare.height)
+    }
 }

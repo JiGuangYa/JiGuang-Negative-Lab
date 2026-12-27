@@ -142,11 +142,11 @@ package extension LibraryStore {
         case .finished: break
         case .cropFrame:
             shown.adjustments.crop = nil
-            if shown.isConverted { shown.adjustments.preserveSprockets = false }
+            if shown.isConverted { shown.adjustments.setFilmEdgeChoice(.none) }
         case .wholeScan:
             shown.adoptScanFirst(aspect: scanAspect(of: asset))
             shown.adjustments.geometryOrder = .wholeScan
-            shown.adjustments.preserveSprockets = false
+            shown.adjustments.setFilmEdgeChoice(.none)
             shown.adjustments.crop = nil
         case .wholeNegative:
             shown.isConverted = false

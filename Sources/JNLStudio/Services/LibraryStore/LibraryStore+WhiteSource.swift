@@ -157,7 +157,7 @@ package extension LibraryStore {
     func whiteSourcePicture(_ picture: MatchPicture, of id: UUID) async throws -> StudioImage {
         guard let session = whiteSource, var asset = picture == .before ? asset(withID: id) : session.after?.assets.first(where: { $0.id == id })
         else { throw CancellationError() }
-        asset.adjustments.preserveSprockets = false
+        asset.adjustments.setFilmEdgeChoice(.none)
         asset.snapshots = nil
         let image = try await detailPipeline.variant(
             for: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),

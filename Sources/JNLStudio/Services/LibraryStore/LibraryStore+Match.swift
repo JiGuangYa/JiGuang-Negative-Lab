@@ -175,7 +175,7 @@ package extension LibraryStore {
         var asset = asset
         values.apply(to: &asset.adjustments)
         // The film around the picture has a look of its own.
-        asset.adjustments.preserveSprockets = false
+        asset.adjustments.setFilmEdgeChoice(.none)
         asset.snapshots = nil
         let image = try await detailPipeline.variant(
             for: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),

@@ -136,7 +136,7 @@ extension FilmAdjustments {
             result.skinProtection = source.skinProtection
         }
         if groups.contains(.sprocketBorder) {
-            result.preserveSprockets = source.preserveSprockets
+            result.setFilmEdgeChoice(source.resolvedFilmEdgeChoice)
             result.borderTone = source.borderTone
         }
         if groups.contains(.localAdjustments) {

@@ -2534,7 +2534,6 @@ package final class LibraryStore {
                 ? renderedRollDensityReference(for: renderAsset, rawDecodeRevision: .extendedHighlights)
                 : renderedFingerprint.rollDensityReference
             let previewDimension = PreviewQuality.current(in: platform.defaults).maxDimension
-            let filmEdgeSource = selectedAssetRoll?.filmEdgeSource
             let first = renderAsset, source = asset
             async let rendered = pipeline.preview(
                 for: first,
@@ -2543,7 +2542,7 @@ package final class LibraryStore {
                 rollDensityReference: rollReference,
                 maxDimension: previewDimension,
                 forceAnalysis: forceAnalysis,
-                filmEdgeSource: filmEdgeSource
+                filmEdgeSource: nil
             )
             async let loadedMetadata = pipeline.metadata(for: source)
             var (frame, metadataValue) = try await (rendered, loadedMetadata)
@@ -2557,7 +2556,7 @@ package final class LibraryStore {
                 if renderAsset.adjustments.crop != nil {
                     frame = try await pipeline.preview(
                         for: renderAsset, colorLook: look, flatFieldProfile: flatField, rollDensityReference: rollReference,
-                        maxDimension: previewDimension, forceAnalysis: false, filmEdgeSource: filmEdgeSource)
+                        maxDimension: previewDimension, forceAnalysis: false, filmEdgeSource: nil)
                 }
             }
             PreviewTrace.record("rendered \(generation)")
@@ -3609,8 +3608,7 @@ package extension LibraryStore {
             do {
                 let base = try await detailPipeline.detailRegion(
                     for: input.asset, colorLook: input.look, flatFieldProfile: input.flat,
-                    rollDensityReference: input.reference, maxDimension: target, rect: nil, allowFallback: false,
-                    filmEdgeSource: filmEdgeSource(for: input.asset)
+                    rollDensityReference: input.reference, maxDimension: target, rect: nil, allowFallback: false
                 )
                 guard !Task.isCancelled, generation == detailPreviewGeneration,
                       acceptsDetail(input, source: base.sourceIdentity) else { return }

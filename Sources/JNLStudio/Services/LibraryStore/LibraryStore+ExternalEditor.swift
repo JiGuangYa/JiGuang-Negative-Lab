@@ -99,7 +99,7 @@ package extension LibraryStore {
                     asset: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),
                     rollDensityReference: renderedRollDensityReference(for: asset), to: file, recipe: recipe,
                     metadata: signedMetadata(exportMetadata(for: asset), date: now),
-                    filmEdgeSource: filmEdgeSource(for: asset)
+                    filmEdgeSource: nil
                 )
             }
             try Task.checkCancellation()

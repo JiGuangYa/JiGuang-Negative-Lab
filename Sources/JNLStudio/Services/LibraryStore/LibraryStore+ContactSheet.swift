@@ -114,7 +114,7 @@ package extension LibraryStore {
     /// strips line up. Otherwise photos look as they do in the library.
     private func contactRender(_ asset: FilmAsset, _ recipe: ContactSheetRecipe) -> ComparisonRender? {
         var variant = asset
-        if recipe.showsFilm, asset.isConverted { variant.adjustments.preserveSprockets = false }
+        if recipe.showsFilm, asset.isConverted { variant.adjustments.setFilmEdgeChoice(.none) }
         return comparisonRender(nil, for: variant)
     }
 
