@@ -34,7 +34,7 @@ import { Action } from './Action'
 import { t } from './i18n'
 import { B, clamp, Rating, Menu, Dot, Colors, Pick, below, type Position } from './design/Controls'
 import { upload } from './bridge/client'
-import type { CropGrip, CropGuide, CropGuideLine, FilmAsset, NormalizedPoint as Point, PictureMap } from './bridge/generated/studio'
+import type { CropGrip, CropGuide, CropGuideLine, FilmAsset, NormalizedPoint as Point, PictureMap, RenamedFolderOffer as NearbyOffer } from './bridge/generated/studio'
 import { cropGuides, quality, full, spotLimit, strokeLimit } from './bridge/generated/spec'
 import { at, Handles, type Handle } from './Geometry'
 import { around, flipY, inside, reach, through } from './bridge/picture'
@@ -58,6 +58,8 @@ import s from './Preview.module.css'
 export function Preview({ dropping }: { dropping: boolean }) {
   const a = useUI(current),
     offline = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
+    renamedFolder = useUI((s) => s.state.renamedFolderOffer),
+    renamedRollID = useUI((s) => s.state.rolls.find((r) => r.assets.some((x) => x.id === s.state.selectedAssetID))?.id),
     protection = useUI((s) => s.state.protection),
     empty = useUI(isEmpty),
     importable = useUI(() => can('shell.import')),
@@ -74,6 +76,7 @@ export function Preview({ dropping }: { dropping: boolean }) {
             <>
               <FolderProhibited20Regular />
               <h2 data-feature="preview.offline">{t('preview.offline')}</h2>
+              <RenamedFolderOffer offer={renamedFolder} rollID={renamedRollID} />
               <Action data-feature="library.relink" primary />
             </>
           ) : empty ? (
@@ -115,6 +118,48 @@ export function Preview({ dropping }: { dropping: boolean }) {
       <Importing />
       <Sharing />
     </main>
+  )
+}
+function RenamedFolderOffer({ offer, rollID }: { offer?: NearbyOffer; rollID?: string }) {
+  if (!offer) return null
+  if (offer.offlineRollIDs.includes(rollID ?? '') || (offer.offlineVolume && !rollID)) return <p data-feature="library.renamed-folder-relink" className={s.renamedFolder}>{t('preview.offlineVolume')}</p>
+  if (offer.searchIncomplete) return <p data-feature="library.renamed-folder-relink" className={s.renamedFolder}>{t('preview.renamedFolderIncomplete')}</p>
+  const candidates = offer.candidates.flatMap((candidate) => {
+    const match = candidate.matches.find((x) => x.rollID === rollID)
+    return match ? [{ candidate, match }] : []
+  }).sort((a, b) => Number(b.candidate.likelyRollIDs.includes(rollID ?? '')) - Number(a.candidate.likelyRollIDs.includes(rollID ?? '')))
+  const full = candidates.filter(({ match }) => match.matched === match.total)
+  const visible = full.length ? full : candidates
+  if (!visible.length) return null
+  return (
+    <div className={s.renamedFolder} data-feature="library.renamed-folder-relink">
+      <p>{full.length ? t('preview.renamedFolder', full[0].candidate.folder.split(/[\\/]/).pop() ?? '') : t('preview.renamedFolderPartial')}</p>
+      {visible.map(({ candidate, match }) => {
+        const name = candidate.folder.split(/[\\/]/).pop() ?? candidate.folder
+        const alsoFits = candidate.matches.filter((other) => other.rollID !== rollID && other.matched === other.total && other.total > 0).length
+        return (
+          <div key={candidate.folder} className={s.renamedCandidate}>
+            <span title={candidate.folder}>{name}</span>
+            {candidate.likelyRollIDs.includes(rollID ?? '') && <small>{t('preview.likely')}</small>}
+            {match.matched === match.total && rollID && (
+              <>
+                <button type="button" className="ghost" data-feature="library.renamed-folder-relink"
+                  onClick={() => void command({ type: 'roll', id: rollID, action: 'relink', value: candidate.folder })}>
+                  {t('preview.relink')}
+                </button>
+                {alsoFits > 0 && <small>{t('preview.relinkAlso', alsoFits)}</small>}
+              </>
+            )}
+          </div>
+        )
+      })}
+      {offer.relinkAllRollIDs.length > 1 && full.length === 1 && rollID && (
+        <button type="button" className="ghost" data-feature="library.renamed-folder-relink"
+          onClick={() => void command({ type: 'roll', id: rollID, action: 'relinkAll', relinkTargets: offer.relinkAll })}>
+          {t('preview.relinkAll', offer.relinkAllRollIDs.length)}
+        </button>
+      )}
+    </div>
   )
 }
 function Notice() {

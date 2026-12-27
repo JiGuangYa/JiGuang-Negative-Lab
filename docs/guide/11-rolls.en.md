@@ -18,7 +18,7 @@ New photos start with “JNL Warm”: Temperature +400 and Tint +5. “Soft port
 If originals were moved or their disk is not connected, the photos are offline. Your adjustments are safe, but you cannot develop or export.
 
 - Connect the disk first.
-- If the folder has changed, choose [Find originals](app:command/findOriginals) and show JNL the new place. Every photo is checked, and those that do not match are skipped.
+- If a folder was renamed, JNL searches nearby and lists the candidates. When one complete match is unique, click “Relink”; duplicate candidates are never chosen automatically. You can also choose [Find originals](app:command/findOriginals) and show JNL the new place. Every photo is checked, and those that do not match are skipped.
 
 <!-- topic: remove-roll -->
 ## Remove and restore

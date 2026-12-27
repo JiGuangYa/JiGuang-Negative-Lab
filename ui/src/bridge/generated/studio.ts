@@ -460,8 +460,13 @@ export interface RollCommand {
   id: string
   action: RollAction
   value?: string
+  relinkTargets?: RenamedFolderRelinkTarget[]
 }
-export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite" | "package"
+export type RollAction = "rename" | "remove" | "relink" | "relinkAll" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite" | "package"
+export interface RenamedFolderRelinkTarget {
+  rollID: string
+  folder: string
+}
 export interface CatalogCommand {
   action: CatalogAction
   id?: string
@@ -943,6 +948,7 @@ export interface StudioState {
   stripAnalyses: Record<string, FilmStripSegmentation>
   rolls: FilmRoll[]
   missingOriginals: string[]
+  renamedFolderOffer?: RenamedFolderOffer
   changedExports: string[]
   degraded: Record<string, string>
   scanWarnings?: Record<string, ScanWarning[]>
@@ -1378,6 +1384,25 @@ export interface ExportMeasurement {
   aperture: NormalizedRect
   base: RGBValue
   maximum: RGBValue
+}
+export interface RenamedFolderOffer {
+  candidates: RenamedFolderCandidate[]
+  partial: boolean
+  offlineVolume: boolean
+  searchIncomplete: boolean
+  relinkAllRollIDs: string[]
+  relinkAll: RenamedFolderRelinkTarget[]
+  offlineRollIDs: string[]
+}
+export interface RenamedFolderCandidate {
+  folder: string
+  matches: RenamedFolderRollMatch[]
+  likelyRollIDs: string[]
+}
+export interface RenamedFolderRollMatch {
+  rollID: string
+  matched: number
+  total: number
 }
 export type ScanWarning = "clipped" | "underexposed" | "soft" | "exposureChanged"
 export interface ImageMetadata {

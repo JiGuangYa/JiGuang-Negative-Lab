@@ -258,6 +258,16 @@
 "windows.preview.zoom" = "符合視窗或放大";
 "windows.preview.detail" = "實際像素";
 "windows.preview.offline" = "原檔已離線";
+"windows.preview.renamedFolder" = "這個資料夾似乎已改名為 %@。";
+"windows.preview.renamedFolderPartial" = "附近找到部分原檔，但還不完整。";
+"windows.preview.renamedFolderIncomplete" = "附近搜尋尚未完成，暫不確定資料夾。";
+"windows.preview.relink" = "重新連結";
+"windows.preview.relinkAll" = "重新連結全部 %@ 卷";
+"windows.preview.likely" = "可能是";
+"windows.preview.relinkAlso" = "也適用於其他 %@ 卷";
+"windows.studio.relinkSharedFolder" = "每卷必須使用不同的資料夾，未重新連結任何原檔。";
+"windows.preview.offlineVolume" = "存放原檔的磁碟未連接。連接後才能尋找原檔。";
+"windows.library.renamed-folder-relink" = "自動找回改名的原檔資料夾";
 "windows.preview.degraded" = "缺少顯影步驟";
 "windows.preview.loading" = "正在解碼";
 "windows.preview.status" = "顯影狀態";

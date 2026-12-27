@@ -8,7 +8,7 @@ Choose [Import film](app:command/importPhotos), or drop a folder on the window.
 - JNL tells you about photos that are already in the library. Those in the trash can be restored at once.
 - You can cancel at any time. The library then stays as it was.
 
-JNL remembers where the originals are. It does not copy or move them, so please do not move or rename them later. If you did, see [Finding originals](topic:relink).
+JNL remembers where the originals are. It does not copy or move them. If a roll folder is renamed, JNL checks nearby folders within a bounded range and offers “Relink” when the names, sizes and saved file information identify one place. You can always use [Finding originals](topic:relink).
 
 <!-- topic: card -->
 ## From a memory card
