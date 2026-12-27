@@ -139,6 +139,57 @@ struct DensityDevelopmentTests {
         #expect(abs(statistics.filmBaseLinear.blue - 0.62) < 0.001)
     }
 
+    @Test("Near-light neutral border is not mistaken for a film base")
+    func nearLightNeutralBorderFallsBack() throws {
+        let width = 64
+        let height = 48
+        let aperture = NormalizedRect(x: 0.20, y: 0.20, width: 0.60, height: 0.60)
+        var pixels = [Float](repeating: 0, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let u = (Double(x) + 0.5) / Double(width)
+                let v = (Double(y) + 0.5) / Double(height)
+                let inside = u >= aperture.x && u <= aperture.maxX && v >= aperture.y && v <= aperture.maxY
+                let rgb: [Float] = inside ? [0.08, 0.04, 0.02] : [0.875, 0.914, 0.963]
+                let offset = (y * width + x) * 4
+                pixels[offset] = rgb[0]
+                pixels[offset + 1] = rgb[1]
+                pixels[offset + 2] = rgb[2]
+                pixels[offset + 3] = 1
+            }
+        }
+        let statistics = try #require(
+            LinearDensityAnalyzer.analyze(rgba: pixels, width: width, height: height, aperture: aperture)
+        )
+        #expect(statistics.filmBaseSource == .frameHighlight)
+        #expect(statistics.filmBaseSampleCount == 0)
+    }
+
+    @Test("A slide-like positive frame keeps a near-light neutral rebate out of Dmin")
+    func slideLikePositiveBorderFallsBack() throws {
+        let width = 64
+        let height = 48
+        let aperture = NormalizedRect(x: 0.20, y: 0.20, width: 0.60, height: 0.60)
+        var pixels = [Float](repeating: 0, count: width * height * 4)
+        for y in 0..<height {
+            for x in 0..<width {
+                let u = (Double(x) + 0.5) / Double(width)
+                let v = (Double(y) + 0.5) / Double(height)
+                let inside = u >= aperture.x && u <= aperture.maxX && v >= aperture.y && v <= aperture.maxY
+                let rgb: [Float] = inside ? [0.42, 0.39, 0.34] : [0.875, 0.914, 0.963]
+                let offset = (y * width + x) * 4
+                pixels[offset] = rgb[0]
+                pixels[offset + 1] = rgb[1]
+                pixels[offset + 2] = rgb[2]
+                pixels[offset + 3] = 1
+            }
+        }
+        let statistics = try #require(
+            LinearDensityAnalyzer.analyze(rgba: pixels, width: width, height: height, aperture: aperture)
+        )
+        #expect(statistics.filmBaseSource == .frameHighlight)
+    }
+
     @Test("Float analyzer maps top-first and bottom-first rasters identically")
     func floatAnalyzerRowOrder() throws {
         let width = 44
