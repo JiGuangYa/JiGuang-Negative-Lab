@@ -89,6 +89,7 @@ package struct PreviewSourceIdentity: Equatable, Sendable {
     package let changed: SIMD2<Int>
     package let orientation: RAWSourceOrientation?
     package let crop: NormalizedRect?
+    package let rawDecodeRevision: RawDecodeRevision
 
     package init?(_ asset: FilmAsset) {
         id = asset.id
@@ -122,6 +123,7 @@ package struct PreviewSourceIdentity: Equatable, Sendable {
         #endif
         orientation = asset.rawSourceOrientation
         crop = asset.sourceCrop
+        rawDecodeRevision = asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights
     }
 }
 

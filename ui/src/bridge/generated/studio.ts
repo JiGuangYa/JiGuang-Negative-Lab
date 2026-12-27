@@ -1322,6 +1322,7 @@ export interface FilmAnalysis {
   manualApertureLevel?: ScanLevel
   densityStatistics?: DensityStatistics
   sourceFlatFieldRevision?: string
+  rawDecodeRevision?: RawDecodeRevision
 }
 export interface FilmBaseColor {
   red: number
@@ -1346,6 +1347,7 @@ export interface DensityStatistics {
   shadowLinear?: RGBValue
   middleLinear?: RGBValue
   scanSession?: DensityScanSession
+  rawDecodeRevision?: RawDecodeRevision
   greenDensities?: number[]
 }
 export type DensityFilmBaseSource = "filmBorder" | "frameHighlight"
@@ -1356,6 +1358,7 @@ export interface DensityScanSession {
   apertureFNumber?: number
   isoSpeed?: number
 }
+export type RawDecodeRevision = "legacy" | "extendedHighlights"
 export interface OriginalFileInfo {
   width: number
   height: number

@@ -377,7 +377,8 @@ struct PortableParity {
             if scenario.name == "virtual-roll" {
                 request.rollReference = RollDensityReference(
                     filmBaseLinear: .init(red: 0.85, green: 0.55, blue: 0.35),
-                    contributingFrameCount: 3, sourceFlatFieldRevision: nil)
+                    contributingFrameCount: 3, sourceFlatFieldRevision: nil,
+                    rawDecodeRevision: .extendedHighlights)
             }
             if scenario.name == "sweep-density-edge" {
                 targets.append(
