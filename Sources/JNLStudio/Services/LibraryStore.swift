@@ -2,7 +2,7 @@ import Observation
 import Foundation
 import JNLCore
 
-private let libraryRollDecodeEngine: RawDecodeEngine = {
+let libraryRollDecodeEngine: RawDecodeEngine = {
     #if os(Windows)
     .portable
     #else
@@ -20,6 +20,7 @@ private struct RollDensityContribution: Equatable {
     var base: RGBValue
     var session: DensityScanSession?
     var flatFieldRevision: UUID?
+    var rawDecodeRevision: RawDecodeRevision
 }
 
 package struct ThumbnailRenderFingerprint: Equatable {
@@ -34,24 +35,6 @@ package struct ThumbnailRenderFingerprint: Equatable {
     package var colorLookImportedAt: Date?
     package var flatFieldRenderRevision: UUID?
     package var rollDensityReference: RollDensityReference?
-
-    package static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.sourceIdentity == rhs.sourceIdentity
-            && lhs.url == rhs.url
-            && lhs.isConverted == rhs.isConverted
-            && lhs.isSlide == rhs.isSlide
-            && lhs.adjustments == rhs.adjustments
-            && lhs.analysis == rhs.analysis
-            && lhs.sourceCrop == rhs.sourceCrop
-            && lhs.rawSourceOrientation == rhs.rawSourceOrientation
-            && lhs.colorLookImportedAt == rhs.colorLookImportedAt
-            && lhs.flatFieldRenderRevision == rhs.flatFieldRenderRevision
-            && lhs.rollDensityReference?.filmBaseLinear == rhs.rollDensityReference?.filmBaseLinear
-            && lhs.rollDensityReference?.sourceFlatFieldRevision == rhs.rollDensityReference?.sourceFlatFieldRevision
-            && (lhs.rollDensityReference?.rawDecodeRevision ?? .legacy)
-                .isEquivalent(to: rhs.rollDensityReference?.rawDecodeRevision ?? .legacy,
-                              engine: libraryRollDecodeEngine)
-    }
 }
 
 /// Rendered contact-sheet thumbnails, kept apart from `LibraryStore` so that
@@ -3217,7 +3200,8 @@ package final class LibraryStore {
 
     static func renderedReference(
         _ reference: RollDensityReference?, for asset: FilmAsset,
-        rawDecodeRevision: RawDecodeRevision? = nil
+        rawDecodeRevision: RawDecodeRevision? = nil,
+        decoder: RawDecodeEngine = libraryRollDecodeEngine
     ) -> RollDensityReference? {
         guard asset.isConverted,
               asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
@@ -3227,21 +3211,21 @@ package final class LibraryStore {
         if let analysis = asset.filmAnalysis {
             guard analysis.sourceFlatFieldRevision == revision,
                   (reference.rawDecodeRevision ?? .legacy).isEquivalent(
-                    to: rawDecodeRevision ?? analysis.effectiveRawDecodeRevision
+                    to: rawDecodeRevision ?? analysis.effectiveRawDecodeRevision, engine: decoder
                   ) else { return nil }
             if let rawDecodeRevision,
-               !analysis.effectiveRawDecodeRevision.isEquivalent(to: rawDecodeRevision) {
+               !analysis.effectiveRawDecodeRevision.isEquivalent(to: rawDecodeRevision, engine: decoder) {
                 // The caller will immediately measure with this decoder. Old
                 // statistics cannot veto the matching roll base.
                 return reference
             }
             guard let statistics = analysis.densityStatistics else { return reference }
-            return reference.applies(to: statistics, flatFieldRevision: revision, decoder: libraryRollDecodeEngine) ? reference : nil
+            return reference.applies(to: statistics, flatFieldRevision: revision, decoder: decoder) ? reference : nil
         }
         // A new borderless photo has no analysis yet, but can use the roll
         // base matching the decoder that will measure it.
         let expected = rawDecodeRevision ?? reference.rawDecodeRevision ?? .extendedHighlights
-        return (reference.rawDecodeRevision ?? .legacy).isEquivalent(to: expected) ? reference : nil
+        return (reference.rawDecodeRevision ?? .legacy).isEquivalent(to: expected, engine: decoder) ? reference : nil
     }
 
     private func rollDensityReference(
@@ -3259,22 +3243,35 @@ package final class LibraryStore {
         return reference
     }
 
+    /// Below this level the first macOS decoder did not clip, and its film
+    /// base agrees with today's within 0.05 EV on camera scans of three rolls.
+    private static let legacyBaseCeiling = 0.98
+
     static func makeRollDensityReference(
         in roll: FilmRoll, revision: UUID?, session: DensityScanSession?,
-        rawDecodeRevision: RawDecodeRevision? = nil
+        rawDecodeRevision: RawDecodeRevision? = nil,
+        decoder: RawDecodeEngine = libraryRollDecodeEngine
     ) -> RollDensityReference? {
         // Virtual copies measure the same border and count once.
         var measured = Set<UUID>()
         let analyses = roll.assets.compactMap { sibling -> FilmAnalysis? in
-            guard sibling.trashedAt == nil, sibling.isConverted, let analysis = sibling.filmAnalysis else { return nil }
+            guard sibling.trashedAt == nil, sibling.isConverted, var analysis = sibling.filmAnalysis else { return nil }
             if let rawDecodeRevision,
-               !analysis.effectiveRawDecodeRevision.isEquivalent(to: rawDecodeRevision) { return nil }
+               !analysis.effectiveRawDecodeRevision.isEquivalent(to: rawDecodeRevision, engine: decoder) {
+                // A roll that was developed before the update and is scanned
+                // on, or of which one frame is analysed again, keeps its base
+                // as long as the old decoder had not clipped it. The other way
+                // round never: a developed photo must not change by itself.
+                guard rawDecodeRevision == .extendedHighlights, let base = analysis.densityStatistics?.filmBaseLinear,
+                      max(base.red, base.green, base.blue) < legacyBaseCeiling else { return nil }
+                analysis.rawDecodeRevision = rawDecodeRevision
+            }
             if analysis.densityStatistics?.filmBaseSource == .filmBorder,
                !measured.insert(sibling.familyID).inserted { return nil }
             return analysis
         }
         return RollDensityReference.make(
-            from: analyses, flatFieldRevision: revision, scanSession: session, decoder: libraryRollDecodeEngine
+            from: analyses, flatFieldRevision: revision, scanSession: session, decoder: decoder
         )
     }
 
@@ -3287,7 +3284,8 @@ package final class LibraryStore {
         return RollDensityContribution(
             base: statistics.filmBaseLinear,
             session: statistics.scanSession,
-            flatFieldRevision: analysis.sourceFlatFieldRevision
+            flatFieldRevision: analysis.sourceFlatFieldRevision,
+            rawDecodeRevision: analysis.effectiveRawDecodeRevision
         )
     }
 

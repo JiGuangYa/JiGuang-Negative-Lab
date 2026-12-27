@@ -221,6 +221,9 @@ actor TestEngine: StudioImageEngine {
             apertureSampleCount: 1_000, filmBaseSampleCount: 0, filmBaseSource: .frameHighlight
         )
         if let own = developments[asset.sourceFilename] { analysis.densityStatistics = own }
+        // Like both real engines: a new analysis names the decoder that made it.
+        analysis.rawDecodeRevision = .extendedHighlights
+        analysis.densityStatistics?.rawDecodeRevision = .extendedHighlights
         return analysis
     }
 
