@@ -3117,6 +3117,20 @@
     ]
   },
   {
+    "id": "frame.roll-edge",
+    "area": "frame",
+    "titleZh": "本卷片边",
+    "titleEn": "Roll film edge",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#Frame",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/workflows.spec.ts",
+      "Tests/JNLStudioBridgeTests/FilmEdgeBridgeTests.swift",
+      "Tests/JNLStudioTests/FilmEdgeStoreTests.swift"
+    ]
+  },
+  {
     "id": "inspector.frame.border",
     "area": "inspector.frame",
     "titleZh": "边框底色",

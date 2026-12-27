@@ -743,6 +743,7 @@ struct StudioState: Codable {
     let paperAdvice: [StudioPhrase]?
     let negative: NegativeState?
     let filmEdge: FilmEdgeState?
+    let filmEdgeMount: FilmEdgeMountState?
     let printMap: PrintMapState?
     let printMapSettings: PrintMapSettings
     let autoLevel: AutoLevelState?
@@ -1026,6 +1027,24 @@ struct FilmEdgeState: Codable {
     let sourceAssetID: UUID?
     let sourceAvailable: Bool
     let warning: String?
+}
+
+/// Layout and one grayscale hole mask for the selected photo's roll-edge mount.
+/// The picture preview remains bare and is placed in `pictureFrame` by each UI.
+struct FilmEdgeMountState: Codable {
+    let canvas: FilmEdgePixelSize
+    let pictureFrame: NormalizedRect
+    let borderColor: RGBValue
+    let paperColor: RGBValue
+    let maskID: String
+    let mask: FilmEdgeMaskImage
+}
+
+struct FilmEdgeMaskImage: Codable {
+    let width: Int
+    let height: Int
+    /// Row-major 8-bit coverage, encoded as base64 by Codable Data.
+    let pixels: Data
 }
 
 /// How the negative itself was exposed, for the section under the histogram.

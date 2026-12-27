@@ -204,6 +204,21 @@ struct FilmPreviewView: View {
                     height: max(1, proxy.size.height - verticalPadding * 2)
                 )
                 let fittedSize = aspectFit(image.size, inside: availableSize)
+                // The mount is presentation-only. Geometry and mask tools stay
+                // on the bare picture, so their coordinates never change.
+                let edgeMount = !isAhead && store.spatialEditingMode == .none
+                    && !store.isEditingFilmAperture && !store.showsDensitometer
+                    && store.curveTool == nil ? store.filmEdgePreviewMount : nil
+                let mountedSize = edgeMount.map { CGSize(
+                    width: fittedSize.width / max(0.001, CGFloat($0.pictureFrame.width)),
+                    height: fittedSize.height / max(0.001, CGFloat($0.pictureFrame.height))
+                ) } ?? fittedSize
+                let pictureOffset = edgeMount.map { mount in
+                    CGSize(
+                        width: (CGFloat(mount.pictureFrame.x + mount.pictureFrame.width / 2) - 0.5) * mountedSize.width,
+                        height: (0.5 - CGFloat(mount.pictureFrame.y + mount.pictureFrame.height / 2)) * mountedSize.height
+                    )
+                } ?? .zero
                 // The whole stage takes the hand, also beside the photo.
                 let stage = CGRect(
                     x: (fittedSize.width - proxy.size.width) / 2, y: (fittedSize.height - proxy.size.height) / 2,
@@ -212,6 +227,13 @@ struct FilmPreviewView: View {
 
                 ZStack {
                     Color.black.opacity(0.36)
+                    if let edgeMount {
+                        FilmEdgeMountCanvas(mount: edgeMount, tone: store.selectedAsset?.adjustments.borderTone ?? .warmWhite)
+                            .frame(width: mountedSize.width, height: mountedSize.height)
+                            .scaleEffect(viewport.zoomScale)
+                            .offset(viewport.panOffset)
+                            .allowsHitTesting(false)
+                    }
 
                     ZStack {
                         ZStack {
@@ -388,6 +410,12 @@ struct FilmPreviewView: View {
                                 menuCommand(.copyPhotos)
                                 menuCommand(.copy)
                                 menuCommand(.paste)
+                                if let asset = store.selectedAsset, asset.isConverted, asset.isSlide != true {
+                                    // jnl-feature: frame.roll-edge
+                                    Button(L10n.catalogueTitle("filmEdge.usePhoto", fallback: "用这张的片边")) {
+                                        store.measureFilmEdgeSource(sourceID: asset.id)
+                                    }
+                                }
                                 Divider()
                                 menuCommand(.exportSelection)
                                 menuCommand(.reveal)
@@ -417,6 +445,7 @@ struct FilmPreviewView: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
                 .shadow(color: .black.opacity(0.48), radius: 18, y: 7)
+                .offset(pictureOffset)
                 .onChange(of: fittedSize, initial: true) { _, size in
                     viewport.fittedSize = size
                     viewport.panOffset = viewport.clampedPan(viewport.panOffset)
@@ -2341,5 +2370,31 @@ private struct PerspectiveGuide: View {
         }
         .frame(width: canvas.width, height: canvas.height)
         .coordinateSpace(name: "perspective")
+    }
+}
+
+struct FilmEdgeMountCanvas: View {
+    let mount: FilmEdgeMount
+    let tone: BorderTone
+
+    var body: some View {
+        let colors: (border: Color, paper: Color) = switch tone {
+        case .warmWhite: (Color(red: 0.016, green: 0.014, blue: 0.012), Color(red: 0.93, green: 0.90, blue: 0.84))
+        case .charcoal: (Color(red: 0.010, green: 0.010, blue: 0.011), Color(red: 0.76, green: 0.77, blue: 0.78))
+        case .transparent: (Color(red: 0.035, green: 0.035, blue: 0.038), Color(red: 0.90, green: 0.90, blue: 0.90))
+        }
+        return Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(colors.border))
+            for hole in mount.matte.holes where hole.isValid {
+                var path = Path()
+                for (index, point) in hole.contour.enumerated() {
+                    let p = CGPoint(x: point.x * size.width, y: (1 - point.y) * size.height)
+                    if index == 0 { path.move(to: p) } else { path.addLine(to: p) }
+                }
+                path.closeSubpath()
+                context.fill(path, with: .color(colors.paper))
+            }
+        }
+        .accessibilityHidden(true)
     }
 }

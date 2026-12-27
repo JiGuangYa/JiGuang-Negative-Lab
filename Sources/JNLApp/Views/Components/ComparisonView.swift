@@ -107,7 +107,8 @@ struct ComparisonStage: View {
         if let image {
             ComparisonLayer(
                 image: image, render: isReference ? referenceRender : currentRender,
-                fitted: fitted(image, in: size), container: size, zoom: pane
+                fitted: fitted(image, in: size), container: size, zoom: pane,
+                mount: isReference ? nil : store.filmEdgePreviewMount
             )
         } else if isReference, failed {
             ContentUnavailableView("无法显示对比画面", systemImage: "photo.badge.exclamationmark")
@@ -436,10 +437,27 @@ struct ComparisonLayer: View {
     let fitted: CGSize
     let container: CGSize
     let zoom: PaneZoom
+    let mount: FilmEdgeMount?
     /// How the detail is fetched, and what has become of it.
     var load: ((ComparisonRender, DetailRegionPlan) async throws -> StudioDetailRegion<StudioImage>)?
     var report: (Detail) -> Void = { _ in }
     @State private var detail: (render: ComparisonRender, region: StudioDetailRegion<StudioImage>)?
+
+    init(
+        image: StudioImage, render: ComparisonRender?, fitted: CGSize, container: CGSize,
+        zoom: PaneZoom, mount: FilmEdgeMount? = nil,
+        load: ((ComparisonRender, DetailRegionPlan) async throws -> StudioDetailRegion<StudioImage>)? = nil,
+        report: @escaping (Detail) -> Void = { _ in }
+    ) {
+        self.image = image
+        self.render = render
+        self.fitted = fitted
+        self.container = container
+        self.zoom = zoom
+        self.mount = mount
+        self.load = load
+        self.report = report
+    }
 
     private struct Request: Equatable {
         var render: ComparisonRender?
@@ -449,24 +467,43 @@ struct ComparisonLayer: View {
     }
 
     var body: some View {
+        let canvas = mount.map { CGSize(
+            width: fitted.width / max(0.001, CGFloat($0.pictureFrame.width)),
+            height: fitted.height / max(0.001, CGFloat($0.pictureFrame.height))
+        ) } ?? fitted
+        let pictureOffset = mount.map { m in
+            CGSize(
+                width: (CGFloat(m.pictureFrame.x + m.pictureFrame.width / 2) - 0.5) * canvas.width,
+                height: (0.5 - CGFloat(m.pictureFrame.y + m.pictureFrame.height / 2)) * canvas.height
+            )
+        } ?? .zero
         ZStack {
+            if let mount {
+                FilmEdgeMountCanvas(mount: mount, tone: store.selectedAsset?.adjustments.borderTone ?? .warmWhite)
+                    .frame(width: canvas.width, height: canvas.height)
+                    .allowsHitTesting(false)
+            }
             Image(nsImage: image.nsImage)
                 .resizable()
                 .interpolation(.high)
                 .frame(width: fitted.width, height: fitted.height)
+                .offset(pictureOffset)
             if let detail, detail.render == render, !zoom.isFit {
                 let rect = detail.region.rect
                 Image(decorative: detail.region.image.cgImage, scale: 1)
                     .resizable()
                     .interpolation(.high)
                     .frame(width: rect.width * fitted.width, height: rect.height * fitted.height)
-                    .offset(x: (rect.midX - 0.5) * fitted.width, y: (rect.midY - 0.5) * fitted.height)
+                    .offset(x: (rect.midX - 0.5) * fitted.width + pictureOffset.width,
+                            y: (rect.midY - 0.5) * fitted.height + pictureOffset.height)
             }
             if store.showsClippingOverlay {
-                ClippingOverlayImage(image: image).frame(width: fitted.width, height: fitted.height)
+                ClippingOverlayImage(image: image)
+                    .frame(width: fitted.width, height: fitted.height)
+                    .offset(pictureOffset)
             }
         }
-        .frame(width: fitted.width, height: fitted.height)
+        .frame(width: canvas.width, height: canvas.height)
         .scaleEffect(zoom.scale)
         .offset(x: zoom.offset.width * fitted.width, y: zoom.offset.height * fitted.height)
         .shadow(color: .black.opacity(0.48), radius: 18, y: 7)

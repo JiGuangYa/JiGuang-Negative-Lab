@@ -2195,11 +2195,21 @@ package final class LibraryStore {
     package func setFilmEdgeChoice(_ choice: FilmEdgeChoice) {
         guard selectedSection != .trash, let selectedAssetID,
               selectedAsset?.adjustments.resolvedFilmEdgeChoice != choice else { return }
+        // Roll-edge mounting is only meaningful for finished negatives. Keep
+        // slides, undeveloped frames and locked photos unchanged, while one
+        // undo step still covers every eligible selected frame.
+        let eligible = effectiveSelectionIDs.filter { id in
+            guard let asset = asset(withID: id) else { return false }
+            return asset.isConverted && asset.isSlide != true && !isHeld(id)
+        }
+        guard eligible.contains(selectedAssetID), !eligible.isEmpty else { return }
         guard registerUndo("片边", coalescing: "film-edge|\(selectedAssetID)", changing: photoInView) else { return }
         isShowingOriginal = false
-        mutateSelectedAsset { asset in
-            asset.adjustments.setFilmEdgeChoice(choice)
-            asset.isEdited = true
+        for id in eligible {
+            mutateAsset(id) { asset in
+                asset.adjustments.setFilmEdgeChoice(choice)
+                asset.isEdited = true
+            }
         }
         syncActiveDevelopmentPreset()
         schedulePreviewRender()

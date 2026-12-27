@@ -50,7 +50,7 @@ import { ui, useUI, useAssets, waiting, locked, adjust, revise, command, studioP
 import { Action } from './Action'
 import { cropChoices, cropPreset, cropTitle } from './cropFormats'
 import { execute, can, convertTitle, cropTo, keyTitle, mark, pick, rollAction } from './commands'
-import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, below, type Position } from './design/Controls'
+import { B, Slider, Check, Pick, Rating, Colors, Wheel, Tabs, Badge, Menu, Sheet, below, type Position } from './design/Controls'
 import { compare, comparing, reference, versions, versionTitle } from './comparison'
 import { Thumbnail } from './Library'
 import { PresetPicker } from './PresetPicker'
@@ -61,6 +61,7 @@ import type {
   DevelopmentSection,
   FilmAsset,
   FilmRoll,
+  FilmEdgeChoice,
   RollArchiveField,
   MonochromeSettings,
   ThreeWayColorGrading,
@@ -1320,6 +1321,102 @@ export function Ratio({ a }: Photo) {
     </span>
   )
 }
+function filmEdgeChoice(a: FilmAsset): FilmEdgeChoice {
+  return a.adjustments.filmEdgeChoice ?? (a.adjustments.preserveSprockets ? 'own' : 'none')
+}
+function FilmEdgePicker({
+  roll,
+  close,
+  choose,
+}: {
+  roll: FilmRoll
+  close: () => void
+  choose: (id: string) => void
+}) {
+  // Converted, available 35 mm negatives are the most useful sources. Keep
+  // the selected frame first so the common “use this frame” case is obvious.
+  const assets = [...roll.assets].sort((x, y) => {
+    const score = (a: FilmAsset) => (a.isSlide ? 0 : a.isConverted ? 2 : 1) + (a.id === get().state.selectedAssetID ? 2 : 0)
+    return score(y) - score(x)
+  })
+  return (
+    <Sheet title={t('filmEdge.picker.title')} data-edge-state="edge-picker" close={close} width={560}>
+      <p>{t('filmEdge.picker.hint')}</p>
+      <div className="grid" data-edge-state="edge-picker-photos">
+        {assets.map((asset) => (
+          <button
+            type="button"
+            className="card"
+            key={asset.id}
+            data-edge-state="edge-picker-photo"
+            disabled={asset.isSlide || !asset.isConverted}
+            onClick={() => { choose(asset.id); close() }}
+          >
+            <Thumbnail a={asset} width={150} slot="filmEdgePicker" />
+            <span className="cut">{asset.filename}</span>
+            {asset.isSlide && <small>{t('filmEdge.picker.slide')}</small>}
+          </button>
+        ))}
+      </div>
+    </Sheet>
+  )
+}
+function FilmEdgeSection({ a }: Photo) {
+  const roll = useUI(currentRoll)
+  const state = useUI((s) => s.state.filmEdge)
+  const [picker, setPicker] = useState(false)
+  const choice = filmEdgeChoice(a)
+  const source = roll?.assets.find((asset) => asset.id === state?.sourceAssetID)
+  const measuring = state?.measurement.phase === 'measuring'
+  const setChoice = (value: FilmEdgeChoice) => void command({ type: 'filmEdge', action: 'setChoice', choice: value })
+  const choose = (sourceID: string) => void command({ type: 'filmEdge', action: 'chooseSource', sourceID })
+  return (
+    <div className="stack" data-panel="sprockets" data-feature="frame.roll-edge">
+      <span data-feature="inspector.frame.sprockets" hidden />
+      <div data-edge-state="edge-choice">
+        <Pick
+          data-feature="frame.roll-edge"
+          label={t('filmEdge.choice')}
+          value={choice}
+          options={['none', 'own', 'roll'] as const}
+          format={(value) => t('filmEdge.choice.' + value)}
+          change={setChoice}
+        />
+      </div>
+      {choice === 'roll' && (
+        <div className="stack" data-edge-state="edge-source">
+          {!state?.sourceAssetID && !measuring && <p>{t('filmEdge.sourceNeeded')}</p>}
+          {state?.warning && <small className="warn" role="status">{t(state.warning)}</small>}
+          {state?.measurement.warning && <small className="warn" role="status">{t(state.measurement.warning)}</small>}
+          {state?.measurement.phase === 'refused' && state.measurement.reason && (
+            <small className="warn" role="status">{t('filmEdge.reason.' + state.measurement.reason)}</small>
+          )}
+          {measuring && (
+            <div className="stack" role="status" data-edge-state="edge-measuring">
+              <progress value={state.measurement.progress} max={1} aria-label={t('filmEdge.measuring')} />
+              <B data-edge-state="edge-cancel" onClick={() => void command({ type: 'filmEdge', action: 'cancelMeasurement' })}>
+                {t('cancel')}
+              </B>
+            </div>
+          )}
+          {source && state?.sourceAvailable && !measuring && (
+            <div className="row" data-edge-state="edge-source-current">
+              <Thumbnail a={source} width={72} slot="filmEdgeSource" />
+              <span className="cut grow">{source.filename}</span>
+              <B data-edge-state="edge-change" onClick={() => setPicker(true)}>{t('filmEdge.change')}</B>
+              <B data-edge-state="edge-remove" onClick={() => void command({ type: 'filmEdge', action: 'clearSource' })}>{t('filmEdge.remove')}</B>
+            </div>
+          )}
+          {(!source || !state?.sourceAvailable) && !measuring && (
+            <B data-edge-state="edge-pick" onClick={() => setPicker(true)}>{t('filmEdge.pick')}</B>
+          )}
+          {picker && roll && <FilmEdgePicker roll={roll} close={() => setPicker(false)} choose={choose} />}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Frame({ a }: Photo) {
   const batch = useUI((s) => !!s.state.batch)
   const r = useUI(currentRoll)!,
@@ -1440,19 +1537,15 @@ function Frame({ a }: Photo) {
             <Action data-feature="inspector.frame.clear" />
           </div>
           {!a.isSlide && (
-            <div className="stack" data-panel="sprockets">
-              <Check
-                data-feature="inspector.frame.sprockets"
-                value={d.preserveSprockets}
-                change={(preserveSprockets) => adjust({ preserveSprockets })}
-              />
-              <Pick
-                data-feature="inspector.frame.border"
-                value={d.borderTone}
-                options={['warmWhite', 'charcoal', 'transparent'] as const}
-                change={(borderTone) => adjust({ borderTone })}
-              />
-            </div>
+            <>
+            <FilmEdgeSection a={a} />
+            <Pick
+              data-feature="inspector.frame.border"
+              value={d.borderTone}
+              options={['warmWhite', 'charcoal', 'transparent'] as const}
+              change={(borderTone) => adjust({ borderTone })}
+            />
+            </>
           )}
           {!a.isSlide && <p>{t('cropHint')}</p>}
         </Group>

@@ -6678,6 +6678,9 @@
         "filmEdge": {
           "$ref": "#/$defs/FilmEdgeState"
         },
+        "filmEdgeMount": {
+          "$ref": "#/$defs/FilmEdgeMountState"
+        },
         "printMap": {
           "$ref": "#/$defs/PrintMapState"
         },
@@ -10239,6 +10242,56 @@
         "ready",
         "refused",
         "cancelled"
+      ]
+    },
+    "FilmEdgeMountState": {
+      "type": "object",
+      "properties": {
+        "canvas": {
+          "$ref": "#/$defs/FilmEdgePixelSize"
+        },
+        "pictureFrame": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "borderColor": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "paperColor": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "maskID": {
+          "type": "string"
+        },
+        "mask": {
+          "$ref": "#/$defs/FilmEdgeMaskImage"
+        }
+      },
+      "required": [
+        "canvas",
+        "pictureFrame",
+        "borderColor",
+        "paperColor",
+        "maskID",
+        "mask"
+      ]
+    },
+    "FilmEdgeMaskImage": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "pixels": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "width",
+        "height",
+        "pixels"
       ]
     },
     "PrintMapState": {

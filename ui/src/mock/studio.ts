@@ -412,6 +412,31 @@ export function mock(q: URLSearchParams): Transport {
       ? [{ key: 'mono.paperAdvice', arguments: ['1', '1.32', '130'] }] : undefined
   }
   readNegative()
+  const edgeMode = q.get('filmEdge')
+  if (edgeMode) {
+    const chosenRoll = state.rolls.find((roll) => roll.assets.some((asset) => asset.id === state.selectedAssetID))
+    const chosen = chosenRoll?.assets.find((asset) => asset.id === state.selectedAssetID)
+    if (chosen && chosenRoll) {
+      state.rolls = state.rolls.map((roll) => roll.id !== chosenRoll.id ? roll : {
+        ...roll,
+        assets: roll.assets.map((asset) => asset.id === chosen.id
+          ? { ...asset, isConverted: true, adjustments: { ...asset.adjustments, filmEdgeChoice: 'roll' as const, preserveSprockets: false } }
+          : asset),
+      })
+      const source = chosenRoll.assets.find((asset) => asset.id !== chosen.id && asset.isConverted && !asset.isSlide)
+      const refusal = ['insufficientResolution', 'slide', 'not35mmFullFrame', 'outsideRoll', 'noWholeHolesOnBothSides', 'noBelievableAperture'].includes(edgeMode)
+        ? edgeMode as 'insufficientResolution' | 'slide' | 'not35mmFullFrame' | 'outsideRoll' | 'noWholeHolesOnBothSides' | 'noBelievableAperture'
+        : undefined
+      state.filmEdge = {
+        measurement: edgeMode === 'measuring'
+          ? { phase: 'measuring', progress: 0.46 }
+          : refusal ? { phase: 'refused', progress: 0, reason: refusal }
+          : { phase: 'idle', progress: 0 },
+        sourceAssetID: edgeMode === 'source' ? source?.id : undefined,
+        sourceAvailable: edgeMode === 'source',
+      }
+    }
+  }
   if (q.has('renamedFolder')) {
     const asset = state.rolls[0]?.assets[0]
     if (asset) {
@@ -2000,6 +2025,24 @@ export function mock(q: URLSearchParams): Transport {
             if (!draft.warnings.length && !draft.companions) run({ type: 'movePhotos', action: 'apply', rollID: r.id })
             return
           }
+        }
+        return
+      }
+      case 'filmEdge': {
+        const photo = s.rolls.flatMap((roll) => roll.assets).find((asset) => asset.id === focus)
+        if (!photo) return
+        const roll = s.rolls.find((item) => item.assets.some((asset) => asset.id === photo.id))
+        if (!roll) return
+        if (c.action === 'setChoice' && c.choice) {
+          edit(() => ({ filmEdgeChoice: c.choice, preserveSprockets: c.choice === 'own' }), selected)
+          return
+        }
+        if (c.action === 'clearSource') return patch({ filmEdge: { measurement: { phase: 'idle', progress: 0 }, sourceAvailable: false } })
+        if (c.action === 'cancelMeasurement') return patch({ filmEdge: { ...(s.filmEdge ?? { measurement: { phase: 'idle', progress: 0 }, sourceAvailable: false }), measurement: { phase: 'cancelled', progress: 0 } } })
+        if (c.action === 'chooseSource') {
+          const source = roll.assets.find((asset) => asset.id === c.sourceID)
+          if (!source) return patch({ filmEdge: { measurement: { phase: 'refused', progress: 0, reason: 'outsideRoll' }, sourceAvailable: false } })
+          return patch({ filmEdge: { measurement: { phase: 'ready', progress: 1 }, sourceAssetID: source.id, sourceAvailable: true } })
         }
         return
       }

@@ -3217,3 +3217,23 @@
 "filmEdge.reason.noBelievableAperture" = "儲存的畫幅不是可信的完整畫幅開口。";
 "片边" = "片邊";
 "本卷片边" = "本卷片邊";
+
+"filmEdge.choice" = "片邊";
+"filmEdge.choice.none" = "無";
+"filmEdge.choice.own" = "原片";
+"filmEdge.choice.roll" = "本卷";
+"filmEdge.hint" = "保留片邊與齒孔，畫面主體不變。";
+"filmEdge.sourceNeeded" = "需要一張同卷、帶完整齒孔的畫格。";
+"filmEdge.pick" = "用一張帶齒孔的畫格…";
+"filmEdge.change" = "更換…";
+"filmEdge.remove" = "移除";
+"filmEdge.measuring" = "正在檢測片邊";
+"filmEdge.cancel" = "取消";
+"filmEdge.picker.title" = "選擇卷片邊來源";
+"filmEdge.picker.hint" = "選擇本卷一張完整的 35 毫米負片，JNL 會按原尺寸檢測。";
+"filmEdge.picker.slide" = "反轉片";
+"filmEdge.usePhoto" = "用這張的片邊";
+
+
+
+"frame.roll-edge" = "本卷片邊";

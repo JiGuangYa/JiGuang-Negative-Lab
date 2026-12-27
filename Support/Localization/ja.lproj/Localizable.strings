@@ -3217,3 +3217,23 @@
 "filmEdge.reason.noBelievableAperture" = "保存されたコマがフルフレームの開口として信頼できません。";
 "片边" = "フィルムエッジ";
 "本卷片边" = "ロールのフィルムエッジ";
+
+"filmEdge.choice" = "フィルムエッジ";
+"filmEdge.choice.none" = "なし";
+"filmEdge.choice.own" = "原画像";
+"filmEdge.choice.roll" = "ロール";
+"filmEdge.hint" = "フィルムの縁と穴を残し、写真本体はそのままにします。";
+"filmEdge.sourceNeeded" = "同じロールの完全なパーフォレーション穴があるコマを選んでください。";
+"filmEdge.pick" = "穴のあるコマを使う…";
+"filmEdge.change" = "変更…";
+"filmEdge.remove" = "削除";
+"filmEdge.measuring" = "フィルムエッジを測定中";
+"filmEdge.cancel" = "キャンセル";
+"filmEdge.picker.title" = "ロールエッジの元画像を選択";
+"filmEdge.picker.hint" = "このロールのフルフレーム 35 mm ネガを選ぶと、実サイズで測定します。";
+"filmEdge.picker.slide" = "スライド";
+"filmEdge.usePhoto" = "このコマのフィルムエッジを使う";
+
+
+
+"frame.roll-edge" = "ロールのフィルムエッジ";

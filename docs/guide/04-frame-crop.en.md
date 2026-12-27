@@ -29,3 +29,5 @@ After developing, press `R` or choose [Crop](app:command/crop).
 <!-- topic: sprockets -->
 ## Keep the sprocket holes
 Turn on “Keep sprockets” on the [Frame page](app:panel/sprockets) to export the film edge and the holes as well.
+
+On the Frame page, choose “None”, “Own” or “Roll” under “Film edge”. For example, if a close crop has no holes, choose “Roll” and pick another full-frame 35 mm negative from the same roll with “Use a frame with sprocket holes…”. After measuring, frames without an edge use that saved edge too.

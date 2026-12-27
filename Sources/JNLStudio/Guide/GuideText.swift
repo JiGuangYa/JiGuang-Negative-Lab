@@ -162,6 +162,8 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 <!-- topic: sprockets -->
 ## 保留齿孔
 在[画幅页](app:panel/sprockets)打开“保留齿孔”，导出时带上片边和齿孔。
+
+在“画幅”页的“片边”选择“无”“原片”或“本卷”。例如，紧裁切的画格可以选本卷，再点“用一张带齿孔的画格…”选择同卷另一张完整 35 毫米负片；测量后没有片边的画格也会沿用这张片边。
 """#)
 
     private static let chinese5 = Chapter(id: "05-negative", text: #"""
@@ -1006,6 +1008,8 @@ After developing, press `R` or choose [Crop](app:command/crop).
 <!-- topic: sprockets -->
 ## Keep the sprocket holes
 Turn on “Keep sprockets” on the [Frame page](app:panel/sprockets) to export the film edge and the holes as well.
+
+On the Frame page, choose “None”, “Own” or “Roll” under “Film edge”. For example, if a close crop has no holes, choose “Roll” and pick another full-frame 35 mm negative from the same roll with “Use a frame with sprocket holes…”. After measuring, frames without an edge use that saved edge too.
 """#)
 
     private static let english5 = Chapter(id: "05-negative", text: #"""

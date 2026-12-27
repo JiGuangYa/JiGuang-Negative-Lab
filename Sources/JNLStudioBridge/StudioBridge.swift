@@ -46,6 +46,8 @@ package final class StudioBridge {
     let hello: Hello
     var revision = 0
     var fingerprints = [UUID: (ThumbnailRenderFingerprint, Int)]()
+    /// One grayscale mount mask per source fingerprint and canvas shape.
+    var filmEdgeMaskCache = [String: FilmEdgeMaskImage]()
     private var nextRenderRevision = 0
     var exposureHints: (language: String?, revision: Int, values: [String: String]?)?
 

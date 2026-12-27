@@ -1,6 +1,6 @@
 import { useCurveTool } from './ToneCurve'
 import { tintGlass } from './design/luminance'
-import { useLayoutEffect, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useLayoutEffect, useEffect, useMemo, useRef, useState, type PointerEvent, type CSSProperties } from 'react'
 import {
   ChevronLeft20Regular,
   ChevronRight20Regular,
@@ -34,7 +34,7 @@ import { Action } from './Action'
 import { t } from './i18n'
 import { B, clamp, Rating, Menu, Dot, Colors, Pick, below, type Position } from './design/Controls'
 import { upload } from './bridge/client'
-import type { CropGrip, CropGuide, CropGuideLine, FilmAsset, NormalizedPoint as Point, PictureMap, RenamedFolderOffer as NearbyOffer } from './bridge/generated/studio'
+import type { CropGrip, CropGuide, CropGuideLine, FilmAsset, FilmEdgeMountState, NormalizedPoint as Point, PictureMap, RenamedFolderOffer as NearbyOffer } from './bridge/generated/studio'
 import { cropGuides, quality, full, spotLimit, strokeLimit } from './bridge/generated/spec'
 import { at, Handles, type Handle } from './Geometry'
 import { around, flipY, inside, reach, through } from './bridge/picture'
@@ -119,6 +119,30 @@ export function Preview({ dropping }: { dropping: boolean }) {
       <Sharing />
     </main>
   )
+}
+function FilmEdgeMask({ mount }: { mount: FilmEdgeMountState }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const canvas = ref.current
+    if (!canvas) return
+    canvas.width = mount.mask.width
+    canvas.height = mount.mask.height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    const bytes = Uint8Array.from(atob(mount.mask.pixels), (char) => char.charCodeAt(0))
+    const image = ctx.createImageData(mount.mask.width, mount.mask.height)
+    const border = [mount.borderColor.red, mount.borderColor.green, mount.borderColor.blue].map((v) => Math.max(0, Math.min(1, v)) * 255)
+    const paper = [mount.paperColor.red, mount.paperColor.green, mount.paperColor.blue].map((v) => Math.max(0, Math.min(1, v)) * 255)
+    for (let i = 0; i < image.data.length; i += 4) {
+      const f = (bytes[i / 4] ?? 0) / 255
+      image.data[i] = border[0] * (1 - f) + paper[0] * f
+      image.data[i + 1] = border[1] * (1 - f) + paper[1] * f
+      image.data[i + 2] = border[2] * (1 - f) + paper[2] * f
+      image.data[i + 3] = 255
+    }
+    ctx.putImageData(image, 0, 0)
+  }, [mount.maskID])
+  return <canvas ref={ref} aria-hidden="true" />
 }
 function RenamedFolderOffer({ offer, rollID }: { offer?: NearbyOffer; rollID?: string }) {
   if (!offer) return null
@@ -311,7 +335,8 @@ function Photo({ a }: { a: FilmAsset }) {
   const looksAtPresets = mode === 'none' && !original
   const q = useUI((s) => s.state.preferences.previewQuality),
     m = useUI((s) => s.state.metadata[a.id]),
-    renderRevision = useUI((s) => s.state.renderRevisions[a.id])
+    renderRevision = useUI((s) => s.state.renderRevisions[a.id]),
+    filmEdgeMount = useUI((s) => s.state.filmEdgeMount)
   const degraded = useUI((s) => s.state.degraded[a.id])
   const perspective = useUI((s) => s.perspective)
   useEffect(() => {
@@ -360,22 +385,29 @@ function Photo({ a }: { a: FilmAsset }) {
     w = (cropFrame ? cropWidth : map?.width) || (lying ? m.orientedPixelHeight : m.orientedPixelWidth) || m.pixelWidth,
     h = (cropFrame ? cropHeight : map?.height) || (lying ? m.orientedPixelWidth : m.orientedPixelHeight) || m.pixelHeight,
     turn = compare ? 0 : (d.rotationQuarterTurns ?? 0)
+  // The mount is hidden while a geometry or mask tool is open. Its opening
+  // still uses the bare picture size, so every tool keeps its old coordinates.
+  const mount = filmEdgeMount && !editing ? filmEdgeMount : undefined
+  const mountWidth = mount ? w / Math.max(0.001, mount.pictureFrame.width) : w
+  const mountHeight = mount ? h / Math.max(0.001, mount.pictureFrame.height) : h
   const margin = hasEdges(mode) ? Math.max(56, barSize.height + 28, headSize.height + 26) : 56
   const scale = Math.max(
     0.001,
-    Math.min((size.width - 32) / w, (size.height - 2 * margin) / h),
+    Math.min((size.width - 32) / mountWidth, (size.height - 2 * margin) / mountHeight),
   )
   const actual = 1 / (scale * devicePixelRatio),
     max = Math.max(6, actual)
   const px = w * scale,
-    py = h * scale
+    py = h * scale,
+    layerWidth = mount ? px / mount.pictureFrame.width : px,
+    layerHeight = mount ? py / mount.pictureFrame.height : py
   const pan = useRef<{ x: number; y: number } | undefined>(undefined)
   // The photo always covers the place it has unzoomed, so it cannot be lost.
   const bounded = (v: View): View => {
     if (!size.width) return v
     const z = v.actual ? Math.max(1, actual) : clamp(v.z, 1, max),
-      x = (px * (z - 1)) / 2,
-      y = (py * (z - 1)) / 2
+      x = (layerWidth * (z - 1)) / 2,
+      y = (layerHeight * (z - 1)) / 2
     return { z, x: clamp(v.x, -x, x), y: clamp(v.y, -y, y), actual: v.actual }
   }
   const view = useMemo(() => bounded(raw), [raw, size, actual, max, px, py])
@@ -651,8 +683,8 @@ function Photo({ a }: { a: FilmAsset }) {
   const pointer = useRef<{ clientX: number; clientY: number }>(undefined),
     pressed = useRef<{ x: number; y: number }>(undefined)
   const onStage = {
-    x: size.width / 2 + view.x - (px * view.z) / 2,
-    y: size.height / 2 + view.y - (py * view.z) / 2,
+    x: size.width / 2 + view.x - (layerWidth * view.z) / 2 + (mount?.pictureFrame.x ?? 0) * layerWidth * view.z,
+    y: size.height / 2 + view.y - (layerHeight * view.z) / 2 + (1 - (mount?.pictureFrame.y ?? 0) - (mount?.pictureFrame.height ?? 1)) * layerHeight * view.z,
     width: px * view.z,
     height: py * view.z,
   }
@@ -786,13 +818,23 @@ function Photo({ a }: { a: FilmAsset }) {
         <div
           className={s.layer}
           style={{
-            width: px,
-            height: py,
+            width: layerWidth,
+            height: layerHeight,
             transform: `translate(${view.x}px,${view.y}px) scale(${view.z}) translate(-50%,-50%)`,
           }}
         >
+          {mount && <div className={s.mount} style={{ position: 'absolute', inset: 0, background: '#08090a' }}><FilmEdgeMask mount={mount} /></div>}
           {/* The handles of a tool reach over the edge of the picture. */}
-          <div className={s.picture} style={{ clipPath: outline && `polygon(${outline.map((p) => p.x * 100 + '% ' + p.y * 100 + '%').join(',')})` }}>
+          <div className={s.picture} style={{
+            ...(mount ? {
+              left: mount.pictureFrame.x * 100 + '%',
+              top: (1 - mount.pictureFrame.y - mount.pictureFrame.height) * 100 + '%',
+              width: mount.pictureFrame.width * 100 + '%',
+              height: mount.pictureFrame.height * 100 + '%',
+              right: 'auto', bottom: 'auto',
+            } : {}),
+            clipPath: outline && `polygon(${outline.map((p) => p.x * 100 + '% ' + p.y * 100 + '%').join(',')})`,
+          } as CSSProperties}>
           <canvas ref={canvas} data-feature="preview.ahead" />
           <div className={s.warning} data-feature="preview.clipping" data-cast={(cast && dust === undefined) || undefined} hidden={!clipping && !cast && dust === undefined}>
             <canvas ref={warning} />

@@ -10,6 +10,38 @@ package let pasteOptions: [(String, AdjustmentSyncGroups)] = [
 ]
 
 extension StudioBridge {
+    private func filmEdgeMountState() -> FilmEdgeMountState? {
+        guard let asset = store.selectedAsset, asset.isConverted,
+              asset.adjustments.resolvedFilmEdgeChoice == .roll,
+              store.previewAssetID == asset.id,
+              let image = store.previewImage,
+              let source = store.selectedAssetRoll?.filmEdgeSource,
+              let mount = FilmEdgeMount(source, picture: .init(width: image.width, height: image.height))
+        else { return nil }
+        let values = mount.paper().map { UInt8(max(0, min(255, (Double($0) * 255).rounded()))) }
+        let tone = asset.adjustments.borderTone
+        let border: RGBValue, paper: RGBValue
+        switch tone {
+        case .warmWhite:
+            border = .init(red: 0.016, green: 0.014, blue: 0.012)
+            paper = .init(red: 0.93, green: 0.90, blue: 0.84)
+        case .charcoal:
+            border = .init(red: 0.010, green: 0.010, blue: 0.011)
+            paper = .init(red: 0.76, green: 0.77, blue: 0.78)
+        case .transparent:
+            border = .init(red: 0.035, green: 0.035, blue: 0.038)
+            paper = .init(red: 0.90, green: 0.90, blue: 0.90)
+        }
+        let maskID = "\(source.assetID.uuidString):\(source.fingerprint):\(mount.canvas.width)x\(mount.canvas.height)"
+        let mask = filmEdgeMaskCache[maskID] ?? {
+            let image = FilmEdgeMaskImage(width: mount.canvas.width, height: mount.canvas.height, pixels: Data(values))
+            filmEdgeMaskCache[maskID] = image
+            return image
+        }()
+        return .init(canvas: mount.canvas, pictureFrame: mount.pictureFrame, borderColor: border, paperColor: paper,
+                     maskID: maskID, mask: mask)
+    }
+
     private func matchState() -> MatchState? {
         guard let session = store.match else { return nil }
         return MatchState(
@@ -281,6 +313,7 @@ extension StudioBridge {
                              warning: (!available && s.selectedAsset?.adjustments.resolvedFilmEdgeChoice == .roll)
                                 ? "filmEdge.sourceMissing" : nil)
             },
+            filmEdgeMount: filmEdgeMountState(),
             printMap: s.printMap.map {
                 .init(assetID: $0.assetID, lines: $0.lines.map { .init(action: $0.action.parts, time: $0.time.parts) },
                       revision: $0.revision, isBusy: $0.isBusy, file: $0.file?.path)

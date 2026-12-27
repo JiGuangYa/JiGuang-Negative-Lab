@@ -3216,3 +3216,23 @@
 "filmEdge.reason.noBelievableAperture" = "The saved aperture is not a believable full-frame opening.";
 "片边" = "Film edge";
 "本卷片边" = "Roll film edge";
+
+"filmEdge.choice" = "Film edge";
+"filmEdge.choice.none" = "None";
+"filmEdge.choice.own" = "Own";
+"filmEdge.choice.roll" = "Roll";
+"filmEdge.hint" = "Keep the film edge and holes while leaving the picture unchanged.";
+"filmEdge.sourceNeeded" = "Choose a full-frame negative with whole sprocket holes from this roll.";
+"filmEdge.pick" = "Use a frame with sprocket holes…";
+"filmEdge.change" = "Change…";
+"filmEdge.remove" = "Remove";
+"filmEdge.measuring" = "Measuring the film edge";
+"filmEdge.cancel" = "Cancel";
+"filmEdge.picker.title" = "Choose a roll-edge source";
+"filmEdge.picker.hint" = "Pick a full-frame 35 mm negative from this roll. JNL measures it at full resolution.";
+"filmEdge.picker.slide" = "Slide";
+"filmEdge.usePhoto" = "Use this frame’s film edge";
+
+
+
+"frame.roll-edge" = "Roll film edge";

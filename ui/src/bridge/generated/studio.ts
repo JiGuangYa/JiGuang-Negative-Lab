@@ -1030,6 +1030,7 @@ export interface StudioState {
   paperAdvice?: StudioPhrase[]
   negative?: NegativeState
   filmEdge?: FilmEdgeState
+  filmEdgeMount?: FilmEdgeMountState
   printMap?: PrintMapState
   printMapSettings: PrintMapSettings
   autoLevel?: AutoLevelState
@@ -1919,6 +1920,19 @@ export interface FilmEdgeMeasurementStatus {
   warning?: string
 }
 export type FilmEdgeMeasurementPhase = "idle" | "measuring" | "ready" | "refused" | "cancelled"
+export interface FilmEdgeMountState {
+  canvas: FilmEdgePixelSize
+  pictureFrame: NormalizedRect
+  borderColor: RGBValue
+  paperColor: RGBValue
+  maskID: string
+  mask: FilmEdgeMaskImage
+}
+export interface FilmEdgeMaskImage {
+  width: number
+  height: number
+  pixels: string
+}
 export interface PrintMapState {
   assetID: string
   lines: PrintMapLineState[]
