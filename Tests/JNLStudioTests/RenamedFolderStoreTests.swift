@@ -43,7 +43,6 @@ struct RenamedFolderStoreTests {
         #expect(library.store.rolls.allSatisfy { $0.assets.filter { $0.trashedAt == nil }.count == 3 && $0.assets.allSatisfy { $0.url.path.contains("20250605") } })
         library.undo()
         #expect(library.store.rolls.allSatisfy { $0.assets.allSatisfy { !$0.url.path.contains("20250605") } })
-        try FileManager.default.removeItem(at: root)
     }
 
     @Test func acceptingOfferKeepsVirtualCopiesAndUndoRestoresLinks() async throws {
@@ -82,7 +81,6 @@ struct RenamedFolderStoreTests {
         library.undo()
         #expect(library.store.rolls.first.map { canonical($0.assets[0].url) } == canonical(firstURL))
         #expect(library.store.rolls.first?.assets.last?.trashedAt != nil)
-        try FileManager.default.removeItem(at: root)
     }
 
     @Test func cancellingSearchDoesNotPublishAnOffer() async throws {
@@ -103,6 +101,5 @@ struct RenamedFolderStoreTests {
         #expect(library.store.renamedFolderSearchTask != nil)
         library.store.cancelRenamedFolderSearch()
         #expect(library.store.renamedFolderOffer == nil)
-        try FileManager.default.removeItem(at: root)
     }
 }
