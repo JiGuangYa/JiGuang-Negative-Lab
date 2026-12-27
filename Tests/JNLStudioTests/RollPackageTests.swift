@@ -209,6 +209,28 @@ struct RollPackageTests {
         #expect(!FileManager.default.fileExists(atPath: target.path))
     }
 
+    @Test func extractionRefusesSymlinkedPackageDirectories() throws {
+        let root = try temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("source", isDirectory: true)
+        let nested = source.appendingPathComponent("nested", isDirectory: true)
+        try FileManager.default.createDirectory(at: nested, withIntermediateDirectories: true)
+        let original = nested.appendingPathComponent("A.png")
+        try Data("fixture".utf8).write(to: original)
+        let roll = FilmRoll(name: "Roll", sourceFolder: root, assets: [FilmAsset(url: original)])
+        let packageURL = try RollPackage.write(roll, looks: [], originals: [original], in: root)
+        let package = try RollPackage(reading: packageURL)
+        let destination = root.appendingPathComponent("destination", isDirectory: true)
+        let outside = root.appendingPathComponent("outside", isDirectory: true)
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        #expect(throws: RollPackageError.damaged) {
+            try package.extract(into: destination) { _, _, _ in
+                try? FileManager.default.createSymbolicLink(at: destination.appendingPathComponent("source"), withDestinationURL: outside)
+            }
+        }
+        #expect(!FileManager.default.fileExists(atPath: outside.appendingPathComponent("A.png").path))
+    }
+
     @Test func sameNamesAndForeignNamesStayApart() {
         let root = URL(fileURLWithPath: "/scans", isDirectory: true)
         func asset(_ path: String) -> FilmAsset { FilmAsset(url: URL(fileURLWithPath: path)) }
