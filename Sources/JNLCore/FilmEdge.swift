@@ -421,8 +421,13 @@ public enum FilmEdgeDetector {
         guard is35mmFullFrame else { throw SourceFailure.not35mmFullFrame }
         guard isInsideRoll else { throw SourceFailure.outsideRoll }
         let frame = aperture.clamped()
-        let frameAspect = max(frame.width / max(frame.height, 0.000_001),
-                              frame.height / max(frame.width, 0.000_001))
+        // Normalized width and height are fractions of different pixel axes.
+        // Compare their pixel extents, otherwise a 3:2 frame in a 6048×4024
+        // scan can be mistaken for a square opening.
+        let frameAspect = max(
+            frame.width * Double(width) / max(frame.height * Double(height), 0.000_001),
+            frame.height * Double(height) / max(frame.width * Double(width), 0.000_001)
+        )
         guard frame.width >= 0.25, frame.height >= 0.25, frame.width <= 0.98, frame.height <= 0.98,
               frameAspect > 1.15, frameAspect < 1.85 else {
             throw SourceFailure.noBelievableAperture
