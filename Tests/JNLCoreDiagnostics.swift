@@ -183,6 +183,7 @@ struct JNLCoreDiagnostics {
             "损坏的 Metal 库应让每个内核单独回退"
         )
         print("✓ 18 个预编译 Metal Core Image 内核全部加载，损坏的库逐个回退")
+        try await verifyRAWHighlightHeadroom()
         try await verifyRAWOrientationGeometry()
         try await verifyRAWSource()
         try verifyLocalExposure()
@@ -609,6 +610,69 @@ struct JNLCoreDiagnostics {
         }
 
         print("✓ JNL Core Diagnostics 全部通过")
+    }
+
+    /// Inject a synthetic DNG into the same RAW configuration used in production.
+    /// The filter must keep extended linear output instead of display gamut mapping.
+    private static func verifyRAWHighlightHeadroom() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("JNLRAWHeadroom-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = try writeHeadroomDNG(in: folder)
+        let raw = try requireValue(CIRAWFilter(imageURL: url), "无法打开合成 DNG")
+        ImagePipeline.configureRAWForLinearOutput(raw)
+        try require(raw.boostAmount == 0, "RAW boost 未关闭")
+        try require(raw.localToneMapAmount == 0, "RAW 局部色调映射未关闭")
+        try require(raw.extendedDynamicRangeAmount == 1, "RAW 扩展动态范围未打开")
+        try require(raw.isGamutMappingEnabled, "RAW 显示色域映射状态异常")
+        print("✓ 合成 DNG 的 RAW 配置保留扩展线性高光并维持色域映射")
+    }
+
+    private static func writeHeadroomDNG(in folder: URL) throws -> URL {
+        let url = folder.appendingPathComponent("headroom.dng")
+        let width = 768, height = 512
+        func bytes<T: FixedWidthInteger>(_ value: T) -> Data {
+            withUnsafeBytes(of: value.littleEndian) { Data($0) }
+        }
+        var entries = [(tag: Int, type: Int, count: Int, data: Data)]()
+        func short(_ tag: Int, _ value: Int) { entries.append((tag, 3, 1, bytes(UInt16(value)))) }
+        func long(_ tag: Int, _ value: Int) { entries.append((tag, 4, 1, bytes(UInt32(value)))) }
+        long(254, 0); long(256, width); long(257, height); short(258, 16)
+        short(259, 1); short(262, 32803); long(273, 0); short(274, 1); short(277, 1)
+        long(278, height); long(279, width * height * 2); short(284, 1)
+        entries.append((33421, 3, 2, Data([2, 0, 2, 0])))
+        entries.append((33422, 1, 4, Data([0, 1, 1, 2])))
+        entries.append((50706, 1, 4, Data([1, 4, 0, 0])))
+        entries.append((50707, 1, 4, Data([1, 1, 0, 0])))
+        entries.append((50708, 2, 8, Data("JNL RAW\0".utf8)))
+        long(50717, 1)
+        var matrix = Data()
+        for i in 0..<9 { matrix += bytes(Int32(i % 4 == 0 ? 1 : 0)) + bytes(Int32(1)) }
+        entries.append((50721, 10, 9, matrix))
+        entries.append((50728, 5, 3, (0..<6).reduce(into: Data()) { data, _ in data += bytes(UInt32(1)) }))
+        short(50778, 21)
+        var data = Data([73, 73, 42, 0, 8, 0, 0, 0]) + bytes(UInt16(entries.count))
+        let start = data.count + entries.count * 12 + 4
+        let offset = start + entries.filter { $0.data.count > 4 }.reduce(0) { $0 + $1.data.count }
+        var extra = Data()
+        for (tag, type, count, value) in entries {
+            data += bytes(UInt16(tag)) + bytes(UInt16(type)) + bytes(UInt32(count))
+            if tag == 273 { data += bytes(UInt32(offset)) }
+            else if value.count > 4 { data += bytes(UInt32(start + extra.count)); extra += value }
+            else { data += value + Data(repeating: 0, count: 4 - value.count) }
+        }
+        data += bytes(UInt32(0)) + extra
+        var samples = Data()
+        for y in 0..<height {
+            for x in 0..<width {
+                let value = UInt16(min(65_535, 60_000 + (x * 5_000 / max(1, width - 1)) + (y * 500 / max(1, height - 1))))
+                samples += bytes(value)
+            }
+        }
+        data += samples
+        try data.write(to: url)
+        return url
     }
 
     private static func verifyRAWOrientationGeometry() async throws {
