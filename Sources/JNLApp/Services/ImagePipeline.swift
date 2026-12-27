@@ -2812,10 +2812,11 @@ actor ImagePipeline: StudioSourceReader {
     /// inputs by this point. Preview and detail callers never invoke this
     /// helper, so their image remains the bare picture for the interface.
     private func mountedFilmEdgeIfNeeded(
-        _ image: CIImage, asset: FilmAsset, maxDimension: CGFloat?
+        _ image: CIImage, asset: FilmAsset, maxDimension: CGFloat?,
+        source: FilmEdgeSourceSnapshot? = FilmEdgeRenderContext.source
     ) -> CIImage {
         guard asset.isConverted, asset.adjustments.resolvedFilmEdgeChoice == .roll,
-              let source = FilmEdgeRenderContext.source else { return image }
+              let source else { return image }
         let extent = image.extent
         guard extent.width > 0, extent.height > 0 else { return image }
         let normalized = image.transformed(by: CGAffineTransform(translationX: -extent.minX, y: -extent.minY))
