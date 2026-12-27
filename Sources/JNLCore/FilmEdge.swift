@@ -60,22 +60,70 @@ public struct FilmEdgePixelSize: Codable, Equatable, Hashable, Sendable {
 public struct FilmEdgeMatte: Codable, Equatable, Hashable, Sendable {
     public let size: FilmEdgePixelSize
     public let values: Data
+    /// Compact rounded-hole outlines avoid a large raster in library JSON.
+    public let holes: [FilmEdgeHole]
 
-    public init(size: FilmEdgePixelSize, values: Data) {
+    public init(size: FilmEdgePixelSize, values: Data = Data(), holes: [FilmEdgeHole] = []) {
         self.size = size
         self.values = values
+        self.holes = holes
     }
 
     public var isValid: Bool {
-        size.isValid && size.width <= 512 && size.height <= 512
-            && values.count == size.width * size.height
+        size.isValid && ((size.width <= 512 && size.height <= 512 && values.count == size.width * size.height)
+            || (!holes.isEmpty && holes.allSatisfy(\.isValid)))
     }
 
     public func coverage(x: Int, y: Int) -> Double {
         guard isValid else { return 0 }
+        if values.count != size.width * size.height {
+            let point = NormalizedPoint(x: Double(x) / Double(size.width), y: Double(y) / Double(size.height))
+            return holes.map { $0.coverage(at: point) }.max() ?? 0
+        }
         let px = min(size.width - 1, max(0, x))
         let py = min(size.height - 1, max(0, y))
         return Double(values[py * size.width + px]) / 255
+    }
+
+    public func coverage(at point: NormalizedPoint, feather: Double = 0) -> Double {
+        guard !holes.isEmpty else {
+            return coverage(
+                x: Int((point.x * Double(size.width)).rounded()),
+                y: Int((point.y * Double(size.height)).rounded())
+            )
+        }
+        return holes.map { $0.coverage(at: point, feather: feather) }.max() ?? 0
+    }
+}
+
+public struct FilmEdgeHole: Codable, Equatable, Hashable, Sendable {
+    public let center: NormalizedPoint
+    public let width, height: Double
+    public let cornerRadius: Double
+
+    public init(center: NormalizedPoint, width: Double, height: Double, cornerRadius: Double = 0.18) {
+        self.center = center
+        self.width = width
+        self.height = height
+        self.cornerRadius = cornerRadius
+    }
+
+    public var isValid: Bool {
+        width > 0 && height > 0 && width <= 1 && height <= 1
+            && center.x.isFinite && center.y.isFinite && cornerRadius >= 0 && cornerRadius <= 0.5
+    }
+
+    /// Smooth rounded-rectangle coverage in normalized matte coordinates.
+    public func coverage(at point: NormalizedPoint, feather: Double = 0) -> Double {
+        let dx = abs(point.x - center.x) / width
+        let dy = abs(point.y - center.y) / height
+        let radius = min(0.5, cornerRadius)
+        let qx = max(dx - (0.5 - radius), 0)
+        let qy = max(dy - (0.5 - radius), 0)
+        let distance = hypot(qx, qy) - radius
+        guard feather > 0 else { return distance <= 0 ? 1 : 0 }
+        let t = min(1, max(0, 0.5 + (-distance / feather)))
+        return t * t * (3 - 2 * t)
     }
 }
 
@@ -145,13 +193,10 @@ public struct FilmEdgeGeometry: Equatable, Hashable, Sendable {
         self.edgeOrientation = edgeOrientation
         self.pictureOrientation = pictureOrientation
         self.overlap = overlap
-        outputSize = edgeOrientation.quarterTurns % 2 == 0
-            ? edgeSize : FilmEdgePixelSize(width: edgeSize.height, height: edgeSize.width)
-
-        let left = Self.distance(corners[0], corners[3])
-        let right = Self.distance(corners[1], corners[2])
-        let bottom = Self.distance(corners[0], corners[1])
-        let top = Self.distance(corners[3], corners[2])
+        let left = Self.pixelDistance(corners[0], corners[3], edgeSize)
+        let right = Self.pixelDistance(corners[1], corners[2], edgeSize)
+        let bottom = Self.pixelDistance(corners[0], corners[1], edgeSize)
+        let top = Self.pixelDistance(corners[3], corners[2], edgeSize)
         let openingAspect = ((bottom + top) * 0.5) / max(0.000_001, (left + right) * 0.5)
         let turns = pictureOrientation.quarterTurns
         let orientedAspect = turns % 2 == 0 ? pictureSize.aspect : 1 / pictureSize.aspect
@@ -162,6 +207,15 @@ public struct FilmEdgeGeometry: Equatable, Hashable, Sendable {
             let visible = orientedAspect / openingAspect
             pictureCrop = NormalizedRect(x: 0, y: (1 - visible) / 2, width: 1, height: visible)
         }
+        let openingWidth = (bottom + top) * 0.5
+        let openingHeight = (left + right) * 0.5
+        let scale = max(Double(pictureSize.width) / max(openingWidth, 1), Double(pictureSize.height) / max(openingHeight, 1))
+        let scaled = FilmEdgePixelSize(
+            width: max(1, Int((Double(edgeSize.width) * scale).rounded())),
+            height: max(1, Int((Double(edgeSize.height) * scale).rounded()))
+        )
+        outputSize = edgeOrientation.quarterTurns % 2 == 0
+            ? scaled : FilmEdgePixelSize(width: scaled.height, height: scaled.width)
     }
 
     public func source(forOutputPixelX x: Int, yTopFirst y: Int) -> FilmEdgeGeometrySource {
@@ -215,8 +269,8 @@ public struct FilmEdgeGeometry: Equatable, Hashable, Sendable {
             + corners[3] * ((1 - u) * v)
     }
 
-    private static func distance(_ a: NormalizedPoint, _ b: NormalizedPoint) -> Double {
-        hypot(a.x - b.x, a.y - b.y)
+    private static func pixelDistance(_ a: NormalizedPoint, _ b: NormalizedPoint, _ size: FilmEdgePixelSize) -> Double {
+        hypot((a.x - b.x) * Double(size.width), (a.y - b.y) * Double(size.height))
     }
 }
 

@@ -2188,6 +2188,14 @@ package final class LibraryStore {
         guard rolls[location.roll].filmEdgeSource != snapshot else { return true }
         guard registerUndo("本卷片边", changing: photoInView) else { return false }
         rolls[location.roll].filmEdgeSource = snapshot
+        let affected = rolls[location.roll].assets
+            .filter { $0.adjustments.resolvedFilmEdgeChoice == .roll }
+            .map(\.id)
+        for id in affected { refreshThumbnailIfNeeded(id) }
+        invalidatePreviewRendering()
+        // A nil source leaves the choice as `.roll` so restoring the source
+        // restores the look. Renderers must show an own-edge fallback and the
+        // export queue must surface that fallback instead of silently changing it.
         return true
     }
 
