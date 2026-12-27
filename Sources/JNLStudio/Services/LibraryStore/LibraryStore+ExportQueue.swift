@@ -440,15 +440,18 @@ package extension LibraryStore {
                 }
                 guard libraryWriter.canWrite() else { throw CancellationError() }
                 encoding = true
-                let metadataWritten = try await exportPipeline.export(
-                    asset: job.asset,
-                    colorLook: job.colorLook,
-                    flatFieldProfile: job.flatFieldProfile,
-                    rollDensityReference: job.rollDensityReference,
-                    to: output.temporaryURL,
-                    recipe: job.recipe,
-                    metadata: job.metadata
-                )
+                let edge = filmEdge(around: job.asset)
+                let metadataWritten = try await exportPipeline.mounting(edge) {
+                    try await exportPipeline.export(
+                        asset: job.asset,
+                        colorLook: job.colorLook,
+                        flatFieldProfile: job.flatFieldProfile,
+                        rollDensityReference: job.rollDensityReference,
+                        to: output.temporaryURL,
+                        recipe: job.recipe,
+                        metadata: job.metadata
+                    )
+                }
                 encoding = false
                 #if DEBUG || JNL_STORE_DIAGNOSTICS
                 try beforeExportCommit?(output.temporaryURL)
@@ -497,6 +500,9 @@ package extension LibraryStore {
                 lastExportedFile = exportJobs[current].destinationURL
                 // Starts with what was known before rendering (a missing LUT).
                 var warnings = [job.failureMessage].compactMap { $0 }
+                if job.asset.wantsRollEdge, edge == nil {
+                    warnings.append(L10n.catalogueTitle("filmEdge.exportedBare", fallback: "本卷还没有选片边，照片没有带片边"))
+                }
                 if !metadataWritten {
                     warnings.append(ImagePipelineError.metadataWriteFailed.localizedDescription)
                 }

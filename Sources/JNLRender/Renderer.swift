@@ -15,6 +15,10 @@ struct Pipeline: Sendable {
     let horizontal, vertical: Lanczos?
     let direct: Bool
     let artwork: FrameArtwork?
+    /// A roll choice is mounted only for products that leave the renderer.
+    /// Preview and detail targets remain the bare picture for the interface.
+    let mount: FilmEdgeMount?
+    let mountMask: [UInt8]?
 
     init(_ request: RenderRequest) throws {
         var request = request
@@ -65,18 +69,32 @@ struct Pipeline: Sendable {
         direct =
             repairs.unmodified && framing.canvas == nil && geometry.turns == 0 && !geometry.flip && geometry.correction.isIdentity
             && processing.look == nil && processing.window == nil
-        let plan = try OutputPlan(geometry, request.target, captionLines: request.frameLines.count)
+        let isOutput: Bool = switch request.target {
+        case .thumbnail, .export: true
+        default: false
+        }
+        let whole = isOutput ? FilmEdgeMount(
+            request.filmEdgeSource, for: a, isNegative: request.isConverted && !request.isSlide,
+            picture: .init(width: geometry.width, height: geometry.height)) : nil
+        let canvas = whole.map { RenderSize(width: $0.canvas.width, height: $0.canvas.height) }
+        let plan = try OutputPlan(geometry, request.target, captionLines: request.frameLines.count, canvas: canvas)
+        let mount = whole?.scaled(by: plan.scale, picture: .init(width: plan.width, height: plan.height))
+        self.mount = mount
+        mountMask = mount?.paper()
         let limit = plan.recipe?.longEdgeLimit(
-            width: Double(geometry.width), height: Double(geometry.height), captionLines: request.frameLines.count)
+            width: Double(canvas?.width ?? geometry.width), height: Double(canvas?.height ?? geometry.height),
+            captionLines: request.frameLines.count)
         let artwork = plan.recipe?.frame.map {
-            FrameArtwork(picture: plan.width, plan.height, frame: $0, lines: request.frameLines,
+            FrameArtwork(picture: mount?.canvas.width ?? plan.width, mount?.canvas.height ?? plan.height, frame: $0, lines: request.frameLines,
                          longEdge: limit, text: request.text)
         }
         self.plan = plan
         self.artwork = artwork
         info = RenderInfo(
             analysis: analysis, crop: geometry.crop, status: status,
-            fullSize: artwork.map { RenderSize(width: $0.layout.width, height: $0.layout.height) } ?? plan.full,
+            fullSize: artwork.map { RenderSize(width: $0.layout.width, height: $0.layout.height) }
+                ?? mount.map { RenderSize(width: $0.canvas.width, height: $0.canvas.height) }
+                ?? plan.full,
             rect: plan.rect, targetLongEdge: plan.target, flatFieldRevision: scan.field?.revision)
         if plan.recipe != nil && plan.scale < 1 {
             horizontal = Lanczos(input: geometry.width, output: plan.width, scale: plan.scale)
@@ -289,14 +307,21 @@ struct Pipeline: Sendable {
     }
 
     func stream(rows: Int, _ emit: (Int, RenderedPixels) throws -> Void) throws {
-        let w = plan.width
+        let outputWidth = mount?.canvas.width ?? plan.width
+        let outputHeight = mount?.canvas.height ?? plan.height
+        let pictureWidth = plan.width
+        let pictureHeight = plan.height
+        let w = outputWidth
         let space = plan.recipe?.colorSpace ?? .displayP3
         let depth = plan.recipe?.bitDepth ?? .eight
         let sharpener = plan.recipe?.sharpening.map(Sharpener.init)
         guard rows > 0 else { throw RenderError.invalidRegion }
-        for first in stride(from: 0, to: plan.height, by: rows) {
+        for first in stride(from: 0, to: outputHeight, by: rows) {
             try Task.checkCancellation()
-            let count = min(rows, plan.height - first)
+            let count = min(rows, outputHeight - first)
+            let pictureFirst = mount.map { max(0, first - $0.pictureY) } ?? first
+            let pictureLast = mount.map { min(pictureHeight, first + count - $0.pictureY) } ?? first + count
+            let pictureCount = max(0, pictureLast - pictureFirst)
             func scaled(_ first: Int, _ count: Int) throws -> [Pixel]? {
                 guard let horizontal, let vertical else { return nil }
                 return try Lanczos.strip(horizontal, vertical, first: first, count: count) { x, y in
@@ -304,26 +329,42 @@ struct Pipeline: Sendable {
                 }
             }
             let strip: [Pixel]?
-            if let sharpener {
-                let top = max(0, first - Sharpener.radius)
-                let lines = min(plan.height, first + count + Sharpener.radius) - top
-                let rows = try scaled(top, lines) ?? parallelRows(w, lines) { x, y in
+            if pictureCount == 0 {
+                strip = nil
+            } else if let sharpener {
+                let top = max(0, pictureFirst - Sharpener.radius)
+                let lines = min(pictureHeight, pictureFirst + pictureCount + Sharpener.radius) - top
+                let rows = try scaled(top, lines) ?? parallelRows(pictureWidth, lines) { x, y in
                     Pixel(preview(x + plan.startX, y + plan.startY + top), 1)
                 }
-                strip = try sharpener.band(rows, top: top, width: w, height: plan.height, first: first, count: count)
+                strip = try sharpener.band(rows, top: top, width: pictureWidth, height: pictureHeight,
+                                           first: pictureFirst, count: pictureCount)
             } else {
-                strip = try scaled(first, count)
+                strip = try scaled(pictureFirst, pictureCount)
             }
             var tile = try Renderer.encode(w, count, space, depth) { x, y in
+                if let mount {
+                    let px = x - mount.pictureX
+                    let py = first + y - mount.pictureY
+                    if px >= 0, px < pictureWidth, py >= 0, py < pictureHeight {
+                        if let strip {
+                            let v = strip[(py - pictureFirst) * pictureWidth + px]
+                            return RGB(v.x, v.y, v.z)
+                        }
+                        return preview(px + plan.startX, py + plan.startY)
+                    }
+                    let t = Float(mountMask?[(first + y) * outputWidth + x] ?? 0) / 255
+                    return processing.border + (processing.paper - processing.border) * t
+                }
                 if let strip {
-                    let v = strip[y * w + x]
+                    let v = strip[y * pictureWidth + x]
                     return RGB(v.x, v.y, v.z)
                 }
                 return preview(x + plan.startX, y + plan.startY + first)
             }
             // A fractional preview extent is drawn into its enclosing raster.
             // Coverage is one source pixel wide, before affine scaling.
-            if plan.recipe == nil && plan.scale < 1 {
+            if mount == nil && plan.recipe == nil && plan.scale < 1 {
                 tile.data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
                     for row in 0..<count {
                         let y = row + first + plan.startY
@@ -382,8 +423,8 @@ extension Renderer {
         let plan = pipeline.plan
         var data = Data()
         let depth = plan.recipe?.bitDepth ?? .eight
-        let width = pipeline.artwork?.layout.width ?? plan.width
-        let height = pipeline.artwork?.layout.height ?? plan.height
+        let width = pipeline.artwork?.layout.width ?? pipeline.mount?.canvas.width ?? plan.width
+        let height = pipeline.artwork?.layout.height ?? pipeline.mount?.canvas.height ?? plan.height
         data.reserveCapacity(width * height * (depth.rawValue / 2))
         try pipeline.file(rows: 128) { _, tile in data.append(tile.data) }
         let image = RenderedPixels(

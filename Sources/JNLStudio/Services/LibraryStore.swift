@@ -27,6 +27,8 @@ package struct ThumbnailRenderFingerprint: Equatable {
     package var colorLookImportedAt: Date?
     package var flatFieldRenderRevision: UUID?
     package var rollDensityReference: RollDensityReference?
+    /// The film edge of the roll, on photos that are shown in it.
+    package var filmEdge: String?
 }
 
 /// Rendered contact-sheet thumbnails, kept apart from `LibraryStore` so that
@@ -405,6 +407,9 @@ package final class LibraryStore {
     @ObservationIgnored var dustDetectionGeneration = 0
     @ObservationIgnored var healSourceTasks: [UUID: Task<Void, Never>] = [:]
     package var isRendering = false
+    /// Reading the film edge of a frame for its roll.
+    package internal(set) var filmEdgeMeasurement = FilmEdgeMeasurementStatus()
+    @ObservationIgnored package var filmEdgeMeasurementTask: Task<Void, Never>?
     package var statusNotice = StudioMessage("studio.ready", "准备就绪") {
         didSet {
             noticeTime = .now
@@ -2181,7 +2186,7 @@ package final class LibraryStore {
     }
 
     package func setPreserveSprockets(_ value: Bool) {
-        updateAdjustment(\.preserveSprockets, value, actionName: value ? "保留齿孔" : "裁去齿孔")
+        setFilmEdgeChoice(value ? .own : .none)
     }
 
     package func setBorderTone(_ value: BorderTone) {
@@ -2529,7 +2534,7 @@ package final class LibraryStore {
                     statusNotice = StudioMessage("studio.missingStep", "预览未应用%@，请恢复后重试", L10n.text(step))
                     return
                 }
-                if renderAsset == asset, let current = self.asset(withID: asset.id),
+                if renderAsset == asset, let current = self.asset(withID: asset.id), filmEdge(around: current) == nil,
                    renderedFingerprint == thumbnailFingerprint(for: current) {
                     cacheThumbnail(frame.thumbnail, for: current)
                 } else {
@@ -2596,7 +2601,7 @@ package final class LibraryStore {
         thumbnails[asset.id] != nil && thumbnailFingerprints[asset.id] == thumbnailFingerprint(for: asset)
     }
 
-    private func refreshThumbnailIfNeeded(_ id: UUID) {
+    func refreshThumbnailIfNeeded(_ id: UUID) {
         guard let asset = asset(withID: id), asset.trashedAt == nil, !thumbnailIsCurrent(for: asset) else { return }
         Task { [weak self] in await self?.loadThumbnail(for: asset) }
     }
@@ -2685,12 +2690,14 @@ package final class LibraryStore {
 
             thumbnailRequestsInFlight.insert(assetID)
             do {
-                let frame = try await pipeline.thumbnailFrame(
-                    for: currentAsset,
-                    colorLook: colorLook(for: currentAsset),
-                    flatFieldProfile: flatFieldProfile(for: currentAsset),
-                    rollDensityReference: renderedRollDensityReference(for: currentAsset), maxDimension: 240
-                )
+                let frame = try await pipeline.mounting(filmEdge(around: currentAsset)) {
+                    try await pipeline.thumbnailFrame(
+                        for: currentAsset,
+                        colorLook: colorLook(for: currentAsset),
+                        flatFieldProfile: flatFieldProfile(for: currentAsset),
+                        rollDensityReference: renderedRollDensityReference(for: currentAsset), maxDimension: 240
+                    )
+                }
                 thumbnailRequestsInFlight.remove(assetID)
                 guard !Task.isCancelled, let latestAsset = self.asset(withID: assetID) else { return }
                 // Keep the analysis a thumbnail had to compute, as batch
@@ -2789,7 +2796,8 @@ package final class LibraryStore {
             rawSourceOrientation: asset.rawSourceOrientation,
             colorLookImportedAt: colorLook(for: asset)?.importedAt,
             flatFieldRenderRevision: original ? nil : thumbnailFlatFieldRevision(for: asset),
-            rollDensityReference: renderedRollDensityReference(for: asset)
+            rollDensityReference: renderedRollDensityReference(for: asset),
+            filmEdge: filmEdge(around: asset)?.identity
         )
     }
 

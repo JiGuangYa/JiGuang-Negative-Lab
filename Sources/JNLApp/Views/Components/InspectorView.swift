@@ -63,6 +63,7 @@ struct InspectorView: View {
     @State private var amountDrag = UUID()
     @AppStorage("JNLInspectorTab") private var tab: InspectorTab = .develop
     @State private var revealed: GuideReveal?
+    @State private var filmEdgePicker = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -2793,27 +2794,27 @@ struct InspectorView: View {
 
     private var sprocketSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                // jnl-feature: inspector.frame.sprockets
-                Text(store.control(.sprockets).title)
-                    .font(.system(size: 13, weight: .semibold))
-                Spacer()
-                Toggle(
-                    store.control(.sprockets).title,
-                    isOn: Binding(
-                        get: { store.selectedAsset?.adjustments.preserveSprockets ?? true },
-                        set: store.setPreserveSprockets
-                    )
-                )
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .textControlSize(.small)
+            // jnl-feature: inspector.frame.sprockets
+            let choice = store.selectedAsset?.adjustments.resolvedFilmEdgeChoice ?? .none
+            Text(L10n.catalogueTitle("filmEdge.choice", fallback: "片边"))
+                .font(.system(size: 13, weight: .semibold))
+            Picker(L10n.catalogueTitle("filmEdge.choice", fallback: "片边"), selection: Binding(
+                get: { choice }, set: { store.setFilmEdgeChoice($0) }
+            )) {
+                Text(L10n.catalogueTitle("filmEdge.choice.none", fallback: "无")).tag(FilmEdgeChoice.none)
+                Text(L10n.catalogueTitle("filmEdge.choice.own", fallback: "原片")).tag(FilmEdgeChoice.own)
+                Text(L10n.catalogueTitle("filmEdge.choice.roll", fallback: "本卷")).tag(FilmEdgeChoice.roll)
             }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityIdentifier("inspector.frame.edge")
 
-            Text("完整保留片基与齿孔，画面主体不会被覆盖或裁切。")
+            Text(L10n.catalogueTitle("filmEdge.hint.\(choice.rawValue)", fallback: ""))
                 .font(.system(size: 11))
                 .foregroundStyle(AppTheme.tertiaryLabel)
                 .fixedSize(horizontal: false, vertical: true)
+
+            if choice == .roll { filmEdgeSourceControls }
 
             HStack {
                 // jnl-feature: inspector.frame.border
@@ -2841,6 +2842,65 @@ struct InspectorView: View {
                 }
             }
         }
+        .sheet(isPresented: $filmEdgePicker) {
+            FilmEdgeSourcePicker(isPresented: $filmEdgePicker)
+                .environment(store)
+        }
+    }
+
+    // jnl-feature: frame.roll-edge
+    private var filmEdgeSourceControls: some View {
+        let measurement = store.filmEdgeMeasurement
+        let roll = store.selectedAssetRoll
+        let source = roll?.filmEdgeSource
+        return VStack(alignment: .leading, spacing: 8) {
+            if measurement.phase == .measuring {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(L10n.catalogueTitle("filmEdge.measuring", fallback: "正在读取片边…"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(AppTheme.secondaryLabel)
+                    Spacer()
+                    Button(L10n.catalogueTitle("filmEdge.cancel", fallback: "取消")) { store.cancelFilmEdgeMeasurement() }
+                }
+            } else {
+                if let source {
+                    HStack(spacing: 8) {
+                        if let asset = roll?.assets.first(where: { $0.id == source.assetID }) {
+                            ThumbnailImageView(asset: asset, sourceMissing: store.isSourceMissing(asset), inset: 2)
+                                .frame(width: 46, height: 38)
+                                .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            Text(asset.filename)
+                                .font(.system(size: 11))
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
+                        Spacer(minLength: 0)
+                        Button(L10n.catalogueTitle("filmEdge.change", fallback: "更换…")) { filmEdgePicker = true }
+                        Button(L10n.catalogueTitle("filmEdge.remove", fallback: "移除")) { store.removeFilmEdgeSource() }
+                            .buttonStyle(.borderless)
+                    }
+                } else {
+                    Button(L10n.catalogueTitle("filmEdge.pick", fallback: "选一张带齿孔的画格…")) { filmEdgePicker = true }
+                }
+                if let note = filmEdgeNote(measurement, hasSource: source != nil) {
+                    Text(note)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .buttonStyle(.bordered)
+        .controlSize(.small)
+    }
+
+    private func filmEdgeNote(_ measurement: FilmEdgeMeasurementStatus, hasSource: Bool) -> String? {
+        if measurement.phase == .refused {
+            return measurement.reason.map { L10n.catalogueTitle("filmEdge.reason.\($0)", fallback: $0) } ?? measurement.warning
+        }
+        return hasSource && !store.filmEdgeSourceAvailable
+            ? L10n.catalogueTitle("filmEdge.sourceMissing", fallback: "这张画格已离线或已改变，照片仍用之前读取的片边。") : nil
     }
 
     private func geometryButton(
@@ -3640,5 +3700,53 @@ private struct MaskControls: View {
                             _ change: @escaping @MainActor @Sendable (Double) -> Void) -> some View {
         PlainSlider(title: title, value: value, range: 0...1,
                     display: value.formatted(.percent.precision(.fractionLength(0))), initial: initial, change: change)
+    }
+}
+
+private struct FilmEdgeSourcePicker: View {
+    @Environment(LibraryStore.self) private var store
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(L10n.catalogueTitle("filmEdge.picker.hint", fallback: "选一张上下两排齿孔都拍全的画格，它的片边会用在本卷选了“本卷”的照片上。"))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
+                        ForEach(store.filmEdgeCandidates) { asset in
+                            Button {
+                                store.measureFilmEdgeSource(asset.id)
+                                isPresented = false
+                            } label: {
+                                VStack(alignment: .leading, spacing: 5) {
+                                    ThumbnailImageView(asset: asset, sourceMissing: store.isSourceMissing(asset), inset: 2)
+                                        .frame(height: 92)
+                                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                    Text(asset.filename)
+                                        .font(.system(size: 11))
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .disabled(store.isSourceMissing(asset))
+                            .accessibilityIdentifier("film-edge-source-\(asset.id.uuidString)")
+                        }
+                    }
+                }
+                .padding(18)
+            }
+            .navigationTitle(L10n.catalogueTitle("filmEdge.picker.title", fallback: "选择本卷的片边"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.catalogueTitle("filmEdge.cancel", fallback: "取消")) { isPresented = false }
+                }
+            }
+        }
+        .frame(minWidth: 520, minHeight: 400)
     }
 }

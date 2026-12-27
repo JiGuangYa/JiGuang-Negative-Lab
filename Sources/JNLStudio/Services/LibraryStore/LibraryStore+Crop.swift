@@ -27,7 +27,7 @@ package extension LibraryStore {
     var cropFramePixelSize: CGSize? {
         guard var asset = selectedAsset, max(metadata.orientedPixelWidth, metadata.pixelWidth) > 0 else { return nil }
         if asset.isConverted { asset.filmAnalysis = filmAnalysis }
-        asset.adjustments.preserveSprockets = false
+        asset.adjustments.setFilmEdgeChoice(.none)
         asset.adjustments.crop = nil
         return StudioGeometry.detailPixelSize(metadata: metadata, asset: asset)
     }

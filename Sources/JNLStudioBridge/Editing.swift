@@ -20,6 +20,7 @@ struct AdjustmentPatch: Codable {
     let temperature: Double?
     let tint: Double?
     let preserveSprockets: Bool?
+    let filmEdgeChoice: FilmEdgeChoice?
     let borderTone: BorderTone?
     let colorMixer: [MixerBand]?
     let colorGrading: ThreeWayColorGrading?
@@ -180,7 +181,8 @@ extension StudioBridge {
             for (key, value) in scalars { if let value { s.control(key).set(s.control(key).shown(value), in: s) } }
             if let method = v.negativeConversionMethod { s.setNegativeConversionMethod(method) }
             if let response = v.paperResponse { s.setPaperResponse(response) }
-            if let value = v.preserveSprockets { s.setPreserveSprockets(value) }
+            if let choice = v.filmEdgeChoice { s.setFilmEdgeChoice(choice) }
+            else if let value = v.preserveSprockets { s.setPreserveSprockets(value) }
             if let value = v.borderTone { s.setBorderTone(value) }
             if let mono = v.monochrome {
                 s.setMonochrome(mono.isEnabled)

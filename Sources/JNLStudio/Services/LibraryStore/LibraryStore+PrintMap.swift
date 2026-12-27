@@ -87,7 +87,7 @@ package extension LibraryStore {
     private func finished(_ asset: FilmAsset) -> FilmAsset {
         var asset = asset
         if asset.isConverted {
-            asset.adjustments.preserveSprockets = false
+            asset.adjustments.setFilmEdgeChoice(.none)
             if asset.id == selectedAssetID, let filmAnalysis { asset.filmAnalysis = filmAnalysis }
         }
         return asset

@@ -309,6 +309,38 @@ struct PortableParity {
         let args = CommandLine.arguments
         let folder = URL(fileURLWithPath: args[1])
         var cases = try await JNLRenderDigest.scenarios(writingInputsTo: folder)
+        func edgeSource(for asset: FilmAsset) -> FilmEdgeSourceSnapshot {
+            let size = FilmEdgePixelSize(width: RenderFixtures.sweepSize.width, height: RenderFixtures.sweepSize.height)
+            func hole(_ x: Double, _ y: Double) -> FilmEdgeHole {
+                FilmEdgeHole(points: [
+                    .init(x: x, y: y), .init(x: x + 0.045, y: y),
+                    .init(x: x + 0.045, y: y + 0.12), .init(x: x, y: y + 0.12)
+                ], pixelSize: size)
+            }
+            return FilmEdgeSourceSnapshot(
+                assetID: asset.id, fingerprint: "portable-film-edge-v1",
+                corners: [
+                    .init(x: RenderFixtures.sweepAperture.x, y: RenderFixtures.sweepAperture.y),
+                    .init(x: RenderFixtures.sweepAperture.maxX, y: RenderFixtures.sweepAperture.y),
+                    .init(x: RenderFixtures.sweepAperture.maxX, y: RenderFixtures.sweepAperture.maxY),
+                    .init(x: RenderFixtures.sweepAperture.x, y: RenderFixtures.sweepAperture.maxY)
+                ], sourceSize: size,
+                matte: FilmEdgeMatte(size: size, holes: [
+                    hole(0.01, 0.17), hole(0.945, 0.17), hole(0.01, 0.71), hole(0.945, 0.71)
+                ])
+            )
+        }
+        let mountSource = edgeSource(for: cases[0].asset)
+        var edges: [String: FilmEdgeSourceSnapshot] = [:]
+        for (name, turns, mirrored) in [("film-edge-upright", 0, false), ("film-edge-quarter", 1, false), ("film-edge-mirror", 0, true)] {
+            var mounted = cases[0]
+            mounted.name = name
+            edges[name] = mountSource
+            mounted.asset.adjustments.setFilmEdgeChoice(.roll)
+            mounted.asset.adjustments.rotationQuarterTurns = turns
+            mounted.asset.adjustments.isHorizontallyFlipped = mirrored
+            cases.append(mounted)
+        }
         var custom = cases.first { $0.name == "sweep-creative" }!
         custom.name = "custom-domain"
         custom.colorLook?.cube.domainMin = .init(red: 0.03, green: 0.02, blue: 0.08)
@@ -374,11 +406,24 @@ struct PortableParity {
             request.sourceCrop = asset.sourceCrop
             request.flatField = scenario.flatFieldProfile
             request.colorLook = scenario.colorLook?.cube
+            request.filmEdgeSource = edges[scenario.name]
             if scenario.name == "virtual-roll" {
                 request.rollReference = RollDensityReference(
                     filmBaseLinear: .init(red: 0.85, green: 0.55, blue: 0.35),
                     contributingFrameCount: 3, sourceFlatFieldRevision: nil,
                     rawDecodeRevision: .extendedHighlights)
+            }
+            // The limits and the sheet count for the film around the picture.
+            if edges[scenario.name] != nil {
+                request.text = BoxCaption()
+                request.frameLines = [.init(text: "Portra 400", isTitle: true)]
+                targets += [
+                    ("Lanczos", .export(ExportRecipe(format: .tiff, bitDepth: .sixteen, maxLongEdge: 320))),
+                    ("sharpen", .export(ExportRecipe(format: .tiff, bitDepth: .sixteen, maxLongEdge: 640,
+                                                     sharpening: ExportSharpening(target: .matte, strength: .high)))),
+                    ("sheet", .export(ExportRecipe(format: .tiff, bitDepth: .sixteen, maxLongEdge: 500,
+                                                   frame: ExportFrame(matte: .charcoal, shape: .portrait))))
+                ]
             }
             if scenario.name == "sweep-density-edge" {
                 targets.append(

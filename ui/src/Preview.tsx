@@ -34,7 +34,7 @@ import { Action } from './Action'
 import { t } from './i18n'
 import { B, clamp, Rating, Menu, Dot, Colors, Pick, below, type Position } from './design/Controls'
 import { upload } from './bridge/client'
-import type { CropGrip, CropGuide, CropGuideLine, FilmAsset, NormalizedPoint as Point, PictureMap, RenamedFolderOffer as NearbyOffer } from './bridge/generated/studio'
+import type { CropGrip, CropGuide, CropGuideLine, FilmAsset, FilmEdgeMountState, NormalizedPoint as Point, PictureMap, RenamedFolderOffer as NearbyOffer } from './bridge/generated/studio'
 import { cropGuides, quality, full, spotLimit, strokeLimit } from './bridge/generated/spec'
 import { at, Handles, type Handle } from './Geometry'
 import { around, flipY, inside, reach, through } from './bridge/picture'
@@ -118,6 +118,32 @@ export function Preview({ dropping }: { dropping: boolean }) {
       <Importing />
       <Sharing />
     </main>
+  )
+}
+/** How much wider and higher the whole film is, with the picture in its middle. */
+function spread({ x, y, width, height }: FilmEdgeMountState['pictureFrame']) {
+  return { x: 1 + (2 * Math.max(x, 1 - x - width)) / width, y: 1 + (2 * Math.max(y, 1 - y - height)) / height }
+}
+/** The film of the roll behind the picture. It takes no place in the layout. */
+function FilmEdge({ mount: { canvas, pictureFrame: f, film, paper, holes } }: { mount: FilmEdgeMountState }) {
+  return (
+    <svg
+      className={s.film}
+      data-feature="frame.roll-edge"
+      aria-hidden="true"
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      data-canvas={canvas.width + 'x' + canvas.height}
+      style={{
+        left: (-f.x / f.width) * 100 + '%',
+        top: (-(1 - f.y - f.height) / f.height) * 100 + '%',
+        width: 100 / f.width + '%',
+        height: 100 / f.height + '%',
+        background: film,
+      }}
+    >
+      <path d={holes} fill={paper} />
+    </svg>
   )
 }
 function RenamedFolderOffer({ offer, rollID }: { offer?: NearbyOffer; rollID?: string }) {
@@ -311,7 +337,8 @@ function Photo({ a }: { a: FilmAsset }) {
   const looksAtPresets = mode === 'none' && !original
   const q = useUI((s) => s.state.preferences.previewQuality),
     m = useUI((s) => s.state.metadata[a.id]),
-    renderRevision = useUI((s) => s.state.renderRevisions[a.id])
+    renderRevision = useUI((s) => s.state.renderRevisions[a.id]),
+    mount = useUI((s) => (original || (s.tool !== 'none' && s.tool !== 'straightenLine') ? undefined : s.state.filmEdgeMount))
   const degraded = useUI((s) => s.state.degraded[a.id])
   const perspective = useUI((s) => s.perspective)
   useEffect(() => {
@@ -361,9 +388,10 @@ function Photo({ a }: { a: FilmAsset }) {
     h = (cropFrame ? cropHeight : map?.height) || (lying ? m.orientedPixelWidth : m.orientedPixelHeight) || m.pixelHeight,
     turn = compare ? 0 : (d.rotationQuarterTurns ?? 0)
   const margin = hasEdges(mode) ? Math.max(56, barSize.height + 28, headSize.height + 26) : 56
+  const film = mount ? spread(mount.pictureFrame) : { x: 1, y: 1 }
   const scale = Math.max(
     0.001,
-    Math.min((size.width - 32) / w, (size.height - 2 * margin) / h),
+    Math.min((size.width - 32) / (w * film.x), (size.height - 2 * margin) / (h * film.y)),
   )
   const actual = 1 / (scale * devicePixelRatio),
     max = Math.max(6, actual)
@@ -791,6 +819,7 @@ function Photo({ a }: { a: FilmAsset }) {
             transform: `translate(${view.x}px,${view.y}px) scale(${view.z}) translate(-50%,-50%)`,
           }}
         >
+          {mount && <FilmEdge mount={mount} />}
           {/* The handles of a tool reach over the edge of the picture. */}
           <div className={s.picture} style={{ clipPath: outline && `polygon(${outline.map((p) => p.x * 100 + '% ' + p.y * 100 + '%').join(',')})` }}>
           <canvas ref={canvas} data-feature="preview.ahead" />

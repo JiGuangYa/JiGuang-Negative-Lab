@@ -64,7 +64,22 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
     public var tint: Double
     public var saturation: Double
     public var gamma: Double
-    public var preserveSprockets: Bool
+    /// Whether the scan's own edge is rendered. Off with `.roll`, whose picture
+    /// is rendered bare and then mounted; turning it on chooses the own edge.
+    public var preserveSprockets: Bool {
+        didSet {
+            if filmEdgeChoice == FilmEdgeChoice.roll, preserveSprockets { filmEdgeChoice = nil }
+        }
+    }
+    /// Optional so older libraries retain their exact edge behaviour. When
+    /// absent, `preserveSprockets` resolves to `.own` or `.none`.
+    public var filmEdgeChoice: FilmEdgeChoice? {
+        didSet {
+            if filmEdgeChoice == FilmEdgeChoice.own { filmEdgeChoice = nil; preserveSprockets = true }
+            else if filmEdgeChoice == FilmEdgeChoice.none { filmEdgeChoice = nil; preserveSprockets = false }
+            else if filmEdgeChoice == FilmEdgeChoice.roll { preserveSprockets = false }
+        }
+    }
     public var borderTone: BorderTone
     /// Optional so libraries written before orientation controls decode without migration.
     public var rotationQuarterTurns: Int?
@@ -124,6 +139,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         saturation: Double = 0,
         gamma: Double = 0.88,
         preserveSprockets: Bool = true,
+        filmEdgeChoice: FilmEdgeChoice? = nil,
         borderTone: BorderTone = .warmWhite,
         rotationQuarterTurns: Int? = nil,
         isHorizontallyFlipped: Bool? = nil,
@@ -157,6 +173,7 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.saturation = saturation
         self.gamma = gamma
         self.preserveSprockets = preserveSprockets
+        self.filmEdgeChoice = filmEdgeChoice
         self.borderTone = borderTone
         self.rotationQuarterTurns = rotationQuarterTurns
         self.isHorizontallyFlipped = isHorizontallyFlipped
@@ -178,6 +195,9 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         self.toneCurve = toneCurve
         self.chromaNoiseReduction = chromaNoiseReduction.map { min(1, max(0, $0.isFinite ? $0 : 0)) }
         self.geometryOrder = geometryOrder
+        if let filmEdgeChoice {
+            setFilmEdgeChoice(filmEdgeChoice)
+        }
     }
 
     public static let neutral = FilmAdjustments(
@@ -194,6 +214,27 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         preserveSprockets: true,
         borderTone: .warmWhite
     )
+
+    /// The new three-way choice, with a source-compatible fallback for old
+    /// libraries that only stored `preserveSprockets`.
+    public var resolvedFilmEdgeChoice: FilmEdgeChoice {
+        filmEdgeChoice == FilmEdgeChoice.roll ? .roll : (preserveSprockets ? .own : .none)
+    }
+
+    public mutating func setFilmEdgeChoice(_ choice: FilmEdgeChoice) {
+        switch choice {
+        case .roll:
+            // The picture itself is rendered without an edge and then mounted.
+            filmEdgeChoice = .roll
+            preserveSprockets = false
+        case .own:
+            filmEdgeChoice = nil
+            preserveSprockets = true
+        case .none:
+            filmEdgeChoice = nil
+            preserveSprockets = false
+        }
+    }
 
     /// Applies a reusable look without changing per-frame orientation.
     public func applyingPreset(_ preset: FilmAdjustments) -> FilmAdjustments {

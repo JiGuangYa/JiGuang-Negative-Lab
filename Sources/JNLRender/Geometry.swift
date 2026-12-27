@@ -226,8 +226,10 @@ struct OutputPlan: Sendable {
     let shiftX, shiftY: Double
     let recipe: ExportRecipe?
 
-    init(_ g: Geometry, _ output: RenderTarget, captionLines: Int = 0) throws {
+    init(_ g: Geometry, _ output: RenderTarget, captionLines: Int = 0, canvas: RenderSize? = nil) throws {
         let longest = Double(max(g.width, g.height))
+        // On the film of its roll the photo is smaller than what is limited.
+        let whole = canvas ?? RenderSize(width: g.width, height: g.height), share = longest / Double(max(whole.width, whole.height))
         let size = RenderSize(width: g.width, height: g.height)
         var region: RenderRect?
         var ox = 0.0
@@ -244,14 +246,14 @@ struct OutputPlan: Sendable {
             }
         case .export(let settings):
             export = settings.normalized
-            if let export, export.frame != nil {
+            if let export, export.frame != nil || canvas != nil {
                 target = longest * export.downscaleFactor(
-                    width: Double(g.width), height: Double(g.height), captionLines: captionLines)
+                    width: Double(whole.width), height: Double(whole.height), captionLines: captionLines)
             } else {
                 target = Double(export?.longEdgeLimit(width: Double(g.width), height: Double(g.height)) ?? Int(longest))
             }
         case .preview(let edge), .thumbnail(let edge):
-            target = Double(edge)
+            target = max(1, Double(edge) * share)
             ox = g.originX
             oy = g.originY
         }

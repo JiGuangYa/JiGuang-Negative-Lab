@@ -234,13 +234,17 @@ package extension LibraryStore {
                                 fingerprint: thumbnailFingerprint(for: variant, original: original))
     }
 
-    func comparisonImage(_ render: ComparisonRender, maxDimension: CGFloat) async throws -> StudioImage {
+    /// The photo itself, so that a comparison can be zoomed. `finished` puts it
+    /// into the film edge of its roll, like the exported file.
+    func comparisonImage(_ render: ComparisonRender, maxDimension: CGFloat, finished: Bool = false) async throws -> StudioImage {
         let asset = render.asset
-        return try await detailPipeline.thumbnail(
-            for: asset, colorLook: colorLook(for: asset),
-            flatFieldProfile: render.isOriginal ? nil : flatFieldProfile(for: asset),
-            rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: maxDimension
-        )
+        return try await detailPipeline.mounting(finished ? filmEdge(around: asset) : nil) {
+            try await detailPipeline.thumbnail(
+                for: asset, colorLook: colorLook(for: asset),
+                flatFieldProfile: render.isOriginal ? nil : flatFieldProfile(for: asset),
+                rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: maxDimension
+            )
+        }
     }
 
     /// `rect` is normalized to the displayed picture with a top-left origin.

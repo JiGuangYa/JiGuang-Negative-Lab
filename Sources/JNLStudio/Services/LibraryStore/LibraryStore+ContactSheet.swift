@@ -114,7 +114,7 @@ package extension LibraryStore {
     /// strips line up. Otherwise photos look as they do in the library.
     private func contactRender(_ asset: FilmAsset, _ recipe: ContactSheetRecipe) -> ComparisonRender? {
         var variant = asset
-        if recipe.showsFilm, asset.isConverted { variant.adjustments.preserveSprockets = false }
+        if recipe.showsFilm, asset.isConverted { variant.adjustments.setFilmEdgeChoice(.none) }
         return comparisonRender(nil, for: variant)
     }
 
@@ -129,10 +129,12 @@ package extension LibraryStore {
 
     internal func contactPicture(_ render: ComparisonRender, maxDimension: CGFloat) async throws -> PrintRaster {
         let asset = render.asset
-        let image = try await exportPipeline.thumbnail(
-            for: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),
-            rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: maxDimension
-        )
+        let image = try await exportPipeline.mounting(filmEdge(around: asset)) {
+            try await exportPipeline.thumbnail(
+                for: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),
+                rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: maxDimension
+            )
+        }
         let engine = exportPipeline
         return try await Task.detached(priority: .userInitiated) { try engine.raster(image) }.value
     }

@@ -73,7 +73,7 @@
 "低饱和、细腻肤色与宽容高光" = "Low saturation, delicate skin tones and tolerant highlights";
 "使用同一可编辑布局批量分割所选长条" = "Split the selected strips together with one editable layout";
 "保持中性灰" = "Stays neutral gray";
-"保留齿孔时，裁去的画面以边框色遮挡、片边与齿孔保留；关闭“保留齿孔”即输出裁剪后的画面。裁剪在拉直与梯形校正之后，导出一致。" = "While sprocket holes are kept, the cropped part is covered in the border color and the film edge stays. Turn off Keep Sprocket Holes to export the cropped picture. The crop follows straightening and keystone correction, and exports match.";
+"片边选“原片”时，裁去的画面以边框色遮挡，片边与齿孔保留；选“无”即输出裁剪后的画面。裁剪在拉直与梯形校正之后，导出一致。" = "With the film edge set to Own, the cropped part is covered in the border color and the film edge stays. Choose None to export the cropped picture. The crop follows straightening and keystone correction, and exports match.";
 "修复" = "Heal";
 "修复会匹配周围的明暗与颜色；仿制原样复制取样区域" = "Heal matches the surrounding tone and color; Clone copies the source area as it is";
 "修复固定位置的灰尘" = "Repair Dust in Fixed Places";
@@ -173,7 +173,6 @@
 "完成画幅微调" = "Finish Adjusting Frame";
 "完成裁剪" = "Finish Cropping";
 "完成除尘" = "Finish Removing Dust";
-"完整保留片基与齿孔，画面主体不会被覆盖或裁切。" = "Keeps the whole film base and sprocket holes. The picture is never covered or cropped.";
 "实际像素（100%，⌥⌘0）" = "Actual pixels (100%, ⌥⌘0)";
 "对比%@" = "Compare %@";
 "对比“%@”" = "Compare “%@”";
@@ -518,7 +517,6 @@
 "裁剪比例" = "Crop ratio";
 "裁剪比例与裁剪框；按相同画面内容对应方向" = "Crop ratio and frame; the orientation follows the picture";
 "裁剪（R）" = "Crop (R)";
-"裁去齿孔" = "Remove Sprocket Holes";
 "记录当前显影，随时恢复或对比（⌘S）" = "Keep the current development to restore or compare later (⌘S)";
 "设置胶片型号" = "Set Film Stock";
 "评为 %@ 星" = "Rate %@ Stars";
@@ -621,3 +619,5 @@
 "打包胶卷" = "Package Roll";
 "导入胶卷包" = "Import Roll Package";
 "存储当前" = "Save";
+"片边" = "Film Edge";
+"本卷片边" = "Roll Film Edge";

@@ -918,6 +918,9 @@
         "preserveSprockets": {
           "type": "boolean"
         },
+        "filmEdgeChoice": {
+          "$ref": "#/$defs/FilmEdgeChoice"
+        },
         "borderTone": {
           "$ref": "#/$defs/BorderTone"
         },
@@ -986,6 +989,13 @@
         "mixer",
         "local",
         "dust"
+      ]
+    },
+    "FilmEdgeChoice": {
+      "enum": [
+        "none",
+        "own",
+        "roll"
       ]
     },
     "BorderTone": {
@@ -3232,6 +3242,31 @@
         "measure",
         "measureRoll",
         "stop"
+      ]
+    },
+    "FilmEdgeCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/FilmEdgeAction"
+        },
+        "sourceID": {
+          "type": "string"
+        },
+        "choice": {
+          "$ref": "#/$defs/FilmEdgeChoice"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "FilmEdgeAction": {
+      "enum": [
+        "chooseSource",
+        "clearSource",
+        "setChoice",
+        "cancelMeasurement"
       ]
     },
     "PrintMapCommand": {
@@ -5549,6 +5584,27 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "filmEdge"
+            },
+            "action": {
+              "$ref": "#/$defs/FilmEdgeAction"
+            },
+            "sourceID": {
+              "type": "string"
+            },
+            "choice": {
+              "$ref": "#/$defs/FilmEdgeChoice"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "printMap"
             },
             "action": {
@@ -6619,6 +6675,12 @@
         "negative": {
           "$ref": "#/$defs/NegativeState"
         },
+        "filmEdge": {
+          "$ref": "#/$defs/FilmEdgeState"
+        },
+        "filmEdgeMount": {
+          "$ref": "#/$defs/FilmEdgeMountState"
+        },
         "printMap": {
           "$ref": "#/$defs/PrintMapState"
         },
@@ -7114,6 +7176,9 @@
         "borrowedWhite": {
           "$ref": "#/$defs/BorrowedWhite"
         },
+        "filmEdgeSource": {
+          "$ref": "#/$defs/FilmEdgeSourceSnapshot"
+        },
         "isSlide": {
           "type": "boolean"
         },
@@ -7385,6 +7450,103 @@
         "frames"
       ]
     },
+    "FilmEdgeSourceSnapshot": {
+      "type": "object",
+      "properties": {
+        "assetID": {
+          "type": "string"
+        },
+        "fingerprint": {
+          "type": "string"
+        },
+        "corners": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
+        "sourceSize": {
+          "$ref": "#/$defs/FilmEdgePixelSize"
+        },
+        "matte": {
+          "$ref": "#/$defs/FilmEdgeMatte"
+        },
+        "frameContour": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
+        "frameContourWasFallback": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "assetID",
+        "fingerprint",
+        "corners",
+        "sourceSize",
+        "frameContourWasFallback"
+      ]
+    },
+    "FilmEdgePixelSize": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "width",
+        "height"
+      ]
+    },
+    "FilmEdgeMatte": {
+      "type": "object",
+      "properties": {
+        "size": {
+          "$ref": "#/$defs/FilmEdgePixelSize"
+        },
+        "values": {
+          "type": "string"
+        },
+        "holes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FilmEdgeHole"
+          }
+        }
+      },
+      "required": [
+        "size",
+        "values",
+        "holes"
+      ]
+    },
+    "FilmEdgeHole": {
+      "type": "object",
+      "properties": {
+        "contour": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NormalizedPoint"
+          }
+        },
+        "bounds": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "pixelSize": {
+          "$ref": "#/$defs/FilmEdgePixelSize"
+        }
+      },
+      "required": [
+        "contour",
+        "bounds"
+      ]
+    },
     "FilmAsset": {
       "type": "object",
       "properties": {
@@ -7569,6 +7731,9 @@
         },
         "preserveSprockets": {
           "type": "boolean"
+        },
+        "filmEdgeChoice": {
+          "$ref": "#/$defs/FilmEdgeChoice"
         },
         "borderTone": {
           "$ref": "#/$defs/BorderTone"
@@ -7996,6 +8161,9 @@
         },
         "grayscale": {
           "type": "boolean"
+        },
+        "filmEdge": {
+          "type": "string"
         }
       },
       "required": [
@@ -10026,6 +10194,92 @@
         "normal",
         "dense",
         "veryDense"
+      ]
+    },
+    "FilmEdgeState": {
+      "type": "object",
+      "properties": {
+        "measurement": {
+          "$ref": "#/$defs/FilmEdgeMeasurementStatus"
+        },
+        "sourceAssetID": {
+          "type": "string"
+        },
+        "sourceAvailable": {
+          "type": "boolean"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "measurement",
+        "sourceAvailable",
+        "candidates"
+      ]
+    },
+    "FilmEdgeMeasurementStatus": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "$ref": "#/$defs/FilmEdgeMeasurementPhase"
+        },
+        "progress": {
+          "type": "number"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "warning": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "phase",
+        "progress"
+      ]
+    },
+    "FilmEdgeMeasurementPhase": {
+      "enum": [
+        "idle",
+        "measuring",
+        "ready",
+        "refused",
+        "cancelled"
+      ]
+    },
+    "FilmEdgeMountState": {
+      "type": "object",
+      "properties": {
+        "canvas": {
+          "$ref": "#/$defs/FilmEdgePixelSize"
+        },
+        "pictureFrame": {
+          "$ref": "#/$defs/NormalizedRect"
+        },
+        "tone": {
+          "$ref": "#/$defs/BorderTone"
+        },
+        "film": {
+          "type": "string"
+        },
+        "paper": {
+          "type": "string"
+        },
+        "holes": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "canvas",
+        "pictureFrame",
+        "tone",
+        "film",
+        "paper",
+        "holes"
       ]
     },
     "PrintMapState": {

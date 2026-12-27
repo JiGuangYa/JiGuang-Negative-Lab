@@ -395,6 +395,18 @@ extension StudioBridge {
             case .measureRoll: s.measureNegative(roll: true)
             case .stop: s.stopMeasuringNegatives()
             }
+        case .filmEdge:
+            let c = try read(FilmEdgeCommand.self)
+            switch c.action {
+            case .chooseSource:
+                guard let id = c.sourceID else { throw StudioError.invalid }
+                s.measureFilmEdgeSource(id)
+            case .clearSource: s.removeFilmEdgeSource()
+            case .setChoice:
+                guard let choice = c.choice else { throw StudioError.invalid }
+                s.setFilmEdgeChoice(choice)
+            case .cancelMeasurement: s.cancelFilmEdgeMeasurement()
+            }
         case .printMap:
             let c = try read(PrintMapCommand.self)
             if let settings = c.settings { s.setPrintMap(settings) }

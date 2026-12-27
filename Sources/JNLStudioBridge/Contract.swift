@@ -742,6 +742,8 @@ struct StudioState: Codable {
     /// The filter to begin with under an enlarger, for black-and-white film.
     let paperAdvice: [StudioPhrase]?
     let negative: NegativeState?
+    let filmEdge: FilmEdgeState?
+    let filmEdgeMount: FilmEdgeMountState?
     let printMap: PrintMapState?
     let printMapSettings: PrintMapSettings
     let autoLevel: AutoLevelState?
@@ -867,7 +869,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, photoPrint, recipe, consistency, lightbox, frameLog, words, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case castView, negative, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, rollList, photoAlbum, reuse, printerKeys, fineTune, speedEdit, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll, secondDisplay
+    case castView, negative, filmEdge, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, rollList, photoAlbum, reuse, printerKeys, fineTune, speedEdit, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll, secondDisplay
 }
 
 enum ArchiveAction: String, Codable {
@@ -1008,6 +1010,36 @@ enum NegativeAction: String, Codable {
 
 struct NegativeCommand: Codable {
     let action: NegativeAction
+}
+
+enum FilmEdgeAction: String, Codable {
+    case chooseSource, clearSource, setChoice, cancelMeasurement
+}
+
+struct FilmEdgeCommand: Codable {
+    let action: FilmEdgeAction
+    let sourceID: UUID?
+    let choice: FilmEdgeChoice?
+}
+
+struct FilmEdgeState: Codable {
+    let measurement: FilmEdgeMeasurementStatus
+    let sourceAssetID: UUID?
+    let sourceAvailable: Bool
+    /// Frames of the roll that can lend their edge, the likely ones first.
+    let candidates: [UUID]
+}
+
+/// The film around the picture on the stage. The picture keeps its place and
+/// size; the film lies behind it and sticks out on all sides.
+struct FilmEdgeMountState: Codable {
+    let canvas: FilmEdgePixelSize
+    let pictureFrame: NormalizedRect
+    let tone: BorderTone
+    let film: String
+    let paper: String
+    /// An SVG path, in percent of the canvas from its top left.
+    let holes: String
 }
 
 /// How the negative itself was exposed, for the section under the histogram.

@@ -618,7 +618,7 @@ private struct GalleryPreview: View {
         .task(id: asset) {
             picture = nil
             guard let render = store.comparisonRender(nil, for: asset) else { return }
-            picture = try? await store.comparisonImage(render, maxDimension: 640)
+            picture = try? await store.comparisonImage(render, maxDimension: 640, finished: true)
         }
         .accessibilityElement()
         .accessibilityLabel("留白效果预览")

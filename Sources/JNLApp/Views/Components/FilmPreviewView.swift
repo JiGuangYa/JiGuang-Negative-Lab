@@ -203,7 +203,13 @@ struct FilmPreviewView: View {
                     width: max(1, proxy.size.width - horizontalPadding * 2),
                     height: max(1, proxy.size.height - verticalPadding * 2)
                 )
-                let fittedSize = aspectFit(image.size, inside: availableSize)
+                // The film of the roll lies around the picture, which keeps
+                // the middle of the stage and all of its coordinates.
+                let edge = isAhead ? nil : store.stageFilmEdge
+                let reach = edge?.reach ?? (x: 1, y: 1)
+                let fittedSize = aspectFit(image.size, inside: CGSize(
+                    width: availableSize.width / reach.x, height: availableSize.height / reach.y
+                ))
                 // The whole stage takes the hand, also beside the photo.
                 let stage = CGRect(
                     x: (fittedSize.width - proxy.size.width) / 2, y: (fittedSize.height - proxy.size.height) / 2,
@@ -256,6 +262,9 @@ struct FilmPreviewView: View {
                         }
                         // Beside a tilted scan there is no photo.
                         .clipShape(ScanShape(corners: isAhead ? nil : store.scanOutline))
+                        .background {
+                            if let edge { FilmEdgeCanvas(mount: edge, tone: store.selectedAsset?.adjustments.borderTone, picture: fittedSize) }
+                        }
 
                         if let preset = store.shownPresetPreview {
                             Image(nsImage: preset.image.nsImage)
@@ -388,6 +397,7 @@ struct FilmPreviewView: View {
                                 menuCommand(.copyPhotos)
                                 menuCommand(.copy)
                                 menuCommand(.paste)
+                                if let asset = store.selectedAsset { FilmEdgeSourceButton(asset: asset) }
                                 Divider()
                                 menuCommand(.exportSelection)
                                 menuCommand(.reveal)
@@ -2341,5 +2351,48 @@ private struct PerspectiveGuide: View {
         }
         .frame(width: canvas.width, height: canvas.height)
         .coordinateSpace(name: "perspective")
+    }
+}
+
+/// The film around the picture on the stage, in the colours of the export.
+// jnl-feature: frame.roll-edge
+private struct FilmEdgeCanvas: View {
+    let mount: FilmEdgeMount
+    let tone: BorderTone?
+    let picture: CGSize
+
+    var body: some View {
+        let tone = NegativeBorderTone(rawValue: (tone ?? .warmWhite).rawValue) ?? .warmWhite
+        let frame = mount.pictureFrame
+        let size = CGSize(width: picture.width / frame.width, height: picture.height / frame.height)
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(tone.film)))
+            var holes = Path()
+            for hole in mount.holes {
+                holes.addLines(hole.contour.map { CGPoint(x: $0.x * size.width, y: (1 - $0.y) * size.height) })
+                holes.closeSubpath()
+            }
+            context.fill(holes, with: .color(Color(tone.paper)))
+        }
+        .frame(width: size.width, height: size.height)
+        .offset(x: (0.5 - frame.x - frame.width / 2) * size.width, y: (frame.y + frame.height / 2 - 0.5) * size.height)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private extension Color {
+    init(_ value: RGBValue) { self.init(.sRGB, red: value.red, green: value.green, blue: value.blue) }
+}
+
+/// Takes the film edge of this frame for its whole roll.
+struct FilmEdgeSourceButton: View {
+    @Environment(LibraryStore.self) private var store
+    let asset: FilmAsset
+
+    var body: some View {
+        if asset.isConverted, asset.isSlide != true {
+            Button(L10n.catalogueTitle("filmEdge.usePhoto", fallback: "本卷用这张的片边")) { store.measureFilmEdgeSource(asset.id) }
+        }
     }
 }

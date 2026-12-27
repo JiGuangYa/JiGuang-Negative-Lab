@@ -709,6 +709,10 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await use('library.roll-exposure-hint')
   await expect(feature(page, 'consistency.exposure-hint')).toBeVisible()
   await collect()
+  await next('filmEdge=source')
+  await tab(page, 'frame')
+  await expect(feature(page, 'frame.roll-edge').first()).toBeVisible()
+  await collect()
   // Its originals are offline, so there is no picture for `load` to wait for.
   await page.goto('/?mock=1&renamedFolder')
   await expect(feature(page, 'library.renamed-folder-relink').first()).toBeVisible()

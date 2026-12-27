@@ -531,6 +531,13 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="edit.reuse" label={rowLabel({ command: 'reuse' })} {...target('reuse')} />
           <Action menu data-feature="inspector.develop.auto-balance" {...target('autoBalance')} />
           <Action menu data-feature="match.show" {...target('matchReference')} />
+          {a.isConverted && !a.isSlide && (
+            <B
+              role="menuitem"
+              label={t('filmEdge.usePhoto')}
+              onClick={() => void command({ type: 'filmEdge', action: 'chooseSource', sourceID: a.id })}
+            />
+          )}
           <SubMenu name="output">
             <Action menu data-feature="edit.external" label={rowLabel({ command: 'externalEdit' })} {...target('externalEdit')} />
             <Action menu data-feature="photoprint.show" {...target('printPhotos')} />

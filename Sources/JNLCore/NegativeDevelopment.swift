@@ -24,6 +24,15 @@ public enum NegativeBorderTone: String, CaseIterable, Codable, Hashable, Identif
         case .transparent: RGBValue(red: 0.90, green: 0.90, blue: 0.90)
         }
     }
+
+    /// The same two colours as an interface shows them, encoded as sRGB.
+    public var film: RGBValue { Self.encoded(linearBorderColor) }
+    public var paper: RGBValue { Self.encoded(linearPaperColor) }
+
+    private static func encoded(_ color: RGBValue) -> RGBValue {
+        func encode(_ value: Double) -> Double { value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1 / 2.4) - 0.055 }
+        return RGBValue(red: encode(color.red), green: encode(color.green), blue: encode(color.blue))
+    }
 }
 
 public struct NegativeDevelopmentSettings: Codable, Hashable, Sendable {
