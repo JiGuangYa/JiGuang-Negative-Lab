@@ -200,7 +200,7 @@ struct Processing: Sendable {
     let protection: Float
     let chromaNoise: Float
     let apertureMin, apertureMax: SIMD2<Float>
-    let border, paper: RGB
+    let border, paper, clearFilm: RGB
     let edge, finalMatte: Bool
     let window: CropWindow?
     let width, height: Float
@@ -244,6 +244,18 @@ struct Processing: Sendable {
         let color = NegativeBorderTone(rawValue: a.borderTone.rawValue)!
         border = RGB(color.linearBorderColor)
         paper = RGB(color.linearPaperColor)
+        if let analysis {
+            let base = analysis.densityStatistics.flatMap { statistics in
+                statistics.hasOwnFilmBorder ? statistics.filmBaseLinear : nil
+            } ?? RGBValue(
+                red: Double(RGBColor.decode(Float(analysis.filmBase.red))),
+                green: Double(RGBColor.decode(Float(analysis.filmBase.green))),
+                blue: Double(RGBColor.decode(Float(analysis.filmBase.blue)))
+            )
+            clearFilm = RGB(base)
+        } else {
+            clearFilm = .zero
+        }
         edge = a.preserveSprockets && analysis != nil
         finalMatte = edge && a.resolvedNegativeConversionMethod == .densityV1
         window = edge ? CropWindow(upright.extent, a, aperture) : nil
@@ -255,8 +267,7 @@ struct Processing: Sendable {
     }
 
     func matte(_ raw: RGB) -> RGB {
-        let c = Curve.encode(raw.clamped(lowerBound: .zero, upperBound: RGB(repeating: .infinity)))
-        return c.luma > 0.90 && c.max() - c.min() < 0.14 ? paper : border
+        FilmHole.isIlluminated(raw.value, above: clearFilm.value) ? paper : border
     }
 
     @inline(__always) func apply(_ raw: RGB, _ x: Float, _ y: Float) -> RGB {

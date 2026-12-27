@@ -1841,6 +1841,9 @@ actor ImagePipeline: StudioSourceReader {
                 source: uprightSource,
                 aperture: aperture,
                 borderTone: NegativeBorderTone(rawValue: adjustments.borderTone.rawValue) ?? .warmWhite,
+                clearFilm: analysis?.densityStatistics.flatMap { statistics in
+                    statistics.hasOwnFilmBorder ? statistics.filmBaseLinear : nil
+                } ?? analysis.map { $0.filmBase.linearRGB } ?? RGBValue(red: 1, green: 1, blue: 1),
                 status: status
             )
         }
@@ -2576,6 +2579,9 @@ actor ImagePipeline: StudioSourceReader {
         let useDensity = sharedSettings.conversionMethod == .densityV1 && density.isValid
         let borderColor = sharedSettings.borderTone.linearBorderColor
         let paperColor = sharedSettings.borderTone.linearPaperColor
+        let clearFilm = analysis.densityStatistics.flatMap { statistics in
+            statistics.hasOwnFilmBorder ? statistics.filmBaseLinear : nil
+        } ?? analysis.filmBase.linearRGB
         let matrix = density.crosstalkMatrix
 
         let arguments: [Any] = [
@@ -2596,6 +2602,7 @@ actor ImagePipeline: StudioSourceReader {
             useDensity ? 0.0 : (sharedSettings.preserveSprockets ? 1.0 : 0.0),
             CIVector(x: borderColor.red, y: borderColor.green, z: borderColor.blue, w: 1),
             CIVector(x: paperColor.red, y: paperColor.green, z: paperColor.blue, w: 1),
+            CIVector(x: clearFilm.red, y: clearFilm.green, z: clearFilm.blue, w: 1),
             useDensity ? 1.0 : 0.0,
             CIVector(x: density.baseLinear.red, y: density.baseLinear.green, z: density.baseLinear.blue, w: 1),
             CIVector(x: density.densityRange.red, y: density.densityRange.green, z: density.densityRange.blue, w: 1),
@@ -2621,6 +2628,7 @@ actor ImagePipeline: StudioSourceReader {
         source: CIImage,
         aperture: NormalizedRect,
         borderTone: NegativeBorderTone,
+        clearFilm: RGBValue,
         status: RenderStatus
     ) -> CIImage {
         let extent = developed.extent
@@ -2634,7 +2642,8 @@ actor ImagePipeline: StudioSourceReader {
                 CIVector(x: extent.minX, y: extent.minY, z: extent.width, w: extent.height),
                 CIVector(x: aperture.x, y: aperture.y, z: aperture.width, w: aperture.height),
                 CIVector(x: border.red, y: border.green, z: border.blue, w: 1),
-                CIVector(x: paper.red, y: paper.green, z: paper.blue, w: 1)
+                CIVector(x: paper.red, y: paper.green, z: paper.blue, w: 1),
+                CIVector(x: clearFilm.red, y: clearFilm.green, z: clearFilm.blue, w: 1)
             ]
         ) ?? status.fallback("片边合成", to: developed)
     }

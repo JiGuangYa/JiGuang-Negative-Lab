@@ -35,6 +35,24 @@ inline bool outsideAperture(float2 uv, float4 aperture) {
            uv.y < aperture.y || uv.y > aperture.y + aperture.w;
 }
 
+/// The bare light through a perforation is brighter than clear film, even
+/// when the sensor clips the three channels at different ceilings.  Keep this
+/// in step with `FilmHole.isIlluminated` in JNLCore.
+inline bool illuminatedHole(float3 sample, float3 clearFilm) {
+    float sampleMaximum = max(sample.r, max(sample.g, sample.b));
+    float clearMaximum = max(clearFilm.r, max(clearFilm.g, clearFilm.b));
+    if (sampleMaximum <= 0.0 || clearMaximum <= 0.0
+        || min(sample.r, min(sample.g, sample.b)) / sampleMaximum < 0.5
+        || min(sample.r, min(sample.g, sample.b)) / sampleMaximum
+            < min(clearFilm.r, min(clearFilm.g, clearFilm.b)) / clearMaximum + 0.08) return false;
+    float3 ratio = sample / max(clearFilm, float3(0.000001));
+    int brighterChannels = int(ratio.r >= 1.12) + int(ratio.g >= 1.12) + int(ratio.b >= 1.12);
+    if (brighterChannels < 2) return false;
+    float sampleLuma = dot(sample, float3(0.2126, 0.7152, 0.0722));
+    float clearLuma = dot(clearFilm, float3(0.2126, 0.7152, 0.0722));
+    return sampleLuma >= clearLuma * 1.12;
+}
+
 /// sRGB transfer function applied to non-negative linear light.
 inline float3 encodeSRGB(float3 linear) {
     return mix(
@@ -115,6 +133,7 @@ inline float skin(float3 color) {
     float preserveSprockets,
     float4 borderColor,
     float4 paperColor,
+    float4 clearFilm,
     float useDensity,
     float4 densityBase,
     float4 densityRange,
@@ -195,11 +214,8 @@ inline float skin(float3 color) {
 
     float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
     if (preserveSprockets > 0.5 && jnl::outsideAperture(uv, aperture)) {
-        float sourceLuma = dot(perceptual, float3(0.2126, 0.7152, 0.0722));
-        float sourceChroma = max(perceptual.r, max(perceptual.g, perceptual.b))
-            - min(perceptual.r, min(perceptual.g, perceptual.b));
         float3 matte = borderColor.rgb;
-        if (sourceLuma > 0.90 && sourceChroma < 0.14) matte = paperColor.rgb;
+        if (jnl::illuminatedHole(linear, clearFilm.rgb)) matte = paperColor.rgb;
         return float4(matte, pixel.a);
     }
 
@@ -338,6 +354,7 @@ inline float skin(float3 color) {
     float4 aperture,
     float4 borderColor,
     float4 paperColor,
+    float4 clearFilm,
     coreimage::destination dest
 ) {
     float2 uv = (dest.coord() - bounds.xy) / bounds.zw;
@@ -347,11 +364,7 @@ inline float skin(float3 color) {
     }
 
     float3 linear = max(source.rgb, float3(0.0));
-    float3 perceptual = jnl::encodeSRGB(linear);
-    float luma = dot(perceptual, float3(0.2126, 0.7152, 0.0722));
-    float chroma = max(perceptual.r, max(perceptual.g, perceptual.b))
-        - min(perceptual.r, min(perceptual.g, perceptual.b));
-    float3 matte = luma > 0.90 && chroma < 0.14 ? paperColor.rgb : borderColor.rgb;
+    float3 matte = jnl::illuminatedHole(linear, clearFilm.rgb) ? paperColor.rgb : borderColor.rgb;
     return float4(matte, developed.a);
 }
 
