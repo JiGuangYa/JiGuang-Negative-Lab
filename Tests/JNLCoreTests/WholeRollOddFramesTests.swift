@@ -220,30 +220,40 @@ struct WholeRollOddFramesTests {
         )
     }
 
-    private func borderlessFactorRows() throws -> [String] {
+    private func borderlessFactorSweep() throws -> (rows: [String], relations: [Bool]) {
         let scene = ColorChecker.referenceLinear[20]
         let border = frame(index: 0, border: true, scene: scene, maximumScene: Self.neutralWhite, light: Self.warmLight)
-        let crop = frame(index: 0, border: false, scene: scene, maximumScene: Self.neutralWhite,
-                         darkScene: ColorChecker.referenceLinear[23], light: Self.warmLight)
         let base = try #require(border.analysis.densityStatistics?.filmBaseLinear)
-        let correct = render(crop, samples: [scene], manualBase: base)
-        let fallback = delta(render(crop, samples: [scene]), correct)
-        let errors = [0.1, 0.2, 0.5].map { ev -> (Double, Double) in
-            let wrong = base.scaled(by: pow(2, ev))
-            return delta(render(crop, samples: [scene], manualBase: wrong), correct)
-        }
-        return [
-            "",
-            "| borderless base | ΔE00 mean | ΔE00 max |",
-            "|---|---:|---:|",
-            "| current frame-highlight fallback | \(fallback.0) | \(fallback.1) |",
-            "| known factor error +0.1 EV | \(errors[0].0) | \(errors[0].1) |",
-            "| known factor error +0.2 EV | \(errors[1].0) | \(errors[1].1) |",
-            "| known factor error +0.5 EV | \(errors[2].0) | \(errors[2].1) |"
+        let thresholds: [(String, RGBValue)] = [
+            ("0.03", ColorChecker.referenceLinear[23]),
+            ("0.09", ColorChecker.referenceLinear[22]),
+            ("0.19", ColorChecker.referenceLinear[21])
         ]
+        var rows = [
+            "",
+            "| darkest tone | fallback mean | fallback max | -0.5 mean | -0.5 max | -0.25 mean | -0.25 max | -0.1 mean | -0.1 max | +0.1 mean | +0.1 max | +0.25 mean | +0.25 max | +0.5 mean | +0.5 max |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|"
+        ]
+        var relations: [Bool] = []
+        for (label, darkest) in thresholds {
+            let crop = frame(index: 0, border: false, scene: scene, maximumScene: Self.neutralWhite,
+                             darkScene: darkest, light: Self.warmLight)
+            let samples = ColorChecker.referenceLinear.filter { $0.average >= darkest.average }
+            let correct = render(crop, samples: samples, manualBase: base)
+            let fallback = delta(render(crop, samples: samples), correct)
+            let errors = [-0.5, -0.25, -0.1, 0.1, 0.25, 0.5].map { ev -> (Double, Double) in
+                let wrong = base.scaled(by: pow(2, ev))
+                return delta(render(crop, samples: samples, manualBase: wrong), correct)
+            }
+            relations.append(errors[0].0 * 3 < fallback.0 && errors[5].0 * 3 < fallback.0)
+            let numbers = [fallback, errors[0], errors[1], errors[2], errors[3], errors[4], errors[5]]
+                .flatMap { [String($0.0), String($0.1)] }
+            rows.append("| \(label) | \(numbers.joined(separator: " | ")) |")
+        }
+        return (rows, relations)
     }
 
-    @Test("Odd-frame matrix writes only when JNL_ODD_REPORT is set")
+    @Test("Odd-frame matrix writes only when JNL_ODD_TABLES_REPORT is set")
     func oddFrameMatrix() throws {
         let baseline = (0..<30).map { index in
             frame(index: index, border: index % 3 != 0,
@@ -302,8 +312,8 @@ struct WholeRollOddFramesTests {
             "| Roll 107 raw detector, partly picture area | 0.957–0.996 | B/G 0.348–0.392 |",
             "| Roll 107 Windows stored values | 0.44–0.45 | B/R 0.13–0.14 |"
         ]
-        rows += try borderlessFactorRows()
-        if let path = ProcessInfo.processInfo.environment["JNL_ODD_REPORT"] {
+        rows += try borderlessFactorSweep().rows
+        if let path = ProcessInfo.processInfo.environment["JNL_ODD_TABLES_REPORT"] {
             try rows.joined(separator: "\n").appending("\n").write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
         }
         #expect(rows.count > scenarios.count + 2)
@@ -339,7 +349,7 @@ struct WholeRollOddFramesTests {
 
     @Test("Borderless factor error is measured against today's fallback")
     func borderlessFactorError() throws {
-        #expect((try borderlessFactorRows()).count == 7)
+        #expect((try borderlessFactorSweep()).relations.allSatisfy { $0 })
     }
 
     @Test("5207 and 5219 proxies keep their measured base")
