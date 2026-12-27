@@ -34,6 +34,24 @@ package struct ThumbnailRenderFingerprint: Equatable {
     package var colorLookImportedAt: Date?
     package var flatFieldRenderRevision: UUID?
     package var rollDensityReference: RollDensityReference?
+
+    package static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.sourceIdentity == rhs.sourceIdentity
+            && lhs.url == rhs.url
+            && lhs.isConverted == rhs.isConverted
+            && lhs.isSlide == rhs.isSlide
+            && lhs.adjustments == rhs.adjustments
+            && lhs.analysis == rhs.analysis
+            && lhs.sourceCrop == rhs.sourceCrop
+            && lhs.rawSourceOrientation == rhs.rawSourceOrientation
+            && lhs.colorLookImportedAt == rhs.colorLookImportedAt
+            && lhs.flatFieldRenderRevision == rhs.flatFieldRenderRevision
+            && lhs.rollDensityReference?.filmBaseLinear == rhs.rollDensityReference?.filmBaseLinear
+            && lhs.rollDensityReference?.sourceFlatFieldRevision == rhs.rollDensityReference?.sourceFlatFieldRevision
+            && (lhs.rollDensityReference?.rawDecodeRevision ?? .legacy)
+                .isEquivalent(to: rhs.rollDensityReference?.rawDecodeRevision ?? .legacy,
+                              engine: libraryRollDecodeEngine)
+    }
 }
 
 /// Rendered contact-sheet thumbnails, kept apart from `LibraryStore` so that
