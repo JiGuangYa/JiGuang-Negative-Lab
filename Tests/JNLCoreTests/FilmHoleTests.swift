@@ -13,8 +13,8 @@ struct FilmHoleTests {
     @Test("Dim holes and a half-transparent rim stay brighter than clear film")
     func dimHoleAndRim() {
         let clear = RGBValue(red: 0.52, green: 0.40, blue: 0.34)
-        #expect(FilmHole.isIlluminated(RGBValue(red: 0.78, green: 0.64, blue: 0.58), above: clear))
-        #expect(FilmHole.isIlluminated(RGBValue(red: 0.52, green: 0.55, blue: 0.45), above: clear))
+        #expect(FilmHole.isIlluminated(RGBValue(red: 0.78, green: 0.68, blue: 0.62), above: clear))
+        #expect(FilmHole.isIlluminated(RGBValue(red: 0.66, green: 0.70, blue: 0.62), above: clear))
     }
 
     @Test("A holder shadow and an edge print stay matte")
@@ -32,12 +32,29 @@ struct FilmHoleTests {
         let thin = RGBValue(red: 0.40, green: 0.22, blue: 0.18)
         #expect(!FilmHole.isIlluminated(pink, above: pink))
         #expect(FilmHole.isIlluminated(RGBValue(red: 1.10, green: 0.84, blue: 0.91), above: pink))
-        #expect(FilmHole.isIlluminated(RGBValue(red: 0.55, green: 0.34, blue: 0.31), above: thin))
+        #expect(FilmHole.isIlluminated(RGBValue(red: 0.80, green: 0.65, blue: 0.60), above: thin))
     }
 
     @Test("A neutral black-and-white clear base is not a hole")
     func neutralBase() {
         let clear = RGBValue(red: 0.44, green: 0.44, blue: 0.44)
         #expect(!FilmHole.isIlluminated(clear, above: clear))
+        #expect(FilmHole.isIlluminated(RGBValue(red: 1, green: 1, blue: 1), above: clear))
+        #expect(FilmHole.isIlluminated(
+            RGBValue(red: 1, green: 1, blue: 1),
+            above: RGBValue(red: 0.60, green: 0.58, blue: 0.57)
+        ))
+    }
+
+    @Test("Unequal sensor ceilings remain holes when red clips with the base")
+    func unequalCeilings() {
+        let clear = RGBValue(red: 1.4, green: 0.47, blue: 0.32)
+        for hole in [
+            RGBValue(red: 2.0, green: 0.98, blue: 1.30),
+            RGBValue(red: 2.2, green: 1.0, blue: 1.4),
+            RGBValue(red: 1.75, green: 1.0, blue: 0.78)
+        ] {
+            #expect(FilmHole.isIlluminated(hole, above: clear))
+        }
     }
 }

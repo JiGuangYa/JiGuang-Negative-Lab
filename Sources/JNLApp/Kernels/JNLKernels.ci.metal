@@ -39,15 +39,12 @@ inline bool outsideAperture(float2 uv, float4 aperture) {
 /// when the sensor clips the three channels at different ceilings.  Keep this
 /// in step with `FilmHole.isIlluminated` in JNLCore.
 inline bool illuminatedHole(float3 sample, float3 clearFilm) {
-    float sampleMaximum = max(sample.r, max(sample.g, sample.b));
-    float clearMaximum = max(clearFilm.r, max(clearFilm.g, clearFilm.b));
-    if (sampleMaximum <= 0.0 || clearMaximum <= 0.0
-        || min(sample.r, min(sample.g, sample.b)) / sampleMaximum < 0.5
-        || min(sample.r, min(sample.g, sample.b)) / sampleMaximum
-            < min(clearFilm.r, min(clearFilm.g, clearFilm.b)) / clearMaximum + 0.08) return false;
-    float3 ratio = sample / max(clearFilm, float3(0.000001));
-    int brighterChannels = int(ratio.r >= 1.12) + int(ratio.g >= 1.12) + int(ratio.b >= 1.12);
-    if (brighterChannels < 2) return false;
+    int judgedChannels = int(clearFilm.r < 0.90) + int(clearFilm.g < 0.90) + int(clearFilm.b < 0.90);
+    int brighterChannels = int(clearFilm.r >= 0.90 || sample.r >= clearFilm.r * 1.12)
+        + int(clearFilm.g >= 0.90 || sample.g >= clearFilm.g * 1.12)
+        + int(clearFilm.b >= 0.90 || sample.b >= clearFilm.b * 1.12);
+    if (judgedChannels == 0 || brighterChannels < judgedChannels
+        || min(sample.r, min(sample.g, sample.b)) < 0.60) return false;
     float sampleLuma = dot(sample, float3(0.2126, 0.7152, 0.0722));
     float clearLuma = dot(clearFilm, float3(0.2126, 0.7152, 0.0722));
     return sampleLuma >= clearLuma * 1.12;

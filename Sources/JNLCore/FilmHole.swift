@@ -20,22 +20,14 @@ public enum FilmHole {
         guard s.allSatisfy({ $0.isFinite && $0 >= 0 }),
               c.allSatisfy({ $0.isFinite && $0 > 0 }) else { return false }
 
-        // Clear C-41 film is strongly orange.  A hole can be coloured by
-        // unequal sensor ceilings, but it is still much less extreme than the
-        // orange base.  This loose bound rejects the base and edge print
-        // without requiring the old near-neutral test.
-        let sampleMaximum = max(sample.red, sample.green, sample.blue)
-        let clearMaximum = max(clearFilm.red, max(clearFilm.green, clearFilm.blue))
-        guard sampleMaximum > 0,
-              clearMaximum > 0,
-              min(sample.red, sample.green, sample.blue) / sampleMaximum >= 0.5,
-              min(sample.red, sample.green, sample.blue) / sampleMaximum
-                  >= min(clearFilm.red, clearFilm.green, clearFilm.blue) / clearMaximum + 0.08 else { return false }
-
-        let brighterChannels = zip(s, c).reduce(into: 0) { count, pair in
-            if pair.0 >= pair.1 * minimumExcess { count += 1 }
-        }
-        guard brighterChannels >= 2 else { return false }
+        // A channel that already clips on clear film carries no useful
+        // exposure information.  Judge every unclipped channel instead.  This
+        // keeps orange base and edge print out while allowing the red channel
+        // of a bright scan to share its ceiling with the hole.
+        let unclipped = zip(s, c).filter { $0.1 < 0.90 }
+        guard !unclipped.isEmpty,
+              unclipped.allSatisfy({ $0.0 >= $0.1 * minimumExcess }),
+              min(sample.red, sample.green, sample.blue) >= 0.60 else { return false }
         let sampleLuma = sample.red * 0.2126 + sample.green * 0.7152 + sample.blue * 0.0722
         let clearLuma = clearFilm.red * 0.2126 + clearFilm.green * 0.7152 + clearFilm.blue * 0.0722
         return sampleLuma >= clearLuma * minimumExcess
