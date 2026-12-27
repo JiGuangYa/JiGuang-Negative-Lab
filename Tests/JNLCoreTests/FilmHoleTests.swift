@@ -56,5 +56,9 @@ struct FilmHoleTests {
         ] {
             #expect(FilmHole.isIlluminated(hole, above: clear))
         }
+        #expect(FilmHole.isIlluminated(
+            RGBValue(red: 0.93, green: 0.93, blue: 0.91),
+            above: RGBValue(red: 0.85, green: 0.55, blue: 0.35)
+        ))
     }
 }

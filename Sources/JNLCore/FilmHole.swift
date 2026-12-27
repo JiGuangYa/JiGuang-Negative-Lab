@@ -24,12 +24,16 @@ public enum FilmHole {
         // exposure information.  Judge every unclipped channel instead.  This
         // keeps orange base and edge print out while allowing the red channel
         // of a bright scan to share its ceiling with the hole.
-        let unclipped = zip(s, c).filter { $0.1 < 0.90 }
-        guard !unclipped.isEmpty,
-              unclipped.allSatisfy({ $0.0 >= $0.1 * minimumExcess }),
-              min(sample.red, sample.green, sample.blue) >= 0.60 else { return false }
         let sampleLuma = sample.red * 0.2126 + sample.green * 0.7152 + sample.blue * 0.0722
         let clearLuma = clearFilm.red * 0.2126 + clearFilm.green * 0.7152 + clearFilm.blue * 0.0722
-        return sampleLuma >= clearLuma * minimumExcess
+        let unclipped = zip(s, c).filter { $0.1 < 0.75 }
+        guard min(sample.red, sample.green, sample.blue) >= 0.60 else { return false }
+        if unclipped.isEmpty {
+            // A neutral base can itself be close to the sensor ceiling.  In
+            // that case luminance is the only remaining evidence.
+            return sampleLuma >= clearLuma * 1.05
+        }
+        return unclipped.allSatisfy({ $0.0 >= $0.1 * minimumExcess })
+            && sampleLuma >= clearLuma * minimumExcess
     }
 }
