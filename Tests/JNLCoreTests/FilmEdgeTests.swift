@@ -104,7 +104,7 @@ struct FilmEdgeTests {
             matte.coverage(at: .init(x: 0.5 + (600 + Double(i)) / 6000, y: 0.5), feather: 1.5)
         }
         let corner = (-4...4).map { i in
-            matte.coverage(at: .init(x: 0.5 + (600 + Double(i)) / 6000, y: 0.5 + (900 + Double(i)) / 5200), feather: 1.5)
+            matte.coverage(at: .init(x: 0.5 + (535.6 + Double(i)) / 6000, y: 0.5 + (835.6 + Double(i)) / 5200), feather: 1.5)
         }
         #expect(transition(straight) >= 1 && transition(straight) <= 3)
         #expect(transition(corner) >= 1 && transition(corner) <= 3)
