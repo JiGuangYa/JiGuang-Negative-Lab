@@ -1344,6 +1344,18 @@ actor ImagePipeline: StudioSourceReader {
         _ = fcntl(fd, F_RDADVISE, &hint)
     }
 
+    /// Keep the Core Image RAW decoder in extended linear mode. The extended
+    /// highlight range preserves scanner negatives whose clear base is above
+    /// 1.0 while gamut mapping still contains out-of-gamut fringes. This is
+    /// package-visible so the diagnostics can inject a
+    /// synthetic decoder and lock the contract without private photographs.
+    static func configureRAWForLinearOutput(_ raw: CIRAWFilter) {
+        raw.boostAmount = 0
+        raw.localToneMapAmount = 0
+        raw.extendedDynamicRangeAmount = 1
+        raw.isGamutMappingEnabled = true
+    }
+
     /// `frame` is the part of the source a virtual frame keeps. A RAW is
     /// decoded at a reduced size chosen for what will be shown, so a frame
     /// cut from a strip needs the strip decoded larger: sized for the whole
@@ -1374,9 +1386,7 @@ actor ImagePipeline: StudioSourceReader {
                 raw.scaleFactor = 1
                 raw.isDraftModeEnabled = false
             }
-            raw.boostAmount = 0
-            raw.localToneMapAmount = 0
-            raw.extendedDynamicRangeAmount = 0
+            Self.configureRAWForLinearOutput(raw)
             // A JNL flat-field map models the complete physical copy rig,
             // including lens falloff. Apple's RAW lens correction default
             // varies by image, so leaving it enabled would double-correct some
