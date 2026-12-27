@@ -461,7 +461,7 @@ export interface RollCommand {
   action: RollAction
   value?: string
 }
-export type RollAction = "rename" | "remove" | "relink" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite" | "package"
+export type RollAction = "rename" | "remove" | "relink" | "relinkAll" | "camera" | "ignore" | "stock" | "flat" | "disable" | "enable" | "clear" | "slide" | "negative" | "blackAndWhite" | "package"
 export interface CatalogCommand {
   action: CatalogAction
   id?: string
@@ -1382,15 +1382,22 @@ export interface RenamedFolderOffer {
   offlineVolume: boolean
   searchIncomplete: boolean
   relinkAllRollIDs: string[]
+  relinkAll: RenamedFolderRelinkTarget[]
+  offlineRollIDs: string[]
 }
 export interface RenamedFolderCandidate {
   folder: string
   matches: RenamedFolderRollMatch[]
+  likelyRollIDs: string[]
 }
 export interface RenamedFolderRollMatch {
   rollID: string
   matched: number
   total: number
+}
+export interface RenamedFolderRelinkTarget {
+  rollID: string
+  folder: string
 }
 export type ScanWarning = "clipped" | "underexposed" | "soft"
 export interface ImageMetadata {

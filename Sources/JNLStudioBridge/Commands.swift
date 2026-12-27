@@ -804,6 +804,10 @@ extension StudioBridge {
         case .rename: try run(.renameRoll, .roll(c.id))
         case .remove: try run(.removeRoll, .roll(c.id))
         case .relink: try await s.relinkRoll(c.id, to: path(c.value))
+        case .relinkAll:
+            guard let text = c.value, let data = text.data(using: .utf8),
+                  let values = try? JSONDecoder().decode([UUID: String].self, from: data) else { throw StudioError.invalid }
+            await s.relinkRolls(to: values.mapValues { URL(fileURLWithPath: $0, isDirectory: true) })
         case .slide: try run(.treatAsSlide, .roll(c.id))
         case .negative: try run(.treatAsNegative, .roll(c.id))
         case .blackAndWhite: try run(.treatAsBlackAndWhite, .roll(c.id))

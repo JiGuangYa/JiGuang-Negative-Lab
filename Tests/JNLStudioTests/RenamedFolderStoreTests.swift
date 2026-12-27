@@ -5,6 +5,47 @@ import Testing
 @Suite(.serialized)
 @MainActor
 struct RenamedFolderStoreTests {
+    @Test func relinkAllThreeRenamedRollsIsOneUndoStep() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("jnl-renamed-three-\(UUID().uuidString)")
+        let parent = root.appendingPathComponent("scans", isDirectory: true)
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
+        var rolls: [FilmRoll] = []
+        for index in 0..<3 {
+            let folder = parent.appendingPathComponent("胶卷 \(100 + index)", isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let assets = try (0..<3).map { frame -> FilmAsset in
+                let url = folder.appendingPathComponent(String(format: "DSC_%04d.png", frame + 1))
+                try Data(repeating: UInt8(frame + 1), count: 64 + frame).write(to: url)
+                return FilmAsset(url: url)
+            }
+            rolls.append(FilmRoll(name: "卷\(index)", sourceFolder: folder, assets: assets))
+        }
+        try JSONEncoder().encode(rolls).write(to: root.appendingPathComponent("library.json"))
+        let library = try await DarkroomLibrary(root: root)
+        defer { library.close() }
+        var targets: [UUID: URL] = [:]
+        for (index, roll) in library.store.rolls.enumerated() {
+            let old = try #require(roll.sourceFolder)
+            let target = parent.appendingPathComponent("胶卷 \(100 + index)_20250605", isDirectory: true)
+            try FileManager.default.moveItem(at: old, to: target)
+            targets[roll.id] = target
+        }
+        library.store.refreshSourceAvailability()
+        library.store.checkSources()
+        while let task = library.store.sourceCheck.task { await task.value }
+        for _ in 0..<400 {
+            if library.store.renamedFolderOffer != nil { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let offer = try #require(library.store.renamedFolderOffer)
+        #expect(offer.relinkAll.count == 3)
+        await library.store.relinkRolls(to: targets)
+        #expect(library.store.rolls.allSatisfy { $0.assets.filter { $0.trashedAt == nil }.count == 3 && $0.assets.allSatisfy { $0.url.path.contains("20250605") } })
+        library.undo()
+        #expect(library.store.rolls.allSatisfy { $0.assets.allSatisfy { !$0.url.path.contains("20250605") } })
+        try FileManager.default.removeItem(at: root)
+    }
+
     @Test func acceptingOfferKeepsVirtualCopiesAndUndoRestoresLinks() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("jnl-renamed-store-\(UUID().uuidString)")
         let old = root.appendingPathComponent("scans/胶卷 100", isDirectory: true)
@@ -55,6 +96,10 @@ struct RenamedFolderStoreTests {
         defer { library.close() }
         try FileManager.default.moveItem(at: old, to: root.appendingPathComponent("scans/new"))
         library.store.refreshSourceAvailability()
+        library.store.checkSources()
+        while let task = library.store.sourceCheck.task { await task.value }
+        library.store.scheduleRenamedFolderSearch()
+        #expect(library.store.renamedFolderSearchTask != nil)
         library.store.cancelRenamedFolderSearch()
         #expect(library.store.renamedFolderOffer == nil)
         try FileManager.default.removeItem(at: root)

@@ -263,6 +263,7 @@
 "windows.preview.renamedFolderIncomplete" = "近くの検索がまだ終わっていないため、フォルダーを一意と判定できません。";
 "windows.preview.relink" = "再リンク";
 "windows.preview.relinkAll" = "%@ ロールをすべて再リンク";
+"windows.preview.likely" = "候補";
 "windows.preview.offlineVolume" = "元画像のドライブがオフラインです。接続すると検索できます。";
 "windows.library.renamed-folder-relink" = "名前を変更した元画像フォルダーを自動で探す";
 "windows.preview.degraded" = "一部の現像工程が未適用";

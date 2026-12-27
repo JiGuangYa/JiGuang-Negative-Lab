@@ -1560,7 +1560,7 @@ struct ImportCommand: Codable {
 }
 
 enum RollAction: String, Codable {
-    case rename, remove, relink, camera, ignore, stock, flat, disable, enable, clear, slide, negative, blackAndWhite, package
+    case rename, remove, relink, relinkAll, camera, ignore, stock, flat, disable, enable, clear, slide, negative, blackAndWhite, package
 }
 
 struct RollArchiveCommand: Codable {

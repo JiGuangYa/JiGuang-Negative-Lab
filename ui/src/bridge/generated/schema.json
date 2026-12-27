@@ -1924,6 +1924,7 @@
         "rename",
         "remove",
         "relink",
+        "relinkAll",
         "camera",
         "ignore",
         "stock",
@@ -8000,6 +8001,18 @@
           "items": {
             "type": "string"
           }
+        },
+        "relinkAll": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RenamedFolderRelinkTarget"
+          }
+        },
+        "offlineRollIDs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
@@ -8007,7 +8020,9 @@
         "partial",
         "offlineVolume",
         "searchIncomplete",
-        "relinkAllRollIDs"
+        "relinkAllRollIDs",
+        "relinkAll",
+        "offlineRollIDs"
       ]
     },
     "RenamedFolderCandidate": {
@@ -8021,11 +8036,18 @@
           "items": {
             "$ref": "#/$defs/RenamedFolderRollMatch"
           }
+        },
+        "likelyRollIDs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [
         "folder",
-        "matches"
+        "matches",
+        "likelyRollIDs"
       ]
     },
     "RenamedFolderRollMatch": {
@@ -8045,6 +8067,21 @@
         "rollID",
         "matched",
         "total"
+      ]
+    },
+    "RenamedFolderRelinkTarget": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "folder": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "rollID",
+        "folder"
       ]
     },
     "ScanWarning": {

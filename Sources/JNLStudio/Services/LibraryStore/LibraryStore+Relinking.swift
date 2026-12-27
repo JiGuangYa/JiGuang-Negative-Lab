@@ -115,7 +115,6 @@ extension LibraryStore {
     }
 
     func findOriginals(in folder: URL, rollID: UUID? = nil) async {
-        cancelRenamedFolderSearch()
         guard !refuseDuringBatch("重新定位原片"), !refuseDuringImport() else { return }
         await withImportProgress { [self] id in
             importState?.activity = "studio.locating"
@@ -204,6 +203,44 @@ extension LibraryStore {
             rolls = updated
             endImport(id)
             await finishRelink(result)
+        }
+    }
+
+    /// Apply an already verified roll-to-folder map as one user action. This
+    /// deliberately does not infer a shared SourceMove because several rolls
+    /// may have been renamed independently.
+    package func relinkRolls(to folders: [UUID: URL]) async {
+        guard !folders.isEmpty, !refuseDuringBatch("重新定位原片"), !refuseDuringImport() else { return }
+        await withImportProgress { [self] id in
+            let before = activeRolls
+            var aggregate = SourceRelinking(), affected = Set<UUID>()
+            for roll in before where folders[roll.id] != nil {
+                guard !Task.isCancelled, let folder = folders[roll.id] else { return }
+                let files = Self.expandURL(folder).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
+                let found = await pipeline.relinkedSources(for: roll.assets, among: files, flatFieldProfile: roll.flatFieldProfile)
+                aggregate.add(found)
+                if found.matches.count == roll.assets.filter({ $0.trashedAt == nil }).count { affected.insert(roll.id) }
+            }
+            guard !Task.isCancelled, !affected.isEmpty else {
+                statusNotice = aggregate.notice
+                alert = aggregate.notice
+                return
+            }
+            guard registerUndo("重新定位原片") else { return }
+            var updated = rolls
+            for index in updated.indices where affected.contains(updated[index].id) {
+                var roll = updated[index]
+                for i in roll.assets.indices where roll.assets[i].trashedAt == nil {
+                    guard let match = aggregate.matches[roll.assets[i].id] else { continue }
+                    roll.assets[i].relink(to: match.url, info: match.info, changed: match.changed)
+                    thumbnails.removeValue(forKey: roll.assets[i].id)
+                }
+                if let folder = folders[roll.id] { roll.sourceFolder = folder }
+                updated[index] = roll
+            }
+            rolls = updated
+            endImport(id)
+            await finishRelink(aggregate)
         }
     }
 }

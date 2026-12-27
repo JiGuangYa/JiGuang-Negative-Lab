@@ -421,7 +421,9 @@ export function mock(q: URLSearchParams): Transport {
         offlineVolume: false,
         searchIncomplete: false,
         relinkAllRollIDs: [state.rolls[0].id],
-        candidates: [{ folder: 'file:///Scans/胶卷 100_20250605-柯达GC400', matches: [{ rollID: state.rolls[0].id, matched: 1, total: 1 }] }],
+        relinkAll: [{ rollID: state.rolls[0].id, folder: 'file:///Scans/胶卷 100_20250605-柯达GC400' }],
+        offlineRollIDs: [],
+        candidates: [{ folder: 'file:///Scans/胶卷 100_20250605-柯达GC400', likelyRollIDs: [state.rolls[0].id], matches: [{ rollID: state.rolls[0].id, matched: 1, total: 1 }] }],
       }
     }
   }
