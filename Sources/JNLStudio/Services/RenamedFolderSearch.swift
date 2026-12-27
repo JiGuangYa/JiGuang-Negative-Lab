@@ -80,10 +80,10 @@ package extension StudioSourceReader {
         guard !snapshot.isEmpty else { return nil }
         let search = prepared.search
         let offlineRollIDs = prepared.offlineRollIDs
+        let onlineFolders = Set(rolls.filter { $0.assets.contains { $0.trashedAt == nil && availability[$0.url] != false } }
+            .compactMap(\.sourceFolder).map { Self.pathKey($0) })
         guard !search.folders.isEmpty else {
-            return prepared.sawOfflineVolume ? RenamedFolderOffer(candidates: [], partial: false, offlineVolume: true, offlineRollIDs: offlineRollIDs) : nil
-        }
-        guard !search.folders.isEmpty else {
+            if prepared.sawOfflineVolume { return RenamedFolderOffer(candidates: [], partial: false, offlineVolume: true, offlineRollIDs: offlineRollIDs) }
             return search.incomplete ? RenamedFolderOffer(candidates: [], partial: false, searchIncomplete: true) : nil
         }
         var candidates: [String: [UUID: RenamedFolderRollMatch]] = [:]
@@ -96,7 +96,7 @@ package extension StudioSourceReader {
                 guard let size = asset.originalFileInfo?.byteCount else { return nil }
                 return (asset.url.lastPathComponent.lowercased(), size)
             }, by: { $0.0 }).mapValues { Set($0.map { $0.1 }) }
-            for folder in search.folders {
+            for folder in search.folders where !onlineFolders.contains(Self.pathKey(folder.url)) {
                 if Task.isCancelled { return nil }
                 let files = folder.files.filter { file in
                     let name = file.lastPathComponent.lowercased()
