@@ -188,6 +188,15 @@ public enum RawDecodeRevision: String, Codable, Hashable, Sendable {
     case legacy
     /// The decoder keeps Core Image highlights above 1.0 for linear analysis.
     case extendedHighlights
+
+    /// Windows and the portable decoder have no 1.0 RAW highlight limit.
+    public func isEquivalent(to other: Self) -> Bool {
+        #if os(Windows)
+        true
+        #else
+        self == other
+        #endif
+    }
 }
 
 public struct FilmAnalysis: Codable, Hashable, Sendable {

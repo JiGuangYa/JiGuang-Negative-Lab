@@ -3200,14 +3200,22 @@ package final class LibraryStore {
         if asset.adjustments.densityCalibration?.filmBaseReference(for: revision) != nil { return nil }
         if let analysis = asset.filmAnalysis {
             guard analysis.sourceFlatFieldRevision == revision,
-                  reference.rawDecodeRevision == (rawDecodeRevision ?? analysis.effectiveRawDecodeRevision),
-                  let statistics = analysis.densityStatistics else { return nil }
+                  (reference.rawDecodeRevision ?? .legacy).isEquivalent(
+                    to: rawDecodeRevision ?? analysis.effectiveRawDecodeRevision
+                  ) else { return nil }
+            if let rawDecodeRevision,
+               !analysis.effectiveRawDecodeRevision.isEquivalent(to: rawDecodeRevision) {
+                // The caller will immediately measure with this decoder. Old
+                // statistics cannot veto the matching roll base.
+                return reference
+            }
+            guard let statistics = analysis.densityStatistics else { return reference }
             return reference.applies(to: statistics, flatFieldRevision: revision) ? reference : nil
         }
         // A new borderless photo has no analysis yet, but can use the roll
         // base matching the decoder that will measure it.
         let expected = rawDecodeRevision ?? reference.rawDecodeRevision ?? .extendedHighlights
-        return reference.rawDecodeRevision == expected ? reference : nil
+        return (reference.rawDecodeRevision ?? .legacy).isEquivalent(to: expected) ? reference : nil
     }
 
     private func rollDensityReference(
@@ -3233,7 +3241,8 @@ package final class LibraryStore {
         var measured = Set<UUID>()
         let analyses = roll.assets.compactMap { sibling -> FilmAnalysis? in
             guard sibling.trashedAt == nil, sibling.isConverted, let analysis = sibling.filmAnalysis else { return nil }
-            if let rawDecodeRevision, analysis.effectiveRawDecodeRevision != rawDecodeRevision { return nil }
+            if let rawDecodeRevision,
+               !analysis.effectiveRawDecodeRevision.isEquivalent(to: rawDecodeRevision) { return nil }
             if analysis.densityStatistics?.filmBaseSource == .filmBorder,
                !measured.insert(sibling.familyID).inserted { return nil }
             return analysis

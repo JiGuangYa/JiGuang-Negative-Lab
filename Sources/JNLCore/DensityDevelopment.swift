@@ -433,9 +433,11 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
                 && analysis.densityStatistics?.filmBaseSource == .filmBorder
                 && analysis.densityStatistics?.scanSession == session
         }
-        let revisions = Set(contributing.map(\.effectiveRawDecodeRevision))
-        guard revisions.count <= 1 else { return nil }
-        let decodeRevision = revisions.first
+        let decodeRevision = contributing.first?.effectiveRawDecodeRevision
+        guard contributing.dropFirst().allSatisfy({
+            guard let decodeRevision else { return true }
+            return $0.effectiveRawDecodeRevision.isEquivalent(to: decodeRevision)
+        }) else { return nil }
         let bases = contributing.compactMap { analysis -> RGBValue? in
             analysis.densityStatistics?.filmBaseLinear
         }
@@ -466,7 +468,8 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
     /// the roll base (clear film is the brightest thing a negative transmits).
     public func applies(to statistics: DensityStatistics, flatFieldRevision: UUID?) -> Bool {
         guard sourceFlatFieldRevision == flatFieldRevision,
-              (statistics.rawDecodeRevision ?? .legacy) == (rawDecodeRevision ?? .legacy),
+              (rawDecodeRevision == nil || statistics.rawDecodeRevision == nil
+                || (statistics.rawDecodeRevision ?? .legacy).isEquivalent(to: rawDecodeRevision ?? .legacy)),
               statistics.filmBaseSource == .frameHighlight,
               statistics.scanSession == scanSession,
               let highlight = statistics.apertureHighlightLinear else { return false }

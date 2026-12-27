@@ -52,8 +52,13 @@ extension Renderer {
             Array($0.bindMemory(to: Float.self))
         }
         let session = request.scanSession?.identifying
+        let rawDecodeRevision = stored?.effectiveRawDecodeRevision ?? .extendedHighlights
         let base = reference.flatMap {
-            $0.sourceFlatFieldRevision == revision && $0.scanSession == session ? $0.filmBaseLinear : nil
+            $0.sourceFlatFieldRevision == revision
+                && $0.scanSession == session
+                && ($0.rawDecodeRevision ?? .legacy).isEquivalent(to: rawDecodeRevision)
+                ? $0.filmBaseLinear
+                : nil
         }
         let manual = stored?.manualAperture
         result.measureDensities(rgba: linear, width: 256, height: 192, on: canvas,

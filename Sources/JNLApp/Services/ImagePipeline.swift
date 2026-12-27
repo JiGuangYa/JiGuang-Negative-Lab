@@ -2740,7 +2740,9 @@ actor ImagePipeline: StudioSourceReader {
         // flat field lets a borderless frame check its Dmax chroma.
         let session = scanSession?.identifying
         let externalBase = rollDensityReference.flatMap { reference in
-            reference.sourceFlatFieldRevision == sourceFlatFieldRevision && reference.scanSession == session
+            reference.sourceFlatFieldRevision == sourceFlatFieldRevision
+                && reference.scanSession == session
+                && (reference.rawDecodeRevision ?? .legacy).isEquivalent(to: rawDecodeRevision)
                 ? reference.filmBaseLinear
                 : nil
         }
