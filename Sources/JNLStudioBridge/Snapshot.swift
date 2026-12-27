@@ -187,7 +187,7 @@ extension StudioBridge {
             stripRevision: s.filmStripSplitDraft != nil ? stripRevision : nil,
             density: density, stripReady: s.filmStripSplitDraft?.sourceAssetID,
             stripLayout: stripLayout(), stripAnalyses: strips,
-            rolls: s.rolls, missingOriginals: missing, changedExports: changed, degraded: degraded, scanWarnings: scanWarnings(), renderRevisions: revisions, metadata: metadata,
+            rolls: s.rolls, missingOriginals: missing, renamedFolderOffer: s.renamedFolderOffer, changedExports: changed, degraded: degraded, scanWarnings: scanWarnings(), renderRevisions: revisions, metadata: metadata,
             selectedAssetID: s.selectedAssetID, selectedAssetIDs: s.selectedAssets.map(\.id),
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,

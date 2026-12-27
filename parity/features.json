@@ -8958,5 +8958,17 @@
       "Tests/JNLStudioTests/StitchStoreTests.swift",
       "ui/e2e/stitch.spec.ts"
     ]
+  },
+  {
+    "id": "library.renamed-folder-relink",
+    "area": "library",
+    "titleZh": "自动找回改名的原片文件夹",
+    "titleEn": "Find renamed original folders",
+    "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
+    "windows": "ui/src/Preview.tsx#RenamedFolderOffer",
+    "tests": [
+      "Tests/JNLStudioTests/RenamedFolderSearchTests.swift",
+      "ui/e2e/roll-package.spec.ts"
+    ]
   }
 ]

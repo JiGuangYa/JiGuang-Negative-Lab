@@ -408,8 +408,34 @@ struct FilmPreviewView: View {
             ContentUnavailableView {
                 Label("原片已离线", systemImage: "externaldrive.badge.exclamationmark")
             } description: {
-                Text("原片文件夹可能被移动或外置硬盘尚未连接。")
+                if let offer = store.renamedFolderOffer {
+                    if offer.offlineVolume {
+                        Text(L10n.catalogueTitle("windows.preview.offlineVolume", fallback: "存放原片的磁盘未连接。连接后才能查找原片。"))
+                    } else if offer.partial {
+                        Text(L10n.catalogueTitle("windows.preview.renamedFolderPartial", fallback: "附近找到了一部分原片，但还不完整。"))
+                    } else if let candidate = offer.candidates.first {
+                        let name = URL(fileURLWithPath: candidate.folder).lastPathComponent
+                        Text(String(format: L10n.catalogueTitle("windows.preview.renamedFolder", fallback: "这个文件夹似乎改名为 %@。"), name))
+                    }
+                    ForEach(offer.candidates, id: \.folder) { candidate in
+                        Text(URL(fileURLWithPath: candidate.folder).lastPathComponent)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("原片文件夹可能被移动或外置硬盘尚未连接。")
+                }
             } actions: {
+                // jnl-feature: library.renamed-folder-relink
+                if let offer = store.renamedFolderOffer,
+                   let candidate = offer.candidates.first(where: { $0.isFull }),
+                   offer.candidates.filter(\.isFull).count == 1,
+                   let rollID = candidate.rollIDs.first {
+                    Button(L10n.catalogueTitle("windows.preview.relink", fallback: "重新关联")) {
+                        Task { await store.relinkRoll(rollID, to: URL(fileURLWithPath: candidate.folder, isDirectory: true)) }
+                    }
+                    .buttonStyle(.glassProminent)
+                }
                 Button("重新定位胶卷…") {
                     store.relinkRollContainingAsset(asset.id)
                 }

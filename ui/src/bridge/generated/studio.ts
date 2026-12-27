@@ -943,6 +943,7 @@ export interface StudioState {
   stripAnalyses: Record<string, FilmStripSegmentation>
   rolls: FilmRoll[]
   missingOriginals: string[]
+  renamedFolderOffer?: RenamedFolderOffer
   changedExports: string[]
   degraded: Record<string, string>
   scanWarnings?: Record<string, ScanWarning[]>
@@ -1374,6 +1375,17 @@ export interface ExportMeasurement {
   aperture: NormalizedRect
   base: RGBValue
   maximum: RGBValue
+}
+export interface RenamedFolderOffer {
+  candidates: RenamedFolderCandidate[]
+  partial: boolean
+  offlineVolume: boolean
+}
+export interface RenamedFolderCandidate {
+  folder: string
+  rollIDs: string[]
+  matched: number
+  total: number
 }
 export type ScanWarning = "clipped" | "underexposed" | "soft"
 export interface ImageMetadata {

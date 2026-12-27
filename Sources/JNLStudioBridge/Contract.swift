@@ -658,6 +658,9 @@ struct StudioState: Codable {
     let stripAnalyses: [String: FilmStripSegmentation]
     var rolls: [FilmRoll]
     var missingOriginals: [UUID]
+    /// Nearby folders that may be a renamed source location. The user must
+    /// choose a candidate before any relink occurs.
+    let renamedFolderOffer: RenamedFolderOffer?
     /// Edited since their last export.
     let changedExports: [UUID]
     let degraded: [String: String]

@@ -115,6 +115,7 @@ extension LibraryStore {
     }
 
     func findOriginals(in folder: URL, rollID: UUID? = nil) async {
+        cancelRenamedFolderSearch()
         guard !refuseDuringBatch("重新定位原片"), !refuseDuringImport() else { return }
         await withImportProgress { [self] id in
             importState?.activity = "studio.locating"

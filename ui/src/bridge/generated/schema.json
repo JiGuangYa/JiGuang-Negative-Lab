@@ -6297,6 +6297,9 @@
             "type": "string"
           }
         },
+        "renamedFolderOffer": {
+          "$ref": "#/$defs/RenamedFolderOffer"
+        },
         "changedExports": {
           "type": "array",
           "items": {
@@ -7972,6 +7975,54 @@
         "aperture",
         "base",
         "maximum"
+      ]
+    },
+    "RenamedFolderOffer": {
+      "type": "object",
+      "properties": {
+        "candidates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RenamedFolderCandidate"
+          }
+        },
+        "partial": {
+          "type": "boolean"
+        },
+        "offlineVolume": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "candidates",
+        "partial",
+        "offlineVolume"
+      ]
+    },
+    "RenamedFolderCandidate": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "rollIDs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "matched": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "folder",
+        "rollIDs",
+        "matched",
+        "total"
       ]
     },
     "ScanWarning": {

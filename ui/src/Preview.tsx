@@ -33,7 +33,7 @@ import { Action } from './Action'
 import { t } from './i18n'
 import { B, clamp, Rating, Menu, Dot, Colors, Pick, below, type Position } from './design/Controls'
 import { upload } from './bridge/client'
-import type { CropGrip, CropGuide, CropGuideLine, FilmAsset, NormalizedPoint as Point, PictureMap } from './bridge/generated/studio'
+import type { CropGrip, CropGuide, CropGuideLine, FilmAsset, NormalizedPoint as Point, PictureMap, RenamedFolderOffer as NearbyOffer } from './bridge/generated/studio'
 import { cropGuides, quality, full, spotLimit, strokeLimit } from './bridge/generated/spec'
 import { at, Handles, type Handle } from './Geometry'
 import { around, flipY, inside, reach, through } from './bridge/picture'
@@ -57,6 +57,7 @@ import s from './Preview.module.css'
 export function Preview({ dropping }: { dropping: boolean }) {
   const a = useUI(current),
     offline = useUI((s) => s.state.missingOriginals.includes(s.state.selectedAssetID!)),
+    renamedFolder = useUI((s) => s.state.renamedFolderOffer),
     protection = useUI((s) => s.state.protection),
     empty = useUI(isEmpty),
     importable = useUI(() => can('shell.import')),
@@ -73,6 +74,7 @@ export function Preview({ dropping }: { dropping: boolean }) {
             <>
               <FolderProhibited20Regular />
               <h2 data-feature="preview.offline">{t('preview.offline')}</h2>
+              <RenamedFolderOffer offer={renamedFolder} />
               <Action data-feature="library.relink" primary />
             </>
           ) : empty ? (
@@ -111,6 +113,30 @@ export function Preview({ dropping }: { dropping: boolean }) {
       <Importing />
       <Sharing />
     </main>
+  )
+}
+function RenamedFolderOffer({ offer }: { offer?: NearbyOffer }) {
+  if (!offer) return null
+  if (offer.offlineVolume) return <p data-feature="library.renamed-folder-relink" className={s.renamedFolder}>{t('preview.offlineVolume')}</p>
+  const full = offer.candidates.filter((candidate) => candidate.matched === candidate.total)
+  return (
+    <div className={s.renamedFolder} data-feature="library.renamed-folder-relink">
+      {offer.partial ? <p>{t('preview.renamedFolderPartial')}</p> : full.length > 0 && <p>{t('preview.renamedFolder', offer.candidates[0]?.folder.split(/[\\/]/).pop() ?? '')}</p>}
+      {offer.candidates.map((candidate) => {
+        const name = candidate.folder.split(/[\\/]/).pop() ?? candidate.folder
+        return (
+          <div key={candidate.folder} className={s.renamedCandidate}>
+            <span title={candidate.folder}>{name}</span>
+            {candidate.matched === candidate.total && full.length === 1 && candidate.rollIDs[0] && (
+              <button type="button" className="ghost" data-feature="library.renamed-folder-relink"
+                onClick={() => void command({ type: 'roll', id: candidate.rollIDs[0], action: 'relink', value: candidate.folder })}>
+                {t('preview.relink')}
+              </button>
+            )}
+          </div>
+        )
+      })}
+    </div>
   )
 }
 function Notice() {

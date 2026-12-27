@@ -111,7 +111,7 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 - 图库里已有的照片会提示你。在回收站里的，可以直接恢复。
 - 导入时可以随时取消，图库保持原样。
 
-JNL 只记住原片的位置，不会复制，也不会移动。所以请不要在导入后移动或改名原片；已经移动了，看[找回原片](topic:relink)。
+JNL 只记住原片的位置，不会复制，也不会移动。原片文件夹改名后，JNL 会在附近有限范围内核对文件名、大小和已存信息，找到唯一结果时会在离线提示中给出“重新关联”。也可以随时打开[找回原片](topic:relink)。
 
 <!-- topic: card -->
 ## 从存储卡导入
@@ -375,7 +375,7 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 原片移动了，或者硬盘没有接上，照片会显示“原片已离线”。调整都还在，但不能继续显影和导出。
 
 - 先把硬盘接上。
-- 换了文件夹，选[找回原片](app:command/findOriginals)，指给 JNL 新的位置。JNL 会逐张核对，对不上的跳过。
+- 文件夹改名后，JNL 会在附近查找并列出候选；唯一完整匹配时可点“重新关联”，重复候选不会自动选择。也可以选[找回原片](app:command/findOriginals)并指给 JNL 新的位置，JNL 会逐张核对，对不上的跳过。
 
 <!-- topic: remove-roll -->
 ## 移除和恢复
@@ -953,7 +953,7 @@ Choose [Import film](app:command/importPhotos), or drop a folder on the window.
 - JNL tells you about photos that are already in the library. Those in the trash can be restored at once.
 - You can cancel at any time. The library then stays as it was.
 
-JNL remembers where the originals are. It does not copy or move them, so please do not move or rename them later. If you did, see [Finding originals](topic:relink).
+JNL remembers where the originals are. It does not copy or move them. If a roll folder is renamed, JNL checks nearby folders within a bounded range and offers “Relink” when the names, sizes and saved file information identify one place. You can always use [Finding originals](topic:relink).
 
 <!-- topic: card -->
 ## From a memory card
@@ -1217,7 +1217,7 @@ New photos start with “JNL Warm”: Temperature +400 and Tint +5. “Soft port
 If originals were moved or their disk is not connected, the photos are offline. Your adjustments are safe, but you cannot develop or export.
 
 - Connect the disk first.
-- If the folder has changed, choose [Find originals](app:command/findOriginals) and show JNL the new place. Every photo is checked, and those that do not match are skipped.
+- If a folder was renamed, JNL searches nearby and lists the candidates. When one complete match is unique, click “Relink”; duplicate candidates are never chosen automatically. You can also choose [Find originals](app:command/findOriginals) and show JNL the new place. Every photo is checked, and those that do not match are skipped.
 
 <!-- topic: remove-roll -->
 ## Remove and restore

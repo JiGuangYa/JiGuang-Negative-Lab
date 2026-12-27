@@ -843,6 +843,11 @@ package final class LibraryStore {
     @ObservationIgnored internal var sourceAvailability: [URL: Bool] = [:]
     internal var sourceAvailabilityRevision = 0
     @ObservationIgnored internal var sourceCheck = SourceCheckState()
+    /// A nearby renamed-folder check is deliberately separate from source
+    /// availability. It may be cancelled without invalidating the quick
+    /// online/offline answers used to draw the library.
+    package var renamedFolderOffer: RenamedFolderOffer?
+    @ObservationIgnored var renamedFolderSearchTask: Task<Void, Never>?
     @ObservationIgnored internal var renderSources: [UUID: PreviewSourceIdentity] = [:]
 
     /// The catalog and side files this store reads and writes, resolved once
@@ -2209,6 +2214,9 @@ package final class LibraryStore {
     }
 
     func finishRelink(_ result: SourceRelinking) async {
+        renamedFolderOffer = nil
+        renamedFolderSearchTask?.cancel()
+        renamedFolderSearchTask = nil
         if filmStripSplitDraft?.targetSourceAssetIDs.contains(where: { result.matches[$0] != nil }) == true {
             filmStripSplitDraft = nil
         }

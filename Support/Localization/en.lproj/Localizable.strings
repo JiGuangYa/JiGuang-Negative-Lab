@@ -259,6 +259,11 @@
 "windows.preview.zoom" = "Fit or zoom";
 "windows.preview.detail" = "Actual pixels";
 "windows.preview.offline" = "Original offline";
+"windows.preview.renamedFolder" = "This folder seems to have been renamed to %@.";
+"windows.preview.renamedFolderPartial" = "Some originals were found nearby, but the match is incomplete.";
+"windows.preview.relink" = "Relink";
+"windows.preview.offlineVolume" = "The drive is offline. Connect it to look for the originals.";
+"windows.library.renamed-folder-relink" = "Find renamed original folders";
 "windows.preview.degraded" = "Incomplete development";
 "windows.preview.loading" = "Decoding";
 "windows.preview.status" = "Render status";

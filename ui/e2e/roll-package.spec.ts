@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { click, feature, load, submenu } from './helpers'
+import { click, feature, load, shot, submenu } from './helpers'
 
 const dialog = (page: Page) => page.getByRole('alertdialog').or(page.getByRole('dialog')).last()
 const answer = (page: Page, name: string) => dialog(page).getByRole('button', { name, exact: true }).click()
@@ -56,4 +56,14 @@ test('missing originals are asked for', async ({ page }) => {
   await click(page, 'shell.import')
   await answer(page, '选择文件夹…')
   await expect(rolls).toHaveCount(count + 1)
+})
+
+test('offers a unique nearby renamed folder and relinks it', async ({ page }) => {
+  await page.goto('/?mock=1&renamedFolder')
+  await expect(feature(page, 'workspace.search')).toBeVisible()
+  await expect(feature(page, 'preview.offline')).toBeVisible()
+  await expect(feature(page, 'library.renamed-folder-relink')).toBeVisible()
+  await shot(page, 'renamed-folder-offer')
+  await feature(page, 'library.renamed-folder-relink').getByRole('button', { name: '重新关联', exact: true }).click()
+  await expect(feature(page, 'preview.offline')).toHaveCount(0)
 })
