@@ -14,7 +14,7 @@ extension Renderer {
         let staleRoll =
             stored?.densityStatistics.map { stats in
                 let base = reference.flatMap {
-                    $0.applies(to: stats, flatFieldRevision: revision) ? $0.filmBaseLinear : nil
+                    $0.applies(to: stats, flatFieldRevision: revision, decoder: .portable) ? $0.filmBaseLinear : nil
                 }
                 return stats.filmBaseSource == .frameHighlight && stats.maximumDensityBaseLinear != base
             } ?? false
@@ -52,14 +52,21 @@ extension Renderer {
             Array($0.bindMemory(to: Float.self))
         }
         let session = request.scanSession?.identifying
+        let rawDecodeRevision = stored?.effectiveRawDecodeRevision ?? .extendedHighlights
         let base = reference.flatMap {
-            $0.sourceFlatFieldRevision == revision && $0.scanSession == session ? $0.filmBaseLinear : nil
+            $0.sourceFlatFieldRevision == revision
+                && $0.scanSession == session
+                && ($0.rawDecodeRevision ?? .legacy).isEquivalent(to: rawDecodeRevision, engine: .portable)
+                ? $0.filmBaseLinear
+                : nil
         }
         let manual = stored?.manualAperture
         result.measureDensities(rgba: linear, width: 256, height: 192, on: canvas,
                                 manual: manual.map { _ in framing.aperture }, externalFilmBase: base)
         result.densityStatistics?.scanSession = session
+        result.densityStatistics?.rawDecodeRevision = .extendedHighlights
         result.sourceFlatFieldRevision = revision
+        result.rawDecodeRevision = .extendedHighlights
         if let manual { result.setManualAperture(manual, on: stored?.manualApertureLevel) }
         try Task.checkCancellation()
         return result

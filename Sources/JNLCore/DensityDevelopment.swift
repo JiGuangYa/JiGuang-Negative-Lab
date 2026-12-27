@@ -337,6 +337,8 @@ public struct DensityStatistics: Codable, Hashable, Sendable {
     public var middleLinear: RGBValue?
     /// Capture settings of the scan, set by the platform pipeline.
     public var scanSession: DensityScanSession?
+    /// The RAW decoder used for this measurement. Missing is legacy data.
+    public var rawDecodeRevision: RawDecodeRevision?
     /// Densities of the picture in green light, in thousandths and before the
     /// base is taken off, at `NegativeHealth.shares`. Only for looking at the
     /// negative; nothing is rendered from it. Missing before 0.32.
@@ -354,6 +356,7 @@ public struct DensityStatistics: Codable, Hashable, Sendable {
         shadowLinear: RGBValue? = nil,
         middleLinear: RGBValue? = nil,
         scanSession: DensityScanSession? = nil,
+        rawDecodeRevision: RawDecodeRevision? = nil,
         greenDensities: [Int]? = nil
     ) {
         self.shadowLinear = shadowLinear?.sanitizedLinearReference
@@ -367,6 +370,7 @@ public struct DensityStatistics: Codable, Hashable, Sendable {
         self.maximumDensitySource = maximumDensitySource
         self.maximumDensityBaseLinear = maximumDensityBaseLinear?.sanitizedLinearReference
         self.scanSession = scanSession?.identifying
+        self.rawDecodeRevision = rawDecodeRevision
         self.greenDensities = greenDensities
     }
 
@@ -397,17 +401,21 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
     public var contributingFrameCount: Int
     public var sourceFlatFieldRevision: UUID?
     public var scanSession: DensityScanSession?
+    /// All contributing analyses must use the same RAW decode revision.
+    public var rawDecodeRevision: RawDecodeRevision?
 
     public init(
         filmBaseLinear: RGBValue,
         contributingFrameCount: Int,
         sourceFlatFieldRevision: UUID?,
-        scanSession: DensityScanSession? = nil
+        scanSession: DensityScanSession? = nil,
+        rawDecodeRevision: RawDecodeRevision? = nil
     ) {
         self.filmBaseLinear = filmBaseLinear.sanitizedLinearReference
         self.contributingFrameCount = max(0, contributingFrameCount)
         self.sourceFlatFieldRevision = sourceFlatFieldRevision
         self.scanSession = scanSession?.identifying
+        self.rawDecodeRevision = rawDecodeRevision
     }
 
     /// Combines the verified borders of `analyses` (one per frame) measured
@@ -417,15 +425,22 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
     public static func make(
         from analyses: [FilmAnalysis],
         flatFieldRevision: UUID?,
-        scanSession: DensityScanSession? = nil
+        scanSession: DensityScanSession? = nil,
+        decoder: RawDecodeEngine = .platform
     ) -> RollDensityReference? {
         let session = scanSession?.identifying
-        let bases = analyses.compactMap { analysis -> RGBValue? in
-            guard analysis.sourceFlatFieldRevision == flatFieldRevision,
-                  let statistics = analysis.densityStatistics,
-                  statistics.filmBaseSource == .filmBorder,
-                  statistics.scanSession == session else { return nil }
-            return statistics.filmBaseLinear
+        let contributing = analyses.filter { analysis in
+            analysis.sourceFlatFieldRevision == flatFieldRevision
+                && analysis.densityStatistics?.filmBaseSource == .filmBorder
+                && analysis.densityStatistics?.scanSession == session
+        }
+        let decodeRevision = contributing.first?.effectiveRawDecodeRevision
+        guard contributing.dropFirst().allSatisfy({
+            guard let decodeRevision else { return true }
+            return $0.effectiveRawDecodeRevision.isEquivalent(to: decodeRevision, engine: decoder)
+        }) else { return nil }
+        let bases = contributing.compactMap { analysis -> RGBValue? in
+            analysis.densityStatistics?.filmBaseLinear
         }
         guard bases.count >= minimumContributingFrames else { return nil }
         let median = RGBValue(
@@ -444,15 +459,21 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
             ),
             contributingFrameCount: agreeing.count,
             sourceFlatFieldRevision: flatFieldRevision,
-            scanSession: session
+            scanSession: session,
+            rawDecodeRevision: decodeRevision
         )
     }
 
     /// True when this frame lacks its own border, comes from the same scan
     /// session and flat field, and nothing inside its picture is brighter than
     /// the roll base (clear film is the brightest thing a negative transmits).
-    public func applies(to statistics: DensityStatistics, flatFieldRevision: UUID?) -> Bool {
+    public func applies(
+        to statistics: DensityStatistics, flatFieldRevision: UUID?, decoder: RawDecodeEngine = .platform
+    ) -> Bool {
         guard sourceFlatFieldRevision == flatFieldRevision,
+              (statistics.rawDecodeRevision ?? .legacy).isEquivalent(
+                to: rawDecodeRevision ?? .legacy, engine: decoder
+              ),
               statistics.filmBaseSource == .frameHighlight,
               statistics.scanSession == scanSession,
               let highlight = statistics.apertureHighlightLinear else { return false }
@@ -1088,7 +1109,8 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
         analysis: FilmAnalysis,
         calibration: DensityCalibration? = nil,
         sourceFlatFieldRevision: UUID? = nil,
-        rollReference: RollDensityReference? = nil
+        rollReference: RollDensityReference? = nil,
+        decoder: RawDecodeEngine = .platform
     ) {
         var automaticBase: RGBValue
         let automaticDense: RGBValue
@@ -1098,7 +1120,7 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
             automaticDense = statistics.maximumDensityLinear
             automaticOrigin = statistics.hasOwnFilmBorder ? .filmBorder : .frameHighlight
             if let rollReference,
-               rollReference.applies(to: statistics, flatFieldRevision: sourceFlatFieldRevision),
+               rollReference.applies(to: statistics, flatFieldRevision: sourceFlatFieldRevision, decoder: decoder),
                Self.isValidPair(base: rollReference.filmBaseLinear, dense: automaticDense) {
                 automaticBase = rollReference.filmBaseLinear
                 automaticOrigin = .roll

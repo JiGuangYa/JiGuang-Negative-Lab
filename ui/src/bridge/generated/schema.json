@@ -7677,6 +7677,9 @@
         },
         "sourceFlatFieldRevision": {
           "type": "string"
+        },
+        "rawDecodeRevision": {
+          "$ref": "#/$defs/RawDecodeRevision"
         }
       },
       "required": [
@@ -7770,6 +7773,9 @@
         "scanSession": {
           "$ref": "#/$defs/DensityScanSession"
         },
+        "rawDecodeRevision": {
+          "$ref": "#/$defs/RawDecodeRevision"
+        },
         "greenDensities": {
           "type": "array",
           "items": {
@@ -7814,6 +7820,12 @@
         }
       },
       "required": []
+    },
+    "RawDecodeRevision": {
+      "enum": [
+        "legacy",
+        "extendedHighlights"
+      ]
     },
     "OriginalFileInfo": {
       "type": "object",
