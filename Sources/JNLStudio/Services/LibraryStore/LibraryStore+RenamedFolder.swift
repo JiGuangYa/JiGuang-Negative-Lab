@@ -10,9 +10,10 @@ extension LibraryStore {
         renamedFolderSelectionTask = nil
         guard let asset = selectedAsset, asset.trashedAt == nil else { return }
         let selectedID = selectedAssetID
+        let delay = renamedFolderSelectionDelay
         renamedFolderSelectionTask = Task { [weak self] in
             do {
-                try await Task.sleep(for: .milliseconds(450))
+                try await Task.sleep(for: delay)
             } catch {
                 return
             }

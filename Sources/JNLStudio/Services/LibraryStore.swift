@@ -866,6 +866,7 @@ package final class LibraryStore {
     /// Keeping this task on the store makes a quick A → B → A change cancel
     /// the earlier waits instead of letting all of them run.
     @ObservationIgnored var renamedFolderSelectionTask: Task<Void, Never>?
+    @ObservationIgnored var renamedFolderSelectionDelay = Duration.milliseconds(450)
     @ObservationIgnored var renamedFolderSearchAttempted = Set<URL>()
     @ObservationIgnored internal var renderSources: [UUID: PreviewSourceIdentity] = [:]
 

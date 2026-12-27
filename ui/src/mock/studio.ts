@@ -449,6 +449,8 @@ export function mock(q: URLSearchParams): Transport {
       holes: Array.from({ length: 8 }, (_, i) => box(4 + i * 12.5, 4) + box(4 + i * 12.5, 88)).join(''),
     } }
   }
+  if (q.has('exposureHint') && state.rolls[0])
+    state.rollExposureHints = { [state.rolls[0].id]: '翻拍曝光在这一卷里变化了约 0.6 档（快门 1/80–1/200）' }
   if (q.has('renamedFolder')) {
     const asset = state.rolls[0]?.assets[0]
     if (asset) {
