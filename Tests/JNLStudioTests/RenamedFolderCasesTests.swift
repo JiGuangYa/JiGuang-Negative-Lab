@@ -78,6 +78,8 @@ struct RenamedFolderCasesTests {
         store.checkSources()
         while store.sourceCheck.task != nil { try await Task.sleep(for: .milliseconds(5)) }
         store.renamedFolderSelectionDelay = .seconds(600)
+        // Opening the library has selected the only photo already.
+        store.selectedAssetID = nil
         await store.selectAsset(try #require(store.rolls[0].assets.first?.id))
         let waiting = try #require(store.renamedFolderSelectionTask)
         store.cancelRenamedFolderSearch()
