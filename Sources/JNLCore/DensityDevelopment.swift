@@ -393,11 +393,6 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
     static let agreementTolerance = log(1.08)
     /// One frame alone is never trusted: its "border" could be scene content.
     public static let minimumContributingFrames = 2
-    /// An individual border this far from the agreed roll base is a decoder or
-    /// edge-light failure, not a different strip of film. The smallest real
-    /// disagreement in the affected roll is about 3×, so this leaves margin for
-    /// ordinary scan variation while rejecting that failure before rendering.
-    static let grossBaseDisagreementTolerance = log(2.5)
     /// A frame whose picture is brighter than the roll base by more than this
     /// in any channel was scanned brighter and cannot use it.
     public static let frameDominanceTolerance = 1.2
@@ -483,23 +478,6 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
               statistics.scanSession == scanSession,
               let highlight = statistics.apertureHighlightLinear else { return false }
         return LinearDensityAnalyzer.dominates(filmBaseLinear, highlight, tolerance: Self.frameDominanceTolerance)
-    }
-
-    /// A frame may have a claimed border that is grossly different from the
-    /// roll's agreed border. In that case its own sample is the bad anchor and
-    /// the roll base should replace it.
-    public func shouldReplaceOwnBorder(
-        for statistics: DensityStatistics, flatFieldRevision: UUID?, decoder: RawDecodeEngine = .platform
-    ) -> Bool {
-        guard sourceFlatFieldRevision == flatFieldRevision,
-              (statistics.rawDecodeRevision ?? .legacy).isEquivalent(
-                  to: rawDecodeRevision ?? .legacy, engine: decoder
-              ),
-              statistics.filmBaseSource == .filmBorder,
-              statistics.scanSession == scanSession else { return false }
-        return !LinearDensityAnalyzer.agrees(
-            statistics.filmBaseLinear, filmBaseLinear, tolerance: Self.grossBaseDisagreementTolerance
-        )
     }
 }
 
@@ -725,13 +703,14 @@ public enum LinearDensityAnalyzer {
     // MARK: Film base
 
     private static func looksLikeFilmBase(_ sample: RGBValue) -> Bool {
-        // Clear C-41 base is chromatic. A near-neutral value at the top of the
-        // linear range is usually bare light with a small RAW colour error,
-        // rather than Dmin. Keep the neutral-film branch for darker B&W bases.
+        // Clear C-41 base is chromatic; near-neutral high values are usually
+        // illuminated sprocket holes and must not become Dmin. Bare light can
+        // be slightly tinted by the white balance, so close to the top of the
+        // range a little chroma does not make it a base.
         let maximum = max(sample.red, sample.green, sample.blue)
         let minimum = min(sample.red, sample.green, sample.blue)
         let relativeChroma = (maximum - minimum) / max(maximum, 0.000_001)
-        let looksLikeColorBase = relativeChroma > 0.035 && minimum / max(maximum, 0.000_001) < 0.90
+        let looksLikeColorBase = relativeChroma > (maximum >= 0.85 ? 0.10 : 0.035)
         let looksLikeNeutralFilmBase = relativeChroma <= 0.035
             && maximum > 0.08
             && maximum < 0.90
@@ -1125,9 +1104,9 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
     public var filmBaseOrigin: DensityFilmBaseOrigin
     public var isValid: Bool
 
-    /// `rollReference` supplies the base for a frame without its own verified
-    /// border, or replaces a border that grossly disagrees with the roll. A
-    /// borderless frame must pass `RollDensityReference.applies` first.
+    /// `rollReference` supplies the base only for a frame without its own
+    /// verified border or manual Dmin sample, and only when the frame passes
+    /// `RollDensityReference.applies(to:flatFieldRevision:)`.
     public init(
         analysis: FilmAnalysis,
         calibration: DensityCalibration? = nil,
@@ -1143,11 +1122,7 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
             automaticDense = statistics.maximumDensityLinear
             automaticOrigin = statistics.hasOwnFilmBorder ? .filmBorder : .frameHighlight
             if let rollReference,
-               (rollReference.shouldReplaceOwnBorder(
-                   for: statistics, flatFieldRevision: sourceFlatFieldRevision, decoder: decoder
-               ) || rollReference.applies(
-                   to: statistics, flatFieldRevision: sourceFlatFieldRevision, decoder: decoder
-               )),
+               rollReference.applies(to: statistics, flatFieldRevision: sourceFlatFieldRevision, decoder: decoder),
                Self.isValidPair(base: rollReference.filmBaseLinear, dense: automaticDense) {
                 automaticBase = rollReference.filmBaseLinear
                 automaticOrigin = .roll

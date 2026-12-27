@@ -189,32 +189,6 @@ struct DensityAnchorRobustnessTests {
         #expect(RollDensityReference.make(from: [frame(base, source: .filmBorder, revision: nil)], flatFieldRevision: nil) == nil)
     }
 
-    @Test("A grossly disagreeing own border uses the roll base")
-    func grossOwnBorderUsesRollBase() throws {
-        let rollBase = RGBValue(red: 0.36, green: 0.15, blue: 0.045)
-        let badBase = RGBValue(red: 0.92, green: 0.91, blue: 0.90)
-        func frame(_ base: RGBValue) -> FilmAnalysis {
-            Self.analysis(
-                statistics: DensityStatistics(
-                    filmBaseLinear: base,
-                    maximumDensityLinear: RGBValue(red: 0.02, green: 0.01, blue: 0.006),
-                    apertureSampleCount: 1_000,
-                    filmBaseSampleCount: 500,
-                    filmBaseSource: .filmBorder
-                ),
-                revision: nil
-            )
-        }
-        let reference = try #require(RollDensityReference(
-            filmBaseLinear: rollBase, contributingFrameCount: 3, sourceFlatFieldRevision: nil
-        ))
-        let good = DensityDevelopmentProfile(analysis: frame(rollBase), rollReference: reference)
-        #expect(good.filmBaseOrigin == .filmBorder)
-        let bad = DensityDevelopmentProfile(analysis: frame(badBase), rollReference: reference)
-        #expect(bad.filmBaseOrigin == .roll)
-        #expect(bad.baseLinear == rollBase)
-    }
-
     @Test("Roll base never combines legacy and extended RAW analyses")
     func rollReferenceDecodeRevisionAgreement() throws {
         func frame(_ revision: RawDecodeRevision) -> FilmAnalysis {
