@@ -210,7 +210,9 @@ extension LibraryStore {
     /// deliberately does not infer a shared SourceMove because several rolls
     /// may have been renamed independently.
     package func relinkRolls(to folders: [UUID: URL]) async {
-        guard !folders.isEmpty, !refuseDuringBatch("重新定位原片"), !refuseDuringImport() else { return }
+        let paths = folders.values.map { $0.standardizedFileURL.path.lowercased() }
+        guard !folders.isEmpty, Set(paths).count == paths.count,
+              !refuseDuringBatch("重新定位原片"), !refuseDuringImport() else { return }
         await withImportProgress { [self] id in
             let before = activeRolls
             var aggregate = SourceRelinking(), affected = Set<UUID>()

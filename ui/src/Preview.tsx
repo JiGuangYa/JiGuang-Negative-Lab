@@ -135,7 +135,7 @@ function RenamedFolderOffer({ offer, rollID }: { offer?: NearbyOffer; rollID?: s
           <div key={candidate.folder} className={s.renamedCandidate}>
             <span title={candidate.folder}>{name}</span>
             {candidate.likelyRollIDs.includes(rollID ?? '') && <small>{t('preview.likely')}</small>}
-            {match.matched === match.total && full.length === 1 && rollID && (
+            {match.matched === match.total && rollID && (
               <button type="button" className="ghost" data-feature="library.renamed-folder-relink"
                 onClick={() => void command({ type: 'roll', id: rollID, action: 'relink', value: candidate.folder })}>
                 {t('preview.relink')}

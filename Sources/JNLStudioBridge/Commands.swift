@@ -806,6 +806,7 @@ extension StudioBridge {
         case .relink: try await s.relinkRoll(c.id, to: path(c.value))
         case .relinkAll:
             guard let targets = c.relinkTargets, !targets.isEmpty,
+                  Dictionary(grouping: targets, by: \.rollID).values.allSatisfy({ $0.count == 1 }),
                   Set(targets.map(\.rollID)).isSubset(of: Set(s.activeRolls.map(\.id))) else { throw StudioError.invalid }
             await s.relinkRolls(to: Dictionary(uniqueKeysWithValues: targets.map {
                 ($0.rollID, URL(fileURLWithPath: $0.folder, isDirectory: true))

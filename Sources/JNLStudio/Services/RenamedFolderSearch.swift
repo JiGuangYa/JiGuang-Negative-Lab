@@ -129,17 +129,23 @@ package extension StudioSourceReader {
         }
         var relinkAllIDs: [UUID] = []
         var relinkAllTargets: [RenamedFolderRelinkTarget] = []
+        var proposed: [(UUID, RenamedFolderCandidate)] = []
         for (roll, assets) in snapshot {
             let allFull = values.filter { candidate in
                 candidate.matches.first(where: { $0.rollID == roll.id })?.isFull == true
             }
             let likely = allFull.filter { $0.likelyRollIDs.contains(roll.id) }
             let full = likely.isEmpty ? allFull : likely
-            if full.count == 1 {
-                relinkAllIDs.append(roll.id)
-                relinkAllTargets.append(.init(rollID: roll.id, folder: full[0].folder))
-            }
+            if full.count == 1 { proposed.append((roll.id, full[0])) }
             _ = assets
+        }
+        for group in Dictionary(grouping: proposed, by: { $0.1.folder }).values {
+            let likely = group.filter { $0.1.likelyRollIDs.contains($0.0) }
+            let accepted = likely.count == 1 ? likely : group.count == 1 ? group : []
+            for (id, candidate) in accepted {
+                relinkAllIDs.append(id)
+                relinkAllTargets.append(.init(rollID: id, folder: candidate.folder))
+            }
         }
         return RenamedFolderOffer(candidates: values, partial: search.incomplete ? false : sawPartial,
                                   searchIncomplete: search.incomplete, relinkAllRollIDs: relinkAllIDs, relinkAll: relinkAllTargets, offlineRollIDs: offlineRollIDs)

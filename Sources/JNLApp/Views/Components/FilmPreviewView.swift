@@ -427,7 +427,7 @@ struct FilmPreviewView: View {
                         Text(L10n.catalogueTitle("windows.preview.offlineVolume", fallback: "存放原片的磁盘未连接。连接后才能查找原片。"))
                     } else if offer.searchIncomplete {
                         Text(L10n.catalogueTitle("windows.preview.renamedFolderIncomplete", fallback: "附近查找尚未完成，暂不确定文件夹。"))
-                    } else if renamedFolderCandidates.contains(where: { !$0.1.isFull }) {
+                    } else if !renamedFolderCandidates.contains(where: { $0.1.isFull }) {
                         Text(L10n.catalogueTitle("windows.preview.renamedFolderPartial", fallback: "附近找到了一部分原片，但还不完整。"))
                     } else if let candidate = renamedFolderCandidates.first?.0 {
                         let name = URL(fileURLWithPath: candidate.folder).lastPathComponent
@@ -446,13 +446,13 @@ struct FilmPreviewView: View {
                 // jnl-feature: library.renamed-folder-relink
                 if let offer = store.renamedFolderOffer,
                    !offer.searchIncomplete,
-                   let (candidate, _) = renamedFolderCandidates.first(where: { $0.1.isFull }),
+                   let (candidate, _) = renamedFolderCandidates.filter({ $0.1.isFull }).first,
                    let rollID = renamedFolderRollID {
                     if offer.relinkAllRollIDs.count > 1 && renamedFolderCandidates.filter({ $0.1.isFull }).count == 1 {
                         Button(String(format: L10n.catalogueTitle("windows.preview.relinkAll", fallback: "重新关联全部 %@ 卷"), String(offer.relinkAllRollIDs.count))) {
-                            let targets = Dictionary(uniqueKeysWithValues: offer.relinkAll.map {
-                                ($0.rollID, URL(fileURLWithPath: $0.folder, isDirectory: true))
-                            })
+                            let grouped = Dictionary(grouping: offer.relinkAll, by: \.rollID)
+                            guard grouped.values.allSatisfy({ $0.count == 1 }) else { return }
+                            let targets = grouped.compactMapValues { $0.first.map { URL(fileURLWithPath: $0.folder, isDirectory: true) } }
                             Task { await store.relinkRolls(to: targets) }
                         }
                         .buttonStyle(.glassProminent)
@@ -462,7 +462,7 @@ struct FilmPreviewView: View {
                     }
                     .buttonStyle(.glassProminent)
                 }
-                ForEach(Array(renamedFolderCandidates.dropFirst().enumerated()), id: \.offset) { _, pair in
+                ForEach(Array(renamedFolderCandidates.filter({ $0.1.isFull }).dropFirst().enumerated()), id: \.offset) { _, pair in
                     if pair.1.isFull, let rollID = renamedFolderRollID {
                         Button(L10n.catalogueTitle("windows.preview.relink", fallback: "重新关联")) {
                             Task { await store.relinkRoll(rollID, to: URL(fileURLWithPath: pair.0.folder, isDirectory: true)) }
