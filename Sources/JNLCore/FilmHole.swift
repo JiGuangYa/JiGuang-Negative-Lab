@@ -26,6 +26,12 @@ public enum FilmHole {
         // of a bright scan to share its ceiling with the hole.
         let sampleLuma = sample.red * 0.2126 + sample.green * 0.7152 + sample.blue * 0.0722
         let clearLuma = clearFilm.red * 0.2126 + clearFilm.green * 0.7152 + clearFilm.blue * 0.0722
+        let encodedLuma = Self.encode(sample.red) * 0.2126
+            + Self.encode(sample.green) * 0.7152
+            + Self.encode(sample.blue) * 0.0722
+        // Keep the established absolute light floor.  Relative headroom
+        // alone would turn dim stray light beside a film edge into paper.
+        guard encodedLuma > 0.90 else { return false }
         let unclipped = zip(s, c).filter { $0.1 < 0.75 }
         guard min(sample.red, sample.green, sample.blue) >= 0.60 else { return false }
         if unclipped.isEmpty {
@@ -35,5 +41,10 @@ public enum FilmHole {
         }
         return unclipped.allSatisfy({ $0.0 >= $0.1 * minimumExcess })
             && sampleLuma >= clearLuma * minimumExcess
+    }
+
+    private static func encode(_ value: Double) -> Double {
+        let value = max(0, value)
+        return value <= 0.0031308 ? value * 12.92 : 1.055 * pow(value, 1 / 2.4) - 0.055
     }
 }

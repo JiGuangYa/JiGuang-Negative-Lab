@@ -41,6 +41,8 @@ inline bool outsideAperture(float2 uv, float4 aperture) {
 inline bool illuminatedHole(float3 sample, float3 clearFilm) {
     float sampleLuma = dot(sample, float3(0.2126, 0.7152, 0.0722));
     float clearLuma = dot(clearFilm, float3(0.2126, 0.7152, 0.0722));
+    float encodedLuma = dot(jnl::encodeSRGB(sample), float3(0.2126, 0.7152, 0.0722));
+    if (encodedLuma <= 0.90) return false;
     int judgedChannels = int(clearFilm.r < 0.75) + int(clearFilm.g < 0.75) + int(clearFilm.b < 0.75);
     int brighterChannels = int(clearFilm.r >= 0.75 || sample.r >= clearFilm.r * 1.12)
         + int(clearFilm.g >= 0.75 || sample.g >= clearFilm.g * 1.12)

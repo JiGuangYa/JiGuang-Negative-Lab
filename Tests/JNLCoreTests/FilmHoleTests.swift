@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import JNLCore
 
@@ -60,5 +61,12 @@ struct FilmHoleTests {
             RGBValue(red: 0.93, green: 0.93, blue: 0.91),
             above: RGBValue(red: 0.85, green: 0.55, blue: 0.35)
         ))
+        #expect(FilmHole.isIlluminated(
+            RGBValue(red: 1.75, green: 1.00, blue: 0.78), above: clear
+        ))
+        // Encoded luma 0.85 is dim stray light, even though it is above the
+        // orange base in the unclipped channels.
+        let dim = pow((0.85 + 0.055) / 1.055, 2.4)
+        #expect(!FilmHole.isIlluminated(RGBValue(red: dim, green: dim, blue: dim), above: clear))
     }
 }
