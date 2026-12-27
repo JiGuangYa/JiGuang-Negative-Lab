@@ -30,7 +30,7 @@ struct WholeRollOddFramesStoreTests {
             apertureSampleCount: 1_000,
             filmBaseSampleCount: border ? 200 : 0,
             filmBaseSource: border ? .filmBorder : .frameHighlight,
-            apertureHighlightLinear: border ? nil : dense,
+            apertureHighlightLinear: border ? nil : shadowSignal,
             shadowLinear: shadowSignal,
             middleLinear: blackAndWhite ? RGBValue(red: middle.green, green: middle.green, blue: middle.green) : middle
         )

@@ -26,9 +26,11 @@ struct WholeRollOddFramesTests {
         var border: Bool
         var scene: RGBValue
         var clippedRed: Bool
+        var blank: Bool
         var label: String
 
         func scan(_ scene: RGBValue) -> RGBValue {
+            if blank { return film.unexposed.scaled(by: scanGain) }
             var value = film.scan(scene).scaled(by: scanGain)
             if clippedRed { value.red = min(1, value.red) }
             return value
@@ -49,9 +51,11 @@ struct WholeRollOddFramesTests {
     }
 
     private func analysis(film: SimulatedFilm, scanGain: Double, border: Bool,
-                          maximumScene: RGBValue, middleScene: RGBValue,
-                          baseOverride: RGBValue? = nil, clippedRed: Bool = false) -> FilmAnalysis {
+                          maximumScene: RGBValue, middleScene: RGBValue, darkScene: RGBValue,
+                          baseOverride: RGBValue? = nil, clippedRed: Bool = false,
+                          blank: Bool = false) -> FilmAnalysis {
         let scan: (RGBValue) -> RGBValue = { value in
+            if blank { return film.unexposed.scaled(by: scanGain) }
             var result = film.scan(value).scaled(by: scanGain)
             if clippedRed { result.red = min(1, result.red) }
             return result
@@ -64,8 +68,8 @@ struct WholeRollOddFramesTests {
             apertureSampleCount: 1_000,
             filmBaseSampleCount: border ? 100 : 0,
             filmBaseSource: border ? .filmBorder : .frameHighlight,
-            apertureHighlightLinear: border ? nil : highlight,
-            shadowLinear: scan(ColorChecker.referenceLinear[23]),
+            apertureHighlightLinear: border ? nil : scan(darkScene),
+            shadowLinear: scan(darkScene),
             middleLinear: scan(middleScene)
         )
         return FilmAnalysis(
@@ -88,9 +92,10 @@ struct WholeRollOddFramesTests {
         scanGain: Double = 1,
         scene: RGBValue? = nil,
         maximumScene: RGBValue? = nil,
+        darkScene: RGBValue = ColorChecker.referenceLinear[23],
         fog: Double = 0,
         light: (red: Double, green: Double, blue: Double) = (1, 1, 1),
-        clippedRed: Bool = false, label: String = "good"
+        clippedRed: Bool = false, blank: Bool = false, label: String = "good"
     ) -> Frame {
         var film = stock
         film.exposureStops = 0
@@ -98,25 +103,30 @@ struct WholeRollOddFramesTests {
         film.fog = .init(repeating: fog)
         let chosen = scene ?? Self.scenes[index % Self.scenes.count]
         let maxScene = maximumScene ?? (index % 3 == 0 ? Self.neutralWhite : chosen)
-        var base = border ? film.unexposed.scaled(by: scanGain) : film.scan(maxScene).scaled(by: scanGain)
+        var base = border ? film.unexposed.scaled(by: scanGain) : film.scan(darkScene).scaled(by: scanGain)
+        if blank { base = film.unexposed.scaled(by: scanGain) }
         if clippedRed { base.red = min(1, base.red) }
         return Frame(
             film: film,
             analysis: analysis(film: film, scanGain: scanGain, border: border, maximumScene: maxScene,
-                              middleScene: chosen, baseOverride: base, clippedRed: clippedRed),
+                              middleScene: chosen, darkScene: darkScene, baseOverride: base,
+                              clippedRed: clippedRed, blank: blank),
             scanGain: scanGain,
             border: border,
             scene: chosen,
             clippedRed: clippedRed,
+            blank: blank,
             label: label
         )
     }
 
     private func render(_ frame: Frame, samples: [RGBValue] = Self.scenes,
                         roll: RollDensityReference? = nil, white: RollWhiteReference? = nil,
-                        cast: RollCast? = nil, headroom: Double? = nil) -> [RGBValue] {
+                        cast: RollCast? = nil, headroom: Double? = nil,
+                        manualBase: RGBValue? = nil) -> [RGBValue] {
         var calibration = DensityCalibration()
         if let headroom { calibration.setHeadroom(headroom, isAutomatic: true) }
+        if let manualBase { calibration.filmBase = DensityReference(linearRGB: manualBase) }
         var profile = DensityDevelopmentProfile(
             analysis: frame.analysis,
             calibration: calibration.isEmpty ? nil : calibration,
@@ -210,26 +220,27 @@ struct WholeRollOddFramesTests {
         )
     }
 
-    private func realExposureRows(_ values: [Double], name: String) -> String {
-        let film = SimulatedFilm()
-        let nominal = film.unexposed.green
-        let frames = values.enumerated().map { index, green in
-            frame(index: index, border: index % 3 != 0, scanGain: green / nominal,
-                  scene: Self.scenes[index % Self.scenes.count], label: name)
+    private func borderlessFactorRows() throws -> [String] {
+        let scene = ColorChecker.referenceLinear[20]
+        let border = frame(index: 0, border: true, scene: scene, maximumScene: Self.neutralWhite, light: Self.warmLight)
+        let crop = frame(index: 0, border: false, scene: scene, maximumScene: Self.neutralWhite,
+                         darkScene: ColorChecker.referenceLinear[23], light: Self.warmLight)
+        let base = try #require(border.analysis.densityStatistics?.filmBaseLinear)
+        let correct = render(crop, samples: [scene], manualBase: base)
+        let fallback = delta(render(crop, samples: [scene]), correct)
+        let errors = [0.1, 0.2, 0.5].map { ev -> (Double, Double) in
+            let wrong = base.scaled(by: pow(2, ev))
+            return delta(render(crop, samples: [scene], manualBase: wrong), correct)
         }
-        let ref = references(frames)
-        let bases = frames.filter(\.border).compactMap { $0.analysis.densityStatistics?.filmBaseLinear }
-        let normalized = bases.map { $0.scaled(by: 1 / $0.green) }
-        let medians = [normalized.map(\.red), normalized.map(\.green), normalized.map(\.blue)].map { values in
-            values.sorted()[values.count / 2]
-        }
-        let median = RGBValue(red: medians[0], green: medians[1], blue: medians[2])
-        let ratioError = bases.map { base in
-            max(abs(base.red / base.green - median.red), abs(base.blue / base.green - median.blue))
-        }.max() ?? 0
-        let borderless = frames.filter { !$0.border }
-        let baseApplied = borderless.count { ref.base?.applies(to: $0.analysis.densityStatistics!, flatFieldRevision: nil) == true }
-        return "| \(name) | \(values.count) | \(values.min()!) | \(values.max()!) | \(ref.base?.contributingFrameCount ?? 0) | \(ref.shared == nil ? 0 : 1) | \(ratioError) | \(baseApplied)/\(borderless.count) |"
+        return [
+            "",
+            "| borderless base | ΔE00 mean | ΔE00 max |",
+            "|---|---:|---:|",
+            "| current frame-highlight fallback | \(fallback.0) | \(fallback.1) |",
+            "| known factor error +0.1 EV | \(errors[0].0) | \(errors[0].1) |",
+            "| known factor error +0.2 EV | \(errors[1].0) | \(errors[1].1) |",
+            "| known factor error +0.5 EV | \(errors[2].0) | \(errors[2].1) |"
+        ]
     }
 
     @Test("Odd-frame matrix writes only when JNL_ODD_REPORT is set")
@@ -241,13 +252,14 @@ struct WholeRollOddFramesTests {
                   light: Self.warmLight)
         }
         let testScene = ColorChecker.referenceLinear[20]
-        let blank = frame(index: 0, border: true, scanGain: 0.8, scene: testScene,
-                          maximumScene: SimulatedFilm().unexposed, light: Self.warmLight, label: "blank")
+        let blank = frame(index: 0, border: true, scanGain: 0.8, scene: .init(red: 0, green: 0, blue: 0),
+                          maximumScene: .init(red: 0, green: 0, blue: 0), darkScene: .init(red: 0, green: 0, blue: 0),
+                          light: Self.warmLight, blank: true, label: "blank")
         let blank6 = (0..<6).map { _ in blank }
         let fogged = frame(index: 0, border: true, scanGain: 1, scene: testScene,
                            fog: 0.12, light: Self.warmLight, label: "fog")
         let leaked = frame(index: 0, border: true, scanGain: 1, scene: testScene,
-                           fog: -0.12, light: Self.warmLight, label: "leak")
+                           fog: 0.24, light: Self.warmLight, label: "leak")
         let under = frame(index: 0, border: true, scanGain: 0.25, scene: testScene,
                           light: Self.warmLight, label: "under")
         let over = frame(index: 0, border: true, scanGain: 4, scene: testScene,
@@ -256,18 +268,24 @@ struct WholeRollOddFramesTests {
                                maximumScene: Self.neutralWhite, light: Self.warmLight, label: "crop")
         let clipped = frame(index: 0, border: true, scanGain: 1.4, scene: testScene,
                             light: Self.warmLight, clippedRed: true, label: "clip")
-        let red = frame(index: 0, border: true, scanGain: 1, scene: RGBValue(red: 0.95, green: 0.06, blue: 0.03),
+        let redScene = RGBValue(red: 0.95, green: 0.06, blue: 0.03)
+        let red = frame(index: 0, border: true, scanGain: 1, scene: redScene,
                         maximumScene: RGBValue(red: 0.95, green: 0.06, blue: 0.03), light: Self.warmLight, label: "red")
-        let night = frame(index: 0, border: true, scanGain: 1, scene: ColorChecker.referenceLinear[23],
+        let nightScene = ColorChecker.referenceLinear[23]
+        let night = frame(index: 0, border: true, scanGain: 1, scene: nightScene,
                           maximumScene: ColorChecker.referenceLinear[23], light: Self.warmLight, label: "night")
         let neutral = frame(index: 0, border: true, scanGain: 1, scene: testScene,
                             light: Self.warmLight, label: "ideal")
+        let redIdeal = frame(index: 0, border: true, scanGain: 1, scene: redScene,
+                             light: Self.warmLight, label: "red-ideal")
+        let nightIdeal = frame(index: 0, border: true, scanGain: 1, scene: nightScene,
+                               light: Self.warmLight, label: "night-ideal")
         let scenarios: [(String, [Frame], [Frame])] = [
-            ("blank-1", [blank], [neutral]), ("blank-6", blank6, Array(repeating: neutral, count: 6)),
+            ("blank-1", [blank], [blank]), ("blank-6", blank6, Array(repeating: blank, count: 6)),
             ("fogged-leader", [fogged], [neutral]), ("light-leaked-leader", [leaked], [neutral]),
             ("under-2EV", [under], [neutral]), ("over-2EV", [over], [neutral]),
             ("borderless", [borderless], [neutral]), ("clipped-red-base", [clipped], [neutral]),
-            ("red-fill", [red], [neutral]), ("night", [night], [neutral])
+            ("red-fill", [red], [redIdeal]), ("night", [night], [nightIdeal])
         ]
         var rows = [
             "| case | GOOD mean ΔE00 | GOOD max ΔE00 | ODD mean ΔE00 | ODD max ΔE00 | auto mean | auto max | Dmin | white | cast | shared |",
@@ -277,13 +295,18 @@ struct WholeRollOddFramesTests {
             let result = try probe(baseline, odd, ideal: ideal)
             rows.append("| \(name) | \(result.goodMean) | \(result.goodMax) | \(result.oddMean) | \(result.oddMax) | \(result.autoMean) | \(result.autoMax) | \(result.baseContributors) | \(result.whiteContributors) | \(result.castConfidence) | \(result.shared ? 1 : 0) |")
         }
+        rows += [
+            "",
+            "| measured source | G/R | B/G or B/R |",
+            "|---|---:|---:|",
+            "| Roll 107 raw detector, partly picture area | 0.957–0.996 | B/G 0.348–0.392 |",
+            "| Roll 107 Windows stored values | 0.44–0.45 | B/R 0.13–0.14 |"
+        ]
+        rows += try borderlessFactorRows()
         if let path = ProcessInfo.processInfo.environment["JNL_ODD_REPORT"] {
-            let url = URL(fileURLWithPath: path)
-            let previous = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-            let separator = previous.isEmpty ? "" : "\n"
-            try (previous + separator + rows.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+            try rows.joined(separator: "\n").appending("\n").write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
         }
-        #expect(rows.count == scenarios.count + 2)
+        #expect(rows.count > scenarios.count + 2)
     }
 
     @Test("Known issue: a scanner exposure step loses one shared reference")
@@ -304,18 +327,7 @@ struct WholeRollOddFramesTests {
 
     @Test("Real Windows base values compare by exposure factor and channel ratio")
     func realExposureEvidence() throws {
-        let roll100 = [0.47, 0.47, 0.48, 0.39, 0.38, 0.38, 0.26, 0.17, 0.19, 0.19, 0.20, 0.20, 0.15, 0.20, 0.19]
         let roll107 = [0.36, 0.32, 0.35, 0.39, 0.32, 0.33, 0.34, 0.35, 0.43, 0.31, 0.30, 0.31, 0.19, 0.19, 0.20, 0.32, 0.30, 0.30, 0.29, 0.29, 0.30, 0.32, 0.25, 0.27, 0.30, 0.34, 0.38, 0.26, 0.35, 0.34, 0.33, 0.28, 0.34, 0.25, 0.30]
-        let rows = [
-            "| roll | frames | green min | green max | Dmin contributors | shared range | max ratio error | borderless using Dmin |",
-            "|---|---:|---:|---:|---:|---:|---:|---:|",
-            realExposureRows(roll100, name: "100"), realExposureRows(roll107, name: "107")
-        ]
-        if let path = ProcessInfo.processInfo.environment["JNL_ODD_REPORT"] {
-            let url = URL(fileURLWithPath: path)
-            let previous = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-            try (previous + "\n" + rows.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
-        }
         withKnownIssue("The real rolls span more than the 8% absolute-base rule") {
             #expect(RollDensityReference.make(
                 from: (0..<roll107.count).map { index in
@@ -323,6 +335,11 @@ struct WholeRollOddFramesTests {
                 }, flatFieldRevision: nil
             ) != nil)
         }
+    }
+
+    @Test("Borderless factor error is measured against today's fallback")
+    func borderlessFactorError() throws {
+        #expect((try borderlessFactorRows()).count == 7)
     }
 
     @Test("5207 and 5219 proxies keep their measured base")
