@@ -106,9 +106,42 @@ package extension LibraryStore {
         return notes
     }
 
+    private func computeExposureHint(for roll: FilmRoll, signature: [ExposureHintSignature]) {
+        let fingerprint = exposureHintRevisions[roll.id, default: 0]
+        let scans = consistencyAssets(of: roll).enumerated().compactMap { index, asset -> RollScan? in
+            RollScan(id: asset.id, number: index + 1, statistics: asset.filmAnalysis?.densityStatistics,
+                     isBlackAndWhite: asset.isBlackAndWhite == true)
+        }
+        let hint = RollConsistencyReport(scans).exposureHint
+        let message = hint.map { StudioMessage("consistency.exposureHint", "翻拍曝光有变化：%@", exposureHintDetail($0)) }
+        exposureHintCache[roll.id] = (fingerprint, signature, hint, message)
+        exposureHintDirtyRolls.remove(roll.id)
+    }
+
+    private func refreshExposureHint(for roll: FilmRoll) {
+        let signature = roll.exposureHintSignature
+        if let cached = exposureHintCache[roll.id], cached.signature == signature,
+           !exposureHintDirtyRolls.contains(roll.id) { return }
+        computeExposureHint(for: roll, signature: signature)
+    }
+
+    func refreshExposureHints(for rolls: [FilmRoll]) {
+        let now = Date.now
+        guard now.timeIntervalSince(exposureHintLastCheck) >= 0.5 else { return }
+        exposureHintLastCheck = now
+        let dirty = exposureHintDirtyRolls
+        for roll in rolls where dirty.contains(roll.id) || exposureHintCache[roll.id] == nil {
+            let signature = roll.exposureHintSignature
+            guard exposureHintCache[roll.id]?.signature != signature || dirty.contains(roll.id) else { continue }
+            computeExposureHint(for: roll, signature: signature)
+        }
+        exposureHintDirtyRolls.subtract(dirty)
+    }
+
     func invalidateExposureHint(for rollID: UUID) {
         exposureHintEpoch &+= 1
         exposureHintRevisions[rollID, default: 0] &+= 1
+        exposureHintDirtyRolls.insert(rollID)
         exposureHintCache.removeValue(forKey: rollID)
     }
 
@@ -119,6 +152,7 @@ package extension LibraryStore {
     func pruneExposureHintCache(keeping ids: Set<UUID>) {
         exposureHintCache = exposureHintCache.filter { ids.contains($0.key) }
         exposureHintRevisions = exposureHintRevisions.filter { ids.contains($0.key) }
+        exposureHintDirtyRolls = exposureHintDirtyRolls.filter { ids.contains($0) }
     }
 
     func exposureHintSnapshotRevision() -> (epoch: Int, collection: Int) {
@@ -127,18 +161,8 @@ package extension LibraryStore {
 
     /// Exposure hint for a roll even before its consistency panel is opened.
     func exposureHintMessage(of roll: FilmRoll) -> StudioMessage? {
-        let fingerprint = exposureHintRevisions[roll.id, default: 0]
-        if let cached = exposureHintCache[roll.id], cached.fingerprint == fingerprint {
-            return cached.message
-        }
-        let scans = consistencyAssets(of: roll).enumerated().compactMap { index, asset -> RollScan? in
-            RollScan(id: asset.id, number: index + 1, statistics: asset.filmAnalysis?.densityStatistics,
-                     isBlackAndWhite: asset.isBlackAndWhite == true)
-        }
-        let hint = RollConsistencyReport(scans).exposureHint
-        let message = hint.map { StudioMessage("consistency.exposureHint", "翻拍曝光有变化：%@", exposureHintDetail($0)) }
-        exposureHintCache[roll.id] = (fingerprint, hint, message)
-        return message
+        refreshExposureHint(for: roll)
+        return exposureHintCache[roll.id]?.message
     }
 
     private func exposureHintDetail(_ hint: RollExposureHint) -> String {

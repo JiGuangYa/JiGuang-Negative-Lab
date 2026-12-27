@@ -82,7 +82,7 @@ package struct PreviewRenderGeometry: Equatable {
 @Observable
 package final class LibraryStore {
     package var rolls: [FilmRoll] = [] {
-        didSet { libraryContentDidChange(from: oldValue) }
+        didSet { libraryContentDidChange() }
     }
     package var selectedRollID: UUID? {
         didSet {
@@ -652,10 +652,12 @@ package final class LibraryStore {
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?
     @ObservationIgnored var consistencyIsStale = false
-    @ObservationIgnored var exposureHintCache: [UUID: (fingerprint: Int, hint: RollExposureHint?, message: StudioMessage?)] = [:]
+    @ObservationIgnored var exposureHintCache: [UUID: (fingerprint: Int, signature: [ExposureHintSignature], hint: RollExposureHint?, message: StudioMessage?)] = [:]
     @ObservationIgnored var exposureHintRevisions: [UUID: Int] = [:]
+    @ObservationIgnored var exposureHintDirtyRolls = Set<UUID>()
     @ObservationIgnored var exposureHintEpoch = 0
     @ObservationIgnored var exposureHintCollectionRevision = 0
+    @ObservationIgnored var exposureHintLastCheck = Date.distantPast
     /// See `LibraryStore+ScanCheck.swift`. By family.
     package internal(set) var scanWarnings: [UUID: [ScanWarning]] = [:]
     @ObservationIgnored var scanChecks: [UUID: MeasuredScan] = [:]
@@ -3098,26 +3100,10 @@ package final class LibraryStore {
         return found
     }
 
-    private func libraryContentDidChange(from previous: [FilmRoll]) {
-        let old = Dictionary(uniqueKeysWithValues: previous.map { ($0.id, $0.exposureHintSignature) })
-        let current = Dictionary(uniqueKeysWithValues: rolls.map { ($0.id, $0.exposureHintSignature) })
-        let oldActive = Set(previous.filter { $0.removedAt == nil }.map(\.id))
-        let currentActive = Set(rolls.filter { $0.removedAt == nil }.map(\.id))
-        if oldActive != currentActive { exposureHintCollectionRevision &+= 1 }
-        let changedIDs = Set(old.keys).union(current.keys).filter { old[$0] != current[$0] }
-        for id in changedIDs {
-            if current[id] == nil {
-                exposureHintCache.removeValue(forKey: id)
-                exposureHintRevisions.removeValue(forKey: id)
-            } else {
-                invalidateExposureHint(for: id)
-            }
-        }
-        let stitchedParts = rolls.filter { roll in
-            roll.assets.contains { asset in asset.stitchedInto.map(changedIDs.contains) == true }
-        }.map(\.id)
-        invalidateExposureHints(for: stitchedParts)
+    private func libraryContentDidChange() {
         if !isMutatingAssetInPlace {
+            exposureHintDirtyRolls.formUnion(rolls.map(\.id))
+            exposureHintCollectionRevision &+= 1
             assetLocationsAreValid = false
             // Structural edits (including undo) can replace the profile at
             // any index. Even corrupt payloads can share a revision UUID.
@@ -3127,7 +3113,7 @@ package final class LibraryStore {
                 }
             }
             // Imports, undo, trash, flat-field changes and the like can move
-            // any roll base; in-place edits are checked in `mutateAsset`.
+            // any roll base. In-place edits are checked in `mutateAsset`.
             refreshRollDensityReferences(in: nil)
             setNeedsConsistency()
         }

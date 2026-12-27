@@ -65,7 +65,8 @@ struct ExposureHintCacheTests {
         store.createVirtualCopies()
         let changedCopy = try #require(cacheFingerprint(session, roll))
         #expect(store.rolls[0].assets.map(\.isVirtualCopy).contains(true))
-        #expect(changedCopy != changedKind)
+        #expect(changedCopy == changedKind)
+        #expect(hintText(session, roll) != nil)
 
         let copy = try #require(store.rolls[0].assets.first { $0.isVirtualCopy })
         store.mutateAsset(copy.id) { $0.trashedAt = Date(timeIntervalSinceReferenceDate: 1) }
@@ -129,6 +130,30 @@ struct ExposureHintCacheTests {
             #expect(store.exposureHintCache.count == rollCount)
             #expect(revisions.count == 1)
         }
+    }
+
+    @Test("Undo restores hint text after trash and reanalysis")
+    func undoRestoresVisibleHint() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let store = session.bridge.store
+        let assets = makeAssets(6, in: session.root)
+        for asset in assets { try Data("scan".utf8).write(to: asset.url) }
+        let roll = FilmRoll(name: "Undo", assets: assets)
+        store.rolls = [roll]
+        store.selectedRollID = roll.id
+        store.selectedAssetID = assets[0].id
+        let before = try #require(hintText(session, roll))
+
+        store.moveSelectionToTrash()
+        _ = hintText(session, roll)
+        store.perform(.undo)
+        #expect(hintText(session, roll) == before)
+
+        store.reanalyzeSelectedFilm()
+        for _ in 0..<200 where store.isRendering { try await Task.sleep(for: .milliseconds(5)) }
+        store.perform(.undo)
+        #expect(hintText(session, roll) == before)
     }
 
 }

@@ -61,6 +61,7 @@ extension StudioBridge {
         let active = store.activeRolls
         let activeIDs = Set(active.map(\.id))
         store.pruneExposureHintCache(keeping: activeIDs)
+        store.refreshExposureHints(for: active)
         let hints = Dictionary(uniqueKeysWithValues: active.compactMap { roll in
             store.exposureHintMessage(of: roll).map { (roll.id.uuidString, $0.text) }
         })
