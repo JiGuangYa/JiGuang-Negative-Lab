@@ -26,7 +26,11 @@ public extension Renderer {
         func coverage(_ point: NormalizedPoint) -> Double {
             guard let matte, matte.isValid else { return 0 }
             if !matte.holes.isEmpty {
-                let feather = 1.5 / Double(max(geometry.outputSize.width, geometry.outputSize.height))
+                let sourcePerOutput = max(
+                    Double(matte.size.width) / Double(geometry.outputSize.width),
+                    Double(matte.size.height) / Double(geometry.outputSize.height)
+                )
+                let feather = 1.5 * sourcePerOutput
                 return matte.coverage(at: point, feather: feather)
             }
             let x = point.x * Double(matte.size.width) - 0.5

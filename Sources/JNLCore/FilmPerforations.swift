@@ -18,6 +18,9 @@ struct FilmPerforations: Hashable, Sendable {
     var openLight: [Bool]
     /// Perforations found; 0 when only an open gap beside the film was seen.
     var count: Int
+    /// Measured hole outlines in source pixel coordinates, normalized from the
+    /// bottom left. These come from the same luminance mask as `openLight`.
+    var outlines: [FilmEdgeHole]
 
     /// Kodak and Bell & Howell holes: 4.75 mm apart and 1.85 to 1.98 mm wide.
     private static let pitchToWidth = 1.9...3.1
@@ -54,7 +57,8 @@ struct FilmPerforations: Hashable, Sendable {
                 return FilmPerforations(
                     base: ring.base, baseSampleCount: ring.count,
                     pictureLimits: limits(rows, along: sideways ? height : width, across: sideways ? width : height, sideways: sideways),
-                    openLight: ring.blocked, count: rows.reduce(0) { $0 + $1.count }
+                    openLight: ring.blocked, count: rows.reduce(0) { $0 + $1.count },
+                    outlines: outlines(rows, width: width, height: height, sideways: sideways)
                 )
             }
         }
@@ -65,7 +69,7 @@ struct FilmPerforations: Hashable, Sendable {
         guard area >= width * height / 500, area <= width * height * 2 / 5,
               let ring = clearFilm(pixels, beside: open, light: open, width, height, isMasked: true) else { return nil }
         return FilmPerforations(base: ring.base, baseSampleCount: ring.count,
-                                pictureLimits: .wholeFrame, openLight: ring.blocked, count: 0)
+                                pictureLimits: .wholeFrame, openLight: ring.blocked, count: 0, outlines: [])
     }
 
     // MARK: Holes
@@ -100,6 +104,27 @@ struct FilmPerforations: Hashable, Sendable {
                Double(blob.area) >= 0.6 * blob.width * blob.height { result.append(blob) }
         }
         return result
+    }
+
+    private static func outlines(_ rows: [[Blob]], width: Int, height: Int, sideways: Bool) -> [FilmEdgeHole] {
+        rows.joined().map { blob in
+            let hole = sideways ? blob.turned : blob
+            let center = NormalizedPoint(
+                x: hole.x / Double(width),
+                y: 1 - hole.y / Double(height)
+            )
+            let area = Double(hole.area)
+            let rectangle = hole.width * hole.height
+            let radius = min(hole.width, hole.height) * 0.45
+            let estimated = sqrt(max(0, rectangle - area) / max(1, 4 - Double.pi))
+            return FilmEdgeHole(
+                center: center,
+                width: hole.width / Double(width),
+                height: hole.height / Double(height),
+                cornerRadiusPixels: min(radius, estimated),
+                pixelSize: FilmEdgePixelSize(width: width, height: height)
+            )
+        }
     }
 
     /// Up to two rows of equal holes at equal distances, the one with the

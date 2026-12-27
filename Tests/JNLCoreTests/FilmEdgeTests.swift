@@ -93,13 +93,20 @@ struct FilmEdgeTests {
     }
 
     @Test func outlinedHoleHasOnlyTwoOrThreePixelsOfTransitionAt6000Pixels() {
-        let hole = FilmEdgeHole(center: .init(x: 0.5, y: 0.5), width: 0.2, height: 0.3)
-        let matte = FilmEdgeMatte(size: .init(width: 64, height: 64), holes: [hole])
-        let feather = 1.5 / 6000.0
-        let samples = (0..<20).map { index in
-            matte.coverage(at: .init(x: 0.6 + Double(index - 10) / 6000, y: 0.5), feather: feather)
+        let size = FilmEdgePixelSize(width: 6000, height: 5200)
+        let hole = FilmEdgeHole(
+            center: .init(x: 0.5, y: 0.5), width: 1200 / 6000.0, height: 1800 / 5200.0,
+            cornerRadiusPixels: 220, pixelSize: size
+        )
+        let matte = FilmEdgeMatte(size: size, holes: [hole])
+        func transition(_ values: [Double]) -> Int { values.filter { $0 > 0.05 && $0 < 0.95 }.count }
+        let straight = (-4...4).map { i in
+            matte.coverage(at: .init(x: 0.5 + (600 + Double(i)) / 6000, y: 0.5), feather: 1.5)
         }
-        let transition = samples.filter { $0 > 0.05 && $0 < 0.95 }.count
-        #expect(transition <= 3)
+        let corner = (-4...4).map { i in
+            matte.coverage(at: .init(x: 0.5 + (600 + Double(i)) / 6000, y: 0.5 + (900 + Double(i)) / 5200), feather: 1.5)
+        }
+        #expect(transition(straight) >= 1 && transition(straight) <= 3)
+        #expect(transition(corner) >= 1 && transition(corner) <= 3)
     }
 }

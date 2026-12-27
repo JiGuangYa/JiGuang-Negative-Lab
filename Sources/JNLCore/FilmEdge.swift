@@ -108,38 +108,75 @@ public struct FilmEdgeMatte: Codable, Equatable, Hashable, Sendable {
                 y: Int((point.y * Double(size.height)).rounded())
             )
         }
-        return holes.map { $0.coverage(at: point, feather: feather) }.max() ?? 0
+        return holes.map { $0.coverage(at: point, featherPixels: feather) }.max() ?? 0
     }
 }
 
 public struct FilmEdgeHole: Codable, Equatable, Hashable, Sendable {
     public let center: NormalizedPoint
     public let width, height: Double
-    public let cornerRadius: Double
+    public let cornerRadiusPixels: Double
+    public let pixelSize: FilmEdgePixelSize?
 
-    public init(center: NormalizedPoint, width: Double, height: Double, cornerRadius: Double = 0.18) {
+    public init(
+        center: NormalizedPoint, width: Double, height: Double,
+        cornerRadiusPixels: Double = 0, pixelSize: FilmEdgePixelSize? = nil
+    ) {
         self.center = center
         self.width = width
         self.height = height
-        self.cornerRadius = cornerRadius
+        self.cornerRadiusPixels = cornerRadiusPixels
+        self.pixelSize = pixelSize
     }
 
     public var isValid: Bool {
         width > 0 && height > 0 && width <= 1 && height <= 1
-            && center.x.isFinite && center.y.isFinite && cornerRadius >= 0 && cornerRadius <= 0.5
+            && center.x.isFinite && center.y.isFinite && cornerRadiusPixels >= 0
     }
 
     /// Smooth rounded-rectangle coverage in normalized matte coordinates.
-    public func coverage(at point: NormalizedPoint, feather: Double = 0) -> Double {
-        let dx = abs(point.x - center.x) / width
-        let dy = abs(point.y - center.y) / height
-        let radius = min(0.5, cornerRadius)
-        let qx = max(dx - (0.5 - radius), 0)
-        let qy = max(dy - (0.5 - radius), 0)
-        let distance = hypot(qx, qy) - radius
-        guard feather > 0 else { return distance <= 0 ? 1 : 0 }
-        let t = min(1, max(0, 0.5 + (-distance / feather)))
+    public func coverage(at point: NormalizedPoint, featherPixels: Double = 0) -> Double {
+        let size = pixelSize ?? FilmEdgePixelSize(width: 1_000, height: 1_000)
+        let px = (point.x - center.x) * Double(size.width)
+        let py = (point.y - center.y) * Double(size.height)
+        let halfWidth = width * Double(size.width) / 2
+        let halfHeight = height * Double(size.height) / 2
+        let radius = min(cornerRadiusPixels, min(halfWidth, halfHeight))
+        let qx = max(abs(px) - (halfWidth - radius), 0)
+        let qy = max(abs(py) - (halfHeight - radius), 0)
+        let distance = radius - hypot(qx, qy)
+        guard featherPixels > 0 else { return distance >= 0 ? 1 : 0 }
+        let t = min(1, max(0, 0.5 + distance / featherPixels))
         return t * t * (3 - 2 * t)
+    }
+}
+
+public struct FilmEdgeOutline: Codable, Equatable, Hashable, Sendable {
+    public let holes: [FilmEdgeHole]
+    public let frameCorners: [NormalizedPoint]
+
+    public init(holes: [FilmEdgeHole], frameCorners: [NormalizedPoint]) {
+        self.holes = holes
+        self.frameCorners = frameCorners
+    }
+}
+
+/// The one public entry point for the shared hole test. T7 can replace the
+/// luminance classifier inside `FilmPerforations.find` without changing either
+/// renderer or the picker.
+public enum FilmEdgeDetector {
+    public static func outlines(rgba: [Float], width: Int, height: Int) -> FilmEdgeOutline? {
+        guard let film = FilmPerforations.find(rgba: rgba, width: width, height: height), !film.outlines.isEmpty else {
+            return nil
+        }
+        let frame = film.pictureLimits
+        return FilmEdgeOutline(
+            holes: film.outlines,
+            frameCorners: [
+                .init(x: frame.x, y: frame.y), .init(x: frame.maxX, y: frame.y),
+                .init(x: frame.maxX, y: frame.maxY), .init(x: frame.x, y: frame.maxY)
+            ]
+        )
     }
 }
 
