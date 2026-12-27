@@ -3189,3 +3189,5 @@
 "filmEdge.reason.outsideRoll" = "请选择本卷中的照片。";
 "filmEdge.reason.noWholeHolesOnBothSides" = "两侧都没有找到完整的齿孔。";
 "filmEdge.reason.noBelievableAperture" = "保存的画幅不是可信的完整画幅开口。";
+"片边" = "片边";
+"本卷片边" = "本卷片边";

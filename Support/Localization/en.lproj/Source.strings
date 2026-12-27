@@ -621,3 +621,5 @@
 "打包胶卷" = "Package Roll";
 "导入胶卷包" = "Import Roll Package";
 "存储当前" = "Save";
+"片边" = "Film edge";
+"本卷片边" = "Roll film edge";
