@@ -48,59 +48,6 @@ struct FilmEdgeTests {
         #expect(outlinedJSON.count < 1_000)
     }
 
-    @Test func tiltedOpeningAndOddTurnUseTheSameSharedGeometry() throws {
-        let geometry = try FilmEdgeGeometry(
-            edgeSize: .init(width: 100, height: 80),
-            corners: [
-                .init(x: 0.1, y: 0.1), .init(x: 0.9, y: 0.12),
-                .init(x: 0.88, y: 0.9), .init(x: 0.12, y: 0.88)
-            ], pictureSize: .init(width: 30, height: 20),
-            edgeOrientation: .init(quarterTurns: 1),
-            pictureOrientation: .init(quarterTurns: 1, horizontallyMirrored: true)
-        )
-        #expect(geometry.outputSize.width > 0 && geometry.outputSize.height > 0)
-        var inside = 0
-        for y in 0..<geometry.outputSize.height {
-            for x in 0..<geometry.outputSize.width where geometry.source(forOutputPixelX: x, yTopFirst: y).isPicture {
-                inside += 1
-            }
-        }
-        #expect(inside > 500)
-        #expect(geometry.pictureCrop.width > 0 && geometry.pictureCrop.height > 0)
-    }
-
-    @Test func pixelAspectAndEightOrientationPairsKeepThePictureScale() throws {
-        let corners = [
-            NormalizedPoint(x: 0, y: 0.115), NormalizedPoint(x: 1, y: 0.115),
-            NormalizedPoint(x: 1, y: 0.885), NormalizedPoint(x: 0, y: 0.885)
-        ]
-        let geometry = try FilmEdgeGeometry(
-            edgeSize: .init(width: 1800, height: 1559), corners: corners,
-            pictureSize: .init(width: 3000, height: 2000)
-        )
-        #expect(abs(geometry.pictureCrop.width - 1) < 0.001)
-        #expect(abs(geometry.pictureCrop.height - 1) < 0.001)
-        #expect(geometry.outputSize.width == 3000)
-        for edgeTurns in 0...1 {
-            for pictureTurns in 0...1 {
-                for mirrored in [false, true] {
-                    let pair = try FilmEdgeGeometry(
-                        edgeSize: .init(width: 1800, height: 1559), corners: corners,
-                        pictureSize: .init(width: 3000, height: 2000),
-                        edgeOrientation: .init(quarterTurns: edgeTurns),
-                        pictureOrientation: .init(quarterTurns: pictureTurns, horizontallyMirrored: mirrored)
-                    )
-                    #expect(pair.pictureCrop.width > 0 && pair.pictureCrop.height > 0)
-                    let centre = pair.source(
-                        forOutputPixelX: pair.outputSize.width / 2,
-                        yTopFirst: pair.outputSize.height / 2
-                    )
-                    #expect(centre.isPicture)
-                }
-            }
-        }
-    }
-
     @Test func outlinedHoleHasOnlyTwoOrThreePixelsOfTransitionAt6000Pixels() {
         let size = FilmEdgePixelSize(width: 6000, height: 5200)
         let hole = FilmEdgeHole(

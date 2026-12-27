@@ -119,8 +119,6 @@ struct Pipeline: Sendable {
 
     func native(_ x: Int, _ y: Int) -> RGB {
         let g = geometry
-        if let edge = processing.rollEdge(Float(g.source.x + g.offsetX + Double(x)),
-                                          Float(g.source.maxY - g.offsetY - 1 - Double(y))) { return edge }
         if g.turns == 0 && !g.flip && g.correction.isIdentity {
             return process(Int(g.source.x + g.offsetX) + x, Int(g.source.maxY - g.offsetY) - 1 - y)
         }
@@ -140,7 +138,6 @@ struct Pipeline: Sendable {
         // continuous image coordinate, including fractional crop origins.
         let factor = draft ? 1 : samplingFactor(1 / plan.scale)
         let (u, v) = geometry.inverse((Double(x) + 0.5 + plan.shiftX) / plan.scale, (Double(y) + 0.5 + plan.shiftY) / plan.scale)
-        if let edge = processing.rollEdge(Float(u), Float(v)) { return edge }
         if factor == 1 {
             let raw = upright.sample(u, v)
             return processing.chromaNoise > 0 ? processed(raw, Float(u), Float(v)) : sampled(raw, u, v)
