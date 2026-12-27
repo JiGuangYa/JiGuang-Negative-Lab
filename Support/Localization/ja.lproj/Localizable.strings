@@ -1459,11 +1459,11 @@
 "windows.consistency.measuring" = "%@ 枚を測定中…";
 "windows.consistency.even" = "ロール全体がそろっています。外れたコマはありません";
 "consistency.exposureHint" = "複写の露出が変わりました：%@";
+"consistency.exposure-short" = "複写の露出が変わりました";
 "consistency.lampApertureAdvice" = "。光源を十分に暖め、絞りリングをテープで固定してください";
 "consistency.manualExposureAdvice" = "。ロール全体で手動露出を使ってください";
 "consistency.baseDifference" = "約 %@ EV";
 "consistency.shutterRange" = "（シャッター %@）";
-"consistency.lightOrAperture" = "。複写光源または絞りが変わった可能性があります";
 "consistency.shutter" = "シャッター %@";
 "consistency.aperture" = "絞り %@";
 "consistency.iso" = "ISO %@";

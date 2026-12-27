@@ -90,7 +90,6 @@ function Row({
     counts = useUI((s) => s.state.counts),
     selected = useUI((s) => (album ? s.state.selectedAlbumID : s.state.selectedRollID))
   const missing = useUI((s) => missingIn(s.state))
-  const exposureHint = useUI((s) => r && s.state.rollExposureHints?.[r.id])
   const item = r ?? album,
     hasMenu = !!item || id === 'trash'
   const active = section === id && (!item || item.id === selected)
@@ -128,16 +127,6 @@ function Row({
           <Badge>{counts[item?.id ?? id] ?? 0}</Badge>
         </span>
       </B>
-      {r && exposureHint && (
-        <B
-          data-feature="library.roll-exposure-hint"
-          className={s.more}
-          icon={<Warning16Regular className="warn" />}
-          title={exposureHint}
-          label={exposureHint}
-          onClick={() => command({ type: 'consistency', action: 'open', rollID: r.id })}
-        />
-      )}
       {hasMenu && (
         <B
           className={s.more}
@@ -637,6 +626,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     ordered = useUI((s) => !!s.state.albumOrder)
   const album = useUI((s) => ownAlbum(s) ?? s.state.smartAlbums.find((x) => x.id === s.state.selectedAlbumID))
   const title = section === 'roll' ? (r?.name ?? t('library')) : section === 'smartAlbum' && album ? album.name : t(section)
+  const rollExposureHint = useUI((s) => r && s.state.rollExposureHints?.[r.id])
   return (
     <section className={strip ? s.strip : s.contact} data-feature="share.drag-out" aria-label={strip ? t('shell.filmstrip') : undefined}>
       {strip && ids.length > 0 && (
@@ -653,6 +643,18 @@ export function Contact({ strip = false }: { strip?: boolean }) {
           <div className="grow cut">
             <h1 className="cut" data-tip={title}>{title}</h1>
             <small>{t(ids.length === 1 ? 'frame' : 'frames', ids.length)}</small>
+            {rollExposureHint && (
+              <button
+                type="button"
+                data-feature="library.roll-exposure-hint"
+                className="dim row"
+                title={rollExposureHint}
+                onClick={() => command({ type: 'consistency', action: 'open', rollID: r!.id })}
+              >
+                <Warning16Regular />
+                {t('consistency.exposure-short')}
+              </button>
+            )}
           </div>
           {section === 'missingOriginals' && (
             <Action data-feature="library.find-originals" icon={<FolderSearch20Regular />} />

@@ -1462,11 +1462,11 @@
 "windows.consistency.measuring" = "正在测量 %@ 张…";
 "windows.consistency.even" = "整卷一致，没有异常画格";
 "consistency.exposureHint" = "翻拍曝光有变化：%@";
+"consistency.exposure-short" = "翻拍曝光有变化";
 "consistency.lampApertureAdvice" = "，检查灯箱预热，并用胶带固定光圈环";
 "consistency.manualExposureAdvice" = "，请整卷使用手动曝光";
 "consistency.baseDifference" = "约 %@ 档";
 "consistency.shutterRange" = "（快门 %@）";
-"consistency.lightOrAperture" = "，可能是翻拍光源或光圈变化";
 "consistency.shutter" = "快门 %@";
 "consistency.aperture" = "光圈 %@";
 "consistency.iso" = "ISO %@";
