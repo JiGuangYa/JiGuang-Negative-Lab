@@ -1461,7 +1461,14 @@
 "windows.consistency.table" = "Show as a table";
 "windows.consistency.measuring" = "Measuring %@ frames…";
 "windows.consistency.even" = "The roll is even. No outliers";
-"consistency.exposureHint" = "The camera exposure changed between %@. Use one manual exposure for the whole roll.";
+"consistency.exposureHint" = "Exposure changed: %@. Use one manual exposure for the whole roll.";
+"consistency.baseDifference" = "about %@ EV";
+"consistency.shutterRange" = " (shutter %@)";
+"consistency.lightOrAperture" = ", likely a lamp or aperture change";
+"consistency.shutter" = "Shutter %@";
+"consistency.aperture" = "Aperture %@";
+"consistency.iso" = "ISO %@";
+"consistency.exposure-hint" = "Roll exposure hint";
 "windows.consistency.found" = "%@ frames differ from the roll";
 "windows.consistency.foundOne" = "1 frame differs from the roll";
 "windows.consistency.tooFew" = "Comparing takes at least 3 frames scanned with the same camera";
@@ -1944,6 +1951,8 @@
 "windows.scan.soft" = "Clearly less sharp than the rest of the roll; the scan may be out of focus";
 "windows.scan.brief.exposureChanged" = "Exposure changed";
 "windows.scan.exposureChanged" = "This frame was exposed differently from the earlier ones. The film is still on the stand, so you can shoot it again now.";
+"windows.scan.brief.rollExposureHint" = "Roll exposure changed";
+"windows.scan.rollExposureHint" = "The roll exposure changed. Open Roll Consistency for details, then use one manual exposure for the whole roll.";
 "windows.inspector.info.exported" = "Last export";
 "windows.inspector.info.exported-file" = "Show exported file";
 "windows.studio.nothingChanged" = "No photos have changed since their export";
@@ -2060,6 +2069,8 @@
 "tether.title" = "Tethered Capture";
 "tether.subtitle" = "Every photo the camera takes goes straight into JNL.";
 "tether.hint" = "Set your camera’s tethering software to save to this folder. Of a RAW + JPEG pair, only the RAW is imported.";
+"tether.copyingChecklist" = "Before you start: manual exposure and fixed white balance for the roll. Set the green histogram on clear film. Leave rebate or a gap. Use RAW and even light. Take a blank-light shot for the flat field.";
+"tether.copyingGuide" = "See the full copying checklist";
 "tether.noFolder" = "Not chosen yet";
 "tether.choose" = "Choose…";
 "tether.change" = "Change…";

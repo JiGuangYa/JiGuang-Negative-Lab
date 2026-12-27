@@ -67,18 +67,28 @@ package extension LibraryStore {
             notes.append(StudioMessage("consistency.flicker", "片基忽明忽暗：胶片不会变，变的是翻拍的光源或曝光"))
         }
         if let hint = report.exposureHint {
-            let range: String
+            let detail: String
+            func phrase(_ key: String, _ fallback: String, _ value: String) -> String {
+                L10n.catalogueTitle(key, fallback: fallback).replacingOccurrences(of: "%@", with: value)
+            }
             switch hint.setting {
             case .filmBase:
-                range = String(format: "%.1f–%.1f EV", hint.minimum, hint.maximum)
+                var text = phrase("consistency.baseDifference", "约 %@ 档", String(format: "%.1f", hint.rangeEV))
+                if let low = hint.shutterMinimum, let high = hint.shutterMaximum {
+                    text += phrase("consistency.shutterRange", "（快门 %@–%@）", Self.shutterText(low) + "–" + Self.shutterText(high))
+                    if abs(log2(high / low)) <= 1 / 3 { text += L10n.catalogueTitle("consistency.lightOrAperture", fallback: "，可能是翻拍光源或光圈变化") }
+                } else {
+                    text += L10n.catalogueTitle("consistency.lightOrAperture", fallback: "，可能是翻拍光源或光圈变化")
+                }
+                detail = text
             case .shutter:
-                range = [hint.shutterMinimum, hint.shutterMaximum].compactMap { $0 }.map(Self.shutterText).joined(separator: "–")
+                detail = phrase("consistency.shutter", "快门 %@", [hint.shutterMinimum, hint.shutterMaximum].compactMap { $0 }.map(Self.shutterText).joined(separator: "–"))
             case .aperture:
-                range = [hint.apertureMinimum, hint.apertureMaximum].compactMap { $0 }.map { "f/" + String(format: "%.1f", $0) }.joined(separator: "–")
+                detail = phrase("consistency.aperture", "光圈 %@", [hint.apertureMinimum, hint.apertureMaximum].compactMap { $0 }.map { "f/" + String(format: "%.1f", $0) }.joined(separator: "–"))
             case .iso:
-                range = [hint.isoMinimum, hint.isoMaximum].compactMap { $0 }.map { String(Int($0.rounded())) }.joined(separator: "–")
+                detail = phrase("consistency.iso", "ISO %@", [hint.isoMinimum, hint.isoMaximum].compactMap { $0 }.map { String(Int($0.rounded())) }.joined(separator: "–"))
             }
-            notes.append(StudioMessage("consistency.exposureHint", "翻拍曝光在 %@ 之间变化，请整卷使用手动曝光", range))
+            notes.append(StudioMessage("consistency.exposureHint", "翻拍曝光有变化：%@。请整卷使用手动曝光", detail))
         }
         let colourless = activeRoll(consistency?.rollID).map(consistencyAssets)?.count { $0.isBlackAndWhite == true } ?? 0
         if colourless > 0 { notes.append(StudioMessage("consistency.blackAndWhite", "%@ 张黑白负片不比较偏色", colourless)) }

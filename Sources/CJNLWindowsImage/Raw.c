@@ -188,7 +188,7 @@ int32_t jnl_raw_read(JNLScan *s, float *out, int legacy) {
     if (!raw->idata.dng_version || !(ev >= -8 && ev <= 8)) ev = channels == 1 ? 0.f : .2f;
     float gain = exp2f(ev) / (65535.f * fmaxf(.0001f, raw->color.pre_mul[1]));
     int canon = 0;
-    float matrix[3][4], black[3] = {0};
+    float matrix[3][4] = {{0}}, black[3] = {0};
     memcpy(matrix, raw->color.rgb_cam, sizeof matrix);
     if (!raw->idata.dng_version && channels == 3) {
         for (unsigned i = 0; i < sizeof profiles / sizeof *profiles; ++i) {
@@ -205,6 +205,22 @@ int32_t jnl_raw_read(JNLScan *s, float *out, int legacy) {
             break;
         }
     }
+    // The decoded channel ceiling is the matrix/WB result of a full raw
+    // sample. Keep it per channel so a boosted red channel does not hide a
+    // saturated green channel, and vice versa.
+    s->clippingRed = s->clippingGreen = s->clippingBlue = 0;
+    for (int c = 0; c < 3; ++c) {
+        float sum = 0;
+        for (int k = 0; k < channels; ++k) sum += fmaxf(0, matrix[c][k]);
+        (&s->clippingRed)[c] = sum * 65535.f * gain - black[c];
+    }
+    if (canon) {
+        s->clippingRed = fminf(s->clippingRed, 1.025f);
+        s->clippingGreen = fminf(s->clippingGreen, 1.025f);
+        s->clippingBlue = fminf(s->clippingBlue, 1.025f);
+    }
+    s->clippingKnown = s->clippingRed > 0 && s->clippingGreen > 0 && s->clippingBlue > 0;
+
     unsigned pitch = w;
     unsigned divisor = raw->params.half_size ? 2 : 1;
     unsigned cw = (s->nativeWidth + divisor-1)/divisor, ch = (s->nativeHeight + divisor-1)/divisor;

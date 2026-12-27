@@ -91,7 +91,8 @@ extension Renderer {
         var values = [Float]()
         values.reserveCapacity(pixels.count * 4)
         for pixel in pixels { for channel in 0..<4 { values.append(pixel[channel]) } }
-        guard let map = ScanMap(width: width, height: height, rgba: values) else { throw RenderError.invalidSample }
+        guard let map = ScanMap(width: width, height: height, rgba: values,
+                                clippingMode: request.source.clippingMode, clippingLimits: request.source.clippingLimits) else { throw RenderError.invalidSample }
         return map
     }
 

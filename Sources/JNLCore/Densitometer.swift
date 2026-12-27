@@ -74,6 +74,13 @@ public enum ToneZone {
     }
 }
 
+/// How the untouched scan's channel ceiling should be interpreted for clipping.
+public enum ScanClippingMode: String, Codable, Hashable, Sendable {
+    case display
+    case sensor
+    case unavailable
+}
+
 /// A small copy of the untouched scan in linear light, the top row first. It
 /// answers what the densitometer asks while the pointer moves.
 public struct ScanMap: Hashable, Sendable {
@@ -81,13 +88,17 @@ public struct ScanMap: Hashable, Sendable {
     public let width: Int
     public let height: Int
     private let rgba: [Float]
+    public let clippingMode: ScanClippingMode
+    public let clippingLimits: RGBValue?
 
-    public init?(width: Int, height: Int, rgba: [Float]) {
+    public init?(width: Int, height: Int, rgba: [Float], clippingMode: ScanClippingMode = .display, clippingLimits: RGBValue? = nil) {
         guard width > 0, height > 0, width <= Int.max / height / 4 else { return nil }
         guard rgba.count == width * height * 4 else { return nil }
         self.width = width
         self.height = height
         self.rgba = rgba
+        self.clippingMode = clippingMode
+        self.clippingLimits = clippingLimits
     }
 
     /// Density of every pixel, the top row first. Where the scan holds nothing

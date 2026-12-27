@@ -53,6 +53,7 @@ import {
 import { t } from './i18n'
 import { get, ui, useAssets, useRollFor, useUI, command, client, fail, rememberLayout, missingIn, textScale } from './store'
 import { Action } from './Action'
+import { GuideLink } from './Guide'
 import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, RollGroup, LibraryFilter, PhotoAlbumState, SmartAlbum } from './bridge/generated/studio'
@@ -259,7 +260,10 @@ export function Library() {
                 onClick={(e) => group(grouping ? undefined : below(e.currentTarget))}
               />
             )}
+            <span className="row">
             <Action data-feature="shell.import" icon={<Add20Regular />} />
+            <GuideLink topic="copying" />
+          </span>
           </span>
         </h2>
         <Rolls open={toggle} />

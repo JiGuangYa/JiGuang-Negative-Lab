@@ -7979,7 +7979,8 @@
         "clipped",
         "underexposed",
         "soft",
-        "exposureChanged"
+        "exposureChanged",
+        "rollExposureHint"
       ]
     },
     "ImageMetadata": {

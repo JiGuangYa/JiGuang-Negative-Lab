@@ -39,7 +39,7 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 <!-- topic: copying -->
 ## 拍摄要点
 1. 整卷使用同一组手动快门、光圈和 ISO，不要用光圈优先或自动 ISO。厚片和薄片都保持同样的曝光，JNL 会校正它们的亮度。某一格特别厚时，可以用更长曝光重拍，但要留出片边。
-2. 在片边或画格之间的空隙上设曝光，不要对着画面或裸灯。尽量拍亮，但不能让任何颜色溢出。相机直方图来自 JPEG，所以让绿色峰值靠近右边但不要碰到边缘。橙色片基的红色峰值溢出可以忽略，齿孔溢出也不影响结果。不同相机和胶片会有一点差别，拍一组包围曝光测试最可靠。
+2. 在片边或画格之间的空隙上设曝光，不要对着画面或裸灯。尽量拍亮，但绿色不能溢出。相机直方图来自 JPEG，所以让绿色峰值靠近右边但不要碰到边缘。橙色片基的红色峰值可以碰到边缘，齿孔溢出也不影响结果。不同相机和胶片会有一点差别，拍一组包围曝光测试最可靠。
 3. 使用任意固定白平衡、RAW 和相机的基础 ISO。
 4. 每格都留一点片边或间隙，JNL 靠它测量片基。
 5. 使用均匀、全亮度且颜色好的光源，先预热；关掉房间里的灯，并遮住胶片周围的裸光，避免眩光。
@@ -883,7 +883,7 @@ A good copy saves work in every later step.
 <!-- topic: copying -->
 ## What matters
 1. Use one manual shutter speed, aperture and ISO for the whole roll. Do not use aperture priority or auto ISO. Dense and thin frames keep the same exposure because JNL corrects their brightness. If a frame is unusually dense, you may retake it longer with some rebate visible.
-2. Set the exposure on clear film at the rebate or the gap between frames, never on the picture or bare light. Make it as bright as possible without clipping any colour. The camera histogram is made from its JPEG, so bring the green peak close to the right edge without touching it. Ignore a clipped red peak for orange clear film. Clipped sprocket holes do not matter. This differs a little by camera and film, so a bracketed test shot is the sure way to check.
+2. Set the exposure on clear film at the rebate or the gap between frames, never on the picture or bare light. Make it as bright as possible without clipping green. The camera histogram is made from its JPEG, so bring the green peak close to the right edge without touching it. The red peak may touch the edge on orange clear film. Clipped sprocket holes do not matter. This differs a little by camera and film, so a bracketed test shot is the sure way to check.
 3. Use any fixed white balance, RAW and base ISO.
 4. Leave some rebate or a gap in every frame. JNL measures the film base there.
 5. Use even, full-brightness light with good colour. Let it warm up, switch off room lights and mask bare light around the film to avoid flare.

@@ -4,7 +4,7 @@ A good copy saves work in every later step.
 <!-- topic: copying -->
 ## What matters
 1. Use one manual shutter speed, aperture and ISO for the whole roll. Do not use aperture priority or auto ISO. Dense and thin frames keep the same exposure because JNL corrects their brightness. If a frame is unusually dense, you may retake it longer with some rebate visible.
-2. Set the exposure on clear film at the rebate or the gap between frames, never on the picture or bare light. Make it as bright as possible without clipping any colour. The camera histogram is made from its JPEG, so bring the green peak close to the right edge without touching it. Ignore a clipped red peak for orange clear film. Clipped sprocket holes do not matter. This differs a little by camera and film, so a bracketed test shot is the sure way to check.
+2. Set the exposure on clear film at the rebate or the gap between frames, never on the picture or bare light. Make it as bright as possible without clipping green. The camera histogram is made from its JPEG, so bring the green peak close to the right edge without touching it. The red peak may touch the edge on orange clear film. Clipped sprocket holes do not matter. This differs a little by camera and film, so a bracketed test shot is the sure way to check.
 3. Use any fixed white balance, RAW and base ISO.
 4. Leave some rebate or a gap in every frame. JNL measures the film base there.
 5. Use even, full-brightness light with good colour. Let it warm up, switch off room lights and mask bare light around the film to avoid flare.

@@ -16,12 +16,15 @@ public struct RollScan: Sendable {
     public var statistics: DensityStatistics?
     /// Black-and-white film: its brightness is compared, its colour is not.
     public var isBlackAndWhite: Bool
+    /// Ephemeral tether session scope. nil means the whole roll.
+    public var exposureSessionID: UUID?
 
-    public init(id: UUID, number: Int, statistics: DensityStatistics?, isBlackAndWhite: Bool = false) {
+    public init(id: UUID, number: Int, statistics: DensityStatistics?, isBlackAndWhite: Bool = false, exposureSessionID: UUID? = nil) {
         self.id = id
         self.number = number
         self.statistics = statistics
         self.isBlackAndWhite = isBlackAndWhite
+        self.exposureSessionID = exposureSessionID
     }
 }
 
@@ -185,16 +188,21 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
             let id: UUID
             let base: RGBValue
             let session: DensityScanSession
+            let exposureSessionID: UUID?
         }
         let borders = scans.compactMap { scan -> Border? in
             guard let statistics = scan.statistics, statistics.filmBaseSource == .filmBorder,
                   let session = statistics.scanSession, session.camera != nil,
                   statistics.filmBaseLinear.red > 0, statistics.filmBaseLinear.green > 0, statistics.filmBaseLinear.blue > 0
             else { return nil }
-            return Border(id: scan.id, base: statistics.filmBaseLinear, session: session)
+            return Border(id: scan.id, base: statistics.filmBaseLinear, session: session, exposureSessionID: scan.exposureSessionID)
+        }
+        struct CaptureGroupKey: Hashable {
+            let camera: String
+            let sessionID: UUID?
         }
         let ratioTolerance = log(1.08)
-        let grouped = Dictionary(grouping: borders, by: { $0.session.camera! })
+        let grouped = Dictionary(grouping: borders, by: { CaptureGroupKey(camera: $0.session.camera!, sessionID: $0.exposureSessionID) })
         var sawTrustworthyBorder = false
         for group in grouped.values where group.count >= Self.minimumFrames {
             let medianRed = LinearDensityAnalyzer.median(group.map { log(max($0.base.red / $0.base.green, 1e-9)) })
@@ -205,19 +213,35 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
             }
             guard matching.count >= Self.minimumFrames else { continue }
             sawTrustworthyBorder = true
-            let levels = matching.map {
-                (log2(max($0.base.red, 1e-9)) + 2 * log2(max($0.base.green, 1e-9)) + log2(max($0.base.blue, 1e-9))) / 4
+            let levels = matching.map { item -> Double in
+                let red = log2(max(item.base.red, 1e-9))
+                let green = log2(max(item.base.green, 1e-9))
+                let blue = log2(max(item.base.blue, 1e-9))
+                return (red + 2 * green + blue) / 4
             }
             let low = levels.min()!, high = levels.max()!, span = high - low
             guard span > 1 / 3 else { continue }
-            let previous = matching.map { (id: $0.id, value: (log2(max($0.base.red, 1e-9)) + 2 * log2(max($0.base.green, 1e-9)) + log2(max($0.base.blue, 1e-9))) / 4) }
+            if levels.count >= 4 {
+                let hasSingleOutlier = levels.indices.contains { excluded in
+                    let remaining = levels.enumerated().compactMap { index, value in index == excluded ? nil : value }
+                    return (remaining.max()! - remaining.min()!) <= 1 / 3
+                }
+                if hasSingleOutlier { continue }
+            }
+            let previous = matching.map { item -> (id: UUID, value: Double) in
+                let red = log2(max(item.base.red, 1e-9))
+                let green = log2(max(item.base.green, 1e-9))
+                let blue = log2(max(item.base.blue, 1e-9))
+                return (id: item.id, value: (red + 2 * green + blue) / 4)
+            }
             let changed: [UUID] = previous.enumerated().compactMap { index, frame in
                 guard index > 0 else { return nil }
                 let middle = LinearDensityAnalyzer.median(previous[..<index].map(\.value))
                 return abs(frame.value - middle) > 1 / 3 ? frame.id : nil
             }
-            let metadata = Self.metadataRanges(matching.map(\.session))
-            return RollExposureHint(setting: .filmBase, minimum: low, maximum: high, rangeEV: span,
+            let middle = LinearDensityAnalyzer.median(levels)
+            let metadata = Self.metadataRanges(matching.map { $0.session })
+            return RollExposureHint(setting: .filmBase, minimum: low - middle, maximum: high - middle, rangeEV: span,
                                     shutterMinimum: metadata.shutter.min, shutterMaximum: metadata.shutter.max,
                                     isoMinimum: metadata.iso.min, isoMaximum: metadata.iso.max,
                                     apertureMinimum: metadata.aperture.min, apertureMaximum: metadata.aperture.max,
@@ -227,14 +251,14 @@ public struct RollConsistencyReport: Codable, Hashable, Sendable {
 
         // No usable border series. Compare only EXIF dimensions present on all
         // frames of one camera. Missing and zero apertures are ignored.
-        let sessions = scans.compactMap { scan -> (id: UUID, session: DensityScanSession)? in
+        let sessions = scans.compactMap { scan -> (id: UUID, session: DensityScanSession, exposureSessionID: UUID?)? in
             guard let session = scan.statistics?.scanSession, session.camera != nil else { return nil }
-            return (scan.id, session)
+            return (scan.id, session, scan.exposureSessionID)
         }
-        for group in Dictionary(grouping: sessions, by: { $0.session.camera! }).values where group.count >= Self.minimumFrames {
-            let times = group.compactMap(\.session.exposureTimeSeconds)
-            let isos = group.compactMap(\.session.isoSpeed)
-            let apertures = group.compactMap(\.session.apertureFNumber)
+        for group in Dictionary(grouping: sessions, by: { CaptureGroupKey(camera: $0.session.camera!, sessionID: $0.exposureSessionID) }).values where group.count >= Self.minimumFrames {
+            let times = group.compactMap { $0.session.exposureTimeSeconds }
+            let isos = group.compactMap { $0.session.isoSpeed }
+            let apertures = group.compactMap { $0.session.apertureFNumber }
             let useTime = times.count == group.count
             let useISO = isos.count == group.count
             let useAperture = apertures.count == group.count

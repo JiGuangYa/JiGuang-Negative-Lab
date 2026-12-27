@@ -7,7 +7,7 @@ struct RollConsistencyTests {
     /// A frame of the simulated film as the analyser would measure it.
     private func scan(
         _ number: Int, stops: Double = 0, kelvin: Double = 5500, light: Double = 1, border: Bool = true,
-        session: DensityScanSession? = nil, scene: Double = 1
+        session: DensityScanSession? = nil, scene: Double = 1, exposureSessionID: UUID? = nil
     ) -> RollScan {
         var film = SimulatedFilm()
         film.exposureStops = stops
@@ -21,7 +21,7 @@ struct RollConsistencyTests {
             filmBaseLinear: border ? lit(film.unexposed) : shadow, maximumDensityLinear: grey(0.9),
             apertureSampleCount: 1000, filmBaseSampleCount: border ? 100 : 0,
             filmBaseSource: border ? .filmBorder : .frameHighlight, apertureHighlightLinear: shadow, scanSession: session
-        ))
+        ), exposureSessionID: exposureSessionID)
     }
 
     /// Exposure of the three layers under a black body, equal in the green.
@@ -162,6 +162,35 @@ struct RollConsistencyTests {
             scan(number, border: false, session: session(number > 3 ? 1 / 200 : 1 / 80))
         })
         #expect(noBorder.exposureHint?.setting == .shutter)
+    }
+
+    @Test("A constant shutter with a drifting base still produces a hint")
+    func constantShutterBaseDrift() throws {
+        let settings = DensityScanSession(camera: "X", exposureTimeSeconds: 1 / 80, apertureFNumber: 8, isoSpeed: 100)
+        let report = RollConsistencyReport((1...6).map { number in
+            scan(number, light: number > 3 ? 0.65 : 1, session: settings)
+        })
+        #expect(report.exposureHint?.setting == .filmBase)
+        #expect(report.exposureHint?.shutterMinimum == 1 / 80 && report.exposureHint?.shutterMaximum == 1 / 80)
+    }
+
+    @Test("One wrong border does not create a roll hint")
+    func oneWrongBorder() {
+        let settings = DensityScanSession(camera: "X", exposureTimeSeconds: 1 / 80, apertureFNumber: 8, isoSpeed: 100)
+        let report = RollConsistencyReport((1...6).map { number in
+            scan(number, light: number == 4 ? 0.5 : 1, session: settings)
+        })
+        #expect(report.exposureHint == nil)
+    }
+
+    @Test("Tether hint is scoped to its session")
+    func tetherSessionScope() {
+        let settings = DensityScanSession(camera: "X", exposureTimeSeconds: 1 / 80, apertureFNumber: 8, isoSpeed: 100)
+        let first = UUID(), second = UUID()
+        let scans = (1...6).map { number in
+            scan(number, light: number > 3 ? 0.65 : 1, session: settings, exposureSessionID: number > 3 ? second : first)
+        }
+        #expect(RollConsistencyReport(scans).exposureHint == nil)
     }
 
     @Test("Missing aperture does not create a false exposure hint")

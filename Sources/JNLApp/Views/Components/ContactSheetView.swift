@@ -427,9 +427,15 @@ struct ContactSheetView: View {
                 Text(store.emptyStateDescription)
             } actions: {
                 if store.selectedSection != .trash, store.selectedPhotoAlbum == nil {
-                    Button("导入胶片…") { store.importWithPanel() }
-                        .buttonStyle(.glassProminent)
-                        .disabled(store.isBatchRunning || store.isImporting)
+                    HStack(spacing: 10) {
+                        Button("导入胶片…") { store.importWithPanel() }
+                            .buttonStyle(.glassProminent)
+                            .disabled(store.isBatchRunning || store.isImporting)
+                        if store.activeRolls.isEmpty {
+                            Button(L10n.catalogueTitle("tether.copyingGuide", fallback: "查看完整翻拍要点")) { store.openGuide("copying") }
+                                .buttonStyle(.link)
+                        }
+                    }
                 }
             }
         }

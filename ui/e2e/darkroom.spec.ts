@@ -307,6 +307,7 @@ test('the frames of a roll are compared and the outliers selected', async ({ pag
     chart = feature(page, 'consistency.chart'),
     frames = page.locator('[data-feature="consistency.frame"]')
   await expect(panel).toBeVisible()
+  await expect(feature(page, 'consistency.exposure-hint')).toBeVisible()
   await expect(frames).toHaveCount(18)
   await expect(feature(page, 'consistency.summary')).toHaveText('3 张画格与整卷不一致')
   await expect(chart).toContainText('画格 1')

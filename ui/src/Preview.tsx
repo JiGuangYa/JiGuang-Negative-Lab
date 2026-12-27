@@ -29,6 +29,7 @@ import {
 } from '@fluentui/react-icons'
 import { get, ui, useUI, isEmpty, client, current, command, fail, notice, subscribeDraft } from './store'
 import { mark, execute, can } from './commands'
+import { GuideLink } from './Guide'
 import { Action } from './Action'
 import { t } from './i18n'
 import { B, clamp, Rating, Menu, Dot, Colors, Pick, below, type Position } from './design/Controls'
@@ -90,9 +91,12 @@ export function Preview({ dropping }: { dropping: boolean }) {
                     {dropping ? <span role="status">{t('shell.drop')}</span> : t('preview.welcome')}
                   </h1>
                   <p>{t('welcome')}</p>
-                  <Action primary data-feature="shell.import" icon={<ImageAdd20Regular />} disabled={!importable}>
-                    {t('shell.import')}
-                  </Action>
+                  <span className="row">
+                    <Action primary data-feature="shell.import" icon={<ImageAdd20Regular />} disabled={!importable}>
+                      {t('shell.import')}
+                    </Action>
+                    <GuideLink topic="copying" />
+                  </span>
                 </>
               )}
             </>

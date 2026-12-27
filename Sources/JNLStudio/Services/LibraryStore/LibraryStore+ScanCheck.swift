@@ -26,6 +26,7 @@ package extension ScanWarning {
         case .underexposed: L10n.catalogueTitle("windows.scan.brief.underexposed", fallback: "翻拍欠曝")
         case .soft: L10n.catalogueTitle("windows.scan.brief.soft", fallback: "可能失焦")
         case .exposureChanged: L10n.catalogueTitle("windows.scan.brief.exposureChanged", fallback: "曝光有变化")
+        case .rollExposureHint: L10n.catalogueTitle("windows.scan.brief.rollExposureHint", fallback: "整卷曝光有变化")
         }
     }
 
@@ -35,6 +36,7 @@ package extension ScanWarning {
         case .underexposed: L10n.catalogueTitle("windows.scan.underexposed", fallback: "翻拍欠曝，片基太暗")
         case .soft: L10n.catalogueTitle("windows.scan.soft", fallback: "明显不如整卷清晰，翻拍可能失焦")
         case .exposureChanged: L10n.catalogueTitle("windows.scan.exposureChanged", fallback: "这一张的翻拍曝光和前面不同，底片还在翻拍台上，可以现在重拍")
+        case .rollExposureHint: L10n.catalogueTitle("windows.scan.rollExposureHint", fallback: "整卷翻拍曝光有变化。请查看整卷一致性，之后整卷使用手动曝光")
         }
     }
 }
@@ -56,14 +58,17 @@ package extension LibraryStore {
     var tetheredWarnings: [ScanWarning] {
         guard let latest = tether?.latestID.flatMap(asset(withID:)),
               let roll = activeRoll(tether?.rollID), latest.trashedAt == nil else { return [] }
-        var warnings = scanWarnings(of: latest)
+        var warnings = scanWarnings(of: latest).filter { $0 != .rollExposureHint }
         var seen = Set<UUID>()
+        let sessionIDs = tether?.receivedIDs ?? []
         let scans = roll.assets.filter { asset in
-            guard asset.trashedAt == nil, asset.isSlide != true, !asset.isVirtualCopy, !asset.isVirtualFrame,
-                  !asset.isStitched, !isStitchPart(asset), seen.insert(asset.familyID).inserted else { return false }
+            guard sessionIDs.contains(asset.id), asset.trashedAt == nil, asset.isSlide != true,
+                  !asset.isVirtualCopy, !asset.isVirtualFrame, !asset.isStitched, !isStitchPart(asset),
+                  seen.insert(asset.familyID).inserted else { return false }
             return true
         }.map { asset in
-            RollScan(id: asset.id, number: 0, statistics: asset.filmAnalysis?.densityStatistics, isBlackAndWhite: asset.isBlackAndWhite == true)
+            RollScan(id: asset.id, number: 0, statistics: asset.filmAnalysis?.densityStatistics,
+                     isBlackAndWhite: asset.isBlackAndWhite == true, exposureSessionID: tether?.id)
         }
         if let hint = RollConsistencyReport(scans).exposureHint, hint.changedFrameIDs.contains(latest.id) {
             warnings.append(.exposureChanged)
@@ -149,6 +154,14 @@ package extension LibraryStore {
         let found = ScanCheck.warnings(checks)
         var warnings = scanWarnings
         for asset in roll.assets { warnings[asset.familyID] = found[asset.familyID] }
+        let scans = roll.assets.enumerated().compactMap { index, asset -> RollScan? in
+            guard asset.trashedAt == nil, asset.isSlide != true, !asset.isStitched, !isStitchPart(asset) else { return nil }
+            return RollScan(id: asset.id, number: index + 1, statistics: asset.filmAnalysis?.densityStatistics,
+                            isBlackAndWhite: asset.isBlackAndWhite == true)
+        }
+        if RollConsistencyReport(scans).exposureHint != nil, let first = scans.first {
+            warnings[first.id, default: []].append(.rollExposureHint)
+        }
         if warnings != scanWarnings { scanWarnings = warnings }
     }
 }

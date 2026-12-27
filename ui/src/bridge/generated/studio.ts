@@ -1375,7 +1375,7 @@ export interface ExportMeasurement {
   base: RGBValue
   maximum: RGBValue
 }
-export type ScanWarning = "clipped" | "underexposed" | "soft" | "exposureChanged"
+export type ScanWarning = "clipped" | "underexposed" | "soft" | "exposureChanged" | "rollExposureHint"
 export interface ImageMetadata {
   pixelWidth: number
   pixelHeight: number
