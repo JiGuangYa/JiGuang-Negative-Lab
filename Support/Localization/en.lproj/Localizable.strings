@@ -1461,6 +1461,7 @@
 "windows.consistency.table" = "Show as a table";
 "windows.consistency.measuring" = "Measuring %@ frames…";
 "windows.consistency.even" = "The roll is even. No outliers";
+"consistency.exposureHint" = "The camera exposure changed between %@. Use one manual exposure for the whole roll.";
 "windows.consistency.found" = "%@ frames differ from the roll";
 "windows.consistency.foundOne" = "1 frame differs from the roll";
 "windows.consistency.tooFew" = "Comparing takes at least 3 frames scanned with the same camera";
@@ -1941,6 +1942,8 @@
 "windows.scan.brief.soft" = "May be out of focus";
 "windows.scan.underexposed" = "The camera scan is underexposed: the film base is very dark";
 "windows.scan.soft" = "Clearly less sharp than the rest of the roll; the scan may be out of focus";
+"windows.scan.brief.exposureChanged" = "Exposure changed";
+"windows.scan.exposureChanged" = "This frame was exposed differently from the earlier ones. The film is still on the stand, so you can shoot it again now.";
 "windows.inspector.info.exported" = "Last export";
 "windows.inspector.info.exported-file" = "Show exported file";
 "windows.studio.nothingChanged" = "No photos have changed since their export";

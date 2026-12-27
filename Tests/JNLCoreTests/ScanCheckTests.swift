@@ -30,7 +30,7 @@ struct ScanCheckTests {
         for y in 0..<h {
             for x in 0..<w {
                 let clear = hole && x < 330 && y < 260, through = clear ? 9 : pow(10, -density[y * w + x])
-                pixels += [light.red, light.green, light.blue].map { Float(min(1, (clear ? 1 : $0) * through)) } + [1]
+                pixels += [light.red, light.green, light.blue].map { Float((clear ? 1 : $0) * through) } + [1]
             }
         }
         return try #require(ScanMap(width: w, height: h, rgba: pixels))
@@ -47,9 +47,29 @@ struct ScanCheckTests {
         #expect(ScanCheck(bright, frame: .wholeFrame, base: nil).clipped > 0.2)
         #expect(ScanCheck(bright, frame: .wholeFrame, base: nil, isPositive: true).clipped == 0)
         // Grey film that clips looks like light, unless its base was measured.
-        let white = RGBValue(red: 1.4, green: 1.4, blue: 1.4), grey = try scan(light: white)
+        let white = RGBValue(red: 1.6, green: 1.6, blue: 1.6), grey = try scan(light: white)
         #expect(ScanCheck(grey, frame: .wholeFrame, base: nil).clipped == 0)
         #expect(ScanCheck(grey, frame: .wholeFrame, base: RGBValue(red: 1, green: 1, blue: 1)).clipped > 0.2)
+    }
+
+    @Test func extendedLinearCameraValuesBelowSensorLimitAreNotClipped() throws {
+        // Camera white balance and the colour matrix may lift an unclipped raw
+        // channel above 1.0. A value around 1.41 is still below the sensor
+        // limit and must not produce a camera-scan overexposure warning.
+        let width = 1_200, height = 800
+        var pixels = [Float](repeating: 1, count: width * height * 4)
+        for index in stride(from: 0, to: pixels.count, by: 4) {
+            pixels[index] = 1.41
+            pixels[index + 1] = 0.80
+            pixels[index + 2] = 0.70
+        }
+        let map = try #require(ScanMap(width: width, height: height, rgba: pixels))
+        #expect(ScanCheck(map, frame: .wholeFrame, base: nil).clipped == 0)
+
+        var clipped = pixels
+        for index in stride(from: 0, to: clipped.count, by: 4) { clipped[index] = 1.6 }
+        let clippedMap = try #require(ScanMap(width: width, height: height, rgba: clipped))
+        #expect(ScanCheck(clippedMap, frame: .wholeFrame, base: nil).clipped > 0.2)
     }
 
     @Test func aDarkFilmBaseIsUnderexposed() throws {

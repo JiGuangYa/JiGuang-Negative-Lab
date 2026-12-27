@@ -25,6 +25,7 @@ package extension ScanWarning {
         case .clipped: L10n.catalogueTitle("windows.scan.brief.clipped", fallback: "翻拍过曝")
         case .underexposed: L10n.catalogueTitle("windows.scan.brief.underexposed", fallback: "翻拍欠曝")
         case .soft: L10n.catalogueTitle("windows.scan.brief.soft", fallback: "可能失焦")
+        case .exposureChanged: L10n.catalogueTitle("windows.scan.brief.exposureChanged", fallback: "曝光有变化")
         }
     }
 
@@ -33,6 +34,7 @@ package extension ScanWarning {
         case .clipped: L10n.catalogueTitle("windows.scan.clipped", fallback: "翻拍过曝，部分片基已经溢出")
         case .underexposed: L10n.catalogueTitle("windows.scan.underexposed", fallback: "翻拍欠曝，片基太暗")
         case .soft: L10n.catalogueTitle("windows.scan.soft", fallback: "明显不如整卷清晰，翻拍可能失焦")
+        case .exposureChanged: L10n.catalogueTitle("windows.scan.exposureChanged", fallback: "这一张的翻拍曝光和前面不同，底片还在翻拍台上，可以现在重拍")
         }
     }
 }
@@ -52,7 +54,21 @@ package extension LibraryStore {
     /// The photo that came in last from the camera, while the film still lies
     /// on the stand.
     var tetheredWarnings: [ScanWarning] {
-        tether?.latestID.flatMap(asset(withID:)).map(scanWarnings) ?? []
+        guard let latest = tether?.latestID.flatMap(asset(withID:)),
+              let roll = activeRoll(tether?.rollID), latest.trashedAt == nil else { return [] }
+        var warnings = scanWarnings(of: latest)
+        var seen = Set<UUID>()
+        let scans = roll.assets.filter { asset in
+            guard asset.trashedAt == nil, asset.isSlide != true, !asset.isVirtualCopy, !asset.isVirtualFrame,
+                  !asset.isStitched, !isStitchPart(asset), seen.insert(asset.familyID).inserted else { return false }
+            return true
+        }.map { asset in
+            RollScan(id: asset.id, number: 0, statistics: asset.filmAnalysis?.densityStatistics, isBlackAndWhite: asset.isBlackAndWhite == true)
+        }
+        if let hint = RollConsistencyReport(scans).exposureHint, hint.changedFrameIDs.contains(latest.id) {
+            warnings.append(.exposureChanged)
+        }
+        return warnings
     }
 
     /// Looks through the roll in view, one photo at a time. The app starts

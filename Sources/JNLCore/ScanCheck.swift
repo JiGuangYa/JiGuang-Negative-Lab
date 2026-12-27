@@ -9,6 +9,8 @@ public enum ScanWarning: String, CaseIterable, Codable, Hashable, Sendable {
     case underexposed
     /// Fine detail is much weaker than in the rest of the roll.
     case soft
+    /// The newest tethered frame was exposed differently from earlier frames.
+    case exposureChanged
 }
 
 /// One scan, measured before any correction.
@@ -30,8 +32,10 @@ public struct ScanCheck: Hashable, Sendable {
     /// The scan is measured this large, and not at all if it is much smaller.
     public static let longEdge = 1_600
     private static let smallestEdge = 1_100
-    /// Full, less what resampling and rounding take away.
-    private static let full: Float = 0.985
+    /// Sensor clipping is measured after a camera matrix and white balance.
+    /// Those transforms can put an unclipped sensor channel above 1.0 in the
+    /// extended-linear working space, so 1.5 is a conservative shared limit.
+    private static let full: Float = 1.5
 
     /// - Parameters:
     ///   - frame: the picture on the film, its origin at the bottom left.

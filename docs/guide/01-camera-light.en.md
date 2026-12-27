@@ -3,12 +3,14 @@ A good copy saves work in every later step.
 
 <!-- topic: copying -->
 ## What matters
-- Use an even light with steady colour. Switch off the room lights to avoid reflections.
-- Keep the camera parallel to the film and focus on the grain.
-- Shoot RAW, with the same manual exposure and white balance for the whole roll.
-- Expose for the clear film at the edge: as bright as possible, but with no colour clipped.
-- Leave a little film edge around the picture. JNL measures the film base there.
-- Sprocket holes may be in the picture. JNL avoids them.
+1. Use one manual shutter speed, aperture and ISO for the whole roll. Do not use aperture priority or auto ISO. Dense and thin frames keep the same exposure because JNL corrects their brightness. If a frame is unusually dense, you may retake it longer with some rebate visible.
+2. Set the exposure on clear film at the rebate or the gap between frames, never on the picture or bare light. Make it as bright as possible without clipping any colour. The camera histogram is made from its JPEG, so bring the green peak close to the right edge without touching it. Ignore a clipped red peak for orange clear film. Clipped sprocket holes do not matter. This differs a little by camera and film, so a bracketed test shot is the sure way to check.
+3. Use any fixed white balance, RAW and base ISO.
+4. Leave some rebate or a gap in every frame. JNL measures the film base there.
+5. Use even, full-brightness light with good colour. Let it warm up, switch off room lights and mask bare light around the film to avoid flare.
+6. Keep the camera parallel, focus manually on grain at the working aperture (about f/5.6–f/8), use a self-timer or remote, keep the film flat and blow dust clean.
+7. Take one blank-light shot per setup for the flat field, and take it again after any change.
+8. Keep frame order and do not touch the setup in the middle of a roll.
 
 A small mark beside the frame number means that the copy is overexposed, underexposed or clearly softer than the rest of the roll. Point at it to see why.
 

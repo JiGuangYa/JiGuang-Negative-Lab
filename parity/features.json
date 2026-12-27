@@ -5832,6 +5832,19 @@
     ]
   },
   {
+    "id": "consistency.exposure-hint",
+    "area": "consistency",
+    "titleZh": "整卷曝光变化提示",
+    "titleEn": "Roll exposure change hint",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#consistencyNotes",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLCoreTests/RollConsistencyTests.swift",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
+      "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
     "id": "consistency.measuring",
     "area": "consistency",
     "titleZh": "后台测量进度",

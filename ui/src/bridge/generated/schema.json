@@ -7978,7 +7978,8 @@
       "enum": [
         "clipped",
         "underexposed",
-        "soft"
+        "soft",
+        "exposureChanged"
       ]
     },
     "ImageMetadata": {
@@ -9478,6 +9479,9 @@
         },
         "drift": {
           "type": "number"
+        },
+        "exposureHint": {
+          "$ref": "#/$defs/RollExposureHint"
         }
       },
       "required": [
@@ -9543,6 +9547,62 @@
         "exposure",
         "warmth",
         "tint"
+      ]
+    },
+    "RollExposureHint": {
+      "type": "object",
+      "properties": {
+        "setting": {
+          "$ref": "#/$defs/RollExposureHintSetting"
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "maximum": {
+          "type": "number"
+        },
+        "rangeEV": {
+          "type": "number"
+        },
+        "shutterMinimum": {
+          "type": "number"
+        },
+        "shutterMaximum": {
+          "type": "number"
+        },
+        "isoMinimum": {
+          "type": "number"
+        },
+        "isoMaximum": {
+          "type": "number"
+        },
+        "apertureMinimum": {
+          "type": "number"
+        },
+        "apertureMaximum": {
+          "type": "number"
+        },
+        "changedFrameIDs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "setting",
+        "minimum",
+        "maximum",
+        "rangeEV",
+        "changedFrameIDs"
+      ]
+    },
+    "RollExposureHintSetting": {
+      "enum": [
+        "filmBase",
+        "shutter",
+        "aperture",
+        "iso"
       ]
     },
     "SharedRangeState": {

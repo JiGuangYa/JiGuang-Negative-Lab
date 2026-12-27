@@ -51,7 +51,7 @@ package extension LibraryStore {
     /// The result in a sentence, followed by what may have caused it.
     var consistencyNotes: [StudioMessage] {
         guard let report = consistency?.report else { return [] }
-        guard report.measuredCount > 0 else {
+        guard report.measuredCount > 0 || report.exposureHint != nil else {
             return [StudioMessage("consistency.tooFew", "至少要有 3 张用同一台相机翻拍的画格才能比较")]
         }
         let outliers = report.outliers
@@ -65,6 +65,20 @@ package extension LibraryStore {
                                        RollConsistencyFrame.text(baseDensity: drift)))
         } else if outliers.contains(where: { $0.issues.contains(.dimBase) || $0.issues.contains(.brightBase) }) {
             notes.append(StudioMessage("consistency.flicker", "片基忽明忽暗：胶片不会变，变的是翻拍的光源或曝光"))
+        }
+        if let hint = report.exposureHint {
+            let range: String
+            switch hint.setting {
+            case .filmBase:
+                range = String(format: "%.1f–%.1f EV", hint.minimum, hint.maximum)
+            case .shutter:
+                range = [hint.shutterMinimum, hint.shutterMaximum].compactMap { $0 }.map(Self.shutterText).joined(separator: "–")
+            case .aperture:
+                range = [hint.apertureMinimum, hint.apertureMaximum].compactMap { $0 }.map { "f/" + String(format: "%.1f", $0) }.joined(separator: "–")
+            case .iso:
+                range = [hint.isoMinimum, hint.isoMaximum].compactMap { $0 }.map { String(Int($0.rounded())) }.joined(separator: "–")
+            }
+            notes.append(StudioMessage("consistency.exposureHint", "翻拍曝光在 %@ 之间变化，请整卷使用手动曝光", range))
         }
         let colourless = activeRoll(consistency?.rollID).map(consistencyAssets)?.count { $0.isBlackAndWhite == true } ?? 0
         if colourless > 0 { notes.append(StudioMessage("consistency.blackAndWhite", "%@ 张黑白负片不比较偏色", colourless)) }
@@ -136,7 +150,10 @@ package extension LibraryStore {
     /// Every negative once, versions of a photo being one.
     private func consistencyAssets(of roll: FilmRoll) -> [FilmAsset] {
         var seen = Set<UUID>()
-        return roll.assets.filter { $0.trashedAt == nil && $0.isSlide != true && seen.insert($0.familyID).inserted }
+        return roll.assets.filter {
+            $0.trashedAt == nil && $0.isSlide != true && !$0.isStitched && !isStitchPart($0)
+                && seen.insert($0.familyID).inserted
+        }
     }
 
     private func consistencySource(_ asset: FilmAsset, _ roll: FilmRoll) -> ConsistencyMeasurement.Source {
@@ -198,6 +215,12 @@ package extension LibraryStore {
             guard !Task.isCancelled else { return }
             self?.consistencyTask = nil
         }
+    }
+
+    private static func shutterText(_ seconds: Double) -> String {
+        guard seconds > 0, seconds < 1 else { return String(format: "%.1fs", seconds) }
+        let denominator = (1 / seconds).rounded()
+        return "1/" + String(Int(denominator))
     }
 
     // MARK: Selecting frames

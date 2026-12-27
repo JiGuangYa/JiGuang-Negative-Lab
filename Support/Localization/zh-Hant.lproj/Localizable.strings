@@ -1458,6 +1458,7 @@
 "windows.consistency.table" = "以表格顯示";
 "windows.consistency.measuring" = "正在測量 %@ 張…";
 "windows.consistency.even" = "整卷一致，沒有異常畫格";
+"consistency.exposureHint" = "翻拍曝光在 %@ 之間變化，請整卷使用手動曝光";
 "windows.consistency.found" = "%@ 張畫格與整卷不一致";
 "windows.consistency.foundOne" = "1 張畫格與整卷不一致";
 "windows.consistency.tooFew" = "至少要有 3 張用同一台相機翻拍的畫格才能比較";
@@ -1918,6 +1919,8 @@
 "windows.scan.brief.soft" = "可能失焦";
 "windows.scan.underexposed" = "翻拍曝光不足，片基太暗";
 "windows.scan.soft" = "明顯不如整卷清晰，翻拍可能失焦";
+"windows.scan.brief.exposureChanged" = "曝光有變化";
+"windows.scan.exposureChanged" = "這一張的翻拍曝光和前面不同。底片還在翻拍架上，可以現在重拍。";
 "windows.inspector.info.exported" = "上次匯出";
 "windows.inspector.info.exported-file" = "顯示匯出檔案";
 "windows.studio.nothingChanged" = "沒有匯出後改過的照片";

@@ -137,6 +137,44 @@ struct RollConsistencyTests {
         #expect(report.frames.map(\.number) == Array(1...6))
     }
 
+    @Test("Measured film base decides whether exposure changed")
+    func measuredBaseDecidesExposureHint() throws {
+        func session(_ seconds: Double) -> DensityScanSession {
+            DensityScanSession(camera: "X", exposureTimeSeconds: seconds, apertureFNumber: 8, isoSpeed: 100)
+        }
+        let drifted = RollConsistencyReport((1...6).map { number in
+            let late = number > 3
+            return scan(number, light: late ? 0.65 : 1, session: session(late ? 1 / 200 : 1 / 80))
+        })
+        let hint = try #require(drifted.exposureHint)
+        #expect(hint.setting == .filmBase && hint.rangeEV > 0.5 && hint.rangeEV < 0.8 && hint.changedFrameIDs.count == 3)
+        #expect(hint.shutterMinimum == 1 / 200 && hint.shutterMaximum == 1 / 80)
+
+        // A shutter change compensated by the lamp leaves the clear film
+        // unchanged, so it is not a warning.
+        let compensated = RollConsistencyReport((1...6).map { number in
+            scan(number, session: session(number > 3 ? 1 / 200 : 1 / 80))
+        })
+        #expect(compensated.exposureHint == nil)
+
+        // With no usable border, EXIF is the only evidence available.
+        let noBorder = RollConsistencyReport((1...6).map { number in
+            scan(number, border: false, session: session(number > 3 ? 1 / 200 : 1 / 80))
+        })
+        #expect(noBorder.exposureHint?.setting == .shutter)
+    }
+
+    @Test("Missing aperture does not create a false exposure hint")
+    func missingAperture() throws {
+        func session(_ seconds: Double) -> DensityScanSession {
+            DensityScanSession(camera: "X", exposureTimeSeconds: seconds, apertureFNumber: nil, isoSpeed: 100)
+        }
+        let report = RollConsistencyReport((1...6).map { number in
+            scan(number, border: false, session: session(number > 3 ? 1 / 200 : 1 / 80))
+        })
+        #expect(report.exposureHint?.setting == .shutter)
+    }
+
     @Test("A roll with many different scenes does not flag them all")
     func variedRoll() {
         let stops = [0.4, -0.8, 1.1, -0.3, 0.9, -1.1, 0.2, 0.6, -0.5, 1.3, -0.9, 0, 0.7, -0.2, 0.5]

@@ -1375,7 +1375,7 @@ export interface ExportMeasurement {
   base: RGBValue
   maximum: RGBValue
 }
-export type ScanWarning = "clipped" | "underexposed" | "soft"
+export type ScanWarning = "clipped" | "underexposed" | "soft" | "exposureChanged"
 export interface ImageMetadata {
   pixelWidth: number
   pixelHeight: number
@@ -1749,6 +1749,7 @@ export interface RollConsistencyReport {
   frames: RollConsistencyFrame[]
   limits: RollConsistencyLimits
   drift?: number
+  exposureHint?: RollExposureHint
 }
 export interface RollConsistencyFrame {
   id: string
@@ -1766,6 +1767,20 @@ export interface RollConsistencyLimits {
   warmth: number
   tint: number
 }
+export interface RollExposureHint {
+  setting: RollExposureHintSetting
+  minimum: number
+  maximum: number
+  rangeEV: number
+  shutterMinimum?: number
+  shutterMaximum?: number
+  isoMinimum?: number
+  isoMaximum?: number
+  apertureMinimum?: number
+  apertureMaximum?: number
+  changedFrameIDs: string[]
+}
+export type RollExposureHintSetting = "filmBase" | "shutter" | "aperture" | "iso"
 export interface SharedRangeState {
   isOn: boolean
   shared: number
