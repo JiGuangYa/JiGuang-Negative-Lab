@@ -29,6 +29,11 @@ mkdir -p "$macos_dir" "$resources_dir"
 cp "$bin_dir/JiGuangNegativeLab" "$macos_dir/JiGuangNegativeLab"
 cp "$bin_dir/jnl" "$macos_dir/jnl"
 cp "$bin_dir/jnl-studio-cli" "$macos_dir/jnl-studio-cli"
+if [[ "$configuration" == release ]]; then
+    # Leave SwiftPM's binaries and dSYMs intact. Remove only debug and local
+    # symbols from the copies before signing the app and both helpers below.
+    xcrun strip -S -x -no_code_signature_warning "$macos_dir"/*
+fi
 cp "$project_dir/Support/Info.plist" "$contents_dir/Info.plist"
 
 set_plist_string() {

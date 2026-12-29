@@ -86,7 +86,7 @@ try {
     } | Set-Content "$out/associations.iss" -Encoding ascii
     & "$inno/ISCC.exe" /Qp "/I$out" "$PSScriptRoot/JNL.iss"
     $archive = "$assets/$base.zip"
-    Compress-Archive "$stage/*" $archive -Force -CompressionLevel Fastest
+    Compress-Archive "$stage/*" $archive -Force -CompressionLevel Optimal
     foreach ($file in $archive,"$assets/$base-Setup.exe") {
         $hash = (Get-FileHash $file).Hash.ToLowerInvariant()
         "$hash *$([IO.Path]::GetFileName($file))`n" | Set-Content "$file.sha256" -Encoding ascii -NoNewline
