@@ -122,6 +122,7 @@ export interface ExportRecipe {
   sharpening?: ExportSharpening
   printSize?: ExportPrintSize
   picture?: ExportPicture
+  linearDNG?: boolean
 }
 export type ExportFileFormat = "jpeg" | "tiff"
 export type ExportBitDepth = 8 | 16

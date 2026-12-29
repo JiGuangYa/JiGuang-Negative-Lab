@@ -3928,6 +3928,19 @@
     ]
   },
   {
+    "id": "export.linear-dng",
+    "area": "export",
+    "titleZh": "导出线性负片 DNG",
+    "titleEn": "Export a linear negative DNG",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPicturePicker",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLExportProofTests/LinearDNGTests.swift",
+      "Tests/JNLStudioTests/LinearDNGStoreTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "export.format",
     "area": "export",
     "titleZh": "格式",

@@ -230,6 +230,7 @@ private func generate() throws {
     ]
     values["defaults"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(FilmAdjustments()))
     values["exportPictures"] = options.exportPictures.map(\.rawValue)
+    values["dngEncoding"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe(linearDNG: true).normalized))
     values["flatEncoding"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe(picture: .flatMaster).normalized))
     values["recipe"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe.standardJPEG))
     values["guide"] = try guide(store)

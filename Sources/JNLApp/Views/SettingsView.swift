@@ -244,7 +244,7 @@ private struct ExportSettingsView: View {
         Form {
             Section("默认导出配方") {
                 ExportPicturePicker(recipe: $store.exportRecipe)
-                let flat = store.exportRecipe.isFlatMaster
+                let flat = store.exportRecipe.isNegativeMaster
                 let encoding = flat ? Binding.constant(store.exportRecipe.normalized) : $store.exportRecipe
                 ExportEncodingPickers(recipe: encoding)
                     .disabled(flat)

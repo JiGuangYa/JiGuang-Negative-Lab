@@ -6,7 +6,7 @@ import JNLCore
 package enum StudioOptions {
     package static let cropRatios = CropAspectPreset.allCases
     package static let paperRatios = cropRatios.filter { $0.gate == nil }
-    package static let exportPictures = ExportPicture.allCases
+    package static let exportPictures = OutputPicture.allCases
     package static let formats = ExportFileFormat.allCases
     package static let bitDepths = ExportBitDepth.allCases
     package static let colorSpaces = ExportColorSpace.allCases
@@ -172,12 +172,28 @@ package extension ExportColorSpace {
     }
 }
 
+/// Presentation choices are separate from the two legacy stored enums.
+package enum OutputPicture: String, CaseIterable, Sendable {
+    case finished, flatMaster, linearDNG
+}
+
 package extension ExportRecipe {
+    var outputPicture: OutputPicture {
+        get { isLinearDNG ? .linearDNG : isFlatMaster ? .flatMaster : .finished }
+        set {
+            linearDNG = newValue == .linearDNG ? true : nil
+            picture = newValue == .flatMaster ? .flatMaster : nil
+        }
+    }
+
     var summary: String { summary(resolved: false) }
 
     func summary(resolved: Bool) -> String {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
         let size = normalized.printSize.map { " · " + $0.title } ?? normalized.maxLongEdge.map { L10n.text(" · 长边 %@ px", $0) } ?? ""
+        if isLinearDNG {
+            return L10n.catalogueTitle("windows.export.linearDNG", fallback: "线性负片 DNG") + " · 16-bit" + size
+        }
         if isFlatMaster {
             return L10n.catalogueTitle("windows.export.flatMaster", fallback: "平光母片") + " · TIFF · 16-bit" + size
         }

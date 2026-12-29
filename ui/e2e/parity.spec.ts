@@ -1180,3 +1180,44 @@ test('local GPX matches are previewed and undoable in all four languages', async
     await expect(place).toHaveValue('Test・試験, %1$@ & <北>')
   }
 })
+
+test('linear negative DNG preserves finished settings and queues an editable scan in every language', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1024, height: 720 })
+  for (const [lang, label, choice, profile] of [
+    ['en', 'Picture', 'Linear negative DNG', 'Linear sRGB'],
+    ['zh-Hans', '画面', '线性负片 DNG', '线性 sRGB'],
+    ['zh-Hant', '畫面', '線性底片 DNG', '線性 sRGB'],
+    ['ja', '仕上げ', 'リニアネガ DNG', 'リニア sRGB'],
+  ]) {
+    await load(page, 'slow&lang=' + lang)
+    await page.keyboard.press('Control+Shift+e')
+    const dialog = page.getByRole('dialog')
+    const field = (key: string) => feature(dialog, 'export.' + key)
+    const picture = field('linear-dng').getByRole('combobox', { name: label })
+    await field('suffix').fill('-proof')
+    await field('colorspace').selectOption('displayP3')
+    await picture.selectOption('linearDNG')
+    await expect(picture.locator('option:checked')).toHaveText(choice)
+    await expect(field('format')).toHaveValue('dng')
+    await expect(field('depth')).toHaveValue('16')
+    await expect(field('colorspace').locator('option:checked')).toHaveText(profile)
+    for (const key of ['format', 'depth', 'colorspace', 'suffix', 'sharpening']) await expect(field(key)).toBeDisabled()
+    await field('size').selectOption('2048')
+    await click(dialog, 'export.xmp')
+    await expect(field('example')).toContainText('-negative.dng')
+    await expect(field('summary')).toContainText(choice)
+    expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    await picture.selectOption('finished')
+    await expect(field('suffix')).toHaveValue('-proof')
+    await expect(field('colorspace')).toHaveValue('displayP3')
+    await picture.selectOption('linearDNG')
+    await expect(field('size')).toHaveValue('2048')
+    await field('enqueue').press('Enter')
+    await click(page, 'queue.show')
+    await expect(dialog).toContainText('-negative.dng')
+    await expect(dialog).toContainText(choice)
+    await feature(dialog, 'queue.cancel').press('Space')
+    await expect(feature(dialog, 'queue.retry')).toBeEnabled()
+  }
+})

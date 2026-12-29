@@ -119,9 +119,12 @@ package extension LibraryStore {
 
     /// Pictures JNL wrote with their notes name it, wherever they lie now.
     private nonisolated static func wasExported(_ file: WatchedFile) -> Bool {
-        guard !StudioGeometry.isRAW(file.url), let handle = try? FileHandle(forReadingFrom: file.url) else { return false }
+        let dng = file.url.pathExtension.lowercased() == "dng"
+        guard dng || !StudioGeometry.isRAW(file.url), let handle = try? FileHandle(forReadingFrom: file.url) else { return false }
         defer { try? handle.close() }
-        let mark = Data("xmp:CreatorTool=\"\(ExportMetadata.creator)".utf8), window = 131_072
+        // Our raw IFD always carries the model, including with catalogue XMP off.
+        let mark = dng ? Data((LinearDNG.model + "\0").utf8) : Data("xmp:CreatorTool=\"\(ExportMetadata.creator)".utf8)
+        let window = 131_072
         if (try? handle.read(upToCount: window))?.range(of: mark) != nil { return true }
         // TIFF files keep their notes behind the picture.
         guard file.size > window, (try? handle.seek(toOffset: UInt64(max(window, file.size - window)))) != nil else { return false }

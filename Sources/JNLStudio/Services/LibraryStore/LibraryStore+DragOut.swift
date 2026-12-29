@@ -41,14 +41,14 @@ package extension LibraryStore {
         guard selectedSection != .trash, let asset = asset(withID: id) else { return nil }
         guard let (photos, left) = shareable(selectedAssetIDs.contains(id) ? selectedAssets : [asset]) else { return nil }
         dragOutLeft = left
-        guard dragOutRecipe.isFlatMaster else { return photos }
+        guard dragOutRecipe.isNegativeMaster else { return photos }
         let negatives = photos.filter(\.canExportMaster)
         guard !negatives.isEmpty else {
-            statusNotice = .skippedMasters(photos.count)
+            statusNotice = .skippedMasters(photos.count, includesDNG: dragOutRecipe.isLinearDNG)
             return nil
         }
         if negatives.count < photos.count {
-            dragOutLeft += .literal(" · ") + .skippedMasters(photos.count - negatives.count)
+            dragOutLeft += .literal(" · ") + .skippedMasters(photos.count - negatives.count, includesDNG: dragOutRecipe.isLinearDNG)
         }
         return negatives
     }

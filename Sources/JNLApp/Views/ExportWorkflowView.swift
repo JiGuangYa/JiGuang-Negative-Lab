@@ -24,17 +24,20 @@ struct ExportPicturePicker: View {
 
     var body: some View {
         // jnl-feature: export.flat-master
-        Picker(L10n.catalogueTitle("windows.export.flat-master", fallback: "画面"), selection: Binding(
-            get: { recipe.picture ?? .finished },
-            set: { recipe.picture = $0 == .finished ? nil : $0 }
-        )) {
+        // jnl-feature: export.linear-dng
+        Picker(L10n.catalogueTitle("windows.export.flat-master", fallback: "画面"), selection: $recipe.outputPicture) {
             ForEach(StudioOptions.exportPictures, id: \.self) { picture in
                 Text(L10n.catalogueTitle("windows.export." + picture.rawValue, fallback: picture == .finished ? "成品" : "平光母片"))
                     .tag(picture)
             }
         }
         .pickerStyle(.segmented)
-        if recipe.isFlatMaster {
+        if recipe.isLinearDNG {
+            Text(L10n.catalogueTitle("windows.export.linear-dng", fallback: "已去色罩的负片可导出为 16 位线性扫描，保留负像、裁剪和除尘，略去反转、调色和边框。"))
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        } else if recipe.isFlatMaster {
             Text(L10n.catalogueTitle("windows.export.flatHint", fallback: "固定 16 位 TIFF，略去白平衡、影调、曲线、混色、调色、LUT、蒙版、黑白调色、锐化和留白。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -52,7 +55,11 @@ struct ExportEncodingPickers: View {
             get: { recipe.format },
             set: { recipe.format = $0; recipe.applyFormatConstraints() }
         )) {
-            ForEach(StudioOptions.formats) { Text($0.title).tag($0) }
+            if recipe.isLinearDNG {
+                Text(verbatim: "DNG").tag(ExportFileFormat.tiff)
+            } else {
+                ForEach(StudioOptions.formats) { Text($0.title).tag($0) }
+            }
         }
         .pickerStyle(.segmented)
         // jnl-feature: export.depth
@@ -62,7 +69,9 @@ struct ExportEncodingPickers: View {
         .disabled(!recipe.allowsDepthSelection)
         // jnl-feature: export.colorspace
         Picker("输出色域", selection: $recipe.colorSpace) {
-            if recipe.isFlatMaster {
+            if recipe.isLinearDNG {
+                Text(L10n.catalogueTitle("windows.export.dngProfile", fallback: "线性 sRGB")).tag(ExportColorSpace.sRGB)
+            } else if recipe.isFlatMaster {
                 Text(L10n.catalogueTitle("windows.export.flatProfile", fallback: "JNL Flat Density")).tag(ExportColorSpace.sRGB)
             } else {
                 ForEach(StudioOptions.colorSpaces) { Text($0.title).tag($0) }
@@ -91,7 +100,7 @@ struct ExportSetupView: View {
 
                 Section("输出文件") {
                     ExportPicturePicker(recipe: $store.exportRecipe)
-                    let flat = store.exportRecipe.isFlatMaster
+                    let flat = store.exportRecipe.isNegativeMaster
                     let encoding = flat ? Binding.constant(store.exportRecipe.normalized) : $store.exportRecipe
                     LabeledContent("快速配方") {
                         HStack(spacing: 8) {
@@ -161,7 +170,7 @@ struct ExportSetupView: View {
                 }
 
                 ExportFrameSection()
-                    .disabled(store.exportRecipe.isFlatMaster)
+                    .disabled(store.exportRecipe.isNegativeMaster)
 
                 Section("文件名") {
                     TextField("命名模板", text: $store.exportRecipe.editableTemplate, prompt: Text("留空则使用原文件名"))
@@ -247,7 +256,7 @@ struct ExportSetupView: View {
                         }
                     }
                     if skipped > 0 {
-                        Text(StudioMessage.skippedMasters(skipped).text).foregroundStyle(.secondary)
+                        Text(StudioMessage.skippedMasters(skipped, includesDNG: store.includesLinearDNG(store.exportRecipe)).text).foregroundStyle(.secondary)
                     }
                     if let check = store.exportPreflight, let gray = check.grayFiles {
                         Text(String(format: L10n.catalogueTitle("export.grayCount", fallback: "%@ 张灰度，%@ 张 RGB"),
@@ -591,10 +600,10 @@ private struct ExportFrameSection: View {
         Section("画廊留白") {
             // jnl-feature: export.frame
             Toggle("为照片加上留白和说明", isOn: Binding(
-                get: { !store.exportRecipe.isFlatMaster && store.exportRecipe.frame != nil },
+                get: { !store.exportRecipe.isNegativeMaster && store.exportRecipe.frame != nil },
                 set: { store.exportRecipe.frame = $0 ? last : nil }
             ))
-            if !store.exportRecipe.isFlatMaster, let frame = store.exportRecipe.frame {
+            if !store.exportRecipe.isNegativeMaster, let frame = store.exportRecipe.frame {
                 HStack(alignment: .top, spacing: 18) {
                     if let asset = store.exportDraftAssets.first {
                         // jnl-feature: export.frame.preview

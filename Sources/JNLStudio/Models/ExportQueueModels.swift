@@ -188,6 +188,7 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     var rootFolder: URL { (exportRoot ?? destinationURL.deletingLastPathComponent()).standardizedFileURL }
 
     package var recipe: ExportRecipe
+    var negativeSource: SourceFileRevision?
     /// Optional so queue documents written before 0.17 decode unchanged.
     package var metadata: ExportMetadata?
     package var status: ExportJobStatus
@@ -235,6 +236,7 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
         self.rollDensityReference = rollDensityReference
         self.destinationURL = destinationURL
         self.recipe = recipe.normalized
+        self.negativeSource = recipe.isLinearDNG ? SourceFileRevision(asset.url) : nil
         self.metadata = metadata
         self.status = status
         self.createdAt = createdAt
@@ -242,6 +244,14 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
         self.finishedAt = finishedAt
         self.failureMessage = failureMessage
         self.cancellationRequested = cancellationRequested
+    }
+
+    func checkNegativeSource() throws {
+        if recipe.isLinearDNG {
+            guard let negativeSource, SourceFileRevision(asset.url) == negativeSource else {
+                throw ImagePipelineError.negativeChanged
+            }
+        }
     }
 
     package var filename: String { destinationURL.lastPathComponent }

@@ -65,6 +65,14 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         return a.rendered
     }
 
+    /// Keep aperture, geometry, flat field and enabled repairs. A synthetic
+    /// border would replace transmitted light with a display colour.
+    public var forLinearNegative: Self {
+        var a = forFlatMaster
+        a.filmEdgeChoice = FilmEdgeChoice.none
+        return a
+    }
+
     public var exposure: Double
     public var contrast: Double
     public var highlights: Double

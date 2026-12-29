@@ -21,9 +21,10 @@ package extension LibraryStore {
             numbers[root, default: 0] += 1
             let outputs = [(recipe: recipe, folder: root)]
                 + plans.map { (recipe: $0.recipe.normalized, folder: exportFolder(for: $0, in: root)) }
-            let size = exportedPixelSize(asset)
-            return outputs.enumerated().filter { !$0.element.recipe.isFlatMaster || asset.canExportMaster }.map { index, output in
+            let finishedSize = exportedPixelSize(asset)
+            return outputs.enumerated().filter { !$0.element.recipe.isNegativeMaster || asset.canExportMaster }.map { index, output in
                 let (settings, folder) = output
+                let size = settings.isLinearDNG ? negativePixelSize(asset) : finishedSize
                 let recipe = settings.forOutput(asset.adjustments, isConverted: asset.isConverted, hasColorLook: colorLook(for: asset) != nil)
                 return (asset, recipe, ExportRequest(
                     photo: asset.id, folder: folder,
@@ -35,6 +36,12 @@ package extension LibraryStore {
                 ))
             }
         }
+    }
+
+    private func negativePixelSize(_ asset: FilmAsset) -> (width: Double, height: Double)? {
+        var bare = asset
+        bare.adjustments = asset.adjustments.forLinearNegative
+        return exportedPixelSize(bare)
     }
 
     /// The whole developed photo. nil as long as the scan was not read.
@@ -127,8 +134,8 @@ package extension LibraryStore {
             clearExportFolderProblem()
             let skipped = skippedMasterCount(for: recipe)
             result.skippedMasters = skipped > 0 ? skipped : nil
-            let printing = recipe.isFlatMaster ? exportDraftAssets.filter(\.canExportMaster) : exportDraftAssets
-            result.print = recipe.normalized.printCheck(printing.compactMap(exportedPixelSize))
+            let printing = recipe.isNegativeMaster ? exportDraftAssets.filter(\.canExportMaster) : exportDraftAssets
+            result.print = recipe.normalized.printCheck(printing.compactMap { recipe.isLinearDNG ? negativePixelSize($0) : exportedPixelSize($0) })
             if usesRollFolders, let sample = requests.dropFirst(exportPlans.active.count).first {
                 let relative = sample.folder.pathComponents.dropFirst(folder.pathComponents.count)
                 result.folderExample = (Array(relative) + [sample.baseName + "." + sample.pathExtension]).joined(separator: "/")

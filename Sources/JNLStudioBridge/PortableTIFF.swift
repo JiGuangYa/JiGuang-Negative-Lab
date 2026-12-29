@@ -10,7 +10,7 @@ package struct PortableTIFF: ScanEncoder {
 
     package func encode(to file: URL, recipe: ExportRecipe, metadata: ExportMetadata?,
                         rows: (_ consume: (Int, RenderedPixels) throws -> Void) throws -> Void) throws -> Bool {
-        guard recipe.format == .tiff else { throw RenderError.invalidSettings }
+        guard recipe.format == .tiff, !recipe.isLinearDNG else { throw RenderError.invalidSettings }
         let metadata = recipe.embedded(metadata)
         let handle = try FileHandle(forWritingTo: file)
         defer { try? handle.close() }

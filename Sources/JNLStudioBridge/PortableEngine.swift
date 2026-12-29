@@ -70,6 +70,13 @@ package extension ScanEncoder {
         let output = recipe.forOutput(request.adjustments, isConverted: request.isConverted && !request.isSlide, hasColorLook: request.colorLook != nil)
         var input = request
         input.target = .export(output)
+        if output.isLinearDNG {
+            return try LinearDNG.write(to: file, source: sourceURL, recipe: output, metadata: metadata) { append in
+                try Renderer.streamExport(input) { y, tile in
+                    try append(y, tile.width, tile.height, tile.data)
+                }
+            }
+        }
         return try encode(to: file, recipe: output, metadata: metadata) { consume in
             try Renderer.streamExport(input, consume)
         }
@@ -464,7 +471,7 @@ package final class PortableEngine: StudioImageEngine {
     package func export(asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
                         rollDensityReference: RollDensityReference?, to destination: URL, recipe: ExportRecipe,
                         metadata: ExportMetadata?) async throws -> Bool {
-        if recipe.isFlatMaster && !asset.canExportMaster { throw RenderError.invalidSettings }
+        if recipe.isNegativeMaster && !asset.canExportMaster { throw RenderError.invalidSettings }
         let settings = recipe.normalized
         var input = try await request(asset, flatFieldProfile, colorLook, rollDensityReference, .export(settings))
         input.frameLines = settings.captionLines(metadata)

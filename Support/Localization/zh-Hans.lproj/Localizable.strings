@@ -485,6 +485,12 @@
 "windows.export.flatMaster" = "平光母片";
 "windows.export.flatHint" = "固定 16 位 TIFF，略去白平衡、影调、曲线、混色、调色、LUT、蒙版、黑白调色、锐化和留白。";
 "windows.export.flatProfile" = "JNL Flat Density";
+"windows.export.linearDNG" = "线性负片 DNG";
+"windows.export.linear-dng" = "已去色罩的负片可导出为 16 位线性扫描，保留负像、裁剪和除尘，略去反转、调色和边框。";
+"windows.export.dngProfile" = "线性 sRGB";
+"windows.studio.skippedNegatives" = "负片母片跳过 %@ 张，仅限已去色罩的负片";
+"windows.studio.negativeSize" = "线性 DNG 的每边须在 22 至 64000 像素之间，文件须小于 4 GiB。请调整裁剪或尺寸。";
+"windows.studio.negativeChanged" = "导出前后原片有变化。请检查原片，再重新加入导出队列。";
 "windows.studio.skippedMasters" = "平光母片跳过 %@ 张，仅限已去色罩的负片";
 "windows.export.fileCount" = "共 %@ 个文件";
 "windows.export.archive" = "归档16位TIFF";
