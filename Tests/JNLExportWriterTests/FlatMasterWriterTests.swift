@@ -79,6 +79,49 @@ struct FlatMasterWriterTests {
         return Raster(width: w, height: h, values: Array(UnsafeBufferPointer(start: pixels, count: 4 * w * h)))
     }
 
+    @Test func turnedScanKeepsItsDensityProfileAndOnlyTheRequestedMetadata() async throws {
+        // The codec fixture is an sRGB JPEG with EXIF orientation 6. Its red
+        // ramp runs across the scan and its green ramp runs down it.
+        let scan = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("WindowsServices/Fixtures/photo.jpg")
+        let pipeline = ImagePipeline()
+        let original = await pipeline.metadata(for: scan)
+        try #require(original.sourceOrientation == 6)
+        var analysis = FilmAnalysis.fallback
+        analysis.aperture = .init(x: 0, y: 0, width: 1, height: 1)
+        analysis.densityStatistics = .init(filmBaseLinear: .init(red: 1, green: 1, blue: 1),
+            maximumDensityLinear: .init(red: 0.01, green: 0.01, blue: 0.01), apertureSampleCount: 1000, filmBaseSampleCount: 100)
+        var asset = FilmAsset(url: scan, isConverted: true, adjustments: .init(preserveSprockets: false), filmAnalysis: analysis)
+        asset.adjustments.negativeConversionMethod = .adaptiveLegacy
+        asset.adjustments.isHorizontallyFlipped = true
+        var record = FrameRecord()
+        record.exposedAt = "2004-05-01"
+        let tags = ExportMetadata(title: "Test", rating: 4, colorLabel: 1, caption: "Test caption",
+                                  record: record, creator: "Test signature")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".tif")
+        defer { try? FileManager.default.removeItem(at: url) }
+        var first: Raster?
+        for catalog in [true, false] {
+            let recipe = ExportRecipe(embedsMetadata: catalog, picture: .flatMaster)
+            let written = try await pipeline.export(asset: asset, to: url, recipe: recipe, metadata: tags)
+            try #require(written)
+            let raster = try read(url)
+            try #require(raster.width == 64 && raster.height == 96)
+            let output = await pipeline.metadata(for: url)
+            #expect(output.sourceOrientation == 1)
+            // The EXIF turn followed by a mirror transposes the scan.
+            #expect(raster.channel(0, 0) > raster.channel(95 * 64, 0) + 0.18)
+            #expect(raster.channel(0, 1) > raster.channel(63, 1) + 0.18)
+            let bytes = try Data(contentsOf: url)
+            #expect(bytes.range(of: Data("Test signature".utf8)) != nil)
+            #expect((bytes.range(of: Data("Test caption".utf8)) != nil) == catalog)
+            #expect((bytes.range(of: Data("2021:01:02 13:44:56".utf8)) != nil) == catalog)
+            #expect(ExportMetadata.scanTime(output.capturedAt) == (catalog ? "2004:05:01 12:00:00" : nil))
+            if let first { #expect(raster == first) }
+            first = raster
+        }
+    }
+
     @Test func densityWedgeAndBypassedAdjustments() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
