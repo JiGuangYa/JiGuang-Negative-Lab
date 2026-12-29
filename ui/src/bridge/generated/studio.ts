@@ -1217,6 +1217,7 @@ export interface SharedDensitySetup {
   sessionID?: string
   fixedSession?: DensityScanSession
   exposure?: RollExposure
+  legacyBase?: RGBValue
 }
 export type RawDecodeRevision = "legacy" | "extendedHighlights"
 export interface DensityScanSession {
