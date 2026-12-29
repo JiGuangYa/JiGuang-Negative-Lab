@@ -168,7 +168,7 @@ int32_t jnl_raw_open(const uint16_t *path, uint32_t limit, JNLScan *s) {
     return 0;
 }
 
-int32_t jnl_raw_read(JNLScan *s, float *out, uint8_t *clipping, int legacy) {
+int32_t jnl_raw_read(JNLScan *s, float *out, uint8_t *clipping, int legacy, int legacyDNGPreview) {
     libraw_data_t *raw = s->handle;
     int error = libraw_unpack(raw);
     if (!error) error = libraw_dcraw_process(raw);
@@ -207,6 +207,12 @@ int32_t jnl_raw_read(JNLScan *s, float *out, uint8_t *clipping, int legacy) {
     }
     unsigned pitch = w;
     unsigned divisor = raw->params.half_size ? 2 : 1;
+    // A linear DNG has no CFA to collapse. LibRaw can leave half_size set
+    // while returning the full raster. In that case the inset and the active
+    // area are still in native pixels. Preserve the old window for saved DNGs.
+    if (!legacyDNGPreview && raw->idata.dng_version && !raw->rawdata.iparams.filters &&
+        w == raw->rawdata.sizes.width && h == raw->rawdata.sizes.height)
+        divisor = 1;
     unsigned cw = (s->nativeWidth + divisor-1)/divisor, ch = (s->nativeHeight + divisor-1)/divisor;
     unsigned left = 0, top = 0;
     if (cw <= w && ch <= h) {

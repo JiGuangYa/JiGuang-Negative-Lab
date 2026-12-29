@@ -17,3 +17,5 @@
 ## 能打开哪些文件
 - RAW：NEF、NRW、CR2、CR3、ARW、DNG、RAF、RW2、ORF、PEF。
 - 图片：TIFF、JPEG、PNG、HEIC、HEIF、BMP。
+
+在 Windows 上，新导入的线性 DNG 扫描件在裁切前会显示整张扫描的缩小预览。早先导入的照片沿用原来的预览范围，保留已有的显影效果。全尺寸导出仍然读取整张扫描。

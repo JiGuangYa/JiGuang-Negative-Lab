@@ -1286,6 +1286,7 @@ export interface FilmAsset {
   sourceFrameIndex?: number
   rawSourceOrientation?: RAWSourceOrientation
   rawEXIFOrientation?: number
+  dngPreviewRevision?: number
   originalFileInfo?: OriginalFileInfo
   snapshots?: DevelopmentSnapshot[]
   copyOf?: string

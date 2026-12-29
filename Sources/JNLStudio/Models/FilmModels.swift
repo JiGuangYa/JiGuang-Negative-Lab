@@ -577,6 +577,9 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     /// Never infer a saved asset's coordinate system from its file.
     package var rawSourceOrientation: RAWSourceOrientation?
     package var rawEXIFOrientation: Int?
+    /// Revision 1 uses the full active area of a linear DNG in reduced previews.
+    /// Missing on older imports, including snapshots in the export queue.
+    package var dngPreviewRevision: Int?
     package var originalFileInfo: OriginalFileInfo?
     /// Named states of the development, oldest first. Missing before 0.26.
     package var snapshots: [DevelopmentSnapshot]?
@@ -786,6 +789,7 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
             rawEXIFOrientation: rawEXIFOrientation, originalFileInfo: originalFileInfo
         )
         copy.cropBeforeRAWPolicyChange = cropBeforeRAWPolicyChange
+        copy.dngPreviewRevision = dngPreviewRevision
         copy.copyOf = familyID
         copy.copyIndex = index
         copy.record = record

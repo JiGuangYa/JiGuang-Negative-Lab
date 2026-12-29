@@ -237,6 +237,11 @@ Scanner dust detection and patch sampling also use the original. RAW
 measurements follow the requested edge adjusted for the virtual frame in
 sensor axes, before picture edits. LibRaw uses half-size processing at
 limits up to 2,000 px when the source can be reduced at least twofold.
+For a linear DNG without a colour filter array, LibRaw can still return the
+full raster. New DNG imports carry `dngPreviewRevision` 1 on both platforms.
+Windows then applies the active crop in native coordinates before downsampling
+that raster. Older imports retain the previous preview window, including in
+virtual copies. Native detail and export use the same full raster as before.
 Untagged sRGB scans over 65,536 pixels use a table of all 16-bit Little CMS
 input codes. Embedded ICC and Adobe RGB still use the full colour transform.
 
@@ -343,8 +348,10 @@ can end a pending edit delay early, and it joins any render already running.
 ## RAW comparison
 
 Reproduce using the [codec diagnostic](../Tests/WindowsServices/README.md#reproduce-the-comparisons).
-All twelve files decoded at native resolution and 800 px on the laptop.
-The table compares native 128 × 96 patch grids against macOS 27.3 before
+All twelve files decoded at native resolution and 800 px in the 20 December
+2026 run on the laptop. This historical comparison predates the macOS
+extended-highlight default for new analyses. The table compares native
+128 × 96 patch grids against macOS 27.3 before
 and after independent density development. Each cell gives mean / p99
 ΔE00. Both stages must meet 2.0 / 6.0. The separate renderer-only parity
 gate uses identical input pixels and retains the stricter 1.0 / 3.0 limits.

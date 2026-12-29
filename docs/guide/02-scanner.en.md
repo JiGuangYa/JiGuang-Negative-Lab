@@ -17,3 +17,5 @@ Choose [Split film strip](app:command/split). JNL finds the frames; you can also
 ## Files JNL opens
 - RAW: NEF, NRW, CR2, CR3, ARW, DNG, RAF, RW2, ORF, PEF.
 - Pictures: TIFF, JPEG, PNG, HEIC, HEIF, BMP.
+
+On Windows, reduced previews of newly imported linear DNG scans show the whole scan before cropping. Earlier imports keep their previous preview area so saved developments stay consistent. Full-size exports still read the whole scan.

@@ -121,6 +121,7 @@ package struct PreviewSourceIdentity: Equatable, Sendable {
     package let orientation: RAWSourceOrientation?
     package let crop: NormalizedRect?
     package let rawDecodeRevision: RawDecodeRevision
+    package let legacyDNGPreview: Bool
 
     package init?(_ asset: FilmAsset) {
         id = asset.id
@@ -155,6 +156,9 @@ package struct PreviewSourceIdentity: Equatable, Sendable {
         orientation = asset.rawSourceOrientation
         crop = asset.sourceCrop
         rawDecodeRevision = asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights
+        // The decoder checks the file type. Relinking must never opt an old
+        // asset into a different preview window just by changing its suffix.
+        legacyDNGPreview = (asset.dngPreviewRevision ?? 0) < 1
     }
 }
 
