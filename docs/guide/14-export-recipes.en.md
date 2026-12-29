@@ -46,7 +46,7 @@ If exporting, developing or printing takes more than 20 seconds while you use an
 
 <!-- topic: command-line -->
 ## Develop from the command line
-Run `"/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl" --help` on macOS. In Windows PowerShell use `& "$env:LOCALAPPDATA\Programs\JiGuang Negative Lab\jnl.exe" --help`. The installer leaves PATH unchanged.
+Run `'/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl' --help` on macOS. In Windows PowerShell use `& (Join-Path $env:LOCALAPPDATA 'Programs\JiGuang Negative Lab\jnl.exe') --help`. The installer leaves PATH unchanged.
 
 Use the same path in place of `jnl` in `jnl develop scans --out prints --roll`. This develops all scans as one roll, shares the film base and white point where possible, and writes JPEGs to prints without opening the library. Use `jnl presets` for preset names. Existing files are kept unless you pass `--overwrite`. Originals are always protected.
 

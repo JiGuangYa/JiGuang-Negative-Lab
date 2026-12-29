@@ -131,7 +131,7 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 
 <!-- topic: shortcuts-import -->
 ## 用快捷指令导入文件夹
-在 Mac 的“快捷指令”中添加“导入文件夹”，选好文件夹。里面和各级子文件夹里的照片会一起放进一卷，即使其他胶卷里已经有这些照片。保存后，操作会返回导入的张数。JNL 只链接原片，请保留原文件夹。遇到支持的照片无法读取时，不会新建胶卷。
+在 Mac 的快捷指令 App 中添加“导入文件夹”，选好文件夹。这个文件夹和子文件夹里的照片会一起放进新胶卷，包括以前导入过的照片。保存后，操作会返回导入的张数。JNL 只链接原片，请保留原文件夹。遇到支持的照片无法读取时，不会新建胶卷。
 
 在 Windows 上，点[导入胶片](app:command/importPhotos)，选好文件夹。有多个文件夹时，选“全部放进一卷”。
 """#)
@@ -506,13 +506,13 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 
 <!-- topic: command-line -->
 ## 从命令行去色罩
-在 macOS 上运行 `"/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl" --help`，在 Windows PowerShell 中运行 `& "$env:LOCALAPPDATA\Programs\JiGuang Negative Lab\jnl.exe" --help`。安装时不会更改 PATH。
+在 macOS 上运行 `'/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl' --help`，在 Windows PowerShell 中运行 `& (Join-Path $env:LOCALAPPDATA 'Programs\JiGuang Negative Lab\jnl.exe') --help`。安装时不会更改 PATH。
 
 把 `jnl develop scans --out prints --roll` 中的 `jnl` 换成上面的路径。这样会把 scans 里的照片当作同一卷，在条件允许时共用片基和白点，去色罩后把 JPEG 写入 prints，不打开图库。用 `jnl presets` 查看预设名称。只有加上 `--overwrite` 才会替换已有文件，原片始终保留。
 
 <!-- topic: shortcuts-export -->
 ## 用快捷指令去色罩并导出
-在 Mac 的“快捷指令”中添加“去色罩并导出”，传入照片，选好导出文件夹，还可以选一个显影预设。导出的 JPEG 会传给下一个操作。已有同名文件时，那张照片不会导出。只要有一张失败，操作就会报错，已导出的照片会保留。
+在 Mac 的快捷指令 App 中添加“去色罩并导出”，传入照片，选好导出文件夹，还可以选一个显影预设。导出的 JPEG 会传给下一个操作。已有同名文件时，那张照片不会导出。只要有一张失败，操作就会报错，已导出的照片会保留。
 
 在 Windows 的 PowerShell 中运行[命令行](topic:command-line)并加上 `--json`，把每张成功照片的 `output` 路径传给下一条命令。
 """#)
@@ -1374,7 +1374,7 @@ If exporting, developing or printing takes more than 20 seconds while you use an
 
 <!-- topic: command-line -->
 ## Develop from the command line
-Run `"/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl" --help` on macOS. In Windows PowerShell use `& "$env:LOCALAPPDATA\Programs\JiGuang Negative Lab\jnl.exe" --help`. The installer leaves PATH unchanged.
+Run `'/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl' --help` on macOS. In Windows PowerShell use `& (Join-Path $env:LOCALAPPDATA 'Programs\JiGuang Negative Lab\jnl.exe') --help`. The installer leaves PATH unchanged.
 
 Use the same path in place of `jnl` in `jnl develop scans --out prints --roll`. This develops all scans as one roll, shares the film base and white point where possible, and writes JPEGs to prints without opening the library. Use `jnl presets` for preset names. Existing files are kept unless you pass `--overwrite`. Originals are always protected.
 
