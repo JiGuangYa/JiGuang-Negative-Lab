@@ -119,6 +119,12 @@ package final class StudioBridge {
         encoder.outputFormatting = [.sortedKeys]
         platform.present = { [weak self] in self?.emit(.prompt, $0) }
         platform.report = { [weak self] in self?.emit(.error, Self.failure($0)) }
+        // A shortcut or reconnect can reopen the display within one update.
+        // Queue the closed state before the host destroys the photo window.
+        platform.willCloseSecondDisplay = { [weak self] in
+            guard let self, subscribed, lastState?.secondDisplay.isOpen == true else { return }
+            publish()
+        }
     }
 
     /// The window is in front again after a click on the notification.

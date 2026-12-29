@@ -53,7 +53,11 @@ package final class WebPlatform: StudioPlatformServices {
     package var listDisplays: () -> [ConnectedDisplay] = { [] }
     package var displays: [ConnectedDisplay] { listDisplays() }
     package var placeSecondDisplay: (String?) -> Void = { _ in }
-    package func showSecondDisplay(on id: String?) { placeSecondDisplay(id) }
+    var willCloseSecondDisplay: (() -> Void)?
+    package func showSecondDisplay(on id: String?) {
+        if id == nil { willCloseSecondDisplay?() }
+        placeSecondDisplay(id)
+    }
     private var displaysChanged: (@MainActor @Sendable () -> Void)?
     package func observeDisplays(_ changed: @escaping @MainActor @Sendable () -> Void) { displaysChanged = changed }
     package func displaysDidChange() { displaysChanged?() }
