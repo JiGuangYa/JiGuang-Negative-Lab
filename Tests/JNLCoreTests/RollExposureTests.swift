@@ -107,21 +107,44 @@ struct RollExposureTests {
             #expect((automatic != nil) == (name != "C"))
             #expect(shared.anchors(for: crop, isBlackAndWhite: false)?.base == automatic)
             if name == "C" {
-                // Even a repeated shutter value cannot establish the gain
-                // if the series shows that EXIF is unreliable.
+                // The explicit range needs a valid whole-series fit,
+                // including for crops at repeated shutter settings.
                 for session in Set(borders.compactMap(\.scanSession)) {
                     crop.scanSession = session
                     #expect(shared.anchors(for: crop, isBlackAndWhite: false) == nil)
-                    let repeated = RollDensityReference.make(from: analyses, flatFieldRevision: nil, scanSession: session)
-                    #expect(repeated?.base(for: crop, flatFieldRevision: nil) == nil)
-                    if session.exposureTimeSeconds == 1 / 60 {
-                        var oldCrop = crop
-                        oldCrop.rollBaseRevision = nil
-                        #expect(repeated?.base(for: oldCrop, flatFieldRevision: nil) != nil)
-                    }
                 }
             }
         }
+    }
+
+    @Test("An exact shutter median survives a failed cross-exposure fit")
+    func exactSessionWithoutQuorum() throws {
+        let borders = Self.borders(Self.c)
+        let analyses = borders.map { stats -> FilmAnalysis in
+            var value = FilmAnalysis.fallback
+            value.densityStatistics = stats
+            return value
+        }
+        let exact = try #require(borders.first?.scanSession)
+        let same = analyses.filter { $0.densityStatistics?.scanSession == exact }
+        #expect(same.count == 3)
+        let original = try #require(RollDensityReference.make(from: same, flatFieldRevision: nil, scanSession: exact))
+        let whole = try #require(RollDensityReference.make(from: analyses, flatFieldRevision: nil, scanSession: exact))
+        var crop = borders[0]
+        crop.filmBaseSource = .frameHighlight
+        crop.filmBaseSampleCount = 0
+        crop.apertureHighlightLinear = RGBValue(red: 0.7, green: 0.2, blue: 0.15)
+        for rule in [DensityStatistics.currentRollBaseRevision, nil] {
+            crop.rollBaseRevision = rule
+            let base = try #require(whole.base(for: crop, flatFieldRevision: nil))
+            #expect(base.red.bitPattern == original.filmBaseLinear.red.bitPattern)
+            #expect(base.green.bitPattern == original.filmBaseLinear.green.bitPattern)
+            #expect(base.blue.bitPattern == original.filmBaseLinear.blue.bitPattern)
+        }
+        crop.rollBaseRevision = DensityStatistics.currentRollBaseRevision
+        crop.scanSession?.exposureTimeSeconds = 1 / 70
+        let other = RollDensityReference.make(from: analyses, flatFieldRevision: nil, scanSession: crop.scanSession)
+        #expect(other?.base(for: crop, flatFieldRevision: nil) == nil)
     }
 
     @Test("A colour outlier that passed the old range keeps its old anchor")
