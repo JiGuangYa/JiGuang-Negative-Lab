@@ -518,6 +518,8 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 
 把 `jnl develop scans --out prints --roll` 中的 `jnl` 换成上面的路径。这样会把 scans 里的照片当作同一卷，在条件允许时共用片基和白点，去色罩后把 JPEG 写入 prints，不打开图库。用 `jnl presets` 查看预设名称。只有加上 `--overwrite` 才会替换已有文件，原片始终保留。
 
+按 Ctrl-C 可以取消，已导出的照片会保留。写脚本时可加上 `--json`，读到标准输出的最后一行即可看到汇总。诊断信息写到标准错误。如果接收端提前关闭管道，下一次写入时会停止处理。
+
 <!-- topic: shortcuts-export -->
 ## 用快捷指令去色罩并导出
 在 Mac 的快捷指令 App 中添加“去色罩并导出”，传入照片，选好导出文件夹，还可以选一个显影预设。导出的 JPEG 会传给下一个操作。已有同名文件时，那张照片不会导出。只要有一张失败，操作就会报错，已导出的照片会保留。
@@ -1403,6 +1405,8 @@ If exporting, developing or printing takes more than 20 seconds while you use an
 Run `'/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl' --help` on macOS. In Windows PowerShell use `& (Join-Path $env:LOCALAPPDATA 'Programs\JiGuang Negative Lab\jnl.exe') --help`. The installer leaves PATH unchanged.
 
 Use the same path in place of `jnl` in `jnl develop scans --out prints --roll`. This develops all scans as one roll, shares the film base and white point where possible, and writes JPEGs to prints without opening the library. Use `jnl presets` for preset names. Existing files are kept unless you pass `--overwrite`. Originals are always protected.
+
+Press Ctrl-C to stop. Finished exports stay in place. For scripts, add `--json` and read standard output to the end for the summary. Diagnostics go to standard error. If the reader closes early, the next write stops the batch.
 
 <!-- topic: shortcuts-export -->
 ## Develop and export with Shortcuts

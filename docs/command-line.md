@@ -35,7 +35,7 @@ jnl develop INPUT… --out FOLDER [--preset NAME|FILE] [--format jpeg|tiff]
     [--long-edge N] [--quality N] [--suffix TEXT] [--roll] [--overwrite] [--json]
 ```
 
-Give one or more files or folders. Quote paths containing spaces. Prefix a relative filename starting with a dash with `./`. Folders are searched recursively for supported photos. Of a RAW + JPEG pair in a folder, only the RAW is developed. Each platform uses its own app decoder, including camera RAW support. macOS uses Core Image and the app’s Metal kernels. Windows uses WIC, LibRaw and the portable renderer. Availability depends on camera model and installed codecs.
+Give one or more files or folders. Quote paths containing spaces. Prefix a relative filename starting with a dash with `./`. Folders are searched recursively for supported photos. Of a RAW + JPEG pair in a folder, only the RAW is developed. The camera JPEG stays protected even with `--suffix= --overwrite`. Each platform uses its own app decoder, including camera RAW support. macOS uses Core Image and the app’s Metal kernels. Windows uses WIC, LibRaw and the portable renderer. Availability depends on camera model and installed codecs.
 
 - Each negative is developed independently by default. With `--roll`, all inputs form one roll. JNL first measures the whole roll and then applies the same film base, roll white and automatic balance as a fresh app batch with default settings. Frames with their own verified border keep it. A roll needs enough comparable frames to lend a base or white.
 - Use `jnl presets` to see built-in and saved preset names. Quote a name containing spaces, or pass a single-preset file exported by JNL. A file path takes precedence over a name. Missing or ambiguous presets and unavailable LUTs are errors. The command reads saved presets from the app’s presets.json or `JNL_PRESETS_PATH`. A referenced LUT comes from the app’s color-looks.json or `JNL_COLOR_LOOKS_PATH`. It never opens the photo library or writes to these catalogues.
@@ -54,3 +54,5 @@ Give one or more files or folders. Quote paths containing spaces. Prefix a relat
 ```
 
 Paths in actual results are absolute. Exit status is 0 on complete success, 1 for a failed photo or operational error, 2 for invalid arguments and 130 for cancellation. Invalid arguments produce one diagnostic line before processing begins.
+
+Read stdout through the summary. If you redirect both streams, drain them concurrently so a full pipe cannot block the command. When a reader closes stdout early, the next write stops the batch with status 1. As with Ctrl-C, finished files remain in place, including any export completed just before the pipe closed.

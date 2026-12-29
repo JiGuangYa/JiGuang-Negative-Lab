@@ -36,6 +36,9 @@
     "windows": "ui/src/Guide.tsx#command-line",
     "tests": [
       "Tests/JNLCommandLineTests/CommandLineTests.swift",
+      "Tests/JNLCommandLineTests/CommandLineProcessTests.swift",
+      "Tests/JNLCommandLineTests/WindowsConsoleTests.swift",
+      "Tests/JNLStudioTests/FileDevelopmentSafetyTests.swift",
       "ui/e2e/parity.spec.ts"
     ]
   },

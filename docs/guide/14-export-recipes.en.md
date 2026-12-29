@@ -52,6 +52,8 @@ Run `'/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl' --help` on macO
 
 Use the same path in place of `jnl` in `jnl develop scans --out prints --roll`. This develops all scans as one roll, shares the film base and white point where possible, and writes JPEGs to prints without opening the library. Use `jnl presets` for preset names. Existing files are kept unless you pass `--overwrite`. Originals are always protected.
 
+Press Ctrl-C to stop. Finished exports stay in place. For scripts, add `--json` and read standard output to the end for the summary. Diagnostics go to standard error. If the reader closes early, the next write stops the batch.
+
 <!-- topic: shortcuts-export -->
 ## Develop and export with Shortcuts
 On Mac, add “Develop and Export” in Shortcuts. Pass in photos, choose an export folder and optionally a development preset. The action returns the finished JPEGs to the next action. A file with the same name stops that photo from exporting. If any photo fails, the action reports an error and keeps the successful exports.
