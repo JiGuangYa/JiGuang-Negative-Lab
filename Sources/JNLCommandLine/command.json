@@ -23,6 +23,7 @@
     "cli.value": "参数缺少值",
     "cli.preset": "请指定唯一的预设名称，或只含一个预设的文件。",
     "cli.input": "未找到可读取的照片。",
+    "cli.output": "无法写入标准输出。",
     "cli.original": "导出会覆盖输入文件。",
     "cli.exists": "导出文件已存在。"
   },
@@ -50,6 +51,7 @@
     "cli.value": "Missing value for",
     "cli.preset": "Specify one preset by name or a file containing one preset.",
     "cli.input": "No readable photo found.",
+    "cli.output": "Could not write to standard output.",
     "cli.original": "The output would replace an input file.",
     "cli.exists": "Output file already exists."
   },
@@ -77,6 +79,7 @@
     "cli.value": "參數缺少值",
     "cli.preset": "請指定唯一的預設名稱，或只含一個預設的檔案。",
     "cli.input": "找不到可讀取的照片。",
+    "cli.output": "無法寫入標準輸出。",
     "cli.original": "輸出會覆蓋輸入檔案。",
     "cli.exists": "輸出檔案已存在。"
   },
@@ -104,6 +107,7 @@
     "cli.value": "値が指定されていません",
     "cli.preset": "プリセット名を 1 つ指定するか、プリセットが 1 つだけ入ったファイルを指定してください。",
     "cli.input": "読み込める写真がありません。",
+    "cli.output": "標準出力に書き込めませんでした。",
     "cli.original": "書き出すと入力ファイルが上書きされます。",
     "cli.exists": "書き出し先に同名のファイルがあります。"
   }

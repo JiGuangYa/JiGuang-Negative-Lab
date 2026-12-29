@@ -104,20 +104,31 @@ package struct FileDevelopment: Sendable {
 
     /// Expand everything before writing, even when the output is inside a source folder.
     /// An empty or inaccessible folder produces its own failure.
-    func files(_ inputs: [URL]) -> [URL] {
-        inputs.flatMap { url -> [URL] in
+    func files(_ inputs: [URL], protectCompanion: (URL) -> Void = { _ in }) -> [URL] {
+        var photos = [URL]()
+        for url in inputs {
+            guard !Task.isCancelled else { return [] }
             var directory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &directory), directory.boolValue else { return [url] }
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &directory), directory.boolValue else {
+                photos.append(url)
+                continue
+            }
             let found = LibraryStore.expandURL(URL(fileURLWithPath: url.path, isDirectory: true))
                 .filter { !$0.hasDirectoryPath && extensions.contains($0.pathExtension.lowercased()) }
                 .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
             // Of a RAW + JPEG pair only the RAW counts, as in tethered capture.
-            // Both would also ask for the same output name.
+            // Its companion is still an original, even with --suffix= --overwrite.
+            guard !Task.isCancelled else { return [] }
+            if found.isEmpty { photos.append(url) }
             let listed = found.map { WatchedFile(url: $0, size: 0, modified: .distantPast) }
             let raws = Set(listed.lazy.filter { StudioGeometry.isRAW($0.url) }.map(\.stem))
-            let photos = listed.filter { !$0.isCompanion || !raws.contains($0.stem) }.map(\.url)
-            return photos.isEmpty ? [url] : photos
+            for file in listed {
+                guard !Task.isCancelled else { return [] }
+                if file.isCompanion && raws.contains(file.stem) { protectCompanion(file.url) }
+                else { photos.append(file.url) }
+            }
         }
+        return photos
     }
 
     private func measure(_ file: URL, engine: any StudioImageEngine) async throws -> FilmAsset {
@@ -162,29 +173,38 @@ package struct FileDevelopment: Sendable {
         _ inputs: [URL], to folder: URL, engine: any StudioImageEngine, preset: Preset? = nil,
         recipe: ExportRecipe = .standardJPEG, roll: Bool = false, overwrite: Bool = false,
         progress: @Sendable (Int, Int) -> Void = { _, _ in },
-        report: @Sendable (Photo) -> Void = { _ in }
+        report: @Sendable (Photo) throws -> Void = { _ in }
     ) async throws -> [Photo] {
-        let files = files(inputs)
+        var protected = [storage.developmentPresets, storage.colorLooks, preset?.source].compactMap { $0 }
+        let files = files(inputs) { protected.append($0) }
+        try Task.checkCancellation()
         guard !files.isEmpty else { throw Failure(text("cli.input", "No readable photo found.")) }
-        let protected = files + [storage.developmentPresets, storage.colorLooks, preset?.source].compactMap { $0 }
-        let paths = Set(protected.map { $0.standardizedFileURL.path })
-        let originals = Set(protected.filter { !isLibrary($0) }.compactMap { try? OriginalIdentity($0.resolvingSymlinksInPath()) })
+        protected += files
+        var paths = Set<String>(), originals = Set<OriginalIdentity>()
+        for file in protected {
+            try Task.checkCancellation()
+            paths.insert(file.standardizedFileURL.path)
+            if !isLibrary(file), let identity = try? OriginalIdentity(file.resolvingSymlinksInPath()) {
+                originals.insert(identity)
+            }
+        }
         var published = Set<String>(), results = [Photo]()
-        func record(_ input: URL, output: URL? = nil, error: Error? = nil) {
+        func record(_ input: URL, output: URL? = nil, error: Error? = nil) throws {
             let result = Photo(input: input.path, output: output?.path, error: error.map(diagnostic), ok: error == nil)
             results.append(result)
-            report(result)
+            try report(result)
         }
         for group in roll ? [files] : files.map({ [$0] }) {
             var measured: [FilmAsset] = []
             for file in group {
                 try Task.checkCancellation()
                 progress(results.count + measured.count, files.count)
+                try Task.checkCancellation()
                 do {
                     measured.append(try await measure(file, engine: engine))
                 } catch {
                     try Task.checkCancellation()
-                    record(file, error: error)
+                    try record(file, error: error)
                 }
             }
             for (photo, base) in await Self.finish(measured) {
@@ -213,11 +233,12 @@ package struct FileDevelopment: Sendable {
                                                 recipe: job.recipe, metadata: nil)
                     guard try output.commit(to: destination, replacing: old) else { throw collision }
                     published.insert(key)
-                    record(asset.url, output: destination)
                 } catch {
                     try Task.checkCancellation()
-                    record(asset.url, error: error)
+                    try record(asset.url, error: error)
+                    continue
                 }
+                try record(asset.url, output: destination)
             }
         }
         return results
