@@ -637,7 +637,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
   return (
     <section className={strip ? s.strip : s.contact} data-feature="share.drag-out" aria-label={strip ? t('shell.filmstrip') : undefined}>
       {strip && ids.length > 0 && (
-        <div className={'floating ' + s.filmTools}>
+        <div className={s.filmTools}>
           <Action data-feature="preview.hud.previous" icon={<ChevronLeft20Regular />} />
           <output>
             {focus ? ids.indexOf(focus) + 1 : 0} / {ids.length}

@@ -37,8 +37,8 @@ Release. A change that only one platform gets is a regression on the other.
 - macOS: native macOS 27 SwiftUI with Liquid Glass, system semantic colours.
 - Windows: the newest Windows 11 design as Microsoft ships it in its redesigned inbox
   apps (Fluent 2 / WinUI 3 metrics, Mica, Acrylic, Segoe UI Variable, Fluent UI System
-  Icons, system accent colour, Fluent motion), with floating liquid glass for the layers
-  over the photo. Nothing may look like a generic web page.
+  Icons, system accent colour, Fluent motion), also for the layers over the photo.
+  Liquid Glass belongs to macOS. Nothing may look like a generic web page.
 - UI work is judged on real screenshots of the app window, never on mockups. Capture only
   the app's own window, never the desktop or other apps.
 

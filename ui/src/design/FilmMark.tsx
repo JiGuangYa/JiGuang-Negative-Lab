@@ -1,4 +1,4 @@
-// The same exposure on orange film and developed under glass. Render at
+// The same exposure on orange film and developed. Render at
 // device resolution, with the foreground frame tinted by the user's accent.
 export function FilmMark() {
   return (

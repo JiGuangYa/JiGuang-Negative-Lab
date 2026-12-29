@@ -34,7 +34,7 @@ test('caption commands clear the reserved native buttons and each other', async 
   }
 })
 
-test('ComboBox picker, NumberBox, connected tabs and adaptive glass', async ({ page }) => {
+test('ComboBox picker, NumberBox, connected tabs and one command bar', async ({ page }) => {
   await load(page, 'lang=en')
   const combo = feature(page, 'inspector.develop.method')
   await expect(combo).toHaveCSS('appearance', 'base-select')
@@ -56,7 +56,12 @@ test('ComboBox picker, NumberBox, connected tabs and adaptive glass', async ({ p
   await page.keyboard.press('ArrowRight')
   await expect(feature(page, 'inspector.color')).toBeFocused()
   await page.keyboard.press('z')
-  await expect.poll(() => page.locator('main [data-luma]:not([data-luma=stage])').count()).toBeGreaterThan(0)
+  // The commands over the photo are one Acrylic bar with Fluent corners.
+  const bar = page.locator('main .commandbar')
+  await expect(bar).toHaveCount(1)
+  await expect(bar).toHaveCSS('border-radius', '8px')
+  await expect(bar).toHaveCSS('backdrop-filter', /blur/)
+  await expect(feature(page, 'preview.hud.next')).toHaveCSS('border-radius', '4px')
 })
 
 test('light and dark accessibility in onboarding, export and update', async ({ page }) => {
@@ -90,7 +95,7 @@ test('filmstrip counter stays on one line and reduced motion covers the HUD and 
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 1024, height: 640 })
   await load(page, 'strip&large')
-  const counter = page.locator('section > .floating > output')
+  const counter = page.locator('section > div > output')
   await expect(counter).toHaveText('1 / 5000')
   await expect(counter).toHaveCSS('height', '16px')
   await expect(feature(page, 'preview.status')).toHaveCSS('animation-name', 'none')

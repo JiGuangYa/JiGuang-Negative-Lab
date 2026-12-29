@@ -1,5 +1,4 @@
 import { useCurveTool } from './ToneCurve'
-import { tintGlass } from './design/luminance'
 import { useLayoutEffect, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import {
   ChevronLeft20Regular,
@@ -570,10 +569,9 @@ function Photo({ a }: { a: FilmAsset }) {
           paintNavigator()
           paintWarning(canvas.current!, warning.current!)
           paintTint()
-          // The real backend sends its own histogram; the canvas sample then only tints the glass.
+          // The real backend sends its own histogram.
           sample.current = real && !original && !cropFrame && mode !== 'aperture' ? samplePreview(canvas.current!) : analyzeHistogram(canvas.current!)
           sampleScope(sample.current)
-          if (!ref.current!.dataset.moving) tintGlass(ref.current!, sample.current)
           setFailed(false)
           load(false)
         },
@@ -706,8 +704,8 @@ function Photo({ a }: { a: FilmAsset }) {
     else if (pointer.current) measure(spotAt(pointer.current))
   }, [metering, metered, view])
   useEffect(() => () => measure(undefined), [])
-  // Reblurring every HUD group across a moving canvas is expensive on
-  // software compositors. Keep the rim and a stronger tint during motion.
+  // Reblurring the command bar across a moving canvas is expensive on
+  // software compositors. It is opaque during motion.
   const previousView = useRef(view)
   useLayoutEffect(() => {
     const el = ref.current!
@@ -715,7 +713,6 @@ function Photo({ a }: { a: FilmAsset }) {
     previousView.current = view
     const idle = setTimeout(() => {
       delete el.dataset.moving
-      if (sample.current) tintGlass(el, sample.current)
     }, 140)
     return () => clearTimeout(idle)
   }, [
@@ -1022,79 +1019,81 @@ function Photo({ a }: { a: FilmAsset }) {
       </div>
       <div ref={bar} className={s.hud} data-edges={hasEdges(mode) || undefined}>
         <Notice />
-        <div className={'floating ' + s.browse}>
-          <Action data-feature="preview.hud.previous" icon={<ChevronLeft20Regular />} />
-          <Action data-feature="preview.hud.next" icon={<ChevronRight20Regular />} />
+        <div className={'floating commandbar ' + s.commands}>
+          <div className={s.browse}>
+            <Action data-feature="preview.hud.previous" icon={<ChevronLeft20Regular />} />
+            <Action data-feature="preview.hud.next" icon={<ChevronRight20Regular />} />
+          </div>
+          <div className={s.tools}>
+            <Action data-feature="preview.hud.rotate-left" icon={<ArrowRotateCounterclockwise20Regular />} />
+            <Action data-feature="preview.hud.rotate-right" icon={<ArrowRotateClockwise20Regular />} />
+            <Action data-feature="preview.hud.flip" icon={<FlipHorizontal20Regular />} />
+            <Action
+              data-feature="inspector.frame.line"
+              icon={mode === 'straightenLine' ? <Ruler20Filled /> : <Ruler20Regular />}
+              active={mode === 'straightenLine'}
+            />
+            <Action
+              data-feature="inspector.frame.crop"
+              icon={mode === 'crop' ? <Crop20Filled /> : <Crop20Regular />}
+              active={mode === 'crop'}
+            />
+            <Action
+              data-feature="heal.brush"
+              icon={mode === 'healSpots' ? <Eraser20Filled /> : <Eraser20Regular />}
+              active={mode === 'healSpots'}
+            />
+            <Action
+              data-feature="preview.densitometer"
+              icon={metered ? <Target20Filled /> : <Target20Regular />}
+              active={!!metered}
+            />
+            <Action data-feature="compare.wipe" icon={<SplitVertical20Regular />} />
+            <Action data-feature="compare.side" icon={<LayoutColumnTwo20Regular />} />
+            <Action data-feature="lightbox.open" icon={<FullScreenMaximize20Regular />} />
+          </div>
+          <div>
+            <B
+              data-feature="preview.hud.minus"
+              icon={<ZoomOut20Regular />}
+              onClick={() => zoomTo(view.z / 1.3)}
+            />
+            <input
+              data-feature="preview.hud.zoom"
+              type="range"
+              aria-label={t('preview.hud.zoom')}
+              min="1"
+              max={max}
+              step=".01"
+              value={view.z}
+              style={{ '--fill': ((view.z - 1) * 100) / (max - 1) + '%' } as React.CSSProperties}
+              onChange={(e) => zoomTo(+e.target.value)}
+            />
+            <B
+              data-feature="preview.hud.plus"
+              icon={<ZoomIn20Regular />}
+              onClick={() => zoomTo(view.z * 1.3)}
+            />
+            <Action data-feature="preview.zoom" className="ghost">
+              {view.z === 1 ? t('fit') : Math.round((view.z / actual) * 100) + '%'}
+            </Action>
+            <Action data-feature="preview.detail" className="ghost">
+              {t('actual')}
+            </Action>
+          </div>
+          <fieldset disabled={!can('contact.favorite')}>
+            <Rating data-feature="preview.hud.rating" value={a.rating} change={(rating) => mark({ rating })} />
+            <B data-feature="preview.hud.label" className="ghost" onClick={(e) => open(popup ? undefined : below(e.currentTarget))}>
+              <Dot n={a.colorLabel} />
+            </B>
+            <B
+              data-feature="preview.hud.favorite"
+              onClick={() => execute('contact.favorite')}
+              className={'icon ghost ' + (a.isFavorite ? 'danger' : '')}
+              icon={a.isFavorite ? <Heart20Filled /> : <Heart20Regular />}
+            />
+          </fieldset>
         </div>
-        <div className={'floating ' + s.tools}>
-          <Action data-feature="preview.hud.rotate-left" icon={<ArrowRotateCounterclockwise20Regular />} />
-          <Action data-feature="preview.hud.rotate-right" icon={<ArrowRotateClockwise20Regular />} />
-          <Action data-feature="preview.hud.flip" icon={<FlipHorizontal20Regular />} />
-          <Action
-            data-feature="inspector.frame.line"
-            icon={mode === 'straightenLine' ? <Ruler20Filled /> : <Ruler20Regular />}
-            active={mode === 'straightenLine'}
-          />
-          <Action
-            data-feature="inspector.frame.crop"
-            icon={mode === 'crop' ? <Crop20Filled /> : <Crop20Regular />}
-            active={mode === 'crop'}
-          />
-          <Action
-            data-feature="heal.brush"
-            icon={mode === 'healSpots' ? <Eraser20Filled /> : <Eraser20Regular />}
-            active={mode === 'healSpots'}
-          />
-          <Action
-            data-feature="preview.densitometer"
-            icon={metered ? <Target20Filled /> : <Target20Regular />}
-            active={!!metered}
-          />
-          <Action data-feature="compare.wipe" icon={<SplitVertical20Regular />} />
-          <Action data-feature="compare.side" icon={<LayoutColumnTwo20Regular />} />
-          <Action data-feature="lightbox.open" icon={<FullScreenMaximize20Regular />} />
-        </div>
-        <div className="floating">
-          <B
-            data-feature="preview.hud.minus"
-            icon={<ZoomOut20Regular />}
-            onClick={() => zoomTo(view.z / 1.3)}
-          />
-          <input
-            data-feature="preview.hud.zoom"
-            type="range"
-            aria-label={t('preview.hud.zoom')}
-            min="1"
-            max={max}
-            step=".01"
-            value={view.z}
-            style={{ '--fill': ((view.z - 1) * 100) / (max - 1) + '%' } as React.CSSProperties}
-            onChange={(e) => zoomTo(+e.target.value)}
-          />
-          <B
-            data-feature="preview.hud.plus"
-            icon={<ZoomIn20Regular />}
-            onClick={() => zoomTo(view.z * 1.3)}
-          />
-          <Action data-feature="preview.zoom" className="ghost">
-            {view.z === 1 ? t('fit') : Math.round((view.z / actual) * 100) + '%'}
-          </Action>
-          <Action data-feature="preview.detail" className="ghost">
-            {t('actual')}
-          </Action>
-        </div>
-        <fieldset className="floating" disabled={!can('contact.favorite')}>
-          <Rating data-feature="preview.hud.rating" value={a.rating} change={(rating) => mark({ rating })} />
-          <B data-feature="preview.hud.label" className="ghost" onClick={(e) => open(popup ? undefined : below(e.currentTarget))}>
-            <Dot n={a.colorLabel} />
-          </B>
-          <B
-            data-feature="preview.hud.favorite"
-            onClick={() => execute('contact.favorite')}
-            className={'icon ghost ' + (a.isFavorite ? 'danger' : '')}
-            icon={a.isFavorite ? <Heart20Filled /> : <Heart20Regular />}
-          />
-        </fieldset>
       </div>
       {popup && (
         <Menu point={popup} close={() => open(undefined)}>

@@ -118,7 +118,7 @@ The bootstrap endpoint is reserved for shell diagnostics.
   mismatched UUID requires a fresh `studio.state` request. Changes to roll
   headers, membership or order send a full state. Ship UI and host together.
 - `studio.command` takes a typed command. Progress, notices and structured errors
-  arrive through `studio.progress`, `studio.notice` and `studio.error`. Glass
+  arrive through `studio.progress`, `studio.notice` and `studio.error`. The
   sheets receive `studio.prompt` and reply once via `studio.respond` with the
   prompt UUID and optional text. Omitted text cancels. Navigation cancels all
   pending prompts. File and folder pickers stay native.

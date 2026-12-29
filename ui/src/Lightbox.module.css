@@ -88,25 +88,8 @@
   pointer-events: none;
 }
 .hud {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
   pointer-events: auto;
   transition: opacity var(--fast) linear;
-}
-.hud > :global(.floating) {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin: 0;
-  padding: 4px;
-  border: none;
-  min-width: 0;
-}
-.hud button {
-  min-width: 0;
-  border-radius: 16px;
 }
 .root[data-idle='true'] .hud:not(:focus-within) {
   opacity: 0;

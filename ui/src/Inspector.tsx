@@ -83,7 +83,7 @@ let channels: number[][] = []
 let sampledClipping: ClippingSummary | undefined
 /** Height of the histogram columns from 0 to 1, for red, green and blue. */
 export const histogramBins = () => channels.map((bins) => bins.map((n) => Math.min(1, (Math.sqrt(n) * 5) / 130)))
-/** A small copy of the preview, used for glass tinting and the mock histogram. */
+/** A small copy of the preview, used for the scope and the mock histogram. */
 export function samplePreview(canvas: HTMLCanvasElement) {
   const mini = document.createElement('canvas')
   mini.width = 192

@@ -50,7 +50,6 @@
   --slow: 333ms;
   --enter: cubic-bezier(0, 0, 0, 1);
   --travel: cubic-bezier(0.8, 0, 0.2, 1);
-  --spring: cubic-bezier(0.15, 0.9, 0.26, 1.14); /* JNL HUD only */
 }
 /* The lightbox is dark in every theme but high contrast. */
 :root,
@@ -91,15 +90,11 @@
   --contact: 0 0 2px #0000001f, 0 1px 2px #00000024;
   --flyout: 0 0 2px #0000003d, 0 8px 16px #00000047;
   --modal: 0 0 8px #0000003d, 0 32px 64px #00000047;
-  /* JNL WebView approximation of in-app Acrylic. Photo-facing surfaces
-     use a separate translucent optical rim to keep edges visible on scans. */
+  /* WebView approximation of in-app Acrylic, for flyouts and for the
+     commands over the photo. Those get a stroke that shows on any scan. */
   --acrylic: #2c2c2ce8;
   --acrylic-stroke: #0000003d;
-  --glass: #222329a8;
-  --glass-solid: #26272c;
-  --glass-contrast: #15151acc;
-  --glass-depth: 0 6px 16px #0004, 0 2px 4px #0003, inset 0 2px 5px #ffffff09;
-  --rim: linear-gradient(155deg, #ffffff80, #ffffff2b 28%, #ffffff14 58%, #ffffff52);
+  --floating-stroke: #ffffff24;
   --photo: #09090b;
   --stage: #0c0c0ed9;
   --stars: #ffcc65;
@@ -148,11 +143,7 @@
   --modal: 0 0 8px #0000001f, 0 32px 64px #00000024;
   --acrylic: #fcfcfce8;
   --acrylic-stroke: #0000000f;
-  --glass: #fafbffc4;
-  --glass-solid: #f7f7fa;
-  --glass-contrast: #fcfcffd9;
-  --glass-depth: 0 6px 18px #0002, 0 2px 4px #0002, inset 0 1px 4px #fffc;
-  --rim: linear-gradient(155deg, #fff, #ffffff90 28%, #00000012 60%, #fffd);
+  --floating-stroke: #00000024;
   --stage: #b7b7b9a6;
   --stars: #884909;
 }
@@ -162,8 +153,6 @@
   --dim: white;
   --mica: black;
   --overlay: black;
-  --glass-solid: black;
-  --glass-contrast: black;
   --stage: black;
   --track-rest: white;
   --stroke: white;
@@ -171,6 +160,7 @@
   --divider: white;
   --hair: white;
   --acrylic-stroke: white;
+  --floating-stroke: white;
   --accent: #ffef53;
   --ink: black;
   --select: #12628b;

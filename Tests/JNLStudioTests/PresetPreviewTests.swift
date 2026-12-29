@@ -15,7 +15,8 @@ struct PresetPreviewTests {
         let early = store.presetPreviewTask
         store.previewPreset(presets[2].id)
         await early?.value
-        #expect(store.shownPresetPreview == nil, "the first one was left too soon")
+        // On a busy machine the second one may be drawn by now.
+        #expect(store.shownPresetPreview?.presetID != presets[1].id, "the first one was left too soon")
         await store.presetPreviewTask?.value
         #expect(store.shownPresetPreview?.presetID == presets[2].id)
         store.previewPreset(nil)

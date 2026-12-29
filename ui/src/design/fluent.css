@@ -255,23 +255,43 @@ hr {
 .floating {
   position: relative;
   color: var(--text);
-  border-radius: 24px;
-  background: var(--glass);
-  backdrop-filter: blur(24px) saturate(175%);
-  box-shadow: var(--glass-depth);
+  border-radius: var(--card-radius);
+  background: var(--acrylic);
+  backdrop-filter: blur(30px) saturate(125%);
+  box-shadow: 0 0 0 var(--line) var(--floating-stroke), var(--flyout);
 }
-.floating::before {
+/* One CommandBar for everything that acts on the photo, its groups divided
+   by AppBarSeparators. */
+.commandbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 0;
+  padding: 4px;
+}
+.commandbar > * {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.commandbar > * + *::before {
   content: '';
-  border-radius: inherit;
-  position: absolute;
-  inset: 0;
-  padding: var(--line);
-  background: var(--rim);
-  pointer-events: none;
-  mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
-  mask-composite: exclude;
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin-inline: 6px;
+  background: var(--divider);
+}
+.commandbar button {
+  min-width: 0;
+  border-radius: var(--control-radius);
 }
 .acrylic,
 dialog,
@@ -361,9 +381,7 @@ progress::-webkit-progress-value {
   --pane: var(--overlay);
   --well: var(--mica);
   --acrylic: var(--overlay);
-  --glass: var(--glass-solid);
-  --glass-contrast: var(--glass-solid);
-  --rim: linear-gradient(var(--text), var(--text));
+  --floating-stroke: var(--text);
   --raised: var(--mica);
 }
 :root:is([data-theme='contrast'], [data-transparency='off']) body {
@@ -453,12 +471,9 @@ progress::-webkit-progress-value {
 .grip {
   position: absolute;
   inset: 5px 13px;
-  background: linear-gradient(135deg, #fff, #ffffffb8 65%, #fffe);
+  background: #fff;
   border-radius: 4px;
-  backdrop-filter: blur(4px) saturate(160%);
-  box-shadow:
-    0 1px 4px #0008,
-    inset 0 0 0 1px #fff;
+  box-shadow: 0 0 0 1px #0000003d, 0 1px 4px #0008;
 }
 .grip[data-edge-shape='horizontal'] {
   inset: 13px 5px;
@@ -466,15 +481,9 @@ progress::-webkit-progress-value {
 .grip[data-edge-shape='corner'] {
   inset: 10px;
 }
-:root:is([data-transparency='off'], [data-theme='contrast']) .grip,
-svg:active .grip {
-  backdrop-filter: none;
-  background: white;
-}
 @media (forced-colors: active), (prefers-reduced-transparency: reduce) {
   .grip {
     background: CanvasText;
-    backdrop-filter: none;
   }
 }
 

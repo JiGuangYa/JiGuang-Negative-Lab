@@ -17,14 +17,11 @@ import { upload } from './bridge/client'
 import { quality } from './bridge/generated/spec'
 import type { FilmAsset } from './bridge/generated/studio'
 import { useSize } from './Library'
-import { tintOver } from './design/luminance'
-import { samplePreview } from './Inspector'
 import { paintClipping } from './Clipping'
 import { activate, compare, inputs, layout, overlays, photos, reference, referenceFirst, title, type Layout } from './comparison'
 import { bounded, fit, type View } from './linkedZoom'
 import s from './Compare.module.css'
 
-const samples = new WeakMap<HTMLCanvasElement, ImageData>()
 type Side = 'current' | 'reference'
 
 export function Compare({ a, children }: { a: FilmAsset; children?: ReactNode }) {
@@ -69,10 +66,6 @@ export function Compare({ a, children }: { a: FilmAsset; children?: ReactNode })
     ui({ zoomRequest: undefined })
   }, [zoom])
   useEffect(() => setViews({ current: fit, reference: fit }), [token])
-  useEffect(() => {
-    const idle = setTimeout(() => ref.current && tintOver(ref.current, samples), 140)
-    return () => clearTimeout(idle)
-  }, [views, mode, first, size])
   const change = (patch: Partial<NonNullable<UI['comparison']>>) => ui({ comparison: { ...get().comparison!, ...patch } })
 
   const picture = (side: Side) => (
@@ -84,7 +77,6 @@ export function Compare({ a, children }: { a: FilmAsset; children?: ReactNode })
       container={{ width, height: size.height }}
       view={views[side]}
       aspect={(value) => setAspects((v) => (Math.abs(v[side] - value) < 0.002 ? v : { ...v, [side]: value }))}
-      stage={ref}
     />
   )
   const pane = (side: Side, children: ReactNode) => (
@@ -136,38 +128,40 @@ export function Compare({ a, children }: { a: FilmAsset; children?: ReactNode })
       </div>
       <div className={s.hud}>
         {children}
-        <div className="floating">
-          <Action data-feature="preview.hud.previous" icon={<ChevronLeft20Regular />} />
-          <Action data-feature="preview.hud.next" icon={<ChevronRight20Regular />} />
-        </div>
-        <div className="floating">
-          <Modes value={mode} />
-          <References a={a} />
-        </div>
-        <div className="floating">
-          <B
-            data-feature="compare.swap"
-            icon={<ArrowSwap20Regular />}
-            active={swapped}
-            onClick={() => change({ swapped: !swapped })}
-          />
-          {mode === 'sideBySide' && (
+        <div className="floating commandbar">
+          <div>
+            <Action data-feature="preview.hud.previous" icon={<ChevronLeft20Regular />} />
+            <Action data-feature="preview.hud.next" icon={<ChevronRight20Regular />} />
+          </div>
+          <div>
+            <Modes value={mode} />
+            <References a={a} />
+          </div>
+          <div>
             <B
-              data-feature="compare.link"
-              icon={linked ? <LinkMultiple20Filled /> : <LinkDismiss20Regular />}
-              active={linked}
-              onClick={() => {
-                if (!linked) setViews((v) => ({ current: v.current, reference: v.current }))
-                change({ linked: !linked })
-              }}
+              data-feature="compare.swap"
+              icon={<ArrowSwap20Regular />}
+              active={swapped}
+              onClick={() => change({ swapped: !swapped })}
             />
-          )}
-          <B label={t('preview.hud.minus')} icon={<ZoomOut20Regular />} onClick={() => zoomTo(z / 1.3)} />
-          <B label={t('preview.hud.plus')} icon={<ZoomIn20Regular />} onClick={() => zoomTo(z * 1.3)} />
-          <Action data-feature="preview.zoom" className="ghost">
-            {z === 1 ? t('fit') : Math.round((z / actual) * 100) + '%'}
-          </Action>
-          <B data-feature="compare.end" primary label={t('done')} onClick={() => ui({ comparison: undefined })} />
+            {mode === 'sideBySide' && (
+              <B
+                data-feature="compare.link"
+                icon={linked ? <LinkMultiple20Filled /> : <LinkDismiss20Regular />}
+                active={linked}
+                onClick={() => {
+                  if (!linked) setViews((v) => ({ current: v.current, reference: v.current }))
+                  change({ linked: !linked })
+                }}
+              />
+            )}
+            <B label={t('preview.hud.minus')} icon={<ZoomOut20Regular />} onClick={() => zoomTo(z / 1.3)} />
+            <B label={t('preview.hud.plus')} icon={<ZoomIn20Regular />} onClick={() => zoomTo(z * 1.3)} />
+            <Action data-feature="preview.zoom" className="ghost">
+              {z === 1 ? t('fit') : Math.round((z / actual) * 100) + '%'}
+            </Action>
+            <B data-feature="compare.end" primary label={t('done')} onClick={() => ui({ comparison: undefined })} />
+          </div>
         </div>
       </div>
     </>
@@ -322,7 +316,7 @@ function Pane({
   )
 }
 function Picture({
-  a, side, size, container, view, aspect, stage,
+  a, side, size, container, view, aspect,
 }: {
   a: FilmAsset
   side: Side
@@ -330,7 +324,6 @@ function Picture({
   container: { width: number; height: number }
   view: View
   aspect: (value: number) => void
-  stage: React.RefObject<HTMLDivElement | null>
 }) {
   const canvas = useRef<HTMLCanvasElement>(null),
     warning = useRef<HTMLCanvasElement>(null),
@@ -361,8 +354,6 @@ function Picture({
         detail.current!.hidden = true
         aspect(header.width / header.height)
         paint()
-        samples.set(canvas.current!, samplePreview(canvas.current!))
-        if (stage.current) tintOver(stage.current, samples)
         load(false)
         fail(false)
       },
