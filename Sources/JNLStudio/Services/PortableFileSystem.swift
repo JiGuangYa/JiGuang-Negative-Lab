@@ -78,6 +78,37 @@ private struct FileIdentity: Codable, Equatable {
 import Glibc
 #endif
 
+extension FolderWatch {
+    /// Resolve the existing directory, including NTFS junctions and the
+    /// short spelling of a Windows path. Compare components, never prefixes.
+    static func resolvedDirectory(_ folder: URL) -> [String] {
+        #if os(Windows)
+        if let file = try? WindowsFile.open(folder.path, access: 0, directory: true) {
+            defer { CloseHandle(file) }
+            var path = [WCHAR](repeating: 0, count: 32_768)
+            let length = Int(GetFinalPathNameByHandleW(file, &path, 32_768, 0))
+            if length > 0 && length < path.count {
+                return String(decoding: path.prefix(length), as: UTF16.self)
+                    .split(separator: "\\").map(String.init)
+            }
+        }
+        #endif
+        return folder.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+    }
+
+    static func isLink(_ url: URL, values: URLResourceValues) -> Bool {
+        if values.isSymbolicLink == true { return true }
+        #if os(Windows)
+        // Junctions are not always reported as symbolic links.
+        if values.isDirectory == true {
+            let flags = WindowsFile.withPath(url.path) { GetFileAttributesW($0) }
+            return flags & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0
+        }
+        #endif
+        return false
+    }
+}
+
 /// A file can be replaced without changing the library asset or its URL.
 package struct PreviewSourceIdentity: Equatable, Sendable {
     package let id: UUID

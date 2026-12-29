@@ -2217,6 +2217,8 @@
 "tether.exportProblem.overlap" = "监视和导出文件夹不能相同或互相包含";
 "tether.exportProblem.space" = "导出磁盘空间不足";
 "tether.exportProblem.queue" = "导出队列不可用，请检查队列";
+"tether.exportProblem.plan" = "原来的方案已删除，请重新选择导出方案";
+"tether.restart" = "可在联机翻拍选项中重新打开";
 "tether.exported" = "已导出 %@ 张";
 "tether.exportFailed" = "失败 %@ 张";
 "tether.outdated" = "%@ 张待更新";

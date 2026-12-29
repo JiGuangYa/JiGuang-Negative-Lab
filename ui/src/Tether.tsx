@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { GuideLink } from './Guide'
 import { Folder20Regular, Options20Regular, Warning16Regular, Warning20Filled } from '@fluentui/react-icons'
 import { B, below, Check, Menu, Pick, Sheet, type Position } from './design/Controls'
-import { sameNamePolicies } from './bridge/generated/spec'
+import { formats, sameNamePolicies } from './bridge/generated/spec'
 import type { TetherCommand, TetherSettings, TetherState } from './bridge/generated/studio'
 import { t } from './i18n'
 import { command, useUI } from './store'
@@ -37,6 +37,7 @@ function ExportOptions({ tether }: { tether: TetherState }) {
   const policy = useUI((u) => u.state.exportSameName)
   const { settings, destination, exportProblem } = tether
   const reason = exportProblem && t('tether.exportProblem.' + exportProblem)
+  const presets = !plans.length || settings.exportFormat ? formats : []
   return (
     <>
       <Check
@@ -49,10 +50,14 @@ function ExportOptions({ tether }: { tether: TetherState }) {
       />
       <Pick
         label={t('tether.plan')}
-        value={settings.exportPlanID ?? ''}
-        options={['', ...plans.map((p) => p.id)]}
-        format={(id) => plans.find((p) => p.id === id)?.name ?? t('tether.currentRecipe', tether.recipeName)}
-        change={(id) => send({ action: 'settings', settings: { ...settings, exportPlanID: id || undefined } })}
+        value={settings.exportPlanID ?? settings.exportFormat ?? ''}
+        options={['', ...presets, ...plans.map((p) => p.id)]}
+        format={(id) => id === 'jpeg' ? t('export.share') : id === 'tiff' ? t('export.archive')
+          : plans.find((p) => p.id === id)?.name ?? t('tether.currentRecipe', tether.recipeName)}
+        change={(id) => {
+          const exportFormat = formats.find((entry) => entry === id)
+          send({ action: 'settings', settings: { ...settings, exportFormat, exportPlanID: exportFormat ? undefined : id || undefined } })
+        }}
       />
       <Pick
         label={t('export.same-name')}
@@ -275,7 +280,10 @@ export function TetherBar() {
             </>
           )}
           {session.stopped && (
-            <span className="warn">{t('tether.exportStopped')} · {t('tether.exportProblem.' + session.stopped)}</span>
+            <span className="warn">
+              {t('tether.exportStopped')} · {tether.exportProblem ? t('tether.exportProblem.' + tether.exportProblem)
+                : session.stopped === 'plan' ? t('tether.exportProblem.plan') : t('tether.restart')}
+            </span>
           )}
         </div>
       )}

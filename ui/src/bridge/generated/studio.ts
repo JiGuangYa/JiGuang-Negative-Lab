@@ -747,6 +747,7 @@ export interface TetherSettings {
   playsSound: boolean
   autoExport?: boolean
   exportPlanID?: string
+  exportFormat?: ExportFileFormat
 }
 export interface CastViewCommand {
   on?: boolean
@@ -2103,7 +2104,7 @@ export interface TetherState {
   draft?: TetherDraftState
   session?: TetherSessionState
 }
-export type TetherExportProblem = "convert" | "folder" | "overlap" | "space" | "queue"
+export type TetherExportProblem = "convert" | "folder" | "overlap" | "space" | "queue" | "plan"
 export interface TetherDraftState {
   folder?: string
   problem?: TetherProblem

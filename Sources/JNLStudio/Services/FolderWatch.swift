@@ -99,7 +99,7 @@ package struct FolderWatch: Sendable {
             // Windows does not hide the "._DSC0001.NEF" a Mac leaves on a drive.
             for url in entries where !url.lastPathComponent.hasPrefix(".") {
                 // A link below the watch root may lead straight into an export folder.
-                guard let values = try? url.resourceValues(forKeys: keys), !skippingLinks || values.isSymbolicLink != true else { continue }
+                guard let values = try? url.resourceValues(forKeys: keys), !skippingLinks || !isLink(url, values: values) else { continue }
                 if values.isDirectory == true {
                     if levels > 0 { files += list(url, levels: levels - 1) ?? [] }
                 } else if StudioGeometry.supportedExtensions.contains(url.pathExtension.lowercased()) {

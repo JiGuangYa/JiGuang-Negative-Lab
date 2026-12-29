@@ -2217,6 +2217,8 @@
 "tether.exportProblem.overlap" = "Choose separate folders. Neither can be inside the other.";
 "tether.exportProblem.space" = "The export disk is full.";
 "tether.exportProblem.queue" = "Check the export queue before continuing.";
+"tether.exportProblem.plan" = "The selected plan was deleted. Choose another plan.";
+"tether.restart" = "Turn it back on in capture options.";
 "tether.exported" = "%@ exported";
 "tether.exportFailed" = "%@ failed";
 "tether.outdated" = "%@ out of date";

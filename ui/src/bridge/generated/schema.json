@@ -3218,6 +3218,9 @@
         },
         "exportPlanID": {
           "type": "string"
+        },
+        "exportFormat": {
+          "$ref": "#/$defs/ExportFileFormat"
         }
       },
       "required": [
@@ -11007,7 +11010,8 @@
         "folder",
         "overlap",
         "space",
-        "queue"
+        "queue",
+        "plan"
       ]
     },
     "TetherDraftState": {

@@ -3142,6 +3142,8 @@
 "tether.exportProblem.overlap" = "監視和匯出檔案夾不能相同或互相包含";
 "tether.exportProblem.space" = "匯出磁碟空間不足";
 "tether.exportProblem.queue" = "匯出佇列無法使用，請檢查佇列";
+"tether.exportProblem.plan" = "原來的方案已刪除，請重新選擇匯出方案";
+"tether.restart" = "可在連線翻拍選項中重新開啟";
 "tether.exported" = "已匯出 %@ 張";
 "tether.exportFailed" = "失敗 %@ 張";
 "tether.outdated" = "%@ 張待更新";

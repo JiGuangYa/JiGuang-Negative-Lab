@@ -132,6 +132,50 @@ struct TetherExportTests {
         #expect(store.staleTetherExports.map(\.id) == [id] && store.exportJobs.count == 2)
     }
 
+    @Test func anArrivalTakesItsRecipeAtAnalysisAndKeepsItsSequenceOnReexport() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.store.stopTether(); library.close() }
+        let store = library.store, folder = try await setup(library)
+        store.exportRecipe.filenameTemplate = "{seq}"
+        store.startTether()
+        try await poll(store, [write("A.nef", in: folder)], 0, 1)
+        await store.exportQueueTask?.value
+        let other = library.root.appendingPathComponent("other", isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try await TestEngine.$beforeThumbnail.withValue({ @MainActor asset in
+            guard asset.filename == "B.nef" else { return }
+            store.exportDestinationFolder = other
+            store.exportRecipe.filenameTemplate = "new-{seq}"
+        }) { try await poll(store, [write("B.nef", in: folder)], 2, 3) }
+        await store.exportQueueTask?.value
+        let second = try #require(store.tether?.latestID)
+        #expect(store.exportJobs.map(\.filename) == ["001-JNL.jpg", "new-002-JNL.jpg"])
+        #expect(store.exportJobs.last?.rootFolder == other.standardizedFileURL)
+        store.mutateAsset(second) { $0.adjustments.exposure += 1 }
+        store.reexportTetherChanges()
+        await store.exportQueueTask?.value
+        #expect(store.exportJobs.last?.filename == "new-002-JNL-2.jpg" && store.tether?.exports.exported == 2)
+    }
+
+    @Test func deletingTheChosenPlanCannotSilentlySwitchToAnotherRecipe() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.store.stopTether(); library.close() }
+        let store = library.store, folder = try await setup(library)
+        store.tetherSettings.exportPlanID = store.exportPlans.plans[0].id
+        #expect(LibraryStore.storedExportPlans(library.platform.defaults).plans[0].id == store.tetherSettings.exportPlanID)
+        store.startTether()
+        store.exportPlans = ExportPlans(plans: [])
+        try await poll(store, [write("A.nef", in: folder)], 0, 1)
+        #expect(store.tether?.received == 1 && store.exportJobs.isEmpty)
+        #expect(!store.tetherAutoExports && store.tether?.exports.stopped != nil && store.tetherSettings.exportPlanID == nil)
+        // The quick presets are still available without any saved plans.
+        store.tetherSettings.exportFormat = .tiff
+        store.setTetherAutoExport(true)
+        try await poll(store, [write("B.nef", in: folder)], 2, 3)
+        await store.exportQueueTask?.value
+        #expect(store.exportJobs.map(\.filename) == ["B-JNL.tif"] && store.exportRecipe.format == .jpeg)
+    }
+
     @Test func aSharedBaseArrivingLaterOnlyFlagsTheEarlierBorderlessFrame() async throws {
         let library = try await DarkroomLibrary()
         defer { library.store.stopTether(); library.close() }
@@ -162,6 +206,19 @@ struct TetherExportTests {
     }
 
     #if !os(Windows)
+    @Test func aLinkBelowTheWatchIsNotAValidOutputEvenWhenItPointsOutside() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.store.stopTether(); library.close() }
+        let store = library.store, folder = try await setup(library)
+        let output = try #require(store.exportDestinationFolder)
+        let link = folder.appendingPathComponent("inside", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: output)
+        store.startTether()
+        library.platform.urls = [link]
+        store.chooseExportDestinationFolder()
+        #expect(store.exportDestinationFolder == output && store.alert != nil)
+    }
+
     @Test func aLinkInsideTheWatchCannotLeadBackToExports() async throws {
         let library = try await DarkroomLibrary()
         defer { library.store.stopTether(); library.close() }
@@ -258,6 +315,29 @@ struct TetherExportTests {
         await library.engine.holdExports(false)
         await store.exportQueueTask?.value
         #expect(store.exportJobs.first?.status == .completed && !store.isExportQueuePaused)
+    }
+
+    @Test func aPreviousDestinationCannotFeedItsExportsIntoAnotherSession() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.store.stopTether(); library.close() }
+        let store = library.store, folder = try await setup(library)
+        let output = try #require(store.exportDestinationFolder)
+        store.startTether()
+        try await poll(store, [write("F.nef", in: folder)], 0, 1)
+        await store.exportQueueTask?.value
+        store.stopTether()
+        store.clearFinishedExports()
+        store.exportDestinationFolder = folder
+        store.beginTether()
+        await store.setTetherFolder(output)?.value
+        #expect(store.tetherDraft?.existing == 0)
+        store.tetherDraft?.includesExisting = true
+        store.startTether()
+        _ = try write("G.nef", in: output)
+        let files = try #require(FolderWatch.files(in: output))
+        try await poll(store, files, 2, 4, 7)
+        await store.exportQueueTask?.value
+        #expect(store.tether?.received == 1 && store.exportJobs.map(\.asset.filename) == ["G.nef"])
     }
 
     @Test(arguments: [true, false])

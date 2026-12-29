@@ -2,7 +2,7 @@ import Foundation
 import JNLCore
 
 package enum TetherExportProblem: String, Codable, Sendable {
-    case convert, folder, overlap, space, queue
+    case convert, folder, overlap, space, queue, plan
 
     package var title: String {
         let fallback = switch self {
@@ -11,6 +11,7 @@ package enum TetherExportProblem: String, Codable, Sendable {
         case .overlap: "监视和导出文件夹不能相同或互相包含"
         case .space: "导出磁盘空间不足"
         case .queue: "导出队列不可用，请检查队列"
+        case .plan: "原来的方案已删除，请重新选择导出方案"
         }
         return L10n.catalogueTitle("tether.exportProblem." + rawValue, fallback: fallback)
     }
@@ -32,8 +33,20 @@ package struct TetherExports: Equatable, Sendable {
 }
 
 package extension LibraryStore {
-    var tetherExportPlan: ExportPlan? {
+    private var tetherExportPlan: ExportPlan? {
         exportPlans.plans.first { $0.id == tetherSettings.exportPlanID }
+    }
+
+    internal func checkTetherPlan() {
+        guard tetherSettings.exportPlanID != nil, tetherExportPlan == nil else { return }
+        if tetherSettings.autoExport == true { stopTetherExport(.plan) }
+        tetherSettings.exportPlanID = nil
+    }
+
+    private var tetherRecipe: ExportRecipe {
+        if let plan = tetherExportPlan { return plan.recipe }
+        guard let format = tetherSettings.exportFormat else { return exportRecipe }
+        return exportRecipe.adoptingEncoding(of: format == .jpeg ? .standardJPEG : .archivalTIFF)
     }
 
     var tetherExportProblem: TetherExportProblem? {
@@ -62,7 +75,7 @@ package extension LibraryStore {
     /// Compare components, including through a link to an existing parent of
     /// a not-yet-created roll or plan directory. "In" must not match "Inbox".
     private nonisolated static func overlaps(_ watch: URL, _ destination: URL) -> Bool {
-        func components(_ url: URL) -> [String] {
+        func resolved(_ url: URL) -> [String] {
             var folder = url.standardizedFileURL
             var suffix: [String] = []
             while !FileManager.default.fileExists(atPath: folder.path) {
@@ -71,11 +84,15 @@ package extension LibraryStore {
                 suffix.append(folder.lastPathComponent)
                 folder = parent
             }
-            let root = folder.resolvingSymlinksInPath().standardizedFileURL
-            return (root.pathComponents + suffix.reversed()).map { $0.precomposedStringWithCanonicalMapping.lowercased() }
+            return FolderWatch.resolvedDirectory(folder) + suffix.reversed()
         }
-        let a = components(watch), b = components(destination)
-        return a.starts(with: b) || b.starts(with: a)
+        func nested(_ first: [String], _ second: [String]) -> Bool {
+            zip(first, second).allSatisfy { $0.lowercased() == $1.lowercased() }
+        }
+        // A link inside the watched tree is unsafe even when it points
+        // out today. A link outside may lead right back in.
+        return nested(watch.standardizedFileURL.pathComponents, destination.standardizedFileURL.pathComponents)
+            || nested(resolved(watch), resolved(destination))
     }
 
     internal func conflictsWithExports(_ watch: URL) -> Bool {
@@ -216,7 +233,6 @@ package extension LibraryStore {
         let scope = exportScope(of: photos)
         tether?.exports.failures.formUnion(scope.skipped.ids)
         guard !scope.ready.isEmpty else { return }
-        let recipe = (tetherExportPlan?.recipe ?? exportRecipe).normalized
-        enqueueExports(scope.ready, recipe: recipe, folder: folder, tetherSequences: session.exports.sequences)
+        enqueueExports(scope.ready, recipe: tetherRecipe.normalized, folder: folder, tetherSequences: session.exports.sequences)
     }
 }

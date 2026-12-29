@@ -14,8 +14,18 @@ package struct TetherSettings: Codable, Equatable, Sendable {
     /// Absent in earlier settings and when switched off.
     package var autoExport: Bool?
     package var exportPlanID: UUID?
+    /// A quick encoding preset if there are no saved plans left.
+    package var exportFormat: ExportFileFormat?
 
     package init() {}
+
+    package var exportChoice: String {
+        get { exportPlanID?.uuidString ?? exportFormat?.rawValue ?? "" }
+        set {
+            exportPlanID = UUID(uuidString: newValue)
+            exportFormat = ExportFileFormat(rawValue: newValue)
+        }
+    }
 }
 
 package enum TetherProblem: String, Codable, Sendable {
@@ -103,7 +113,7 @@ package extension LibraryStore {
         guard tether == nil else { return }
         let roll = activeRoll(rollID ?? selectedRollID).map { TetherDraft.Target(id: $0.id, name: $0.name) }
         tetherDraft = TetherDraft(roll: roll, usesRoll: rollID != nil && roll != nil)
-        if tetherExportPlan == nil { tetherSettings.exportPlanID = nil }
+        checkTetherPlan()
         refreshTetherDestination()
         if let path = platform.defaults.string(forKey: Self.tetherFolderDefaultsKey) {
             let folder = URL(fileURLWithPath: path, isDirectory: true)
@@ -139,7 +149,7 @@ package extension LibraryStore {
                 return
             }
             tetherDraft?.files = files.map(\.url)
-            let imported = importedPaths
+            let imported = Set(knownTetherFiles.map(\.standardizedFileURL.path))
             // RAW + JPEG pairs count once.
             tetherDraft?.existing = Set(files.filter { !imported.contains($0.path) }.map(\.stem)).count
         }
@@ -163,7 +173,7 @@ package extension LibraryStore {
         if target == nil { session.rig = scanRigs.current.map(preparedRig) }
         tether = session
         refreshTetherDestination()
-        tetherWatch = FolderWatch(known: allAssets.map(\.url))
+        tetherWatch = FolderWatch(known: knownTetherFiles)
         recordEvent(.tethered)
         let id = session.id, takesAll = draft.includesExisting, seen = draft.files
         let task = Task { [weak self] in
@@ -222,7 +232,9 @@ package extension LibraryStore {
             || level != nil || match != nil || recipe != nil || printMap != nil || frameLog != nil || albumDraft != nil || yearbook != nil || moveDraft != nil || stockDraft != nil || newPhotosDraft != nil
     }
 
-    private var importedPaths: Set<String> { Set(allAssets.map(\.url.standardizedFileURL.path)) }
+    /// A former export folder can become a watch after the user moves
+    /// the destination. Count neither originals nor finished files as new.
+    private var knownTetherFiles: [URL] { allAssets.map(\.url) + knownExports.map(\.url) }
 
     private nonisolated static func look(in folder: URL, leavingOut exports: URL?) async -> [WatchedFile]? {
         // An invalid destination stops exports, never the watch itself.
@@ -271,7 +283,15 @@ package extension LibraryStore {
     }
 
     private func receive(_ urls: [URL], for id: UUID) async {
-        let sources = await pipeline.importSources(urls)
+        // A renamed export can still carry the queue's ownership marker.
+        // Check only stable incoming files, not every photo on every poll.
+        let exported = await Task.detached(priority: .utility) {
+            Set(urls.filter { !StudioGeometry.isRAW($0) && ExportFile.isExport($0) })
+        }.value
+        guard !Task.isCancelled, tether?.id == id else { return }
+        for url in exported { tetherWatch.finish(url) }
+        let sources = await pipeline.importSources(urls.filter { !exported.contains($0) })
+        guard !Task.isCancelled, tether?.id == id else { return }
         var arrivals: [FilmAsset] = []
         for source in sources {
             if source.originalFileInfo != nil {

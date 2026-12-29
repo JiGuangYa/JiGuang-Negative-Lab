@@ -523,6 +523,7 @@ package final class LibraryStore {
         didSet {
             guard oldValue != exportPlans else { return }
             platform.defaults.set(try? JSONEncoder().encode(exportPlans), forKey: Self.exportPlansDefaultsKey)
+            checkTetherPlan()
         }
     }
     package var exportDestinationFolder: URL? {

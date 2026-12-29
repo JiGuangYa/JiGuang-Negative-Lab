@@ -3142,6 +3142,8 @@
 "tether.exportProblem.overlap" = "監視フォルダと保存先は別々にし、入れ子にしないでください。";
 "tether.exportProblem.space" = "保存先の空き容量が不足しています。";
 "tether.exportProblem.queue" = "書き出しキューを確認してください。";
+"tether.exportProblem.plan" = "選んだプランが削除されました。別のプランを選んでください。";
+"tether.restart" = "テザー撮影の設定で再開できます。";
 "tether.exported" = "%@ 枚書き出し済み";
 "tether.exportFailed" = "%@ 枚失敗";
 "tether.outdated" = "%@ 枚要更新";

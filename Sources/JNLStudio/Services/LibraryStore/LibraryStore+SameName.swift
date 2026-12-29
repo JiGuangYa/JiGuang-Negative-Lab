@@ -61,7 +61,7 @@ package extension LibraryStore {
         Array(Set(rolls.flatMap(\.assets).map(\.url) + exportJobs.map(\.asset.url)))
     }
 
-    private var knownExports: [(url: URL, photo: UUID)] {
+    internal var knownExports: [(url: URL, photo: UUID)] {
         rolls.flatMap(\.assets).compactMap { asset in asset.lastExport.map { ($0.url, asset.id) } }
             + exportJobs.filter { $0.status == .completed && $0.skipped != true }.map { ($0.destinationURL, $0.asset.id) }
     }

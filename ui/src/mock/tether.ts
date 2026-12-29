@@ -1,6 +1,18 @@
-import type { StudioState, TetherCommand, TetherSettings, TetherState } from '../bridge/generated/studio'
+import { recipe as jpeg } from '../bridge/generated/spec'
+import type { ExportRecipe, StudioState, TetherCommand, TetherSettings, TetherState } from '../bridge/generated/studio'
 
 const defaults = { converts: true, carriesSettings: true, followsNewest: true, playsSound: true }
+
+export function tetherRecipe(state: StudioState): ExportRecipe {
+  const settings = state.tether?.settings
+  const plan = state.exportPlans.plans.find((p) => p.id === settings?.exportPlanID)
+  if (plan) return plan.recipe
+  if (!settings?.exportFormat) return state.exportRecipe
+  const { filenameTemplate, embedsMetadata, grayscale, frame, sharpening } = state.exportRecipe
+  const quick = { ...jpeg, filenameTemplate, embedsMetadata, grayscale, frame, sharpening }
+  return settings.exportFormat === 'jpeg' ? quick
+    : { ...quick, format: 'tiff', bitDepth: 16, colorSpace: 'displayP3', jpegQuality: 1 }
+}
 
 /** The panel and the session, without the photos that come in. */
 export function changeTether(

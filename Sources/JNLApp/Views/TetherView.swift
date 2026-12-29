@@ -156,11 +156,17 @@ private struct TetherExportOptions: View {
         if let problem {
             Text(problem.title).font(.caption).foregroundStyle(.secondary)
         }
-        Picker(text("tether.plan", "导出方案"), selection: $store.tetherSettings.exportPlanID) {
+        Picker(text("tether.plan", "导出方案"), selection: $store.tetherSettings.exportChoice) {
             Text(text("tether.currentRecipe", "当前设置 · %@", ExportPlan.suggestedName(for: store.exportRecipe)))
-                .tag(UUID?.none)
+                .tag("")
+            if store.exportPlans.plans.isEmpty || store.tetherSettings.exportFormat != nil {
+                ForEach(StudioOptions.formats) { format in
+                    Text(format == .jpeg ? text("windows.export.share", "分享 JPEG") : text("windows.export.archive", "归档 16 位 TIFF"))
+                        .tag(format.rawValue)
+                }
+            }
             ForEach(store.exportPlans.plans) { plan in
-                Text(verbatim: plan.name).tag(Optional(plan.id))
+                Text(verbatim: plan.name).tag(plan.id.uuidString)
             }
         }
         Picker(text("windows.export.same-name", "同名文件"), selection: $store.exportSameName) {
@@ -200,11 +206,13 @@ private struct TetherExportBar: View {
                     Button(text("tether.reexport", "重新导出")) { store.reexportTetherChanges() }
                         .buttonStyle(.glass)
                         .disabled(store.tetherExportProblem != nil)
+                        .help(store.tetherExportProblem?.title ?? text("tether.reexport", "重新导出"))
                 }
             }
             .monospacedDigit()
             if let problem = progress.stopped {
-                Label(text("tether.exportStopped", "自动导出已停止") + " · " + problem.title, systemImage: "exclamationmark.triangle")
+                let reason = store.tetherExportProblem?.title ?? (problem == .plan ? problem.title : text("tether.restart", "可在联机翻拍选项中重新打开"))
+                Label(text("tether.exportStopped", "自动导出已停止") + " · " + reason, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
             }
         }

@@ -68,7 +68,7 @@ import { changeMatch, changes, compareNext, matched, openMatch } from './match'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import * as fixedDust from './fixedDust'
 import { chooseWhite, openWhiteSource, takeWhite, withWhite, type WhiteSource } from './whiteSource'
-import { changeTether } from './tether'
+import { changeTether, tetherRecipe } from './tether'
 import { adapt, complete, draftState, grayOutput, newRule, picture, searchRules } from './albums'
 import * as film from './processing'
 import { yearbook } from './yearbook'
@@ -294,9 +294,8 @@ export function mock(q: URLSearchParams): Transport {
     return state.changedExports.filter((key) => tetherSuccess.has(key) && !busy.has(key))
   }
   function queueTether(ids: string[]) {
-    if (!ids.length) return
-    const plan = state.exportPlans.plans.find((p) => p.id === state.tether?.settings.exportPlanID)
-    const jobs = queueJobs(ids, plan?.recipe ?? state.exportRecipe, state.exportDestinationFolder, state.exportSameName, tetherSequence)
+    if (!ids.length || state.tether?.exportProblem) return
+    const jobs = queueJobs(ids, tetherRecipe(state), state.exportDestinationFolder, state.exportSameName, tetherSequence)
     jobs.forEach((job) => tetherJobs.add(job.id))
     patch({ exportJobs: [...state.exportJobs, ...jobs] })
     pump()
