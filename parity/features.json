@@ -4406,7 +4406,10 @@
     "mac": "Sources/JNLApp/Views/SettingsView.swift#SettingsView",
     "windows": "ui/src/Sheets.tsx#Settings",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/ExportSettingsDestinationTests.swift",
+      "ui/e2e/settings-export-folder.spec.ts",
+      "ui/e2e-real/settings-export-folder.spec.ts"
     ]
   },
   {

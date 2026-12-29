@@ -23,7 +23,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position } from './design/Controls'
 import { locale, t, studioText } from './i18n'
 import { displayPath } from './design/paths'
-import { client, sheet, command, useUI, get, ui, confirmAction, current, textScale } from './store'
+import { client, sheet, command, fail, useUI, get, ui, confirmAction, current, textScale } from './store'
 import { quit } from './Menus'
 import { rank } from './palette'
 import { standard, groups, recipe, printSize, sizes, ranges, exportPictures, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
@@ -194,10 +194,11 @@ function Recipe({ settings = false }: { settings?: boolean }) {
     ids = state.exportDraftIDs ?? []
   const [draft, change] = useState(state.exportRecipe),
     [submitting, setSubmitting] = useState(false),
+    settingsPick = useRef(false),
     d = outputRecipe(draft),
     flat = d.picture === 'flatMaster',
     reason = flat ? t('export.flatHint') : undefined,
-    folder = state.exportDestinationFolder
+    folder = settings ? state.exportSettingsFolder ?? state.exportDestinationFolder : state.exportDestinationFolder
   const first = flat && !settings ? ids.findIndex((id) => canExportMaster(get().assets.get(id))) : 0,
     a = first < 0 ? undefined : get().assets.get(ids[first]) ?? current(get()),
     r = a && get().rollFor.get(a.id),
@@ -217,18 +218,32 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   useEffect(() => {
     if (open) checkExport()
   }, [open, draft, folder, photos, state.exportPlans])
+  // Leaving the tab and closing Settings both unmount this recipe.
+  useEffect(() => () => {
+    if (settingsPick.current) void command({ type: 'cancelExport', settings: true })
+  }, [])
   async function chooseFolder() {
     if (submitting) return
     setSubmitting(true)
+    if (settings) settingsPick.current = true
     await command({ type: 'checkExport', recipe: draft, folder, chooseFolder: true })
     setSubmitting(false)
   }
   async function save() {
     if (nothing || submitting) return
     setSubmitting(true)
-    await command({ type: 'export', recipe: draft, folder, ids: settings ? [] : ids, sameName: settings ? undefined : policy })
+    if (settings) {
+      try {
+        await client.invoke('studio.command', { type: 'export', recipe: draft, folder, ids: [] })
+        settingsPick.current = false
+        if (get().sheet === 'settings') ui({ sheet: undefined })
+      } catch (error) {
+        fail(error as Error)
+      }
+    } else {
+      await command({ type: 'export', recipe: draft, folder, ids, sameName: policy })
+    }
     setSubmitting(false)
-    if (settings) ui({ sheet: undefined })
   }
   const form = (
     <>
@@ -469,7 +484,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
     return (
       <>
         {form}
-        <B primary label={t('save')} onClick={save} />
+        <B primary label={t('save')} disabled={submitting} onClick={save} />
       </>
     )
   return (

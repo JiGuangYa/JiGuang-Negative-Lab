@@ -50,15 +50,42 @@ package extension LibraryStore {
         return exportDestinationFolder
     }
 
+    /// The Windows Settings tab edits a recipe and its default folder together.
+    /// The export sheet and tethered captures keep using their own destinations.
+    var exportSettingsFolder: URL? { exportSettingsDestination?.folder }
+
+    func cancelExportSettings() { exportSettingsDestination = nil }
+
+    func saveExportSettings(_ recipe: ExportRecipe, folder: URL) -> StudioMessage? {
+        if let selected = exportSettingsDestination {
+            guard selected.folder.path == folder.path else { return .exportFolderChanged }
+            if let conflict = exportFolderConflict(folder) { return conflict }
+            do { exportDestination = try selected.checked() }
+            catch { return ExportDestination.problem(error) }
+        } else if folder.path != (exportDestinationFolder ?? platform.defaultExportFolder)?.path {
+            // A stale Save cannot reinstate a discarded picker result.
+            return .reviewExportFolder
+        }
+        exportRecipe = recipe.normalizedDraft
+        cancelExportSettings()
+        return nil
+    }
+
     @discardableResult
     func chooseExportDestinationFolder(forDraft: Bool = false) -> Bool {
-        guard let folder = platform.choose(.exportFolder(exportSetupFolder)).first?.standardizedFileURL else { return false }
+        let settings = forDraft && !isShowingExportSetup
+        let initial = settings ? exportSettingsFolder ?? exportDestinationFolder : exportSetupFolder
+        guard let folder = platform.choose(.exportFolder(initial)).first?.standardizedFileURL else { return false }
         guard let directory = try? ExportDirectory(folder) else { alert = .reviewExportFolder; return false }
         guard acceptExportFolder(folder) else { return false }
         // A picker result is fresh authorization even when the path is the same.
-        endExportCheck()
         let selected = ExportDestination(folder: folder, directory: directory)
-        if forDraft && isShowingExportSetup { checkedExportDestination = selected }
+        if settings {
+            exportSettingsDestination = selected
+            return true
+        }
+        endExportCheck()
+        if forDraft { checkedExportDestination = selected }
         else { exportDestination = selected }
         clearExportFolderProblem()
         return true

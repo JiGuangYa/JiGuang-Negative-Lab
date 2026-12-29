@@ -111,9 +111,14 @@ package extension LibraryStore {
 
     /// All ways to pick or move an export, including manual exports and retries.
     func acceptExportFolder(_ folder: URL) -> Bool {
-        guard let watch = tether?.folder ?? tetherDraft?.folder, Self.overlaps(watch, folder) else { return true }
-        alert = StudioMessage("tether.exportProblem.overlap", "监视和导出文件夹不能相同或互相包含")
+        guard let conflict = exportFolderConflict(folder) else { return true }
+        alert = conflict
         return false
+    }
+
+    internal func exportFolderConflict(_ folder: URL) -> StudioMessage? {
+        guard let watch = tether?.folder ?? tetherDraft?.folder, Self.overlaps(watch, folder) else { return nil }
+        return StudioMessage("tether.exportProblem.overlap", "监视和导出文件夹不能相同或互相包含")
     }
 
     /// A draft cannot interrupt jobs that were already queued. Starting a

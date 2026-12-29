@@ -512,6 +512,7 @@ package final class LibraryStore {
     @ObservationIgnored var exportDirectories: [UUID: ExportDirectory] = [:]
     @ObservationIgnored var previousExportDestination: ExportDestination?
     @ObservationIgnored var checkedExportDestination: ExportDestination?
+    @ObservationIgnored var exportSettingsDestination: ExportDestination?
     @ObservationIgnored var isProposedExportFolder = false
     var previousExport: PreviousExport?
     package var exportSetupReason: StudioMessage?

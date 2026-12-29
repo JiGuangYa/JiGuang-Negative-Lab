@@ -670,6 +670,15 @@
         "replace"
       ]
     },
+    "CancelExportCommand": {
+      "type": "object",
+      "properties": {
+        "settings": {
+          "type": "boolean"
+        }
+      },
+      "required": []
+    },
     "SelectCommand": {
       "type": "object",
       "properties": {
@@ -4087,6 +4096,9 @@
           "properties": {
             "type": {
               "const": "cancelExport"
+            },
+            "settings": {
+              "type": "boolean"
             }
           },
           "required": [
@@ -6657,6 +6669,9 @@
           "$ref": "#/$defs/ExportPlans"
         },
         "exportDestinationFolder": {
+          "type": "string"
+        },
+        "exportSettingsFolder": {
           "type": "string"
         },
         "exportJobs": {

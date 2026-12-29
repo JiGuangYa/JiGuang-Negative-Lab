@@ -132,6 +132,7 @@ package final class StudioBridge {
 
     package func disconnect() {
         generation &+= 1
+        store.cancelExportSettings()
         subscribed = false
         lastState = nil
         pendingState?.cancel()

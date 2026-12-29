@@ -53,12 +53,16 @@ extension StudioBridge {
             if let policy = c.sameName { s.exportSameName = policy }
             if c.chooseFolder == true {
                 guard s.chooseExportDestinationFolder(forDraft: true) else { return }
-                s.checkExport(recipe: c.recipe, folder: s.exportSetupFolder)
+                if s.isShowingExportSetup { s.checkExport(recipe: c.recipe, folder: s.exportSetupFolder) }
                 publish()
             } else {
                 s.checkExport(recipe: c.recipe, folder: try exportFolder(c.folder))
             }
-        case .cancelExport: s.cancelExportSetup()
+        case .cancelExport:
+            if try read(CancelExportCommand.self).settings == true {
+                s.cancelExportSettings()
+                publish()
+            } else { s.cancelExportSetup() }
         case .contactSheet:
             let c = try read(ContactSheetCommand.self)
             if let recipe = c.recipe { s.contactSheetRecipe = recipe.normalized }
@@ -789,10 +793,17 @@ extension StudioBridge {
             guard assets.count == c.ids.count else { throw StudioError.invalid }
             if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
             let folder = try exportFolder(c.folder)
+            if assets.isEmpty {
+                if let problem = s.saveExportSettings(c.recipe, folder: folder) {
+                    throw StudioError.localized("studio_error", problem)
+                }
+                publish()
+                return
+            }
             guard s.useExportDestination(folder) else { return }
             s.exportRecipe = c.recipe.normalizedDraft
             if let policy = c.sameName { s.exportSameName = policy }
-            if !assets.isEmpty { s.enqueueExportDraft(photos: assets) }
+            s.enqueueExportDraft(photos: assets)
         case .queue:
             let c = try read(QueueCommand.self)
             switch c.action {

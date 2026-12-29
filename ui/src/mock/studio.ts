@@ -1221,7 +1221,7 @@ export function mock(q: URLSearchParams): Transport {
         const folder = c.chooseFolder ? 'D:/Studio' : c.folder
         if (c.chooseFolder) {
           if (q.has('pickerError')) throw Error(t('pickError'))
-          if (!s.exportDraftIDs) return patch({ exportDestinationFolder: folder })
+          if (!s.exportDraftIDs) return patch({ exportSettingsFolder: folder })
           folderBeforePick ??= s.exportDestinationFolder
         }
         const policy = c.sameName ?? s.exportSameName,
@@ -1248,6 +1248,7 @@ export function mock(q: URLSearchParams): Transport {
         })
       }
       case 'cancelExport': {
+        if (c.settings) return patch({ exportSettingsFolder: undefined })
         const exportDestinationFolder = folderBeforePick ?? s.exportDestinationFolder
         folderBeforePick = undefined
         return patch({ exportDestinationFolder, exportDraftIDs: undefined, exportSkipped: undefined, exportPreflight: undefined })
@@ -3611,6 +3612,11 @@ export function mock(q: URLSearchParams): Transport {
         return save({ plans: [...plans, { id: id(), name, recipe: c.recipe! }] })
       }
       case 'export': {
+        if (!c.ids.length) {
+          const folder = s.exportSettingsFolder ?? s.exportDestinationFolder
+          if (folder !== c.folder) throw Error(t('studio.exportFolderChanged'))
+          return patch({ exportSettingsFolder: undefined, exportDestinationFolder: folder, exportRecipe: c.recipe })
+        }
         folderBeforePick = undefined
         const policy = c.sameName ?? s.exportSameName
         const jobs = queueJobs(c.ids, c.recipe, c.folder, policy)
