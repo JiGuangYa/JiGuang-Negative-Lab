@@ -3249,5 +3249,5 @@
 "shortcuts.develop" = "顯影並輸出";
 "shortcuts.import" = "匯入資料夾";
 "shortcuts.destination" = "輸出資料夾";
-"shortcuts.importFailed" = "無法儲存新底片，請在 JNL 中檢查圖庫。";
+"shortcuts.importFailed" = "無法儲存新膠卷，請在 JNL 中檢查圖庫。";
 "shortcuts.folderRequired" = "請選擇 JNL 能存取的資料夾。";
