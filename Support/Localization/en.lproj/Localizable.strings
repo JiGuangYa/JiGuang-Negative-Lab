@@ -1115,8 +1115,8 @@
 "windows.studio.unverified" = ", %@ unverified";
 "windows.studio.missing" = ", %@ missing";
 "windows.studio.literal" = "%@";
-"windows.studio.undone" = "Undone";
-"windows.studio.redone" = "Redone";
+"windows.studio.undone" = "Undone: ";
+"windows.studio.redone" = "Redone: ";
 "windows.studio.busy" = "Finish or cancel batch conversion before continuing.";
 "windows.studio.byCamera" = "Follow camera orientation";
 "windows.studio.ignoreOrientation" = "Ignore orientation (copy stand)";
@@ -2308,6 +2308,13 @@
 "windows.canvas.frame-size" = "Frame size";
 "windows.inspector.pause" = "Pause adjustments";
 "windows.inspector.resume" = "Resume adjustments";
+"history.newSmartAlbum" = "Create smart album";
+"history.editSmartAlbum" = "Edit smart album";
+"history.renameSmartAlbum" = "Rename smart album";
+"history.deleteSmartAlbum" = "Delete smart album";
+"history.undo" = "Undo %@";
+"history.redo" = "Redo %@";
+"history.future" = "Available to redo";
 "windows.inspector.history" = "History";
 "windows.inspector.preset-amount" = "Preset amount";
 "windows.inspector.link-development" = "Link adjustments for selected photos";

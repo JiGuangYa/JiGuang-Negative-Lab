@@ -1112,8 +1112,8 @@
 "windows.studio.unverified" = "、確認できない %@ 枚";
 "windows.studio.missing" = "、見つからない %@ 枚";
 "windows.studio.literal" = "%@";
-"windows.studio.undone" = "取り消しました";
-"windows.studio.redone" = "やり直しました";
+"windows.studio.undone" = "取り消しました：";
+"windows.studio.redone" = "やり直しました：";
 "windows.studio.busy" = "一括ネガ反転の実行中です。完了またはキャンセルしてから続けてください。";
 "windows.studio.byCamera" = "カメラの向き情報に従う";
 "windows.studio.ignoreOrientation" = "向き情報を無視（複写台）";
@@ -2268,6 +2268,13 @@
 "windows.canvas.frame-size" = "画面サイズ";
 "windows.inspector.pause" = "この調整を一時的にオフ";
 "windows.inspector.resume" = "この調整をオンに戻す";
+"history.newSmartAlbum" = "スマートアルバムを作成";
+"history.editSmartAlbum" = "スマートアルバムを編集";
+"history.renameSmartAlbum" = "スマートアルバムの名前を変更";
+"history.deleteSmartAlbum" = "スマートアルバムを削除";
+"history.undo" = "%@を取り消す";
+"history.redo" = "%@をやり直す";
+"history.future" = "やり直し可能";
 "windows.inspector.history" = "ヒストリー";
 "windows.inspector.preset-amount" = "プリセットの強さ";
 "windows.inspector.link-development" = "選択した写真を同時に調整";

@@ -124,7 +124,7 @@ package extension LibraryStore {
         let after = roll(rolls[index], taking: white)
         let changed = zip(rolls[index].assets, after.assets).filter { $0.adjustments != $1.adjustments }.map(\.0.id)
         let held = rolls[index].assets.filter { $0.trashedAt == nil && $0.isConverted && $0.filmKind == .negative && isHeld($0.id) }.map(\.id)
-        guard registerUndo(white == nil ? "恢复本卷的白点" : "白点取自另一卷", changing: changed) else { return }
+        guard registerUndo(white == nil ? .init(.ownWhite) : .init(.whiteSource), changing: changed) else { return }
         endWhiteSource()
         rolls[index].borrowedWhite = white
         let adjustments = Dictionary(uniqueKeysWithValues: after.assets.map { ($0.id, $0.adjustments) })

@@ -39,7 +39,7 @@ import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
 import { B, Menu, Sheet, below, clamp, composing } from './design/Controls'
 import { SecondDisplay } from './SecondDisplay'
-import { execute, stripKey, fineTune, printerKeys, printerStep, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can, convertTitle } from './commands'
+import { execute, stripKey, fineTune, printerKeys, printerStep, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can, convertTitle, rowLabel } from './commands'
 import { searchFields } from './bridge/generated/spec'
 import s from './Workspace.module.css'
 function Toolbar() {
@@ -54,6 +54,8 @@ function Toolbar() {
     sidebar = useUI((s) => s.sidebar && !s.photoOnly),
     inspector = useUI((s) => s.inspector && !s.photoOnly && !isEmpty(s)),
     compare = useUI((s) => s.compare),
+    undo = useUI(() => rowLabel({ command: 'undo' })),
+    redo = useUI(() => rowLabel({ command: 'redo' })),
     convert = useUI((s) => convertTitle(s))
   const [suggest, show] = useState(false)
   const [choice, choose] = useState(-1)
@@ -106,8 +108,8 @@ function Toolbar() {
           <span data-feature="automation.shortcuts-import">{t('shell.import')}</span>
         </Action>
         <i />
-        <Action data-feature="edit.undo" icon={<ArrowUndo20Regular />} />
-        <Action data-feature="edit.redo" icon={<ArrowRedo20Regular />} />
+        <Action data-feature="edit.undo" label={undo} icon={<ArrowUndo20Regular />} />
+        <Action data-feature="edit.redo" label={redo} icon={<ArrowRedo20Regular />} />
         <span className={'grow ' + s.drag} />
         <div className={s.search}>
           <Search16Regular />

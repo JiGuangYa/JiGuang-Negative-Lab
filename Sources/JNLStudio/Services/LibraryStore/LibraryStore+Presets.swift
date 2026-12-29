@@ -15,7 +15,7 @@ package extension LibraryStore {
     func setPresetAmount(_ value: Double) {
         let amount = min(FilmAdjustments.presetAmounts.upperBound, max(0, value))
         guard value.isFinite, var blend = presetBlend, blend.amount != amount,
-              registerUndo("预设强度", coalescing: "presetAmount", keepsPreset: true, changing: Array(blend.originals.keys)) else { return }
+              registerUndo(.init(.presetAmount), coalescing: "presetAmount", keepsPreset: true, changing: Array(blend.originals.keys)) else { return }
         blend.amount = amount
         presetBlend = blend
         for (id, original) in blend.originals {
@@ -84,7 +84,7 @@ package extension LibraryStore {
         if let id, !customColorLooks.contains(where: { $0.id == id }) { return }
         let selected = effectiveSelectionIDs, ids = changeable(selected, orSay: true)
         guard !ids.isEmpty else { return }
-        guard registerUndo(id == nil ? "移除 LUT" : "应用 LUT", changing: ids) else { return }
+        guard registerUndo(id == nil ? .init(.removeLook) : "应用 LUT", changing: ids) else { return }
         for assetID in ids {
             mutateAsset(assetID) { asset in
                 asset.adjustments.colorLookID = id
@@ -164,7 +164,7 @@ package extension LibraryStore {
             return
         }
         // No suspension since the batch check. Undo must capture the old lists.
-        guard registerUndo("删除 LUT") else { return }
+        guard registerUndo(.init("studio.deleteLUT", fallback: "删除 LUT", subject: look.name)) else { return }
         customColorLooks = staged
         if affectsPresets { customDevelopmentPresets = presets }
         // Publish once so removing a shared LUT invalidates library indexes once.
@@ -198,7 +198,7 @@ package extension LibraryStore {
 
         isShowingOriginal = false
         isEditingFilmAperture = false
-        guard registerUndo("应用显影预设", changing: ids) else { return }
+        guard registerUndo(.init("command.applyPreset", fallback: "应用显影预设", subject: preset.isBuiltIn ? nil : preset.name), changing: ids) else { return }
         var adjustments = preset.adjustments
         let missingLook = adjustments.removeUnavailableColorLook(in: customColorLooks)
         var blend = PresetBlend(preset: adjustments)

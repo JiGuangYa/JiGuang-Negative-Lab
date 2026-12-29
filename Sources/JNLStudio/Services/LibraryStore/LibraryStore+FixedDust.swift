@@ -186,7 +186,7 @@ package extension LibraryStore {
             let kept = spots.filter { chosen.contains($0.key) }.sorted { $0.key < $1.key }.map(\.value)
             return kept.isEmpty ? nil : kept
         }.filter { asset(withID: $0.key).map { $0.trashedAt == nil } == true && !isHeld($0.key, framing: true) }
-        guard !repairs.isEmpty, registerUndo("修复固定位置的灰尘", changing: Array(repairs.keys), framing: true) else { return }
+        guard !repairs.isEmpty, registerUndo(.init(.fixedDust), changing: Array(repairs.keys), framing: true) else { return }
         endFixedDust()
         for (id, spots) in repairs {
             mutateAsset(id) { asset in

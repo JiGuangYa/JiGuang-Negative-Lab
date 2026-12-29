@@ -178,7 +178,7 @@ extension LibraryStore {
                     return
                 }
             }
-            guard registerUndo("重新定位原片") else { return }
+            guard registerUndo(.init(.findOriginals)) else { return }
             var updated = rolls
             for index in updated.indices where affected.contains(updated[index].id) {
                 var roll = updated[index], count = 0
@@ -254,7 +254,7 @@ extension LibraryStore {
                     return
                 }
             }
-            guard registerUndo("重新定位原片") else { return }
+            guard registerUndo(.init(.findOriginals)) else { return }
             var updated = rolls
             for index in updated.indices where affected.contains(updated[index].id) {
                 var roll = updated[index]

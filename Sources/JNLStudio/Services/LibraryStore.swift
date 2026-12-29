@@ -826,7 +826,7 @@ package final class LibraryStore {
     @ObservationIgnored var selectionAnchorID: UUID?
     @ObservationIgnored private var previewGeneration = 0
     /// Bumped whenever a roll or album is opened; see `showOpenedCollection`.
-    @ObservationIgnored private var collectionNavigation = 0
+    @ObservationIgnored var collectionNavigation = 0
     @ObservationIgnored private var whiteBalanceSampleGeneration = 0
     @ObservationIgnored private var densityReferenceSampleGeneration = 0
     private var isDensityReferencePreviewReady = false
@@ -937,7 +937,7 @@ package final class LibraryStore {
     package var editHistory: [EditStep] = []
     package var editPosition = 0
     /// The step that removed a roll last, for the button in its notice.
-    var removalStep: Int?
+    var removalStep: UUID?
     @ObservationIgnored var isJumpingHistory = false
     @ObservationIgnored var isApplyingUndoSnapshot = false
     /// Set when loading turned an upside-down flat-field map upright, so the
@@ -1702,7 +1702,7 @@ package final class LibraryStore {
                 alert = StudioMessage("studio.changed", "导入期间胶卷或平场已更改，请重新导入。")
                 return nil
             }
-            guard registerUndo("导入胶片到本卷", undoNotice: undoNotice) else { return nil }
+            guard registerUndo(.init(.importIntoRoll), undoNotice: undoNotice) else { return nil }
             rolls[index].appendImportedSources(assets)
             selectedRollID = targetRollID
             importedPhotos = rolls[index].assets.map(\.id).filter { !known.contains($0) }
@@ -1733,7 +1733,7 @@ package final class LibraryStore {
                 guard !isCancelled() else { return nil }
             }
             guard !requiresWrite || (!isLibraryWriteProtected && libraryWriter.canWrite()) else { return nil }
-            guard registerUndo("导入胶片", undoNotice: undoNotice) else { return nil }
+            guard registerUndo(.init(.importFilm), undoNotice: undoNotice) else { return nil }
             rolls += added
             selectedRollID = added.first?.id
             importedPhotos = added.flatMap { $0.assets.map(\.id) }
@@ -1774,7 +1774,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        guard registerUndo("去色罩", changing: photoInView) else { return }
+        guard registerUndo(.init(.convert), changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             asset.filmAnalysis?.densityStatistics = nil
             asset.adjustments.negativeConversionMethod = .densityV1
@@ -1818,7 +1818,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        guard registerUndo(ids.count > 1 ? L10n.text("重置 %@ 张", ids.count) : "重置调整", changing: ids) else { return }
+        guard registerUndo(ids.count > 1 ? .init(.resetMany, value: String(ids.count)) : "重置调整", changing: ids) else { return }
 
         for id in ids {
             guard let index = location(of: id)?.roll else { continue }
@@ -1853,11 +1853,11 @@ package final class LibraryStore {
     package func setMixer(_ bands: [MixerBand]) {
         var a = FilmAdjustments.neutral
         a.colorMixer = bands
-        updateAdjustment(\.colorMixer, a.activeMixer, actionName: "混色器")
+        updateAdjustment(\.colorMixer, a.activeMixer, actionName: .init(.colorMixer))
     }
 
     package func toggleSection(_ section: DevelopmentSection) {
-        guard let current = selectedAsset?.adjustments, registerUndo("切换调整组", changing: photoInView) else { return }
+        guard let current = selectedAsset?.adjustments, registerUndo(.init(.pausedSections), changing: photoInView) else { return }
         let paused = DevelopmentSection.allCases.filter {
             (current.pausedSections?.contains($0) == true) != ($0 == section)
         }
@@ -1869,25 +1869,25 @@ package final class LibraryStore {
         schedulePreviewRender()
     }
 
-    package func setExposure(_ value: Double) { updateAdjustment(\.exposure, value, actionName: "曝光") }
-    package func setContrast(_ value: Double) { updateAdjustment(\.contrast, value, actionName: "对比度") }
+    package func setExposure(_ value: Double) { updateAdjustment(\.exposure, value, actionName: control(.exposure).editAction) }
+    package func setContrast(_ value: Double) { updateAdjustment(\.contrast, value, actionName: control(.contrast).editAction) }
     package func setHighlights(_ value: Double) {
         // The legacy tone model cannot brighten highlights.
-        updateAdjustment(\.highlights, value, actionName: "高光", adoptingToneLevels: value > 0)
+        updateAdjustment(\.highlights, value, actionName: control(.highlights).editAction, adoptingToneLevels: value > 0)
     }
-    package func setShadows(_ value: Double) { updateAdjustment(\.shadows, value, actionName: "阴影") }
+    package func setShadows(_ value: Double) { updateAdjustment(\.shadows, value, actionName: control(.shadows).editAction) }
     package func setWhites(_ value: Double) {
-        updateAdjustment(\.whites, value, actionName: "白色色阶", adoptingToneLevels: true)
+        updateAdjustment(\.whites, value, actionName: control(.whites).editAction, adoptingToneLevels: true)
     }
     package func setBlacks(_ value: Double) {
-        updateAdjustment(\.blacks, value, actionName: "黑色色阶", adoptingToneLevels: true)
+        updateAdjustment(\.blacks, value, actionName: control(.blacks).editAction, adoptingToneLevels: true)
     }
-    package func setSaturation(_ value: Double) { updateAdjustment(\.saturation, value, actionName: "饱和度") }
-    package func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: "色温") }
-    package func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: "色调") }
+    package func setSaturation(_ value: Double) { updateAdjustment(\.saturation, value, actionName: control(.saturation).editAction) }
+    package func setTemperature(_ value: Double) { updateAdjustment(\.temperature, value, actionName: control(.temperature).editAction) }
+    package func setTint(_ value: Double) { updateAdjustment(\.tint, value, actionName: control(.tint).editAction) }
 
     package func setPaperResponse(_ response: ColorPaperResponse) {
-        updateAdjustment(\.paperResponse, response, actionName: "相纸响应")
+        updateAdjustment(\.paperResponse, response, actionName: .init(.paperResponse))
     }
 
     package func setNegativeConversionMethod(_ method: NegativeConversionMethod) {
@@ -1896,7 +1896,7 @@ package final class LibraryStore {
         invalidateWhiteBalanceSampling()
         isShowingOriginal = false
         finishSpatialEditing(silent: true)
-        guard registerUndo("切换显影方法", changing: photoInView) else { return }
+        guard registerUndo(.init(.negativeConversionMethod), changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             asset.adjustments.negativeConversionMethod = method
             asset.isEdited = true
@@ -2021,7 +2021,7 @@ package final class LibraryStore {
                 statusNotice = StudioMessage("studio.noDensity", "密度参考未应用")
                 return
             }
-            guard registerUndo(mode == .densityFilmBase ? "Dmin 片基取样" : "Dmax 片头取样", changing: [asset.id]) else {
+            guard registerUndo(mode == .densityFilmBase ? .init(.densityFilmBase) : .init(.maximumDensity), changing: [asset.id]) else {
                 finishSpatialEditing(silent: true)
                 return
             }
@@ -2062,7 +2062,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         // For a frame that shares the range of its roll, automatic is its own.
         if selectedAsset.flatMap(sharedRangeRole) == .shared, !hasMultipleSelection { return toggleOwnRange() }
-        guard registerUndo("恢复自动密度参考", changing: photoInView) else { return }
+        guard registerUndo(.init(.densityCalibration), changing: photoInView) else { return }
         mutateSelectedAsset { asset in
             // A ColorChecker calibration is independent of the Dmin/Dmax
             // samples and survives returning to automatic anchors.
@@ -2090,7 +2090,7 @@ package final class LibraryStore {
         let sharedBase = calibration.filmBaseReference(for: activeFlatFieldRevision)?.withoutSpatialMarker()
         let sharedMaximum = calibration.maximumDensityReference(for: activeFlatFieldRevision)?.withoutSpatialMarker()
         let ids = changeable(rolls[rollIndex].assets.map(\.id))
-        guard registerUndo("同步密度参考到整卷", changing: ids) else { return }
+        guard registerUndo(.init(.syncDensity), changing: ids) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 asset.adjustments.negativeConversionMethod = .densityV1
@@ -2188,7 +2188,7 @@ package final class LibraryStore {
                     snapshot: asset,
                     expectedFlatFieldRevision: expectedFlatFieldRevision
                   ) else { return }
-            guard registerUndo("区域白平衡取样", changing: [asset.id]) else {
+            guard registerUndo(.init(.sampleWhite), changing: [asset.id]) else {
                 finishSpatialEditing(silent: true)
                 return
             }
@@ -2229,7 +2229,7 @@ package final class LibraryStore {
         guard abs(strength - correction.strength) > 0.000_001 else { return }
         correction.strength = strength
         if let selectedAssetID {
-            guard registerUndo("区域白平衡强度", coalescing: "wb-strength|\(selectedAssetID)", changing: photoInView) else { return }
+            guard registerUndo(.init(.neutralWhiteBalance), coalescing: "wb-strength|\(selectedAssetID)", changing: photoInView) else { return }
         }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
@@ -2287,7 +2287,7 @@ package final class LibraryStore {
 
     package func resetColorGrading() {
         guard selectedAsset?.adjustments.resolvedColorGrading.isNeutral == false else { return }
-        guard registerUndo("重置三向调色", changing: photoInView) else { return }
+        guard registerUndo(.init(.clearGrading), changing: photoInView) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             asset.adjustments.colorGrading = nil
@@ -2302,7 +2302,7 @@ package final class LibraryStore {
     }
 
     package func setBorderTone(_ value: BorderTone) {
-        updateAdjustment(\.borderTone, value, actionName: "边框色调")
+        updateAdjustment(\.borderTone, value, actionName: .init(.borderTone))
     }
 
     // Keep user edits, never the measurements of a fallback preview.
@@ -2932,7 +2932,7 @@ package final class LibraryStore {
     package func updateAdjustment<Value: Equatable>(
         _ keyPath: WritableKeyPath<FilmAdjustments, Value>,
         _ value: Value,
-        actionName: String,
+        actionName: EditAction,
         adoptingToneLevels: Bool = false
     ) {
         guard selectedSection != .trash, let selectedAssetID,
@@ -2957,7 +2957,7 @@ package final class LibraryStore {
         var proposed = current
         mutation(&proposed)
         guard proposed != current else { return }
-        guard registerUndo("三向调色", coalescing: "grading|\(selectedAssetID)", changing: photoInView) else { return }
+        guard registerUndo(.init(.colorGrading), coalescing: "grading|\(selectedAssetID)", changing: photoInView) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             var grading = asset.adjustments.resolvedColorGrading

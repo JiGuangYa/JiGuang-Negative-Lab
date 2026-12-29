@@ -140,7 +140,7 @@ package extension LibraryStore {
             // Versions of a photo turn together.
             let photos = rolls[index].assets.filter { $0.trashedAt == nil }.map(\.id)
             let ids = Set(changeable(photos, framing: true, orSay: true)), left = leftAlone(of: photos, framing: true)
-            guard registerUndo(L10n.catalogueTitle("rig.apply", fallback: "应用到本卷"), changing: Array(ids), framing: true) else {
+            guard registerUndo(.init("rig.apply", fallback: "应用到本卷"), changing: Array(ids), framing: true) else {
                 scanRigPanel = nil
                 return
             }

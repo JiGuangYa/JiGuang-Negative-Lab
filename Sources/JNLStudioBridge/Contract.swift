@@ -696,6 +696,7 @@ struct StudioState: Codable {
     let rollList: RollList
     let selectedAlbumID: UUID?
     let smartAlbums: [SmartAlbum]
+    let albumEditRefusal: [StudioPhrase]?
     let photoAlbums: [PhotoAlbumState]
     /// The open album shows its own order. Absent when it does not.
     let albumOrder: Bool?
@@ -724,6 +725,8 @@ struct StudioState: Codable {
     let presetAmount: Double?
     let editHistory: [EditStep]?
     let editPosition: Int?
+    let undoTarget: [StudioPhrase]?
+    let redoTarget: [StudioPhrase]?
     let canUndo: Bool
     let canRedo: Bool
     let adjustmentClipboard: AdjustmentClipboard?
@@ -1503,6 +1506,8 @@ enum PhotoAlbumAction: String, Codable {
 }
 
 struct PhotoAlbumCommand: Codable {
+    /// The UI's localized stem, for avoiding collisions with existing names.
+    let stem: String?
     let action: PhotoAlbumAction
     /// The album, or the roll.
     let id: UUID?

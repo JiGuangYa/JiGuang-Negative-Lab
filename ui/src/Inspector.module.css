@@ -283,7 +283,14 @@
 .history button[data-future='true'] {
   opacity: 0.55;
 }
+.history button span {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 .history time {
+  flex: none;
   font-variant-numeric: tabular-nums;
 }
 

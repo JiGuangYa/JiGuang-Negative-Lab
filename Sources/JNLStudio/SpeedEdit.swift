@@ -157,7 +157,7 @@ package extension LibraryStore {
         defer { activeDragID = nil }
         // A held key is one gesture even when a busy render takes longer than
         // the normal slider coalescing window.
-        guard registerUndo(spec.title, coalescing: "speedEdit:\(session.hold.uuidString)", changing: changes.map(\.id)) else { return }
+        guard registerUndo(spec.editAction, coalescing: "speedEdit:\(session.hold.uuidString)", changing: changes.map(\.id)) else { return }
         isShowingOriginal = false
         let adoptsLevels = session.control == .blacks || session.control == .whites
         for change in changes {

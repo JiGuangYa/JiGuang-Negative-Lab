@@ -27,7 +27,7 @@ import {
   Info16Regular,
 } from '@fluentui/react-icons'
 import { get, ui, useUI, isEmpty, client, current, command, fail, notice, subscribeDraft, held } from './store'
-import { mark, execute, can, cropKeys, nudgeCorner } from './commands'
+import { mark, execute, can, cropKeys, nudgeCorner, rowLabel } from './commands'
 import { GuideLink } from './Guide'
 import { Action } from './Action'
 import { t, toolSummary } from './i18n'
@@ -192,6 +192,7 @@ function Notice() {
     s.sheet || s.prompt || s.error || s.importing || s.state.batch || (s.state.protection && s.toast === t('studio.readonly')) ? undefined : s.toast,
   )
   const action = useUI((s) => s.toastAction),
+    undo = useUI((s) => s.toastAction === 'undo' ? rowLabel({ command: 'undo' }) : undefined),
     count = useUI((s) => s.toastCount),
     seen = !!message
   useEffect(() => {
@@ -217,7 +218,7 @@ function Notice() {
           {t('export.notice.' + action)}
         </button>
       ) : action && (
-        <button type="button" className="ghost" data-feature="export.notice" onClick={follow}>
+        <button type="button" className="ghost" data-feature="export.notice" aria-label={undo} data-tip={undo} onClick={follow}>
           {t('export.notice.' + action)}
         </button>
       )}

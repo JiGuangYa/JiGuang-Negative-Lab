@@ -31,7 +31,7 @@ package extension LibraryStore {
         let sources = ((selectedAsset.map { [$0] } ?? []) + selected).filter {
             ids.contains($0.id) && families.insert($0.familyID).inserted
         }
-        guard !sources.isEmpty, registerUndo(L10n.catalogueTitle("command.virtualCopy", fallback: "创建虚拟副本")) else { return }
+        guard !sources.isEmpty, registerUndo(.init("command.virtualCopy", fallback: "创建虚拟副本")) else { return }
         finishSpatialEditing(silent: true)
         isEditingFilmAperture = false
         isShowingOriginal = false

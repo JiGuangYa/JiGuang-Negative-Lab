@@ -57,7 +57,7 @@ import { GuideLink } from './Guide'
 import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot, composing } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, RollGroup, LibraryFilter, PhotoAlbumState, SmartAlbum } from './bridge/generated/studio'
-import { albumAction, can, canRoll, execute, mark, ownAlbum, rollCommand, rowLabel } from './commands'
+import { albumAction, albumEditRefusal, can, canRoll, execute, mark, ownAlbum, rollCommand, rowLabel } from './commands'
 import { developed, filmKind, spokenName, stitchPart } from './film'
 import s from './Library.module.css'
 const ImageMultiple20 = bundleIcon(ImageMultiple20Filled, ImageMultiple20Regular)
@@ -221,6 +221,7 @@ export function Library() {
   const section = useUI((s) => s.state.selectedSection)
   const roll = useUI((s) => s.state.selectedRollID)
   const own = useUI((s) => s.state.photoAlbums)
+  const refusal = useUI(albumEditRefusal)
   const albums = useUI((s) => s.state.smartAlbums),
     album = useUI((s) => s.state.selectedAlbumID)
   const pane = useRef<HTMLDivElement>(null)
@@ -276,7 +277,7 @@ export function Library() {
         ))}
         <h2>
           {t('smart')}
-          <Action data-feature="album.new" icon={<Add20Regular />} />
+          <Action data-feature="album.new" aria-description={refusal} icon={<Add20Regular />} />
         </h2>
         {albums.map((album) => (
           <Row open={toggle} id="smartAlbum" icon={Filter20} data-feature="album.open" album={album} key={album.id} />
@@ -369,9 +370,10 @@ export function Library() {
             </>
           ) : menu.album ? (
             <>
-              {'rules' in menu.album ? <B data-feature="album.edit" onClick={() => albumAction('album.edit', menu.album!.id)} />
+              {'rules' in menu.album ? <B data-feature="album.edit" disabled={!!refusal} title={refusal} aria-description={refusal} onClick={() => albumAction('album.edit', menu.album!.id)} />
                 : <B data-feature="album.rename" disabled={!!get().state.protection} label={t('command.renameAlbum')} onClick={() => albumAction('album.rename', menu.album!.id)} />}
-              <B data-feature="album.delete" className="danger" onClick={() => albumAction('album.delete', menu.album!.id)} />
+              <B data-feature="album.delete" disabled={'rules' in menu.album ? !!refusal : !!get().state.protection}
+                title={'rules' in menu.album ? refusal : undefined} className="danger" onClick={() => albumAction('album.delete', menu.album!.id)} />
             </>
           ) : (
             <Action data-feature="library.empty" />

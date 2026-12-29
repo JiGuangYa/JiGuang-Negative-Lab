@@ -96,7 +96,7 @@ package extension LibraryStore {
             number += 1
         }
         try disk.moveItem(at: file, to: target)
-        guard registerUndo(L10n.catalogueTitle("command.stitch", fallback: "拼接翻拍")) else {
+        guard registerUndo(.init("command.stitch", fallback: "拼接翻拍")) else {
             try? disk.removeItem(at: target)
             throw CancellationError()
         }

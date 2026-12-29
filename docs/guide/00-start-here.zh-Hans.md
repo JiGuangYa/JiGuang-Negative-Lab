@@ -19,6 +19,7 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 <!-- topic: undo -->
 ## 改错了怎么办
 - 选[撤销](app:command/undo)，一次退回一步。整卷操作也只算一步。
+- [撤销](app:command/undo)和[重做](app:command/redo)会显示下一步操作的名称。打开显影页的“历史记录”，可以在最近 200 步之间跳转。撤销后再做新的调整，会替换后面的步骤。
 - [重置调整](app:command/reset)清掉这张照片的所有调整。负片会回到橙色的样子，再去一次色罩就行。
 - 满意的照片可以[锁定显影](app:command/lock)，之后任何调整和整卷操作都不会改动它。
 - 想试另一种效果，先[存储显影快照](app:command/saveSnapshot)，或者[创建虚拟副本](app:command/virtualCopy)，两种效果并存。

@@ -61,7 +61,7 @@ package extension LibraryStore {
     internal func convert(
         _ ids: [UUID], offline: [FilmAsset] = [], skipped: StudioMessage = .empty, completion: (@MainActor () -> Void)? = nil
     ) {
-        guard !batchState.isRunning, !ids.isEmpty, registerUndo("批量去色罩") else { return }
+        guard !batchState.isRunning, !ids.isEmpty, registerUndo(.init(.batch)) else { return }
         startConversion(of: ids, offline: offline, skipped: skipped, completion: completion)
     }
 

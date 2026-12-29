@@ -519,7 +519,7 @@
 "裁剪（R）" = "Crop (R)";
 "记录当前显影，随时恢复或对比（⌘S）" = "Keep the current development to restore or compare later (⌘S)";
 "设置胶片型号" = "Set Film Stock";
-"评为 %@ 星" = "Rate %@ Stars";
+"评为 %@ 星" = "Set rating to %@";
 "评为 %lld 星（键盘 %lld）" = "Rate %lld stars (key %lld)";
 "识别 %lld 格 · %lld%%" = "%lld frames found · %lld%%";
 "识别结果是起点；拖动任意一边后会自动转为手动调整，并保留其他画格不变。" = "Detection is a starting point. Dragging any edge switches to manual adjustment and leaves the other frames unchanged.";

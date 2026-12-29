@@ -121,7 +121,7 @@ struct SidebarView: View {
                         .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
                         .disabled(!store.canPerform(.newAlbum))
-                        .help(store.title(for: .newAlbum))
+                        .help(store.albumEditRefusal?.text ?? store.title(for: .newAlbum))
                         .padding(.trailing, 8)
                 }
             }

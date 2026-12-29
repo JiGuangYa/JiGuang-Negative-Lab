@@ -144,7 +144,7 @@ package extension LibraryStore {
         curve.master = toneCurve.master
         guard curve != toneCurve else { return }
         if session.step == nil || session.step != editPosition {
-            guard registerUndo("还原褪色", changing: [session.assetID]) else { return }
+            guard registerUndo(.init("command.restoreFade", fallback: "还原褪色"), changing: [session.assetID]) else { return }
             fade?.step = editPosition
         }
         isShowingOriginal = false
@@ -206,7 +206,7 @@ package extension LibraryStore {
         guard let session = fade, let restoration = session.restoration, !targets.isEmpty else { return }
         // The step for the photo in view becomes part of the one for all.
         if let step = session.step, step == editPosition, undoManager?.canUndo == true { undoManager?.undo() }
-        guard registerUndo("还原整卷褪色", changing: targets.map(\.id)) else { return }
+        guard registerUndo(.init(.fadeGroup), changing: targets.map(\.id)) else { return }
         closeFade()
         if spatialEditingMode == .fade { spatialEditingMode = .none }
         for target in targets {

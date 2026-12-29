@@ -56,7 +56,7 @@ package extension LibraryStore {
         let targets = edgeTargets, title = L10n.catalogueTitle("command.burnEdges", fallback: "压四边")
         isEditingFilmAperture = false
         finishSpatialEditing(silent: true)
-        guard registerUndo(title, changing: targets.map(\.id)) else { return }
+        guard registerUndo(.init("command.burnEdges", fallback: title), changing: targets.map(\.id)) else { return }
         isShowingOriginal = false
         for asset in targets {
             let mapper = finished(asset).displayMapper(aspect: scanAspect(of: asset))

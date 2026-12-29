@@ -27,6 +27,7 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 <!-- topic: undo -->
 ## 改错了怎么办
 - 选[撤销](app:command/undo)，一次退回一步。整卷操作也只算一步。
+- [撤销](app:command/undo)和[重做](app:command/redo)会显示下一步操作的名称。打开显影页的“历史记录”，可以在最近 200 步之间跳转。撤销后再做新的调整，会替换后面的步骤。
 - [重置调整](app:command/reset)清掉这张照片的所有调整。负片会回到橙色的样子，再去一次色罩就行。
 - 满意的照片可以[锁定显影](app:command/lock)，之后任何调整和整卷操作都不会改动它。
 - 想试另一种效果，先[存储显影快照](app:command/saveSnapshot)，或者[创建虚拟副本](app:command/virtualCopy)，两种效果并存。
@@ -444,6 +445,8 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 <!-- topic: smart-albums -->
 ## 智能相簿
 [新建智能相簿](app:command/newAlbum)按条件自动收集，例如四星以上的 Portra 400。搜索结果也可以用“存为相簿”变成智能相簿。
+
+新建、重命名、修改条件或删除智能相簿，各算一步。撤销删除会恢复相簿和条件。如果删除的是正在查看的相簿，恢复后仍停留在“全部照片”。
 
 <!-- topic: words -->
 ## 标题、说明和关键词
@@ -923,6 +926,7 @@ Once you like one photo, choose [Develop all](app:command/batch) for the rest.
 <!-- topic: undo -->
 ## If something goes wrong
 - [Undo](app:command/undo) goes back one step. Changes to a whole roll count as one step.
+- [Undo](app:command/undo) and [Redo](app:command/redo) name the edit they will change. In Develop, open History to jump between the last 200 steps. A new edit after Undo replaces the steps ahead.
 - [Reset adjustments](app:command/reset) removes all adjustments of the photo. A negative turns orange again; just develop it once more.
 - [Lock development](app:command/lock) protects a finished photo from every adjustment and roll command.
 - To try another look, first choose [Save development snapshot](app:command/saveSnapshot), or [Create virtual copy](app:command/virtualCopy) to keep both.
@@ -1340,6 +1344,8 @@ An album collects photos from different rolls, such as “Kyoto” or “To prin
 <!-- topic: smart-albums -->
 ## Smart albums
 A [New smart album](app:command/newAlbum) fills itself by rules, for example every Portra 400 photo with four stars or more. “Save as album” turns a search into one.
+
+Creating, renaming, changing the rules or deleting a smart album each takes one step. Undo brings back a deleted album and its rules. You stay in All Photos if you were looking at that album.
 
 <!-- topic: words -->
 ## Title, caption and keywords

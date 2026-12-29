@@ -1228,7 +1228,8 @@
     "mac": "Sources/JNLApp/Views/AppShellView.swift#undoManager",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/EditHistoryBridgeTests.swift"
     ]
   },
   {
@@ -1239,7 +1240,8 @@
     "mac": "Sources/JNLApp/Views/AppShellView.swift#undoManager",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioBridgeTests/EditHistoryBridgeTests.swift"
     ]
   },
   {
@@ -6582,7 +6584,10 @@
     "tests": [
       "Tests/JNLStudioTests/SmartAlbumTests.swift",
       "ui/e2e/albums.spec.ts",
-      "ui/e2e-real/darkroom.spec.ts"
+      "ui/e2e-real/darkroom.spec.ts",
+      "Tests/JNLStudioBridgeTests/EditHistoryBridgeTests.swift",
+      "Tests/JNLStudioTests/SmartAlbumHistoryTests.swift",
+      "ui/e2e/parity.spec.ts"
     ]
   },
   {
@@ -6606,7 +6611,10 @@
     "windows": "ui/src/Library.tsx#Library",
     "tests": [
       "Tests/JNLStudioTests/SmartAlbumTests.swift",
-      "ui/e2e/albums.spec.ts"
+      "ui/e2e/albums.spec.ts",
+      "Tests/JNLStudioBridgeTests/EditHistoryBridgeTests.swift",
+      "Tests/JNLStudioTests/SmartAlbumHistoryTests.swift",
+      "ui/e2e/parity.spec.ts"
     ]
   },
   {
@@ -6618,7 +6626,10 @@
     "windows": "ui/src/Library.tsx#Library",
     "tests": [
       "Tests/JNLStudioTests/SmartAlbumTests.swift",
-      "ui/e2e/albums.spec.ts"
+      "ui/e2e/albums.spec.ts",
+      "Tests/JNLStudioBridgeTests/EditHistoryBridgeTests.swift",
+      "Tests/JNLStudioTests/SmartAlbumHistoryTests.swift",
+      "ui/e2e/parity.spec.ts"
     ]
   },
   {
@@ -6630,7 +6641,9 @@
     "windows": "ui/src/Library.tsx#Library",
     "tests": [
       "Tests/JNLStudioTests/PhotoAlbumTests.swift",
-      "ui/e2e/photo-albums.spec.ts"
+      "ui/e2e/photo-albums.spec.ts",
+      "Tests/JNLStudioBridgeTests/EditHistoryBridgeTests.swift",
+      "ui/e2e/parity.spec.ts"
     ]
   },
   {
@@ -8279,7 +8292,11 @@
     "windows": "ui/src/Inspector.tsx#Inspector",
     "tests": [
       "Tests/JNLStudioTests/LibraryStoreTests.swift",
-      "ui/e2e/development.spec.ts"
+      "ui/e2e/development.spec.ts",
+      "Tests/JNLStudioBridgeTests/EditHistoryBridgeTests.swift",
+      "Tests/JNLStudioTests/SmartAlbumHistoryTests.swift",
+      "Tests/JNLStudioTests/EditActionTests.swift",
+      "ui/e2e/parity.spec.ts"
     ]
   },
   {

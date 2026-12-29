@@ -58,7 +58,7 @@ package extension LibraryStore {
                     }
                     invalidateDensityReferenceSampling()
                     invalidateWhiteBalanceSampling()
-                    guard !refuseLocked(rolls[currentIndex].assets), registerUndo("导入平场校正") else { return }
+                    guard !refuseLocked(rolls[currentIndex].assets), registerUndo(.init(.flat)) else { return }
                     rolls[currentIndex].flatFieldProfile = profile
                     reportedFlatFieldThumbnailErrors.removeValue(forKey: targetRollID)
                     saveLibrary()
@@ -88,7 +88,7 @@ package extension LibraryStore {
         let rollID = rolls[index].id
         invalidateDensityReferenceSampling()
         invalidateWhiteBalanceSampling()
-        guard registerUndo(enabled ? "启用平场校正" : "暂停平场校正") else { return }
+        guard registerUndo(enabled ? .init(.enableFlat) : .init(.disableFlat)) else { return }
         rolls[index].flatFieldProfile?.setEnabled(enabled)
         reportedFlatFieldThumbnailErrors.removeValue(forKey: rollID)
         saveLibrary()
@@ -117,7 +117,7 @@ package extension LibraryStore {
             let rollID = rolls[index].id
             invalidateDensityReferenceSampling()
             invalidateWhiteBalanceSampling()
-            guard registerUndo("移除平场校正") else { return }
+            guard registerUndo(.init(.clearFlat)) else { return }
             rolls[index].flatFieldProfile = nil
             reportedFlatFieldThumbnailErrors.removeValue(forKey: rollID)
             saveLibrary()

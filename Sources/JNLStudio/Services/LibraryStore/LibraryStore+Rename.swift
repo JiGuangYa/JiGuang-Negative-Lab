@@ -209,17 +209,17 @@ package extension LibraryStore {
         refreshSourceAvailability(of: renamed())
         recordEvent(.renamed)
         let inverse = moves.reversed().map(\.inverse)
-        let title = L10n.catalogueTitle("windows.photo.rename", fallback: "重命名文件")
+        let title = EditAction("windows.photo.rename", fallback: "重命名文件")
+        if step != nil { statusNotice = .history(undoManager?.isUndoing == true, title) }
         let step = step ?? recordStep(title)
         editPosition = undoManager?.isUndoing == true ? step - 1 : step
-        undoManager?.record(self) { store in
+        undoManager?.record(self, named: title) { store in
             // Earlier snapshots still point to the old names.
             if !store.renameFiles(inverse, step: step) {
                 store.undoManager?.removeAllActions()
                 store.clearEditHistory()
             }
         }
-        undoManager?.setActionName(L10n.text(title))
         lastUndoCoalescingKey = nil
         Task { [weak self] in await self?.renderSelectedPreview() }
         return true

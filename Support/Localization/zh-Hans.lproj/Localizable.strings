@@ -1115,8 +1115,8 @@
 "windows.studio.unverified" = "，无法核对 %@ 张";
 "windows.studio.missing" = "，未找到 %@ 张";
 "windows.studio.literal" = "%@";
-"windows.studio.undone" = "已撤销";
-"windows.studio.redone" = "已重做";
+"windows.studio.undone" = "已撤销：";
+"windows.studio.redone" = "已重做：";
 "windows.studio.busy" = "批量去色罩进行中，请在完成或取消后再继续。";
 "windows.studio.byCamera" = "按相机方向标记";
 "windows.studio.ignoreOrientation" = "忽略方向标记（翻拍台）";
@@ -2308,6 +2308,13 @@
 "windows.canvas.frame-size" = "画幅尺寸";
 "windows.inspector.pause" = "暂停这组调整";
 "windows.inspector.resume" = "恢复这组调整";
+"history.newSmartAlbum" = "新建智能相簿";
+"history.editSmartAlbum" = "编辑智能相簿";
+"history.renameSmartAlbum" = "重命名智能相簿";
+"history.deleteSmartAlbum" = "删除智能相簿";
+"history.undo" = "撤销%@";
+"history.redo" = "重做%@";
+"history.future" = "可重做";
 "windows.inspector.history" = "历史记录";
 "windows.inspector.preset-amount" = "预设强度";
 "windows.inspector.link-development" = "同步调整所选照片";

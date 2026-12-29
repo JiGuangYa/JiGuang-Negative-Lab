@@ -79,11 +79,11 @@ extension FilmAsset {
 }
 
 private extension FilmKind {
-    var actionName: String {
+    var actionName: EditAction {
         switch self {
-        case .negative: L10n.text("按彩色负片处理")
-        case .blackAndWhite: L10n.text("按黑白负片处理")
-        case .slide: L10n.text("按反转片处理")
+        case .negative: "按彩色负片处理"
+        case .blackAndWhite: "按黑白负片处理"
+        case .slide: "按反转片处理"
         }
     }
 }
