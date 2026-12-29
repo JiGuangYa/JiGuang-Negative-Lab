@@ -836,7 +836,7 @@ function ArchiveSettings() {
       {a.sameVolume && <small className="warn">{t('archive.same')}</small>}
       {a.overdue && <small role="status" className="warn">{t('archive.overdue')}</small>}
       {a.busy || a.pending ? (
-        <div className="row">
+        <div className="wrap">
           {a.busy && <progress aria-label={t('archive.busy')} />}
           <span role="status" className="grow">{t(a.busy ? 'archive.busy' : 'archive.pending')}</span>
           <B label={t(a.pending ? 'archive.discard' : 'archive.cancel')} onClick={() => execute('archive.cancel')} />
