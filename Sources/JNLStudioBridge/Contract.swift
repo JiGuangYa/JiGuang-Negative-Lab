@@ -609,6 +609,7 @@ struct PhotoSize: Codable {
 }
 
 struct LightboxState: Codable {
+    let viewID: UUID
     let survey: [UUID]?
     /// Of the finished photos at 100 %, in the order of `survey`; zero while unknown.
     let surveySizes: [PhotoSize]?
@@ -1434,6 +1435,7 @@ enum LightboxAction: String, Codable {
 
 struct LightboxCommand: Codable {
     let action: LightboxAction
+    /// A survey photo for focus/remove, or the lightbox view for a held comparison.
     let id: UUID?
     let settings: LightboxSettings?
 }

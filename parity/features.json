@@ -998,6 +998,7 @@
     "windows": "ui/src/Inspector.tsx#Frame",
     "tests": [
       "Tests/JNLStudioTests/HabitTests.swift",
+      "Tests/JNLStudioBridgeTests/BridgeTests.swift",
       "ui/e2e/habits.spec.ts",
       "ui/e2e/parity.spec.ts"
     ]

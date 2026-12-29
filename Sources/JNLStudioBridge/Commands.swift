@@ -455,7 +455,11 @@ extension StudioBridge {
             case .last: try run(.last)
             case .play: if s.lightbox?.isPlaying != true { try run(.slideshow) }
             case .pause: if s.lightbox?.isPlaying == true { try run(.slideshow) }
-            case .compare: try run(.compare)
+            case .compare:
+                // Neither end of a delayed press may toggle a new view or the workspace.
+                guard let box = s.lightbox, c.id == nil || c.id == box.viewID else { return }
+                try run(.compare)
+                if c.id == nil { s.renewLightboxView() }
             case .settings:
                 guard let settings = c.settings, LightboxSettings.intervals.contains(settings.interval),
                       LightboxSettings.loupeScales.contains(settings.loupeScale) else { throw StudioError.invalid }

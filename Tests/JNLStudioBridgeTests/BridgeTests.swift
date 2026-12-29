@@ -667,6 +667,60 @@ struct BridgeTests {
         #expect(session.bridge.snapshot().lightbox == nil)
     }
 
+    @Test func aDelayedLightboxComparisonBelongsToOneVisit() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        try await session.send("state")
+        let photos = try ["A.png", "B.png"].map { name in
+            let url = session.root.appendingPathComponent(name)
+            try Data([1]).write(to: url)
+            return url.path
+        }
+        try await session.send("command", ["type": "import", "paths": photos])
+        let store = session.bridge.store
+        await store.awaitPreview()
+        func send(_ action: String, _ view: UUID? = nil) async throws {
+            var request = ["type": "lightbox", "action": action]
+            request["id"] = view?.uuidString
+            let reply = try await session.send("command", request)
+            #expect(reply?["ok"] as? Bool == true)
+        }
+        try await send("open")
+        let opened = try #require(session.bridge.snapshot().lightbox?.viewID)
+        let first = try #require(store.selectedAssetID)
+        try await send("compare", opened)
+        #expect(store.lightbox?.showsOriginal == true)
+        try await send("compare", opened)
+        #expect(store.lightbox?.showsOriginal == false)
+
+        // The button can put the photo back before the key goes up.
+        try await send("compare", opened)
+        try await send("compare")
+        try await send("compare", opened)
+        #expect(store.lightbox?.showsOriginal == false)
+        let visit = try #require(session.bridge.snapshot().lightbox?.viewID)
+        #expect(visit != opened)
+
+        try await send("next")
+        #expect(store.selectedAssetID != first)
+        try await send("compare", visit)
+        #expect(store.lightbox?.showsOriginal == false)
+        try await send("previous")
+        #expect(store.selectedAssetID == first)
+        let returned = try #require(session.bridge.snapshot().lightbox?.viewID)
+        #expect(returned != visit)
+        try await send("compare", visit)
+        #expect(store.lightbox?.showsOriginal == false)
+        try await send("close")
+        try await send("compare", returned)
+        #expect(store.lightbox == nil && !store.isShowingOriginal)
+        try await send("open")
+        try await send("compare", returned)
+        #expect(store.lightbox?.showsOriginal == false)
+        try await send("close")
+        await store.awaitPreview()
+    }
+
     @Test func recipesTravelAsLinksAndCards() async throws {
         let session = try Session()
         defer { session.cleanup() }

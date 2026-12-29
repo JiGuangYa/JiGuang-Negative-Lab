@@ -11267,6 +11267,9 @@
     "LightboxState": {
       "type": "object",
       "properties": {
+        "viewID": {
+          "type": "string"
+        },
         "survey": {
           "type": "array",
           "items": {
@@ -11302,6 +11305,7 @@
         }
       },
       "required": [
+        "viewID",
         "isPlaying",
         "showsOriginal",
         "position",

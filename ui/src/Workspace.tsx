@@ -24,7 +24,7 @@ import {
   Layer20Regular,
   Dismiss20Regular,
 } from '@fluentui/react-icons'
-import { get, useUI, ui, subscribe, isEmpty, command, client, fail, defaultLayout, rememberLayout, sheet, textScale } from './store'
+import { get, useUI, ui, subscribe, isEmpty, command, client, fail, defaultLayout, rememberLayout, sheet, textScale, pressLightboxCompare } from './store'
 import { comparing } from './comparison'
 import { useTooltips } from './design/Tooltips'
 import { t } from './i18n'
@@ -385,7 +385,7 @@ export function Workspace() {
     // A comparison is replaced on swap or reopen. Remember the one the key changed.
     function originalView() {
       const s = get()
-      if (s.state.lightbox) return 'lightbox'
+      if (s.state.lightbox) return s.state.lightbox.viewID
       if (comparing(s)) return s.comparison
       if (s.tool === 'none' && !s.overlay && !s.state.testStrip) return 'photo'
     }
@@ -393,7 +393,10 @@ export function Workspace() {
       const s = get()
       return s.state.lightbox?.showsOriginal ?? (comparing(s) ? s.comparison!.swapped : s.compare)
     }
-    let held: { key: string; since: number; photo: string; view: ReturnType<typeof originalView>; before: boolean } | undefined
+    let held: {
+      key: string; since: number; photo: string; view: ReturnType<typeof originalView>; before: boolean
+      releaseLightbox?: () => Promise<void>
+    } | undefined
     // Discard immediately, even if the user comes back before key-up.
     const unsubscribe = subscribe(() => {
       if (!held) return
@@ -403,7 +406,8 @@ export function Workspace() {
     function endOriginalHold() {
       const original = held
       held = undefined
-      if (original && originalSide() !== original.before) execute('preview.compare')
+      if (original?.releaseLightbox) void original.releaseLightbox()
+      else if (original && originalSide() !== original.before) execute('preview.compare')
     }
     // The magnified cast does the same with its own key.
     let cast: { key: string; since: number; before: boolean } | undefined
@@ -434,12 +438,15 @@ export function Workspace() {
           held = undefined
           const photo = get().state.selectedAssetID
           if (!e.ctrlKey && photo && can(key)) {
-            const before = originalSide(), since = performance.now()
+            const press = { key: e.key.toLowerCase(), since: performance.now(), photo, before: originalSide() }
+            const box = get().state.lightbox
+            if (box) {
+              held = { ...press, view: box.viewID, releaseLightbox: pressLightboxCompare(box.viewID) }
+              return
+            }
             execute(key, true)
             const view = originalView()
-            // The lightbox may still be waiting for the new Studio snapshot.
-            if (view && (view === 'lightbox' || originalSide() !== before))
-              held = { key: e.key.toLowerCase(), since, photo, view, before }
+            if (view && originalSide() !== press.before) held = { ...press, view }
             return
           }
         }
