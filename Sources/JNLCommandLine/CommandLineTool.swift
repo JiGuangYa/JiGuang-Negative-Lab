@@ -11,10 +11,12 @@ import WinSDK
 // Win32 calls this on a console thread. A C callback cannot capture the
 // enclosing type or the task that started it.
 private let activeDevelopment = Mutex<Task<Bool, Error>?>(nil)
-private func interruptDevelopment(_ event: DWORD) -> Bool {
-    guard event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT else { return false }
-    activeDevelopment.withLock { $0 }?.cancel()
-    return true
+private func installInterruptHandler() {
+    SetConsoleCtrlHandler({ event in
+        guard event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT else { return false }
+        activeDevelopment.withLock { $0 }?.cancel()
+        return true
+    }, true)
 }
 #else
 import Darwin
@@ -101,7 +103,7 @@ enum CommandLineTool {
         let task = Task { try await develop(options, service: service) }
         #if os(Windows)
         activeDevelopment.withLock { $0 = task }
-        SetConsoleCtrlHandler(interruptDevelopment, true)
+        installInterruptHandler()
         #else
         signal(SIGINT, SIG_IGN)
         let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
