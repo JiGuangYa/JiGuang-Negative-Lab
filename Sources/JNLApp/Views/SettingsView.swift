@@ -243,29 +243,14 @@ private struct ExportSettingsView: View {
         @Bindable var store = store
         Form {
             Section("默认导出配方") {
-                Picker("格式", selection: Binding(
-                    get: { store.exportRecipe.format },
-                    set: { store.exportRecipe.format = $0; store.exportRecipe = store.exportRecipe.normalized }
-                )) {
-                    ForEach(StudioOptions.formats) { format in
-                        Text(format.title).tag(format)
-                    }
-                }
-                .pickerStyle(.segmented)
-                Picker("位深", selection: $store.exportRecipe.bitDepth) {
-                    ForEach(StudioOptions.bitDepths) { depth in
-                        Text(depth.title).tag(depth)
-                    }
-                }
-                .disabled(!store.exportRecipe.allowsDepthSelection)
-                Picker("输出色域", selection: $store.exportRecipe.colorSpace) {
-                    ForEach(StudioOptions.colorSpaces) { space in
-                        Text(space.title).tag(space)
-                    }
-                }
-                GrayscaleExportToggle(recipe: $store.exportRecipe)
+                ExportPicturePicker(recipe: $store.exportRecipe)
+                let flat = store.exportRecipe.isFlatMaster
+                let encoding = flat ? Binding.constant(store.exportRecipe.normalized) : $store.exportRecipe
+                ExportEncodingPickers(recipe: encoding)
+                    .disabled(flat)
                 ExportSizePickers(recipe: $store.exportRecipe)
-                ExportSharpeningPickers(sharpening: $store.exportRecipe.sharpening)
+                ExportSharpeningPickers(sharpening: encoding.sharpening)
+                    .disabled(flat)
                 Toggle("写入评分、色标与胶片信息（XMP）", isOn: Binding(
                     get: { store.exportRecipe.resolvedEmbedsMetadata },
                     set: { store.exportRecipe.embedsMetadata = $0 }

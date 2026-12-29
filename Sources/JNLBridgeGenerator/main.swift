@@ -223,6 +223,8 @@ private func generate() throws {
                         "margin": limits(options.frameMargin, step: options.frameMarginStep), "quality": limits(options.quality, step: options.qualityStep)]
     ]
     values["defaults"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(FilmAdjustments()))
+    values["exportPictures"] = options.exportPictures.map(\.rawValue)
+    values["flatEncoding"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe(picture: .flatMaster).normalized))
     values["recipe"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode(ExportRecipe.standardJPEG))
     values["guide"] = try guide(store)
     FileHandle.standardOutput.write(try JSONSerialization.data(withJSONObject: values, options: .sortedKeys))

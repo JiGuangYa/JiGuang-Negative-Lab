@@ -147,6 +147,7 @@ inline float skin(float3 color) {
     float densityGrade,
     float densityPaperResponse,
     float4 densityChannelSlope,
+    float flatMaster,
     coreimage::destination dest
 ) {
     float3 linear = max(pixel.rgb, float3(0.0));
@@ -173,11 +174,7 @@ inline float skin(float3 color) {
             );
             float scale = max(dot(densityRow1.rgb, densityRange.rgb), 0.000001);
             float3 calibrated = float3(1.0) - unmixedGap / (scale * max(densityChannelSlope.rgb, float3(0.05)));
-            normalizedDensity = clamp(
-                mix(plain, calibrated, clamp(densityCrosstalkStrength, 0.0, 1.0)),
-                0.0,
-                1.0
-            );
+            normalizedDensity = mix(plain, calibrated, clamp(densityCrosstalkStrength, 0.0, 1.0));
         } else {
             float3 unmixedDensity = float3(
                 dot(densityRow0.rgb, rawDensity),
@@ -185,8 +182,12 @@ inline float skin(float3 color) {
                 dot(densityRow2.rgb, rawDensity)
             );
             rawDensity = mix(rawDensity, unmixedDensity, clamp(densityCrosstalkStrength, 0.0, 1.0));
-            normalizedDensity = clamp(rawDensity / max(densityRange.rgb, float3(0.025)), 0.0, 1.0);
+            normalizedDensity = rawDensity / max(densityRange.rgb, float3(0.025));
         }
+        // Preserve both tails through geometry and resampling. Only the
+        // final integer TIFF raster clips values outside the file range.
+        if (flatMaster > 0.5) return float4(0.10 + 0.75 * normalizedDensity, pixel.a);
+        normalizedDensity = clamp(normalizedDensity, 0.0, 1.0);
         float grade = clamp(densityGrade, 0.001, 8.0);
         float denominator = max(pow(10.0, grade) - 1.0, 0.000001);
         densityPositiveLinear = clamp(

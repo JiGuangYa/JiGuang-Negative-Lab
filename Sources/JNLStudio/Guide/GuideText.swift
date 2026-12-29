@@ -472,6 +472,8 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 - JPEG 只有 8 位。
 - 还没有去色罩的和离线的照片会跳过，并列出来。
 
+要在别的软件里调色，在“画面”中选“平光母片”。JNL 只为已去色罩的负片写出文件名以 `-flat.tif` 结尾的 16 位 TIFF。保留画框、裁剪、拉直、旋转和除尘，略去白平衡、影调、曲线、混色、调色、LUT、蒙版、黑白调色、锐化和留白。打开时保留嵌入的密度配置文件。将母片存成方案，切回“成品”选 JPEG，再勾选母片方案，即可一次导出两份。
+
 下次用同样的设置，选[按上次设置导出](app:command/exportPrevious)。
 
 <!-- topic: print-size -->
@@ -1321,6 +1323,8 @@ Select photos and choose [Export current photo](app:command/exportSelection).
 - JNL never enlarges a photo. If the original is smaller, its own size is used.
 - JPEG always has 8 bits.
 - Photos that are not developed or are offline are skipped and listed.
+
+For grading in another app, choose **Picture → Flat master**. JNL writes a 16-bit TIFF ending in `-flat.tif` for each developed negative. It keeps framing, crop, straightening, rotation and dust repairs. It skips white balance, tone, curves, the mixer, grading, LUTs, masks, black-and-white toning, sharpening and margins. Keep the embedded density profile when opening it. To get both files, save the master as a plan, switch back to **Finished**, choose JPEG and tick the master plan.
 
 Next time, [Export with Previous Settings](app:command/exportPrevious) does the same again.
 

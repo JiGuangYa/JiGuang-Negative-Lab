@@ -148,7 +148,7 @@ extension StudioBridge {
             }
             func recipe() throws -> ExportRecipe {
                 guard let recipe = c.recipe else { throw StudioError.invalid }
-                return recipe.normalized
+                return recipe.normalizedDraft
             }
             switch c.action {
             case .select: s.selectExportPlan(try plan(), c.value == true)
@@ -778,7 +778,7 @@ extension StudioBridge {
             guard assets.count == c.ids.count else { throw StudioError.invalid }
             if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
             s.exportDestinationFolder = try path(c.folder)
-            s.exportRecipe = c.recipe.normalized
+            s.exportRecipe = c.recipe.normalizedDraft
             if let policy = c.sameName { s.exportSameName = policy }
             if !assets.isEmpty { s.enqueueExportDraft(photos: assets) }
         case .queue:

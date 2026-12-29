@@ -6,6 +6,7 @@ import JNLCore
 package enum StudioOptions {
     package static let cropRatios = CropAspectPreset.allCases
     package static let paperRatios = cropRatios.filter { $0.gate == nil }
+    package static let exportPictures = ExportPicture.allCases
     package static let formats = ExportFileFormat.allCases
     package static let bitDepths = ExportBitDepth.allCases
     package static let colorSpaces = ExportColorSpace.allCases
@@ -87,7 +88,7 @@ package extension ExportRecipe {
 }
 
 package extension LibraryStore {
-    var canEnqueueExportDraft: Bool { exportDestinationFolder != nil && exportDraftAssetCount > 0 && exportPreflight?.writesNothing != true }
+    var canEnqueueExportDraft: Bool { exportDestinationFolder != nil && exportDraftFileCount > 0 && exportPreflight?.writesNothing != true }
 
     func terminationPrompt() -> StudioPrompt? {
         guard flushPendingSave() else {
@@ -177,6 +178,9 @@ package extension ExportRecipe {
     func summary(resolved: Bool) -> String {
         let depth = format == .tiff ? " · \(bitDepth.rawValue)-bit" : ""
         let size = normalized.printSize.map { " · " + $0.title } ?? normalized.maxLongEdge.map { L10n.text(" · 长边 %@ px", $0) } ?? ""
+        if isFlatMaster {
+            return L10n.catalogueTitle("windows.export.flatMaster", fallback: "平光母片") + " · TIFF · 16-bit" + size
+        }
         let sheet = frame.map { " · \($0.shape.title)\($0.matte.title)" } ?? ""
         let sharp = sharpening.map { L10n.text(" · %@锐化", $0.target.title) } ?? ""
         let gray = grayscale == true ? " · " + L10n.catalogueTitle("export.grayAuto", fallback: "自动灰度") : ""

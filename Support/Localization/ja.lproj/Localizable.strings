@@ -477,6 +477,13 @@
 "windows.split.create" = "コマを作成";
 "windows.export.setup" = "ポジを書き出す";
 "windows.export.share" = "JPEG を共有";
+"windows.export.flat-master" = "仕上げ";
+"windows.export.finished" = "完成写真";
+"windows.export.flatMaster" = "フラットマスター";
+"windows.export.flatHint" = "16ビット濃度TIFF（-flat）固定。ホワイトバランス、階調、カーブ、ミキサー、カラー調整、LUT、マスク、白黒調色、シャープネス、余白は適用しません。";
+"windows.export.flatProfile" = "JNL Flat Density";
+"windows.studio.skippedMasters" = "フラットマスターは現像済みのネガのみです。%@ 枚をスキップしました。";
+"windows.export.fileCount" = "合計 %@ ファイル";
 "windows.export.archive" = "16 bit TIFF で保管";
 "windows.export.format" = "形式";
 "windows.export.depth" = "ビット深度";
