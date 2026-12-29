@@ -32,11 +32,12 @@ import type {
   CropAspectPreset,
   RollGrouping,
   AlbumStep,
+  NormalizedPoint,
 } from './bridge/generated/studio'
 import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeScales, type MenuRow } from './bridge/generated/spec'
-import { cropGuides, snapshotLimits } from './bridge/generated/spec'
+import { canvasKeys, cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
-import { clamp } from './design/Controls'
+import { clamp, composing } from './design/Controls'
 import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange, stitchable, stitchPart } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
@@ -458,7 +459,7 @@ export function stripKey(e: KeyboardEvent): boolean {
 }
 const greyKeys: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 export function shortcut(e: KeyboardEvent) {
-  if (e.defaultPrevented || e.isComposing || e.metaKey) return
+  if (e.defaultPrevented || composing(e) || e.metaKey) return
   const el = e.target
   if (
     el instanceof HTMLElement &&
@@ -466,7 +467,7 @@ export function shortcut(e: KeyboardEvent) {
   )
     return
   if (el instanceof HTMLSelectElement && (!e.ctrlKey || e.key === 'ArrowDown')) return
-  if (el instanceof HTMLElement && el.closest('button,input') && e.key === 'Enter' && get().tool === 'none')
+  if (el instanceof HTMLElement && el.closest('button,input') && e.key === 'Enter' && (tabbed || get().tool === 'none'))
     return
   if (el instanceof HTMLInputElement && /^(Arrow|Home|End)/.test(e.key)) return
   const key =
@@ -511,6 +512,10 @@ export function cropTo(aspect: CropAspectPreset) {
   if (!a) return
   if (get().tool !== 'crop') tool('crop')
   void command({ type: 'crop', id: a.id, action: 'ratio', aspect })
+}
+export function nudgeCorner(points: NormalizedPoint[], index: number, dx: number, dy: number) {
+  return points.map((p, i) => i === index
+    ? { x: clamp(p.x + dx / canvasKeys.steps), y: clamp(p.y + dy / canvasKeys.steps) } : p)
 }
 export const activeJobs = () => get().state.exportJobs.some((j) => ['queued', 'running'].includes(j.status))
 /** The roll of the photo in view, otherwise the opened one. */
@@ -1168,6 +1173,11 @@ export function execute(name: string, keyboard = false) {
     })
   if (name.startsWith('nudgeCrop.')) {
     const [, dx, dy] = name.split('.').map(Number)
+    // Outside a focused handle the first visible corner is the default.
+    if (s.perspective) {
+      if (can('inspector.frame.crop')) ui({ perspective: nudgeCorner(s.perspective, 0, dx, dy) })
+      return
+    }
     return void command({ type: 'crop', id: a.id, action: 'nudge', dx, dy })
   }
   if (rollRows.has(name)) return rollAction(name, rollInView(s)!)

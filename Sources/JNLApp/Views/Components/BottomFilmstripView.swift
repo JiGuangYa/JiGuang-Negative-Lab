@@ -7,6 +7,7 @@ import SwiftUI
 /// contact-sheet selection, so it is most useful when that column is hidden.
 struct BottomFilmstripView: View {
     @Environment(LibraryStore.self) private var store
+    @FocusState private var focusedPhoto: UUID?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -27,7 +28,7 @@ struct BottomFilmstripView: View {
                         }
                         .buttonStyle(.plain)
                         .dragsOut(asset)
-                        .focusEffectDisabled()
+                        .focused($focusedPhoto, equals: asset.id)
                         .id(asset.id)
                         .accessibilityLabel(store.assetDescription(asset, index: index))
                         .accessibilityAddTraits(store.selectedAssetIDs.contains(asset.id) ? .isSelected : [])
@@ -39,6 +40,7 @@ struct BottomFilmstripView: View {
             .scrollIndicators(.hidden)
             .onChange(of: store.selectedAssetID) { _, id in
                 guard let id else { return }
+                if focusedPhoto != nil { focusedPhoto = id }
                 withAnimation(.snappy(duration: 0.2)) {
                     proxy.scrollTo(id, anchor: .center)
                 }

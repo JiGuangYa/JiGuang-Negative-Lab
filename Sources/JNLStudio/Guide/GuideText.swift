@@ -161,6 +161,7 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 去色罩以后按 `R`，或者选[裁剪](app:command/crop)。
 
 - `X` 切换横竖，`O` 切换参考线，方向键微移，按住 Shift 移得更多。
+- 按 Tab 选中一条边或一个角，用方向键调整裁剪框大小。按 Shift+Tab 往回选。选“四角裁剪”后，方向键只移动选中的角。
 - 按回车完成，按 Esc 放弃这一次裁剪。
 - 比例里有 6×4.5、6×7、XPan 等底片画幅，也有常用的相纸比例。
 - 裁剪不会丢掉画面，随时可以[清除裁剪](app:command/resetCrop)。
@@ -290,6 +291,7 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 
 - [添加径向蒙版](app:command/addMask)：一个椭圆，适合人脸或一扇窗。
 - 线性渐变适合压暗天空；亮度范围和颜色范围只选中某种亮度或某种颜色。
+- 按 Tab 选中控制点，用方向键微调。移动渐变中点可平移整条渐变，也可以单独调整起点或终点。按住 Shift 移得更多。
 - 几个区域可以相加或相减，组合成一个蒙版。
 - [压四边](app:command/burnEdges)按裁剪后的画面压暗四周，让视线留在中间。
 - “显示蒙版”可以看到蒙版盖住了哪里。
@@ -698,6 +700,8 @@ JNL 会先问你，不会直接覆盖。你可以从最近的备份恢复，也�
 
 <!-- topic: tool-keys -->
 ## 裁剪和除尘
+打开[裁剪](app:command/crop)或[色卡校准](app:command/calibrate)后，按 Tab 切换控制点。方向键每次移动画面宽度或高度的 0.25%，按住 Shift 每次移动 2.5%。X 从左边算起，Y 从上边算起。
+
 <!-- table: tool-keys -->
 | 操作 | macOS | Windows |
 | --- | --- | --- |
@@ -1043,6 +1047,7 @@ The frame is the part of the film that holds the picture. The film edge and the 
 After developing, press `R` or choose [Crop](app:command/crop).
 
 - `X` switches the orientation, `O` changes the guide, the arrow keys nudge the crop, and Shift makes larger steps.
+- Press Tab to reach an edge or corner, then use the arrows to resize the crop. Shift+Tab goes back. In “Perspective crop” the arrows move just the selected corner.
 - Return finishes. Esc discards this crop.
 - The ratios include film formats such as 6×4.5, 6×7 and XPan, and common paper sizes.
 - Nothing is lost. [Clear crop](app:command/resetCrop) brings the whole frame back.
@@ -1172,6 +1177,7 @@ In the darkroom, more light makes a part of the print darker, and holding light 
 
 - [Add radial mask](app:command/addMask): an ellipse, for a face or a window.
 - A linear gradient darkens a sky. The luminance and colour ranges select only certain tones or colours.
+- Tab to a handle and use the arrows to adjust it. Move a gradient by its midpoint, or adjust its start and end separately. Hold Shift for larger steps.
 - Areas can be added to a mask or taken away from it.
 - [Burn the edges](app:command/burnEdges) darkens the border of the cropped picture and keeps the eye inside.
 - “Show mask” shows what a mask covers.
@@ -1580,6 +1586,8 @@ With two displays, choose [Show photo on second display](app:command/secondDispl
 
 <!-- topic: tool-keys -->
 ## Crop and dust
+When the [crop](app:command/crop) or [color chart](app:command/calibrate) is open, Tab moves between handles. The arrow keys move a handle by 0.25% of the picture, or 2.5% with Shift. X and Y give the position from the left and top edges.
+
 <!-- table: tool-keys -->
 | Action | macOS | Windows |
 | --- | --- | --- |

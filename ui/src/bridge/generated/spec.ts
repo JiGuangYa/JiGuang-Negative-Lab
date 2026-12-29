@@ -303,6 +303,21 @@ export const archiveLimits = {
 }
 export const bridgeVersion = 1
 export const brushDefault = 0.012
+export const canvasKeys = {
+  "corners": [
+    "topLeft",
+    "topRight",
+    "bottomRight",
+    "bottomLeft"
+  ],
+  "patches": [
+    1,
+    6,
+    24,
+    19
+  ],
+  "steps": 400
+}
 export const captions = [
   "stock",
   "camera",

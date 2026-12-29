@@ -24,6 +24,7 @@ In the darkroom, more light makes a part of the print darker, and holding light 
 
 - [Add radial mask](app:command/addMask): an ellipse, for a face or a window.
 - A linear gradient darkens a sky. The luminance and colour ranges select only certain tones or colours.
+- Tab to a handle and use the arrows to adjust it. Move a gradient by its midpoint, or adjust its start and end separately. Hold Shift for larger steps.
 - Areas can be added to a mask or taken away from it.
 - [Burn the edges](app:command/burnEdges) darkens the border of the cropped picture and keeps the eye inside.
 - “Show mask” shows what a mask covers.

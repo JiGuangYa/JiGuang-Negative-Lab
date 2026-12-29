@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, useRef, type ReactNode } from 'react'
 import { Guide } from './Guide'
 import {
   PanelLeft20Filled,
@@ -36,7 +36,7 @@ import { TetherBar } from './Tether'
 import { Lightbox } from './Lightbox'
 import { Sheets, Prompt } from './Sheets'
 import { Action } from './Action'
-import { B, Menu, Sheet, below, clamp } from './design/Controls'
+import { B, Menu, Sheet, below, clamp, composing } from './design/Controls'
 import { SecondDisplay } from './SecondDisplay'
 import { execute, stripKey, fineTune, printerKeys, printerStep, holdMilliseconds, shortcut, takesHand, keyOf, activeJobs, can, convertTitle } from './commands'
 import { searchFields } from './bridge/generated/spec'
@@ -125,7 +125,7 @@ function Toolbar() {
               command({ type: 'browse', values: { searchText: e.target.value } })
             }}
             onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return
+              if (composing(e.nativeEvent)) return
               if (options.length && ['ArrowDown', 'ArrowUp', 'Escape'].includes(e.key)) {
                 e.preventDefault()
                 if (e.key === 'Escape') show(false)
@@ -380,6 +380,22 @@ export function Workspace() {
     error = useUI((s) => s.error),
     prompt = useUI((s) => s.prompt),
     guide = useUI((s) => !!s.guide)
+  // Capture before the workspace becomes inert. The lightbox's own unmount
+  // still runs while it is inert, so restore here after the layout commits.
+  const previous = useRef<HTMLElement>(undefined)
+  const wasOpen = useRef(false)
+  useLayoutEffect(() => {
+    const closing = wasOpen.current && !lightbox
+    wasOpen.current = lightbox
+    if (!closing || document.activeElement !== document.body) return
+    const old = previous.current
+    const selected = '[data-feature="contact.select"][data-focus=true]'
+    const target = old?.matches('[data-feature="contact.select"]')
+      ? old.closest('[data-feature="contact.grid"]')?.querySelector<HTMLElement>(selected) : old
+    target?.focus({ preventScroll: true })
+    if (document.activeElement === document.body)
+      (document.querySelector<HTMLElement>(selected) ?? document.querySelector<HTMLElement>('nav button'))?.focus()
+  }, [lightbox])
   useEffect(() => {
     // The original's key shows it while it is held; a tap switches.
     let held: number | undefined
@@ -388,7 +404,7 @@ export function Workspace() {
     // All one press of a printer key changes is one undo step.
     let press: { key: string; group: string; last: number } | undefined
     function keydown(e: KeyboardEvent) {
-      if (e.defaultPrevented || get().sheet || get().guide || get().prompt || get().error) return
+      if (e.defaultPrevented || composing(e) || get().sheet || get().guide || get().prompt || get().error) return
       if (stripKey(e)) return e.preventDefault()
       if (takesHand(e)) {
         e.preventDefault()
@@ -451,6 +467,9 @@ export function Workspace() {
       className={s.root}
       data-feature="shell.open"
       inert={lightbox}
+      onFocusCapture={(e) => {
+        if (e.currentTarget.contains(e.target)) previous.current = e.target
+      }}
       onContextMenu={(e) => {
         if (!(e.target instanceof HTMLInputElement)) e.preventDefault()
       }}

@@ -54,7 +54,7 @@ import { t } from './i18n'
 import { get, ui, useAssets, useRollFor, useUI, command, client, fail, rememberLayout, missingIn, textScale } from './store'
 import { Action } from './Action'
 import { GuideLink } from './Guide'
-import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot } from './design/Controls'
+import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot, composing } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, RollGroup, LibraryFilter, PhotoAlbumState, SmartAlbum } from './bridge/generated/studio'
 import { albumAction, can, canRoll, execute, mark, ownAlbum, rollCommand, rowLabel } from './commands'
@@ -156,7 +156,7 @@ function RollFilter() {
         value={text}
         onChange={(e) => filter(e.target.value)}
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return
+          if (composing(e.nativeEvent)) return
           if (e.key === 'Enter') {
             void command({ type: 'rollList', action: 'open' })
             e.currentTarget.blur()
@@ -602,6 +602,19 @@ export function Contact({ strip = false }: { strip?: boolean }) {
     if (!strip) ui({ columns: cols })
   }, [strip, cols])
   const direction = strip ? 'scrollLeft' : 'scrollTop'
+  // One Tab stop per grid. Follow keyboard selection only in the pane
+  // that had focus, even when Home or End needs another virtualized row.
+  const pendingFocus = useRef<string>(undefined)
+  const entry = focus && ids.slice(from, end).includes(focus) ? focus : ids[from]
+  useLayoutEffect(() => {
+    const grid = ref.current!, active = document.activeElement
+    const inside = grid.contains(active) && active?.matches('[data-feature="contact.select"]')
+    if (focus && (inside || (pendingFocus.current === focus && active === document.body))) {
+      const next = grid.querySelector<HTMLButtonElement>('[data-focus=true]')
+      pendingFocus.current = next ? undefined : focus
+      next?.focus({ preventScroll: true })
+    } else pendingFocus.current = undefined
+  }, [focus, from, end, ref])
   useEffect(() => {
     const el = ref.current!,
       index = focus ? ids.indexOf(focus) : -1
@@ -716,6 +729,7 @@ export function Contact({ strip = false }: { strip?: boolean }) {
                 data-tip={[rolled ? a.filename + ' · ' + rollFor.get(id)?.name : a.filename, ...(strip ? (scan ?? []) : [])].join('\n')}
                 aria-label={spokenName(a, { index: i, count: ids.length, roll: rolled ? rollFor.get(id)?.name : undefined, offline: missing, changed, scan, part })}
                 data-feature="contact.select"
+                tabIndex={entry === id ? 0 : -1}
                 key={id}
                 className={s.cell}
                 aria-pressed={selection.includes(id)}

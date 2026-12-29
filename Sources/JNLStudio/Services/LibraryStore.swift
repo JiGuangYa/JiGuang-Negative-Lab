@@ -349,6 +349,7 @@ package final class LibraryStore {
     package private(set) var renderedPreviewGeometry = PreviewRenderGeometry()
     package var spatialEditingMode: SpatialEditingMode = .none {
         didSet {
+            if oldValue != spatialEditingMode { focusedCanvasHandle = nil }
             switch spatialEditingMode {
             case .radialMask, .neutralWhiteBalance: foldedSections.remove(.local)
             case .healSpots: foldedSections.remove(.dust)
@@ -378,6 +379,7 @@ package final class LibraryStore {
         }
     }
     package var perspectiveCorners: [NormalizedPoint]?
+    @ObservationIgnored package var focusedCanvasHandle: CanvasHandle?
     package var cropBaseline: CropBaseline?
     /// Photos per row of the contact sheet on screen, for the up and down keys.
     package var contactColumns = 1
@@ -497,6 +499,7 @@ package final class LibraryStore {
         didSet { if (oldValue == nil) != (comparison == nil) { renderPagesAhead() } }
     }
     package var activeColorGradeRange: TonalRange = .midtones
+    @ObservationIgnored package var focusedColorWheel: TonalRange?
     package var batchState = BatchOperationState.idle
     /// The rolls whose colours the running batch settles at its end.
     @ObservationIgnored var batchRolls = Set<UUID>()

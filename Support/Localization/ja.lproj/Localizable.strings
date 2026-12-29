@@ -2316,6 +2316,14 @@
 "windows.crop.corners" = "四隅をドラッグして長方形に合わせる";
 "windows.crop.unreachable" = "補正できる範囲を超えています。四隅を調整してください";
 "windows.canvas.perspective" = "遠近トリミング";
+"canvas.topLeft" = "左上";
+"canvas.gradientStart" = "グラデーションの始点";
+"canvas.gradientMiddle" = "グラデーションの中点";
+"canvas.gradientEnd" = "グラデーションの終点";
+"canvas.topRight" = "右上";
+"canvas.bottomRight" = "右下";
+"canvas.bottomLeft" = "左下";
+"canvas.handleKeys" = "矢印キーで微調整し、Shift＋矢印キーで大きく移動します。Tab で次のハンドルに移ります。";
 "windows.heal.strokes" = "オレンジの破線は、毛や傷の候補です。適用するまで修復されません。";
 "windows.workspace.search-fields" = "項目を指定して検索";
 "command.palette" = "コマンドパレット";

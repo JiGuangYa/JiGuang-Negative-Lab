@@ -273,7 +273,8 @@ package extension LibraryStore {
 
     /// Arrow keys, in steps of a four-hundredth of the picture.
     func nudgeCrop(dx: Int, dy: Int) {
-        setCrop(currentCrop.moved(dx: Double(dx) / 400, dy: Double(dy) / 400))
+        let fallback: CanvasHandle = perspectiveCorners == nil ? .move : .perspective(0)
+        nudgeCanvas(focusedCanvasHandle ?? fallback, dx: dx, dy: dy)
     }
 
     /// Escape: the crop and the angle return to where they were when the tool
@@ -312,6 +313,7 @@ package extension LibraryStore {
 
 package extension LibraryStore {
     func togglePerspective() {
+        focusedCanvasHandle = nil
         if perspectiveCorners != nil { perspectiveCorners = nil; return }
         let r = currentCrop.rect
         let x = r.width * 0.12, y = r.height * 0.12

@@ -731,3 +731,40 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   expect(errors).toEqual([])
   expect(inventory.map((f) => f.id).filter((id) => !seen.has(id))).toEqual([])
 })
+
+test('keyboard traversal reaches each enabled row of every shared menu and submenu', async ({ page }) => {
+  await load(page, 'lang=en')
+  const titles = page.locator('nav[data-feature="shell.menu"] button')
+  const main = page.locator('[role=menu]:not([data-submenu])')
+  const flyout = page.locator('[role=menu][data-submenu]')
+  const key = (value: string) => page.keyboard.press(value)
+  await titles.first().focus()
+  let count = 0
+  for (const title of await titles.all()) {
+    await expect(title).toBeFocused()
+    await key('ArrowDown')
+    await expect(main).toBeVisible()
+    for (const row of await main.locator(':scope > button:enabled').all()) {
+      await expect(row).toBeFocused()
+      await expect(row).toHaveAccessibleName(/\S/)
+      if (await row.getAttribute('aria-haspopup') === 'menu') {
+        await key('ArrowRight')
+        await expect(flyout).toBeVisible()
+        for (const child of await flyout.locator('button:enabled').all()) {
+          await expect(child).toBeFocused()
+          await expect(child).toHaveAccessibleName(/\S/)
+          count++
+          await key('ArrowDown')
+        }
+        await key('Escape')
+        await expect(row).toBeFocused()
+      } else count++
+      await key('ArrowDown')
+    }
+    await key('Escape')
+    await expect(title).toBeFocused()
+    await key('ArrowRight')
+  }
+  expect(count).toBeGreaterThan(0)
+  console.log('Enabled command rows reached in the mock library', count)
+})

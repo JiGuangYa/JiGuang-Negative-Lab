@@ -183,6 +183,23 @@ package extension LibraryStore {
             return true
         }
         if adjustable && ["left", "right", "up", "down"].contains(key) { return false }
+        if let range = focusedColorWheel, ["left", "right", "up", "down", "space"].contains(key) {
+            guard control(.colorWheel).isEnabled(in: self),
+                  var grade = selectedAsset?.adjustments.resolvedColorGrading[range] else { return true }
+            activeColorGradeRange = range
+            if key == "space" { return true }
+            if key == "left" || key == "right" { grade.hueDegrees += key == "left" ? -1 : 1 }
+            else { grade.amount = control(.gradeAmount).stepped(grade.amount, by: key == "up" ? 1 : -1) }
+            setColorGrade(grade, range: range)
+            return true
+        }
+        if spatialEditingMode == .colorChecker || spatialEditingMode == .radialMask,
+           let handle = focusedCanvasHandle,
+           let spec = workspaceShortcuts.first(where: { $0.scope == .crop && $0.key == key && $0.modifiers == modifiers }),
+           case .nudgeCrop(let dx, let dy) = spec.command {
+            nudgeCanvas(handle, dx: dx, dy: dy)
+            return true
+        }
         if key == "delete" {
             if repeating { return true }
             if spatialEditingMode == .healSpots {

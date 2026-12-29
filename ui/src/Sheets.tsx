@@ -20,7 +20,7 @@ import {
 } from '@fluentui/react-icons'
 import { ScrollViewer } from './design/ScrollViewer'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, type Position } from './design/Controls'
+import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, composing, type Position } from './design/Controls'
 import { locale, t, studioText } from './i18n'
 import { displayPath } from './design/paths'
 import { client, sheet, command, useUI, get, ui, confirmAction, current, textScale } from './store'
@@ -81,12 +81,25 @@ function Plans({ recipe, apply }: { recipe: ExportRecipe; apply: (recipe: Export
   const { plans, selected, usesSubfolders } = useUI((s) => s.state.exportPlans)
   const [menu, openMenu] = useState<{ id: string; point: Position }>()
   const plan = plans.find((p) => p.id === menu?.id)
+  const list = useRef<HTMLElement>(null)
+  const deleting = useRef<{ id: string; index: number }>(undefined)
+  useLayoutEffect(() => {
+    const target = deleting.current
+    if (!target || plans.some((p) => p.id === target.id)) return
+    deleting.current = undefined
+    // A confirmation may have restored focus to a row that just disappeared.
+    if (document.activeElement !== document.body) return
+    const buttons = list.current!.querySelectorAll<HTMLButtonElement>('[data-feature="export.plan.menu"]')
+    const next = buttons[Math.min(target.index, buttons.length - 1)]
+    ;(next ?? list.current!.querySelector<HTMLButtonElement>('[data-feature="export.plan.save"]'))?.focus()
+  }, [plans])
   const act = (action: 'update' | 'rename' | 'delete') => {
+    if (action === 'delete') deleting.current = { id: plan!.id, index: plans.indexOf(plan!) }
     void command({ type: 'exportPlan', action, id: plan!.id, recipe: action === 'update' ? recipe : undefined })
     openMenu(undefined)
   }
   return (
-    <section className={s.plans} data-feature="export.plans" aria-label={t('export.plans')}>
+    <section ref={list} className={s.plans} data-feature="export.plans" aria-label={t('export.plans')}>
       <strong>{t('export.plans')}</strong>
       {plans.map((p) => (
         <div key={p.id} className="row">
@@ -687,7 +700,7 @@ function Help({ edit = false }: { edit?: boolean }) {
           <>
             <button data-slot={slot} onClick={() => listen(slot)} onBlur={() => listen('')}
               onKeyDown={(e) => {
-                if (record !== slot || ['Alt', 'Control', 'Shift', 'Meta'].includes(e.key)) return
+                if (composing(e.nativeEvent) || record !== slot || ['Alt', 'Control', 'Shift', 'Meta'].includes(e.key)) return
                 e.stopPropagation()
                 e.preventDefault()
                 listen('')
@@ -1185,7 +1198,7 @@ function Palette() {
             waits.current = false
           }}
           onKeyDown={(e) => {
-            if (rows.length && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+            if (!composing(e.nativeEvent) && rows.length && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
               e.preventDefault()
               select(Math.min(rows.length - 1, Math.max(0, index + (e.key === 'ArrowDown' ? 1 : -1))))
             }

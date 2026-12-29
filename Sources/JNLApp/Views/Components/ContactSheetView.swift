@@ -6,6 +6,7 @@ import SwiftUI
 struct ContactSheetView: View {
     @Environment(LibraryStore.self) private var store
     @Environment(UpdateController.self) private var updater
+    @FocusState private var focusedPhoto: UUID?
     // jnl-feature: contact.size
     @AppStorage("JNLThumbnailSize") private var thumbnailSize: Double = 104
 
@@ -129,6 +130,7 @@ struct ContactSheetView: View {
             })
             .onChange(of: store.selectedAssetID) { _, id in
                 guard let id else { return }
+                if focusedPhoto != nil { focusedPhoto = id }
                 withAnimation(.snappy(duration: 0.2)) {
                     proxy.scrollTo(id)
                 }
@@ -166,9 +168,7 @@ struct ContactSheetView: View {
             guard currentSelectionMode() == .single else { return }
             store.perform(.lightbox)
         })
-        // Selection, not keyboard focus, is the meaningful state here; the
-        // arrow keys move the selection through the window key monitor.
-        .focusEffectDisabled()
+        .focused($focusedPhoto, equals: asset.id)
         .accessibilityLabel(store.assetDescription(asset, index: index))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .contextMenu { contextMenu(for: asset) }

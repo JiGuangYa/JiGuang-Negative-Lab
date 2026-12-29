@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { composing } from './design/Controls'
 import { speedEditSteps, speedEditPoints } from './bridge/generated/spec'
 import type { SpeedEditControl } from './bridge/generated/studio'
 import { t } from './i18n'
@@ -87,7 +88,7 @@ function listen() {
       if (hold && !['Control', 'Alt', 'Meta'].includes(e.key)) end()
       return
     }
-    if (e.isComposing || isEditor(e.target)) {
+    if (composing(e) || isEditor(e.target)) {
       if (hold) end()
       return
     }

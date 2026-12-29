@@ -2356,6 +2356,14 @@
 "windows.crop.corners" = "拖动四角对准矩形";
 "windows.crop.unreachable" = "无法在校正范围内拉正，请调整四角";
 "windows.canvas.perspective" = "四角裁剪";
+"canvas.topLeft" = "左上角";
+"canvas.gradientStart" = "渐变起点";
+"canvas.gradientMiddle" = "渐变中点";
+"canvas.gradientEnd" = "渐变终点";
+"canvas.topRight" = "右上角";
+"canvas.bottomRight" = "右下角";
+"canvas.bottomLeft" = "左下角";
+"canvas.handleKeys" = "用方向键微移，按住 Shift 加大步幅。按 Tab 切换到下一个控制点。";
 "windows.heal.strokes" = "橙色虚线标出疑似毛发和划痕，确认后才会修复。";
 "windows.workspace.search-fields" = "按字段搜索";
 "command.palette" = "命令面板";
