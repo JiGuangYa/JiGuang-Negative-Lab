@@ -10,6 +10,7 @@
 }
 .preview {
   display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   width: 100%;
   height: min(520px, 58vh);
