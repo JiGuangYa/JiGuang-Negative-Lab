@@ -1467,9 +1467,9 @@
 "windows.consistency.table" = "表で表示";
 "windows.consistency.measuring" = "%@ 枚を測定中…";
 "windows.consistency.even" = "ロール全体がそろっています。外れたコマはありません";
-"consistency.baseExposure" = "フィルムの縁がなく、シャッター速度と ISO で複写露出を確認できない %@ 枚は、ベースを個別に計算しました。";
-"consistency.baseShadows" = "フィルムの縁がない %@ 枚は、露出の違いで暗部が浮くのを防ぐため、元のベースを保ちました。";
-"consistency.baseSetup" = "ベースや複写条件が異なる %@ 枚は個別に計算しました。";
+"consistency.baseExposure" = "コマ %@ はフィルムの縁がなく、シャッター速度と ISO で複写露出を確認できないため、ベースを個別に計算しました。";
+"consistency.baseShadows" = "コマ %@ はフィルムの縁がないため、暗部が浮かないよう自動現像でベースを個別に計算しました。";
+"consistency.baseSetup" = "コマ %@ はベースや複写条件が異なるため、個別に計算しました。";
 "consistency.exposureHint" = "複写の露出が変わりました：%@";
 "consistency.exposure-short" = "複写の露出が変わりました";
 "consistency.lampApertureAdvice" = "。光源を十分に暖め、絞りリングをテープで固定してください";

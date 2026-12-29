@@ -3265,7 +3265,7 @@ package final class LibraryStore {
     ) -> RollDensityReference? {
         guard asset.isConverted,
               asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
-              let reference else { return nil }
+              let reference, reference.exposureVerified != false else { return nil }
         let revision = reference.sourceFlatFieldRevision
         if asset.adjustments.densityCalibration?.filmBaseReference(for: revision) != nil { return nil }
         if let analysis = asset.filmAnalysis {

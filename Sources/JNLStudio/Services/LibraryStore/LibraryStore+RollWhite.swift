@@ -44,13 +44,10 @@ package extension LibraryStore {
                                           maximumDensity: calibration?.maximumDensity.flatMap { $0.isRollWhite == true ? $0 : nil })
                 let own = calibration?.withoutRollWhite
                 var next = RollAnchors()
-                let measured = analysis.densityStatistics
-                let needsBase = measured?.rollBaseRevision == DensityStatistics.currentRollBaseRevision
-                    && measured?.filmBaseSource == .frameHighlight
                 if let shared, own?.hasAnyManualReference != true, own?.hasColorChartCalibration != true, shared.leftOut?.contains(asset.id) != true,
-                   let anchors = measured.flatMap({ shared.anchors(for: $0, isBlackAndWhite: asset.isBlackAndWhite == true, white: roll.borrowedWhite?.ratio) }),
-                   !needsBase || (profile.filmBaseOrigin == .roll &&
-                       (rollDensityReference(for: asset)?.exposureVerified != true || profile.baseLinear == anchors.base)) {
+                   let stats = analysis.densityStatistics,
+                   let anchors = shared.anchors(for: stats, isBlackAndWhite: asset.isBlackAndWhite == true, white: roll.borrowedWhite?.ratio),
+                   canTakeSharedBase(anchors.base, asset, stats, revision) {
                     next = RollAnchors(filmBase: reference(anchors.base, asset), maximumDensity: reference(anchors.maximum, asset))
                 } else if !resets, current.filmBase != nil, shared == nil {
                     // Moved here with the range of another roll.
@@ -67,6 +64,18 @@ package extension LibraryStore {
             }
         }
         return changes
+    }
+
+    /// A stored range can outlive the borders that established it. Check
+    /// a new crop against the roll as it is now, even for pre-update ranges.
+    private func canTakeSharedBase(_ base: RGBValue, _ asset: FilmAsset, _ stats: DensityStatistics, _ revision: UUID?) -> Bool {
+        guard stats.rollBaseRevision == DensityStatistics.currentRollBaseRevision,
+              stats.filmBaseSource == .frameHighlight else { return true }
+        guard let reference = rollDensityReference(for: asset),
+              let verified = reference.base(for: stats, flatFieldRevision: revision, use: .sharedRange) else { return false }
+        // For an exact match, keep the existing normalized median and
+        // rounding. Across exposures the same fit must supply both anchors.
+        return reference.exposureVerified == nil || verified == base
     }
 
     /// The developed frames whose film was measured, by camera: a different

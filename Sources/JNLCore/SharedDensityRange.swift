@@ -122,7 +122,7 @@ public struct SharedDensitySetup: Codable, Hashable, Sendable {
             } else {
                 guard let predicted = exposure.predictedBase(statistics.scanSession),
                       RollDensityReference.acceptsPrediction(predicted, rule: statistics.rollBaseRevision,
-                                                             highlight: statistics.apertureHighlightLinear) else { return nil }
+                                                             highlight: statistics.apertureHighlightLinear, use: .sharedRange) else { return nil }
                 base = predicted
             }
         } else {

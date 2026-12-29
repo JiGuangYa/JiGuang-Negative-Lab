@@ -498,22 +498,27 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
         base(for: statistics, flatFieldRevision: flatFieldRevision, decoder: decoder) != nil
     }
 
+    /// Sharing the range is an explicit request to keep differences in
+    /// brightness, including shadows. Automatic development protects those
+    /// shadows. Neither mode can supply missing exposure evidence.
+    public enum Use { case automatic, sharedRange }
+
     public func base(for statistics: DensityStatistics, flatFieldRevision: UUID?,
-                     decoder: RawDecodeEngine = .platform) -> RGBValue? {
+                     decoder: RawDecodeEngine = .platform, use: Use = .automatic) -> RGBValue? {
         guard statistics.filmBaseSource == .frameHighlight, let highlight = statistics.apertureHighlightLinear else { return nil }
         return base(session: statistics.scanSession, flatFieldRevision: flatFieldRevision,
                     revision: statistics.rawDecodeRevision ?? .legacy, decoder: decoder,
-                    rule: statistics.rollBaseRevision, highlight: highlight)
+                    rule: statistics.rollBaseRevision, highlight: highlight, use: use)
     }
 
     /// Shared by fresh Dmax analysis, stored profiles and render caches.
     func base(session: DensityScanSession?, flatFieldRevision: UUID?, revision: RawDecodeRevision,
-              decoder: RawDecodeEngine, rule: Int?, highlight: RGBValue) -> RGBValue? {
+              decoder: RawDecodeEngine, rule: Int?, highlight: RGBValue, use: Use = .automatic) -> RGBValue? {
         guard sourceFlatFieldRevision == flatFieldRevision, scanSession == session,
               revision.isEquivalent(to: rawDecodeRevision ?? .legacy, engine: decoder) else { return nil }
         if let exposureVerified {
             guard exposureVerified, revision == rawDecodeRevision,
-                  Self.acceptsPrediction(filmBaseLinear, rule: rule, highlight: highlight) else { return nil }
+                  Self.acceptsPrediction(filmBaseLinear, rule: rule, highlight: highlight, use: use) else { return nil }
         } else if !LinearDensityAnalyzer.dominates(filmBaseLinear, highlight, tolerance: Self.frameDominanceTolerance) {
             return nil
         }
@@ -524,10 +529,10 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
     /// even the clearest picture tone was dense (at least 1 D in green).
     /// With shadows present it lifted them too far. This veto never sets or
     /// adjusts a gain: the prediction comes solely from borders and EXIF.
-    static func acceptsPrediction(_ base: RGBValue, rule: Int?, highlight: RGBValue?) -> Bool {
-        guard rule == DensityStatistics.currentRollBaseRevision, let highlight,
-              highlight.isFinitePositive, highlight.green <= base.green * 0.1 else { return false }
-        return LinearDensityAnalyzer.dominates(base, highlight, tolerance: frameDominanceTolerance)
+    static func acceptsPrediction(_ base: RGBValue, rule: Int?, highlight: RGBValue?, use: Use) -> Bool {
+        guard rule == DensityStatistics.currentRollBaseRevision, let highlight, highlight.isFinitePositive,
+              LinearDensityAnalyzer.dominates(base, highlight, tolerance: frameDominanceTolerance) else { return false }
+        return use == .sharedRange || highlight.green <= base.green * 0.1
     }
 }
 

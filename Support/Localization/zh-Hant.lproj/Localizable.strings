@@ -1467,9 +1467,9 @@
 "windows.consistency.table" = "以表格顯示";
 "windows.consistency.measuring" = "正在測量 %@ 張…";
 "windows.consistency.even" = "整卷一致，沒有異常畫格";
-"consistency.baseExposure" = "%@ 張沒有片邊，無法用快門和 ISO 核實翻拍曝光，個別計算片基";
-"consistency.baseShadows" = "%@ 張沒有片邊，不同曝光共用片基可能讓暗部變灰，已保留原片基";
-"consistency.baseSetup" = "%@ 張的片基或翻拍條件與整卷不符，個別計算";
+"consistency.baseExposure" = "第 %@ 格沒有片邊，無法用快門和 ISO 核實翻拍曝光，個別計算片基";
+"consistency.baseShadows" = "第 %@ 格沒有片邊，自動顯影時個別計算片基，避免暗部變灰";
+"consistency.baseSetup" = "第 %@ 格的片基或翻拍條件與整卷不符，個別計算";
 "consistency.exposureHint" = "翻拍曝光有變化：%@";
 "consistency.exposure-short" = "翻拍曝光有變化";
 "consistency.lampApertureAdvice" = "，檢查燈箱預熱，並用膠帶固定光圈環";

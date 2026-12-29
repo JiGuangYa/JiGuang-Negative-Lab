@@ -93,7 +93,7 @@ public struct LightGroups: Codable, Hashable, Sendable {
                           cast: RGBValue(red: mean { $0.red }, green: mean { $0.green }, blue: mean { $0.blue }))
     }
 
-    static func spans(_ numbers: [Int]) -> [String] {
+    public static func spans(_ numbers: [Int]) -> [String] {
         var ranges: [ClosedRange<Int>] = []
         for number in numbers {
             if let last = ranges.last, last.upperBound == number - 1 {

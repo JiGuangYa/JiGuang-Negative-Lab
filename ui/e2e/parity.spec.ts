@@ -708,7 +708,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await next('exposureHint')
   await use('library.roll-exposure-hint')
   await expect(feature(page, 'consistency.exposure-hint')).toBeVisible()
-  await expect(feature(page, 'consistency.base-exposure')).toContainText('快门和 ISO')
+  await expect(feature(page, 'consistency.base-exposure')).toContainText('第 8 格没有片边，无法用快门和 ISO')
   await collect()
   await next('filmEdge=source')
   await tab(page, 'frame')
