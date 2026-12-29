@@ -49,7 +49,7 @@ final class DevHost {
             let header: [String: Any] = [
                 "v": bridgeVersion, "kind": "pixels", "bufferId": UUID().uuidString,
                 "width": pixels.width, "height": pixels.height, "rowBytes": pixels.rowBytes,
-                "format": "rgba8", "colorSpace": "display-p3", "purpose": request.purpose, "revision": request.revision
+                "format": "rgba8", "colorSpace": request.previewColorSpace, "purpose": request.purpose, "revision": request.revision
             ]
             let json = try JSONSerialization.data(withJSONObject: header)
             var bytes = withUnsafeBytes(of: UInt32(json.count).littleEndian) { Data($0) }

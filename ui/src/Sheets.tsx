@@ -543,6 +543,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
 function Queue() {
   const jobs = useUI((s) => s.state.exportJobs),
     offline = new Set(useUI((s) => s.state.missingOriginals)),
+    sequenceProgress = useUI((s) => s.state.sequenceExportProgress),
     paused = useUI((s) => s.state.queuePaused),
     problem = useUI((s) => s.state.queueProblem),
     failures = jobs.filter((j) => j.status === 'failed' && !j.retryBlocked).length,
@@ -594,7 +595,7 @@ function Queue() {
       ) : (
         <>
           <div className="row" data-feature="queue.progress">
-            <progress aria-label={t('queue.progress')} max={jobs.length} value={jobs.length - pending} />
+            <progress aria-label={t('queue.progress')} max={jobs.length} value={jobs.length - pending + (sequenceProgress ?? 0)} />
             <Badge>
               {jobs.length - pending}/{jobs.length}
             </Badge>
@@ -622,7 +623,7 @@ function Queue() {
                 <small>
                   {j.recipe.format.toUpperCase()} · {t(j.recipe.picture === 'flatMaster' ? 'export.flatMaster' : j.recipe.grayscale ? 'export.gray' : j.recipe.colorSpace)} · {t('bitDepth', j.recipe.bitDepth)}
                 </small>
-                {j.status === 'running' && <progress aria-label={t('running') + ' · ' + j.asset.filename} />}
+                {j.status === 'running' && <progress aria-label={t('running') + ' · ' + j.asset.filename} value={sequenceProgress} />}
                 {j.failureMessage && (
                   <small data-feature="queue.failed" className="danger">
                     {j.status === 'failed' && !j.retryBlocked && offline.has(j.asset.id)

@@ -4,7 +4,8 @@ import { B, Pick, Sheet, Slider } from './design/Controls'
 import { printFits, printMargin } from './bridge/generated/spec'
 import type { PhotoPrintCommand, PhotoPrintSettings } from './bridge/generated/studio'
 import { upload } from './bridge/client'
-import { t } from './i18n'
+import { studioText, t } from './i18n'
+import { FrameSequence } from './FrameSequence'
 import { client, command, get, useUI } from './store'
 import s from './PhotoPrint.module.css'
 
@@ -16,6 +17,8 @@ export function PhotoPrint() {
   const [d, change] = useState(() => get().state.photoPrintSettings),
     [turned, turn] = useState(0)
   if (!session) return null
+  if (session.sequence) return <FrameSequence key={session.sequence.token} draft={session.sequence} printed={session.printed} />
+  const reason = session.sequenceBlock && studioText(session.sequenceBlock)
   const page = Math.min(turned, session.count - 1),
     printing = session.printed !== undefined
   const print = () => {
@@ -66,6 +69,8 @@ export function PhotoPrint() {
           </div>
         </div>
         <fieldset className={s.controls} disabled={printing}>
+          <B data-feature="sequence.compose" disabled={!!reason} title={reason} onClick={() => run('compose')} />
+          {reason && <p>{reason}</p>}
           <Pick
             data-feature="photoprint.fit"
             value={d.fit}

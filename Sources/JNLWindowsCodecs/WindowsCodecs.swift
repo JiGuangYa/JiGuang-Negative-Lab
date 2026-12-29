@@ -76,6 +76,10 @@ package struct WindowsScanExporter: ScanExporter {
                                        version: version, sourceURL: sourceURL)
     }
 
+    package func writeSequence(_ pixels: SequencePixels, to file: URL, recipe: ExportRecipe) throws {
+        try WindowsImageEncoder.writeSequence(pixels, to: file, recipe: recipe)
+    }
+
     package func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data {
         try WindowsImageEncoder.jpeg(raster, quality: quality)
     }

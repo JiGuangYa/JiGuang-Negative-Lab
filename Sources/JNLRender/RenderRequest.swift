@@ -158,6 +158,16 @@ public struct RenderResult: Sendable {
 /// between row bands. Keep the task handle and cancel it when a slider moves.
 public enum Renderer {}
 
+public extension RenderedPixels {
+    /// Already encoded, top-first rows for a file encoder. No second
+    /// development or transfer curve is applied to the completed strip.
+    init(_ pixels: SequencePixels, colorSpace: ExportColorSpace, rows: Range<Int>) {
+        let stride = pixels.width * (pixels.depth.rawValue / 2)
+        self.init(width: pixels.width, height: rows.count, colorSpace: colorSpace, bitDepth: pixels.depth,
+                  data: pixels.data.subdata(in: (rows.lowerBound * stride)..<(rows.upperBound * stride)))
+    }
+}
+
 /// Keep one per independently displayed preview. A slider update cancels
 /// its predecessor, and a superseded result cannot replace a newer frame.
 /// The actor stays responsive while the CPU work runs off the UI executor.

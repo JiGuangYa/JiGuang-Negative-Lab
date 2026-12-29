@@ -595,6 +595,9 @@ package final class LibraryStore {
     @ObservationIgnored var contactSheetTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+Printing.swift`.
     package internal(set) var photoPrint: PhotoPrintSession?
+    @ObservationIgnored var sequencePictures: [UUID: PrintRaster] = [:]
+    let sequencePreviewLane = ExportProofLane()
+    package internal(set) var sequenceExportProgress: Double?
     package var photoPrintSettings: PhotoPrintSettings {
         didSet {
             guard oldValue != photoPrintSettings else { return }

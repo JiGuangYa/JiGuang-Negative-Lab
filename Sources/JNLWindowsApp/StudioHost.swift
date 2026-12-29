@@ -160,7 +160,7 @@ final class WindowsStudio {
                 }, pixels: { request, raster in
                     try window.onWindow { host in
                         let frame = try PixelFrame(data: raster.data, width: raster.width, height: raster.height,
-                            rowBytes: raster.rowBytes, format: "rgba8", colorSpace: "display-p3",
+                            rowBytes: raster.rowBytes, format: "rgba8", colorSpace: request.previewColorSpace,
                             purpose: request.purpose, revision: request.revision)
                         try host.send(frame)
                     }

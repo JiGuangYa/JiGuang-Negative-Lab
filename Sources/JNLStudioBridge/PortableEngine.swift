@@ -49,11 +49,22 @@ package struct DecodedScan: Sendable {
 package protocol ScanExporter: Sendable {
     func export(_ request: RenderRequest, to file: URL, recipe: ExportRecipe,
                 metadata: ExportMetadata?, sourceURL: URL) throws -> Bool
+    func writeSequence(_ pixels: SequencePixels, to file: URL, recipe: ExportRecipe) throws
     /// A baseline picture; profile and resolution are added afterwards.
     func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data
 }
 
 package extension ScanExporter {
+    func writeSequence(_ pixels: SequencePixels, to file: URL, recipe: ExportRecipe) throws {
+        guard let target = self as? any ScanEncoder else { throw RenderError.invalidSettings }
+        _ = try target.encode(to: file, recipe: recipe, metadata: nil) { consume in
+            for y in stride(from: 0, to: pixels.height, by: 64) {
+                try Task.checkCancellation()
+                try consume(y, RenderedPixels(pixels, colorSpace: recipe.colorSpace, rows: y..<min(y + 64, pixels.height)))
+            }
+        }
+    }
+
     func jpeg(_ raster: PrintRaster, quality: Double) throws -> Data { throw RenderError.invalidSettings }
 }
 
@@ -240,7 +251,7 @@ extension RenderedPixels {
     var studioImage: StudioImage { StudioImage(width: width, height: height, storage: self) }
 }
 
-package final class PortableEngine: StudioImageEngine {
+package final class PortableEngine: SequenceEngine {
     private let cache: ScanCache
     private let thumbnails: ScanCache
     private let encoder: any ScanExporter
@@ -470,6 +481,25 @@ package final class PortableEngine: StudioImageEngine {
         input.frameLines = settings.captionLines(metadata)
         input.text = text
         return try encoder.export(input, to: destination, recipe: settings, metadata: metadata, sourceURL: asset.url)
+    }
+
+    package func sequenceFrame(_ input: SequenceInput, recipe: ExportRecipe) async throws -> SequencePixels {
+        let request = try await request(input.asset, input.flat, input.look, input.reference, .export(recipe.normalized))
+        let result = try Renderer.render(request)
+        if let step = result.info.missingStep { throw ImagePipelineError.missingRenderStep(step) }
+        let tile = result.image
+        return try SequencePixels(width: tile.width, height: tile.height, depth: tile.bitDepth, data: tile.data)
+    }
+
+    package func sequenceColor(_ srgb: RGBValue, in space: ExportColorSpace) throws -> RGBValue {
+        let rgb = SIMD3(RGBColor.decode(Float(srgb.red)), RGBColor.decode(Float(srgb.green)), RGBColor.decode(Float(srgb.blue)))
+        let output = RGBColor.fromLinearSRGB(rgb, to: space)
+        func encode(_ v: Float) -> Double { Double(RGBColor.encode(v, space: space)) }
+        return RGBValue(red: encode(output.x), green: encode(output.y), blue: encode(output.z))
+    }
+
+    package func writeSequence(_ pixels: SequencePixels, to file: URL, recipe: ExportRecipe) async throws {
+        try encoder.writeSequence(pixels, to: file, recipe: recipe)
     }
 
     package func stitchShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> StitchShot {

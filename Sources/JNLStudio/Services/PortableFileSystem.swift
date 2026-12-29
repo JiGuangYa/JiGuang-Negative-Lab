@@ -186,7 +186,7 @@ extension FolderWatch {
 
 /// Re-read from the path, without Foundation's URL resource cache. Both
 /// timestamps matter when an editor preserves the last modification date.
-struct SourceFileRevision: Codable, Equatable, Sendable {
+struct SourceFileRevision: Codable, Hashable, Sendable {
     let device: UInt64
     let inode: UInt64
     let size: Int64

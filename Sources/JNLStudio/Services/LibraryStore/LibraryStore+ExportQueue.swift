@@ -32,7 +32,7 @@ package extension LibraryStore {
         let current = exportJobs.filter { $0.status == .queued || $0.status == .running || $0.status == .completed || $0.status == .failed }.count
         guard current > 0 else { return 0 }
         let finished = exportJobs.filter { $0.status == .completed || $0.status == .failed }.count
-        return Double(finished) / Double(current)
+        return (Double(finished) + (sequenceExportProgress ?? 0)) / Double(current)
     }
 
     func exportSelected() {
@@ -638,16 +638,28 @@ package extension LibraryStore {
                 guard libraryWriter.canWrite() else { throw CancellationError() }
                 encoding = true
                 let edge = filmEdge(for: job)
-                let metadataWritten = try await exportPipeline.mounting(edge) {
-                    try await exportPipeline.export(
-                        asset: job.asset,
-                        colorLook: job.colorLook,
-                        flatFieldProfile: job.flatFieldProfile,
-                        rollDensityReference: job.rollDensityReference,
-                        to: output.temporaryURL,
-                        recipe: job.recipe,
-                        metadata: job.metadata
-                    )
+                let metadataWritten: Bool
+                if let sequence = job.sequence {
+                    guard sequence.settings.recipe == job.recipe else { throw SequenceFailure.changed }
+                    let strip = try sequenceOutput(sequence)
+                    sequenceExportProgress = 0
+                    defer { sequenceExportProgress = nil }
+                    try await strip.write(output.temporaryURL) { [weak self] count in
+                        self?.sequenceExportProgress = Double(count) / Double(sequence.sources.count + 1)
+                    }
+                    metadataWritten = true
+                } else {
+                    metadataWritten = try await exportPipeline.mounting(edge) {
+                        try await exportPipeline.export(
+                            asset: job.asset,
+                            colorLook: job.colorLook,
+                            flatFieldProfile: job.flatFieldProfile,
+                            rollDensityReference: job.rollDensityReference,
+                            to: output.temporaryURL,
+                            recipe: job.recipe,
+                            metadata: job.metadata
+                        )
+                    }
                 }
                 encoding = false
                 #if DEBUG || JNL_STORE_DIAGNOSTICS
@@ -725,7 +737,7 @@ package extension LibraryStore {
                 finishTetherExport(exportJobs[current])
             } catch {
                 let pause = Task.isCancelled ? nil : ExportPause(error: error, job: job, encoding: encoding, freeWhileStaged: freeWhileStaged)
-                let failure = encoding && pause == nil && !Task.isCancelled
+                let failure = job.sequence == nil && encoding && pause == nil && !Task.isCancelled
                     ? await readFailure(error, for: job.asset).text : error.localizedDescription
                 guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
                 if !libraryWriter.canWrite() || exportJobs[current].cancellationRequested || Task.isCancelled {

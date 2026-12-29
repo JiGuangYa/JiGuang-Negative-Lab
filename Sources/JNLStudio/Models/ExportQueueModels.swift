@@ -177,6 +177,8 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
         let source: FilmEdgeSourceSnapshot?
     }
     var filmEdge: QueuedEdge?
+    /// Absent on all individual photo jobs.
+    var sequence: SequenceSnapshot?
     package var destinationURL: URL
     /// The requested name and folder before collision handling, for moving a waiting batch.
     var exportRoot: URL?

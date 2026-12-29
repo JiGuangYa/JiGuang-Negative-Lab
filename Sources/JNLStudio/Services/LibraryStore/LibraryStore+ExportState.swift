@@ -79,7 +79,7 @@ package extension LibraryStore {
     /// Only a finished file counts. Failed, cancelled and skipped jobs leave
     /// the record of the file before.
     func recordExport(_ job: ExportJob, date: Date = .now) {
-        guard let asset = asset(withID: job.asset.id) else { return }
+        guard job.sequence == nil, let asset = asset(withID: job.asset.id) else { return }
         var record = ExportRecord(job, date: date)
         record.filmEdge = filmEdge(for: job)?.identity
         // A retried job may be older than a file that is still up to date.

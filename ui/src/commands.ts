@@ -35,7 +35,7 @@ import type {
   NormalizedPoint,
 } from './bridge/generated/studio'
 import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeScales, type MenuRow } from './bridge/generated/spec'
-import { canvasKeys, cropGuides, snapshotLimits } from './bridge/generated/spec'
+import { canvasKeys, cropGuides, snapshotLimits, sequenceBounds } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp, composing } from './design/Controls'
 import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange, stitchable, stitchPart } from './film'
@@ -66,6 +66,7 @@ const features: Record<string, string> = {
   exportQueue: 'queue.show',
   contactSheet: 'print.sheet',
   printPhotos: 'photoprint.show',
+  composeFrames: 'sequence.compose',
   webAlbum: 'webalbum.show',
   frameLog: 'record.open',
   newAlbum: 'album.new',
@@ -757,6 +758,12 @@ export function can(name: string) {
       return !!a && !trash && !busy
     case 'edit.external':
       return !!a && !trash && !busy && !state.protection
+    case 'sequence.compose':
+      return !trash && !busy && state.selectedAssetIDs.length >= sequenceBounds.min &&
+        state.selectedAssetIDs.length <= sequenceBounds.max && state.selectedAssetIDs.every((key) => {
+          const item = s.assets.get(key)
+          return !!item && developed(item) && !state.missingOriginals.includes(key)
+        })
     case 'photo.stitch':
       return !trash && !busy && !state.protection && stitchable(state)
     case 'share.cancel':
@@ -1397,6 +1404,8 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'prepareExport', changed: true })
     case 'print.sheet':
       return void command({ type: 'contactSheet', action: 'open' })
+    case 'sequence.compose':
+      return void command({ type: 'photoPrint', action: 'compose' })
     case 'photoprint.show':
       return void command({ type: 'photoPrint', action: 'open' })
     case 'webalbum.show':

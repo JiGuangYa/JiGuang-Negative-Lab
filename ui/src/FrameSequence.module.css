@@ -1,0 +1,69 @@
+.content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 38%);
+  gap: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.stage, .controls {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.stage {
+  grid-template-rows: minmax(300px, 1fr) auto auto;
+  justify-items: center;
+  text-align: center;
+}
+.stage p {
+  color: var(--dim);
+  margin: 0;
+  text-wrap: pretty;
+}
+.preview {
+  width: 100%;
+  position: relative;
+  display: grid;
+  place-items: center;
+  background: var(--layer, rgb(0 0 0 / 0.12));
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+}
+.preview canvas {
+  position: absolute;
+  width: calc(100% - 32px);
+  height: calc(100% - 32px);
+  object-fit: contain;
+}
+.preview progress {
+  z-index: 1;
+}
+.controls {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  align-content: start;
+}
+.controls legend {
+  padding: 0;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.controls ol {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+}
+.controls li {
+  padding-inline: 10px 4px;
+  border-radius: 4px;
+  background: var(--layer);
+  min-width: 0;
+}
+.controls li > span:first-child {
+  color: var(--dim);
+}
+@media (max-width: 680px) {
+  .content { grid-template-columns: minmax(0, 1fr); }
+  .stage { grid-template-rows: 200px auto auto; }
+}

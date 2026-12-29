@@ -1156,6 +1156,13 @@ actor ImagePipeline: StudioSourceReader {
         metadata: ExportMetadata?,
         caption: [FrameCaptionLine]
     ) throws -> Bool {
+        let rendered = try exportPicture(asset, colorLook, flatFieldProfile, rollDensityReference, recipe)
+        let output = try finishedExport(rendered, asset: asset, recipe: recipe, caption: caption)
+        return try writePicture(output, to: destination, recipe: recipe, metadata: metadata)
+    }
+
+    private func exportPicture(_ asset: FilmAsset, _ colorLook: ColorLook?, _ flatFieldProfile: FlatFieldProfile?,
+                               _ rollDensityReference: RollDensityReference?, _ recipe: ExportRecipe) throws -> CIImage {
         try Task.checkCancellation()
         let source = try preparedSource(
             for: asset,
@@ -1173,6 +1180,51 @@ actor ImagePipeline: StudioSourceReader {
             flatMaster: recipe.isFlatMaster
         )
         if let step = rendered.missingStep { throw ImagePipelineError.missingRenderStep(step) }
+        return rendered.image
+    }
+
+    /// Use the same native decode, finish and output profile as a single
+    /// photo. Materialize just this frame and release its graph before the next.
+    func sequenceFrame(_ input: SequenceInput, recipe: ExportRecipe) throws -> SequencePixels {
+        defer { context.clearCaches() }
+        return try autoreleasepool {
+            let picture = try exportPicture(input.asset, input.look, input.flat, input.reference, recipe)
+            let output = try finishedExport(picture, asset: input.asset, recipe: recipe, caption: [])
+            let w = Int(output.extent.width), h = Int(output.extent.height)
+            guard FrameSequenceSettings.accepts(width: w, height: h, budget: FrameSequenceSettings.outputPixels) else {
+                throw PrintFileError.tooLarge
+            }
+            let row = w * (recipe.bitDepth.rawValue / 2)
+            let space = outputColorSpace(for: recipe.colorSpace)
+            let format: CIFormat = recipe.bitDepth == .sixteen ? .RGBA16 : .RGBA8
+            guard let image = context.createCGImage(output, from: output.extent, format: format, colorSpace: space),
+                  let data = image.dataProvider?.data, image.bitsPerPixel == recipe.bitDepth.rawValue * 4,
+                  image.bytesPerRow >= row, CFDataGetLength(data) >= image.bytesPerRow * h else {
+                throw ImagePipelineError.renderFailed
+            }
+            var bytes = Data(count: row * h)
+            try bytes.withUnsafeMutableBytes { (dst: UnsafeMutableRawBufferPointer) in
+                let src = CFDataGetBytePtr(data)!
+                for y in 0..<h {
+                    if y % 64 == 0 { try Task.checkCancellation() }
+                    dst.baseAddress!.advanced(by: row * y).copyMemory(from: src + image.bytesPerRow * y, byteCount: row)
+                }
+            }
+            return try SequencePixels(width: w, height: h, depth: recipe.bitDepth, data: bytes)
+        }
+    }
+
+    func writeSequence(_ pixels: SequencePixels, to file: URL, recipe: ExportRecipe) throws {
+        defer { context.clearCaches() }
+        let image = CIImage(bitmapData: pixels.data, bytesPerRow: pixels.width * (pixels.depth.rawValue / 2),
+                            size: CGSize(width: pixels.width, height: pixels.height),
+                            format: pixels.depth == .sixteen ? .RGBA16 : .RGBA8,
+                            colorSpace: outputColorSpace(for: recipe.colorSpace))
+        _ = try writePicture(image, to: file, recipe: recipe, metadata: nil)
+    }
+
+    private func writePicture(_ output: CIImage, to destination: URL, recipe: ExportRecipe,
+                              metadata: ExportMetadata?) throws -> Bool {
         let gray = recipe.grayscale == true
         let colorSpace: CGColorSpace
         if recipe.isFlatMaster {
@@ -1185,7 +1237,6 @@ actor ImagePipeline: StudioSourceReader {
         } else {
             colorSpace = outputColorSpace(for: recipe.colorSpace)
         }
-        let output = try finishedExport(rendered.image, asset: asset, recipe: recipe, caption: caption)
         let size = output.extent.integral
         let resolution = recipe.pixelsPerInch(width: Int(size.width), height: Int(size.height))
 

@@ -430,6 +430,9 @@ function localizedMessage(message: string) {
   if (key === 'source.decode' && name && detail) return t(key, name, detail)
   if (key === 'source.tooLarge' && name) return t(key, name)
   switch (message) {
+    case 'sequence.large':
+    case 'sequence.changed':
+    case 'sequence.unavailable':
     case 'update.invalidManifest':
     case 'update.invalidSignature':
     case 'update.invalidArchive':

@@ -624,9 +624,22 @@ export type ContactSheetFormat = "pdf" | "jpeg" | "tiff"
 export type ContactSheetAnnotation = "number" | "stock" | "date" | "filename"
 export interface PhotoPrintCommand {
   action: PhotoPrintAction
+  token?: string
+  frame?: string
+  sequence?: FrameSequenceSettings
+  group?: string
+  margin?: number
   settings?: PhotoPrintSettings
 }
-export type PhotoPrintAction = "open" | "print" | "cancel" | "close"
+export type PhotoPrintAction = "open" | "print" | "cancel" | "close" | "compose" | "earlier" | "later" | "changeSequence" | "undoSequence" | "exportSequence" | "printSequence"
+export interface FrameSequenceSettings {
+  vertical: boolean
+  gap: number
+  background: FrameMatte
+  longEdge?: number
+  format: ExportFileFormat
+  colorSpace: ExportColorSpace
+}
 export interface PhotoPrintSettings {
   fit: PrintFit
   margin: number
@@ -1063,6 +1076,7 @@ export interface StudioState {
   contactSheetRecipe: ContactSheetRecipe
   photoPrint?: PhotoPrintState
   photoPrintSettings: PhotoPrintSettings
+  sequenceExportProgress?: number
   webAlbum?: WebAlbumState
   webAlbumRecipe: WebAlbumRecipe
   recipe?: RecipeState
@@ -1846,6 +1860,8 @@ export interface ContactSheetState {
   sent?: StudioPhrase[]
 }
 export interface PhotoPrintState {
+  sequence?: FrameSequenceState
+  sequenceBlock?: StudioPhrase[]
   count: number
   offline: string[]
   undeveloped: string[]
@@ -1853,6 +1869,19 @@ export interface PhotoPrintState {
   paper: string
   width: number
   height: number
+}
+export interface FrameSequenceState {
+  token: string
+  order: string[]
+  revision: number
+  settings: FrameSequenceSettings
+  prepared: number
+  preparing: boolean
+  canUndo: boolean
+  width?: number
+  height?: number
+  problem?: StudioPhrase[]
+  exportBlock?: StudioPhrase[]
 }
 export interface WebAlbumState {
   photos: string[]
@@ -2337,6 +2366,7 @@ export interface PixelRequest {
   printMap?: boolean
   match?: MatchPicture
   proofToken?: string
+  sequenceToken?: string
 }
 export type RecipePicture = "card" | "before" | "after"
 export type MatchPicture = "before" | "after"

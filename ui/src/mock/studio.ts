@@ -1,9 +1,12 @@
+import { sequenceState } from './frameSequence'
+import { sequenceBounds, sequenceDefaults } from '../bridge/generated/spec'
 import { albumsOf, marked, newAlbum, openAlbum, placed, withPhotos } from './photoAlbums'
 import { changeStrip, openStrip, valuesOf } from './testStrip'
 import { edges, mapLines, mapText } from './printMap'
 import { isLine, line, takePoint } from '../bridge/curve'
 import type {
   RigSummary,
+  FrameSequenceState,
   CurvePress,
   StudioCommand,
   StudioPhrase,
@@ -240,6 +243,7 @@ export function mock(q: URLSearchParams): Transport {
   const measured = new Set<string>()
   let contactPhotos: string[] = []
   let printPhotos: string[] = []
+  let previousSequence: FrameSequenceState | undefined, sequenceGroup: string | undefined
   let moving = new Set<string>()
   const kinds: Record<string, FilmStockFamily> = {}
   /** The roll that a notice offers to treat as black and white. */
@@ -1427,8 +1431,11 @@ export function mock(q: URLSearchParams): Transport {
       case 'photoPrint': {
         if (c.settings) patch({ photoPrintSettings: c.settings })
         const session = s.photoPrint
-        if (c.action === 'open') {
-          const picked = s.filteredAssets.filter((x) => s.selectedAssetIDs.includes(x)).map((x) => s.rolls.flatMap((r) => r.assets).find((y) => y.id === x)!),
+        const draft = session?.sequence
+        const source = (key: string) => s.rolls.flatMap((r) => r.assets).find((y) => y.id === key)!
+        if (c.token !== draft?.token) return
+        if (c.action === 'open' || c.action === 'compose') {
+          const picked = s.filteredAssets.filter((x) => s.selectedAssetIDs.includes(x)).map(source),
             present = picked.filter((x) => !s.missingOriginals.includes(x.id)),
             ready = present.filter(developed),
             raw = present.filter((x) => !developed(x)).map((x) => x.filename),
@@ -1437,7 +1444,49 @@ export function mock(q: URLSearchParams): Transport {
           if (!ready.length)
             return notice(offline.length ? t('studio.shareOffline', offline.join(', ')) : t('studio.shareUndeveloped', raw.join(', ')))
           printPhotos = ready.map((x) => x.id)
-          patch({ photoPrint: { count: ready.length, offline, undeveloped: raw, paper: 'A4', width: 210, height: 297 } })
+          const reason = picked.length < sequenceBounds.min || picked.length > sequenceBounds.max
+            ? 'sequence.count' : ready.length !== picked.length ? 'sequence.unavailable' : undefined
+          previousSequence = undefined
+          if (reason && c.action === 'compose') return notice(t(reason))
+          const sequence = c.action === 'compose' ? sequenceState(ready, {
+            token: id(), revision: 0, settings: sequenceDefaults, order: printPhotos, prepared: ready.length, preparing: false,
+            canUndo: false, exportBlock: s.protection ? [{ key: 'studio.locked', arguments: [] }] : undefined,
+          }) : undefined
+          patch({ photoPrint: { count: ready.length, offline, undeveloped: raw, paper: 'A4', width: 210, height: 297,
+            sequence, sequenceBlock: reason ? [{ key: reason, arguments: [] }] : undefined } })
+        } else if (draft && session && ['earlier', 'later', 'undoSequence', 'changeSequence'].includes(c.action)) {
+          if (session.printed !== undefined) return
+          const next = { ...draft, revision: draft.revision + 1, canUndo: true, order: [...draft.order] }
+          if (c.action === 'undoSequence') {
+            if (!previousSequence) return
+            patch({ photoPrint: { ...session, sequence: { ...previousSequence, revision: next.revision, canUndo: false } } })
+            previousSequence = undefined
+            return
+          }
+          if (c.sequence) next.settings = c.sequence
+          if (c.frame) {
+            const from = next.order.indexOf(c.frame), to = from + (c.action === 'earlier' ? -1 : 1)
+            if (from < 0 || to < 0 || to >= next.order.length) return
+            next.order.splice(to, 0, ...next.order.splice(from, 1))
+          }
+          if (!c.group || c.group !== sequenceGroup) previousSequence = draft
+          sequenceGroup = c.group
+          patch({ photoPrint: { ...session, sequence: sequenceState(next.order.map(source), next) } })
+        } else if (draft && c.action === 'exportSequence') {
+          if (draft.problem || draft.exportBlock || session?.printed !== undefined) return
+          const { format, colorSpace, longEdge } = draft.settings, extension = format === 'jpeg' ? '.jpg' : '.tif'
+          let n = 1, file = 'JNL-Sequence' + extension
+          const path = () => s.exportDestinationFolder + '/' + file
+          while (disk.has(path()) || s.exportJobs.some((job) => job.destinationURL === path())) file = 'JNL-Sequence-' + ++n + extension
+          const job: ExportJob = {
+            id: id(), createdAt: now(), status: 'queued', cancellationRequested: false, destinationURL: path(),
+            asset: { id: id(), url: '', filename: file, importedAt: now(), isFavorite: false, rating: 0, colorLabel: 0,
+              isConverted: false, isEdited: false, adjustments: defaults },
+            recipe: { format, colorSpace, maxLongEdge: longEdge, bitDepth: format === 'jpeg' ? 8 : 16,
+              jpegQuality: 0.95, filenameSuffix: '', embedsMetadata: false },
+          }
+          patch({ photoPrint: undefined, exportJobs: [...s.exportJobs, job] })
+          pump()
         } else if (c.action === 'close' || c.action === 'cancel') {
           clearInterval(printing)
           patch({ photoPrint: c.action === 'cancel' && session ? { ...session, printed: undefined } : undefined })
@@ -1451,7 +1500,7 @@ export function mock(q: URLSearchParams): Transport {
             if (printed <= now.count) return patch({ photoPrint: { ...now, printed } })
             clearInterval(printing)
             patch({ photoPrint: undefined })
-            notice(t('studio.photosPrinted', now.count))
+            notice(t('studio.photosPrinted', now.sequence ? 1 : now.count))
           }, 500)
         }
         return
@@ -4043,6 +4092,18 @@ export function mock(q: URLSearchParams): Transport {
           })
         rendering.clear()
       }
+    }
+    if (request.sequenceToken) {
+      const draft = state.photoPrint?.sequence
+      if (draft?.token !== request.sequenceToken || draft.revision !== request.renderRevision)
+        return receive({ v: 1, kind: 'response', id: key, ok: false, error: { code: 'cancelled', message: 'sequence' } })
+      const cells = draft.order.map((id) => {
+        const r = state.rolls.find((r) => r.assets.some((a) => a.id === id))!
+        return payload(r.assets.find((a) => a.id === id)!, r)
+      })
+      worker.postMessage({ request, key, ...cells[0], sequence: { settings: draft.settings, cells } })
+      rendering.add(key)
+      return
     }
     const recipe = request.contactSheet
     if (recipe) {

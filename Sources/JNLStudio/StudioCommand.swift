@@ -20,6 +20,7 @@ package enum StudioCommand: Hashable, Sendable {
     case contactSheet
     /// The selected photos on a printer, one to a page.
     case printPhotos
+    case composeFrames
     /// Pages and pictures for any browser.
     case webAlbum
     /// The table with the exposure notes of a roll.
@@ -217,6 +218,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .exportQueue: "exportQueue"
         case .contactSheet: "contactSheet"
         case .printPhotos: "printPhotos"
+        case .composeFrames: "composeFrames"
         case .webAlbum: "webAlbum"
         case .frameLog: "frameLog"
         case .newAlbum: "newAlbum"
@@ -425,7 +427,7 @@ package extension LibraryStore {
     var commands: [StudioCommand] {
         var result: [StudioCommand] = [
             .lightCheck, .retakes, .scanRigs, .backupNow, .restoreArchive, .cancelArchive,
-            .importPhotos, .cancelImport, .tether, .exportSelection, .exportPrevious, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .printPhotos, .frameLog, .newAlbum, .editAlbum, .deleteAlbum,
+            .importPhotos, .cancelImport, .tether, .exportSelection, .exportPrevious, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .printPhotos, .composeFrames, .frameLog, .newAlbum, .editAlbum, .deleteAlbum,
             .newPhotoAlbum, .albumFromSelection, .renameAlbum, .removeFromAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .externalEdit, .stitch, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .lock, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
@@ -523,6 +525,7 @@ package extension LibraryStore {
         case .ownRange: return ownRangeRefusal
         case .whiteSource: return whiteSourceRefusal(ofRoll: nil)
         case .fixedDust: return fixedDustRefusal(fixedDustPhotos())
+        case .composeFrames: return sequenceBlock
         case .stitch: return stitchRefusal
         case .testStrip:
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
@@ -627,6 +630,7 @@ package extension LibraryStore {
         case .reexportChanged: L10n.catalogueTitle("command.reexportChanged", fallback: "重新导出改过的照片…")
         case .exportQueue: L10n.text("显示导出队列")
         case .contactSheet: L10n.catalogueTitle("command.contactSheet", fallback: "导出接触印样…")
+        case .composeFrames: L10n.catalogueTitle("command.composeFrames", fallback: "拼接照片…")
         case .printPhotos: L10n.catalogueTitle("command.printPhotos", fallback: "打印照片…")
         case .webAlbum: L10n.catalogueTitle("command.webAlbum", fallback: "导出网页相册…")
         case .frameLog: L10n.catalogueTitle("command.frameLog", fallback: "拍摄记录表…")
@@ -866,6 +870,7 @@ package extension LibraryStore {
             case .removeFromAlbum: return canEditPhotoAlbums && selectedPhotoAlbum != nil
             case .arrange: return showsAlbumOrder && canEditPhotoAlbums
             case .reveal: return !isSourceMissing(asset)
+            case .composeFrames: return selectedAssetIDs.contains(id) && sequenceBlock == nil
             case .copyPhotos, .printPhotos: return !isBatchRunning
             case .stitch: return selectedAssetIDs.contains(id) && stitchRefusal == nil
             case .externalEdit: return !isBatchRunning && !isLibraryWriteProtected && !isSourceMissing(asset)
@@ -901,6 +906,7 @@ package extension LibraryStore {
         case .externalEdit: canEditExternally
         case .stitch: stitchRefusal == nil
         case .printPhotos: canPrintPhotos
+        case .composeFrames: sequenceBlock == nil
         case .paste: canPasteAdjustments
         case .selectivePaste: canPasteAdjustments
         case .reuse: canReuseDevelopment
@@ -1142,6 +1148,7 @@ package extension LibraryStore {
         case .externalEdit: editExternally()
         case .stitch: stitchSelection()
         case .printPhotos: beginPhotoPrint()
+        case .composeFrames: beginFrameSequence()
         case .paste: pasteAdjustments()
         case .selectivePaste: pasteAdjustmentsSelectively()
         case .reuse: reuseLastDevelopment()
