@@ -18,6 +18,8 @@ public struct FrameRecord: Codable, Hashable, Sendable {
     public var shutter: String?
     public var lens: String?
     public var place: String?
+    /// Library only. Earlier versions and exporters see no public place.
+    public var trackPlace: String?
     public var note: String?
 
     public static let textLimit = 120
@@ -34,7 +36,7 @@ public struct FrameRecord: Codable, Hashable, Sendable {
         case .aperture: aperture.map { "f/" + Self.short($0) } ?? ""
         case .shutter: shutter ?? ""
         case .lens: lens ?? ""
-        case .place: place ?? ""
+        case .place: place ?? trackPlace ?? ""
         case .note: note ?? ""
         }
     }
@@ -63,7 +65,7 @@ public struct FrameRecord: Codable, Hashable, Sendable {
             guard let parsed = Self.shutter(value) else { return false }
             shutter = parsed
         case .lens: lens = value
-        case .place: place = value
+        case .place: place = value; trackPlace = nil
         case .note: note = value
         }
         return true
@@ -76,7 +78,7 @@ public struct FrameRecord: Codable, Hashable, Sendable {
         case .aperture: aperture = nil
         case .shutter: shutter = nil
         case .lens: lens = nil
-        case .place: place = nil
+        case .place: place = nil; trackPlace = nil
         case .note: note = nil
         }
     }
@@ -88,7 +90,7 @@ public struct FrameRecord: Codable, Hashable, Sendable {
         case .aperture: aperture = other.aperture
         case .shutter: shutter = other.shutter
         case .lens: lens = other.lens
-        case .place: place = other.place
+        case .place: place = other.place; trackPlace = other.trackPlace
         case .note: note = other.note
         }
     }

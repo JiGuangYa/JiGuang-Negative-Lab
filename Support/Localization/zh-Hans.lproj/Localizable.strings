@@ -1,4 +1,5 @@
 /* Native Windows shell */
+"windows.shell.framelog" = "拍摄记录和 GPX 轨迹";
 "windows.shell.images" = "图像";
 "windows.shell.files" = "所有文件";
 "windows.shell.cube" = "Cube LUT";
@@ -1662,7 +1663,7 @@
 "windows.record.ev" = "曝光值";
 "windows.record.fill" = "向下填充";
 "windows.record.numbering" = "依次编号";
-"windows.record.import" = "导入 CSV…";
+"windows.record.import" = "导入 CSV 或 GPX…";
 "windows.record.export" = "导出 CSV…";
 "windows.record.notice" = "处理结果";
 "windows.library.records" = "拍摄记录表…";
@@ -1698,7 +1699,7 @@
 "record.descending" = "从卷尾倒数";
 "record.descendingHelp" = "扫描时从胶卷末尾开始，帧号依次递减";
 "record.fillHelp" = "把当前格子的内容重复到下面所有画格，帧号则依次递增（⌘D / Ctrl+D）";
-"record.importHelp" = "读取手机记录应用或表格软件导出的拍摄记录，按帧号对应";
+"record.importHelp" = "选择文件或拖到表格上。表格按帧号对应，GPX 按拍摄时间匹配。";
 "record.evHelp" = "按光圈、快门和本卷感光度算出的现场亮度；晴天正午约 EV 15";
 "record.selection" = "除帧号外，修改会写到所选的全部照片";
 "record.edit" = "编辑拍摄记录";
@@ -1715,7 +1716,26 @@
 "record.exportFailed" = "无法写入表格：";
 "record.openTitle" = "导入拍摄记录";
 "record.openAction" = "导入";
-"record.openMessage" = "选择手机记录应用或表格软件导出的 CSV 文件，第一行需要写列名。";
+"record.gpx" = "拖入本地 GPX 轨迹，按拍摄时间匹配地点。";
+"record.drop" = "请拖入一个 CSV、TSV、TXT 或 GPX 文件。";
+"record.limit" = "文件过大或过于复杂。请拆分为不超过 8 MB、5 万条记录的小文件。";
+"record.invalidFile" = "无法读取文件。请选择本地表格或完整的 UTF-8 GPX 1.0 或 1.1 文件。";
+"record.stale" = "文件、所选照片或拍摄记录已更改。请重新导入并核对。";
+"record.reading" = "正在读取拍摄记录…";
+"record.review" = "核对拍摄记录";
+"record.offset" = "相机 UTC 偏移（分钟）";
+"record.offsetHelp" = "UTC+05:30 填 330，UTC−04:00 填 −240。";
+"record.refresh" = "更新预览";
+"record.rule" = "匹配同一分钟的第一个点。拍摄时间不变。GPX 地点仅保存在图库中，不随照片、网页相册或 CSV 导出。";
+"record.overwrite" = "替换已有内容";
+"record.kept" = "保留原值";
+"record.blank" = "空白";
+"record.changes" = "将修改 %@ 格 · 补填 %@ 项 · 替换 %@ 项";
+"record.skips" = "无时分 %@ · 未匹配 %@ · 有歧义 %@ · 已锁定 %@ · 未选 %@ · 相同 %@ · 无效或不支持 %@";
+"record.nothing" = "没有选中可应用的修改。请核对记录和匹配条件。";
+"record.apply" = "应用所选修改";
+"record.readOnly" = "当前无法编辑拍摄记录。请检查图库是否只读或正在批处理。";
+"record.openMessage" = "选择带列名的 CSV、TSV、TXT 表格，或本地 GPX 轨迹。";
 "record.saveTitle" = "导出拍摄记录";
 "record.saveAction" = "导出";
 "command.newAlbum" = "新建智能相簿…";

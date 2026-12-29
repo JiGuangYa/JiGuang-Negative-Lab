@@ -350,7 +350,8 @@ extension StudioBridge {
             },
             tether: tetherState(),
             frameLog: s.frameLog.map {
-                .init(rollID: $0.rollID, rows: s.frameLogRows, numbering: $0.numbering, notice: $0.notice?.parts, isWarning: $0.isWarning)
+                .init(rollID: $0.rollID, rows: s.frameLogRows, numbering: $0.numbering, preview: $0.preview,
+                      isReading: $0.isReading, notice: $0.notice?.parts, isWarning: $0.isWarning)
             },
             record: s.selectedAsset.map { asset in
                 .init(values: FrameRecordField.allCases.map { asset.record?.text($0) ?? "" }, exposureValue: s.selectedExposureValue)

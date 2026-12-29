@@ -6567,6 +6567,21 @@
     ]
   },
   {
+    "id": "record.gpx",
+    "area": "record",
+    "titleZh": "按拍摄时间匹配本地 GPX 地点",
+    "titleEn": "Match local GPX places to frame times",
+    "mac": "Sources/JNLApp/Views/FrameLogView.swift#FrameLogView",
+    "windows": "ui/src/FrameLog.tsx#FrameLog",
+    "tests": [
+      "Tests/JNLCoreTests/GPXTrackTests.swift",
+      "Tests/JNLStudioTests/FrameImportTests.swift",
+      "Tests/JNLStudioBridgeTests/FrameImportBridgeTests.swift",
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/frame-import.spec.ts"
+    ]
+  },
+  {
     "id": "record.import",
     "area": "record",
     "titleZh": "导入拍摄记录",

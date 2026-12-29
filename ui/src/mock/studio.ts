@@ -76,7 +76,7 @@ import { yearbook } from './yearbook'
 import { dayOf, rollList } from './rollList'
 import { rank } from '../palette'
 import { balanceable, developed, filmKind, monochrome, fixedDustPhotos, neutralTones, sharesRange, shownValue, stitchable, threeLightShots, type FilmKind } from '../film'
-import { exposures, parse, recordState, rows, text } from './frameLog'
+import { exposures, MockTrack, parse, recordState, rows, text } from './frameLog'
 
 /** What the batch wrote after a snapshot; undo of an edit keeps it. */
 type Written = { id: string; values: Partial<FilmAsset> }
@@ -224,6 +224,7 @@ const one = (s: StudioState, selected: Set<string>) => {
   }))
 }
 export function mock(q: URLSearchParams): Transport {
+  let track: MockTrack | undefined
   let state: StudioState = { ...browse(makeLibrary(q)), record: recordState(undefined) },
     receive: Receive
   const release = { version: '0.29.0', lines: [t('windows.inspector.frame.fit'), t('windows.canvas.guide')] }
@@ -1896,27 +1897,57 @@ export function mock(q: URLSearchParams): Transport {
         action = title('record.edit')
         const log = s.frameLog
         const roll = s.rolls.find((r) => c.rollID ? r.id === c.rollID : log ? r.id === log.rollID : r.assets.some((x) => x.id === s.selectedAssetID))
-        if (c.action === 'close') return patch({ frameLog: undefined })
+        if (c.action === 'close') {
+          track = undefined
+          return patch({ frameLog: undefined })
+        }
         if (!roll) return
         if (c.action === 'open')
-          return patch({ frameLog: { rollID: roll.id, rows: rows(roll), numbering: { start: 1, isDescending: false }, isWarning: false } })
+          return patch({ frameLog: { rollID: roll.id, rows: rows(roll), numbering: { start: 1, isDescending: false }, isWarning: false, isReading: false } })
         const answer = (message: string, isWarning = false) => {
           if (state.frameLog) patch({ frameLog: { ...state.frameLog, notice: [{ key: 'studio.literal', arguments: [message] }], isWarning } })
           else notice(message)
         }
         if (c.action === 'export') return answer(t('record.exported', roll.name + '.csv'))
+        if (c.action === 'import' && c.text === '') return answer(t('record.drop'), true)
+        if (c.action === 'cancelImport' && log) {
+          track = undefined
+          return patch({ frameLog: { ...log, preview: undefined } })
+        }
+        if (log && c.action === 'import' && (c.text ? /\.gpx$/i.test(c.text) : q.has('gpx'))) {
+          track = new MockTrack(roll, selected)
+          return patch({ frameLog: { ...log, preview: track.review(roll, selected, c), notice: undefined } })
+        }
+        if (c.action === 'reviewImport') {
+          if (track && log?.preview) patch({ frameLog: { ...log, preview: track.review(roll, selected, c) } })
+          return
+        }
         const frames = exposures(roll)
         const changes = new Map<string, Partial<FrameRecord>>()
         const numbered = (list: FilmAsset[], start: number, down: boolean) => list.forEach((a, i) => {
           const n = down ? start - i : start + i
           changes.set(a.id, { number: n >= 0 ? String(n) : n === -1 ? '00' : undefined })
         })
-        if (c.action === 'set') {
+        if (c.action === 'applyImport') {
+          if (!track || !log?.preview || log.preview.id !== c.id || !log.preview.changed) return
+          if (!track.current(roll, selected)) {
+            track = undefined
+            patch({ frameLog: { ...log, preview: undefined } })
+            return answer(t('record.stale'), true)
+          }
+          for (const match of log.preview.matches) {
+            const frame = frames.find((a) => a.id === match.id)
+            if (frame && match.selected) changes.set(frame.copyOf ?? frame.id, { place: undefined, trackPlace: match.changes[0].after })
+          }
+          track = undefined
+          s.frameLog = { ...log, preview: undefined }
+        } else if (c.action === 'set') {
           const values = parse(c.field!, c.text!)
           if (!values) return answer(t('record.unreadable', c.text!, t('record.' + c.field)), true)
           const ids = c.id ? [c.id] : c.field === 'number' ? [s.selectedAssetID!] : s.selectedAssetIDs
           for (const id of ids) {
             const a = s.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!
+            if (c.field === 'place' && a.record?.trackPlace && a.record.trackPlace === values.place) continue
             changes.set(a.copyOf ?? a.id, values)
           }
         } else if (c.action === 'fillDates') {
@@ -1934,23 +1965,31 @@ export function mock(q: URLSearchParams): Transport {
             changes.delete(c.id!)
           } else {
             const key = c.field === 'date' ? 'exposedAt' : c.field!
-            for (const a of frames.slice(index + 1)) changes.set(a.id, { [key]: record?.[key] })
+            for (const a of frames.slice(index + 1)) changes.set(a.id,
+              key === 'place' ? { place: record?.place, trackPlace: record?.trackPlace } : { [key]: record?.[key] })
           }
         } else if (c.action === 'number') {
           numbered(frames, c.numbering!.start, c.numbering!.isDescending)
           s.frameLog = { ...log!, numbering: c.numbering! }
-        } else {
-          frames.slice(0, 3).forEach((a, i) => changes.set(a.id, {
-            number: String(i + 1), exposedAt: '2026-10-03 14:2' + i, aperture: [2.8, 4, 8][i], shutter: ['1/125', '1/250', '1/60'][i], place: '京都 鸭川',
-          }))
+        } else if (c.action === 'import') {
+          frames.slice(0, 3).forEach((a, i) => {
+            if (a.isLocked || (selected.size > 1 && !selected.has(a.id))) return
+            const sample = {
+              number: String(i + 1), exposedAt: '2026-10-03 14:2' + i, aperture: [2.8, 4, 8][i],
+              shutter: ['1/125', '1/250', '1/60'][i], place: 'Test・試験',
+            }
+            const values = Object.fromEntries(Object.entries(sample).filter(([key]) =>
+              !a.record?.[key as keyof FrameRecord] && !(key === 'place' && a.record?.trackPlace)))
+            if (Object.keys(values).length) changes.set(a.copyOf ?? a.id, values)
+          })
         }
         s.rolls = s.rolls.map((r) => ({ ...r, assets: r.assets.map((a) => {
           const change = changes.get(a.copyOf ?? a.id)
-          if (!change) return a
+          if (!change || (a.trashedAt && (c.action === 'import' || c.action === 'applyImport'))) return a
           const record = Object.fromEntries(Object.entries({ ...a.record, ...change }).filter(([, v]) => v !== undefined))
           return { ...a, record: Object.keys(record).length ? (record as FrameRecord) : undefined }
         }) }))
-        const message = c.action === 'import' ? t('record.imported', changes.size)
+        const message = c.action === 'import' || c.action === 'applyImport' ? t('record.imported', changes.size)
           : changes.size === 1 ? t('record.saved') : t('record.savedMany', changes.size)
         if (s.frameLog) s.frameLog = { ...s.frameLog, notice: [{ key: 'studio.literal', arguments: [message] }], isWarning: false }
         else notice(message)
@@ -2862,6 +2901,8 @@ export function mock(q: URLSearchParams): Transport {
         if (c.discard) return notice(t('import.discarded'))
         return run({ type: 'import', paths: interrupted })
       case 'import': {
+        if (s.frameLog && c.paths.some((path) => /\.(csv|tsv|txt|gpx)$/i.test(path)))
+          return run({ type: 'frameLog', action: 'import', text: c.paths.length === 1 ? c.paths[0] : '' })
         action = title(c.rollID ? editTitles.importIntoRoll : editTitles.importFilm)
         if (!c.paths.length) return
         if (state.interruptedImport) throw Error(t('import.pending'))

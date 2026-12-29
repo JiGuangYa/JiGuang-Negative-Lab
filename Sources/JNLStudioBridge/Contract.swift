@@ -506,6 +506,8 @@ struct FrameLogState: Codable {
     let rollID: UUID
     let rows: [FrameLogRow]
     let numbering: FrameNumbering
+    let preview: FrameImportPreview?
+    let isReading: Bool
     /// The answer to the last action.
     let notice: [StudioPhrase]?
     let isWarning: Bool
@@ -1389,12 +1391,15 @@ struct RecipeCommand: Codable {
 }
 
 enum FrameLogAction: String, Codable {
+    case reviewImport, applyImport, cancelImport
     case open, close, set, fill, fillDates, number, `import`, export
 }
 
 struct FrameLogCommand: Codable {
     let action: FrameLogAction
     let rollID: UUID?
+    let offset: Int?
+    let overwrite: Bool?
     /// One frame of the table. Without it, `set` writes to the selection.
     let id: UUID?
     let field: FrameRecordField?

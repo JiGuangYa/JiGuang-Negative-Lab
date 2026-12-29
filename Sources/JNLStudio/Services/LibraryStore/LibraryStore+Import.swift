@@ -50,6 +50,10 @@ package extension LibraryStore {
         await startup?.value
         let urls = urls.filter { !isOwnDrag($0) }
         guard !urls.isEmpty else { return }
+        if frameLog != nil, urls.contains(where: { FrameLog.importExtensions.contains($0.pathExtension.lowercased()) }) {
+            dropFrameLog(urls)
+            return
+        }
         guard !refuseDuringBatch("导入"), !refuseDuringImport() else { return }
         let packages = urls.filter { $0.pathExtension.lowercased() == RollPackage.fileExtension }
         for package in packages where !isImporting {

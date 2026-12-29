@@ -715,6 +715,8 @@ package final class LibraryStore {
     var sortsByLight = false
     /// See `LibraryStore+FrameLog.swift`.
     package internal(set) var frameLog: FrameLogSession?
+    @ObservationIgnored var frameImport: FrameImport?
+    @ObservationIgnored package var frameImportTask: Task<Void, Never>?
     package internal(set) var consistency: ConsistencySession?
     @ObservationIgnored var consistencyMeasurements: [UUID: ConsistencyMeasurement] = [:]
     @ObservationIgnored var consistencyTask: Task<Void, Never>?

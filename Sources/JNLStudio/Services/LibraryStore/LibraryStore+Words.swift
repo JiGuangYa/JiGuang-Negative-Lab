@@ -175,6 +175,7 @@ package extension LibraryStore {
                 if let caption = sidecar.caption { asset.caption = caption }
                 if let place = sidecar.place {
                     var record = asset.record ?? FrameRecord()
+                    record.trackPlace = nil
                     record.place = place
                     asset.record = record
                 }

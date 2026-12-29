@@ -1,4 +1,5 @@
 /* Native Windows shell */
+"windows.shell.framelog" = "拍攝記錄和 GPX 軌跡";
 "windows.shell.images" = "影像";
 "windows.shell.files" = "所有檔案";
 "windows.shell.cube" = "Cube LUT";
@@ -1639,7 +1640,7 @@
 "windows.record.ev" = "曝光值";
 "windows.record.fill" = "向下填滿";
 "windows.record.numbering" = "依次編號";
-"windows.record.import" = "匯入 CSV…";
+"windows.record.import" = "匯入 CSV 或 GPX…";
 "windows.record.export" = "匯出 CSV…";
 "windows.record.notice" = "處理結果";
 "windows.library.records" = "拍攝記錄表…";
@@ -1675,7 +1676,7 @@
 "record.descending" = "從卷尾倒數";
 "record.descendingHelp" = "掃描時從膠卷末尾開始，格號依次遞減";
 "record.fillHelp" = "把目前格子的內容重複到下面所有畫格，格號則依次遞增（⌘D / Ctrl+D）";
-"record.importHelp" = "讀取手機記錄 App 或試算表軟體匯出的拍攝記錄，依格號對應";
+"record.importHelp" = "選取檔案或拖到表格上。表格依格號對應，GPX 依拍攝時間配對。";
 "record.evHelp" = "依光圈、快門和本卷感光度算出的現場亮度；晴天正午約 EV 15";
 "record.selection" = "除格號外，修改會寫到所選的全部照片";
 "record.edit" = "編輯拍攝記錄";
@@ -1692,7 +1693,26 @@
 "record.exportFailed" = "無法寫入表格：";
 "record.openTitle" = "匯入拍攝記錄";
 "record.openAction" = "匯入";
-"record.openMessage" = "選擇手機記錄 App 或試算表軟體匯出的 CSV 檔案，第一行需要寫欄名。";
+"record.gpx" = "拖入本機 GPX 軌跡，依拍攝時間配對地點。";
+"record.drop" = "請拖入一個 CSV、TSV、TXT 或 GPX 檔案。";
+"record.limit" = "檔案過大或過於複雜。請分成不超過 8 MB、5 萬筆記錄的小檔案。";
+"record.invalidFile" = "無法讀取檔案。請選取本機表格或完整的 UTF-8 GPX 1.0 或 1.1 檔案。";
+"record.stale" = "檔案、所選照片或拍攝記錄已變更。請重新匯入並核對。";
+"record.reading" = "正在讀取拍攝記錄…";
+"record.review" = "核對拍攝記錄";
+"record.offset" = "相機 UTC 偏移（分鐘）";
+"record.offsetHelp" = "UTC+05:30 填 330，UTC−04:00 填 −240。";
+"record.refresh" = "更新預覽";
+"record.rule" = "配對同一分鐘的第一個點。拍攝時間不變。GPX 地點只儲存在圖庫中，不隨照片、網頁相簿或 CSV 匯出。";
+"record.overwrite" = "取代現有內容";
+"record.kept" = "保留原值";
+"record.blank" = "空白";
+"record.changes" = "將修改 %@ 格 · 補填 %@ 項 · 取代 %@ 項";
+"record.skips" = "無時分 %@ · 未配對 %@ · 有歧義 %@ · 已鎖定 %@ · 未選 %@ · 相同 %@ · 無效或不支援 %@";
+"record.nothing" = "沒有選取可套用的修改。請核對記錄和配對條件。";
+"record.apply" = "套用所選修改";
+"record.readOnly" = "圖庫唯讀或正在批次處理時，無法編輯拍攝記錄。";
+"record.openMessage" = "選取含有欄名的 CSV、TSV、TXT 表格，或本機 GPX 軌跡。";
 "record.saveTitle" = "匯出拍攝記錄";
 "record.saveAction" = "匯出";
 "command.newAlbum" = "新增智慧型相簿…";

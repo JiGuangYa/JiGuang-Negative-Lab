@@ -1,4 +1,5 @@
 /* Native Windows shell */
+"windows.shell.framelog" = "Exposure notes and GPX tracks";
 "windows.shell.images" = "Images";
 "windows.shell.files" = "All files";
 "windows.shell.cube" = "Cube LUT";
@@ -1662,7 +1663,7 @@
 "windows.record.ev" = "Exposure value";
 "windows.record.fill" = "Fill Down";
 "windows.record.numbering" = "Number Frames";
-"windows.record.import" = "Import CSV…";
+"windows.record.import" = "Import CSV or GPX…";
 "windows.record.export" = "Export CSV…";
 "windows.record.notice" = "Result";
 "windows.library.records" = "Frame Log…";
@@ -1698,7 +1699,7 @@
 "record.descending" = "Count down from the end";
 "record.descendingHelp" = "The film was scanned from its end, so the numbers run backwards";
 "record.fillHelp" = "Repeats the current cell on all frames below. Frame numbers continue (⌘D / Ctrl+D)";
-"record.importHelp" = "Reads the exposure notes of a notebook app or spreadsheet and matches them by frame number";
+"record.importHelp" = "Choose a file or drop it on the table. Tables match by frame number and GPX by exposure time.";
 "record.evHelp" = "Brightness of the scene from aperture, shutter and the speed of the roll. Midday sun is about EV 15";
 "record.selection" = "Except for the frame number, changes apply to all selected photos";
 "record.edit" = "Edit Exposure Notes";
@@ -1715,7 +1716,26 @@
 "record.exportFailed" = "The table cannot be written: ";
 "record.openTitle" = "Import Exposure Notes";
 "record.openAction" = "Import";
-"record.openMessage" = "Choose the CSV file of a notebook app or spreadsheet. Its first line must name the columns.";
+"record.gpx" = "Drop a local GPX track to match places by exposure time.";
+"record.drop" = "Drop one CSV, TSV, TXT or GPX file.";
+"record.limit" = "File too large or complex. Split it into files of up to 8 MB and 50,000 entries.";
+"record.invalidFile" = "Couldn’t read the file. Choose a local table or a complete UTF-8 GPX 1.0 or 1.1 file.";
+"record.stale" = "The file, selection or exposure notes changed. Import again to review the new matches.";
+"record.reading" = "Reading exposure notes…";
+"record.review" = "Review exposure notes";
+"record.offset" = "Camera UTC offset (minutes)";
+"record.offsetHelp" = "Use 330 for UTC+05:30 or −240 for UTC−04:00.";
+"record.refresh" = "Update preview";
+"record.rule" = "Matches the first point in the same minute. Frame times stay unchanged. GPX places stay in the library and are omitted from photos, web albums and CSV.";
+"record.overwrite" = "Replace existing values";
+"record.kept" = "Keep original";
+"record.blank" = "Blank";
+"record.changes" = "Frames to change %@ · Fields to fill %@ · Fields to replace %@";
+"record.skips" = "No time %@ · No match %@ · Ambiguous %@ · Locked %@ · Unselected %@ · Identical %@ · Invalid or unsupported %@";
+"record.nothing" = "No changes selected. Check the notes and matching options.";
+"record.apply" = "Apply selected changes";
+"record.readOnly" = "Editing is unavailable while the library is read-only or a batch is running.";
+"record.openMessage" = "Choose a CSV, TSV or text table with column names, or a local GPX track.";
 "record.saveTitle" = "Export Exposure Notes";
 "record.saveAction" = "Export";
 "command.newAlbum" = "New smart album…";

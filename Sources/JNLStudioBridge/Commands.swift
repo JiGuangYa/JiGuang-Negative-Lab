@@ -128,6 +128,16 @@ extension StudioBridge {
                 guard let numbering = c.numbering else { throw StudioError.invalid }
                 s.numberFrames(numbering)
             case .import: s.importFrameLog()
+            case .reviewImport:
+                guard let preview = s.frameLog?.preview,
+                      [c.offset != nil, c.overwrite != nil, c.id != nil].count(where: { $0 }) == 1,
+                      c.offset.map({ preview.offset != nil && (-preview.offsetLimit...preview.offsetLimit).contains($0) }) ?? true,
+                      c.id.map({ id in preview.matches.contains { $0.id == id && $0.enabled } }) ?? true else { throw StudioError.invalid }
+                s.reviewFrameImport(offset: c.offset, overwrite: c.overwrite, toggle: c.id)
+            case .applyImport:
+                guard let id = c.id, let preview = s.frameLog?.preview, preview.id == id, preview.changed > 0 else { throw StudioError.invalid }
+                s.applyFrameImport(id)
+            case .cancelImport: s.cancelFrameImport()
             case .export: s.exportFrameLog()
             }
         case .words:

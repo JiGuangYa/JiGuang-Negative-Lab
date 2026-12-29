@@ -673,12 +673,14 @@ export type LightboxBackdrop = "black" | "gray"
 export interface FrameLogCommand {
   action: FrameLogAction
   rollID?: string
+  offset?: number
+  overwrite?: boolean
   id?: string
   field?: FrameRecordField
   text?: string
   numbering?: FrameNumbering
 }
-export type FrameLogAction = "open" | "close" | "set" | "fill" | "fillDates" | "number" | "import" | "export"
+export type FrameLogAction = "reviewImport" | "applyImport" | "cancelImport" | "open" | "close" | "set" | "fill" | "fillDates" | "number" | "import" | "export"
 export type FrameRecordField = "number" | "date" | "aperture" | "shutter" | "lens" | "place" | "note"
 export interface FrameNumbering {
   start: number
@@ -1469,6 +1471,7 @@ export interface FrameRecord {
   shutter?: string
   lens?: string
   place?: string
+  trackPlace?: string
   note?: string
 }
 export interface ParkedDevelopment {
@@ -2252,6 +2255,8 @@ export interface FrameLogState {
   rollID: string
   rows: FrameLogRow[]
   numbering: FrameNumbering
+  preview?: FrameImportPreview
+  isReading: boolean
   notice?: StudioPhrase[]
   isWarning: boolean
 }
@@ -2260,6 +2265,39 @@ export interface FrameLogRow {
   position: number
   filename: string
   values: string[]
+}
+export interface FrameImportPreview {
+  id: string
+  filename: string
+  offset?: number
+  offsetLimit: number
+  overwrite: boolean
+  matches: FrameMatch[]
+  changed: number
+  filled: number
+  replaced: number
+  invalid: number
+  missing: number
+  ambiguous: number
+  unmatched: number
+  locked: number
+  excluded: number
+  unchanged: number
+}
+export interface FrameMatch {
+  id: string
+  number: string
+  filename: string
+  wallTime?: string
+  sourceTime?: string
+  changes: FrameChange[]
+  selected: boolean
+  enabled: boolean
+}
+export interface FrameChange {
+  field: FrameRecordField
+  before: string
+  after: string
 }
 export interface RecordState {
   values: string[]

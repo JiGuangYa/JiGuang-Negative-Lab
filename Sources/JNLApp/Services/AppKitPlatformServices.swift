@@ -1,4 +1,5 @@
 import JNLStudio
+import JNLCore
 import AppKit
 import UniformTypeIdentifiers
 
@@ -176,8 +177,8 @@ final class AppKitPlatformServices: StudioPlatformServices {
             let panel = NSOpenPanel()
             panel.title = L10n.catalogueTitle("record.openTitle", fallback: "导入拍摄记录")
             panel.prompt = L10n.catalogueTitle("record.openAction", fallback: "导入")
-            panel.message = L10n.catalogueTitle("record.openMessage", fallback: "选择手机记录应用或表格软件导出的 CSV 文件，第一行需要写列名。")
-            panel.allowedContentTypes = [.commaSeparatedText, .tabSeparatedText, .plainText]
+            panel.message = L10n.catalogueTitle("record.openMessage", fallback: "选择带列名的 CSV、TSV、TXT 表格，或本地 GPX 轨迹。")
+            panel.allowedContentTypes = FrameLog.importExtensions.compactMap { UTType(filenameExtension: $0) } + [.plainText]
             panel.canChooseDirectories = false
             panel.canChooseFiles = true
             panel.allowsMultipleSelection = false

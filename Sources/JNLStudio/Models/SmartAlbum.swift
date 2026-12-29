@@ -312,7 +312,7 @@ private extension SmartAlbumRule {
             }
             return holds == (comparison == .equals)
         case .lens: return compares(asset.record?.lens ?? roll.filmLens)
-        case .place: return compares(asset.record?.place)
+        case .place: return compares(asset.record?.place ?? asset.record?.trackPlace)
         case .keyword: return compares((asset.keywords ?? []).joined(separator: "\n"))
         case .note:
             // Notes are kept for the frame and for the whole roll.

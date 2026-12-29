@@ -1,0 +1,73 @@
+import { test, expect } from '@playwright/test'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { click, feature, tab } from '../e2e/helpers'
+import { convert, negative, run, sandbox, windows } from './host'
+
+test('Studio matches a local GPX drop and keeps track places out of the table export', async () => {
+  test.skip(windows, 'The synthetic DOM drop is for the loopback host. WebView2 receives native file paths.')
+  const root = sandbox(), scan = negative(root, 900, 600), bytes = readFileSync(scan)
+  const track = join(root, 'Test-track.gpx')
+  const file = '<gpx version="1.1"><trk><trkseg><trkpt lat="0" lon="0.01">' +
+    '<time>2096-02-29T23:59:15Z</time><name>Test %1$@ &amp; 試験</name></trkpt></trkseg></trk></gpx>'
+  writeFileSync(track, file)
+  const csv = join(root, 'log.csv')
+  writeFileSync(csv, 'Frame,Notes,Aperture\n1,Test B,4\n')
+  await run(root, [[scan]], async (page) => {
+    await convert(page)
+    await tab(page, 'info')
+    await click(page, 'record.open')
+    const dialog = page.getByRole('dialog')
+    const cell = (key: string) => dialog.locator('[name="record.' + key + '"]').first()
+    await cell('date').fill('2096-03-01 00:59')
+    await cell('date').blur()
+    await cell('note').fill('Test A')
+    await cell('note').blur()
+    await click(page, 'record.import')
+    await expect(dialog).toContainText('Test A → Test B')
+    await expect(dialog).toContainText('Fields to fill 2 · Fields to replace 0')
+    await dialog.getByRole('button', { name: 'Apply selected changes' }).press('Enter')
+    await expect(cell('note')).toHaveValue('Test A')
+    await expect(cell('aperture')).toHaveValue('f/4')
+    const dataTransfer = await page.evaluateHandle((path) => {
+      const files = new DataTransfer()
+      files.items.add(new File([], path))
+      return files
+    }, track)
+    const drop = () => feature(page, 'record.gpx').dispatchEvent('drop', { dataTransfer })
+    const apply = dialog.getByRole('button', { name: 'Apply selected changes' })
+    const offset = dialog.getByRole('spinbutton', { name: 'Camera UTC offset (minutes)' })
+    await drop()
+    await expect(apply).toBeDisabled()
+    await offset.fill('60')
+    await offset.press('Enter')
+    await expect(dialog).toContainText('Test %1$@ & 試験')
+    await expect(dialog).toContainText('2096-03-01 00:59 ← 2096-02-29T23:59:15Z')
+    await page.keyboard.press('Escape')
+    await expect(cell('place')).toHaveValue('')
+    await drop()
+    await offset.fill('60')
+    await offset.press('Enter')
+    await expect(apply).toBeEnabled()
+    await expect(dialog.getByRole('checkbox', { name: /Test %1\$@ & 試験/ })).toBeChecked()
+    await page.screenshot({ path: test.info().outputPath('record-gpx.png'), animations: 'disabled' })
+    await apply.press('Space')
+    await expect(cell('place')).toHaveValue('Test %1$@ & 試験')
+    await click(page, 'record.export')
+    await expect(feature(page, 'record.notice')).toContainText('log.csv')
+    const table = readFileSync(csv, 'utf8')
+    expect(table).toContain('Test A')
+    expect(table).not.toContain('試験')
+    await page.keyboard.press('Escape')
+    const place = feature(page, 'record.photo').locator('[name="record.place"]')
+    await page.keyboard.press('Control+z')
+    await expect(place).toHaveValue('')
+    await page.keyboard.press('Control+y')
+    await expect(place).toHaveValue('Test %1$@ & 試験')
+  })
+  expect(readFileSync(scan).equals(bytes)).toBe(true)
+  expect(readFileSync(track, 'utf8')).toBe(file)
+  const photo = JSON.parse(readFileSync(join(root, 'library.json'), 'utf8'))[0].assets[0]
+  expect(photo.record).toMatchObject({ exposedAt: '2096-03-01 00:59', note: 'Test A', aperture: 4, trackPlace: 'Test %1$@ & 試験' })
+  expect(photo.record.place).toBeUndefined()
+})
