@@ -1,5 +1,33 @@
 [
   {
+    "id": "automation.shortcuts-export",
+    "area": "automation",
+    "titleZh": "快捷指令 · 去色罩并导出",
+    "titleEn": "Shortcuts · Develop and Export",
+    "mac": "Sources/JNLApp/Services/PhotoIntents.swift#DevelopAndExportIntent",
+    "windows": "ui/src/Guide.tsx#shortcuts-export",
+    "windowsEquivalent": "Apple Shortcuts is macOS only. Use jnl develop in PowerShell and pass the JSON output paths to another command.",
+    "tests": [
+      "Tests/JNLCommandLineTests/ShortcutTests.swift",
+      "Tests/JNLCommandLineTests/CommandLineTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "automation.shortcuts-import",
+    "area": "automation",
+    "titleZh": "快捷指令 · 导入文件夹",
+    "titleEn": "Shortcuts · Import Folder",
+    "mac": "Sources/JNLApp/Services/PhotoIntents.swift#ImportFolderIntent",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
+    "windowsEquivalent": "Apple Shortcuts is macOS only. Import film accepts a folder and offers to put all its photos in one roll.",
+    "tests": [
+      "Tests/JNLCommandLineTests/ShortcutTests.swift",
+      "Tests/JNLStudioTests/SingleRollImportTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "automation.cli",
     "area": "automation",
     "titleZh": "命令行去色罩并导出",

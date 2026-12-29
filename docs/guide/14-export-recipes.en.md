@@ -49,3 +49,9 @@ If exporting, developing or printing takes more than 20 seconds while you use an
 Run `"/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl" --help` on macOS. In Windows PowerShell use `& "$env:LOCALAPPDATA\Programs\JiGuang Negative Lab\jnl.exe" --help`. The installer leaves PATH unchanged.
 
 Use the same path in place of `jnl` in `jnl develop scans --out prints --roll`. This develops all scans as one roll, shares the film base and white point where possible, and writes JPEGs to prints without opening the library. Use `jnl presets` for preset names. Existing files are kept unless you pass `--overwrite`. Originals are always protected.
+
+<!-- topic: shortcuts-export -->
+## Develop and export with Shortcuts
+On Mac, add “Develop and Export” in Shortcuts. Pass in photos, choose an export folder and optionally a development preset. The action returns the finished JPEGs to the next action. A file with the same name stops that photo from exporting. If any photo fails, the action reports an error and keeps the successful exports.
+
+On Windows, run the [command line](topic:command-line) in PowerShell with `--json`. Pass each successful record’s `output` path to the next command.

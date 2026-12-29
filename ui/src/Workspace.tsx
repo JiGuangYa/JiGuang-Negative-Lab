@@ -102,7 +102,7 @@ function Toolbar() {
           active={sidebar}
         />
         <Action data-feature="shell.import" className="ghost" icon={<ImageAdd20Regular />}>
-          <span>{t('shell.import')}</span>
+          <span data-feature="automation.shortcuts-import">{t('shell.import')}</span>
         </Action>
         <i />
         <Action data-feature="edit.undo" icon={<ArrowUndo20Regular />} />

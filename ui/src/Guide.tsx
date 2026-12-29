@@ -146,6 +146,7 @@ export function Guide() {
               {place?.chapter.sections.map((section, i) => (
                 <section key={section.id} data-topic={section.id}>
                   {section.id === 'command-line' ? <h3 data-feature="automation.cli">{section.title}</h3>
+                    : section.id === 'shortcuts-export' ? <h3 data-feature="automation.shortcuts-export">{section.title}</h3>
                     : i ? <h3>{section.title}</h3> : <h2>{section.title}</h2>}
                   {section.blocks.map((b, j) => <Block key={j} block={b} follow={follow} />)}
                 </section>

@@ -128,6 +128,12 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 <!-- topic: new-photos -->
 ## 同一个文件夹又多了照片
 在“胶卷”菜单里选[查找新照片](app:command/findNewPhotos)，只加入还没有导入的。
+
+<!-- topic: shortcuts-import -->
+## 用快捷指令导入文件夹
+在 Mac 的“快捷指令”中添加“导入文件夹”，选好文件夹。里面和各级子文件夹里的照片会一起放进一卷，即使其他胶卷里已经有这些照片。保存后，操作会返回导入的张数。JNL 只链接原片，请保留原文件夹。遇到支持的照片无法读取时，不会新建胶卷。
+
+在 Windows 上，点[导入胶片](app:command/importPhotos)，选好文件夹。有多个文件夹时，选“全部放进一卷”。
 """#)
 
     private static let chinese4 = Chapter(id: "04-frame-crop", text: #"""
@@ -503,6 +509,12 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 在 macOS 上运行 `"/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl" --help`，在 Windows PowerShell 中运行 `& "$env:LOCALAPPDATA\Programs\JiGuang Negative Lab\jnl.exe" --help`。安装时不会更改 PATH。
 
 把 `jnl develop scans --out prints --roll` 中的 `jnl` 换成上面的路径。这样会把 scans 里的照片当作同一卷，在条件允许时共用片基和白点，去色罩后把 JPEG 写入 prints，不打开图库。用 `jnl presets` 查看预设名称。只有加上 `--overwrite` 才会替换已有文件，原片始终保留。
+
+<!-- topic: shortcuts-export -->
+## 用快捷指令去色罩并导出
+在 Mac 的“快捷指令”中添加“去色罩并导出”，传入照片，选好导出文件夹，还可以选一个显影预设。导出的 JPEG 会传给下一个操作。已有同名文件时，那张照片不会导出。只要有一张失败，操作就会报错，已导出的照片会保留。
+
+在 Windows 的 PowerShell 中运行[命令行](topic:command-line)并加上 `--json`，把每张成功照片的 `output` 路径传给下一条命令。
 """#)
 
     private static let chinese15 = Chapter(id: "15-contact-sheets", text: #"""
@@ -984,6 +996,12 @@ Turn on “Remove the mask after importing” under Library in [Settings](app:se
 <!-- topic: new-photos -->
 ## More photos in the same folder
 Choose [Find New Photos](app:command/findNewPhotos) in the Roll menu. Only photos that are not in the library are added.
+
+<!-- topic: shortcuts-import -->
+## Import a folder with Shortcuts
+On Mac, add “Import Folder” in Shortcuts and choose a folder. The action links the originals in that folder and its subfolders as one new roll, even if already linked elsewhere, and returns the number of photos saved. Keep the folder in place. If a supported photo cannot be read, no roll is added.
+
+On Windows, choose [Import film](app:command/importPhotos) and select a folder. For several folders, choose to put everything in one roll.
 """#)
 
     private static let english4 = Chapter(id: "04-frame-crop", text: #"""
@@ -1359,6 +1377,12 @@ If exporting, developing or printing takes more than 20 seconds while you use an
 Run `"/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl" --help` on macOS. In Windows PowerShell use `& "$env:LOCALAPPDATA\Programs\JiGuang Negative Lab\jnl.exe" --help`. The installer leaves PATH unchanged.
 
 Use the same path in place of `jnl` in `jnl develop scans --out prints --roll`. This develops all scans as one roll, shares the film base and white point where possible, and writes JPEGs to prints without opening the library. Use `jnl presets` for preset names. Existing files are kept unless you pass `--overwrite`. Originals are always protected.
+
+<!-- topic: shortcuts-export -->
+## Develop and export with Shortcuts
+On Mac, add “Develop and Export” in Shortcuts. Pass in photos, choose an export folder and optionally a development preset. The action returns the finished JPEGs to the next action. A file with the same name stops that photo from exporting. If any photo fails, the action reports an error and keeps the successful exports.
+
+On Windows, run the [command line](topic:command-line) in PowerShell with `--json`. Pass each successful record’s `output` path to the next command.
 """#)
 
     private static let english15 = Chapter(id: "15-contact-sheets", text: #"""
