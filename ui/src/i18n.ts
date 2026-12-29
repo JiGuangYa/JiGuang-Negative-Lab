@@ -43,6 +43,12 @@ export function studioText(parts: StudioPhrase[], lang = language) {
   }).join('')
 }
 
+/** The native summary is retained for scripts. The page chooses its own
+ * language for Studio messages, and the mock already formats its own text. */
+export function toolSummary(tool: { summary: string; summaryParts?: StudioPhrase[] } | undefined, lang = language) {
+  return tool?.summaryParts ? studioText(tool.summaryParts, lang) : tool?.summary
+}
+
 export function presetText(preset: DevelopmentPreset, detail = false) {
   const key = preset.isBuiltIn && (presetKeys as Record<string, string>)[preset.id]
   return key ? t(detail ? key + 'Detail' : key) : detail ? preset.summary : preset.name

@@ -256,32 +256,30 @@ package extension LibraryStore {
     // MARK: Words
 
     /// What to do next, what was corrected, or why nothing was.
-    var greyPairSummary: String {
-        func words(_ key: String, _ fallback: String, _ values: String...) -> String {
-            var text = L10n.catalogueTitle(key, fallback: fallback)
-            for value in values { if let place = text.range(of: "%@") { text.replaceSubrange(place, with: value) } }
-            return text
-        }
-        guard let session = greyPair else { return "" }
+    var greyPairSummary: String { greyPairSummaryMessage.text }
+
+    var greyPairSummaryMessage: StudioMessage {
+        guard let session = greyPair else { return .empty }
         switch session.refusal {
-        case .clipped: return words("grey.clipped", "有一处太暗或太亮，请换一处")
-        case .tooClose: return words("grey.close", "两处的明暗太接近，请一处选暗、一处选亮")
-        case .tooFar: return words("grey.far", "有一处偏色太重，不像是灰色")
+        case .clipped: return StudioMessage("grey.clipped", "有一处太暗或太亮，请换一处")
+        case .tooClose: return StudioMessage("grey.close", "两处的明暗太接近，请一处选暗、一处选亮")
+        case .tooFar: return StudioMessage("grey.far", "有一处偏色太重，不像是灰色")
         case nil: break
         }
         if let solution = session.solution {
-            func part(_ key: String, _ fallback: String, _ reading: TwoPointNeutral.Reading) -> String {
+            func part(_ key: String, _ fallback: String, _ reading: TwoPointNeutral.Reading) -> StudioMessage {
                 let before = Int(reading.before.rounded()), after = Int(reading.after.rounded())
-                guard before > 0 else { return words(key + ".neutral", fallback + "已中性") }
-                let cast = words("grey.cast." + reading.cast.rawValue, reading.cast.title)
-                return words(key, fallback + "%@ %@ → %@", cast, String(before), String(after))
+                guard before > 0 else { return StudioMessage(key + ".neutral", fallback + "已中性") }
+                let colourKey = "grey.cast." + reading.cast.rawValue
+                let colour = L10n.catalogueTitle(colourKey, fallback: reading.cast.title)
+                return StudioMessage(key, fallback + "%@ %@ → %@", colour, before, after, keys: ["0": colourKey])
             }
-            return part("grey.dark", "暗部", solution.dark) + words("grey.comma", "，") + part("grey.light", "亮部", solution.light)
+            return part("grey.dark", "暗部", solution.dark) + StudioMessage("grey.comma", "，") + part("grey.light", "亮部", solution.light)
         }
         switch session.points.count {
-        case 0: return words("grey.first", "点选一处暗的和一处亮的灰色")
-        case 1: return words("grey.second", "再点选另一处明暗不同的灰色")
-        default: return words("grey.measuring", "正在测量…")
+        case 0: return StudioMessage("grey.first", "点选一处暗的和一处亮的灰色")
+        case 1: return StudioMessage("grey.second", "再点选另一处明暗不同的灰色")
+        default: return StudioMessage("grey.measuring", "正在测量…")
         }
     }
 }

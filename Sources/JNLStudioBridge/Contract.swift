@@ -396,6 +396,7 @@ struct FixedDustState: Codable {
     let seen: Int
     let total: Int
     let summary: String
+    let summaryParts: [StudioPhrase]?
     /// Width / height of the scans.
     let aspect: Double
     let finds: [FixedDustFindState]
@@ -416,6 +417,7 @@ struct MatchFrameState: Codable {
 struct FadeState: Codable {
     let phase: FadePhase
     let summary: String
+    let summaryParts: [StudioPhrase]?
     let strength: Double
     let isBusy: Bool
     /// Photos that can be measured together, 0 if there is only this one.
@@ -433,6 +435,7 @@ struct GreyPairState: Codable {
     /// Which of them is the dark one.
     let dark: Int?
     let summary: String
+    let summaryParts: [StudioPhrase]?
     let isRefused: Bool
     /// How many other selected photos can take the same curves.
     let targets: Int
@@ -560,6 +563,7 @@ struct WhiteSourceState: Codable {
     let samples: [UUID]
     let changes: Int
     let summary: String
+    let summaryParts: [StudioPhrase]?
 }
 
 struct ConsistencyState: Codable {

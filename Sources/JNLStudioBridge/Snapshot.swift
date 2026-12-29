@@ -77,8 +77,10 @@ extension StudioBridge {
 
     private func fixedDustState() -> FixedDustState? {
         guard let session = store.fixedDust else { return nil }
+        let summary = store.fixedDustSummaryMessage
         return FixedDustState(
-            title: session.title, phase: session.phase, seen: session.seen, total: session.total, summary: store.fixedDustSummary,
+            title: session.title, phase: session.phase, seen: session.seen, total: session.total,
+            summary: summary.text, summaryParts: summary.parts,
             aspect: session.aspect,
             finds: session.finds.map { find in
                 .init(id: find.id, path: find.path, radius: find.radius, photos: find.photos, isIncluded: find.isIncluded)
@@ -304,10 +306,16 @@ extension StudioBridge {
             lightCheck: s.lightCheck,
             fixedDust: fixedDustState(),
             whiteSource: s.whiteSource.map { panel in
-                .init(title: panel.title, current: panel.current,
-                      choices: panel.choices.map { .init(id: $0.id, name: $0.white.name, filmStock: $0.filmStock, frames: $0.white.frames,
-                                                         hasSameStock: $0.hasSameStock, hasSameCamera: $0.hasSameCamera) },
-                      selected: panel.selected, isSearching: panel.isSearching, samples: panel.samples, changes: panel.changes, summary: s.whiteSourceSummary)
+                let summary = s.whiteSourceSummaryMessage
+                return WhiteSourceState(
+                    title: panel.title, current: panel.current,
+                    choices: panel.choices.map {
+                        .init(id: $0.id, name: $0.white.name, filmStock: $0.filmStock, frames: $0.white.frames,
+                              hasSameStock: $0.hasSameStock, hasSameCamera: $0.hasSameCamera)
+                    },
+                    selected: panel.selected, isSearching: panel.isSearching, samples: panel.samples, changes: panel.changes,
+                    summary: summary.text, summaryParts: summary.parts
+                )
             },
             retakes: s.retakes,
             scanRigs: s.scanRigPanel.map { panel in
@@ -320,12 +328,16 @@ extension StudioBridge {
             },
             defaultRigName: s.scanRigs.current?.name,
             match: matchState(),
-            fade: s.fade.map {
-                .init(phase: $0.phase, summary: s.fadeSummary, strength: $0.strength, isBusy: $0.isBusy, group: s.fadeGroup.count,
-                      isSelection: s.selectedAssets.count > 1, targets: s.fadeTargets.count)
+            fade: s.fade.map { session in
+                let summary = s.fadeSummaryMessage
+                return FadeState(phase: session.phase, summary: summary.text, summaryParts: summary.parts,
+                                 strength: session.strength, isBusy: session.isBusy, group: s.fadeGroup.count,
+                                 isSelection: s.selectedAssets.count > 1, targets: s.fadeTargets.count)
             },
-            greyPair: s.greyPair.map {
-                .init(points: $0.points, dark: $0.darkIndex, summary: s.greyPairSummary, isRefused: $0.refusal != nil, targets: s.greyPairTargets.count)
+            greyPair: s.greyPair.map { session in
+                let summary = s.greyPairSummaryMessage
+                return GreyPairState(points: session.points, dark: session.darkIndex, summary: summary.text,
+                                     summaryParts: summary.parts, isRefused: session.refusal != nil, targets: s.greyPairTargets.count)
             },
             tether: tetherState(),
             frameLog: s.frameLog.map {

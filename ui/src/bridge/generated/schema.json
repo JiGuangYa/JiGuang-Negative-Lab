@@ -10572,6 +10572,12 @@
         "summary": {
           "type": "string"
         },
+        "summaryParts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "aspect": {
           "type": "number"
         },
@@ -10667,6 +10673,12 @@
         },
         "summary": {
           "type": "string"
+        },
+        "summaryParts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
         }
       },
       "required": [
@@ -10960,6 +10972,12 @@
         "summary": {
           "type": "string"
         },
+        "summaryParts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "strength": {
           "type": "number"
         },
@@ -11008,6 +11026,12 @@
         },
         "summary": {
           "type": "string"
+        },
+        "summaryParts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
         },
         "isRefused": {
           "type": "boolean"

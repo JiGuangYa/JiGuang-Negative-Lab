@@ -170,18 +170,17 @@ package extension LibraryStore {
     }
 
     /// What the panel says below its list.
-    var whiteSourceSummary: String {
-        guard let session = whiteSource else { return "" }
-        func words(_ key: String, _ fallback: String, _ value: Int? = nil) -> String {
-            L10n.catalogueTitle(key, fallback: fallback).replacingOccurrences(of: "%@", with: value.map(String.init) ?? "")
-        }
-        if session.isSearching { return words("whiteSource.searching", "正在查找白点可靠的胶卷…") }
-        if session.choices.isEmpty { return words("whiteSource.empty", "没有别的胶卷可用：至少要有 3 张白点一致的彩色负片") }
-        guard let selected = session.selected else { return words("whiteSource.choose", "选择一卷胶卷") }
+    var whiteSourceSummary: String { whiteSourceSummaryMessage.text }
+
+    var whiteSourceSummaryMessage: StudioMessage {
+        guard let session = whiteSource else { return .empty }
+        if session.isSearching { return StudioMessage("whiteSource.searching", "正在查找白点可靠的胶卷…") }
+        if session.choices.isEmpty { return StudioMessage("whiteSource.empty", "没有别的胶卷可用：至少要有 3 张白点一致的彩色负片") }
+        guard let selected = session.selected else { return StudioMessage("whiteSource.choose", "选择一卷胶卷") }
         if session.changes == 0 {
-            return activeRoll(session.rollID)?.borrowedWhite?.rollID == selected ? words("whiteSource.same", "本卷的白点已经取自这一卷")
-                : words("whiteSource.later", "现有照片都不会改变，以后去色罩的会用这个白点")
+            return activeRoll(session.rollID)?.borrowedWhite?.rollID == selected ? StudioMessage("whiteSource.same", "本卷的白点已经取自这一卷")
+                : StudioMessage("whiteSource.later", "现有照片都不会改变，以后去色罩的会用这个白点")
         }
-        return words("whiteSource.changes", "会改变 %@ 张，手动取样的不变", session.changes)
+        return StudioMessage("whiteSource.changes", "会改变 %@ 张，手动取样的不变", session.changes)
     }
 }

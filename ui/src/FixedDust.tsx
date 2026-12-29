@@ -2,7 +2,7 @@ import { CheckmarkCircle28Regular, ImageMultiple28Regular } from '@fluentui/reac
 import { GuideLink } from './Guide'
 import { B, Sheet } from './design/Controls'
 import type { FixedDustFindState } from './bridge/generated/studio'
-import { t } from './i18n'
+import { t, toolSummary } from './i18n'
 import { command, useUI } from './store'
 import s from './FixedDust.module.css'
 
@@ -30,7 +30,7 @@ export function FixedDust() {
       footer={
         <>
           <span className={'grow ' + s.summary} role="status">
-            {session.summary}
+            {toolSummary(session)}
           </span>
           {phase === 'found' && (
             <B

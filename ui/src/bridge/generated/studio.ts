@@ -2002,6 +2002,7 @@ export interface FixedDustState {
   seen: number
   total: number
   summary: string
+  summaryParts?: StudioPhrase[]
   aspect: number
   finds: FixedDustFindState[]
   changes: number
@@ -2023,6 +2024,7 @@ export interface WhiteSourceState {
   samples: string[]
   changes: number
   summary: string
+  summaryParts?: StudioPhrase[]
 }
 export interface WhiteSourceChoice {
   id: string
@@ -2096,6 +2098,7 @@ export type MatchStatus = "waiting" | "matched" | "light" | "same" | "failed"
 export interface FadeState {
   phase: FadePhase
   summary: string
+  summaryParts?: StudioPhrase[]
   strength: number
   isBusy: boolean
   group: number
@@ -2107,6 +2110,7 @@ export interface GreyPairState {
   points: NormalizedPoint[]
   dark?: number
   summary: string
+  summaryParts?: StudioPhrase[]
   isRefused: boolean
   targets: number
 }

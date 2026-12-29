@@ -6221,6 +6221,8 @@
     "tests": [
       "Tests/JNLCoreTests/FadeRestorationTests.swift",
       "Tests/JNLStudioTests/FadeStoreTests.swift",
+      "Tests/JNLStudioBridgeTests/ToolSummaryTests.swift",
+      "ui/e2e-real/tool-summaries.spec.ts",
       "ui/e2e/fade.spec.ts"
     ]
   },
@@ -6297,6 +6299,8 @@
     "windows": "ui/src/Preview.tsx#canvas.grey-summary",
     "tests": [
       "Tests/JNLStudioTests/GreyPairTests.swift",
+      "Tests/JNLStudioBridgeTests/ToolSummaryTests.swift",
+      "ui/e2e-real/tool-summaries.spec.ts",
       "ui/e2e/colour.spec.ts"
     ]
   },
@@ -7766,6 +7770,8 @@
     "tests": [
       "Tests/JNLCoreTests/FixedDustTests.swift",
       "Tests/JNLStudioTests/FixedDustStoreTests.swift",
+      "Tests/JNLStudioBridgeTests/ToolSummaryTests.swift",
+      "ui/e2e-real/tool-summaries.spec.ts",
       "ui/e2e/fixed-dust.spec.ts"
     ]
   },
@@ -7844,6 +7850,8 @@
     "tests": [
       "Tests/JNLCoreTests/RollWhiteReferenceTests.swift",
       "Tests/JNLStudioTests/WhiteSourceTests.swift",
+      "Tests/JNLStudioBridgeTests/ToolSummaryTests.swift",
+      "ui/e2e-real/tool-summaries.spec.ts",
       "ui/e2e/white-source.spec.ts"
     ]
   },

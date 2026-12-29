@@ -203,22 +203,18 @@ package extension LibraryStore {
     // MARK: Words
 
     /// What was found, or why nothing was.
-    var fixedDustSummary: String {
-        guard let session = fixedDust else { return "" }
-        func text(_ key: String, _ fallback: String, _ values: Int...) -> String {
-            values.reduce(L10n.catalogueTitle(key, fallback: fallback)) { text, value in
-                guard let range = text.range(of: "%@") else { return text }
-                return text.replacingCharacters(in: range, with: "\(value)")
-            }
-        }
+    var fixedDustSummary: String { fixedDustSummaryMessage.text }
+
+    var fixedDustSummaryMessage: StudioMessage {
+        guard let session = fixedDust else { return .empty }
         let words = switch session.phase {
-        case .looking: text("fixedDust.looking", "正在比较第 %@ 张，共 %@ 张", min(session.seen + 1, session.total), session.total)
-        case .few: text("fixedDust.few", "不同的画面太少，分不清灰尘和画面内容，至少要有 4 张")
-        case .clean: text("fixedDust.clean", "没有发现固定位置的灰尘")
-        case .repaired: text("fixedDust.repaired", "固定位置的灰尘都已修复过")
-        case .found: text("fixedDust.found", "在 %@ 张照片的相同位置找到 %@ 处灰尘", session.repairs.count, session.finds.count)
+        case .looking: StudioMessage("fixedDust.looking", "正在比较第 %@ 张，共 %@ 张", min(session.seen + 1, session.total), session.total)
+        case .few: StudioMessage("fixedDust.few", "不同的画面太少，分不清灰尘和画面内容，至少要有 4 张")
+        case .clean: StudioMessage("fixedDust.clean", "没有发现固定位置的灰尘")
+        case .repaired: StudioMessage("fixedDust.repaired", "固定位置的灰尘都已修复过")
+        case .found: StudioMessage("fixedDust.found", "在 %@ 张照片的相同位置找到 %@ 处灰尘", session.repairs.count, session.finds.count)
         }
         guard session.phase != .looking, session.leftOut > 0 else { return words }
-        return words + " · " + text("fixedDust.leftOut", "%@ 张没有比较", session.leftOut)
+        return words + .literal(" · ") + StudioMessage("fixedDust.leftOut", "%@ 张没有比较", session.leftOut)
     }
 }

@@ -30,7 +30,7 @@ import { get, ui, useUI, isEmpty, client, current, command, fail, notice, subscr
 import { mark, execute, can } from './commands'
 import { GuideLink } from './Guide'
 import { Action } from './Action'
-import { t } from './i18n'
+import { t, toolSummary } from './i18n'
 import { B, clamp, Rating, Menu, Dot, Colors, Pick, below, type Position } from './design/Controls'
 import { upload } from './bridge/client'
 import type { CropGrip, CropGuide, CropGuideLine, FilmAsset, FilmEdgeMountState, NormalizedPoint as Point, PictureMap, RenamedFolderOffer as NearbyOffer } from './bridge/generated/studio'
@@ -947,9 +947,9 @@ function Photo({ a }: { a: FilmAsset }) {
                 )}
               </>
             ) : (
-              mode === 'fade' ? <span data-feature="canvas.fade-summary" role="status">{fade?.summary}</span>
+              mode === 'fade' ? <span data-feature="canvas.fade-summary" role="status">{toolSummary(fade)}</span>
                 : mode === 'greyPair'
-                ? <span data-feature="canvas.grey-summary" role="status">{grey?.summary}</span>
+                ? <span data-feature="canvas.grey-summary" role="status">{toolSummary(grey)}</span>
                 : <span>{t('tool.' + mode)}</span>
             )}
             {mode === 'colorChecker' && (
