@@ -418,7 +418,7 @@ extension StudioBridge {
             switch c.action {
             case .chooseSource:
                 guard let id = c.sourceID else { throw StudioError.invalid }
-                s.measureFilmEdgeSource(id)
+                s.measureFilmEdgeSource(id, format: c.format ?? .perforated35)
             case .clearSource: s.removeFilmEdgeSource()
             case .setChoice:
                 guard let choice = c.choice else { throw StudioError.invalid }

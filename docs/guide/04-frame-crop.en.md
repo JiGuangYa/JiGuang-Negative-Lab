@@ -33,6 +33,13 @@ After developing, press `R` or choose [Crop](app:command/crop).
 
 - **None**: only the picture, exported as cropped.
 - **Own**: keeps this frame’s own film edge and sprocket holes. The border color covers what is cropped away.
-- **Roll**: puts the film edge and sprocket holes of another frame of this roll around the picture. The picture stays the same. Use it for photos scanned without their holes.
+- **Roll** adds the edge measured on one negative to the photos set to “Roll”. It keeps the cropped picture intact and uses your chosen border color.
 
-With “Roll”, first choose a frame that shows both rows of sprocket holes in full. The whole roll shares its edge. The preview, thumbnails, exports and prints show it; comparisons show only the picture. A long edge set for the export includes the film edge.
+Set “Read edge as” before choosing or changing the source. Use a developed, single-frame scan with at least 1024 pixels on the long side and 320 on the short side, in either orientation. The picture inside must be at least 256 pixels on its shorter side. Leave at least 8 pixels of clear film around each side.
+
+- **35 mm** accepts full, half and panoramic frames. Include both rows of sprocket holes. Each row needs at least three complete holes in the scan. JNL traces the holes it sees.
+- **120 film** is for a known unperforated negative in 6×4.5, 6×6, 6×7, 6×9, 6×12 or 6×17. Show clear film on all four sides. If the base is neutral, also include a strip of light beyond both film edges. JNL measures the margins and leaves out the holder. The result has no holes. A missing row on a 35 mm scan never switches the format to 120.
+
+If the edge is too faint, covered by a holder or cut off, check the aperture first. Try a wider scan or another negative if needed. Cancelling or failing a measurement keeps the previous edge. A saved edge still works when its source is offline.
+
+The preview, thumbnails, test strip, exports and prints show the edge. Comparisons show only the picture. Export size includes the edge. Jobs already in the queue keep the edge selected when they were added.

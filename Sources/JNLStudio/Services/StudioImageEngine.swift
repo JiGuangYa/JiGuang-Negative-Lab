@@ -38,7 +38,8 @@ package protocol StudioPrinter: Sendable {
 package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
     /// Reads the film edge around the frame of a scan, in full resolution.
     func measureFilmEdgeSource(
-        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+        for asset: FilmAsset, aperture: NormalizedRect, format: FilmEdgeFormat,
+        progress: @Sendable (Double) -> Void
     ) async throws -> FilmEdgeDetector.SourceMeasurement
     func thumbnail(
         for asset: FilmAsset,

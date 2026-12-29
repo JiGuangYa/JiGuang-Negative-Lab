@@ -149,6 +149,7 @@ private func generate() throws {
         "shortcutSpecs": shortcuts, "menuSpecs": menus, "bridgeVersion": bridgeVersion,
         "sizes": options.longEdges, "labels": options.colorLabels.map { String(describing: $0) },
         "cropOptions": options.cropRatios.map { ["id": $0.rawValue, "size": $0.dimensions ?? "", "extended": $0.usesFormatField] as [String: Any] },
+        "filmEdgeFormats": FilmEdgeFormat.allCases.map(\.rawValue),
         "ratios": Dictionary(uniqueKeysWithValues: options.cropRatios.map { ($0.rawValue, $0.longToShort ?? 0) }),
         "quality": Dictionary(uniqueKeysWithValues: PreviewQuality.allCases.map { ($0.rawValue, Int($0.maxDimension)) }),
         "stocks": options.filmStocks.map(\.name), "namedStocks": options.filmStocks.filter(\.isNameOnly).map(\.name), "formats": options.formats.map(\.rawValue),

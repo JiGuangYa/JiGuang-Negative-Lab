@@ -90,7 +90,7 @@ struct Pipeline: Sendable {
         let plan = try OutputPlan(geometry, request.target, captionLines: request.frameLines.count, canvas: canvas)
         let mount = whole?.scaled(by: plan.scale, picture: .init(width: plan.width, height: plan.height))
         self.mount = mount
-        mountMask = mount?.paper()
+        mountMask = mount.flatMap { $0.holes.isEmpty ? nil : $0.paper() }
         let limit = plan.recipe?.longEdgeLimit(
             width: Double(canvas?.width ?? geometry.width), height: Double(canvas?.height ?? geometry.height),
             captionLines: request.frameLines.count)

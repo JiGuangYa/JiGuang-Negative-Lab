@@ -239,7 +239,7 @@ package extension LibraryStore {
         } else {
             tether?.exports.failures.remove(job.asset.id)
             var record = ExportRecord(job, date: job.finishedAt ?? .now)
-            record.filmEdge = filmEdge(around: job.asset)?.identity
+            record.filmEdge = filmEdge(for: job)?.identity
             tether?.exports.records[job.asset.id] = record
         }
     }

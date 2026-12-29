@@ -21,6 +21,11 @@ package extension LibraryStore {
         return rolls[location.roll].filmEdgeSource
     }
 
+    internal func filmEdge(for job: ExportJob) -> FilmEdgeSourceSnapshot? {
+        if let frozen = job.filmEdge { return frozen.source }
+        return filmEdge(around: job.asset)
+    }
+
     /// The size of the finished photo with the film around it.
     func filmEdgeCanvas(around asset: FilmAsset, picture: CGSize) -> CGSize {
         guard let mount = filmEdgeMount(around: asset, picture: picture) else { return picture }
@@ -48,9 +53,16 @@ package extension LibraryStore {
 
     // MARK: Choice
 
+    var filmEdgeBlock: FilmEdgeDetector.SourceFailure? {
+        if isLibraryWriteProtected { return .readOnly }
+        if selectedSection == .trash { return .noCandidate }
+        if isBatchRunning { return .busy }
+        return nil
+    }
+
     /// For all selected photos while they are developed together. Locked photos keep theirs.
     func setFilmEdgeChoice(_ choice: FilmEdgeChoice) {
-        guard selectedSection != .trash, let selectedAssetID else { return }
+        guard filmEdgeBlock == nil, let selectedAssetID else { return }
         let others = linkDevelopment ? changeable(effectiveSelectionIDs) : []
         let ids = Set(others).union([selectedAssetID]).filter { id in
             asset(withID: id).map { $0.isSlide != true && $0.adjustments.resolvedFilmEdgeChoice != choice } == true
@@ -78,7 +90,7 @@ package extension LibraryStore {
         return !isSourceMissing(asset) && asset.filmEdgeFingerprint == source.fingerprint
     }
 
-    /// Frames that may show whole sprocket holes: those with the most film
+    /// Single-frame negatives with the most film
     /// around the picture first, then in the order of the roll.
     var filmEdgeCandidates: [FilmAsset] {
         guard let roll = selectedAssetRoll else { return [] }
@@ -92,7 +104,8 @@ package extension LibraryStore {
     }
 
     func removeFilmEdgeSource() {
-        guard let roll = selectedAssetRoll else { return }
+        guard filmEdgeBlock == nil, let roll = selectedAssetRoll else { return }
+        cancelFilmEdgeMeasurement()
         filmEdgeMeasurement = .init()
         setFilmEdgeSource(nil, ofRoll: roll.id)
     }
@@ -100,7 +113,7 @@ package extension LibraryStore {
     /// Photos that show the edge are drawn again; no other photo changes.
     @discardableResult
     internal func setFilmEdgeSource(_ source: FilmEdgeSourceSnapshot?, ofRoll id: UUID) -> Bool {
-        guard let index = rolls.firstIndex(where: { $0.id == id }) else { return false }
+        guard !isLibraryWriteProtected, let index = rolls.firstIndex(where: { $0.id == id }) else { return false }
         if let source, !source.isValid || !source.isWithinStorageBudget || !rolls[index].assets.contains(where: { $0.id == source.assetID }) { return false }
         guard rolls[index].filmEdgeSource != source else { return true }
         guard registerUndo("本卷片边") else { return false }
@@ -110,50 +123,87 @@ package extension LibraryStore {
         return true
     }
 
+    /// A read can also start in the photo menu while the Frame inspector
+    /// is closed. Surface the same refusal in the workspace notice.
+    private func reportFilmEdgeMeasurement(_ status: FilmEdgeMeasurementStatus) {
+        filmEdgeMeasurement = status
+        guard status.phase == .refused else { return }
+        if let reason = status.reason {
+            let key = "filmEdge.reason.\(reason)"
+            repeatAnswer(.init(native: L10n.catalogueTitle(key, fallback: reason), key: key))
+        } else if let warning = status.warning {
+            repeatAnswer(.literal(warning))
+        }
+    }
+
     /// Reads the edge of a frame in full resolution, for its own roll.
-    func measureFilmEdgeSource(_ id: UUID) {
+    func measureFilmEdgeSource(_ id: UUID, format: FilmEdgeFormat = .perforated35) {
         filmEdgeMeasurementTask?.cancel()
-        guard let asset = asset(withID: id), let location = location(of: id) else { return }
-        let roll = rolls[location.roll].id
-        func refuse(_ reason: FilmEdgeDetector.SourceFailure) { filmEdgeMeasurement = .init(phase: .refused, reason: reason.rawValue) }
+        filmEdgeMeasurementTask = nil
+        filmEdgeMeasurementID = nil
+        func refuse(_ reason: FilmEdgeDetector.SourceFailure) { reportFilmEdgeMeasurement(.init(phase: .refused, reason: reason.rawValue)) }
+        if let reason = filmEdgeBlock { return refuse(reason) }
+        guard let asset = asset(withID: id), let location = location(of: id),
+              let roll = selectedAssetRoll?.id, rolls[location.roll].id == roll else { return refuse(.outsideRoll) }
+        let old = rolls[location.roll].filmEdgeSource
         guard asset.isSlide != true else { return refuse(.slide) }
-        guard let analysis = asset.filmAnalysis else { return refuse(.noBelievableAperture) }
+        guard asset.isConverted, asset.trashedAt == nil, asset.sourceCrop == nil else { return refuse(.noCandidate) }
+        guard let analysis = asset.filmAnalysis, format == .perforated35 || analysis.hasDetectedAperture
+        else { return refuse(.noBelievableAperture) }
+        guard !isSourceMissing(asset), let identity = PreviewSourceIdentity(asset) else { return refuse(.offline) }
         // The scan is read as it lies. The frame of a straightened photo was
         // found on the upright scan and stands askew on this one.
         let aperture = analysis.frame(on: nil), frame = analysis.effectiveAperture
         let level = analysis.manualAperture == nil ? analysis.apertureLevel : analysis.manualApertureLevel
         let engine = detailPipeline
+        let request = UUID()
+        filmEdgeMeasurementID = request
         filmEdgeMeasurement = .init(phase: .measuring)
         filmEdgeMeasurementTask = Task { [weak self] in
             let result: FilmEdgeMeasurementStatus
             do {
-                let measured = try await engine.measureFilmEdgeSource(for: asset, aperture: aperture, minimumLongEdge: 3_000)
-                guard !Task.isCancelled, let self else { return }
+                let measured = try await engine.measureFilmEdgeSource(for: asset, aperture: aperture, format: format) { [weak self] value in
+                    Task { @MainActor [weak self] in
+                        guard let self, filmEdgeMeasurementID == request, value > filmEdgeMeasurement.progress else { return }
+                        filmEdgeMeasurement = .init(phase: .measuring, progress: value)
+                    }
+                }
+                guard !Task.isCancelled, let self, filmEdgeMeasurementID == request else { return }
                 var edge = measured.snapshot
                 if let level, !measured.reliable {
                     let canvas = ScanCanvas(level)
                     edge.corners = [(frame.x, frame.y), (frame.maxX, frame.y), (frame.maxX, frame.maxY), (frame.x, frame.maxY)]
                         .map { canvas.scanPoint(for: NormalizedPoint(x: $0.0, y: $0.1)) }
                 }
-                // The scan may have been turned into another photo meanwhile.
-                guard self.asset(withID: id)?.url == asset.url, setFilmEdgeSource(edge, ofRoll: roll) else {
-                    throw FilmEdgeDetector.SourceFailure.outsideRoll
-                }
+                // Navigation is allowed. Changing the scan or its aperture
+                // during the decode must never overwrite another decision.
+                guard !isLibraryWriteProtected else { throw FilmEdgeDetector.SourceFailure.readOnly }
+                guard !isBatchRunning else { throw FilmEdgeDetector.SourceFailure.busy }
+                guard let owner = self.location(of: id), rolls[owner.roll].id == roll, edge.assetID == id,
+                      let current = self.asset(withID: id), current.trashedAt == nil else { throw FilmEdgeDetector.SourceFailure.outsideRoll }
+                guard current.isConverted, current.isSlide != true, current.filmEdgeFingerprint == asset.filmEdgeFingerprint,
+                      PreviewSourceIdentity(current) == identity, current.filmAnalysis?.frame(on: nil) == aperture,
+                      current.filmAnalysis?.effectiveAperture == frame, rolls[owner.roll].filmEdgeSource == old,
+                      edge.format == format else { throw FilmEdgeDetector.SourceFailure.sourceChanged }
+                guard setFilmEdgeSource(edge, ofRoll: roll) else { throw FilmEdgeDetector.SourceFailure.noBelievableAperture }
                 result = .init(phase: .ready, progress: 1)
             } catch let reason as FilmEdgeDetector.SourceFailure {
                 result = .init(phase: .refused, reason: reason.rawValue)
+            } catch is CancellationError {
+                result = .init(phase: .cancelled)
             } catch {
-                if error is CancellationError { return }
                 result = .init(phase: .refused, warning: error.localizedDescription)
             }
-            guard !Task.isCancelled, let self else { return }
-            filmEdgeMeasurement = result
+            guard !Task.isCancelled, let self, filmEdgeMeasurementID == request else { return }
+            reportFilmEdgeMeasurement(result)
+            filmEdgeMeasurementID = nil
             filmEdgeMeasurementTask = nil
         }
     }
 
     func cancelFilmEdgeMeasurement() {
         filmEdgeMeasurementTask?.cancel()
+        filmEdgeMeasurementID = nil
         filmEdgeMeasurementTask = nil
         filmEdgeMeasurement = .init(phase: .cancelled)
     }

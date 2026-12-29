@@ -78,9 +78,10 @@ struct CoreImageStudioEngine: StudioImageEngine {
     }
 
     func measureFilmEdgeSource(
-        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+        for asset: FilmAsset, aperture: NormalizedRect, format: FilmEdgeFormat,
+        progress: @Sendable (Double) -> Void
     ) async throws -> FilmEdgeDetector.SourceMeasurement {
-        try await pipeline.measureFilmEdgeSource(for: asset, aperture: aperture, minimumLongEdge: minimumLongEdge)
+        try await pipeline.measureFilmEdgeSource(for: asset, aperture: aperture, format: format, progress: progress)
     }
 
     func thumbnail(

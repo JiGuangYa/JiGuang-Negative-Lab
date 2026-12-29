@@ -81,7 +81,7 @@ package extension LibraryStore {
     func recordExport(_ job: ExportJob, date: Date = .now) {
         guard let asset = asset(withID: job.asset.id) else { return }
         var record = ExportRecord(job, date: date)
-        record.filmEdge = filmEdge(around: job.asset)?.identity
+        record.filmEdge = filmEdge(for: job)?.identity
         // A retried job may be older than a file that is still up to date.
         if exportState(of: asset) == .current, let last = asset.lastExport, !last.shows(record) { return }
         mutateAsset(asset.id) { $0.lastExport = record }

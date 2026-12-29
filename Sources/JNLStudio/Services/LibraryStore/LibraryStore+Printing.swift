@@ -59,9 +59,13 @@ package extension LibraryStore {
         guard let asset = asset(withID: id), let render = comparisonRender(nil, for: asset) else { throw CancellationError() }
         let edge = min(1600, max(200, maxDimension)), paper = printerPaper
         let picture: PrintRaster
-        if let known = photoPrintPicture, known.id == id, known.edge >= edge { picture = known.raster } else {
+        // Undo can restore another roll edge without changing the photo.
+        let film = render.fingerprint.filmEdge
+        if let known = photoPrintPicture, known.id == id, known.film == film, known.edge >= edge {
+            picture = known.raster
+        } else {
             picture = try await contactPicture(render, maxDimension: CGFloat(edge))
-            if photoPrint != nil { photoPrintPicture = (id, edge, picture) }
+            if photoPrint != nil { photoPrintPicture = (id, film, edge, picture) }
         }
         let engine = pipeline
         return try await Task.detached(priority: .userInitiated) {

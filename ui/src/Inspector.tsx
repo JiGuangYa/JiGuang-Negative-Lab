@@ -1,6 +1,6 @@
 import { ScrollViewer } from './design/ScrollViewer'
 import { GuideLink } from './Guide'
-import { guidePanels } from './bridge/generated/spec'
+import { filmEdgeFormats, guidePanels } from './bridge/generated/spec'
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
 import {
   Add12Regular,
@@ -1333,13 +1333,22 @@ export function Ratio({ a }: Photo) {
 /** The frame whose film edge the photos of this roll are shown in. */
 function RollEdge({ roll }: { roll: FilmRoll }) {
   const edge = useUI((s) => s.state.filmEdge)
+  const missing = useUI((s) => s.state.missingOriginals)
+  const [format, setFormat] = useState<(typeof filmEdgeFormats)[number]>(edge?.sourceFormat ?? filmEdgeFormats[0])
   const [picking, setPicking] = useState(false)
+  useEffect(() => {
+    setFormat(edge?.sourceFormat ?? filmEdgeFormats[0])
+    setPicking(false)
+  }, [roll.id, edge?.sourceFormat, edge?.sourceAssetID])
   if (!edge) return null
   const { measurement, sourceAssetID, sourceAvailable, candidates } = edge
+  const plain = format === 'unperforated120'
   const source = roll.assets.find((asset) => asset.id === sourceAssetID)
   const frames = candidates.flatMap((id) => roll.assets.find((asset) => asset.id === id) ?? [])
   const note =
-    measurement.phase === 'refused'
+    edge.blocked
+      ? t('filmEdge.reason.' + edge.blocked)
+      : measurement.phase === 'refused'
       ? measurement.reason
         ? t('filmEdge.reason.' + measurement.reason)
         : measurement.warning
@@ -1348,38 +1357,44 @@ function RollEdge({ roll }: { roll: FilmRoll }) {
         : undefined
   return (
     <div className="stack" data-feature="frame.roll-edge" data-phase={measurement.phase}>
+      <Pick data-feature="frame.roll-edge-format" value={format}
+        options={filmEdgeFormats} change={setFormat} format={(kind) => t('filmEdge.format.' + kind)}
+        disabled={!!edge.blocked || measurement.phase === 'measuring'} />
       {measurement.phase === 'measuring' ? (
         <div className="row" role="status">
-          <progress aria-label={t('filmEdge.measuring')} />
+          <progress aria-label={t('filmEdge.measuring')} value={measurement.progress || undefined} max={1} />
           <span className="grow">{t('filmEdge.measuring')}</span>
           <B onClick={() => void command({ type: 'filmEdge', action: 'cancelMeasurement' })}>{t('filmEdge.cancel')}</B>
         </div>
       ) : sourceAssetID ? (
         <div className="row">
-          {source && <Thumbnail a={source} width={72} slot="filmEdgeSource" />}
-          <span className="cut grow">{source?.filename}</span>
-          <B onClick={() => setPicking(true)}>{t('filmEdge.change')}</B>
-          <B onClick={() => void command({ type: 'filmEdge', action: 'clearSource' })}>{t('filmEdge.remove')}</B>
+          <span className={s.edgeSource}>{source && <Thumbnail a={source} width={72} slot="filmEdgeSource" />}</span>
+          <span className="cut grow">{edge.sourceFormat && t('filmEdge.format.' + edge.sourceFormat)} {source?.filename}</span>
+          <B disabled={!!edge.blocked} onClick={() => setPicking(true)}>{t('filmEdge.change')}</B>
+          <B disabled={!!edge.blocked} onClick={() => void command({ type: 'filmEdge', action: 'clearSource' })}>{t('filmEdge.remove')}</B>
         </div>
       ) : (
-        <B onClick={() => setPicking(true)}>{t('filmEdge.pick')}</B>
+        <B disabled={!!edge.blocked} onClick={() => setPicking(true)}>{t(plain ? 'filmEdge.pick120' : 'filmEdge.pick')}</B>
       )}
       {note && <small className="warn" role="status">{note}</small>}
       {picking && (
         <Sheet title={t('filmEdge.picker.title')} close={() => setPicking(false)} width={560}>
-          <p>{t('filmEdge.picker.hint')}</p>
+          <p>{t(plain ? 'filmEdge.picker.hint120' : 'filmEdge.picker.hint')}</p>
+          {!frames.length && <p role="status">{t('filmEdge.reason.noCandidate')}</p>}
           <div className={s.edgeFrames}>
             {frames.map((asset) => (
               <button
                 type="button"
                 key={asset.id}
+                disabled={missing.includes(asset.id)}
                 onClick={() => {
-                  void command({ type: 'filmEdge', action: 'chooseSource', sourceID: asset.id })
+                  void command({ type: 'filmEdge', action: 'chooseSource', sourceID: asset.id, format })
                   setPicking(false)
                 }}
               >
                 <Thumbnail a={asset} width={150} slot="filmEdgePicker" />
                 <span className="cut">{asset.filename}</span>
+                {missing.includes(asset.id) && <small>{t('filmEdge.reason.offline')}</small>}
               </button>
             ))}
           </div>
@@ -1390,6 +1405,7 @@ function RollEdge({ roll }: { roll: FilmRoll }) {
 }
 function Frame({ a }: Photo) {
   const batch = useUI((s) => !!s.state.batch)
+  const stateEdgeBlock = useUI((s) => s.state.filmEdge?.blocked)
   const r = useUI(currentRoll)!,
     p = r.flatFieldProfile
   const d = a.adjustments,
@@ -1516,12 +1532,13 @@ function Frame({ a }: Photo) {
                 data-feature="inspector.frame.sprockets"
                 label={t('filmEdge.choice')}
                 value={edge}
+                disabled={!!stateEdgeBlock}
                 options={['none', 'own', 'roll'] as const}
                 format={(value) => t('filmEdge.choice.' + value)}
                 change={(choice) => void command({ type: 'filmEdge', action: 'setChoice', choice })}
               />
               <p>{t('filmEdge.hint.' + edge)}</p>
-              {edge === 'roll' && <RollEdge roll={r} />}
+              {edge === 'roll' ? <RollEdge roll={r} /> : stateEdgeBlock && <small role="status">{t('filmEdge.reason.' + stateEdgeBlock)}</small>}
               <Pick
                 data-feature="inspector.frame.border"
                 value={d.borderTone}

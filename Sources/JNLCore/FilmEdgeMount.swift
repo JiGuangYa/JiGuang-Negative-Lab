@@ -21,7 +21,8 @@ public struct FilmEdgeMount: Equatable, Sendable {
     /// `orientation` is how the photo is turned for display. The edge turns
     /// with it, and once more if the picture stands across the opening.
     public init?(_ source: FilmEdgeSourceSnapshot, picture: FilmEdgePixelSize, orientation: FilmEdgeOrientation = .init()) {
-        guard source.isValid, picture.isValid, let holes = source.matte?.holes, !holes.isEmpty else { return nil }
+        let holes = source.matte?.holes ?? []
+        guard source.isValid, picture.isValid, !holes.isEmpty || source.filmBounds != nil else { return nil }
         let size = SIMD2(Double(source.sourceSize.width), Double(source.sourceSize.height))
         let c = source.corners.map { SIMD2($0.x, $0.y) * size }
         // The sides of the opening. A slightly crooked scan is put straight.
@@ -35,8 +36,9 @@ public struct FilmEdgeMount: Equatable, Sendable {
             let d = point * size - origin
             return SIMD2((d.x * up.y - d.y * up.x) / area, (along.x * d.y - along.y * d.x) / area)
         }
-        let left = inOpening([0, 0.5]).x, right = inOpening([1, 0.5]).x
-        let bottom = inOpening([0.5, 0]).y, top = inOpening([0.5, 1]).y
+        let film = source.filmBounds ?? .wholeFrame
+        let left = inOpening([film.x, 0.5]).x, right = inOpening([film.maxX, 0.5]).x
+        let bottom = inOpening([0.5, film.y]).y, top = inOpening([0.5, film.maxY]).y
         guard left <= 0, bottom <= 0, right >= 1, top >= 1 else { return nil }
 
         var turns = orientation.quarterTurns
@@ -53,10 +55,15 @@ public struct FilmEdgeMount: Equatable, Sendable {
             // Another shape lies whole in the opening, on film.
             hole = own > aspect ? [pixels.x, pixels.x / aspect] : [pixels.y * aspect, pixels.y]
         }
-        let x = Int((-low.x * hole.x + (hole.x - pixels.x) / 2).rounded()), y = Int(((high.y - 1) * hole.y + (hole.y - pixels.y) / 2).rounded())
         let full = (high - low) * hole
+        // A square picture in a 6×17 or masked panoramic gate can need
+        // just over 3× its width. Keep the old limit for full-frame mounts.
+        let panoramic = opening.max() / opening.min() > 1.85
+        let limit = pixels.max() * (source.filmBounds != nil || panoramic ? 4 : 3)
+        guard full.max().rounded() <= limit else { return nil }
+        let x = Int((-low.x * hole.x + (hole.x - pixels.x) / 2).rounded()), y = Int(((high.y - 1) * hole.y + (hole.y - pixels.y) / 2).rounded())
         let canvas = FilmEdgePixelSize(width: max(x + picture.width, Int(full.x.rounded())), height: max(y + picture.height, Int(full.y.rounded())))
-        guard max(canvas.width, canvas.height) <= max(picture.width, picture.height) * 3 else { return nil }
+        guard Double(max(canvas.width, canvas.height)) <= limit else { return nil }
         self.canvas = canvas
         self.picture = picture
         pictureX = x

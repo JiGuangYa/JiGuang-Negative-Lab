@@ -146,7 +146,9 @@ package extension LibraryStore {
         asset.snapshots = nil
         let key = thumbnailFingerprint(for: asset)
         if let known = testStripImages.first(where: { $0.key == key }) { return known.image }
-        let image = try await variantImage(of: asset, maxDimension: Self.testStripDimension)
+        let image = try await pipeline.mounting(filmEdge(around: asset)) {
+            try await variantImage(of: asset, maxDimension: Self.testStripDimension)
+        }
         try Task.checkCancellation()
         guard testStrip?.assetID == strip.assetID, testStrip?.cells.contains(where: { $0.values == values }) == true
         else { throw CancellationError() }

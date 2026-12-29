@@ -3210,6 +3210,21 @@
     ]
   },
   {
+    "id": "frame.roll-edge-format",
+    "area": "frame",
+    "titleZh": "实测 35 毫米和 120 片边",
+    "titleEn": "Measure 35 mm and 120 film edges",
+    "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
+    "windows": "ui/src/Inspector.tsx#RollEdge",
+    "tests": [
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/film-edge-formats.spec.ts",
+      "Tests/JNLCoreTests/MeasuredFilmEdgeTests.swift",
+      "Tests/JNLStudioTests/MeasuredFilmEdgeStoreTests.swift",
+      "Tests/JNLExportWriterTests/MeasuredFilmEdgeWriterTests.swift"
+    ]
+  },
+  {
     "id": "inspector.frame.border",
     "area": "inspector.frame",
     "titleZh": "边框底色",
