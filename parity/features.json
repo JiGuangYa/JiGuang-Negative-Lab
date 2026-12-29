@@ -5531,6 +5531,22 @@
     ]
   },
   {
+    "id": "sequence.compose",
+    "area": "sequence",
+    "titleZh": "拼接 2 至 6 张照片，导出或打印一张图片",
+    "titleEn": "Combine 2 to 6 developed frames for export or printing",
+    "mac": "Sources/JNLApp/Views/PhotoPrintView.swift#PhotoPrintView",
+    "windows": "ui/src/PhotoPrint.tsx#PhotoPrint",
+    "tests": [
+      "Tests/JNLCoreTests/FrameSequenceTests.swift",
+      "Tests/JNLStudioTests/FrameSequenceStoreTests.swift",
+      "Tests/JNLStudioBridgeTests/FrameSequenceBridgeTests.swift",
+      "Tests/JNLExportProofTests/FrameSequencePixelTests.swift",
+      "ui/e2e-real/frame-sequence.spec.ts",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "photoprint.show",
     "area": "photoprint",
     "titleZh": "打印照片",

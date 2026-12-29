@@ -87,8 +87,19 @@ extension StudioBridge {
             }
         case .photoPrint:
             let c = try read(PhotoPrintCommand.self)
-            if let settings = c.settings { s.photoPrintSettings = settings.normalized }
+            guard c.token == s.photoPrint?.sequence?.token else { throw StudioError.invalid }
+            if let settings = c.settings, c.token == nil { s.photoPrintSettings = settings.normalized }
             switch c.action {
+            case .compose: try run(.composeFrames)
+            case .earlier, .later:
+                guard let frame = c.frame else { throw StudioError.invalid }
+                s.moveSequenceFrame(frame, earlier: c.action == .earlier)
+            case .changeSequence:
+                guard let options = c.sequence, options.valid else { throw StudioError.invalid }
+                s.changeSequence(options, group: c.group)
+            case .undoSequence: s.undoSequenceChange()
+            case .exportSequence: s.exportSequence()
+            case .printSequence: s.printSequence(margin: c.margin ?? s.photoPrintSettings.margin)
             case .open: try run(.printPhotos)
             case .print: s.printPhotos()
             case .cancel: s.cancelPhotoPrint()

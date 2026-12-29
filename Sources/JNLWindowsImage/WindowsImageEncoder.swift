@@ -163,4 +163,75 @@ package enum WindowsImageEncoder {
         if recipe.isFlatMaster && !written { throw RenderError.invalidImage }
         return written
     }
+    /// A finished strip has no donor of camera EXIF or catalogue metadata.
+    package static func writeSequence(_ pixels: SequencePixels, to url: URL, recipe: ExportRecipe) throws {
+        _ = try write(to: url, recipe: recipe, metadata: nil, version: nil, kind: recipe.format == .jpeg ? 0 : 1,
+                      sourceURL: nil) { start, write, rows in
+            try start(pixels.width, pixels.height)
+            for first in stride(from: 0, to: pixels.height, by: rows) {
+                try Task.checkCancellation()
+                let tile = RenderedPixels(pixels, colorSpace: recipe.colorSpace, rows: first..<min(first + rows, pixels.height))
+                try write(tile.data, tile.height)
+            }
+        }
+    }
+
+    private static func write(
+        to url: URL, recipe: ExportRecipe, metadata: ExportMetadata?, version: String?, kind: Int32, sourceURL: URL?,
+        render: ((Int, Int) throws -> Void, (Data, Int) throws -> Void, Int) throws -> Void
+    ) throws -> Bool {
+        let gray = recipe.grayscale == true
+        let profile = recipe.outputProfile
+        let rows = 64
+        var writer: OpaquePointer?
+        var catalog = recipe.embedded(metadata)
+        let dated = catalog?.originalTime != nil
+        let camera = try (kind == 0 || (kind == 1 && dated) ? sourceURL : nil).map { try CameraEXIF(source: $0) }
+        if dated, let scan = camera?.scanTime { catalog?.digitizedAt = scan }
+        var exif = Data()
+        func check(_ status: Int32) throws {
+            // These HRESULTs come specifically from writing the destination.
+            // Preserve the underlying storage fault for the shared queue.
+            switch UInt32(bitPattern: status) {
+            case 0x8003_0070, 0x8007_0070, 0x8007_0027: throw CocoaError(.fileWriteOutOfSpace)
+            case 0x8003_0005, 0x8007_0005, 0x8007_0013: throw CocoaError(.fileWriteNoPermission)
+            default:
+                if status < 0 { throw WindowsImageDecoderError.windowsImagingFailure(status) }
+            }
+        }
+        func start(_ width: Int, _ height: Int) throws {
+            guard width <= Int(UInt32.max) / 8 / rows, height <= Int(UInt32.max) else {
+                throw RenderError.invalidImage
+            }
+            let resolution = recipe.pixelsPerInch(width: width, height: height)
+            if kind == 0, let camera = camera ?? (dated ? CameraEXIF() : nil) {
+                exif = camera.segment(width: width, height: height, colorSpace: recipe.colorSpace,
+                                      catalog: catalog, version: version, gray: gray, resolution: resolution)
+            }
+            try check(WindowsFile.withCodecPath(url) { path in
+                profile.withUnsafeBytes { bytes in
+                    jnl_writer_create(path, kind, UInt32(width), UInt32(height), Int32(recipe.bitDepth.rawValue),
+                                      gray ? 1 : 0, Float(recipe.jpegQuality), Double(resolution ?? 72), bytes.bindMemory(to: UInt8.self).baseAddress,
+                                      UInt32(bytes.count), &writer)
+                }
+            })
+        }
+        func write(_ data: Data, _ count: Int) throws {
+            try check(data.withUnsafeBytes {
+                jnl_writer_write(writer, $0.bindMemory(to: UInt8.self).baseAddress, UInt32(count))
+            })
+        }
+        do {
+            defer { jnl_writer_close(writer) }
+            try render(start, write, rows)
+            try check(jnl_writer_commit(writer))
+        }
+        try Task.checkCancellation()
+        let packet = catalog.map { XMP.packet($0, version: version) }
+        guard recipe.isFlatMaster || packet != nil || !exif.isEmpty || kind == 2 else { return true }
+        let written = try XMP.embed(packet ?? Data(), at: url, kind: kind, exif: exif, dates: catalog,
+                                    fields: [(270, recipe.imageDescription), (315, catalog?.creator), (33432, catalog?.rights)])
+        if recipe.isFlatMaster && !written { throw RenderError.invalidImage }
+        return written
+    }
 }

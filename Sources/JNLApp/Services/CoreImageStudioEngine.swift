@@ -27,7 +27,7 @@ extension StudioImage {
 
 /// Each instance owns a separate render actor, just as the three queues
 /// (interactive preview, zoom and export) did before the store moved.
-struct CoreImageStudioEngine: StudioImageEngine {
+struct CoreImageStudioEngine: SequenceEngine {
     private let pipeline = ImagePipeline(text: CoreTextRasterizer())
 
     var typesetter: (any TextRasterizer)? { CoreTextRasterizer() }
@@ -277,6 +277,22 @@ struct CoreImageStudioEngine: StudioImageEngine {
             rollDensityReference: rollDensityReference, to: destination, recipe: recipe,
             metadata: metadata
         )
+    }
+
+    func sequenceFrame(_ input: SequenceInput, recipe: ExportRecipe) async throws -> SequencePixels {
+        try await pipeline.sequenceFrame(input, recipe: recipe)
+    }
+
+    func sequenceColor(_ srgb: RGBValue, in space: ExportColorSpace) throws -> RGBValue {
+        guard let profile = CGColorSpace(iccData: ICCProfile.data(for: space) as CFData),
+              let color = CGColor(srgbRed: srgb.red, green: srgb.green, blue: srgb.blue, alpha: 1)
+                .converted(to: profile, intent: .relativeColorimetric, options: nil)?.components,
+              color.count >= 3 else { throw ImagePipelineError.renderFailed }
+        return RGBValue(red: color[0], green: color[1], blue: color[2])
+    }
+
+    func writeSequence(_ pixels: SequencePixels, to file: URL, recipe: ExportRecipe) async throws {
+        try await pipeline.writeSequence(pixels, to: file, recipe: recipe)
     }
 
     func readExportProof(_ jpeg: Data, x: Double, y: Double) throws -> (ExportProofCrop, StudioImage) {

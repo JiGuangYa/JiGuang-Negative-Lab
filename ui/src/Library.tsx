@@ -545,6 +545,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           )}
           <SubMenu name="output">
             <Action menu data-feature="edit.external" label={rowLabel({ command: 'externalEdit' })} {...target('externalEdit')} />
+            <Action menu data-feature="sequence.compose" {...target('composeFrames')} />
             <Action menu data-feature="photoprint.show" {...target('printPhotos')} />
           </SubMenu>
           {offline && <Action data-feature="library.relink" {...target('relinkPhoto')} />}

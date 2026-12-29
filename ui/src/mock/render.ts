@@ -1,5 +1,7 @@
+import { sequenceLayout } from './frameSequence'
+import { sequenceBounds, sequencePapers } from '../bridge/generated/spec'
 import type {
-  ExportProofCrop, ExportRecipe, RadialLocalAdjustment, ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, HealSpot, MonochromeSettings, NormalizedPoint, NormalizedRect, PhotoPrintSettings, PixelRequest,
+  FrameSequenceSettings, ExportProofCrop, ExportRecipe, RadialLocalAdjustment, ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, HealSpot, MonochromeSettings, NormalizedPoint, NormalizedRect, PhotoPrintSettings, PixelRequest,
 } from '../bridge/generated/studio'
 import { curveValues } from '../bridge/curve'
 import { around, flipY } from '../bridge/picture'
@@ -21,6 +23,7 @@ type Work = {
   caption?: (string | false | undefined)[]
   card?: { name: string; film: string; note: string; hint: string; link: string; rows: [string, string][] }
   map?: MapPage
+  sequence?: { settings: FrameSequenceSettings; cells: Omit<Work, 'request' | 'key'>[] }
   contact?: {
     recipe: ContactSheetRecipe
     cells: (Omit<Work, 'request' | 'key'> & { texts: Record<ContactSheetAnnotation, string>; missing: boolean })[]
@@ -49,10 +52,13 @@ async function drain() {
   }
   pending.delete(job.key)
   try {
-    if (job.contact) await Promise.all(job.contact.cells.map((cell) => prepare(cell.index)))
+    if (job.sequence) await Promise.all(job.sequence.cells.map((cell) => prepare(cell.index)))
+    else if (job.contact) await Promise.all(job.contact.cells.map((cell) => prepare(cell.index)))
     else await prepare(job.index)
     const { width, height, data } = job.proof
       ? await demoJPEG(job, job.proof)
+      : job.sequence
+      ? combined(job, job.sequence)
       : job.contact
       ? contactSheet(job, job.contact)
       : job.request.frame
@@ -600,6 +606,21 @@ function recipeCard(image: ImageData, { name, film, note, hint, link, rows }: No
 }
 
 // JNLCore's PrintPlacement on an A4 printer that cannot reach the outer 4.2 mm.
+function combined(job: Work, { settings, cells }: NonNullable<Work['sequence']>) {
+  const layout = sequenceLayout(cells.map((x) => x.asset), settings, Math.min(job.request.maxDimension, sequenceBounds.preview))
+  const paper = new OffscreenCanvas(layout.width, layout.height).getContext('2d')!
+  paper.fillStyle = 'rgb(' + sequencePapers[settings.background].join(',') + ')'
+  paper.fillRect(0, 0, layout.width, layout.height)
+  for (const [i, cell] of cells.entries()) {
+    const [x, y, width, height] = layout.cells[i]
+    const image = render({ ...job, ...cell, request: { ...job.request, maxDimension: Math.max(128, width, height) } })
+    const photo = new OffscreenCanvas(image.width, image.height)
+    photo.getContext('2d')!.putImageData(image, 0, 0)
+    paper.drawImage(photo, x, y, width, height)
+  }
+  return paper.getImageData(0, 0, layout.width, layout.height)
+}
+
 function printed(photo: ImageData, { fit, margin }: PhotoPrintSettings, edge: number) {
   const unit = edge / 297,
     canvas = new OffscreenCanvas(Math.round(210 * unit), edge),

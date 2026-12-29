@@ -67,7 +67,9 @@ package extension LibraryStore {
 
     private var originalFiles: [URL] {
         // Also those in the trash, and those a waiting job still reads.
-        Array(Set(rolls.flatMap(\.assets).map(\.url) + exportJobs.map(\.asset.url)))
+        Array(Set(rolls.flatMap(\.assets).map(\.url) + exportJobs.flatMap {
+            $0.sequence?.sources.map(\.asset.url) ?? [$0.asset.url]
+        }))
     }
 
     internal var knownExports: [(url: URL, photo: UUID)] {

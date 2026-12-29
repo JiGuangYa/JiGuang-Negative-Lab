@@ -47,7 +47,7 @@ package struct StudioMenu: Identifiable, Sendable {
         ]),
         .init(id: .edit, sections: [
             [.command(.undo), .command(.redo)],
-            [.command(.copyPhotos)],
+            [.command(.copyPhotos), .command(.composeFrames)],
             [.command(.copy), .command(.paste), .command(.selectivePaste), .command(.reuse)],
             [.command(.search), .submenu(.rollList, [[.command(.filterRolls)], RollGrouping.allCases.map { .command(.groupRolls($0)) }])],
         ]),

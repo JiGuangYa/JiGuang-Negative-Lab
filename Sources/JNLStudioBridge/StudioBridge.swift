@@ -365,8 +365,10 @@ package final class StudioBridge {
                             try sendPixels(p, raster)
                             return try reply(nil as Bool?)
                         }
-                        if p.contactSheet != nil || p.photoPrint != nil || p.recipe != nil || p.printMap == true {
-                            let page = if p.printMap == true {
+                        if p.contactSheet != nil || p.photoPrint != nil || p.recipe != nil || p.printMap == true || p.sequenceToken != nil {
+                            let page = if let token = p.sequenceToken {
+                                try await store.sequencePreview(token: token, revision: p.renderRevision, maxDimension: p.maxDimension)
+                            } else if p.printMap == true {
                                 try await store.printMapImage(maxDimension: p.maxDimension)
                             } else if let picture = p.recipe {
                                 try await store.recipeImage(picture, maxDimension: p.maxDimension)

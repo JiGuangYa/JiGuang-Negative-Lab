@@ -2705,6 +2705,21 @@
         "action": {
           "$ref": "#/$defs/PhotoPrintAction"
         },
+        "token": {
+          "type": "string"
+        },
+        "frame": {
+          "type": "string"
+        },
+        "sequence": {
+          "$ref": "#/$defs/FrameSequenceSettings"
+        },
+        "group": {
+          "type": "string"
+        },
+        "margin": {
+          "type": "number"
+        },
         "settings": {
           "$ref": "#/$defs/PhotoPrintSettings"
         }
@@ -2718,7 +2733,44 @@
         "open",
         "print",
         "cancel",
-        "close"
+        "close",
+        "compose",
+        "earlier",
+        "later",
+        "changeSequence",
+        "undoSequence",
+        "exportSequence",
+        "printSequence"
+      ]
+    },
+    "FrameSequenceSettings": {
+      "type": "object",
+      "properties": {
+        "vertical": {
+          "type": "boolean"
+        },
+        "gap": {
+          "type": "integer"
+        },
+        "background": {
+          "$ref": "#/$defs/FrameMatte"
+        },
+        "longEdge": {
+          "type": "integer"
+        },
+        "format": {
+          "$ref": "#/$defs/ExportFileFormat"
+        },
+        "colorSpace": {
+          "$ref": "#/$defs/ExportColorSpace"
+        }
+      },
+      "required": [
+        "vertical",
+        "gap",
+        "background",
+        "format",
+        "colorSpace"
       ]
     },
     "PhotoPrintSettings": {
@@ -5589,6 +5641,21 @@
             "action": {
               "$ref": "#/$defs/PhotoPrintAction"
             },
+            "token": {
+              "type": "string"
+            },
+            "frame": {
+              "type": "string"
+            },
+            "sequence": {
+              "$ref": "#/$defs/FrameSequenceSettings"
+            },
+            "group": {
+              "type": "string"
+            },
+            "margin": {
+              "type": "number"
+            },
             "settings": {
               "$ref": "#/$defs/PhotoPrintSettings"
             }
@@ -7081,6 +7148,9 @@
         },
         "photoPrintSettings": {
           "$ref": "#/$defs/PhotoPrintSettings"
+        },
+        "sequenceExportProgress": {
+          "type": "number"
         },
         "webAlbum": {
           "$ref": "#/$defs/WebAlbumState"
@@ -10212,6 +10282,15 @@
     "PhotoPrintState": {
       "type": "object",
       "properties": {
+        "sequence": {
+          "$ref": "#/$defs/FrameSequenceState"
+        },
+        "sequenceBlock": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "count": {
           "type": "integer"
         },
@@ -10247,6 +10326,62 @@
         "paper",
         "width",
         "height"
+      ]
+    },
+    "FrameSequenceState": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string"
+        },
+        "order": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "settings": {
+          "$ref": "#/$defs/FrameSequenceSettings"
+        },
+        "prepared": {
+          "type": "integer"
+        },
+        "preparing": {
+          "type": "boolean"
+        },
+        "canUndo": {
+          "type": "boolean"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        },
+        "problem": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "exportBlock": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        }
+      },
+      "required": [
+        "token",
+        "order",
+        "revision",
+        "settings",
+        "prepared",
+        "preparing",
+        "canUndo"
       ]
     },
     "WebAlbumState": {
@@ -12540,6 +12675,9 @@
           "$ref": "#/$defs/MatchPicture"
         },
         "proofToken": {
+          "type": "string"
+        },
+        "sequenceToken": {
           "type": "string"
         }
       },

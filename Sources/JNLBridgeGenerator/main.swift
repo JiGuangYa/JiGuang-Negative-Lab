@@ -168,6 +168,13 @@ private func generate() throws {
         "sameNamePolicies": options.sameNamePolicies.map(\.rawValue),
         "shapes": options.frameShapes.map(\.rawValue), "mattes": options.frameMattes.map(\.rawValue),
         "captions": options.frameCaptions.map(\.rawValue),
+        "sequenceDefaults": try JSONSerialization.jsonObject(with: JSONEncoder().encode(FrameSequenceSettings())),
+        "sequenceBounds": ["min": FrameSequenceSettings.counts.lowerBound, "max": FrameSequenceSettings.counts.upperBound,
+                           "gap": FrameSequenceSettings.gaps.upperBound, "preview": FrameSequenceSettings.previewEdge,
+                           "edge": ExportRecipe.longEdgeRange.upperBound, "pixels": FrameSequenceSettings.outputPixels],
+        "sequencePapers": Dictionary(uniqueKeysWithValues: options.frameMattes.map {
+            ($0.rawValue, [$0.paper.red, $0.paper.green, $0.paper.blue].map { Int(($0 * 255).rounded()) })
+        }),
         "printFits": options.printFits.map(\.rawValue),
         "printMargin": [PhotoPrintSettings.marginRange.lowerBound, PhotoPrintSettings.marginRange.upperBound, 1],
         "photoPrint": try JSONSerialization.jsonObject(with: JSONEncoder().encode(PhotoPrintSettings())),

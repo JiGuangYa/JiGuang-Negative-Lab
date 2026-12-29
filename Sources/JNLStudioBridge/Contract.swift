@@ -166,6 +166,11 @@ package struct PixelRequest: Codable, Sendable {
     /// A photo in the open matching panel.
     package let match: MatchPicture?
     package var proofToken: UUID?
+    package var sequenceToken: UUID?
+
+    /// The composed preview is an opaque sRGB print raster. Keep the
+    /// existing display pipeline for every other preview purpose.
+    package var previewColorSpace: String { sequenceToken == nil ? "display-p3" : "srgb" }
 }
 
 enum Appearance: String, Codable {
@@ -331,7 +336,23 @@ struct ContactSheetState: Codable {
     let sent: [StudioPhrase]?
 }
 
+struct FrameSequenceState: Codable {
+    let token: UUID
+    let order: [UUID]
+    let revision: Int
+    let settings: FrameSequenceSettings
+    let prepared: Int
+    let preparing: Bool
+    let canUndo: Bool
+    let width: Int?
+    let height: Int?
+    let problem: [StudioPhrase]?
+    let exportBlock: [StudioPhrase]?
+}
+
 struct PhotoPrintState: Codable {
+    let sequence: FrameSequenceState?
+    let sequenceBlock: [StudioPhrase]?
     let count: Int
     let offline: [String]
     let undeveloped: [String]
@@ -759,6 +780,7 @@ struct StudioState: Codable {
     let contactSheetRecipe: ContactSheetRecipe
     let photoPrint: PhotoPrintState?
     let photoPrintSettings: PhotoPrintSettings
+    let sequenceExportProgress: Double?
     let webAlbum: WebAlbumState?
     let webAlbumRecipe: WebAlbumRecipe
     let recipe: RecipeState?
@@ -1211,10 +1233,16 @@ enum ContactSheetAction: String, Codable {
 
 enum PhotoPrintAction: String, Codable {
     case open, print, cancel, close
+    case compose, earlier, later, changeSequence, undoSequence, exportSequence, printSequence
 }
 
 struct PhotoPrintCommand: Codable {
     let action: PhotoPrintAction
+    let token: UUID?
+    let frame: UUID?
+    let sequence: FrameSequenceSettings?
+    let group: UUID?
+    let margin: Double?
     let settings: PhotoPrintSettings?
 }
 

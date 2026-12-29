@@ -599,6 +599,17 @@ GPX 地点只保存在图库中，不写入 CSV、导出的照片或网页相册
 
 颜色由打印机驱动管理，可能和屏幕不完全一样。先打一张小的试试。
 
+### 拼接照片
+
+选中 2 至 6 张已显影的照片，在“编辑”菜单中选择[拼接照片](app:command/composeFrames)。也可以在[打印照片](app:command/printPhotos)中打开，或者右击选中的照片，在“修图与打印”里打开。所有原片都要在线。
+
+点按箭头前移或后移照片，也可以用 Tab 键移到按钮上，按空格键调整。横排时各张等高，竖排时各张等宽，以最小的那张为准，不放大。每张保留自己的裁切、旋转和显影效果。间距按共同边长的百分比计算，设为零时两张紧贴。
+
+预览下方显示像素尺寸。单张原片最多 8000 万像素，还受电脑性能限制。拼图最多 4800 万像素，长边不超过 30000 像素。完整尺寸太大时，可以缩小长边。
+
+- 点按**导出拼图**并选好文件夹后，拼图会加入队列，按所选色彩空间生成一个 JPEG 或 16 位 TIFF 文件。重名时自动加序号。文件不含原片信息。可在导出队列中取消或重试。队列保留当时的顺序和调整。原片或校正资料变更后，请重新拼接。
+- 点按**打印**，按所选边距把整张拼图放在一页上，以 sRGB 发送。两种操作都不会更改胶卷或单张照片。
+
 <!-- topic: web-album -->
 ## 网页相册
 [导出网页相册](app:command/webAlbum)做成一个网页，朋友用浏览器就能看。可以存成一个文件夹，也可以装进一个 HTML 文件直接发送。
@@ -1567,6 +1578,17 @@ On Windows, run the [command line](topic:command-line) in PowerShell with `--jso
 [Print Photos](app:command/printPhotos) puts one photo on each page and turns the page as needed. “Fit paper” shows the whole photo. “Fill” cuts off what does not fit. Printer, paper and copies are chosen in the print window of the system.
 
 The printer driver looks after the colours, so they may differ from the screen. Try a small print first.
+
+### Combine frames
+
+Select two to six developed photos. Choose **Edit** → [Combine Frames](app:command/composeFrames). You can also start in [Print Photos](app:command/printPhotos) or in the output submenu on a selected photo. All originals must be online.
+
+Use the arrow buttons to move a frame earlier or later, or focus a button with Tab and press Space. Choose a row or a column. A row matches heights and a column matches widths, without enlarging the smallest frame. Each crop, rotation and development stays intact. The gap is a percentage of that common side. Set it to zero for touching edges.
+
+Check the pixel dimensions under the preview. A source can have up to 80 megapixels, subject to the computer’s limit. The combined picture can have up to 48 megapixels and a 30,000 px long edge. If full size is too large, choose a shorter edge.
+
+- **Export Picture** queues one new JPEG or 16-bit TIFF in the chosen colour space. Choose a folder. JNL adds a number if the name is taken. The file contains no source metadata. Cancel or retry in the export queue. It keeps the order and edits you chose. If a scan or calibration changes, combine the frames again.
+- **Print** fits the whole picture on one sheet with the chosen margin. The printer receives sRGB. Neither action changes the roll or the individual photos.
 
 <!-- topic: web-album -->
 ## Web albums

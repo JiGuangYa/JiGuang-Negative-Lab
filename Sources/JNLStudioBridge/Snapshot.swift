@@ -264,10 +264,18 @@ extension StudioBridge {
             contactSheetRecipe: s.contactSheetRecipe,
             photoPrint: s.photoPrint.map {
                 let paper = s.printerPaper
-                return .init(count: $0.assetIDs.count, offline: $0.offline, undeveloped: $0.undeveloped, printed: $0.printed,
+                let sequence = $0.sequence.map { draft in
+                    let size = draft.layout
+                    return FrameSequenceState(token: draft.token, order: draft.order, revision: draft.revision,
+                        settings: draft.settings, prepared: draft.prepared, preparing: draft.preparing, canUndo: draft.canUndo,
+                        width: size?.width, height: size?.height, problem: draft.problem?.parts,
+                        exportBlock: s.exportQueueProtectionNotice?.parts)
+                }
+                return .init(sequence: sequence, sequenceBlock: s.sequenceBlock?.parts, count: $0.assetIDs.count,
+                             offline: $0.offline, undeveloped: $0.undeveloped, printed: $0.printed,
                              paper: paper.title, width: paper.width, height: paper.height)
             },
-            photoPrintSettings: s.photoPrintSettings,
+            photoPrintSettings: s.photoPrintSettings, sequenceExportProgress: s.sequenceExportProgress,
             webAlbum: s.webAlbum.map {
                 .init(photos: Array($0.assetIDs.prefix(24)), count: $0.assetIDs.count, leftOut: $0.leftOut, title: $0.title,
                       details: $0.details, note: $0.note, written: $0.written, file: $0.file?.path)
