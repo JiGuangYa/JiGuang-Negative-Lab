@@ -3805,6 +3805,7 @@ struct JNLStoreDiagnostics {
 
     private static func checkExportFileCommit(root: URL) async throws {
         let folder = root.appendingPathComponent("export-commit", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         let destination = folder.appendingPathComponent("frame.jpg")
         let job = ExportJob(
             asset: FilmAsset(url: root.appendingPathComponent("input.png")), destinationURL: destination, recipe: .standardJPEG
