@@ -1,3 +1,4 @@
+import type AxeBuilder from '@axe-core/playwright'
 import { expect, type Page, type Locator } from '@playwright/test'
 export const feature = (root: Page | Locator, id: string) =>
   root.locator('[data-feature="' + id + '"]').first()
@@ -20,7 +21,7 @@ export async function load(page: Page, query = '', clock?: 'paused') {
     else await ready
   }
 }
-/** Advance a paused page while a preview or axe needs its timers. The original
+/** Advance a paused page while a preview needs its timers. The original
  * check runs once and keeps its own deadline. */
 export async function runWithFrames<T>(page: Page, work: Promise<T>) {
   let pending = true
@@ -28,6 +29,15 @@ export async function runWithFrames<T>(page: Page, work: Promise<T>) {
   void work.then(done, done)
   while (pending) await page.clock.runFor(16)
   return work
+}
+/** Axe opens and closes a second page to finish the audit. The clock belongs
+ * to both pages, so let it run by itself until that page has closed. */
+export async function auditWithClock(page: Page, audit: AxeBuilder) {
+  await page.clock.resume()
+  const result = await audit.analyze()
+  const now = await page.evaluate(() => Date.now())
+  await page.clock.pauseAt(now + 60_000)
+  return result
 }
 export const tab = (p: Page, name: string) => feature(p, 'inspector.' + name).click()
 export async function drag(page: Page, el: Locator, dx: number, dy: number, x = 0.5, y = 0.5) {

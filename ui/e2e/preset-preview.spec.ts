@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { click, feature, load, runWithFrames } from './helpers'
+import { auditWithClock, click, feature, load, runWithFrames } from './helpers'
 
 const row = (page: Page, index: number) => page.locator('[data-preset]').nth(index)
 const overlay = (page: Page) => page.locator('canvas[data-preset-shown]')
@@ -18,7 +18,7 @@ test('pointing at a preset shows it and changes nothing', async ({ page }) => {
   await expect(page.locator('[data-preset] canvas[data-ready]')).toHaveCount(5)
   await expect(overlay(page)).toHaveCount(0)
   // A menu floats above the landmarks of the page.
-  const { violations } = await runWithFrames(page, new AxeBuilder({ page }).disableRules('region').analyze())
+  const { violations } = await auditWithClock(page, new AxeBuilder({ page }).disableRules('region'))
   expect(violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
   await row(page, 2).hover()
   await runWithFrames(page, shows(page, 2))

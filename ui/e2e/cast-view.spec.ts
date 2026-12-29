@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { click, feature, load, runWithFrames, tab } from './helpers'
+import { auditWithClock, click, feature, load, runWithFrames, tab } from './helpers'
 
 const badge = (page: Page) => feature(page, 'preview.cast-reading')
 const layer = (page: Page) => page.locator('[data-feature="preview.clipping"][data-cast] canvas')
@@ -24,7 +24,7 @@ test('G keeps the magnified cast on, a held G only shows it', async ({ page }) =
   await expect(layer(page)).toBeVisible()
   expect(await spread(page, true)).not.toBe(plain)
   expect(await spread(page, false)).toBe(plain)
-  const { violations } = await runWithFrames(page, new AxeBuilder({ page }).analyze())
+  const { violations } = await auditWithClock(page, new AxeBuilder({ page }))
   expect(violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([])
   await page.keyboard.press('g')
   await expect(badge(page)).toHaveCount(0)
