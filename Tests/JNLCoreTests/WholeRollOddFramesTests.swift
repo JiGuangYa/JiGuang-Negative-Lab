@@ -319,6 +319,58 @@ struct WholeRollOddFramesTests {
         #expect(rows.count > scenarios.count + 2)
     }
 
+    @Test("Borderless chart error against the true linear colours at different scan exposures")
+    func borderlessChartError() throws {
+        let green = SimulatedFilm().unexposed.green
+        // 10 crops in 30 scans. The second step has just one verified
+        // border, so it cannot supply an absolute median on its own.
+        let cases: [(name: String, gains: [Double], tags: Bool)] = [
+            ("constant", Array(repeating: 0.6, count: 30), true),
+            ("step", Array(repeating: 0.4, count: 24) + Array(repeating: 0.8, count: 6), true),
+            ("variable", (0..<30).map { (0.15 + 0.33 * Double($0) / 29) / green }, true),
+            ("untagged", (0..<30).map { (0.15 + 0.33 * Double($0) / 29) / green }, false)
+        ]
+        var rows = ["| scan | darkest patch | shared crops | mean ΔE00 | p95 ΔE00 |", "|---|---:|---:|---:|---:|"]
+        let darkest = [23, 22, 21]
+        for (name, gains, tags) in cases {
+            for patch in darkest {
+                let dark = ColorChecker.referenceLinear[patch]
+                let truth = ColorChecker.referenceLinear.filter { $0.average >= dark.average }
+                let frames = gains.enumerated().map { index, gain -> Frame in
+                    let crop = index < 24 ? index % 5 == 1 : index != 29
+                    var value = frame(index: index, border: !crop, scanGain: gain,
+                                      maximumScene: Self.neutralWhite, darkScene: dark)
+                    if tags {
+                        let iso = name == "variable" && index.isMultiple(of: 2) ? 200.0 : 100.0
+                        value.analysis.densityStatistics?.scanSession = DensityScanSession(
+                            camera: "Camera", exposureTimeSeconds: gain / iso, apertureFNumber: 8, isoSpeed: iso)
+                    }
+                    return value
+                }
+                var errors: [Double] = [], shared = 0
+                for crop in frames where !crop.border {
+                    let reference = RollDensityReference.make(from: frames.map(\.analysis), flatFieldRevision: nil,
+                                                              scanSession: crop.analysis.densityStatistics?.scanSession)
+                    if DensityDevelopmentProfile(analysis: crop.analysis, rollReference: reference).filmBaseOrigin == .roll {
+                        shared += 1
+                    }
+                    let actual = render(crop, samples: truth, roll: reference)
+                    errors += zip(actual, truth).map {
+                        ColorScience.deltaE2000(ColorScience.lab(fromLinearSRGB: $0), ColorScience.lab(fromLinearSRGB: $1))
+                    }
+                }
+                let mean = errors.reduce(0, +) / Double(errors.count)
+                let p95 = errors.sorted()[Int(ceil(0.95 * Double(errors.count))) - 1]
+                let metrics = [mean, p95].map { String(format: "%.6f", $0) }.joined(separator: " | ")
+                rows.append("| \(name) | \(patch) | \(shared)/10 | \(metrics) |")
+                #expect(shared == (tags ? 10 : 0), "\(name), patch \(patch)")
+            }
+        }
+        if let path = ProcessInfo.processInfo.environment["JNL_BASE_REPORT"] {
+            try (rows.joined(separator: "\n") + "\n").write(to: URL(fileURLWithPath: path), atomically: true, encoding: .utf8)
+        }
+    }
+
     @Test("Known issue: a scanner exposure step loses one shared reference")
     func exposureStepKnownIssue() throws {
         let baseline = (0..<15).map { index in
