@@ -108,12 +108,19 @@ package struct FileDevelopment: Sendable {
         var photos = [URL]()
         for url in inputs {
             guard !Task.isCancelled else { return [] }
+            #if os(Windows)
+            guard let entries = WindowsFile.commandInputs(url) else {
+                photos.append(url)
+                continue
+            }
+            #else
             var directory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &directory), directory.boolValue else {
                 photos.append(url)
                 continue
             }
             let entries = LibraryStore.expandURL(URL(fileURLWithPath: url.path, isDirectory: true))
+            #endif
             guard !Task.isCancelled else { return [] }
             let found = entries
                 .filter { !$0.hasDirectoryPath && extensions.contains($0.pathExtension.lowercased()) }
@@ -219,7 +226,11 @@ package struct FileDevelopment: Sendable {
                     let original = Failure(text("cli.original", "The output would replace an input file."))
                     guard !isLibrary(destination), !isLibrary(folder),
                           !paths.contains(destination.standardizedFileURL.path) else { throw original }
+                    #if os(Windows)
+                    let exists = WindowsFile.attributes(destination) != nil
+                    #else
                     let exists = FileManager.default.fileExists(atPath: destination.path)
+                    #endif
                     let old = exists ? try OriginalIdentity(destination) : nil
                     guard old.map(originals.contains) != true else { throw original }
                     // All exports share one directory. Standardizing its path
@@ -230,7 +241,11 @@ package struct FileDevelopment: Sendable {
                     if exists { try ExportFile.checkReplaceable(destination) }
                     let job = ExportJob(asset: asset, colorLook: preset?.look, rollDensityReference: base,
                                         destinationURL: destination, recipe: recipe)
+                    #if os(Windows)
+                    try WindowsFile.createFolders(folder)
+                    #else
                     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                    #endif
                     var output = try ExportFile(for: job)
                     defer { output.discardIfNeeded() }
                     _ = try await engine.export(asset: asset, colorLook: job.colorLook, flatFieldProfile: nil,

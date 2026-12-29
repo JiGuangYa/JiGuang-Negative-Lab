@@ -10,17 +10,23 @@ import WinSDK
 import struct Foundation.UUID
 
 package enum WindowsFile {
-    /// Only the native codec sees the extended namespace. Keep the URL
-    /// and its spelling intact for the library, the CLI and JSON consumers.
-    package static func withCodecPath<T>(_ url: URL, _ body: (LPCWSTR) -> T) -> T {
+    /// Only file operations see the extended namespace. Retain the caller's
+    /// original URL for library records, CLI arguments and JSON output.
+    package static func accessPath(_ url: URL) -> String {
         let path = url.path
-        if path.utf16.count >= Int(MAX_PATH) || path.hasPrefix("//?/") {
-            return withPath(path, body)
-        }
-        return path.withCString(encodedAs: UTF16.self, body)
+        // Creating directories can hit the limit twelve characters earlier.
+        return path.utf16.count >= Int(MAX_PATH) - 12 || path.hasPrefix("//?/") ? nativePath(path) : path
+    }
+
+    package static func withCodecPath<T>(_ url: URL, _ body: (LPCWSTR) -> T) -> T {
+        accessPath(url).withCString(encodedAs: UTF16.self, body)
     }
 
     static func withPath<T>(_ path: String, _ body: (LPCWSTR) -> T) -> T {
+        nativePath(path).withCString(encodedAs: UTF16.self, body)
+    }
+
+    private static func nativePath(_ path: String) -> String {
         var native = path.replacingOccurrences(of: "/", with: "\\")
         if native.hasPrefix("\\"), native.dropFirst(2).first == ":" { native.removeFirst() }
         // An attempt plus an XMP sidecar can exceed MAX_PATH even when the
@@ -33,7 +39,63 @@ package enum WindowsFile {
         } else if native.dropFirst().hasPrefix(":\\") {
             native = "\\\\?\\" + native
         }
-        return native.withCString(encodedAs: UTF16.self, body)
+        return native
+    }
+
+    /// A new CLI output directory can have several missing ancestors.
+    /// Create them without depending on long-path policy or a shell API.
+    static func createFolders(_ folder: URL) throws {
+        var current = folder.standardizedFileURL
+        var missing = [URL]()
+        while true {
+            let (flags, code) = withPath(current.path) { (GetFileAttributesW($0), GetLastError()) }
+            if flags != INVALID_FILE_ATTRIBUTES {
+                guard flags & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 else { throw CocoaError(.fileWriteFileExists) }
+                break
+            }
+            let parent = current.deletingLastPathComponent()
+            guard (code == ERROR_FILE_NOT_FOUND || code == ERROR_PATH_NOT_FOUND),
+                  parent.path.utf16.count < current.path.utf16.count else { throw error(code) }
+            missing.append(current)
+            current = parent
+        }
+        for directory in missing.reversed() {
+            try Task.checkCancellation()
+            let code = withPath(directory.path) { CreateDirectoryW($0, nil) ? DWORD(0) : GetLastError() }
+            if code == ERROR_ALREADY_EXISTS, (try? ExportDirectory(directory)) != nil { continue }
+            guard code == 0 else { throw error(code) }
+        }
+    }
+
+    static func attributes(_ url: URL) -> DWORD? {
+        let flags = withPath(url.path) { GetFileAttributesW($0) }
+        return flags == INVALID_FILE_ATTRIBUTES ? nil : flags
+    }
+
+    /// Keep the user's path spelling even when a nested scan is much deeper
+    /// than the input folder. Never follow a directory junction.
+    static func commandInputs(_ root: URL) -> [URL]? {
+        guard let flags = attributes(root), flags & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0 else { return nil }
+        var result = [URL](), stack = [root]
+        while let directory = stack.popLast() {
+            if Task.isCancelled { return [] }
+            var entry = WIN32_FIND_DATAW()
+            let search = withPath(directory.path + "/*") { FindFirstFileW($0, &entry) }
+            guard let search, search != INVALID_HANDLE_VALUE else { continue }
+            defer { FindClose(search) }
+            repeat {
+                if Task.isCancelled { return [] }
+                let name = withUnsafeBytes(of: entry.cFileName) {
+                    String(decoding: $0.bindMemory(to: UInt16.self).prefix { $0 != 0 }, as: UTF16.self)
+                }
+                let flags = entry.dwFileAttributes
+                if name.hasPrefix(".") || flags & DWORD(FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_REPARSE_POINT) != 0 { continue }
+                let folder = flags & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0
+                let url = directory.appendingPathComponent(name, isDirectory: folder)
+                if folder { stack.append(url) } else { result.append(url) }
+            } while FindNextFileW(search, &entry)
+        }
+        return result
     }
 
     static func error(_ code: DWORD = GetLastError()) -> NSError {
@@ -558,13 +620,17 @@ struct ExportFile: Sendable {
 
     /// Fails before rendering when the file could not be replaced afterwards.
     static func checkReplaceable(_ url: URL) throws {
-        guard FileManager.default.isWritableFile(atPath: url.path) else { throw ExportReplaceError.readOnly }
         #if os(Windows)
+        guard let flags = WindowsFile.attributes(url), flags & DWORD(FILE_ATTRIBUTE_READONLY) == 0,
+              FileManager.default.isWritableFile(atPath: WindowsFile.accessPath(url))
+        else { throw ExportReplaceError.readOnly }
         do {
             CloseHandle(try WindowsFile.open(url.path, access: UInt32(DELETE), noFollow: true))
         } catch let error as NSError {
             throw replaceError(DWORD(truncatingIfNeeded: error.code))
         }
+        #else
+        guard FileManager.default.isWritableFile(atPath: url.path) else { throw ExportReplaceError.readOnly }
         #endif
     }
 
@@ -911,10 +977,8 @@ struct OriginalIdentity: Codable, Hashable {
 
     static func isRegularFile(_ url: URL) -> Bool {
         #if os(Windows)
-        // URL resource values can be missing beyond MAX_PATH even when
-        // Foundation's file manager can open and describe the file.
-        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-        return attributes?[.type] as? FileAttributeType == .typeRegular
+        guard let flags = WindowsFile.attributes(url) else { return false }
+        return flags & DWORD(FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DEVICE) == 0
         #else
         return (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
         #endif

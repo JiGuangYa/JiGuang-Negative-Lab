@@ -7,6 +7,7 @@ import Testing
 import Darwin
 #elseif os(Windows)
 @testable import JNLCommandLine
+import WinSDK
 #endif
 
 /// Exercise the command shipped with the app. Neither the fixture nor the
@@ -99,14 +100,50 @@ struct CommandLineProcessTests {
         let root = try CommandLineTests().fixture()
         let fm = FileManager.default
         defer { try? fm.removeItem(at: root) }
+        // Set up and inspect the fixture even when the test host itself
+        // is subject to MAX_PATH. Only unprefixed paths go to the CLI.
+        func disk(_ url: URL) -> URL {
+            #if os(Windows)
+            return URL(fileURLWithPath: WindowsFile.accessPath(url), isDirectory: url.hasDirectoryPath)
+            #else
+            return url
+            #endif
+        }
+        func contents(_ directory: URL) throws -> [String] {
+            #if os(Windows)
+            // FileManager's URL enumerator can return an empty list for an
+            // extended path. Inspect every directory entry, including hidden
+            // files and any staging files the command might have left.
+            var info = WIN32_FIND_DATAW()
+            let handle = try #require(WindowsFile.withPath(directory.path + "/*") { FindFirstFileW($0, &info) })
+            try #require(handle != INVALID_HANDLE_VALUE)
+            defer { FindClose(handle) }
+            var files = [String]()
+            repeat {
+                let name = withUnsafeBytes(of: info.cFileName) {
+                    String(decoding: $0.bindMemory(to: UInt16.self).prefix { $0 != 0 }, as: UTF16.self)
+                }
+                if name != "." && name != ".." { files.append(name) }
+            } while FindNextFileW(handle, &info)
+            let code = GetLastError()
+            try #require(code == ERROR_NO_MORE_FILES)
+            return files
+            #else
+            return try fm.contentsOfDirectory(atPath: directory.path)
+            #endif
+        }
         let frame = try Data(contentsOf: root.appendingPathComponent("scans/frame.bmp"))
         let name = "é 雪 e\u{301} # %20 🎞"
         let long = String(repeating: "subfolder-1234567890/", count: 14)
         for prefix in ["", long] {
             let scans = root.appendingPathComponent(prefix + "raw 片", isDirectory: true)
+            #if os(Windows)
+            try WindowsFile.createFolders(scans)
+            #else
             try fm.createDirectory(at: scans, withIntermediateDirectories: true)
+            #endif
             let source = scans.appendingPathComponent(name + ".bmp")
-            try frame.write(to: source)
+            try frame.write(to: disk(source))
             let prints = root.appendingPathComponent(prefix + "prints 雪", isDirectory: true)
             let target = prints.appendingPathComponent(name + "-JNL.jpg")
             if !prefix.isEmpty { #expect(min(source.path.utf16.count, target.path.utf16.count) > 260) }
@@ -120,21 +157,21 @@ struct CommandLineProcessTests {
             #expect(objects[0]["output"] as? String == target.path)
             #expect(objects[0]["ok"] as? Bool == true)
             #expect(objects[1] as? [String: Int] == ["total": 1, "succeeded": 1, "failed": 0])
-            #expect(try Data(contentsOf: target).starts(with: [0xff, 0xd8]))
+            #expect(try Data(contentsOf: disk(target)).starts(with: [0xff, 0xd8]))
             let listed = try run(root, ["develop", scans.path, "--out", prints.path, "--json", "--overwrite"])
             #expect(listed.status == 0, "\(listed.errors)")
             #expect(try listed.objects().first?["output"] as? String == target.path)
-            #expect(try fm.contentsOfDirectory(atPath: prints.path) == [target.lastPathComponent])
+            #expect(try contents(prints) == [target.lastPathComponent])
             if !prefix.isEmpty {
                 let tiff = try run(root, ["develop", source.path, "--out", prints.path, "--format", "tiff", "--json"])
                 try #require(tiff.status == 0, "\(tiff.errors)")
                 let output = prints.appendingPathComponent(name + "-JNL.tif")
                 #expect(try tiff.objects().first?["output"] as? String == output.path)
-                let data = try Data(contentsOf: output)
+                let data = try Data(contentsOf: disk(output))
                 #expect(data.starts(with: [73, 73, 42, 0]) || data.starts(with: [77, 77, 0, 42]))
-                #expect(try fm.contentsOfDirectory(atPath: prints.path).count == 2)
+                #expect(try contents(prints).sorted() == [target.lastPathComponent, output.lastPathComponent].sorted())
             }
-            #expect(try Data(contentsOf: source) == frame)
+            #expect(try Data(contentsOf: disk(source)) == frame)
         }
     }
 
