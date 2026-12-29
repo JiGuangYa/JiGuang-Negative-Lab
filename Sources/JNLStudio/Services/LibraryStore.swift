@@ -646,6 +646,9 @@ package final class LibraryStore {
     @ObservationIgnored var lastStep: ContinuousClock.Instant?
     /// Steps that follow each other within this time are a held arrow key.
     @ObservationIgnored var runStep: Duration = .milliseconds(150)
+    /// When a step happens and how long the last one rests. Tests keep their own time.
+    @ObservationIgnored var stepTime: () -> ContinuousClock.Instant = { .now }
+    @ObservationIgnored var restAfterRun: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     @ObservationIgnored var pageDelay: Duration = .milliseconds(250)
     /// Arrow key held down: thumbnails pass by and only the photo at the end
     /// is rendered.
@@ -2366,10 +2369,11 @@ package final class LibraryStore {
         case nil: nil
         }
         PreviewTrace.record("enqueue \(generation) \(caller) delay=\(duration ?? .zero)")
+        let rest = delay == .run ? restAfterRun : { try? await Task.sleep(for: $0) }
         let task = Task { [weak self] in
             if let duration {
                 PreviewTrace.record("sleep \(generation)")
-                try? await Task.sleep(for: duration)
+                await rest(duration)
                 PreviewTrace.record("wake \(generation) cancelled=\(Task.isCancelled)")
             }
             guard let self, generation == previewGeneration else { return }

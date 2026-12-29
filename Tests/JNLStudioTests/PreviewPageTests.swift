@@ -76,21 +76,33 @@ struct PreviewPageTests {
         let store = library.store
         try await waitUntil { ready(store) == "BC" }
         let before = await library.engine.previews.count
-        // Steps stay one run even where every sleep takes much longer.
-        store.runStep = .seconds(1)
-        for _ in 0..<5 {
+        // The test keeps the time, so that a busy machine cannot end the run.
+        var now = ContinuousClock.now
+        var rests: [(length: Duration, end: CheckedContinuation<Void, Never>)] = []
+        store.stepTime = { now }
+        store.restAfterRun = { length in await withCheckedContinuation { rests.append((length, $0)) } }
+        for step in 1...5 {
+            now += .milliseconds(149)
             Task { await store.selectAdjacentAsset(offset: 1) }
-            try await Task.sleep(for: .milliseconds(25))
+            // Every step after the first one rests before it renders.
+            try await waitUntil { store.selectedAsset?.id == store.filteredAssets[step].id && rests.count == step - 1 }
         }
         #expect(store.selectedAsset?.filename == "F.png" && store.isRunningThroughPhotos)
         // Its own thumbnail and not the photo the run began with.
         #expect(store.stagePicture === store.thumbnails[store.selectedAssetID!])
+        #expect(rests.allSatisfy { $0.length == .milliseconds(150) })
+        #expect(await !library.engine.previews.dropFirst(before).contains("F.png"))
+        rests.forEach { $0.end.resume() }
         try await waitUntil { store.previewShowsSelectedPhoto && store.previewTask == nil }
         let rendered = await Array(library.engine.previews.dropFirst(before))
         // The first step is an ordinary one and may have started.
         #expect(rendered.last == "F.png" && rendered.count <= 2, "\(rendered)")
         #expect(!store.isRunningThroughPhotos && store.previewShowsSelectedPhoto)
         try await waitUntil { ready(store) == "E" || ready(store) == "DE" }
+        // A step that takes its time is an ordinary one.
+        now += .milliseconds(150)
+        store.noteStep()
+        #expect(!store.isRunningThroughPhotos)
     }
 
     @Test func toolsBatchesAndMemoryComeFirst() async throws {
