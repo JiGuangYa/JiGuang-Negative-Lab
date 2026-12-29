@@ -409,6 +409,7 @@ struct MatchFrameState: Codable {
     let status: MatchStatus
     /// What the photo gets, in words.
     let label: String
+    let labelParts: [StudioPhrase]?
     /// Changes with the picture after matching. Absent while there is none.
     let picture: String?
 }
@@ -448,6 +449,7 @@ struct MatchState: Codable {
     let strength: Double
     let changes: Int
     let summary: String
+    let summaryParts: [StudioPhrase]?
     let frames: [MatchFrameState]
 }
 

@@ -49,4 +49,32 @@ struct ToolSummaryTests {
         store.endFixedDust()
         await store.awaitPreview()
     }
+
+    @Test func matchPanelKeepsTheNativeCaptionAndSendsLanguageKeys() async throws {
+        let session = try Session()
+        defer { session.cleanup() }
+        let first = try await session.load()
+        let bridge = session.bridge, store = bridge.store
+        let file = session.root.appendingPathComponent("Second.png")
+        try Data([2]).write(to: file)
+        await store.importURLs([file], into: try #require(store.rolls.first?.id))
+        for id in store.allAssets.map(\.id) { store.mutateAsset(id) { $0.isConverted = true } }
+        await store.selectAsset(first)
+        store.selectAllVisible()
+        try #require(store.perform(.matchReference))
+        defer { store.endMatch() }
+        try check(bridge.snapshot().match, native: store.matchSummary, key: "match.looking", arguments: ["1"])
+        await store.matchTask?.value
+        store.setMatch(colour: false, strength: 0)
+        let frame = try #require(store.match?.frames.first)
+        let panel = try #require(bridge.snapshot().match)
+        let caption = try #require(panel.frames.first)
+        let encoded = try JSONEncoder().encode(caption)
+        let payload = try #require(JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        let parts = payload["labelParts"] as? [[String: Any]]
+        #expect(caption.status == .same)
+        #expect(caption.label == store.matchLabel(frame))
+        #expect(parts?.first?["key"] as? String == "match.status.same")
+        try check(panel, native: store.matchSummary, key: "match.hint")
+    }
 }

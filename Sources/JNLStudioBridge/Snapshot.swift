@@ -29,12 +29,14 @@ extension StudioBridge {
 
     private func matchState() -> MatchState? {
         guard let session = store.match else { return nil }
+        let summary = store.matchSummaryMessage
         return MatchState(
             reference: session.reference, brightness: session.brightness, colour: session.colour, strength: session.strength,
-            changes: session.pending == 0 ? session.changes.count : 0, summary: store.matchSummary,
+            changes: session.pending == 0 ? session.changes.count : 0, summary: summary.text, summaryParts: summary.parts,
             frames: session.frames.map { frame in
-                MatchFrameState(
-                    id: frame.id, status: session.status(frame), label: store.matchLabel(frame),
+                let label = store.matchLabelMessage(frame)
+                return MatchFrameState(
+                    id: frame.id, status: session.status(frame), label: label.text, labelParts: label.parts,
                     picture: session.full(frame).map { "\($0.exposure),\($0.temperature),\($0.tint)" }
                 )
             }

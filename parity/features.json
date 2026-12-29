@@ -7677,7 +7677,9 @@
     "windows": "ui/src/Match.tsx#Match",
     "tests": [
       "Tests/JNLStudioTests/MatchTests.swift",
-      "ui/e2e/colour.spec.ts"
+      "Tests/JNLStudioBridgeTests/ToolSummaryTests.swift",
+      "ui/e2e/colour.spec.ts",
+      "ui/e2e-real/tool-summaries.spec.ts"
     ]
   },
   {
@@ -7725,7 +7727,9 @@
     "windows": "ui/src/Match.tsx#Match",
     "tests": [
       "Tests/JNLStudioTests/MatchTests.swift",
-      "ui/e2e/colour.spec.ts"
+      "Tests/JNLStudioBridgeTests/ToolSummaryTests.swift",
+      "ui/e2e/colour.spec.ts",
+      "ui/e2e-real/tool-summaries.spec.ts"
     ]
   },
   {

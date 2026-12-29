@@ -240,43 +240,52 @@ package extension LibraryStore {
 
     // MARK: Words
 
-    /// What a photo gets, or why it stays as it is.
-    func matchLabel(_ frame: MatchSession.Frame) -> String {
-        guard let session = match else { return "" }
-        let status = session.status(frame)
-        switch status {
-        case .waiting: return ""
-        case .failed: return L10n.catalogueTitle("match.status.failed", fallback: "无法读取")
-        case .matched, .light, .same:
-            guard let values = session.values(frame), values != frame.start else {
-                return L10n.catalogueTitle("match.status.same", fallback: "不用调整")
-            }
-            var parts: [String] = []
-            for (key, from, to) in [(AdjustmentControlSpec.ID.exposure, frame.start.exposure, values.exposure),
-                                    (.temperature, frame.start.temperature, values.temperature), (.tint, frame.start.tint, values.tint)] where from != to {
-                let spec = control(key)
-                parts.append(spec.title + " " + spec.format.display(spec.shown(to)))
-            }
-            return parts.joined(separator: " · ")
+    private func matchText(_ phrases: [StudioMessage]) -> StudioMessage {
+        phrases.reduce(into: .empty) { result, phrase in
+            if !result.parts.isEmpty { result += .literal(" · ") }
+            result += phrase
         }
     }
 
-    var matchSummary: String {
-        guard let session = match else { return "" }
-        func words(_ key: String, _ fallback: String, _ count: Int) -> String {
-            L10n.catalogueTitle(key, fallback: fallback).replacingOccurrences(of: "%@", with: String(count))
+    /// What a photo gets, or why it stays as it is.
+    func matchLabel(_ frame: MatchSession.Frame) -> String { matchLabelMessage(frame).text }
+
+    func matchLabelMessage(_ frame: MatchSession.Frame) -> StudioMessage {
+        guard let session = match else { return .empty }
+        let status = session.status(frame)
+        switch status {
+        case .waiting: return .empty
+        case .failed: return StudioMessage("match.status.failed", "无法读取")
+        case .matched, .light, .same:
+            guard let values = session.values(frame), values != frame.start else {
+                return StudioMessage("match.status.same", "不用调整")
+            }
+            var parts: [StudioMessage] = []
+            for (key, from, to) in [(AdjustmentControlSpec.ID.exposure, frame.start.exposure, values.exposure),
+                                    (.temperature, frame.start.temperature, values.temperature), (.tint, frame.start.tint, values.tint)] where from != to {
+                let spec = control(key)
+                let title = StudioMessage(native: spec.title, key: spec.titleKey)
+                parts.append(title + .literal(" " + spec.format.display(spec.shown(to))))
+            }
+            return matchText(parts)
         }
-        guard session.pending == 0 else { return words("match.looking", "还有 %@ 张待比较", session.pending) }
-        var parts: [String] = []
+    }
+
+    var matchSummary: String { matchSummaryMessage.text }
+
+    var matchSummaryMessage: StudioMessage {
+        guard let session = match else { return .empty }
+        guard session.pending == 0 else { return StudioMessage("match.looking", "还有 %@ 张待比较", session.pending) }
+        var parts: [StudioMessage] = []
         if session.colour, !session.referenceHasColour {
-            parts.append(L10n.catalogueTitle("match.referenceGrey", fallback: "参考照片中没有足够的灰色，只统一亮度"))
+            parts.append(StudioMessage("match.referenceGrey", "参考照片中没有足够的灰色，只统一亮度"))
         } else {
             let light = session.frames.count { session.status($0) == .light }
-            if light > 0 { parts.append(words("match.light", "%@ 张中性色太少，只统一亮度", light)) }
+            if light > 0 { parts.append(StudioMessage("match.light", "%@ 张中性色太少，只统一亮度", light)) }
         }
         let failed = session.frames.count { session.status($0) == .failed }
-        if failed > 0 { parts.append(words("match.failed", "%@ 张无法读取", failed)) }
-        if session.leftOut > 0 { parts.append(words("match.leftOut", "%@ 张未去色罩或原片不在线", session.leftOut)) }
-        return parts.isEmpty ? L10n.catalogueTitle("match.hint", fallback: "每张最多调整 1 档曝光，不会改动其他设置") : parts.joined(separator: " · ")
+        if failed > 0 { parts.append(StudioMessage("match.failed", "%@ 张无法读取", failed)) }
+        if session.leftOut > 0 { parts.append(StudioMessage("match.leftOut", "%@ 张未去色罩或原片不在线", session.leftOut)) }
+        return parts.isEmpty ? StudioMessage("match.hint", "每张最多调整 1 档曝光，不会改动其他设置") : matchText(parts)
     }
 }

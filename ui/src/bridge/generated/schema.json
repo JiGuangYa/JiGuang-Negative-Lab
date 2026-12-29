@@ -10915,6 +10915,12 @@
         "summary": {
           "type": "string"
         },
+        "summaryParts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "frames": {
           "type": "array",
           "items": {
@@ -10943,6 +10949,12 @@
         },
         "label": {
           "type": "string"
+        },
+        "labelParts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
         },
         "picture": {
           "type": "string"

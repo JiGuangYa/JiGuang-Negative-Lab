@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { toolSummary, translate } from '../src/i18n'
+import { studioText, toolSummary, translate } from '../src/i18n'
 
 for (const [language, expected] of [
   ['en', 'Restored from the greys'],
@@ -27,5 +27,25 @@ for (const [language, expected] of [
     expect(toolSummary({ summary, summaryParts: [{ key: 'whiteSource.empty', arguments: [] }] }, language))
       .toBe(translate(language, 'whiteSource.empty'))
     expect(toolSummary({ summary }, language)).toBe(summary)
+  })
+}
+
+for (const [language, same, exposure] of [
+  ['en', 'No change needed', 'Exposure'],
+  ['zh-Hans', '不用调整', '曝光'],
+  ['zh-Hant', '不用調整', '曝光'],
+  ['ja', '調整不要', '露出'],
+] as const) {
+  it('localizes the Match captions and retains the measured values in ' + language, () => {
+    expect(studioText([{ key: 'match.status.same', arguments: [] }], language)).toBe(same)
+    expect(studioText([
+      { key: 'inspector.exposure', arguments: [] },
+      { key: 'studio.literal', arguments: [' +0.50 EV'] },
+    ], language)).toBe(exposure + ' +0.50 EV')
+    expect(toolSummary({ summary: 'native', summaryParts: [
+      { key: 'match.failed', arguments: ['2'] },
+      { key: 'studio.literal', arguments: [' · '] },
+      { key: 'match.leftOut', arguments: ['3'] },
+    ] }, language)).toBe(translate(language, 'match.failed', 2) + ' · ' + translate(language, 'match.leftOut', 3))
   })
 }

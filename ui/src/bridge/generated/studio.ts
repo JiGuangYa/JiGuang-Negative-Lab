@@ -2086,12 +2086,14 @@ export interface MatchState {
   strength: number
   changes: number
   summary: string
+  summaryParts?: StudioPhrase[]
   frames: MatchFrameState[]
 }
 export interface MatchFrameState {
   id: string
   status: MatchStatus
   label: string
+  labelParts?: StudioPhrase[]
   picture?: string
 }
 export type MatchStatus = "waiting" | "matched" | "light" | "same" | "failed"
