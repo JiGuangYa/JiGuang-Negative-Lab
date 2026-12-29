@@ -2945,7 +2945,14 @@ package final class LibraryStore {
         var ids = selected
         // A lone primary is actionable whether or not it is still visible.
         if !selected.isEmpty, selected.count != 1 || selected.first != primary {
-            ids = Set(filteredAssets.lazy.map(\.id).filter(selected.contains))
+            // Intersect in one pass, keeping at most the selected IDs.
+            let visible = filteredAssets
+            ids = []
+            ids.reserveCapacity(min(visible.count, selected.count))
+            for photo in visible where selected.contains(photo.id) {
+                ids.insert(photo.id)
+                if ids.count == selected.count { break }
+            }
         }
         if ids.isEmpty, let primary { ids.insert(primary) }
         cachedSelection = (ids, nil)
