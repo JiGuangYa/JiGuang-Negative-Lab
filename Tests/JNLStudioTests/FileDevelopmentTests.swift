@@ -1,0 +1,50 @@
+import Foundation
+import JNLCore
+import Testing
+@testable import JNLStudio
+
+struct FileDevelopmentTests {
+    @Test func interruptDuringEncodingDiscardsOnlyTheStagedFile() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let fm = FileManager.default
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let source = root.appendingPathComponent("input.tif")
+        let destination = root.appendingPathComponent("input-JNL.jpg")
+        try Data([1]).write(to: source)
+        try Data([2]).write(to: destination)
+        let storage = LibraryStorageLocations(environment: ["JNL_LIBRARY_PATH": root.appendingPathComponent("library.json").path])
+        let worker = Task {
+            try await TestEngine.$beforeExport.withValue({
+                let staged = (try? FileManager.default.contentsOfDirectory(atPath: root.path))?.filter { $0.hasPrefix(".jnl-export-") }
+                #expect(staged?.count == 1)
+                withUnsafeCurrentTask { $0?.cancel() }
+            }) {
+                try await FileDevelopment(storage: storage).develop([source], to: root, engine: TestEngine(), overwrite: true)
+            }
+        }
+        await #expect(throws: CancellationError.self) { try await worker.value }
+        #expect(try fm.contentsOfDirectory(atPath: root.path).sorted() == ["input-JNL.jpg", "input.tif"])
+        #expect(try Data(contentsOf: destination) == Data([2]))
+        #expect(try Data(contentsOf: source) == Data([1]))
+    }
+
+    @Test func rawUsesTheCameraOrientationOnImport() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let fm = FileManager.default
+        try fm.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let source = root.appendingPathComponent("camera.nef")
+        try Data([1]).write(to: source)
+        let storage = LibraryStorageLocations(environment: ["JNL_LIBRARY_PATH": root.appendingPathComponent("library.json").path])
+        let engine = TestEngine()
+        await engine.record(ImageMetadata(pixelWidth: 960, pixelHeight: 640, sourceOrientation: 6), for: source)
+        let photos = try await TestEngine.$beforeThumbnail.withValue({ asset in
+            #expect(asset.rawSourceOrientation == .sensor)
+            #expect(FrameOrientation(asset.adjustments) == FrameOrientation(exif: 6))
+        }) {
+            try await FileDevelopment(storage: storage).develop([source], to: root, engine: engine)
+        }
+        #expect(photos.first?.ok == true)
+    }
+}
