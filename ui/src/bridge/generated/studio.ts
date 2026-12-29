@@ -1213,6 +1213,23 @@ export interface SharedDensitySetup {
   ratio?: RGBValue
   level: number
   frames: number
+  revision?: RawDecodeRevision
+  sessionID?: string
+  fixedSession?: DensityScanSession
+  exposure?: RollExposure
+}
+export type RawDecodeRevision = "legacy" | "extendedHighlights"
+export interface DensityScanSession {
+  camera?: string
+  exposureTimeSeconds?: number
+  apertureFNumber?: number
+  isoSpeed?: number
+}
+export interface RollExposure {
+  colour: RGBValue
+  camera?: string
+  aperture?: number
+  perUnit?: RGBValue
 }
 export interface BorrowedWhite {
   ratio: RGBValue
@@ -1361,19 +1378,13 @@ export interface DensityStatistics {
   maximumDensityBaseLinear?: RGBValue
   shadowLinear?: RGBValue
   middleLinear?: RGBValue
+  rollBaseRevision?: number
   scanSession?: DensityScanSession
   rawDecodeRevision?: RawDecodeRevision
   greenDensities?: number[]
 }
 export type DensityFilmBaseSource = "filmBorder" | "frameHighlight"
 export type DensityMaximumSource = "densestRegion" | "neutralHighlight" | "chromaLimited"
-export interface DensityScanSession {
-  camera?: string
-  exposureTimeSeconds?: number
-  apertureFNumber?: number
-  isoSpeed?: number
-}
-export type RawDecodeRevision = "legacy" | "extendedHighlights"
 export interface OriginalFileInfo {
   width: number
   height: number

@@ -196,6 +196,10 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 ## 整卷共用片基与密度范围
 平常每一张都单独计算，所以夜景和雪景都会有完整的反差。想保留拍摄时的明暗差别，比如一组连续变化的光线，选[整卷共用片基与密度范围](app:command/sharedRange)。
 
+快门或 ISO 逐张变化时，保持光源和光圈不变，至少留 3 张看得见透明片边的照片。JNL 会核对片基颜色，再用实测片边检查快门和 ISO 能否解释曝光变化。没有片边的照片，能核实曝光就能加入整卷共用，暗部也保留原来的明暗差别。[整卷一致性](app:command/consistency)会列出未能共用的画格和原因。
+
+没有开启整卷共用时，为避免暗部变灰，自动显影只在画面缺少深色时才跨曝光借用片基。
+
 其中某一张不合适，选[单独计算片基与密度范围](app:command/ownRange)。
 
 <!-- topic: headroom -->
@@ -1045,6 +1049,10 @@ An update of JNL never changes photos you have already developed. To use the new
 <!-- topic: shared-range -->
 ## One film base and range for a roll
 Normally every photo is measured by itself, so a night scene and a snow scene both get full contrast. To keep the differences you saw, for example in a series with changing light, choose [Share film base and range across roll](app:command/sharedRange).
+
+If shutter speed or ISO changes between frames, keep the light and aperture fixed. Include at least three frames with clear film at the edge. JNL checks that the base colour matches and that shutter speed and ISO explain the measured changes. With sharing on, a crop without an edge joins the roll whenever its exposure can be verified, even in scenes with deep shadows. [Roll consistency](app:command/consistency) lists skipped frames and explains why.
+
+With sharing off, automatic development borrows a base across different exposures only for scenes without deep shadows, to keep blacks from turning grey.
 
 If one photo does not fit, choose [Separate film base and range](app:command/ownRange) for it.
 
