@@ -79,10 +79,12 @@ package extension LibraryStore {
             let name = videoStem(for: snapshots, title: configuration.title)
             let destination = uniqueVideoURL(folder: destinationFolder, stem: name, ext: configuration.outputExtension)
             let temporary = destinationFolder.appendingPathComponent(".jnl-video-" + UUID().uuidString).appendingPathExtension(configuration.outputExtension)
+            let token = UUID()
+            videoExportToken = token
             videoExport = SlideshowVideoState(phase: .running, count: snapshots.count, settings: configuration)
             videoExportTask = Task { [weak self] in
                 guard let self else { return }
-                await runSlideshowVideo(encoder: encoder, snapshots: snapshots, ids: ids,
+                await runSlideshowVideo(token: token, encoder: encoder, snapshots: snapshots, ids: ids,
                                         settings: configuration, destination: destination, temporary: temporary)
             }
         } catch {
@@ -95,19 +97,21 @@ package extension LibraryStore {
         videoExportTask?.cancel()
         videoExport?.phase = .cancelled
         videoExport?.error = nil
+        // Clear the admission handle so a replacement can start. The token
+        // keeps the old encoder from publishing state or clearing the new task.
         videoExportTask = nil
         updateActivity()
     }
 
     private func runSlideshowVideo(
-        encoder: any StudioVideoEncoder, snapshots: [FilmAsset], ids: [UUID], settings: SlideshowVideoSettings,
+        token: UUID, encoder: any StudioVideoEncoder, snapshots: [FilmAsset], ids: [UUID], settings: SlideshowVideoSettings,
         destination: URL, temporary: URL
     ) async {
         let (stream, continuation) = AsyncThrowingStream<SlideshowVideoFrame, Error>.makeStream(bufferingPolicy: .bufferingOldest(1))
         let producer = Task { @MainActor [weak self] in
             guard let self else { continuation.finish(); return }
             do {
-                try await produceSlideshowVideoFrames(snapshots: snapshots, ids: ids, settings: settings,
+                try await produceSlideshowVideoFrames(token: token, snapshots: snapshots, ids: ids, settings: settings,
                                                       continuation: continuation)
             } catch {
                 continuation.finish(throwing: error)
@@ -115,7 +119,10 @@ package extension LibraryStore {
         }
         do {
             try await encoder.encode(stream, settings: settings, to: temporary) { [weak self] progress in
-                Task { @MainActor in self?.videoExport?.progress = min(1, max(0, progress)) }
+                Task { @MainActor in
+                    guard let self, self.videoExportToken == token else { return }
+                    self.videoExport?.progress = min(1, max(0, progress))
+                }
             }
             producer.cancel()
             _ = await producer.result
@@ -125,25 +132,30 @@ package extension LibraryStore {
                   size.intValue > 64 else { throw SlideshowVideoError.invalidOutput }
             // The final move is the only operation that exposes the output.
             try FileManager.default.moveItem(at: temporary, to: destination)
+            guard videoExportToken == token else { return }
             videoExport = SlideshowVideoState(phase: .completed, progress: 1, output: destination.path,
                                               count: snapshots.count, settings: settings)
         } catch is CancellationError {
             producer.cancel()
             _ = await producer.result
             try? FileManager.default.removeItem(at: temporary)
+            guard videoExportToken == token else { return }
             videoExport = SlideshowVideoState(phase: .cancelled, count: snapshots.count, settings: settings)
         } catch {
             producer.cancel()
             _ = await producer.result
             try? FileManager.default.removeItem(at: temporary)
+            guard videoExportToken == token else { return }
             videoExport = SlideshowVideoState(phase: .failed, error: (error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
         }
+        guard videoExportToken == token else { return }
         videoExportTask = nil
+        videoExportToken = nil
         updateActivity()
     }
 
     private func produceSlideshowVideoFrames(
-        snapshots: [FilmAsset], ids: [UUID], settings: SlideshowVideoSettings,
+        token: UUID, snapshots: [FilmAsset], ids: [UUID], settings: SlideshowVideoSettings,
         continuation: AsyncThrowingStream<SlideshowVideoFrame, Error>.Continuation
     ) async throws {
         let clock = Int64(600)
@@ -160,6 +172,7 @@ package extension LibraryStore {
                 case .enqueued:
                     presentation += frameDuration
                     emitted += 1
+                    guard videoExportToken == token else { throw CancellationError() }
                     videoExport?.progress = Double(emitted) / Double(total)
                     return
                 case .dropped:

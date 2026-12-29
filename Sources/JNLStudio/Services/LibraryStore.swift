@@ -732,6 +732,9 @@ package final class LibraryStore {
     var isRunningThroughPhotos = false
     @ObservationIgnored var slideshowTask: Task<Void, Never>?
     @ObservationIgnored var videoExportTask: Task<Void, Never>? { didSet { updateActivity() } }
+    /// Identifies the export that owns visible video state. A cancelled encoder
+    /// may unwind after a replacement has started.
+    @ObservationIgnored var videoExportToken: UUID?
     /// See `LibraryStore+Consistency.swift`.
     package internal(set) var showsConsistency = false
     /// Its other view, frames in similar light.

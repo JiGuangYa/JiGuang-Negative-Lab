@@ -3551,3 +3551,5 @@
 "windows.video.seconds" = "%@ 秒";
 "windows.video.transition" = "トランジション";
 "windows.video.title" = "タイトルカード（任意）";
+
+"lightbox.video" = "無音動画を書き出す";

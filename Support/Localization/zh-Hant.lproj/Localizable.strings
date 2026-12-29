@@ -3551,3 +3551,5 @@
 "windows.video.seconds" = "%@ 秒";
 "windows.video.transition" = "轉場";
 "windows.video.title" = "片頭標題（可選）";
+
+"lightbox.video" = "輸出無聲影片";

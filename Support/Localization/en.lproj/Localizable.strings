@@ -3550,3 +3550,5 @@
 "windows.video.seconds" = "%@ seconds";
 "windows.video.transition" = "Transition";
 "windows.video.title" = "Title card (optional)";
+
+"lightbox.video" = "Export silent video";

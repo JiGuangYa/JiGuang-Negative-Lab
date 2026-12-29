@@ -7,8 +7,12 @@ import Testing
 @MainActor
 struct CastViewStoreTests {
     @Test func theKeyIsFreeEverywhere() {
-        let users = (ShortcutSpec.menu + ShortcutSpec.workspace).filter { $0.key == "g" }
+        // The bracket command uses the distinct Command-Shift-G chord. Keep
+        // the original unmodified G workspace shortcut exclusive to cast view.
+        let users = (ShortcutSpec.menu + ShortcutSpec.workspace).filter { $0.key == "g" && $0.modifiers.isEmpty }
         #expect(users.map(\.command) == [.castView])
+        let bracket = ShortcutSpec.menu.first { $0.command == .threeLight }
+        #expect(bracket?.key == "g" && bracket?.modifiers == [.command, .shift])
     }
 
     @Test func aTapKeepsItAndAHoldShowsItOnce() async throws {
