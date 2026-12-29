@@ -34,10 +34,14 @@ final class DevHost {
         platform.startPrinting = { _ in PaperBin() }
         return platform
     }
-    lazy var platform = WebPlatform(environment: environment, root: root, defaults: defaults,
-        choose: { [weak self] panel in
-            self?.pick(panel.webPicker.kind).map { URL(fileURLWithPath: $0) } ?? []
-        }, reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: { })
+    lazy var platform: WebPlatform = {
+        let value = WebPlatform(environment: environment, root: root, defaults: defaults,
+            choose: { [weak self] panel in
+                self?.pick(panel.webPicker.kind).map { URL(fileURLWithPath: $0) } ?? []
+            }, reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: { })
+        value.videoEncoder = AVFoundationVideoEncoder()
+        return value
+    }()
     lazy var bridge = StudioBridge(platform: sharingPlatform, version: environment["JNL_VERSION"] ?? "dev",
         updater: offlineUpdates?.controller(),
         installOnQuit: { [offlineUpdates] in offlineUpdates?.installOnQuit($0) },

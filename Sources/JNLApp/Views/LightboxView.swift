@@ -145,6 +145,9 @@ struct LightboxView: View {
     @State private var activity = 0
     @State private var original: (render: ComparisonRender, image: StudioImage)?
     @State private var shownMark: LightboxMark?
+    @State private var videoDuration = 3.0
+    @State private var videoTransition: SlideshowVideoTransition = .crossfade
+    @State private var videoTitle = ""
 
     private var settings: LightboxSettings { store.lightboxSettings }
     private var showsOriginal: Bool { store.lightbox?.showsOriginal == true }
@@ -437,6 +440,37 @@ struct LightboxView: View {
             // jnl-feature: lightbox.zoom
             Picker(L10n.catalogueTitle("windows.lightbox.zoom", fallback: "放大镜倍率"), selection: $store.lightboxSettings.loupeScale) {
                 ForEach(LightboxSettings.loupeScales, id: \.self) { Text("\($0 * 100)%") }
+            }
+            Divider()
+            Picker(L10n.catalogueTitle("windows.video.duration", fallback: "每张时长"), selection: $videoDuration) {
+                ForEach(SlideshowVideoSettings.durations, id: \.self) { seconds in
+                    Text(L10n.catalogueTitle("windows.video.seconds", fallback: "%@ 秒").replacingOccurrences(of: "%@", with: "\(Int(seconds))"))
+                }
+            }
+            Picker(L10n.catalogueTitle("windows.video.transition", fallback: "转场"), selection: $videoTransition) {
+                ForEach(SlideshowVideoTransition.allCases, id: \.self) { Text($0.title) }
+            }
+            TextField(L10n.catalogueTitle("windows.video.title", fallback: "片头标题（可选）"), text: $videoTitle)
+            // jnl-feature: lightbox.video
+            Button {
+                if store.videoExport?.phase == .running { store.cancelSlideshowVideo() }
+                else {
+                    var settings = store.videoExport?.settings ?? .init()
+                    settings.secondsPerFrame = videoDuration
+                    settings.transition = videoTransition
+                    settings.title = videoTitle
+                    store.startSlideshowVideo(settings: settings)
+                }
+            } label: {
+                Label(store.videoExport?.phase == .running
+                      ? L10n.catalogueTitle("windows.video.cancel", fallback: "取消视频导出")
+                      : L10n.catalogueTitle("windows.video.export", fallback: "导出无声视频"),
+                      systemImage: store.videoExport?.phase == .running ? "stop.circle" : "film")
+            }
+            .disabled(store.videoExport?.phase != .running && !store.canStartSlideshowVideo)
+            if let video = store.videoExport, video.phase == .running {
+                Text("\(Int((video.progress * 100).rounded()))%")
+                    .monospacedDigit()
             }
         } label: {
             Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium)).frame(width: 32, height: 28).contentShape(Rectangle())

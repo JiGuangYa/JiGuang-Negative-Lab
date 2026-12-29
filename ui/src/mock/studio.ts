@@ -2610,6 +2610,15 @@ export function mock(q: URLSearchParams): Transport {
         }
         break
       }
+      case 'videoExport': {
+        const settings = c.settings ?? { secondsPerFrame: 3, transition: 'crossfade' as const, title: '', frameRate: 30, width: 1920, height: 1080 }
+        const count = s.lightbox ? lightboxPhotos(s).length : s.selectedAssetIDs.length
+        if (c.action === 'cancel') return patch({ videoExport: { phase: 'cancelled', progress: 0, count, settings } })
+        const running = { phase: 'running' as const, progress: 0, count, settings }
+        patch({ videoExport: running })
+        setTimeout(() => patch({ videoExport: { ...running, phase: 'completed', progress: 1 } }), 250)
+        return
+      }
       case 'recipe': {
         const session = s.recipe
         const roll = s.rolls.find((r) => r.assets.some((x) => x.id === s.selectedAssetID))

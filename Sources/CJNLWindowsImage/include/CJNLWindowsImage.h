@@ -29,3 +29,4 @@ void jnl_wic_free(void *buffer);
 #include "Scan.h"
 #include "Encoder.h"
 #include "Caption.h"
+#include "VideoEncoder.h"

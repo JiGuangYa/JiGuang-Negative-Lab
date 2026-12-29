@@ -87,6 +87,9 @@ targets.append(
             .linkedLibrary("gdi32"),
             .linkedLibrary("ole32"),
             .linkedLibrary("windowscodecs"),
+            .linkedLibrary("mfplat"),
+            .linkedLibrary("mfreadwrite"),
+            .linkedLibrary("mfuuid"),
             .linkedLibrary("ws2_32"),
             .unsafeFlags([
                 "-Xlinker", "\(codecs)/LibRaw-0.22.3/lib/libraw_static.lib",

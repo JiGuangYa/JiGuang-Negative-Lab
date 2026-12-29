@@ -516,6 +516,21 @@ extension StudioBridge {
                       LightboxSettings.loupeScales.contains(settings.loupeScale) else { throw StudioError.invalid }
                 s.lightboxSettings = settings
             }
+        case .videoExport:
+            let c = try read(VideoExportCommand.self)
+            switch c.action {
+            case .open:
+                s.beginSlideshowVideo(settings: c.settings ?? .init())
+            case .start:
+                let folder = c.folder.flatMap { URL(fileURLWithPath: $0, isDirectory: true) }
+                let ids = (c.rollID != nil || c.albumID != nil || c.ids != nil)
+                    ? s.videoSourceIDs(rollID: c.rollID, albumID: c.albumID, ids: c.ids) : nil
+                s.startSlideshowVideo(settings: c.settings, folder: folder, ids: ids)
+            case .cancel:
+                s.cancelSlideshowVideo()
+            case .retry:
+                s.startSlideshowVideo(settings: c.settings, ids: c.ids)
+            }
         case .select:
             let c = try read(SelectCommand.self)
             if let row = c.row {

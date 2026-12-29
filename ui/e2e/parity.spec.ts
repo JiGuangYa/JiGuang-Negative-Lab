@@ -1442,3 +1442,17 @@ test('exposure bracket shows explicit whole-scan selection and refusal context',
   const action = feature(page, 'photo.exposure-bracket')
   await expect(action).toBeVisible()
 })
+
+
+test('lightbox exports a silent slideshow video', async ({ page }) => {
+  await load(page, 'lang=en')
+  await page.keyboard.press('f')
+  await expect(feature(page, 'lightbox.photo')).toBeVisible()
+  await useVideoOptions(page)
+})
+
+async function useVideoOptions(page: import('@playwright/test').Page) {
+  await feature(page, 'lightbox.options').click()
+  await expect(feature(page, 'lightbox.video')).toBeVisible()
+  await feature(page, 'lightbox.video').click()
+}

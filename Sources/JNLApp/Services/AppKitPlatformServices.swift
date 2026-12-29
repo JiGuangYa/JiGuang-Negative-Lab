@@ -23,6 +23,7 @@ final class AppKitPlatformServices: StudioPlatformServices {
     }
 
     let storage = LibraryStorageLocations()
+    let videoEncoder: (any StudioVideoEncoder)? = AVFoundationVideoEncoder()
     var defaults: UserDefaults { AppDefaults.store }
     var defaultExportFolder: URL? {
         FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask)

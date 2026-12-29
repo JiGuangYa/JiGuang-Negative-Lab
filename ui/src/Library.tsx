@@ -350,6 +350,8 @@ export function Library() {
               <SubMenu name="rollOutput">
                 <MenuItem data-feature="library.export" {...of('library.export')} />
                 <MenuItem data-feature="library.export-changed" {...of('library.export-changed')} />
+                <MenuItem data-feature="lightbox.video" label={t('windows.video.export')}
+                  onClick={() => command({ type: 'videoExport', action: 'start', rollID: r.id })} />
                 <hr />
                 <MenuItem data-feature="library.contact-sheet" {...of('library.contact-sheet')} />
                 <MenuItem data-feature="library.web-album" {...of('library.web-album')} />
@@ -370,6 +372,8 @@ export function Library() {
             </>
           ) : menu.album ? (
             <>
+              <MenuItem data-feature="lightbox.video" label={t('windows.video.export')}
+                onClick={() => command({ type: 'videoExport', action: 'start', albumID: menu.album!.id })} />
               {'rules' in menu.album ? <B data-feature="album.edit" disabled={!!refusal} title={refusal} aria-description={refusal} onClick={() => albumAction('album.edit', menu.album!.id)} />
                 : <B data-feature="album.rename" disabled={!!get().state.protection} label={t('command.renameAlbum')} onClick={() => albumAction('album.rename', menu.album!.id)} />}
               <B data-feature="album.delete" disabled={'rules' in menu.album ? !!refusal : !!get().state.protection}

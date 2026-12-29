@@ -4082,6 +4082,80 @@
         "lightbox"
       ]
     },
+    "VideoExportCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/VideoExportAction"
+        },
+        "settings": {
+          "$ref": "#/$defs/SlideshowVideoSettings"
+        },
+        "folder": {
+          "type": "string"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "albumID": {
+          "type": "string"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "VideoExportAction": {
+      "enum": [
+        "open",
+        "start",
+        "cancel",
+        "retry"
+      ]
+    },
+    "SlideshowVideoSettings": {
+      "type": "object",
+      "properties": {
+        "secondsPerFrame": {
+          "type": "number"
+        },
+        "transition": {
+          "$ref": "#/$defs/SlideshowVideoTransition"
+        },
+        "title": {
+          "type": "string"
+        },
+        "frameRate": {
+          "type": "integer"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "secondsPerFrame",
+        "transition",
+        "title",
+        "frameRate",
+        "width",
+        "height"
+      ]
+    },
+    "SlideshowVideoTransition": {
+      "enum": [
+        "cut",
+        "crossfade"
+      ]
+    },
     "StudioCommand": {
       "oneOf": [
         {
@@ -6543,6 +6617,39 @@
             "type",
             "action"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "videoExport"
+            },
+            "action": {
+              "$ref": "#/$defs/VideoExportAction"
+            },
+            "settings": {
+              "$ref": "#/$defs/SlideshowVideoSettings"
+            },
+            "folder": {
+              "type": "string"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "albumID": {
+              "type": "string"
+            },
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
         }
       ]
     },
@@ -7289,6 +7396,9 @@
         },
         "lightboxSettings": {
           "$ref": "#/$defs/LightboxSettings"
+        },
+        "videoExport": {
+          "$ref": "#/$defs/VideoExportState"
         },
         "secondDisplay": {
           "$ref": "#/$defs/SecondDisplayState"
@@ -12407,6 +12517,44 @@
         "rating",
         "colorLabel",
         "isFavorite"
+      ]
+    },
+    "VideoExportState": {
+      "type": "object",
+      "properties": {
+        "phase": {
+          "$ref": "#/$defs/SlideshowVideoPhase"
+        },
+        "progress": {
+          "type": "number"
+        },
+        "output": {
+          "type": "string"
+        },
+        "error": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "settings": {
+          "$ref": "#/$defs/SlideshowVideoSettings"
+        }
+      },
+      "required": [
+        "phase",
+        "progress",
+        "count",
+        "settings"
+      ]
+    },
+    "SlideshowVideoPhase": {
+      "enum": [
+        "setup",
+        "running",
+        "completed",
+        "failed",
+        "cancelled"
       ]
     },
     "SecondDisplayState": {
