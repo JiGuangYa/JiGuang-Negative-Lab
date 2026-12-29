@@ -155,6 +155,16 @@
 .group select {
   max-width: 100%;
 }
+/* Let both repair pickers use the space after their labels. If the two
+   natural widths do not fit, the ComboBox takes the full next row. */
+.body > label:has(select:is([data-feature='heal.mode'], [data-feature='heal.method'])) {
+  > :global(.grow) {
+    flex: none;
+  }
+  > span:has(select) {
+    flex: 1 0 auto;
+  }
+}
 .two {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
