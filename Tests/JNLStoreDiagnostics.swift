@@ -4759,6 +4759,9 @@ struct JNLStoreDiagnostics {
         setenv("JNL_PRESETS_PATH", root.appendingPathComponent("presets.json").path, 1)
         setenv("JNL_FILM_STRIP_TEMPLATES_PATH", root.appendingPathComponent("templates.json").path, 1)
         setenv("JNL_COLOR_LOOKS_PATH", root.appendingPathComponent("looks.json").path, 1)
+        setenv("JNL_SCAN_RIGS_PATH", root.appendingPathComponent("scan-rigs.json").path, 1)
+        setenv("JNL_SMART_ALBUMS_PATH", root.appendingPathComponent("smart-albums.json").path, 1)
+        setenv("JNL_PHOTO_ALBUMS_PATH", root.appendingPathComponent("photo-albums.json").path, 1)
         setenv("JNL_EXPORT_QUEUE_PATH", root.appendingPathComponent("queue.json").path, 1)
         setenv("JNL_EXPORT_DESTINATION_PATH", root.appendingPathComponent("exports").path, 1)
         // All libraries share one suite; each begins with a roll.

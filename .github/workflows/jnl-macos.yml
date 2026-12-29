@@ -87,6 +87,11 @@ jobs:
           test "${sdk_version%%.*}" -ge 27
           ./scripts/release-preflight.sh --metadata-only
 
+      - name: Run native library store diagnostics
+        # The standalone diagnostic targets the runner's OS, independently
+        # of the app deployment target. The shared job already tested SwiftPM.
+        run: ./scripts/test-core.sh --store-only
+
       - name: Build ad-hoc signed macOS app
         run: |
           ./scripts/build-app.sh release

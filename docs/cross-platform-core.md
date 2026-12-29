@@ -94,15 +94,17 @@ target requires AppKit, SwiftUI, Core Image, ImageIO, CryptoKit or Metal.
 | --- | --- | --- |
 | macOS 27, Apple silicon | `arm64-apple-macos` | Core and Studio tests, CLI self-test, headless library-store diagnostics, app build, optional public CC0 diagnostics, synthetic CPU/GPU density and flat-field pipeline contracts, EXIF-orientation and final-sprocket-composite checks |
 | GitHub macOS 26 Arm64 | explicit `arm64-apple-macosx15.0`, Swift 6.3.2 | Stable hosted gate for the staged portable package and CLI self-test without the macOS 27 app |
-| GitHub `xcode-27` public-preview image | macOS 27 SDK on a macOS 26 host | Compiles and ad-hoc-signs the app; the host cannot execute binaries whose minimum OS is macOS 27 |
+| GitHub `xcode-27` image | macOS 27 SDK | Runs headless store diagnostics against the host OS, then compiles and ad-hoc-signs the macOS 27 app |
 | GitHub Windows Server 2022 | `x86_64-unknown-windows-msvc`, Swift 6.3.2 | Core, Studio and WIC tests, CLI analysis/development and GDI hidden-window smoke test |
 
 The gates live in [jnl-macos.yml](../.github/workflows/jnl-macos.yml) and
 [windows.yml](../.github/workflows/windows.yml). Run `swift test --filter JNLStudioTests`
 for isolated store tests with a deterministic engine, fake dialogs and an offline
 update host. On macOS, `./scripts/test-core.sh --shared-only --deployment-target 15.0`
-stages the shared targets and tests. The full `./scripts/test-core.sh` also runs
-the original diagnostics against the native engine and undo manager.
+stages the shared targets and tests. Run `./scripts/test-core.sh --store-only`
+to repeat the hosted store check against the native engine and undo manager.
+It builds the same `Tests/JNLStoreDiagnostics.swift` executable as the full
+`./scripts/test-core.sh` run without rebuilding the portable test package.
 
 ## Still macOS-specific
 
