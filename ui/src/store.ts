@@ -305,6 +305,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
     }
   }
   if (state.exportDraftIDs?.length && !prev.state.exportDraftIDs) patch.sheet = 'export'
+  // Studio keeps the draft open if the destination disappears before confirmation.
+  if (!state.exportDraftIDs && prev.state.exportDraftIDs && prev.sheet === 'export') patch.sheet = undefined
   if (state.contactSheet && !prev.state.contactSheet) patch.sheet = 'contact'
   if (state.photoPrint && !prev.state.photoPrint) patch.sheet = 'photoPrint'
   // Pages that reached the printer close their panel.

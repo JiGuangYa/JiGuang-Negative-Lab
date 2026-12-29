@@ -1,11 +1,20 @@
 import Foundation
 import JNLCore
 
+extension StudioMessage {
+    static let reviewExportFolder = StudioMessage("studio.reviewFolder", "导出文件夹不可用。请重新连接磁盘或选择其他文件夹。")
+}
+
 /// A problem shared by the waiting jobs. Kept separately from a single failed photo.
 struct ExportPause: Codable, Hashable, Sendable {
     enum Reason: String, Codable { case space, folder, permission }
     let root: URL
     let reason: Reason
+
+    init(missingDestinationOf job: ExportJob) {
+        root = job.rootFolder
+        reason = .folder
+    }
 
     func message(_ count: Int) -> StudioMessage {
         switch reason {
@@ -20,8 +29,30 @@ struct ExportPause: Codable, Hashable, Sendable {
         return FileManager.default.fileExists(atPath: folder.path, isDirectory: &directory) && directory.boolValue
     }
 
+    /// Only create roll and plan subfolders, one component at a time. A
+    /// recursive mkdir could recreate a root that vanished after the check.
+    static func prepare(_ directories: Set<URL>, in root: URL) throws -> [URL: ExportDirectory] {
+        let base = root.standardizedFileURL, identity = try ExportDirectory(base)
+        var prepared = [URL: ExportDirectory]()
+        for folder in directories {
+            let parts = folder.standardizedFileURL.pathComponents
+            guard parts.starts(with: base.pathComponents) else { throw CocoaError(.fileWriteInvalidFileName) }
+            var parent = base
+            for part in parts.dropFirst(base.pathComponents.count) {
+                parent.appendPathComponent(part, isDirectory: true)
+                if !isDirectory(parent) {
+                    try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: false)
+                }
+            }
+            prepared[folder] = try ExportDirectory(parent)
+        }
+        try identity.check(base)
+        return prepared
+    }
+
     init?(error: Error, job: ExportJob, encoding: Bool, freeWhileStaged: Int?) {
         root = job.rootFolder
+        if error is ExportDirectory.Changed { reason = .folder; return }
         let folder = job.destinationURL.deletingLastPathComponent()
         var cause: NSError? = error as NSError
         for _ in 0..<5 {
@@ -59,6 +90,7 @@ package extension LibraryStore {
         guard canWriteExportQueue, let pause = exportPause,
               let folder = platform.choose(.exportFolder(pause.root)).first?.standardizedFileURL else { return }
         guard acceptExportFolder(folder) else { return }
+        guard ExportPause.isDirectory(folder) else { alert = .reviewExportFolder; return }
         let moving = exportJobs.indices.filter {
             exportJobs[$0].status == .queued && exportJobs[$0].rootFolder.path == pause.root.path
         }
@@ -66,6 +98,7 @@ package extension LibraryStore {
         let ids = Set(moving.map { exportJobs[$0].id })
         targets.claimed = exportJobs.filter { !ids.contains($0.id) && !$0.status.isFinished }.map(\.destinationURL)
         var changes = [Int: ExportJob]()
+        var prepared = [URL: ExportDirectory]()
         do {
             for index in moving {
                 var job = exportJobs[index]
@@ -75,7 +108,9 @@ package extension LibraryStore {
                     $0.appendingPathComponent($1, isDirectory: true)
                 }
                 guard acceptExportFolder(directory) else { return }
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                if prepared[directory] == nil {
+                    prepared[directory] = try ExportPause.prepare([directory], in: folder)[directory]
+                }
                 let name = job.requestedName ?? job.destinationURL.deletingPathExtension().lastPathComponent
                 guard !name.contains("/"), !name.contains("\\") else { throw CocoaError(.fileWriteInvalidFileName) }
                 targets.policy = job.requestedPolicy ?? job.onSameName ?? .rename
@@ -96,7 +131,10 @@ package extension LibraryStore {
             alert = StudioMessage("studio.createFolder", "无法创建导出文件夹：%@", error.localizedDescription)
             return
         }
-        for (index, job) in changes { exportJobs[index] = job }
+        for (index, job) in changes {
+            exportJobs[index] = job
+            exportDirectories[job.id] = prepared[job.destinationURL.deletingLastPathComponent()]
+        }
         if exportDestinationFolder?.standardizedFileURL.path == pause.root.path { exportDestinationFolder = folder }
         if previousExport?.folder.standardizedFileURL.path == pause.root.path { previousExport?.folder = folder }
         exportPause = nil

@@ -355,8 +355,36 @@ final class LibraryWriteLock: @unchecked Sendable {
     }
 }
 
+/// A mount point can still be a directory after the selected disk goes away.
+/// Compare the actual folder, following junctions and links on both platforms.
+struct ExportDirectory: Equatable, Sendable {
+    struct Changed: Error {}
+    #if os(Windows)
+    private let identity: FileIdentity
+    #else
+    private let device: dev_t
+    private let inode: ino_t
+    #endif
+
+    init(_ folder: URL) throws {
+        #if os(Windows)
+        identity = try FileIdentity(path: folder.path, directory: true)
+        #else
+        var info = stat()
+        guard stat(folder.path, &info) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        guard (info.st_mode & S_IFMT) == S_IFDIR else { throw Changed() }
+        device = info.st_dev
+        inode = info.st_ino
+        #endif
+    }
+
+    func check(_ folder: URL) throws {
+        guard try Self(folder) == self else { throw Changed() }
+    }
+}
+
 /// Even a destination selected a moment ago may already belong to another process.
-struct ExportFile {
+struct ExportFile: Sendable {
     private static let ownerAttribute = "com.jiguang.negative-lab.export-job"
     private static let prefix = ".jnl-export-"
     #if JNL_STORE_DIAGNOSTICS
@@ -366,12 +394,13 @@ struct ExportFile {
     @TaskLocal static var beforeFallbackRename: (@Sendable (URL) throws -> Void)?
     #endif
     private let jobID: UUID
+    private let directory: ExportDirectory
     let temporaryURL: URL
     private var claim: StagingClaim?
 
     // ImageIO may replace the staging inode. Track the job across that change
     // so a second worker cannot mistake an active export for a crashed one.
-    private final class StagingClaim {
+    private final class StagingClaim: Sendable {
         static let active = Mutex(Set<UUID>())
         let id: UUID
 
@@ -385,9 +414,12 @@ struct ExportFile {
         }
     }
 
-    init(for job: ExportJob, attemptID: UUID = UUID()) throws {
+    init(for job: ExportJob, attemptID: UUID = UUID(), directory expected: ExportDirectory? = nil) throws {
         let folder = job.destinationURL.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Only callers that explicitly create their output folder (CLI) do
+        // so. A queue job must never create a missing mount point here.
+        directory = try ExportDirectory(folder)
+        if let expected, expected != directory { throw ExportDirectory.Changed() }
         jobID = job.id
         // A new writer may recover this job while the old encoder is still running.
         let stem = "\(Self.prefix)\(job.id.uuidString)-"
@@ -422,7 +454,9 @@ struct ExportFile {
     }
 
     func discardIfNeeded() {
-        if claim != nil { Self.removeFile(temporaryURL.path) }
+        if claim != nil, (try? directory.check(temporaryURL.deletingLastPathComponent())) != nil {
+            Self.removeFile(temporaryURL.path)
+        }
     }
 
     /// False means the caller must reserve and persist another destination.
@@ -432,6 +466,7 @@ struct ExportFile {
         to destination: URL, replacing: OriginalIdentity? = nil, canPublish: () -> Bool = { true }
     ) throws -> Bool {
         try Self.checkPublication(canPublish)
+        try directory.check(temporaryURL.deletingLastPathComponent())
         // Embedding XMP may replace the staging inode, so mark it afterwards.
         // A missing marker only costs crash recovery. Storage errors still
         // put the integrity of the image itself in doubt.
@@ -500,14 +535,19 @@ struct ExportFile {
         return inUse.contains { DWORD($0) == code } ? ExportReplaceError.inUse : WindowsFile.error(code)
     }
 
-    private mutating func replace(_ old: OriginalIdentity, at destination: URL, canPublish: () -> Bool) throws -> Bool {
-        let file = try WindowsFile.open(temporaryURL.path, access: UInt32(GENERIC_WRITE))
+    func flushEncodedImage() throws {
+        try directory.check(temporaryURL.deletingLastPathComponent())
+        let file = try WindowsFile.open(temporaryURL.path, access: UInt32(GENERIC_WRITE), noFollow: true)
         var size = LARGE_INTEGER()
         let measured = GetFileSizeEx(file, &size), flushed = FlushFileBuffers(file)
         let code = GetLastError()
         CloseHandle(file)
         guard measured, size.QuadPart > 0 else { throw ExportReplaceError.empty }
         guard flushed else { throw WindowsFile.error(code) }
+    }
+
+    private mutating func replace(_ old: OriginalIdentity, at destination: URL, canPublish: () -> Bool) throws -> Bool {
+        try flushEncodedImage()
         try Self.checkPublication(canPublish)
         guard (try? OriginalIdentity(destination)) == old else { return false }
         let result = WindowsFile.withPath(temporaryURL.path) { from in
@@ -534,7 +574,8 @@ struct ExportFile {
         }
     }
 
-    private mutating func replace(_ old: OriginalIdentity, at destination: URL, canPublish: () -> Bool) throws -> Bool {
+    func flushEncodedImage() throws {
+        try directory.check(temporaryURL.deletingLastPathComponent())
         let descriptor = open(temporaryURL.path, O_RDONLY | O_NOFOLLOW)
         guard descriptor >= 0 else { throw Self.error(errno) }
         var info = stat()
@@ -542,6 +583,10 @@ struct ExportFile {
         close(descriptor)
         guard measured == 0, info.st_size > 0 else { throw ExportReplaceError.empty }
         guard synced == 0 || [EINVAL, ENOTSUP].contains(code) else { throw Self.error(code) }
+    }
+
+    private mutating func replace(_ old: OriginalIdentity, at destination: URL, canPublish: () -> Bool) throws -> Bool {
+        try flushEncodedImage()
         let new = try OriginalIdentity(temporaryURL)
         try Self.checkPublication(canPublish)
         guard (try? OriginalIdentity(destination)) == old else { return false }

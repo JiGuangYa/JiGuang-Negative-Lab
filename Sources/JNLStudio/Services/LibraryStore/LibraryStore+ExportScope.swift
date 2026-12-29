@@ -103,6 +103,7 @@ package extension LibraryStore {
         if previous, let last = previousExport {
             exportRecipe = last.recipe
             exportDestinationFolder = last.folder
+            mayCreateExportFolder = false
             exportSameName = last.policy
             enqueueExportDraft(quick: true)
             return

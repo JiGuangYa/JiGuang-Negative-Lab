@@ -113,11 +113,15 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 - 图库里已有的照片会提示你。在回收站里的，可以直接恢复。
 - 导入时可以随时取消，图库保持原样。
 
+如果导入时文件夹断开，请查看提示中的文件名，重新连接磁盘或恢复读取权限后再导入。
+
 JNL 只记住原片的位置，不会复制，也不会移动。原片文件夹改名后，JNL 会在附近有限范围内核对文件名、大小和已存信息，找到唯一结果时会在离线提示中给出“重新关联”。也可以随时打开[找回原片](topic:relink)。
 
 <!-- topic: card -->
 ## 从存储卡导入
 JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”，每个文件拷完都会核对，全部核对完才提示可以取出存储卡。还可以同时另存一份。
+
+如果拷入失败，请先别拔卡。检查两处保存位置，选原来的文件夹重试。JNL 会核对已有副本，内容一致的就不用再拷。
 
 选“直接引用”，拔卡以后照片就会离线。
 
@@ -497,6 +501,8 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 <!-- topic: queue -->
 ## 导出队列
 [显示导出队列](app:command/exportQueue)可以看到进度和失败的原因。磁盘满了或硬盘断开时，队列会暂停，处理好以后可以继续。导出后又改过的照片，用[重新导出改过的照片](app:command/reexportChanged)。
+
+单张原片离线时，其他照片会继续导出。[找回原片](topic:relink)后，重试失败的照片。如果导出位置断开，请重新连接磁盘，或给等待中的文件换个文件夹。如果只有最后保存队列这一步失败，请检查磁盘空间和写入权限，然后点“重试保存”。已导出的文件会保留。
 
 <!-- topic: editor -->
 ## 用其他软件修图
@@ -995,11 +1001,15 @@ Choose [Import film](app:command/importPhotos), or drop a folder on the window.
 - JNL tells you about photos that are already in the library. Those in the trash can be restored at once.
 - You can cancel at any time. The library then stays as it was.
 
+If a folder becomes unavailable while JNL reads it, reconnect the drive or restore read access, then import again. Check the filename in the alert.
+
 JNL remembers where the originals are. It does not copy or move them. If a roll folder is renamed, JNL checks nearby folders within a bounded range and offers “Relink” when the names, sizes and saved file information identify one place. You can always use [Finding originals](topic:relink).
 
 <!-- topic: card -->
 ## From a memory card
 JNL asks whether to copy the files to a disk first. If you do, every file is checked after copying, and JNL tells you when the card can be removed. You can save a second copy at the same time.
+
+If a copy fails, keep the card connected. Check both destinations and retry with the same folders. JNL checks the copies already there and reuses those that match.
 
 If you use the files on the card directly, the photos go offline when the card is removed.
 
@@ -1379,6 +1389,8 @@ Save settings you use often as plans, and tick several to export them all at onc
 <!-- topic: queue -->
 ## The export queue
 [Show export queue](app:command/exportQueue) shows progress and the reason for a failure. If the disk is full or disconnected, the queue pauses and can go on later. For photos you changed after exporting, choose [Export changed photos again](app:command/reexportChanged).
+
+If one original goes offline, the other photos continue. [Find the original](topic:relink), then retry the failed photo. If the destination disappears, reconnect it or choose another folder for the waiting files. If only the final queue save failed, check free space and write permissions, then choose “Retry save”. Completed files stay in place.
 
 <!-- topic: editor -->
 ## Other editing software

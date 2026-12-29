@@ -206,6 +206,7 @@ package struct FileDevelopment: Sendable {
                     if exists { try ExportFile.checkReplaceable(destination) }
                     let job = ExportJob(asset: asset, colorLook: preset?.look, rollDensityReference: base,
                                         destinationURL: destination, recipe: recipe)
+                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                     var output = try ExportFile(for: job)
                     defer { output.discardIfNeeded() }
                     _ = try await engine.export(asset: asset, colorLook: job.colorLook, flatFieldProfile: nil,

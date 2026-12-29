@@ -783,8 +783,9 @@ extension StudioBridge {
             guard assets.count == c.ids.count else { throw StudioError.invalid }
             if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
             let folder = try path(c.folder)
-            guard s.acceptExportFolder(folder) else { return }
-            s.exportDestinationFolder = folder
+            if folder.path != s.exportDestinationFolder?.path {
+                guard s.useExportDestination(folder) else { return }
+            } else if !s.acceptExportFolder(folder) { return }
             s.exportRecipe = c.recipe.normalizedDraft
             if let policy = c.sameName { s.exportSameName = policy }
             if !assets.isEmpty { s.enqueueExportDraft(photos: assets) }

@@ -718,12 +718,16 @@ struct ExportQueueView: View {
                     Button(String(format: L10n.catalogueTitle("queue.retry-failed", fallback: "全部重试（%@）"),
                                   String(store.retryableFailureCount))) { store.retryFailedExports() }
                 }
-                if store.canManagePendingExports {
-                    if store.isExportQueuePaused {
-                        // jnl-feature: queue.paused
-                        // jnl-feature: queue.resume
+                if store.isExportQueuePaused && store.exportQueueWriteProtection == nil {
+                    // jnl-feature: queue.paused
+                    // jnl-feature: queue.resume
+                    if store.pendingExportCount == 0 {
+                        Button(L10n.catalogueTitle("queue.retrySave", fallback: "重试保存")) { store.resumeExportQueue() }
+                    } else {
                         Button("继续导出") { store.resumeExportQueue() }
                     }
+                }
+                if store.canManagePendingExports {
                     // jnl-feature: queue.all
                     Button("全部取消", role: .destructive) { store.cancelPendingExports() }
                 }
@@ -765,6 +769,10 @@ struct ExportQueueView: View {
                     // jnl-feature: queue.move-waiting
                     Button(L10n.catalogueTitle("queue.move-waiting", fallback: "换个文件夹…")) { store.moveWaitingExports() }
                         .textControlSize(.small)
+                } else if store.isExportQueuePausedForSave && store.pendingExportCount == 0 {
+                    Text(L10n.catalogueTitle("studio.queueSavePending", fallback: "导出队列未保存，已完成的文件仍保留。请检查磁盘空间和写入权限后重试保存。"))
+                        .font(.callout)
+                        .foregroundStyle(.orange)
                 } else if store.isExportQueuePausedForSave {
                     Text("队列保存失败，已暂停。恢复可写后可继续导出。")
                         .font(.callout)

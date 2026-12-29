@@ -115,7 +115,7 @@ package final class StudioBridge {
         store.thumbnailsOnDemand = true
         store.previewDebounce = .milliseconds(65)
         store.showHistogram = platform.defaults.object(forKey: "JNLShowHistogram") as? Bool ?? true
-        store.exportDestinationFolder = store.storage.exportDestination ?? store.exportDestinationFolder
+        if let folder = store.storage.exportDestination { store.exportDestinationFolder = folder }
         encoder.outputFormatting = [.sortedKeys]
         platform.present = { [weak self] in self?.emit(.prompt, $0) }
         platform.report = { [weak self] in self?.emit(.error, Self.failure($0)) }

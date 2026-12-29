@@ -45,8 +45,17 @@ package extension LibraryStore {
 
     func chooseExportDestinationFolder() {
         guard let folder = platform.choose(.exportFolder(exportDestinationFolder)).first else { return }
-        guard acceptExportFolder(folder) else { return }
-        exportDestinationFolder = folder.standardizedFileURL
+        _ = useExportDestination(folder.standardizedFileURL)
+    }
+
+    /// The picker only returns existing folders. If the drive was lost
+    /// between choosing the folder and confirming, keep the draft open.
+    func useExportDestination(_ folder: URL) -> Bool {
+        guard acceptExportFolder(folder) else { return false }
+        guard ExportPause.isDirectory(folder) else { alert = .reviewExportFolder; return false }
+        exportDestinationFolder = folder
+        mayCreateExportFolder = false
+        return true
     }
 
     func cancelExportSetup() {
@@ -122,7 +131,7 @@ package extension LibraryStore {
         }
         if quick {
             guard ExportPause.isDirectory(folder), FileManager.default.isWritableFile(atPath: folder.path) else {
-                return review(StudioMessage("studio.reviewFolder", "上次的文件夹不可用，请重新选择保存位置。"))
+                return review(.reviewExportFolder)
             }
             var probe = exportTargets(policy)
             let check = probe.preflight(requests.map(\.request), freeBytes: exportFreeSpace(folder))
@@ -133,16 +142,26 @@ package extension LibraryStore {
                 return review(StudioMessage("studio.reviewReplace", "将替换已有文件，请先确认同名文件的处理方式。"))
             }
         }
+        let prepared: [URL: ExportDirectory]
         do {
-            for folder in directories {
-                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            if !ExportPause.isDirectory(folder) {
+                guard !quick, !automatic, mayCreateExportFolder,
+                      ExportPause.isDirectory(folder.deletingLastPathComponent()) else {
+                    if automatic { return stopTetherExport(.folder) }
+                    if quick { return review(.reviewExportFolder) }
+                    alert = .reviewExportFolder
+                    return
+                }
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
             }
+            mayCreateExportFolder = false
+            prepared = try ExportPause.prepare(directories, in: folder)
         } catch {
             if automatic {
                 stopTetherExport((error as NSError).code == CocoaError.fileWriteOutOfSpace.rawValue ? .space : .folder)
                 return
             }
-            if quick { return review(StudioMessage("studio.reviewFolder", "上次的文件夹不可用，请重新选择保存位置。")) }
+            if quick { return review(.reviewExportFolder) }
             alert = StudioMessage("studio.createFolder", "无法创建导出文件夹：%@", error.localizedDescription)
             return
         }
@@ -178,6 +197,7 @@ package extension LibraryStore {
             case .renamed: break
             }
             job.failureMessage = job.missingColorLookWarning
+            exportDirectories[job.id] = prepared[request.folder]
             return job
         }
         guard !jobs.isEmpty else {
@@ -315,6 +335,7 @@ package extension LibraryStore {
 
     func clearFinishedExports() {
         guard canWriteExportQueue else { return }
+        for job in exportJobs where job.status.isFinished { exportDirectories[job.id] = nil }
         exportJobs.removeAll { $0.status.isFinished }
         saveExportQueue()
     }
@@ -328,7 +349,8 @@ package extension LibraryStore {
         return switch statusNotice.parts.first?.key {
         case "studio.photoLocked": isSelectionLocked ? .unlock : nil
         case "studio.done": lastExportedFile == nil ? nil : .reveal
-        case "studio.failed", "studio.fullDisk", "studio.lostFolder", "studio.deniedFolder": .queue
+        case "studio.failed", "studio.fullDisk", "studio.lostFolder", "studio.deniedFolder",
+             "studio.unsaved", "studio.queueSavePending": .queue
         case "studio.import":
             isBatchRunning || importedNegatives.isEmpty ? nil : importedOneRoll ? .convertRoll : .convertAll
         case "studio.stockBlackAndWhite":
@@ -373,6 +395,10 @@ package extension LibraryStore {
     func resumeExportQueue() {
         guard canWriteExportQueue else { return }
         guard isExportQueuePaused else { return }
+        if isExportQueuePausedForSave, pendingExportCount == 0 {
+            if saveExportQueue() { statusNotice = StudioMessage("studio.queueSaved", "导出队列已保存。") }
+            return
+        }
         exportPause = nil
         isExportQueuePausedForSave = false
         startExportQueueIfNeeded()
@@ -395,14 +421,36 @@ package extension LibraryStore {
     private func persistRunningJob(at index: Int) -> Bool {
         if saveExportQueue() { return true }
         exportJobs[index].prepareForRetry()
+        pauseForQueueSave()
+        return false
+    }
+
+    private func pauseForQueueSave() {
         exportQueueTask = nil
         if let lock = libraryWriter.lockNotice {
             statusNotice = lock
-            return false
+            return
         }
         isExportQueuePausedForSave = true
-        statusNotice = StudioMessage("studio.unsaved", "导出队列保存失败，已暂停。恢复可写后请点按“继续导出”。")
-        return false
+        if pendingExportCount == 0 {
+            quickExportSkipped = 0
+            pendingMasterSkips = 0
+        }
+        statusNotice = pendingExportCount == 0
+            ? StudioMessage("studio.queueSavePending", "导出队列未保存，已完成的文件仍保留。请检查磁盘空间和写入权限后重试保存。")
+            : StudioMessage("studio.unsaved", "导出队列保存失败，已暂停。恢复可写后请点按“继续导出”。")
+    }
+
+    private func pauseExport(_ pause: ExportPause, at index: Int, since start: TimeInterval) {
+        exportJobs[index].prepareForRetry()
+        exportPause = pause
+        if tether != nil, tetherSettings.autoExport == true {
+            stopTetherExport(pause.reason == .space ? .space : .folder)
+        }
+        exportQueueTask = nil
+        saveExportQueue()
+        statusNotice = pause.message(pendingExportCount)
+        exportPaused(since: start)
     }
 
     private func runExportQueue() async {
@@ -443,8 +491,17 @@ package extension LibraryStore {
             // library's re-measured samples where there are any.
             let needsNewSamples = adoptRemeasuredSamples(forJobAt: index)
             var replacement: OriginalIdentity?
+            // Even a skip or rename must be decided on the selected disk.
+            let directory = pending.destinationURL.deletingLastPathComponent()
+            if let expected = exportDirectories[pending.id] {
+                do { try expected.check(directory) }
+                catch {
+                    let pause = ExportPause(error: error, job: pending, encoding: false, freeWhileStaged: nil)
+                    return pauseExport(pause ?? .init(missingDestinationOf: pending), at: index, since: start)
+                }
+            }
             if exportJobs[index].onSameName == .skip, ExportTargets.existing(at: exportJobs[index].destinationURL) != .nothing {
-                markSkipped(at: index)
+                guard markSkipped(at: index) else { return pauseForQueueSave() }
                 skipped += 1
                 continue
             }
@@ -477,11 +534,11 @@ package extension LibraryStore {
             do {
                 try checkTetherDestination(of: job)
                 // Never recreate the mount point of an unplugged disk.
-                if job.exportRoot != nil, !ExportPause.isDirectory(job.destinationURL.deletingLastPathComponent()) {
+                if !ExportPause.isDirectory(job.destinationURL.deletingLastPathComponent()) {
                     throw CocoaError(.fileNoSuchFile)
                 }
                 if replacement != nil { try ExportFile.checkReplaceable(job.destinationURL) }
-                var output = try ExportFile(for: job)
+                var output = try ExportFile(for: job, directory: exportDirectories[job.id])
                 defer {
                     // A generic encoder error can hide ENOSPC. Measure before
                     // removing the partial file gives that space back.
@@ -506,6 +563,14 @@ package extension LibraryStore {
                 #if DEBUG || JNL_STORE_DIAGNOSTICS
                 try beforeExportCommit?(output.temporaryURL)
                 #endif
+                // Replacements are flushed inside the guarded swap. New
+                // names need the same check for empty files and late errors.
+                if replacement == nil {
+                    try Task.checkCancellation()
+                    try await Task.detached(priority: .userInitiated) { [output] in
+                        try output.flushEncodedImage()
+                    }.value
+                }
                 guard var current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
                 var collisions = Set<URL>(), looks = 0, isSkipped = false
                 while true {
@@ -542,11 +607,12 @@ package extension LibraryStore {
                     guard persistRunningJob(at: current) else { return }
                 }
                 if isSkipped {
-                    markSkipped(at: current)
+                    guard markSkipped(at: current) else { return pauseForQueueSave() }
                     skipped += 1
                     continue
                 }
                 exportJobs[current].status = .completed
+                if sourceAvailability[job.asset.url] == false { refreshSourceAvailability(of: [job.asset]) }
                 completed += 1
                 lastExportedFile = exportJobs[current].destinationURL
                 // Starts with what was known before rendering (a missing LUT).
@@ -568,32 +634,28 @@ package extension LibraryStore {
                 recordExport(exportJobs[current])
                 finishTetherExport(exportJobs[current])
             } catch {
+                let pause = Task.isCancelled ? nil : ExportPause(error: error, job: job, encoding: encoding, freeWhileStaged: freeWhileStaged)
+                let failure = encoding && pause == nil && !Task.isCancelled
+                    ? await readFailure(error, for: job.asset).text : error.localizedDescription
                 guard let current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
                 if !libraryWriter.canWrite() || exportJobs[current].cancellationRequested || Task.isCancelled {
                     exportJobs[current].status = .cancelled
-                } else if let pause = ExportPause(error: error, job: job, encoding: encoding, freeWhileStaged: freeWhileStaged) {
-                    exportJobs[current].prepareForRetry()
-                    exportPause = pause
-                    if tether != nil, tetherSettings.autoExport == true {
-                        stopTetherExport(pause.reason == .space ? .space : .folder)
-                    }
-                    exportQueueTask = nil
-                    saveExportQueue()
-                    statusNotice = pause.message(pendingExportCount)
-                    exportPaused(since: start)
-                    return
+                } else if let pause {
+                    return pauseExport(pause, at: current, since: start)
                 } else {
                     exportJobs[current].status = .failed
                     finishTetherExport(exportJobs[current])
                     failed += 1
-                    exportJobs[current].failureMessage = error.localizedDescription
+                    exportJobs[current].failureMessage = failure
                 }
                 exportJobs[current].finishedAt = .now
                 exportJobs[current].cancellationRequested = false
             }
             // The next writer owns recovery of the on-disk running job.
             if libraryLockMessage != nil { break }
-            saveExportQueue()
+            // A committed image remains finished. Only the queue record
+            // needs to be retried, including for the last job of the run.
+            guard saveExportQueue() else { return pauseForQueueSave() }
             if Task.isCancelled { break }
         }
 
@@ -626,13 +688,13 @@ package extension LibraryStore {
     }
 
     /// Finished, but the file is not from this job.
-    private func markSkipped(at index: Int) {
+    private func markSkipped(at index: Int) -> Bool {
         exportJobs[index].status = .completed
         exportJobs[index].skipped = true
         exportJobs[index].failureMessage = nil
         exportJobs[index].finishedAt = .now
         exportJobs[index].cancellationRequested = false
-        saveExportQueue()
+        return saveExportQueue()
     }
 
     /// Analyses converted density frames of a roll that have no current
@@ -759,9 +821,6 @@ package extension LibraryStore {
         guard canWriteExportQueue else { return false }
         exportRecipeSaveTask?.cancel()
         exportRecipeSaveTask = nil
-        if isExportQueuePausedForSave && !exportJobs.contains(where: { $0.status == .queued }) {
-            isExportQueuePausedForSave = false
-        }
         do {
             if let pause = exportPause, !exportJobs.contains(where: { $0.status == .queued && $0.rootFolder.path == pause.root.path }) {
                 exportPause = nil
@@ -771,6 +830,9 @@ package extension LibraryStore {
             document.pause = exportPause
             document.previous = previousExport
             try libraryWriter.writeSideFile(JSONEncoder().encode(document), to: storage.exportQueue)
+            if isExportQueuePausedForSave && !exportJobs.contains(where: { $0.status == .queued }) {
+                isExportQueuePausedForSave = false
+            }
             hasUnwrittenExportChanges = false
             exportWriteFailed = false
             return true

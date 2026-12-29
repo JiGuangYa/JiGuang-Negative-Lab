@@ -80,7 +80,8 @@
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportQueueView",
     "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
-      "ui/e2e/export-recovery.spec.ts"
+      "ui/e2e/export-recovery.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageFailureTests.swift"
     ]
   },
   {
@@ -118,7 +119,9 @@
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/design.spec.ts"
+      "ui/e2e/design.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageFailureTests.swift",
+      "Tests/JNLStudioTests/LiveStorageRecoveryTests.swift"
     ]
   },
   {
@@ -1043,7 +1046,8 @@
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
     "windows": "ui/src/Preview.tsx#Preview",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageFailureTests.swift"
     ]
   },
   {
@@ -4072,7 +4076,10 @@
     "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageFailureTests.swift",
+      "Tests/JNLStudioBridgeTests/LiveStorageBridgeTests.swift",
+      "ui/e2e-real/storage-loss.spec.ts"
     ]
   },
   {
@@ -4142,7 +4149,9 @@
     "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e-real/diagnostics.spec.ts"
+      "ui/e2e-real/diagnostics.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageFailureTests.swift",
+      "Tests/JNLStudioTests/LiveStorageSaveTests.swift"
     ]
   },
   {
@@ -4154,7 +4163,9 @@
     "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e-real/diagnostics.spec.ts"
+      "ui/e2e-real/diagnostics.spec.ts",
+      "ui/e2e/storage-recovery.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageSaveTests.swift"
     ]
   },
   {
@@ -4188,7 +4199,8 @@
     "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageRecoveryTests.swift"
     ]
   },
   {

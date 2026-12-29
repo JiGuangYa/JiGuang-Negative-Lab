@@ -507,6 +507,10 @@ package final class LibraryStore {
         didSet { updateDockBadge() }
     }
     var exportPause: ExportPause?
+    /// A live queue remembers the folders it reserved, even when a mount
+    /// point is replaced with an ordinary local folder at the same path.
+    @ObservationIgnored var exportDirectories: [UUID: ExportDirectory] = [:]
+    @ObservationIgnored var mayCreateExportFolder = false
     var previousExport: PreviousExport?
     package var exportSetupReason: StudioMessage?
     var quickExportSkipped = 0
@@ -539,6 +543,9 @@ package final class LibraryStore {
     }
     package var exportDestinationFolder: URL? {
         didSet {
+            // Explicitly requesting a new output leaf is supported, even at
+            // a path used before. Pickers and remembered folders opt out.
+            mayCreateExportFolder = exportDestinationFolder.map { !ExportPause.isDirectory($0) } ?? false
             tetherDestinationChanged()
             // QA/diagnostic overrides must never leak into saved preferences.
             guard storage.exportDestination == nil else { return }
@@ -1009,6 +1016,7 @@ package final class LibraryStore {
         if storage.exportDestination == nil,
            let path = defaults.string(forKey: Self.exportFolderDefaultsKey) {
             exportDestinationFolder = URL(fileURLWithPath: path, isDirectory: true)
+            mayCreateExportFolder = false
         }
         restoreShortcuts()
         recordEvent(.started, detail: ProcessInfo.processInfo.operatingSystemVersionString)
@@ -1513,7 +1521,8 @@ package final class LibraryStore {
         func isCancelled() -> Bool { importCancelled(id) }
         let found = await Self.filesForImport(urls)
         guard !isCancelled() else { return }
-        let intake = await prepareCard(found, roll: targetRollID.flatMap(activeRoll))
+        if let failure = found.failure { alert = failure; return }
+        let intake = await prepareCard(found.files, roll: targetRollID.flatMap(activeRoll))
         guard !isCancelled(), let intake else { return }
         let files = intake.files
         if files.isEmpty, intake.folder != nil {
@@ -1585,6 +1594,13 @@ package final class LibraryStore {
             }
         }
         let assets = await readImport(groups.flatMap(\.files))
+        guard !isCancelled() else { return }
+        let check = Task.detached(priority: .userInitiated) {
+            intake.failureAfterReading(assets, offline: found.offline)
+        }
+        let failure = await withTaskCancellationHandler { await check.value } onCancel: { check.cancel() }
+        guard !isCancelled() else { return }
+        if let failure { alert = failure; return }
         _ = await finishImport(assets, groups: groups, id: id, source: incoming.first, into: targetRollID,
                                restoring: restoring, undoNotice: intake.undoNotice, detail: detail)
     }
@@ -1596,10 +1612,28 @@ package final class LibraryStore {
         return true
     }
 
-    nonisolated static func filesForImport(_ urls: [URL]) async -> [URL] {
+    nonisolated static func filesForImport(_ urls: [URL]) async -> ImportFiles {
         let search = Task.detached(priority: .userInitiated) {
-            urls.flatMap(Self.expandURL).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
-                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            var found = ImportFiles()
+            for url in urls {
+                if Task.isCancelled { break }
+                // An explicitly linked offline photo is different from a file
+                // that was just enumerated and disappeared during this import.
+                if !url.hasDirectoryPath, !FileManager.default.fileExists(atPath: url.path) {
+                    // Picker paths can lose their trailing slash once the
+                    // folder is gone. Only supported photos can be linked.
+                    guard StudioGeometry.supportedExtensions.contains(url.pathExtension.lowercased()) else {
+                        found.failure = .importUnavailable(url)
+                        break
+                    }
+                    found.offline.insert(url)
+                }
+                let files = Self.expandURL(url) { found.failure = .importUnavailable($0) }
+                if found.failure != nil { break }
+                found.files += files.filter { !$0.hasDirectoryPath && StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
+            }
+            found.files.sort { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            return found
         }
         return await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
     }
@@ -2604,7 +2638,8 @@ package final class LibraryStore {
         } catch {
             if refreshingDetail || error is CancellationError { return }
             guard generation == previewGeneration, asset.id == selectedAssetID else { return }
-            let failure = StudioMessage.failure(error)
+            let failure = await readFailure(error, for: asset)
+            guard !Task.isCancelled, generation == previewGeneration, asset.id == selectedAssetID else { return }
             // The list of failed photos already says why.
             if !isShowingBatchFailures || !openBatchFailures.contains(where: { $0.id == asset.id }) { alert = failure }
             if thumbnailsOnDemand { reportedPreviewFailure = failure }
@@ -3405,13 +3440,18 @@ package final class LibraryStore {
         }
     }
 
-    nonisolated static func expandURL(_ url: URL) -> [URL] {
+    nonisolated static func expandURL(_ url: URL, unavailable: ((URL) -> Void)? = nil) -> [URL] {
         guard url.hasDirectoryPath else { return [url] }
+        if let unavailable, !FileManager.default.isReadableFile(atPath: url.path) {
+            unavailable(url)
+            return []
+        }
         guard let enumerator = FileManager.default.enumerator(
             at: url,
             includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else { return [] }
+            options: [.skipsHiddenFiles, .skipsPackageDescendants],
+            errorHandler: { file, _ in unavailable?(file); return unavailable == nil }
+        ) else { unavailable?(url); return [] }
         // Windows does not hide the "._DSC0001.NEF" a Mac leaves on a drive.
         var files: [URL] = []
         while !Task.isCancelled, let next = enumerator.nextObject() {

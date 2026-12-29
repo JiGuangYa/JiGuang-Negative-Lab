@@ -8,11 +8,15 @@ Choose [Import film](app:command/importPhotos), or drop a folder on the window.
 - JNL tells you about photos that are already in the library. Those in the trash can be restored at once.
 - You can cancel at any time. The library then stays as it was.
 
+If a folder becomes unavailable while JNL reads it, reconnect the drive or restore read access, then import again. Check the filename in the alert.
+
 JNL remembers where the originals are. It does not copy or move them. If a roll folder is renamed, JNL checks nearby folders within a bounded range and offers “Relink” when the names, sizes and saved file information identify one place. You can always use [Finding originals](topic:relink).
 
 <!-- topic: card -->
 ## From a memory card
 JNL asks whether to copy the files to a disk first. If you do, every file is checked after copying, and JNL tells you when the card can be removed. You can save a second copy at the same time.
+
+If a copy fails, keep the card connected. Check both destinations and retry with the same folders. JNL checks the copies already there and reuses those that match.
 
 If you use the files on the card directly, the photos go offline when the card is removed.
 

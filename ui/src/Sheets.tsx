@@ -193,6 +193,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   const state = useUI((s) => s.state),
     ids = state.exportDraftIDs ?? []
   const [draft, change] = useState(state.exportRecipe),
+    [submitting, setSubmitting] = useState(false),
     d = outputRecipe(draft),
     flat = d.picture === 'flatMaster',
     reason = flat ? t('export.flatHint') : undefined,
@@ -216,10 +217,12 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   useEffect(() => {
     if (open) checkExport()
   }, [open, draft, folder, photos, state.exportPlans])
-  function save() {
-    if (nothing) return
-    void command({ type: 'export', recipe: draft, folder, ids: settings ? [] : ids, sameName: settings ? undefined : policy })
-    ui({ sheet: undefined })
+  async function save() {
+    if (nothing || submitting) return
+    setSubmitting(true)
+    await command({ type: 'export', recipe: draft, folder, ids: settings ? [] : ids, sameName: settings ? undefined : policy })
+    setSubmitting(false)
+    if (settings) ui({ sheet: undefined })
   }
   const form = (
     <>
@@ -473,7 +476,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       onEnter={save}
       footer={
         <>
-          <B data-feature="export.enqueue" primary disabled={!ids.length || !!nothing} title={nothing} onClick={save} />
+          <B data-feature="export.enqueue" primary disabled={!ids.length || !!nothing || submitting} title={nothing} onClick={save} />
           <Cancel />
         </>
       }
@@ -484,6 +487,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
 }
 function Queue() {
   const jobs = useUI((s) => s.state.exportJobs),
+    offline = new Set(useUI((s) => s.state.missingOriginals)),
     paused = useUI((s) => s.state.queuePaused),
     problem = useUI((s) => s.state.queueProblem),
     failures = jobs.filter((j) => j.status === 'failed' && !j.retryBlocked).length,
@@ -509,7 +513,8 @@ function Queue() {
             </B>
           )}
           {paused && !locked && (
-            <B data-feature="queue.resume" onClick={() => command({ type: 'queue', action: 'resume' })} />
+            <B data-feature="queue.resume" label={t(pending ? 'queue.resume' : 'queue.retrySave')}
+              onClick={() => command({ type: 'queue', action: 'resume' })} />
           )}
           <B
             data-feature="queue.all"
@@ -523,7 +528,7 @@ function Queue() {
       {locked && <p data-feature="queue.snapshot">{t('queue.snapshot')}</p>}
       {paused && (
         <p className="wrap warn" data-feature="queue.paused">
-          {problem ? studioText(problem) : t('queue.paused')}
+          {problem ? studioText(problem) : t(pending ? 'queue.paused' : 'studio.queueSavePending')}
           {problem && !locked && (
             <B data-feature="queue.move-waiting" onClick={() => command({ type: 'queue', action: 'moveWaiting' })} />
           )}
@@ -565,7 +570,8 @@ function Queue() {
                 {j.status === 'running' && <progress aria-label={t('running') + ' · ' + j.asset.filename} />}
                 {j.failureMessage && (
                   <small data-feature="queue.failed" className="danger">
-                    {j.failureMessage}
+                    {j.status === 'failed' && !j.retryBlocked && offline.has(j.asset.id)
+                      ? t('studio.originalOffline', j.asset.filename) : j.failureMessage}
                   </small>
                 )}
               </div>
