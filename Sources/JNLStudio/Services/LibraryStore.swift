@@ -110,6 +110,7 @@ package final class LibraryStore {
     package var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
+            originalHold = nil
             speedEditSession = nil
             presetBlend = nil
             if printer?.changed != nil { printer = PrinterKeys() }
@@ -392,7 +393,7 @@ package final class LibraryStore {
     package var searchRequest = 0
     /// Space is down: a drag moves the photo, whatever tool is open.
     package var isHandHeld = false
-    @ObservationIgnored var originalHeldSince: ContinuousClock.Instant?
+    @ObservationIgnored var originalHold: OriginalHold?
     package var selectedLocalAdjustmentID: UUID? {
         didSet { if oldValue != selectedLocalAdjustmentID { maskPartIndex = 0 } }
     }
@@ -485,7 +486,9 @@ package final class LibraryStore {
     @ObservationIgnored var castHold: CastHold?
     /// The lines over the crop.
     package internal(set) var cropGuide = CropGuide.thirds
-    package var isShowingOriginal = false
+    package var isShowingOriginal = false {
+        didSet { if oldValue != isShowingOriginal { originalHold = nil } }
+    }
     /// See `LibraryStore+Densitometer.swift`. Never saved.
     package var showsDensitometer = false
     package var densitometer = DensitometerSession()
@@ -496,7 +499,11 @@ package final class LibraryStore {
     @ObservationIgnored var densitometerScanTask: Task<Void, Never>?
     /// See `LibraryStore+Comparison.swift`. Never saved.
     package var comparison: PreviewComparison? {
-        didSet { if (oldValue == nil) != (comparison == nil) { renderPagesAhead() } }
+        didSet {
+            // Closing and reopening the same pair must not revive a held key.
+            if oldValue != comparison { originalHold = nil }
+            if (oldValue == nil) != (comparison == nil) { renderPagesAhead() }
+        }
     }
     package var activeColorGradeRange: TonalRange = .midtones
     package var batchState = BatchOperationState.idle
@@ -648,7 +655,9 @@ package final class LibraryStore {
     @ObservationIgnored var recipePicture: ContactPicture?
     @ObservationIgnored var recipeTask: Task<Void, Never>?
     /// See `LibraryStore+Lightbox.swift`.
-    package internal(set) var lightbox: LightboxSession?
+    package internal(set) var lightbox: LightboxSession? {
+        didSet { if oldValue?.showsOriginal != lightbox?.showsOriginal { originalHold = nil } }
+    }
     package var lightboxSettings: LightboxSettings {
         didSet { lightboxSettingsDidChange(from: oldValue) }
     }
@@ -2264,9 +2273,9 @@ package final class LibraryStore {
         }
         isShowingOriginal.toggle()
         statusNotice = isShowingOriginal ? StudioMessage("studio.showing", "正在显示未调整原片…") : StudioMessage("studio.returning", "正在返回显影效果…")
-        Task { [weak self] in
-            await self?.renderSelectedPreview()
-        }
+        // Retire the previous variant before it can commit or another key arrives.
+        if isRendering { invalidatePreviewRendering() }
+        enqueuePreview(delay: isRunningThroughPhotos ? .run : nil)
     }
 
     package func relinkRollWithPanel(_ id: UUID) {

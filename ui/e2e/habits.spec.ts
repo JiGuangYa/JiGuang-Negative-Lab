@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { click, feature, load } from './helpers'
+import { click, feature, load, runWithFrames } from './helpers'
 
 // What the hand expects of the window: the movements of someone who scans,
 // culls and prints film. The rules behind them are tested in HabitTests.swift.
@@ -206,6 +206,126 @@ test('the original shows while its key is held and stays after a tap', async ({ 
   await page.keyboard.press('\\')
   await page.clock.runFor(420)
   await expect(status(page)).not.toHaveText(positive!)
+})
+
+test('the original key returns before the delayed scan arrives', async ({ page }) => {
+  await load(page, 'decoding=900', 'paused')
+  const positive = (await status(page).textContent())!
+  // The label changes immediately. Also check each completed canvas upload.
+  const frames = await feature(page, 'preview.ahead').evaluateHandle((canvas: HTMLCanvasElement) => {
+    const pixel = () => [...canvas.getContext('2d')!.getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data]
+    const paints = { before: pixel(), after: [] as number[][] }
+    new MutationObserver(() => paints.after.push(pixel())).observe(canvas, { attributeFilter: ['data-sharp'] })
+    return paints
+  })
+  for (const [index, duration] of [350, 349].entries()) {
+    await page.keyboard.down('\\')
+    await expect(status(page)).not.toHaveText(positive)
+    await page.clock.runFor(duration)
+    await page.keyboard.up('\\')
+    if (duration === 349) {
+      await expect(status(page)).not.toHaveText(positive)
+      await page.keyboard.press('\\')
+    }
+    await expect(status(page)).toHaveText(positive)
+    const painted = expect.poll(() => frames.evaluate(({ after }) => after.length)).toBe(index + 1)
+    await runWithFrames(page, painted)
+    const { before, after } = await frames.jsonValue()
+    expect(after).toEqual(Array(index + 1).fill(before))
+    await expect(status(page)).toHaveText(positive)
+  }
+})
+
+test('a late original-key release leaves the next photo alone', async ({ page }) => {
+  await load(page, '', 'paused')
+  await page.keyboard.down('\\')
+  await page.clock.runFor(350)
+  await page.keyboard.press('ArrowRight')
+  await runWithFrames(page, expect(status(page)).toHaveText(/正片 · KAM_002/))
+  const next = (await status(page).textContent())!
+  await page.keyboard.up('\\')
+  await expect(status(page)).toHaveText(next)
+
+  // Even coming back to this exact photo must not revive a previous press.
+  await page.keyboard.press('\\')
+  await expect(status(page)).not.toHaveText(next)
+  await page.keyboard.down('\\')
+  await expect(status(page)).toHaveText(next)
+  await page.keyboard.press('ArrowLeft')
+  await runWithFrames(page, expect(status(page)).toHaveText(/正片 · KAM_001/))
+  await page.keyboard.press('ArrowRight')
+  await runWithFrames(page, expect(status(page)).toHaveText(next))
+  await page.clock.runFor(350)
+  await page.keyboard.up('\\')
+  await expect(status(page)).toHaveText(next)
+})
+
+test('a held original is put back if the window loses focus', async ({ page }) => {
+  await load(page, '', 'paused')
+  const positive = (await status(page).textContent())!
+  await page.keyboard.down('\\')
+  await expect(status(page)).not.toHaveText(positive)
+  await page.clock.runFor(350)
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect(status(page)).toHaveText(positive)
+  await page.keyboard.up('\\')
+  await expect(status(page)).toHaveText(positive)
+})
+
+test('opening a menu restores the original if it was already showing', async ({ page }) => {
+  await load(page, '', 'paused')
+  const compare = feature(page, 'preview.compare')
+  await page.keyboard.press('\\')
+  await expect(compare).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.down('\\')
+  await expect(compare).toHaveAttribute('aria-pressed', 'false')
+  await page.clock.runFor(350)
+  await page.locator('nav button').first().click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await expect(compare).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await page.keyboard.up('\\')
+  await expect(compare).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('reopening the same comparison cannot revive a held key', async ({ page }) => {
+  await load(page, '', 'paused')
+  const swap = feature(page, 'compare.swap')
+  await page.keyboard.press('c')
+  await page.keyboard.press('\\')
+  await expect(swap).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.down('\\')
+  await expect(swap).toHaveAttribute('aria-pressed', 'false')
+  await page.keyboard.press('Escape')
+  await expect(swap).toHaveCount(0)
+  await page.keyboard.press('c')
+  await expect(swap).toHaveAttribute('aria-pressed', 'false')
+  await page.clock.runFor(350)
+  await page.keyboard.up('\\')
+  await expect(swap).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('the original key restores the prior side only in the same lightbox', async ({ page }) => {
+  await load(page, '', 'paused')
+  const box = page.getByRole('region', { name: '灯箱看片' })
+  const compare = feature(box, 'preview.compare')
+  await page.keyboard.press('f')
+  await expect(box).toBeFocused()
+  await page.keyboard.press('\\')
+  await expect(compare).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.down('\\')
+  await expect(compare).toHaveAttribute('aria-pressed', 'false')
+  await page.clock.runFor(350)
+  await page.keyboard.up('\\')
+  await expect(compare).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.down('\\')
+  await page.keyboard.press('Escape')
+  await expect(box).toHaveCount(0)
+  await page.keyboard.press('f')
+  await expect(compare).toHaveAttribute('aria-pressed', 'false')
+  await page.clock.runFor(350)
+  await page.keyboard.up('\\')
+  await expect(compare).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('up and down move by rows and a double-click opens the lightbox', async ({ page }) => {

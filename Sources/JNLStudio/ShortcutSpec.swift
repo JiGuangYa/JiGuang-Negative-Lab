@@ -153,7 +153,50 @@ package extension AssetSelectionMode {
     }
 }
 
+/// A release belongs to the view the key actually changed.
+struct OriginalHold {
+    enum View: Equatable {
+        case photo(Bool)
+        case lightbox(Bool)
+        case comparison(PreviewComparison)
+    }
+    let key: String
+    let since: ContinuousClock.Instant
+    let view: View
+}
+
 package extension LibraryStore {
+    private var originalKeyView: OriginalHold.View? {
+        if let lightbox { return .lightbox(lightbox.showsOriginal) }
+        if isComparing, let comparison { return .comparison(comparison) }
+        guard !isSpatialEditing, !isEditingFilmAperture, testStrip == nil else { return nil }
+        return .photo(isShowingOriginal)
+    }
+
+    /// A second tap can leave the original, and a hold can return to either side.
+    internal var canInterruptOriginal: Bool {
+        guard canDevelopSelection, let view = originalKeyView else { return false }
+        return view == .photo(true) || originalHold?.view == view
+    }
+
+    private func pressOriginal(_ key: String) -> Bool {
+        originalHold = nil
+        let before = originalKeyView, since = inputTime()
+        let handled = perform(.compare, source: .keyboard)
+        // A refusal with a message also consumes the key.
+        if let shown = originalKeyView, shown != before {
+            originalHold = OriginalHold(key: key, since: since, view: shown)
+        }
+        return handled
+    }
+
+    /// The key may have gone up in another window.
+    func dropOriginalHold() {
+        defer { originalHold = nil }
+        guard let hold = originalHold, hold.view == originalKeyView else { return }
+        perform(.compare, source: .keyboard)
+    }
+
     /// Return true only for events the host should consume, including repeats
     /// of a destructive action. Text fields and native slider arrows win.
     @discardableResult
@@ -213,7 +256,7 @@ package extension LibraryStore {
         // Anything else would flicker between two states.
         case .previous, .next, .previousRow, .nextRow, .nudgeCrop, .brushSmaller, .brushLarger: break
         case _ where repeating: return true
-        case .compare: originalHeldSince = inputTime()
+        case .compare: return pressOriginal(key)
         case .castView: holdCastView(key)
         default: break
         }
@@ -229,18 +272,14 @@ package extension LibraryStore {
     func routeShortcutRelease(_ key: String) -> Bool {
         if printerHold?.key == key { printerHold = nil }
         if releaseCastView(key) { return true }
-        switch key {
-        case "space":
-            defer { isHandHeld = false }
-            return isHandHeld
-        case "\\":
-            guard let since = originalHeldSince else { return false }
-            originalHeldSince = nil
-            if since.duration(to: inputTime()) >= Self.holdDuration { perform(.compare, source: .keyboard) }
+        if let hold = originalHold, hold.key == key {
+            if hold.since.duration(to: inputTime()) >= Self.holdDuration { dropOriginalHold() }
+            else { originalHold = nil }
             return true
-        default:
-            return false
         }
+        guard key == "space" else { return false }
+        defer { isHandHeld = false }
+        return isHandHeld
     }
 
     /// Keys of the hidden workspace are swallowed, so nothing happens out of
@@ -253,9 +292,7 @@ package extension LibraryStore {
         switch command {
         case .previous, .next: perform(command, source: .keyboard)
         case _ where repeating || !staysInLightbox(command): break
-        case .compare:
-            originalHeldSince = inputTime()
-            perform(command, source: .keyboard)
+        case .compare: _ = pressOriginal(key)
         case .rate, .label, .favorite: mark(with: [command])
         default: perform(command, source: .keyboard)
         }

@@ -24,7 +24,8 @@ import {
   Layer20Regular,
   Dismiss20Regular,
 } from '@fluentui/react-icons'
-import { get, useUI, ui, isEmpty, command, client, fail, defaultLayout, rememberLayout, sheet, textScale } from './store'
+import { get, useUI, ui, subscribe, isEmpty, command, client, fail, defaultLayout, rememberLayout, sheet, textScale } from './store'
+import { comparing } from './comparison'
 import { useTooltips } from './design/Tooltips'
 import { t } from './i18n'
 import { Library, Contact } from './Library'
@@ -381,8 +382,29 @@ export function Workspace() {
     prompt = useUI((s) => s.prompt),
     guide = useUI((s) => !!s.guide)
   useEffect(() => {
-    // The original's key shows it while it is held; a tap switches.
-    let held: number | undefined
+    // A comparison is replaced on swap or reopen. Remember the one the key changed.
+    function originalView() {
+      const s = get()
+      if (s.state.lightbox) return 'lightbox'
+      if (comparing(s)) return s.comparison
+      if (s.tool === 'none' && !s.overlay && !s.state.testStrip) return 'photo'
+    }
+    function originalSide() {
+      const s = get()
+      return s.state.lightbox?.showsOriginal ?? (comparing(s) ? s.comparison!.swapped : s.compare)
+    }
+    let held: { key: string; since: number; photo: string; view: ReturnType<typeof originalView>; before: boolean } | undefined
+    // Discard immediately, even if the user comes back before key-up.
+    const unsubscribe = subscribe(() => {
+      if (!held) return
+      if (get().state.selectedAssetID !== held.photo || originalView() !== held.view ||
+          (held.view === 'photo' && get().compare === held.before)) held = undefined
+    })
+    function endOriginalHold() {
+      const original = held
+      held = undefined
+      if (original && originalSide() !== original.before) execute('preview.compare')
+    }
     // The magnified cast does the same with its own key.
     let cast: { key: string; since: number; before: boolean } | undefined
     // All one press of a printer key changes is one undo step.
@@ -408,7 +430,19 @@ export function Workspace() {
       if (key) {
         e.preventDefault()
         if (key === 'preview.cast' && can(key)) cast = { key: e.key.toLowerCase(), since: performance.now(), before: !!get().state.castView }
-        if (key === 'preview.compare') held = e.ctrlKey ? undefined : performance.now()
+        if (key === 'preview.compare') {
+          held = undefined
+          const photo = get().state.selectedAssetID
+          if (!e.ctrlKey && photo && can(key)) {
+            const before = originalSide(), since = performance.now()
+            execute(key, true)
+            const view = originalView()
+            // The lightbox may still be waiting for the new Studio snapshot.
+            if (view && (view === 'lightbox' || originalSide() !== before))
+              held = { key: e.key.toLowerCase(), since, photo, view, before }
+            return
+          }
+        }
         execute(key, true)
       }
     }
@@ -426,22 +460,30 @@ export function Workspace() {
         if (performance.now() - cast.since >= holdMilliseconds) endCastHold()
         cast = undefined
       }
-      if (e.key !== '\\' || held === undefined) return
-      if (performance.now() - held >= holdMilliseconds) execute('preview.compare')
-      held = undefined
+      if (held?.key === e.key.toLowerCase()) {
+        if (performance.now() - held.since >= holdMilliseconds) endOriginalHold()
+        else held = undefined
+      }
     }
     // The key is released in another window then.
     const blur = () => {
       press = undefined
+      endOriginalHold()
       endCastHold()
       ui({ hand: false })
     }
+    const focus = (e: FocusEvent) => {
+      if (held && e.target instanceof Element && e.target.closest('[role=menu]')) endOriginalHold()
+    }
     document.addEventListener('keydown', keydown)
     document.addEventListener('keyup', keyup)
+    document.addEventListener('focusin', focus)
     window.addEventListener('blur', blur)
     return () => {
+      unsubscribe()
       document.removeEventListener('keydown', keydown)
       document.removeEventListener('keyup', keyup)
+      document.removeEventListener('focusin', focus)
       window.removeEventListener('blur', blur)
     }
   }, [])

@@ -139,18 +139,19 @@ struct AppShellView: View {
             if note.object as? NSWindow === hostWindow {
                 store.isHandHeld = false
                 store.printerHold = nil
+                store.dropOriginalHold()
                 store.dropCastHold()
                 store.endSpeedEdit()
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
-            // App deactivation does not always make the workspace window resign
-            // key first. End the gesture here so a missing key-up cannot leave
-            // speed edit active when the user returns.
+            // App deactivation does not always make the workspace window resign key first.
+            store.dropOriginalHold()
             store.endSpeedEdit()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSMenu.didBeginTrackingNotification)) { _ in
             // An open menu keeps the release of the key to itself.
+            store.dropOriginalHold()
             store.endSpeedEdit()
         }
         .background(WindowReader(window: $hostWindow))
