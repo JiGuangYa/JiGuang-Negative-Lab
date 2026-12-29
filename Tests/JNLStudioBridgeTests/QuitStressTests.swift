@@ -7,20 +7,22 @@ import Testing
 @testable import JNLStudio
 @testable import JNLStudioBridge
 
-/// The timer only reports a failure. It also runs if the main actor itself
-/// is stuck in synchronize(), writeAndWait() or settle().
+/// A busy suite may spend time in several different stages. Only a stall
+/// within one stage trips the watchdog, even if the main actor itself is
+/// stuck in synchronize(), writeAndWait() or settle().
 private final class QuitWatchdog: Sendable {
-    private let stage = Mutex("opening the library")
+    private let stage = Mutex(0)
 
-    init() {
+    init() { mark("opening the library") }
+
+    func mark(_ value: String) {
+        let ticket = stage.withLock { $0 += 1; return $0 }
         DispatchQueue.global().asyncAfter(deadline: .now() + 30) { [weak self] in
-            guard let last = self?.stage.withLock({ $0 }) else { return }
-            FileHandle.standardError.write(Data("Quit watchdog: \(last)\n".utf8))
-            Issue.record("Quit watchdog: \(last)")
+            guard self?.stage.withLock({ $0 }) == ticket else { return }
+            FileHandle.standardError.write(Data("Quit watchdog: \(value)\n".utf8))
+            Issue.record("Quit watchdog: \(value)")
         }
     }
-
-    func mark(_ value: String) { stage.withLock { $0 = value } }
 
     @MainActor func until(_ value: String, _ condition: () -> Bool) async throws {
         mark(value)
