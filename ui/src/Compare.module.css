@@ -147,3 +147,8 @@
 .hud select {
   max-width: 190px;
 }
+.hud select[data-feature='compare.reference'] {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
