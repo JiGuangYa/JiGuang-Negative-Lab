@@ -47,6 +47,55 @@ package extension LibraryStore {
         await withImportProgress { [self] id in await runImport(photos, into: targetRollID, id: id) }
     }
 
+    /// A caller without a window chooses to link all originals, including
+    /// previously linked ones, in one new roll. Decode before registering undo.
+    func importFolderAsRoll(
+        _ folder: URL, progress: @escaping @Sendable (Int, Int) -> Void = { _, _ in }
+    ) async throws -> Int {
+        await startup?.value
+        try Task.checkCancellation()
+        typealias Failure = FileDevelopment.Failure
+        let failed = Failure(L10n.catalogueTitle("shortcuts.importFailed", fallback: "Could not save the new roll."))
+        let empty = Failure(L10n.catalogueTitle("cli.input", fallback: "No readable photo found."))
+        if isImporting { throw Failure(importRefusal.text) }
+        if isBatchRunning { throw Failure(L10n.catalogueTitle("windows.studio.converting", fallback: "Batch conversion is running.")) }
+        guard !isLibraryWriteProtected, libraryWriter.canWrite() else {
+            throw Failure(libraryLockMessage ?? L10n.catalogueTitle("windows.studio.locked", fallback: "Read-only library"))
+        }
+        guard (try? folder.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { throw empty }
+        let root = URL(fileURLWithPath: folder.path, isDirectory: true)
+        var result: Result<Int, Error> = .failure(CancellationError())
+        await withImportProgress { [self] id in
+            do {
+                let files = await Self.filesForImport([root])
+                try Task.checkCancellation()
+                guard !files.isEmpty else { throw empty }
+                progress(0, files.count)
+                let assets = await readImport(files)
+                try Task.checkCancellation()
+                for (index, asset) in assets.enumerated() {
+                    try Task.checkCancellation()
+                    importState = ImportProgress(completed: index, total: assets.count, filename: asset.filename)
+                    _ = try await pipeline.thumbnailFrame(for: asset, colorLook: nil, flatFieldProfile: nil,
+                                                          rollDensityReference: nil, maxDimension: 96)
+                    progress(index + 1, files.count)
+                }
+                try Task.checkCancellation()
+                let group = ImportGroup(folder: root, name: root.deletingPathExtension().lastPathComponent, files: files)
+                let added = await finishImport(assets, groups: [group], id: id, source: files.first, requiresWrite: true)
+                guard let added, let roll = activeRoll(added), roll.assets.count == files.count,
+                      flushPendingSave(), !isLibraryWriteProtected, !hasUnwrittenLibraryChanges else {
+                    try Task.checkCancellation()
+                    throw failed
+                }
+                result = .success(roll.assets.count)
+            } catch {
+                result = .failure(error)
+            }
+        }
+        return try result.get()
+    }
+
     internal func withImportProgress(_ operation: @escaping @MainActor (UUID) async -> Void) async {
         let id = UUID()
         importID = id

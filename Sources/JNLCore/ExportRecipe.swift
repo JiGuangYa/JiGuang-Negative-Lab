@@ -1,5 +1,9 @@
 import Foundation
 
+public enum ExportPicture: String, CaseIterable, Codable, Sendable {
+    case finished, flatMaster
+}
+
 public enum ExportFileFormat: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     case jpeg
     case tiff
@@ -116,6 +120,17 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     public var sharpening: ExportSharpening?
     /// Optional paper size and resolution, in place of `maxLongEdge`.
     public var printSize: ExportPrintSize?
+    /// Absent for a finished picture, including every pre-master recipe.
+    public var picture: ExportPicture? {
+        didSet { if picture == .finished { picture = nil } }
+    }
+
+    public var isFlatMaster: Bool { picture == .flatMaster }
+
+    /// TIFF tag 270 is technical information, independent of catalogue XMP.
+    public var imageDescription: String? {
+        isFlatMaster ? "JNL Flat Density. RGB16/65535 = 0.10 + 0.75 * normalized optical density (Dmin/Dmax, calibrated when available). Linear TRC, sRGB primaries." : nil
+    }
 
     public static let longEdgeRange = 256...30_000
 
@@ -134,7 +149,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         filenameTemplate: String? = nil,
         frame: ExportFrame? = nil,
         sharpening: ExportSharpening? = nil,
-        printSize: ExportPrintSize? = nil
+        printSize: ExportPrintSize? = nil,
+        picture: ExportPicture? = nil
     ) {
         self.format = format
         self.bitDepth = bitDepth
@@ -148,6 +164,7 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         self.frame = frame
         self.sharpening = sharpening
         self.printSize = printSize
+        self.picture = picture == .flatMaster ? picture : nil
     }
 
     public var resolvedEmbedsMetadata: Bool { embedsMetadata ?? true }
@@ -190,7 +207,24 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     /// Resolves combinations unsupported by common image encoders and makes
     /// free-form values safe to persist and use as filenames.
     public var normalized: ExportRecipe {
+        var value = normalizedDraft
+        if value.isFlatMaster {
+            value.format = .tiff
+            value.bitDepth = .sixteen
+            value.colorSpace = .sRGB // Primaries only. The transfer curve is identity.
+            value.filenameSuffix = "-flat"
+            value.grayscale = nil
+            value.sharpening = nil
+            value.frame = nil
+        }
+        return value
+    }
+
+    /// In the sheet and saved plans keep the finished settings behind the
+    /// switch. Only a concrete export job bakes in the fixed encoding above.
+    public var normalizedDraft: ExportRecipe {
         var value = self
+        if value.picture == .finished { value.picture = nil }
         if value.grayscale == false { value.grayscale = nil }
         if value.format == .jpeg {
             value.bitDepth = .eight
@@ -213,6 +247,7 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     /// tones and the non-white gallery boards contain some colour as well.
     /// Keep the selected RGB space for every ineligible picture.
     public func forOutput(_ adjustments: FilmAdjustments, isConverted: Bool, hasColorLook: Bool) -> Self {
+        if isFlatMaster { return normalized }
         guard grayscale == true else { return self }
         var result = self
         let a = adjustments.rendered
@@ -227,7 +262,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     }
 
     public var outputProfile: Data {
-        grayscale == true ? ICCProfile.gray : ICCProfile.data(for: colorSpace)
+        if isFlatMaster { return ICCProfile.flatDensity }
+        return grayscale == true ? ICCProfile.gray : ICCProfile.data(for: colorSpace)
     }
 
     private static func sanitizedSuffix(_ value: String) -> String {

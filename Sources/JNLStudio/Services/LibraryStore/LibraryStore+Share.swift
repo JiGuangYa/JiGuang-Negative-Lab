@@ -140,7 +140,8 @@ package extension LibraryStore {
                         try await exportPipeline.mounting(filmEdge(around: asset)) {
                             try await exportPipeline.export(
                                 asset: asset, colorLook: colorLook(for: asset), flatFieldProfile: flatFieldProfile(for: asset),
-                                rollDensityReference: renderedRollDensityReference(for: asset), to: file, recipe: recipe, metadata: metadata
+                                rollDensityReference: exportRollDensityReference(for: asset, recipe: recipe),
+                                to: file, recipe: recipe, metadata: metadata
                             )
                         }
                     }

@@ -513,6 +513,9 @@
         },
         "printSize": {
           "$ref": "#/$defs/ExportPrintSize"
+        },
+        "picture": {
+          "$ref": "#/$defs/ExportPicture"
         }
       },
       "required": [
@@ -649,6 +652,12 @@
       "enum": [
         "centimetres",
         "inches"
+      ]
+    },
+    "ExportPicture": {
+      "enum": [
+        "finished",
+        "flatMaster"
       ]
     },
     "SameNamePolicy": {
@@ -3174,6 +3183,9 @@
         },
         "settings": {
           "$ref": "#/$defs/TetherSettings"
+        },
+        "sameName": {
+          "$ref": "#/$defs/SameNamePolicy"
         }
       },
       "required": [
@@ -3186,6 +3198,8 @@
         "choose",
         "draft",
         "settings",
+        "destination",
+        "reexport",
         "start",
         "stop",
         "newest",
@@ -3207,6 +3221,15 @@
         },
         "playsSound": {
           "type": "boolean"
+        },
+        "autoExport": {
+          "type": "boolean"
+        },
+        "exportPlanID": {
+          "type": "string"
+        },
+        "exportFormat": {
+          "$ref": "#/$defs/ExportFileFormat"
         }
       },
       "required": [
@@ -5544,6 +5567,9 @@
             },
             "settings": {
               "$ref": "#/$defs/TetherSettings"
+            },
+            "sameName": {
+              "$ref": "#/$defs/SameNamePolicy"
             }
           },
           "required": [
@@ -7419,12 +7445,71 @@
         },
         "frames": {
           "type": "integer"
+        },
+        "revision": {
+          "$ref": "#/$defs/RawDecodeRevision"
+        },
+        "sessionID": {
+          "type": "string"
+        },
+        "fixedSession": {
+          "$ref": "#/$defs/DensityScanSession"
+        },
+        "exposure": {
+          "$ref": "#/$defs/RollExposure"
+        },
+        "legacyBase": {
+          "$ref": "#/$defs/RGBValue"
         }
       },
       "required": [
         "base",
         "level",
         "frames"
+      ]
+    },
+    "RawDecodeRevision": {
+      "enum": [
+        "legacy",
+        "extendedHighlights"
+      ]
+    },
+    "DensityScanSession": {
+      "type": "object",
+      "properties": {
+        "camera": {
+          "type": "string"
+        },
+        "exposureTimeSeconds": {
+          "type": "number"
+        },
+        "apertureFNumber": {
+          "type": "number"
+        },
+        "isoSpeed": {
+          "type": "number"
+        }
+      },
+      "required": []
+    },
+    "RollExposure": {
+      "type": "object",
+      "properties": {
+        "colour": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "camera": {
+          "type": "string"
+        },
+        "aperture": {
+          "type": "number"
+        },
+        "perUnit": {
+          "$ref": "#/$defs/RGBValue"
+        }
+      },
+      "required": [
+        "colour"
       ]
     },
     "BorrowedWhite": {
@@ -7972,6 +8057,9 @@
         "middleLinear": {
           "$ref": "#/$defs/RGBValue"
         },
+        "rollBaseRevision": {
+          "type": "integer"
+        },
         "scanSession": {
           "$ref": "#/$defs/DensityScanSession"
         },
@@ -8003,30 +8091,6 @@
         "densestRegion",
         "neutralHighlight",
         "chromaLimited"
-      ]
-    },
-    "DensityScanSession": {
-      "type": "object",
-      "properties": {
-        "camera": {
-          "type": "string"
-        },
-        "exposureTimeSeconds": {
-          "type": "number"
-        },
-        "apertureFNumber": {
-          "type": "number"
-        },
-        "isoSpeed": {
-          "type": "number"
-        }
-      },
-      "required": []
-    },
-    "RawDecodeRevision": {
-      "enum": [
-        "legacy",
-        "extendedHighlights"
       ]
     },
     "OriginalFileInfo": {
@@ -9280,6 +9344,9 @@
           "type": "string"
         },
         "grayFiles": {
+          "type": "integer"
+        },
+        "skippedMasters": {
           "type": "integer"
         }
       },
@@ -10962,6 +11029,18 @@
         "settings": {
           "$ref": "#/$defs/TetherSettings"
         },
+        "autoExports": {
+          "type": "boolean"
+        },
+        "recipeName": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "exportProblem": {
+          "$ref": "#/$defs/TetherExportProblem"
+        },
         "draft": {
           "$ref": "#/$defs/TetherDraftState"
         },
@@ -10970,7 +11049,19 @@
         }
       },
       "required": [
-        "settings"
+        "settings",
+        "autoExports",
+        "recipeName"
+      ]
+    },
+    "TetherExportProblem": {
+      "enum": [
+        "convert",
+        "folder",
+        "overlap",
+        "space",
+        "queue",
+        "plan"
       ]
     },
     "TetherDraftState": {
@@ -11039,6 +11130,18 @@
             "$ref": "#/$defs/TetherFailureState"
           }
         },
+        "exported": {
+          "type": "integer"
+        },
+        "exportFailed": {
+          "type": "integer"
+        },
+        "outdated": {
+          "type": "integer"
+        },
+        "stopped": {
+          "$ref": "#/$defs/TetherExportProblem"
+        },
         "warnings": {
           "type": "array",
           "items": {
@@ -11052,7 +11155,10 @@
         "status",
         "received",
         "unseen",
-        "failures"
+        "failures",
+        "exported",
+        "exportFailed",
+        "outdated"
       ]
     },
     "TetherStatus": {

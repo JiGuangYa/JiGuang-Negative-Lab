@@ -15,6 +15,7 @@ import type {
   FilmRoll,
   MonochromeSettings,
   ExportJob,
+  TetherSettings,
   ExportRecipe,
   SameNamePolicy,
   FilmAdjustments,
@@ -55,7 +56,7 @@ import { drawnFrame, guideLines, pictureOf, place } from './geometry'
 import { around } from '../bridge/picture'
 import { clamp } from '../design/Controls'
 import { presetText, studioText, t } from '../i18n'
-import { filename, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
+import { filename, canExportMaster, outputRecipe, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
 import { canShareRange, consistency, lightGroups, rangeRole, shareRange, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
 import { negative } from './negative'
@@ -67,7 +68,7 @@ import { changeMatch, changes, compareNext, matched, openMatch } from './match'
 import { changeLevel, lookAtNext, openLevel } from './level'
 import * as fixedDust from './fixedDust'
 import { chooseWhite, openWhiteSource, takeWhite, withWhite, type WhiteSource } from './whiteSource'
-import { changeTether } from './tether'
+import { changeTether, tetherRecipe } from './tether'
 import { adapt, complete, draftState, grayOutput, newRule, picture, searchRules } from './albums'
 import * as film from './processing'
 import { yearbook } from './yearbook'
@@ -283,7 +284,22 @@ export function mock(q: URLSearchParams): Transport {
     slide = 0
   let printing = 0,
     shooting = 0,
-    tethered: { roll?: string; photo?: string } = {}
+    tethered: { roll?: string; photo?: string } = {},
+    rememberedTether: TetherSettings | undefined
+  const tetherSequence = new Map<string, number>(), tetherJobs = new Set<string>()
+  const tetherSuccess = new Set<string>(), tetherFailures = new Set<string>()
+  function staleTether() {
+    const busy = new Set(state.exportJobs.filter((j) => tetherJobs.has(j.id) &&
+      (j.status === 'queued' || j.status === 'running')).map((j) => j.asset.id))
+    return state.changedExports.filter((key) => tetherSuccess.has(key) && !busy.has(key))
+  }
+  function queueTether(ids: string[]) {
+    if (!ids.length || state.tether?.exportProblem) return
+    const jobs = queueJobs(ids, tetherRecipe(state), state.exportDestinationFolder, state.exportSameName, tetherSequence)
+    jobs.forEach((job) => tetherJobs.add(job.id))
+    patch({ exportJobs: [...state.exportJobs, ...jobs] })
+    pump()
+  }
   type Rig = RigSummary & { profile?: FilmRoll['flatFieldProfile']; look?: FilmAdjustments }
   let rigs: Rig[] = [], defaultRig: Rig | undefined, targetRig: string | undefined
   function useRig(r: FilmRoll, rig: Rig, usePreset = true): FilmRoll {
@@ -517,6 +533,23 @@ export function mock(q: URLSearchParams): Transport {
       })
     }
     state = { ...marked(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
+    if (state.tether) {
+      const { settings, session } = state.tether
+      const missingPlan = settings.exportPlanID && !state.exportPlans.plans.some((p) => p.id === settings.exportPlanID)
+      const stop = settings.autoExport && (missingPlan ? 'plan' : state.queuePaused ? 'space' : undefined)
+      const updated = {
+        ...settings, ...(missingPlan && { exportPlanID: undefined }), ...(stop && { autoExport: undefined }),
+      }
+      const exportProblem = !updated.converts ? 'convert' : state.queuePaused ? 'space' : undefined
+      state.tether = {
+        ...state.tether, settings: updated, exportProblem, autoExports: !!updated.autoExport && !exportProblem,
+        destination: state.exportDestinationFolder.replaceAll('/', '\\'),
+        session: session && {
+          ...session, exported: tetherSuccess.size, exportFailed: tetherFailures.size, outdated: staleTether().length,
+          stopped: stop || session.stopped,
+        },
+      }
+    }
     const owner = state.rolls.find((r) => r.assets.some((a) => a.id === state.selectedAssetID))
     if (state.selectedAssetID) {
       // The newest goes to the end.
@@ -613,7 +646,7 @@ export function mock(q: URLSearchParams): Transport {
   const patch = (p: Partial<StudioState>) => publish({ ...state, ...p })
   let stoppedOnce = false, failures = Number(q.get('failures')), failedOnce = false,
     queueTimer = 0
-  const exported = { completed: 0, failed: 0, file: '' }
+  const exported = { completed: 0, failed: 0, skippedMasters: 0, file: '' }
   // A 45 MB installer over a slow line.
   const packageSize = 45_120_000
   let received = 0,
@@ -653,6 +686,13 @@ export function mock(q: URLSearchParams): Transport {
           update({ status: 'completed', skipped: true, finishedAt: now() })
         } else if (state.exportJobs.find((j) => j.id === job.id)?.status === 'running') {
           const failed = failures-- > 0 || (q.has('fail') && !failedOnce) || state.missingOriginals.includes(job.asset.id)
+          if (tetherJobs.has(job.id)) {
+            if (failed) tetherFailures.add(job.asset.id)
+            else {
+              tetherFailures.delete(job.asset.id)
+              tetherSuccess.add(job.asset.id)
+            }
+          }
           if (failed) failedOnce = true
           if (failed) exported.failed++
           else {
@@ -679,13 +719,17 @@ export function mock(q: URLSearchParams): Transport {
             kind: 'event',
             event: 'studio.notice',
             payload: {
-              message: [{ key: bad ? 'studio.failed' : 'studio.done', arguments: [String(bad ? exported.failed : exported.completed)] }],
+              message: [
+                { key: bad ? 'studio.failed' : 'studio.done', arguments: [String(bad ? exported.failed : exported.completed)] },
+                ...(exported.skippedMasters ? [{ key: 'studio.literal', arguments: [' · '] },
+                  { key: 'studio.skippedMasters', arguments: [String(exported.skippedMasters)] }] : []),
+              ],
               action: bad ? 'queue' : 'reveal',
             },
           })
           // As if a click on the notification of the system had led back here.
           if (q.has('noticed')) receive({ v: 1, kind: 'event', event: 'studio.opened', payload: { queue: bad } })
-          exported.completed = exported.failed = 0
+          exported.completed = exported.failed = exported.skippedMasters = 0
         }
         pump()
       },
@@ -696,12 +740,18 @@ export function mock(q: URLSearchParams): Transport {
   let left: FailedPhoto[] = []
   /** The files on the pretended disk. */
   const disk = new Set<string>()
+  function skippedMasters(ids: string[], recipe: ExportRecipe) {
+    const { plans, selected } = state.exportPlans
+    if (recipe.picture !== 'flatMaster' && !plans.some((p) => selected.includes(p.id) && p.recipe.picture === 'flatMaster')) return 0
+    const keys = new Set(ids)
+    return state.rolls.flatMap((r) => r.assets).filter((a) => keys.has(a.id) && !canExportMaster(a)).length
+  }
   /** Under which name each file is written, as `ExportTargets` decides. */
-  function exportTargets(ids: string[], recipe: ExportRecipe, folder: string, policy: SameNamePolicy) {
+  function exportTargets(ids: string[], recipe: ExportRecipe, folder: string, policy: SameNamePolicy, sequences?: Map<string, number>) {
     const { plans, selected, usesSubfolders } = state.exportPlans,
       outputs = [
         { recipe, folder },
-        ...plans.filter((p) => selected.includes(p.id)).map((p) => ({
+        ...plans.filter((p) => !sequences && selected.includes(p.id)).map((p) => ({
           recipe: p.recipe, folder: folder + (usesSubfolders ? '/' + component(p.name) : ''),
         })),
       ],
@@ -717,13 +767,15 @@ export function mock(q: URLSearchParams): Transport {
         names.set(roll.id, name)
       }
     }
-    return ids.flatMap((key, index) => outputs.map(({ recipe, folder: destination }, output) => {
-      const r = state.rolls.find((r) => r.assets.some((a) => a.id === key))!,
+    return ids.flatMap((key, index) => outputs.flatMap(({ recipe: draft, folder: destination }, output) => {
+      const recipe = outputRecipe(draft),
+        r = state.rolls.find((r) => r.assets.some((a) => a.id === key))!,
         asset = r.assets.find((a) => a.id === key)!,
         name = names.get(r.id)
       if (!output) counts.set(r.id, (counts.get(r.id) ?? 0) + 1)
+      if (recipe.picture === 'flatMaster' && !canExportMaster(asset)) return []
       const base = folder + (name ? '/' + name : '') + destination.slice(folder.length) + '/' +
-        filename(asset, r, name ? counts.get(r.id)! : index + 1, recipe)
+        filename(asset, r, sequences?.get(key) ?? (name ? counts.get(r.id)! : index + 1), recipe)
       let url = base,
         n = 2,
         outcome: 'new' | 'renamed' | 'skipped' | 'replaced' = 'new'
@@ -740,9 +792,38 @@ export function mock(q: URLSearchParams): Transport {
       }
       used.add(url)
       const grayscale = grayOutput(asset, recipe)
-      const outputRecipe: ExportRecipe = { ...recipe, grayscale, colorSpace: grayscale ? 'sRGB' : recipe.colorSpace }
-      return { asset, r, recipe: outputRecipe, url, outcome, wantsGray: recipe.grayscale }
+      const resolved: ExportRecipe = { ...recipe, grayscale, colorSpace: grayscale ? 'sRGB' : recipe.colorSpace }
+      return [{ asset, r, recipe: resolved, url, outcome, wantsGray: recipe.grayscale }]
     }))
+  }
+  function queueJobs(ids: string[], settings: ExportRecipe, folder: string, policy: SameNamePolicy, sequences?: Map<string, number>) {
+    const jobs: ExportJob[] = []
+    for (const { asset, r, recipe, url, outcome } of exportTargets(ids, settings, folder, policy, sequences)) {
+      if (outcome === 'skipped') continue
+      jobs.push({
+        id: id(),
+        asset,
+        recipe,
+        destinationURL: url,
+        metadata: {
+          title: asset.filename,
+          rating: asset.rating,
+          colorLabel: asset.colorLabel,
+          rollName: r.name,
+          filmStock: r.filmStock,
+          filmCamera: r.filmCamera,
+          filmLens: r.filmLens,
+          ratedISO: r.ratedISO,
+          rollNotes: r.rollNotes,
+        },
+        colorLook: state.colorLooks.find((l) => l.id === asset.adjustments.colorLookID),
+        flatFieldProfile: r.flatFieldProfile,
+        status: 'queued',
+        createdAt: now(),
+        cancellationRequested: false,
+      })
+    }
+    return jobs
   }
   /** What an export takes and what it leaves out, as `exportScope(of:)` decides. */
   let previous: { recipe: ExportRecipe; folder: string; policy: SameNamePolicy } | undefined
@@ -762,8 +843,10 @@ export function mock(q: URLSearchParams): Transport {
         else if (q.has('full')) reason = 'studio.reviewSpace'
         else if (exportTargets(ids, recipe, folder, policy).some((f) => f.outcome === 'replaced')) reason = 'studio.reviewReplace'
         else {
+          const omitted = skippedMasters([...ids, ...undeveloped], recipe)
+          if (omitted) patch({ exportSkipped: { undeveloped, offline } })
           run({ type: 'export', ids, recipe, folder, sameName: policy })
-          if (undeveloped.length + offline.length) notice(t('studio.queued', ids.length) + t('studio.skippedPhotos', undeveloped.length + offline.length))
+          if (!omitted && undeveloped.length + offline.length) notice(t('studio.queued', ids.length) + t('studio.skippedPhotos', undeveloped.length + offline.length))
           return
         }
       }
@@ -780,6 +863,8 @@ export function mock(q: URLSearchParams): Transport {
         exportSkipped: undeveloped.length + offline.length ? { undeveloped, offline } : undefined,
       })
     if (undeveloped.length) {
+      if (quick && previous && skippedMasters(undeveloped, previous.recipe))
+        return notice(t('studio.skippedMasters', undeveloped.length))
       if (!offersConversion) return
       promptReply = (accepted) => {
         if (accepted) batch(undefined, undeveloped, () => beginExport(ids, false))
@@ -1141,6 +1226,7 @@ export function mock(q: URLSearchParams): Transport {
           exportPreflight: {
             folderExample: s.exportPlans.usesRollFolders ? files[s.exportPlans.selected.length]?.url.slice(c.folder.length + 1) : undefined,
             files: written.length,
+            skippedMasters: skippedMasters(s.exportDraftIDs ?? [], c.recipe) || undefined,
             grayFiles: written.some((f) => f.wantsGray) ? written.filter((f) => f.recipe.grayscale).length : undefined,
             renamed: count('renamed'),
             skipped: count('skipped'),
@@ -1573,6 +1659,10 @@ export function mock(q: URLSearchParams): Transport {
       case 'tether': {
         const open = s.rolls.find((r) => r.id === (c.rollID ?? s.selectedRollID))
         if (c.action === 'start') {
+          tetherSequence.clear()
+          tetherJobs.clear()
+          tetherSuccess.clear()
+          tetherFailures.clear()
           tethered = { roll: s.tether?.draft?.usesRoll ? open?.id : undefined }
           const setup = tethered.roll ? undefined : defaultRig
           // One of the files that were already there is broken.
@@ -1602,6 +1692,10 @@ export function mock(q: URLSearchParams): Transport {
             tethered = { roll: known ? tethered.roll : shot.id, photo: photo.id }
             if (follows) Object.assign(next, { selectedRollID: tethered.roll, selectedSection: 'roll', selectedAssetID: photo.id, selectedAssetIDs: [photo.id] })
             publish(browse(next), true)
+            if (state.tether?.autoExports) {
+              tetherSequence.set(photo.id, shots)
+              queueTether([photo.id])
+            }
             notice(t('studio.tetherReceived', photo.filename))
           }, 600)
         }
@@ -1612,7 +1706,11 @@ export function mock(q: URLSearchParams): Transport {
           Object.assign(s, browse(s))
           choose([tethered.photo])
         }
-        return publish({ ...s, tether: changeTether(s.tether, c, open?.name) })
+        if (c.action === 'reexport') return queueTether(staleTether())
+        if (c.action === 'destination') s.exportDestinationFolder = 'D:/Exports'
+        if (c.sameName) s.exportSameName = c.sameName
+        if (s.tether) rememberedTether = c.settings ?? s.tether.settings
+        return publish({ ...s, tether: changeTether(s, c, open?.name, rememberedTether) })
       }
       case 'webAlbum': {
         if (c.recipe) patch({ webAlbumRecipe: c.recipe })
@@ -3497,41 +3595,20 @@ export function mock(q: URLSearchParams): Transport {
         if (c.action === 'update') return change({ recipe: c.recipe! })
         if (c.action === 'rename') return change({ name: plans.find((p) => p.id === c.id)!.name + ' 2' })
         if (c.action === 'delete') return save({ plans: plans.filter((p) => p.id !== c.id), selected: selected.filter((x) => x !== c.id) })
-        const { format, bitDepth, maxLongEdge, printSize } = c.recipe!
-        const name = [format.toUpperCase(), format === 'tiff' && bitDepth + '-bit', maxLongEdge && maxLongEdge + ' px', printSize && printTitle(printSize)].filter(Boolean).join(' ')
+        const { format, bitDepth, maxLongEdge, printSize, picture } = outputRecipe(c.recipe!)
+        const name = [picture === 'flatMaster' && t('export.flatMaster'), format.toUpperCase(), format === 'tiff' && bitDepth + '-bit', maxLongEdge && maxLongEdge + ' px', printSize && printTitle(printSize)].filter(Boolean).join(' ')
         return save({ plans: [...plans, { id: id(), name, recipe: c.recipe! }] })
       }
       case 'export': {
         const policy = c.sameName ?? s.exportSameName
-        const jobs: ExportJob[] = []
-        for (const { asset, r, recipe, url, outcome } of exportTargets(c.ids, c.recipe, c.folder, policy)) {
-          if (outcome === 'skipped') continue
-          jobs.push({
-            id: id(),
-            asset,
-            recipe,
-            destinationURL: url,
-            metadata: {
-              title: asset.filename,
-              rating: asset.rating,
-              colorLabel: asset.colorLabel,
-              rollName: r.name,
-              filmStock: r.filmStock,
-              filmCamera: r.filmCamera,
-              filmLens: r.filmLens,
-              ratedISO: r.ratedISO,
-              rollNotes: r.rollNotes,
-            },
-            colorLook: s.colorLooks.find((l) => l.id === asset.adjustments.colorLookID),
-            flatFieldProfile: r.flatFieldProfile,
-            status: 'queued',
-            createdAt: now(),
-            cancellationRequested: false,
-          })
-        }
-        if (jobs.length) previous = { recipe: c.recipe, folder: c.folder, policy }
+        const jobs = queueJobs(c.ids, c.recipe, c.folder, policy)
+        const omitted = c.ids.length ? skippedMasters([...c.ids, ...(s.exportSkipped?.undeveloped ?? [])], c.recipe) : 0
+        if (jobs.length) {
+          previous = { recipe: c.recipe, folder: c.folder, policy }
+          exported.skippedMasters += omitted
+        } else if (omitted) notice(t('studio.skippedMasters', omitted))
         patch({
-          previousExportSummary: previous ? [previous.recipe.format.toUpperCase(), previous.recipe.maxLongEdge && previous.recipe.maxLongEdge + ' px']
+          previousExportSummary: previous ? [previous.recipe.picture === 'flatMaster' ? t('export.flatMaster') : previous.recipe.format.toUpperCase(), previous.recipe.maxLongEdge && previous.recipe.maxLongEdge + ' px']
             .filter(Boolean).join(' ') + ' → ' + previous.folder.split('/').pop() : undefined,
           exportDraftIDs: undefined,
           exportSkipped: undefined,

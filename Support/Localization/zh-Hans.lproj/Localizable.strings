@@ -479,6 +479,13 @@
 "windows.split.create" = "创建画格";
 "windows.export.setup" = "导出正片";
 "windows.export.share" = "分享JPEG";
+"windows.export.flat-master" = "画面";
+"windows.export.finished" = "成品";
+"windows.export.flatMaster" = "平光母片";
+"windows.export.flatHint" = "固定 16 位 TIFF，略去白平衡、影调、曲线、混色、调色、LUT、蒙版、黑白调色、锐化和留白。";
+"windows.export.flatProfile" = "JNL Flat Density";
+"windows.studio.skippedMasters" = "平光母片跳过 %@ 张，仅限已去色罩的负片";
+"windows.export.fileCount" = "共 %@ 个文件";
 "windows.export.archive" = "归档16位TIFF";
 "windows.library.package" = "打包胶卷…";
 "windows.export.format" = "格式";
@@ -1470,6 +1477,9 @@
 "windows.consistency.table" = "以表格显示";
 "windows.consistency.measuring" = "正在测量 %@ 张…";
 "windows.consistency.even" = "整卷一致，没有异常画格";
+"consistency.baseExposure" = "第 %@ 格没有片边，无法用快门和 ISO 核实翻拍曝光，单独计算片基";
+"consistency.baseShadows" = "第 %@ 格没有片边，自动显影时单独计算片基，避免暗部变灰";
+"consistency.baseSetup" = "第 %@ 格的片基或翻拍条件与整卷不符，单独计算";
 "consistency.exposureHint" = "翻拍曝光有变化：%@";
 "consistency.exposure-short" = "翻拍曝光有变化";
 "consistency.lampApertureAdvice" = "，检查灯箱预热，并用胶带固定光圈环";
@@ -1479,6 +1489,7 @@
 "consistency.shutter" = "快门 %@";
 "consistency.aperture" = "光圈 %@";
 "consistency.iso" = "ISO %@";
+"consistency.base-exposure" = "片基与翻拍曝光";
 "consistency.exposure-hint" = "整卷曝光提示";
 "library.roll-exposure-hint" = "胶卷曝光变化提示";
 "windows.consistency.found" = "%@ 张画格与整卷不一致";
@@ -2085,7 +2096,7 @@
 "tether.choose" = "选择…";
 "tether.change" = "更改…";
 "tether.problem.missing" = "这个文件夹打不开，请另选一个";
-"tether.problem.exportFolder" = "这是导出文件夹，请另选一个";
+"tether.problem.exportFolder" = "监视和导出文件夹不能相同或互相包含";
 "tether.existingCount" = "同时导入文件夹里已有的 %@ 张";
 "tether.newRoll" = "新建胶卷";
 "tether.each" = "每收到一张";
@@ -2207,8 +2218,23 @@
 "windows.tether.carry" = "沿用上一张的显影设置";
 "windows.tether.follow" = "显示最新的照片";
 "windows.tether.sound" = "播放提示音";
-"windows.tether.export" = "自动导出新照片";
-"tether.export" = "自动导出新照片";
+"windows.tether.export" = "自动导出";
+"tether.export" = "自动导出";
+"tether.destination" = "更改导出位置";
+"tether.plan" = "导出方案";
+"tether.currentRecipe" = "当前设置 · %@";
+"tether.exportProblem.convert" = "请先打开自动去色罩";
+"tether.exportProblem.folder" = "请选择可写入的导出文件夹";
+"tether.exportProblem.overlap" = "监视和导出文件夹不能相同或互相包含";
+"tether.exportProblem.space" = "导出磁盘空间不足";
+"tether.exportProblem.queue" = "导出队列不可用，请检查队列";
+"tether.exportProblem.plan" = "原来的方案已删除，请重新选择导出方案";
+"tether.restart" = "可在联机翻拍选项中重新打开";
+"tether.exported" = "已导出 %@ 张";
+"tether.exportFailed" = "失败 %@ 张";
+"tether.outdated" = "%@ 张待更新";
+"tether.reexport" = "重新导出";
+"tether.exportStopped" = "自动导出已停止";
 "windows.tether.start" = "开始";
 "windows.tether.status" = "联机翻拍状态";
 "windows.tether.failures" = "没有导入的照片";
@@ -3231,3 +3257,25 @@
 "片边" = "片边";
 "本卷片边" = "本卷片边";
 "frame.roll-edge" = "本卷片边";
+
+/* jnl */
+"cli.develop" = "直接去色罩并导出文件或文件夹，不打开图库。JPEG 只支持 8 位，只有 JPEG 可设置 --quality。";
+"cli.roll" = "视作同一卷，共用片基和白点。";
+"cli.overwrite" = "替换已有的导出文件，始终保留原片。";
+"cli.json" = "每张照片输出一行 JSON，最后一行汇总。";
+"cli.invalid" = "参数无效";
+"cli.value" = "参数缺少值";
+"cli.preset" = "请指定唯一的预设名称，或只含一个预设的文件。";
+"cli.input" = "未找到可读取的照片。";
+"cli.original" = "导出会覆盖输入文件。";
+"cli.exists" = "导出文件已存在。";
+
+/* Shortcuts */
+"shortcuts.develop" = "去色罩并导出";
+"shortcuts.import" = "导入文件夹";
+"shortcuts.destination" = "导出文件夹";
+"shortcuts.importFailed" = "未能保存新胶卷，请在 JNL 中检查图库。";
+"shortcuts.folderRequired" = "请选择 JNL 能访问的文件夹。";
+"windows.automation.cli" = "从命令行去色罩";
+"windows.automation.shortcuts-export" = "用 PowerShell 去色罩并导出";
+"windows.automation.shortcuts-import" = "将文件夹导入为一卷";

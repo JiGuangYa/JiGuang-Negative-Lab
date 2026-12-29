@@ -189,6 +189,7 @@ struct Monochrome: Sendable {
 /// The legacy developer inserts its matte before the global tone controls.
 struct Processing: Sendable {
     let development: Developer?
+    let flatDensity: DensityDevelopmentProfile?
     let wb: RGB?
     let tone: GlobalTone
     let masks: [Local]
@@ -207,7 +208,7 @@ struct Processing: Sendable {
 
     private let lastX, lastY: Int
 
-    init(_ request: RenderRequest, upright: UprightScan, analysis: FilmAnalysis?, aperture: NormalizedRect) {
+    init(_ request: RenderRequest, upright: UprightScan, analysis: FilmAnalysis?, aperture: NormalizedRect, flatMaster: Bool = false) {
         let a = upright.canvas == nil ? request.adjustments : request.adjustments.afterLevelling
         let revision = upright.repairs.scan.field?.revision
         width = Float(upright.width)
@@ -223,7 +224,16 @@ struct Processing: Sendable {
             apertureMin = SIMD2(Float(aperture.x), Float(aperture.y))
             apertureMax = apertureMin + SIMD2(Float(aperture.width), Float(aperture.height))
         }
-        development = analysis.map { Developer($0, a, revision, request.rollReference) }
+        if flatMaster {
+            development = nil
+            flatDensity = analysis.map {
+                DensityDevelopmentProfile(analysis: $0, calibration: a.densityCalibration, sourceFlatFieldRevision: revision,
+                                          rollReference: request.rollReference, decoder: .portable)
+            }
+        } else {
+            development = analysis.map { Developer($0, a, revision, request.rollReference) }
+            flatDensity = nil
+        }
         if let balance = a.neutralWhiteBalance, developed, balance.sourceFlatFieldRevision == revision {
             wb = RGB(balance.effectiveGains)
         } else {
@@ -302,6 +312,10 @@ struct Processing: Sendable {
         let inside =
             uv.x >= apertureMin.x && uv.y >= apertureMin.y && uv.x <= apertureMax.x && uv.y <= apertureMax.y
         if !inside && finalMatte { return matte(raw) }
+        if let flatDensity {
+            let density = flatDensity.unboundedNormalizedDensity(forLinearRGB: raw.value)
+            return 0.10 + 0.75 * RGB(density)
+        }
         return creative(base(raw, x, y), inside)
     }
 

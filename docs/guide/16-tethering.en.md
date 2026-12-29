@@ -14,3 +14,11 @@ JNL does not control the camera. It watches a folder, and takes in every photo t
 - JNL warns you if the newest copy is overexposed, underexposed or perhaps out of focus, while the film is still in the holder.
 
 Choose the same command again to stop. The photos stay in the library.
+
+<!-- topic: tether-export -->
+## Export as you shoot
+Turn on “Convert negatives”, choose a writable export folder and select the current recipe or one saved export plan. Keep the watched folder and the export folder separate, with neither inside the other. Check what to do if a file exists, then turn on “Auto export”.
+
+Each new photo joins the export queue once its first analysis finishes. The bar counts exports and failures. If the roll’s film base, white point or shared range changes a picture, the bar counts it as out of date. Choose “Export again” to update just those photos using the same file conflict rule.
+
+A full disk or a missing folder stops auto export. Photos keep coming in. Check the queue, then turn auto export back on in the capture options. Ending capture lets queued files finish.

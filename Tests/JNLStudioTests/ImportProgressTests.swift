@@ -69,7 +69,8 @@ struct ImportProgressTests {
         let library = try await DarkroomLibrary()
         defer { library.close() }
         var seen = 0
-        library.store.importDelay = .seconds(30)
+        // Never reached, however busy the computer is. The end of the import cancels it.
+        library.store.importDelay = .seconds(3_600)
         library.store.onImportProgress = { _ in seen += 1 }
         await library.store.importURLs([try scans(2, in: library)])
         #expect(seen == 0 && library.store.rolls.count == 2)

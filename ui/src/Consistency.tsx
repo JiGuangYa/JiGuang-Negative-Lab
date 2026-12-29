@@ -154,6 +154,10 @@ export function Consistency() {
         <p key={i} className={s.note} data-feature="consistency.exposure-hint">
           {studioText(note)}
         </p>
+      ) : note[0]?.key.startsWith('consistency.base') ? (
+        <p key={i} className={s.note} data-feature="consistency.base-exposure">
+          {studioText(note)}
+        </p>
       ) : (
         <p key={i} className={s.note}>
           {studioText(note)}

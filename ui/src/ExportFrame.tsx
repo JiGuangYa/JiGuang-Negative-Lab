@@ -18,10 +18,12 @@ const value: Record<FrameCaptionField, (a: FilmAsset, r?: FilmRoll) => unknown> 
 
 /** Gallery margin of the export recipe, next to a small copy of the finished file. */
 export function FrameSettings({
+  disabledReason,
   frame,
   change,
   photos,
 }: {
+  disabledReason?: string
   frame?: ExportFrame
   change: (frame?: ExportFrame) => void
   photos: { a: FilmAsset; r?: FilmRoll }[]
@@ -35,7 +37,7 @@ export function FrameSettings({
   const missing = frame?.caption.filter((k) => photos.some(({ a, r }) => !value[k](a, r))) ?? []
   return (
     <>
-      <Check data-feature="export.frame" value={!!frame} change={(on) => change(on ? last.current : undefined)} />
+      <Check data-feature="export.frame" disabled={!!disabledReason} title={disabledReason} value={!!frame} change={(on) => change(on ? last.current : undefined)} />
       {frame && (
         <div className={s.frame}>
           {photos[0] && <Preview a={photos[0].a} frame={frame} />}

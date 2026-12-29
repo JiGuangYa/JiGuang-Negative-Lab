@@ -2,13 +2,23 @@ import Observation
 import Foundation
 import JNLCore
 
-private struct RollDensityKey: Hashable {
+extension FilmAsset {
+    /// Preserve the old grouping on already developed negatives.
+    var rollBaseKind: FilmKind? {
+        guard let stats = filmAnalysis?.densityStatistics else { return filmKind }
+        return stats.rollBaseRevision == DensityStatistics.currentRollBaseRevision ? filmKind : nil
+    }
+}
+
+struct RollDensityKey: Hashable {
+    var kind: FilmKind?
     var rollID: UUID
     var session: DensityScanSession?
     var rawDecodeRevision: RawDecodeRevision
 }
 
 private struct RollDensityContribution: Equatable {
+    var kind: FilmKind
     var base: RGBValue
     var session: DensityScanSession?
     var flatFieldRevision: UUID?
@@ -500,6 +510,7 @@ package final class LibraryStore {
     var previousExport: PreviousExport?
     package var exportSetupReason: StudioMessage?
     var quickExportSkipped = 0
+    var pendingMasterSkips = 0
     /// Seconds that do not count while the computer sleeps. Tests set the clock.
     @ObservationIgnored var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     package var isExportQueuePausedForSave = false
@@ -523,10 +534,12 @@ package final class LibraryStore {
         didSet {
             guard oldValue != exportPlans else { return }
             platform.defaults.set(try? JSONEncoder().encode(exportPlans), forKey: Self.exportPlansDefaultsKey)
+            checkTetherPlan()
         }
     }
     package var exportDestinationFolder: URL? {
         didSet {
+            tetherDestinationChanged()
             // QA/diagnostic overrides must never leak into saved preferences.
             guard storage.exportDestination == nil else { return }
             platform.defaults.set(exportDestinationFolder?.path, forKey: Self.exportFolderDefaultsKey)
@@ -615,9 +628,14 @@ package final class LibraryStore {
     package var tetherSettings: TetherSettings {
         didSet {
             guard oldValue != tetherSettings else { return }
+            // Starter plans have fresh IDs until first saved.
+            if tetherSettings.exportPlanID != nil, oldValue.exportPlanID != tetherSettings.exportPlanID {
+                platform.defaults.set(try? JSONEncoder().encode(exportPlans), forKey: Self.exportPlansDefaultsKey)
+            }
             platform.defaults.set(try? JSONEncoder().encode(tetherSettings), forKey: Self.tetherDefaultsKey)
         }
     }
+    var tetherDestinationProblem: TetherExportProblem?
     @ObservationIgnored var tetherWatch = FolderWatch()
     @ObservationIgnored var tetherTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// When photos came in that no undo step knows about.
@@ -646,6 +664,9 @@ package final class LibraryStore {
     @ObservationIgnored var lastStep: ContinuousClock.Instant?
     /// Steps that follow each other within this time are a held arrow key.
     @ObservationIgnored var runStep: Duration = .milliseconds(150)
+    /// When a step happens and how long the last one rests. Tests keep their own time.
+    @ObservationIgnored var stepTime: () -> ContinuousClock.Instant = { .now }
+    @ObservationIgnored var restAfterRun: @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }
     @ObservationIgnored var pageDelay: Duration = .milliseconds(250)
     /// Arrow key held down: thumbnails pass by and only the photo at the end
     /// is rendered.
@@ -1489,17 +1510,8 @@ package final class LibraryStore {
     /// The work behind `importURLs`. Until the photos are in the library it
     /// can be cancelled without a trace.
     func runImport(_ urls: [URL], into targetRollID: UUID?, id: UUID) async {
-        func isCancelled() -> Bool {
-            guard Task.isCancelled else { return false }
-            endImport(id)
-            statusNotice = StudioMessage("studio.importCancelled", "已取消导入")
-            return true
-        }
-        let search = Task.detached(priority: .userInitiated) {
-            urls.flatMap(Self.expandURL).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
-                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        }
-        let found = await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+        func isCancelled() -> Bool { importCancelled(id) }
+        let found = await Self.filesForImport(urls)
         guard !isCancelled() else { return }
         let intake = await prepareCard(found, roll: targetRollID.flatMap(activeRoll))
         guard !isCancelled(), let intake else { return }
@@ -1573,7 +1585,34 @@ package final class LibraryStore {
             }
         }
         let assets = await readImport(groups.flatMap(\.files))
-        guard !isCancelled() else { return }
+        _ = await finishImport(assets, groups: groups, id: id, source: incoming.first, into: targetRollID,
+                               restoring: restoring, undoNotice: intake.undoNotice, detail: detail)
+    }
+
+    private func importCancelled(_ id: UUID) -> Bool {
+        guard Task.isCancelled else { return false }
+        endImport(id)
+        statusNotice = StudioMessage("studio.importCancelled", "已取消导入")
+        return true
+    }
+
+    nonisolated static func filesForImport(_ urls: [URL]) async -> [URL] {
+        let search = Task.detached(priority: .userInitiated) {
+            urls.flatMap(Self.expandURL).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
+                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        }
+        return await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+    }
+
+    /// Interactive import and Shortcuts share the rig, undo, selection and save steps.
+    func finishImport(
+        _ assets: [FilmAsset], groups: [ImportGroup], id: UUID, source: URL?, into targetRollID: UUID? = nil,
+        restoring: Set<UUID> = [], undoNotice: StudioMessage? = nil, detail: StudioMessage = .empty, requiresWrite: Bool = false
+    ) async -> UUID? {
+        let notice = StudioMessage("studio.import", "已导入 %@ 张", assets.count)
+        var detail = detail
+        func isCancelled() -> Bool { importCancelled(id) }
+        guard !isCancelled() else { return nil }
         await awaitBatch()
         let known = Set(targetRollID.flatMap(activeRoll)?.assets.map(\.id) ?? [])
         if let targetRollID {
@@ -1583,23 +1622,23 @@ package final class LibraryStore {
                     try await pipeline.validateFlatFieldProfile(profile, for: Set(assets.map(FlatFieldSource.init)), materializationDimension: 96)
                 } catch {
                     alert = .failure(error)
-                    return
+                    return nil
                 }
                 await awaitBatch()
             }
-            guard !isCancelled() else { return }
+            guard !isCancelled() else { return nil }
             guard let index = rolls.firstIndex(where: { $0.id == targetRollID && $0.removedAt == nil }),
                   rolls[index].flatFieldProfile == profile else {
                 alert = StudioMessage("studio.changed", "导入期间胶卷或平场已更改，请重新导入。")
-                return
+                return nil
             }
-            guard registerUndo("导入胶片到本卷", undoNotice: intake.undoNotice) else { return }
+            guard registerUndo("导入胶片到本卷", undoNotice: undoNotice) else { return nil }
             rolls[index].appendImportedSources(assets)
             selectedRollID = targetRollID
             importedPhotos = rolls[index].assets.map(\.id).filter { !known.contains($0) }
             importedOneRoll = false
         } else {
-            guard !isCancelled() else { return }
+            guard !isCancelled() else { return nil }
             var added: [FilmRoll] = [], rest = assets[...]
             let rig = scanRigs.current.map(preparedRig)
             var skipped = false
@@ -1611,7 +1650,7 @@ package final class LibraryStore {
                     roll.flatFieldProfile = await checkedProfile(rig, photos: roll.assets) { i, name in
                         importState = ImportProgress(completed: offset + i, total: assets.count, filename: name)
                     }
-                    guard !isCancelled() else { return }
+                    guard !isCancelled() else { return nil }
                     skipped = skipped || (rig.profile != nil && roll.flatFieldProfile == nil)
                     for i in roll.assets.indices { rig.apply(to: &roll.assets[i]) }
                 }
@@ -1621,14 +1660,16 @@ package final class LibraryStore {
             if let rig {
                 detail += rigNotice(rig, skipped: skipped)
                 await awaitBatch()
-                guard !isCancelled() else { return }
+                guard !isCancelled() else { return nil }
             }
-            guard registerUndo("导入胶片", undoNotice: intake.undoNotice) else { return }
+            guard !requiresWrite || (!isLibraryWriteProtected && libraryWriter.canWrite()) else { return nil }
+            guard registerUndo("导入胶片", undoNotice: undoNotice) else { return nil }
             rolls += added
             selectedRollID = added.first?.id
             importedPhotos = added.flatMap { $0.assets.map(\.id) }
             importedOneRoll = added.count == 1
         }
+        let importedID = selectedRollID
         endImport(id)
         takeFromTrash(restoring)
         selectedSection = .roll
@@ -1640,7 +1681,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
         saveLibrary()
-        recordEvent(.imported, source: incoming.first)
+        recordEvent(.imported, source: source)
         statusNotice = notice + detail
         await showOpenedCollection(
             firstID: firstID,
@@ -1652,6 +1693,7 @@ package final class LibraryStore {
             await awaitBatch()
             convertImport()
         }
+        return importedID
     }
 
     /// One photo at once; several as a batch of those that are not done yet.
@@ -2366,10 +2408,11 @@ package final class LibraryStore {
         case nil: nil
         }
         PreviewTrace.record("enqueue \(generation) \(caller) delay=\(duration ?? .zero)")
+        let rest = restAfterRun
         let task = Task { [weak self] in
             if let duration {
                 PreviewTrace.record("sleep \(generation)")
-                try? await Task.sleep(for: duration)
+                if delay == .run { await rest(duration) } else { try? await Task.sleep(for: duration) }
                 PreviewTrace.record("wake \(generation) cancelled=\(Task.isCancelled)")
             }
             guard let self, generation == previewGeneration else { return }
@@ -2525,7 +2568,17 @@ package final class LibraryStore {
                    current.adjustments.resolvedNegativeConversionMethod
                     == asset.adjustments.resolvedNegativeConversionMethod {
                     mutateAsset(asset.id) { $0.filmAnalysis = analysis }
+                    // First analysis learns the EXIF settings. The render
+                    // started without them, so its Dmax may need a second
+                    // pass against the newly identifiable roll base.
+                    if asset.filmAnalysis?.densityStatistics == nil,
+                       let measured = self.asset(withID: asset.id),
+                       let base = renderedRollDensityReference(for: measured),
+                       base.filmBaseLinear != analysis.densityStatistics?.maximumDensityBaseLinear {
+                        schedulePreviewRender()
+                    }
                     takeAwaitedRollWhites()
+                    exportMeasuredArrival(asset.id, isFinal: asset.filmAnalysis?.densityStatistics != nil)
                     saveLibrary()
                 }
                 // A temporary editing variant or a changed input must never
@@ -2720,6 +2773,7 @@ package final class LibraryStore {
                     }
                     mutateAsset(assetID) { $0.filmAnalysis = analysis }
                     takeAwaitedRollWhites()
+                    exportMeasuredArrival(asset.id)
                     saveLibrary()
                     var rendered = fingerprint
                     rendered.analysis = analysis
@@ -3209,7 +3263,7 @@ package final class LibraryStore {
     package func rollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
         guard let location = location(of: asset.id) else { return nil }
         return rollDensityReference(
-            in: rolls[location.roll],
+            in: rolls[location.roll], kind: asset.rollBaseKind,
             session: asset.filmAnalysis?.densityStatistics?.scanSession,
             rawDecodeRevision: asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights
         )
@@ -3225,7 +3279,7 @@ package final class LibraryStore {
         let reference: RollDensityReference?
         if let rawDecodeRevision, let location = location(of: asset.id) {
             reference = rollDensityReference(
-                in: rolls[location.roll],
+                in: rolls[location.roll], kind: asset.filmKind,
                 session: asset.filmAnalysis?.densityStatistics?.scanSession,
                 rawDecodeRevision: rawDecodeRevision
             )
@@ -3242,7 +3296,7 @@ package final class LibraryStore {
     ) -> RollDensityReference? {
         guard asset.isConverted,
               asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
-              let reference else { return nil }
+              let reference, reference.exposureVerified != false else { return nil }
         let revision = reference.sourceFlatFieldRevision
         if asset.adjustments.densityCalibration?.filmBaseReference(for: revision) != nil { return nil }
         if let analysis = asset.filmAnalysis {
@@ -3266,15 +3320,15 @@ package final class LibraryStore {
     }
 
     private func rollDensityReference(
-        in roll: FilmRoll,
+        in roll: FilmRoll, kind: FilmKind?,
         session: DensityScanSession?,
         rawDecodeRevision: RawDecodeRevision
     ) -> RollDensityReference? {
-        let key = RollDensityKey(rollID: roll.id, session: session, rawDecodeRevision: rawDecodeRevision)
+        let key = RollDensityKey(kind: kind, rollID: roll.id, session: session, rawDecodeRevision: rawDecodeRevision)
         if let cached = rollDensityReferenceCache[key] { return cached }
         let reference = Self.makeRollDensityReference(
             in: roll, revision: roll.flatFieldProfile?.effectiveRenderRevision,
-            session: session, rawDecodeRevision: rawDecodeRevision
+            session: session, rawDecodeRevision: rawDecodeRevision, kind: kind
         )
         rollDensityReferenceCache[key] = reference
         return reference
@@ -3287,12 +3341,13 @@ package final class LibraryStore {
     static func makeRollDensityReference(
         in roll: FilmRoll, revision: UUID?, session: DensityScanSession?,
         rawDecodeRevision: RawDecodeRevision? = nil,
-        decoder: RawDecodeEngine = .platform
+        decoder: RawDecodeEngine = .platform, kind: FilmKind? = nil
     ) -> RollDensityReference? {
         // Virtual copies measure the same border and count once.
         var measured = Set<UUID>()
         let analyses = roll.assets.compactMap { sibling -> FilmAnalysis? in
-            guard sibling.trashedAt == nil, sibling.isConverted, var analysis = sibling.filmAnalysis else { return nil }
+            guard sibling.trashedAt == nil, sibling.isConverted, kind == nil || sibling.filmKind == kind,
+                  var analysis = sibling.filmAnalysis else { return nil }
             if let rawDecodeRevision,
                !analysis.effectiveRawDecodeRevision.isEquivalent(to: rawDecodeRevision, engine: decoder) {
                 // A roll that was developed before the update and is scanned
@@ -3308,7 +3363,8 @@ package final class LibraryStore {
             return analysis
         }
         return RollDensityReference.make(
-            from: analyses, flatFieldRevision: revision, scanSession: session, decoder: decoder
+            from: analyses, flatFieldRevision: revision, scanSession: session, decoder: decoder,
+            rawDecodeRevision: rawDecodeRevision
         )
     }
 
@@ -3319,7 +3375,7 @@ package final class LibraryStore {
               let statistics = analysis.densityStatistics,
               statistics.filmBaseSource == .filmBorder else { return nil }
         return RollDensityContribution(
-            base: statistics.filmBaseLinear,
+            kind: asset.filmKind, base: statistics.filmBaseLinear,
             session: statistics.scanSession,
             flatFieldRevision: analysis.sourceFlatFieldRevision,
             rawDecodeRevision: analysis.effectiveRawDecodeRevision
@@ -3335,7 +3391,7 @@ package final class LibraryStore {
         var changed = Set<UUID>()
         for (key, value) in previous {
             guard let roll = rolls.first(where: { $0.id == key.rollID }) else { continue }
-            if rollDensityReference(in: roll, session: key.session, rawDecodeRevision: key.rawDecodeRevision) != value {
+            if rollDensityReference(in: roll, kind: key.kind, session: key.session, rawDecodeRevision: key.rawDecodeRevision) != value {
                 changed.insert(key.rollID)
             }
         }

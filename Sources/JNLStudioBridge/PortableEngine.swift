@@ -447,6 +447,7 @@ package final class PortableEngine: StudioImageEngine {
     package func export(asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,
                         rollDensityReference: RollDensityReference?, to destination: URL, recipe: ExportRecipe,
                         metadata: ExportMetadata?) async throws -> Bool {
+        if recipe.isFlatMaster && !asset.canExportMaster { throw RenderError.invalidSettings }
         let settings = recipe.normalized
         var input = try await request(asset, flatFieldProfile, colorLook, rollDensityReference, .export(settings))
         input.frameLines = settings.captionLines(metadata)

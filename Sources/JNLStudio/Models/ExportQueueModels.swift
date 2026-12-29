@@ -176,6 +176,8 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     var exportRoot: URL?
     var requestedName: String?
     var requestedPolicy: SameNamePolicy?
+    /// A tethered photo has already been measured. Even a nil roll base is a snapshot.
+    var tetherSessionID: UUID?
 
     var rootFolder: URL { (exportRoot ?? destinationURL.deletingLastPathComponent()).standardizedFileURL }
 
@@ -271,7 +273,7 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
         jobs: [ExportJob] = []
     ) {
         self.schemaVersion = schemaVersion
-        self.lastRecipe = lastRecipe.normalized
+        self.lastRecipe = lastRecipe.normalizedDraft
         self.jobs = jobs
     }
 

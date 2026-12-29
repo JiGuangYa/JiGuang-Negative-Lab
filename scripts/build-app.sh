@@ -27,6 +27,7 @@ fi
 
 mkdir -p "$macos_dir" "$resources_dir"
 cp "$bin_dir/JiGuangNegativeLab" "$macos_dir/JiGuangNegativeLab"
+cp "$bin_dir/jnl" "$macos_dir/jnl"
 cp "$bin_dir/jnl-studio-cli" "$macos_dir/jnl-studio-cli"
 cp "$project_dir/Support/Info.plist" "$contents_dir/Info.plist"
 
@@ -75,6 +76,27 @@ if xcrun --find actool >/dev/null 2>&1 && xcrun actool "$project_dir/Support/App
 elif [[ -f "$project_dir/Support/JNLIcon.icns" ]]; then
     cp "$project_dir/Support/JNLIcon.icns" "$resources_dir/JNLIcon.icns"
     set_plist_string CFBundleIconFile JNLIcon
+fi
+
+# SwiftPM builds a command-line product. Package the app's two actions with
+# its resources before signing, just as an application target does in Xcode.
+intent_source="$project_dir/Sources/JNLApp/Services/PhotoIntents.swift"
+if [[ -f "$intent_source" ]]; then
+    objects="${bin_dir:h:h}/Intermediates.noindex/JiGuangNegativeLab.build/${bin_dir:t}/JiGuangNegativeLab-p.build/Objects-normal/$(uname -m)"
+    constants=("$objects"/*.swiftconstvalues(N))
+    list="$icon_work_dir/intent-values"
+    print -r -- "$intent_source" > "$icon_work_dir/intent-sources"
+    print -rl -- "${constants[@]}" > "$list"
+    tool=$(xcrun --find appintentsmetadataprocessor)
+    "$tool" --module-name JNLApp --platform-family macOS --deployment-target 27.0 \
+        --toolchain-dir "${tool:h:h:h}" --sdk-root "$(xcrun --sdk macosx --show-sdk-path)" \
+        --xcode-version "$(xcodebuild -version | awk '/Build version/ {print $3}')" \
+        --target-triple "$(uname -m)-apple-macosx27.0" --output "$resources_dir" \
+        --source-file-list "$icon_work_dir/intent-sources" --swift-const-vals-list "$list"
+    actions="$resources_dir/Metadata.appintents/extract.actionsdata"
+    for name in DevelopAndExportIntent ImportFolderIntent; do
+        LC_ALL=C grep -q "$name" "$actions" || { print -u2 "Missing App Intent: $name"; exit 1; }
+    done
 fi
 rm -rf "$icon_work_dir"
 

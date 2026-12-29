@@ -477,6 +477,13 @@
 "windows.split.create" = "コマを作成";
 "windows.export.setup" = "ポジを書き出す";
 "windows.export.share" = "JPEG を共有";
+"windows.export.flat-master" = "仕上げ";
+"windows.export.finished" = "完成写真";
+"windows.export.flatMaster" = "フラットマスター";
+"windows.export.flatHint" = "16ビット濃度TIFF（-flat）固定。ホワイトバランス、階調、カーブ、ミキサー、カラー調整、LUT、マスク、白黒調色、シャープネス、余白は適用しません。";
+"windows.export.flatProfile" = "JNL Flat Density";
+"windows.studio.skippedMasters" = "フラットマスターは現像済みのネガのみです。%@ 枚をスキップしました。";
+"windows.export.fileCount" = "合計 %@ ファイル";
 "windows.export.archive" = "16 bit TIFF で保管";
 "windows.export.format" = "形式";
 "windows.export.depth" = "ビット深度";
@@ -1467,6 +1474,9 @@
 "windows.consistency.table" = "表で表示";
 "windows.consistency.measuring" = "%@ 枚を測定中…";
 "windows.consistency.even" = "ロール全体がそろっています。外れたコマはありません";
+"consistency.baseExposure" = "コマ %@ はフィルムの縁がなく、シャッター速度と ISO で複写露出を確認できないため、ベースを個別に計算しました。";
+"consistency.baseShadows" = "コマ %@ はフィルムの縁がないため、暗部が浮かないよう自動現像でベースを個別に計算しました。";
+"consistency.baseSetup" = "コマ %@ はベースや複写条件が異なるため、個別に計算しました。";
 "consistency.exposureHint" = "複写の露出が変わりました：%@";
 "consistency.exposure-short" = "複写の露出が変わりました";
 "consistency.lampApertureAdvice" = "。光源を十分に暖め、絞りリングをテープで固定してください";
@@ -1476,6 +1486,7 @@
 "consistency.shutter" = "シャッター %@";
 "consistency.aperture" = "絞り %@";
 "consistency.iso" = "ISO %@";
+"consistency.base-exposure" = "フィルムベースと複写露出";
 "consistency.exposure-hint" = "ロール露出のヒント";
 "library.roll-exposure-hint" = "ロール露出変化のヒント";
 "windows.consistency.found" = "%@ コマがロール全体と異なります";
@@ -2062,7 +2073,7 @@
 "tether.choose" = "選択…";
 "tether.change" = "変更…";
 "tether.problem.missing" = "このフォルダを開けません。別のフォルダを選んでください";
-"tether.problem.exportFolder" = "これは書き出しフォルダです。別のフォルダを選んでください";
+"tether.problem.exportFolder" = "監視フォルダと保存先は別々にし、入れ子にしないでください。";
 "tether.existingCount" = "フォルダにある %@ 枚も読み込む";
 "tether.newRoll" = "新規ロール";
 "tether.each" = "1 枚受け取るごとに";
@@ -3132,8 +3143,23 @@
 "windows.studio.noSecondDisplay" = "もう 1 台ディスプレイを接続すると使えます";
 "windows.studio.secondDisplayGone" = "2 台目のディスプレイが外れたため、写真のウインドウを閉じました";
 "windows.studio.secondDisplayClosed" = "先に 2 台目のディスプレイに写真を表示してください";
-"windows.tether.export" = "新しい写真を自動で書き出す";
-"tether.export" = "新しい写真を自動で書き出す";
+"windows.tether.export" = "自動書き出し";
+"tether.export" = "自動書き出し";
+"tether.destination" = "保存先を変更";
+"tether.plan" = "書き出しプラン";
+"tether.currentRecipe" = "現在の設定 · %@";
+"tether.exportProblem.convert" = "先に「自動でネガ反転」をオンにしてください。";
+"tether.exportProblem.folder" = "書き込み可能な保存先を選んでください。";
+"tether.exportProblem.overlap" = "監視フォルダと保存先は別々にし、入れ子にしないでください。";
+"tether.exportProblem.space" = "保存先の空き容量が不足しています。";
+"tether.exportProblem.queue" = "書き出しキューを確認してください。";
+"tether.exportProblem.plan" = "選んだプランが削除されました。別のプランを選んでください。";
+"tether.restart" = "テザー撮影の設定で再開できます。";
+"tether.exported" = "%@ 枚書き出し済み";
+"tether.exportFailed" = "%@ 枚失敗";
+"tether.outdated" = "%@ 枚要更新";
+"tether.reexport" = "再書き出し";
+"tether.exportStopped" = "自動書き出しを停止しました";
 "windows.edit.speed-edit" = "キーを押しながら調整";
 "studio.speedEditMono" = "白黒の写真に彩度の調整はありません";
 "windows.speedEdit.count" = "%@ 枚";
@@ -3232,3 +3258,25 @@
 "片边" = "フィルムの縁";
 "本卷片边" = "ロールのフィルムの縁";
 "frame.roll-edge" = "ロールのフィルムの縁";
+
+/* jnl */
+"cli.develop" = "ライブラリを開かずにファイルやフォルダを現像します。JPEG は 8 ビットのみで、--quality は JPEG 専用です。";
+"cli.roll" = "同じロールとしてフィルムベースと白色点を共有します。";
+"cli.overwrite" = "書き出し済みのファイルを置き換えます。元の写真は常に保護されます。";
+"cli.json" = "写真ごとに JSON を 1 行ずつ出力し、最後に集計を表示します。";
+"cli.invalid" = "無効な引数";
+"cli.value" = "値が指定されていません";
+"cli.preset" = "プリセット名を 1 つ指定するか、プリセットが 1 つだけ入ったファイルを指定してください。";
+"cli.input" = "読み込める写真がありません。";
+"cli.original" = "書き出すと入力ファイルが上書きされます。";
+"cli.exists" = "書き出し先に同名のファイルがあります。";
+
+/* Shortcuts */
+"shortcuts.develop" = "現像して書き出す";
+"shortcuts.import" = "フォルダを読み込む";
+"shortcuts.destination" = "書き出し先フォルダ";
+"shortcuts.importFailed" = "新しいロールを保存できませんでした。JNL でライブラリを確認してください。";
+"shortcuts.folderRequired" = "JNL がアクセスできるフォルダを選んでください。";
+"windows.automation.cli" = "コマンドラインで現像";
+"windows.automation.shortcuts-export" = "PowerShell で現像して書き出す";
+"windows.automation.shortcuts-import" = "フォルダを 1 ロールとして読み込む";

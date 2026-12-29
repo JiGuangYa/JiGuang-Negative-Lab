@@ -479,6 +479,13 @@
 "windows.split.create" = "Create frames";
 "windows.export.setup" = "Export";
 "windows.export.share" = "Share JPEG";
+"windows.export.flat-master" = "Picture";
+"windows.export.finished" = "Finished";
+"windows.export.flatMaster" = "Flat master";
+"windows.export.flatHint" = "Fixed 16-bit density TIFF (-flat). Skips white balance, tone, curves, mixer, grading, LUTs, masks, B&W toning, sharpening and margins.";
+"windows.export.flatProfile" = "JNL Flat Density";
+"windows.studio.skippedMasters" = "Flat masters skipped for %@. Only developed negatives qualify.";
+"windows.export.fileCount" = "Files to export · %@";
 "windows.export.archive" = "Archive 16-bit TIFF";
 "windows.library.package" = "Package Roll…";
 "windows.export.format" = "Format";
@@ -1470,6 +1477,9 @@
 "windows.consistency.table" = "Show as a table";
 "windows.consistency.measuring" = "Measuring %@ frames…";
 "windows.consistency.even" = "The roll is even. No outliers";
+"consistency.baseExposure" = "Separate base for %@. No clear film edge, and shutter speed and ISO could not confirm the exposure.";
+"consistency.baseShadows" = "Separate base for %@. With no film edge, automatic development keeps the shadows from turning grey.";
+"consistency.baseSetup" = "Measured %@ separately because the film base or copy settings differ.";
 "consistency.exposureHint" = "Exposure changed: %@";
 "consistency.exposure-short" = "Roll exposure changed";
 "consistency.lampApertureAdvice" = ", let the lamp warm up and tape the aperture ring";
@@ -1479,6 +1489,7 @@
 "consistency.shutter" = "Shutter %@";
 "consistency.aperture" = "Aperture %@";
 "consistency.iso" = "ISO %@";
+"consistency.base-exposure" = "Film base and copy exposure";
 "consistency.exposure-hint" = "Roll exposure hint";
 "library.roll-exposure-hint" = "Roll exposure change hint";
 "windows.consistency.found" = "%@ frames differ from the roll";
@@ -2085,7 +2096,7 @@
 "tether.choose" = "Choose…";
 "tether.change" = "Change…";
 "tether.problem.missing" = "This folder can’t be opened. Choose another one.";
-"tether.problem.exportFolder" = "This is the export folder. Choose another one.";
+"tether.problem.exportFolder" = "Choose separate folders. Neither can be inside the other.";
 "tether.existingCount" = "Also import the %@ already in the folder";
 "tether.newRoll" = "New Roll";
 "tether.each" = "For Each Photo";
@@ -2207,8 +2218,23 @@
 "windows.tether.carry" = "Develop like the previous photo";
 "windows.tether.follow" = "Show the newest photo";
 "windows.tether.sound" = "Play a sound";
-"windows.tether.export" = "Export each new photo";
-"tether.export" = "Export each new photo";
+"windows.tether.export" = "Auto export";
+"tether.export" = "Auto export";
+"tether.destination" = "Change destination";
+"tether.plan" = "Export plan";
+"tether.currentRecipe" = "Current settings · %@";
+"tether.exportProblem.convert" = "Turn on Convert negatives first.";
+"tether.exportProblem.folder" = "Choose a writable export folder.";
+"tether.exportProblem.overlap" = "Choose separate folders. Neither can be inside the other.";
+"tether.exportProblem.space" = "The export disk is full.";
+"tether.exportProblem.queue" = "Check the export queue before continuing.";
+"tether.exportProblem.plan" = "The selected plan was deleted. Choose another plan.";
+"tether.restart" = "Turn it back on in capture options.";
+"tether.exported" = "%@ exported";
+"tether.exportFailed" = "%@ failed";
+"tether.outdated" = "%@ out of date";
+"tether.reexport" = "Export again";
+"tether.exportStopped" = "Auto export stopped";
 "windows.tether.start" = "Start";
 "windows.tether.status" = "Tethered capture status";
 "windows.tether.failures" = "Photos not imported";
@@ -3231,3 +3257,25 @@
 "片边" = "Film Edge";
 "本卷片边" = "Roll Film Edge";
 "frame.roll-edge" = "Roll film edge";
+
+/* jnl */
+"cli.develop" = "Develop files or folders without opening the library. JPEG uses 8 bits. Only JPEG accepts --quality.";
+"cli.roll" = "Share the film base and white point across one roll.";
+"cli.overwrite" = "Replace existing exports. Originals are always protected.";
+"cli.json" = "Write one JSON object per photo and a final summary.";
+"cli.invalid" = "Invalid argument";
+"cli.value" = "Missing value for";
+"cli.preset" = "Specify one preset by name or a file containing one preset.";
+"cli.input" = "No readable photo found.";
+"cli.original" = "The output would replace an input file.";
+"cli.exists" = "Output file already exists.";
+
+/* Shortcuts */
+"shortcuts.develop" = "Develop and Export";
+"shortcuts.import" = "Import Folder";
+"shortcuts.destination" = "Export Folder";
+"shortcuts.importFailed" = "Could not save the new roll. Check the library in JNL.";
+"shortcuts.folderRequired" = "Choose a folder that JNL can access.";
+"windows.automation.cli" = "Develop from the command line";
+"windows.automation.shortcuts-export" = "Develop and export in PowerShell";
+"windows.automation.shortcuts-import" = "Import a folder as one roll";

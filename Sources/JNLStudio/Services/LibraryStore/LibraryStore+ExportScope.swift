@@ -3,6 +3,16 @@ import JNLCore
 
 // MARK: - Which photos an export takes
 
+package extension FilmAsset {
+    var canExportMaster: Bool { isConverted && isSlide != true && !isRetouched }
+}
+
+package extension StudioMessage {
+    static func skippedMasters(_ count: Int) -> Self {
+        StudioMessage("studio.skippedMasters", "平光母片跳过 %@ 张，仅限已去色罩的负片", count)
+    }
+}
+
 /// What an export leaves out, and why.
 package struct ExportSkipped: Codable, Equatable, Sendable {
     package var undeveloped: [UUID] = []
@@ -73,7 +83,9 @@ package extension LibraryStore {
         let scope = exportScope(of: photos)
         guard !scope.ready.isEmpty else {
             if !scope.skipped.undeveloped.isEmpty {
-                if isBatchRunning {
+                if previous, let last = previousExport, masterPlanCount(for: last.recipe) > 0 {
+                    statusNotice = .skippedMasters(scope.skipped.undeveloped.count)
+                } else if isBatchRunning {
                     statusNotice = StudioMessage("studio.waitForBatch", "批量去色罩完成后再试")
                 } else if offersConversion { offerConversion(of: scope.skipped, for: photos.map(\.id)) }
             } else if !scope.skipped.offline.isEmpty {
@@ -81,12 +93,12 @@ package extension LibraryStore {
             }
             return
         }
+        // A quick export restores all three settings. Reject an unsafe
+        // destination before it can change a running capture.
+        if previous, let last = previousExport, !acceptExportFolder(last.folder) { return }
         exportSetupReason = nil
         exportDraftAssets = scope.ready
         exportDraftSkipped = scope.skipped
-        if exportDestinationFolder == nil {
-            exportDestinationFolder = storage.exportDestination ?? platform.defaultExportFolder
-        }
         endCastView()
         if previous, let last = previousExport {
             exportRecipe = last.recipe
@@ -94,6 +106,10 @@ package extension LibraryStore {
             exportSameName = last.policy
             enqueueExportDraft(quick: true)
             return
+        }
+        if exportDestinationFolder == nil, let folder = storage.exportDestination ?? platform.defaultExportFolder,
+           acceptExportFolder(folder) {
+            exportDestinationFolder = folder
         }
         if previous { exportSetupReason = StudioMessage("studio.firstExport", "首次导出，请先确认设置和保存位置。") }
         isShowingExportSetup = true

@@ -54,6 +54,17 @@ public struct FilmAdjustments: Codable, Hashable, Sendable {
         return a
     }
 
+    /// A master always needs density measurements, even on legacy frames.
+    /// Leave the geometry, calibration and enabled dust repairs intact.
+    public var forFlatMaster: Self {
+        var a = rendered
+        a.negativeConversionMethod = .densityV1
+        a.pausedSections = DevelopmentSection.allCases.filter { $0 != .dust }
+        a.chromaNoiseReduction = nil
+        a.paperResponse = nil
+        return a.rendered
+    }
+
     public var exposure: Double
     public var contrast: Double
     public var highlights: Double

@@ -1167,12 +1167,17 @@ actor ImagePipeline: StudioSourceReader {
             // A gallery margin leaves less of the file for the picture.
             maxDimension: (recipe.maxLongEdge ?? recipe.printSize?.longEdge).map { CGFloat(recipe.frame == nil ? $0 : $0 / 2) },
             colorLook: colorLook,
-            rollDensityReference: rollDensityReference
+            rollDensityReference: rollDensityReference,
+            flatMaster: recipe.isFlatMaster
         )
         if let step = rendered.missingStep { throw ImagePipelineError.missingRenderStep(step) }
         let gray = recipe.grayscale == true
         let colorSpace: CGColorSpace
-        if gray {
+        if recipe.isFlatMaster {
+            // Draw into the working space. Attach the density profile below
+            // without asking ColorSync to transform the channel values.
+            colorSpace = analysisColorSpace
+        } else if gray {
             guard let profile = CGColorSpace(iccData: ICCProfile.gray as CFData) else { throw ImagePipelineError.renderFailed }
             colorSpace = profile
         } else {
@@ -1212,7 +1217,7 @@ actor ImagePipeline: StudioSourceReader {
             // Write straight to the file. The representation writer leaves a frame's
             // worth of freed malloc pages per job. Deferred drawing preserves its
             // tile origins (an eager draw can change resampled pixels).
-            guard let image = context.createCGImage(
+            guard var image = context.createCGImage(
                 output, from: output.extent,
                 format: gray ? (recipe.bitDepth == .sixteen ? .L16 : .L8) : (recipe.bitDepth == .sixteen ? .RGBA16 : .RGBA8),
                 colorSpace: colorSpace, deferred: true
@@ -1223,6 +1228,15 @@ actor ImagePipeline: StudioSourceReader {
             var tags: [CFString: Any] = [kCGImagePropertyTIFFDictionary: [
                 kCGImagePropertyTIFFCompression: recipe.bitDepth == .sixteen ? 1 : 5
             ]]
+            if let description = recipe.imageDescription {
+                guard let profile = CGColorSpace(iccData: recipe.outputProfile as CFData),
+                      let tagged = image.copy(colorSpace: profile) else { throw ImagePipelineError.renderFailed }
+                image = tagged
+                tags[kCGImagePropertyTIFFDictionary] = [
+                    kCGImagePropertyTIFFCompression: 1,
+                    kCGImagePropertyTIFFImageDescription: description
+                ]
+            }
             if let resolution {
                 tags[kCGImagePropertyDPIWidth] = resolution
                 tags[kCGImagePropertyDPIHeight] = resolution
@@ -1712,9 +1726,14 @@ actor ImagePipeline: StudioSourceReader {
         maxDimension: CGFloat?,
         colorLook: ColorLook? = nil,
         forceAnalysis: Bool = false,
-        rollDensityReference: RollDensityReference? = nil
+        rollDensityReference: RollDensityReference? = nil,
+        flatMaster: Bool = false
     ) throws -> ProcessedFrame {
         var asset = asset
+        if flatMaster {
+            guard asset.canExportMaster else { throw ImagePipelineError.renderFailed }
+            asset.adjustments = asset.adjustments.forFlatMaster
+        }
         let colorLook = asset.adjustments.pausedSections?.contains(.lut) == true ? nil : colorLook
         asset.adjustments = asset.adjustments.rendered
         let status = RenderStatus(missingStep: prepared.flatFieldFailure)
@@ -1765,128 +1784,17 @@ actor ImagePipeline: StudioSourceReader {
                 adjustments: asset.adjustments,
                 sourceFlatFieldRevision: sourceFlatFieldRevision,
                 rollDensityReference: rollDensityReference,
+                flatMaster: flatMaster,
                 status: status
             )
         }
 
         let adjustments = framing.canvas == nil ? asset.adjustments : asset.adjustments.afterLevelling
         let aperture = framing.edited
-        if asset.isDeveloped,
-           let correction = adjustments.neutralWhiteBalance,
-           correction.sourceFlatFieldRevision == sourceFlatFieldRevision {
-            image = applyNeutralWhiteBalance(
-                to: image,
-                correction: correction,
-                aperture: aperture,
-                limitToAperture: analysis != nil,
-                status: status
-            )
-        }
-        // Photos edited before 0.22 keep their tone rendering: whites and
-        // blacks as one brightness offset, positive highlights ignored.
-        let usesToneLevels = adjustments.resolvedToneModel == .levelsV1
-        image = image
-            .applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: adjustments.exposure])
-            .applyingFilter(
-                "CIHighlightShadowAdjust",
-                parameters: [
-                    // Recovery only; the levels curve brightens highlights.
-                    "inputHighlightAmount": max(0, min(1, 1 + adjustments.highlights)),
-                    "inputShadowAmount": max(-1, min(1, adjustments.shadows))
-                ]
-            )
-            .applyingFilter(
-                "CIColorControls",
-                parameters: [
-                    kCIInputContrastKey: 1 + adjustments.contrast,
-                    kCIInputSaturationKey: 1 + adjustments.saturation,
-                    kCIInputBrightnessKey: usesToneLevels
-                        ? 0
-                        : (adjustments.whites + adjustments.blacks) * 0.035
-                ]
-            )
-        if let levels = adjustments.toneLevels {
-            image = applyToneLevels(levels, to: image)
-        }
-
-        if adjustments.temperature != 0 || adjustments.tint != 0 {
-            image = image.applyingFilter(
-                "CITemperatureAndTint",
-                parameters: [
-                    "inputNeutral": CIVector(x: 6_500, y: 0),
-                    "inputTargetNeutral": CIVector(
-                        x: 6_500 + adjustments.temperature,
-                        y: adjustments.tint
-                    )
-                ]
-            )
-        }
-
-        if let strength = adjustments.chromaNoiseReduction, strength > 0 {
-            image = applyChromaNoise(to: image, strength: strength, status: status)
-        }
-
-        image = applyLocalAdjustments(
-            to: image,
-            adjustments: asset.isDeveloped ? adjustments.localAdjustments(on: framing.canvas) : [],
-            skinProtection: asset.isDeveloped ? adjustments.resolvedSkinProtection : 0,
-            aperture: aperture,
-            limitToAperture: analysis != nil,
-            status: status
-        )
-
-        // White balance, also inside a mask, changes what the lens filter
-        // sees. It never leaves a cast on the black-and-white picture.
-        let monochrome = adjustments.activeMonochrome
-        let limitsToAperture = adjustments.preserveSprockets && analysis != nil
-        if let bands = adjustments.activeMixer {
-            image = applyColorMixer(bands, to: image, aperture: aperture, limitToAperture: limitsToAperture, status: status)
-        }
-        if let monochrome {
-            image = applyMonochrome(
-                to: image, weights: monochrome.weights, aperture: aperture,
-                limitToAperture: limitsToAperture, status: status
-            )
-        }
-
-        let creativeOriginal = image
-        let hasCreativeEffect = !adjustments.resolvedColorGrading.isNeutral || colorLook != nil
-        image = applyColorGrading(
-            to: image,
-            grading: adjustments.resolvedColorGrading,
-            aperture: aperture,
-            preserveSprockets: adjustments.preserveSprockets && analysis != nil,
-            status: status
-        )
-        if let colorLook {
-            image = applyColorLook(
-                to: image,
-                cube: colorLook.cube,
-                aperture: aperture,
-                preserveSprockets: adjustments.preserveSprockets && analysis != nil
-            )
-        }
-        if asset.isDeveloped, hasCreativeEffect, adjustments.resolvedSkinProtection > 0 {
-            image = applySkinProtection(
-                original: creativeOriginal,
-                transformed: image,
-                strength: adjustments.resolvedSkinProtection,
-                aperture: aperture,
-                limitToAperture: analysis != nil,
-                status: status
-            )
-        }
-
-        if let table = adjustments.toneCurveTable {
-            image = applyToneCurve(
-                to: image, table: table, aperture: aperture, limitToAperture: limitsToAperture, status: status
-            )
-        }
-
-        if let print = monochrome?.print {
-            image = applyPrintToning(
-                to: image, print: print, aperture: aperture, limitToAperture: limitsToAperture, status: status
-            )
+        if !flatMaster {
+            image = finishedDevelopment(image, asset: asset, adjustments: adjustments, aperture: aperture,
+                                        canvas: framing.canvas, analysis: analysis, colorLook: colorLook,
+                                        sourceFlatFieldRevision: sourceFlatFieldRevision, status: status)
         }
 
         // Film edge is a final-stage composite. Every edit above can affect the
@@ -1967,6 +1875,132 @@ actor ImagePipeline: StudioSourceReader {
                               missingStep: status.missingStep, repairs: repairs)
     }
 
+    private func finishedDevelopment(
+        _ developed: CIImage, asset: FilmAsset, adjustments: FilmAdjustments, aperture: NormalizedRect,
+        canvas: ScanCanvas?, analysis: FilmAnalysis?, colorLook: ColorLook?,
+        sourceFlatFieldRevision: UUID?, status: RenderStatus
+    ) -> CIImage {
+        var image = developed
+        if asset.isDeveloped,
+           let correction = adjustments.neutralWhiteBalance,
+           correction.sourceFlatFieldRevision == sourceFlatFieldRevision {
+            image = applyNeutralWhiteBalance(
+                to: image,
+                correction: correction,
+                aperture: aperture,
+                limitToAperture: analysis != nil,
+                status: status
+            )
+        }
+        // Photos edited before 0.22 keep their tone rendering: whites and
+        // blacks as one brightness offset, positive highlights ignored.
+        let usesToneLevels = adjustments.resolvedToneModel == .levelsV1
+        image = image
+            .applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: adjustments.exposure])
+            .applyingFilter(
+                "CIHighlightShadowAdjust",
+                parameters: [
+                    // Recovery only; the levels curve brightens highlights.
+                    "inputHighlightAmount": max(0, min(1, 1 + adjustments.highlights)),
+                    "inputShadowAmount": max(-1, min(1, adjustments.shadows))
+                ]
+            )
+            .applyingFilter(
+                "CIColorControls",
+                parameters: [
+                    kCIInputContrastKey: 1 + adjustments.contrast,
+                    kCIInputSaturationKey: 1 + adjustments.saturation,
+                    kCIInputBrightnessKey: usesToneLevels
+                        ? 0
+                        : (adjustments.whites + adjustments.blacks) * 0.035
+                ]
+            )
+        if let levels = adjustments.toneLevels {
+            image = applyToneLevels(levels, to: image)
+        }
+
+        if adjustments.temperature != 0 || adjustments.tint != 0 {
+            image = image.applyingFilter(
+                "CITemperatureAndTint",
+                parameters: [
+                    "inputNeutral": CIVector(x: 6_500, y: 0),
+                    "inputTargetNeutral": CIVector(
+                        x: 6_500 + adjustments.temperature,
+                        y: adjustments.tint
+                    )
+                ]
+            )
+        }
+
+        if let strength = adjustments.chromaNoiseReduction, strength > 0 {
+            image = applyChromaNoise(to: image, strength: strength, status: status)
+        }
+
+        image = applyLocalAdjustments(
+            to: image,
+            adjustments: asset.isDeveloped ? adjustments.localAdjustments(on: canvas) : [],
+            skinProtection: asset.isDeveloped ? adjustments.resolvedSkinProtection : 0,
+            aperture: aperture,
+            limitToAperture: analysis != nil,
+            status: status
+        )
+
+        // White balance, also inside a mask, changes what the lens filter
+        // sees. It never leaves a cast on the black-and-white picture.
+        let monochrome = adjustments.activeMonochrome
+        let limitsToAperture = adjustments.preserveSprockets && analysis != nil
+        if let bands = adjustments.activeMixer {
+            image = applyColorMixer(bands, to: image, aperture: aperture, limitToAperture: limitsToAperture, status: status)
+        }
+        if let monochrome {
+            image = applyMonochrome(
+                to: image, weights: monochrome.weights, aperture: aperture,
+                limitToAperture: limitsToAperture, status: status
+            )
+        }
+
+        let creativeOriginal = image
+        let hasCreativeEffect = !adjustments.resolvedColorGrading.isNeutral || colorLook != nil
+        image = applyColorGrading(
+            to: image,
+            grading: adjustments.resolvedColorGrading,
+            aperture: aperture,
+            preserveSprockets: adjustments.preserveSprockets && analysis != nil,
+            status: status
+        )
+        if let colorLook {
+            image = applyColorLook(
+                to: image,
+                cube: colorLook.cube,
+                aperture: aperture,
+                preserveSprockets: adjustments.preserveSprockets && analysis != nil
+            )
+        }
+        if asset.isDeveloped, hasCreativeEffect, adjustments.resolvedSkinProtection > 0 {
+            image = applySkinProtection(
+                original: creativeOriginal,
+                transformed: image,
+                strength: adjustments.resolvedSkinProtection,
+                aperture: aperture,
+                limitToAperture: analysis != nil,
+                status: status
+            )
+        }
+
+        if let table = adjustments.toneCurveTable {
+            image = applyToneCurve(
+                to: image, table: table, aperture: aperture, limitToAperture: limitsToAperture, status: status
+            )
+        }
+
+        if let print = monochrome?.print {
+            image = applyPrintToning(
+                to: image, print: print, aperture: aperture, limitToAperture: limitsToAperture, status: status
+            )
+        }
+        return image
+    }
+
     /// The analysis a converted frame renders with: the stored one while
     /// what it was measured from still holds, otherwise a fresh one (which
     /// keeps a manual aperture). Renders and the white-balance sampler share
@@ -2008,11 +2042,7 @@ actor ImagePipeline: StudioSourceReader {
         // estimate and Dmax must not stay chosen for the old base.
         let needsRollMaximumDensity = stored?.densityStatistics.map { statistics -> Bool in
             guard statistics.filmBaseSource == .frameHighlight else { return false }
-            let applicableBase = rollDensityReference.flatMap { reference in
-                reference.applies(to: statistics, flatFieldRevision: sourceFlatFieldRevision)
-                    ? reference.filmBaseLinear
-                    : nil
-            }
+            let applicableBase = rollDensityReference?.base(for: statistics, flatFieldRevision: sourceFlatFieldRevision)
             return statistics.maximumDensityBaseLinear != applicableBase
         } ?? false
         if !forceAnalysis,
@@ -2615,6 +2645,7 @@ actor ImagePipeline: StudioSourceReader {
         adjustments: FilmAdjustments,
         sourceFlatFieldRevision: UUID? = nil,
         rollDensityReference: RollDensityReference? = nil,
+        flatMaster: Bool = false,
         status: RenderStatus = RenderStatus()
     ) -> CIImage {
         guard let negativeKernel else {
@@ -2639,6 +2670,7 @@ actor ImagePipeline: StudioSourceReader {
             rollReference: rollDensityReference
         )
         let useDensity = sharedSettings.conversionMethod == .densityV1 && density.isValid
+        if flatMaster && !useDensity { return status.fallback("负片显影", to: image) }
         let borderColor = sharedSettings.borderTone.linearBorderColor
         let paperColor = sharedSettings.borderTone.linearPaperColor
         let clearFilm = analysis.densityStatistics.flatMap { statistics in
@@ -2679,7 +2711,8 @@ actor ImagePipeline: StudioSourceReader {
                 y: density.channelSlope?.green ?? 1,
                 z: density.channelSlope?.blue ?? 1,
                 w: density.channelSlope == nil ? 0 : 1
-            )
+            ),
+            flatMaster ? 1.0 : 0.0
         ]
 
         return negativeKernel.apply(extent: extent, arguments: arguments) ?? status.fallback("负片显影", to: image)
@@ -2786,22 +2819,12 @@ actor ImagePipeline: StudioSourceReader {
         // Without a detected film edge the band outside the fallback aperture
         // is picture, never border. A roll base from the same session and
         // flat field lets a borderless frame check its Dmax chroma.
-        let session = scanSession?.identifying
-        let externalBase = rollDensityReference.flatMap { reference in
-            reference.sourceFlatFieldRevision == sourceFlatFieldRevision
-                && reference.scanSession == session
-                && (reference.rawDecodeRevision ?? .legacy).isEquivalent(to: rawDecodeRevision)
-                ? reference.filmBaseLinear
-                : nil
-        }
-        analysis.measureDensities(
-            rgba: linearPixels, width: densityWidth, height: densityHeight, on: canvas,
-            manual: densityApertureOverride, externalFilmBase: externalBase
-        )
-        analysis.densityStatistics?.scanSession = session
         analysis.sourceFlatFieldRevision = sourceFlatFieldRevision
         analysis.rawDecodeRevision = rawDecodeRevision
-        analysis.densityStatistics?.rawDecodeRevision = rawDecodeRevision
+        analysis.measureDensities(
+            rgba: linearPixels, width: densityWidth, height: densityHeight, on: canvas,
+            manual: densityApertureOverride, rollReference: rollDensityReference, session: scanSession
+        )
         if let manual { analysis.setManualAperture(manual, on: asset.filmAnalysis?.manualApertureLevel) }
         return analysis
     }

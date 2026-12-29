@@ -1,5 +1,45 @@
 [
   {
+    "id": "automation.shortcuts-export",
+    "area": "automation",
+    "titleZh": "快捷指令 · 去色罩并导出",
+    "titleEn": "Shortcuts · Develop and Export",
+    "mac": "Sources/JNLApp/Services/PhotoIntents.swift#DevelopAndExportIntent",
+    "windows": "ui/src/Guide.tsx#shortcuts-export",
+    "windowsEquivalent": "Apple Shortcuts is macOS only. Use jnl develop in PowerShell and pass the JSON output paths to another command.",
+    "tests": [
+      "Tests/JNLCommandLineTests/ShortcutTests.swift",
+      "Tests/JNLCommandLineTests/CommandLineTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "automation.shortcuts-import",
+    "area": "automation",
+    "titleZh": "快捷指令 · 导入文件夹",
+    "titleEn": "Shortcuts · Import Folder",
+    "mac": "Sources/JNLApp/Services/PhotoIntents.swift#ImportFolderIntent",
+    "windows": "ui/src/Workspace.tsx#Toolbar",
+    "windowsEquivalent": "Apple Shortcuts is macOS only. Import film accepts a folder and offers to put all its photos in one roll.",
+    "tests": [
+      "Tests/JNLCommandLineTests/ShortcutTests.swift",
+      "Tests/JNLStudioTests/SingleRollImportTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
+    "id": "automation.cli",
+    "area": "automation",
+    "titleZh": "命令行去色罩并导出",
+    "titleEn": "Develop and export with jnl",
+    "mac": "Sources/JNLApp/Views/GuideView.swift#GuideView",
+    "windows": "ui/src/Guide.tsx#command-line",
+    "tests": [
+      "Tests/JNLCommandLineTests/CommandLineTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "export.grayscale",
     "area": "export",
     "titleZh": "黑白照片存为灰度",
@@ -3804,6 +3844,18 @@
     ]
   },
   {
+    "id": "export.flat-master",
+    "area": "export",
+    "titleZh": "导出平光母片",
+    "titleEn": "Export a flat density master",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPicturePicker",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLExportWriterTests/FlatMasterWriterTests.swift",
+      "ui/e2e/flat-master.spec.ts"
+    ]
+  },
+  {
     "id": "export.format",
     "area": "export",
     "titleZh": "格式",
@@ -5868,6 +5920,20 @@
       "Tests/JNLCoreTests/RollConsistencyTests.swift",
       "Tests/JNLStudioBridgeTests/BridgeTests.swift",
       "ui/e2e/darkroom.spec.ts"
+    ]
+  },
+  {
+    "id": "consistency.base-exposure",
+    "area": "consistency",
+    "titleZh": "翻拍曝光变化时共用片基与单独计算原因",
+    "titleEn": "Share the base across copy exposures and explain skipped frames",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#consistencyNotes",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLCoreTests/WholeRollOddFramesTests.swift",
+      "Tests/JNLRenderTests/MeasurementTests.swift",
+      "Tests/JNLStudioTests/WholeRollOddFramesStoreTests.swift",
+      "ui/e2e/parity.spec.ts"
     ]
   },
   {
@@ -8015,6 +8081,19 @@
     "windows": "ui/src/Tether.tsx#Toggles",
     "tests": [
       "Tests/JNLStudioTests/TetheringTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
+    "id": "tether.export",
+    "area": "tether",
+    "titleZh": "联机翻拍自动导出",
+    "titleEn": "Auto export during tethered capture",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherExportOptions",
+    "windows": "ui/src/Tether.tsx#ExportOptions",
+    "tests": [
+      "Tests/JNLStudioTests/TetherExportTests.swift",
+      "Tests/JNLStudioBridgeTests/TetherExportBridgeTests.swift",
       "ui/e2e/tether.spec.ts"
     ]
   },

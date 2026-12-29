@@ -120,6 +120,7 @@ export interface ExportRecipe {
   frame?: ExportFrame
   sharpening?: ExportSharpening
   printSize?: ExportPrintSize
+  picture?: ExportPicture
 }
 export type ExportFileFormat = "jpeg" | "tiff"
 export type ExportBitDepth = 8 | 16
@@ -146,6 +147,7 @@ export interface ExportPrintSize {
   pixelsPerInch: number
 }
 export type PrintLengthUnit = "centimetres" | "inches"
+export type ExportPicture = "finished" | "flatMaster"
 export type SameNamePolicy = "rename" | "skip" | "replace"
 export interface SelectCommand {
   id?: string
@@ -737,13 +739,17 @@ export interface TetherCommand {
   usesRoll?: boolean
   includesExisting?: boolean
   settings?: TetherSettings
+  sameName?: SameNamePolicy
 }
-export type TetherAction = "open" | "choose" | "draft" | "settings" | "start" | "stop" | "newest" | "reveal" | "close"
+export type TetherAction = "open" | "choose" | "draft" | "settings" | "destination" | "reexport" | "start" | "stop" | "newest" | "reveal" | "close"
 export interface TetherSettings {
   converts: boolean
   carriesSettings: boolean
   followsNewest: boolean
   playsSound: boolean
+  autoExport?: boolean
+  exportPlanID?: string
+  exportFormat?: ExportFileFormat
 }
 export interface CastViewCommand {
   on?: boolean
@@ -1213,6 +1219,24 @@ export interface SharedDensitySetup {
   ratio?: RGBValue
   level: number
   frames: number
+  revision?: RawDecodeRevision
+  sessionID?: string
+  fixedSession?: DensityScanSession
+  exposure?: RollExposure
+  legacyBase?: RGBValue
+}
+export type RawDecodeRevision = "legacy" | "extendedHighlights"
+export interface DensityScanSession {
+  camera?: string
+  exposureTimeSeconds?: number
+  apertureFNumber?: number
+  isoSpeed?: number
+}
+export interface RollExposure {
+  colour: RGBValue
+  camera?: string
+  aperture?: number
+  perUnit?: RGBValue
 }
 export interface BorrowedWhite {
   ratio: RGBValue
@@ -1361,19 +1385,13 @@ export interface DensityStatistics {
   maximumDensityBaseLinear?: RGBValue
   shadowLinear?: RGBValue
   middleLinear?: RGBValue
+  rollBaseRevision?: number
   scanSession?: DensityScanSession
   rawDecodeRevision?: RawDecodeRevision
   greenDensities?: number[]
 }
 export type DensityFilmBaseSource = "filmBorder" | "frameHighlight"
 export type DensityMaximumSource = "densestRegion" | "neutralHighlight" | "chromaLimited"
-export interface DensityScanSession {
-  camera?: string
-  exposureTimeSeconds?: number
-  apertureFNumber?: number
-  isoSpeed?: number
-}
-export type RawDecodeRevision = "legacy" | "extendedHighlights"
 export interface OriginalFileInfo {
   width: number
   height: number
@@ -1689,6 +1707,7 @@ export interface ExportPreflight {
   print?: ExportPrintCheck
   folderExample?: string
   grayFiles?: number
+  skippedMasters?: number
 }
 export interface ExportPrintCheck {
   width: number
@@ -2093,9 +2112,14 @@ export interface GreyPairState {
 }
 export interface TetherState {
   settings: TetherSettings
+  autoExports: boolean
+  recipeName: string
+  destination?: string
+  exportProblem?: TetherExportProblem
   draft?: TetherDraftState
   session?: TetherSessionState
 }
+export type TetherExportProblem = "convert" | "folder" | "overlap" | "space" | "queue" | "plan"
 export interface TetherDraftState {
   folder?: string
   problem?: TetherProblem
@@ -2114,6 +2138,10 @@ export interface TetherSessionState {
   received: number
   unseen: number
   failures: TetherFailureState[]
+  exported: number
+  exportFailed: number
+  outdated: number
+  stopped?: TetherExportProblem
   warnings?: ScanWarning[]
 }
 export type TetherStatus = "waiting" | "receiving" | "offline"

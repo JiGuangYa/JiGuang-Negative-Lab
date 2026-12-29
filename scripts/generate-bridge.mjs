@@ -1,3 +1,4 @@
+import { languages, table } from './lib/localization.mjs'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -87,8 +88,18 @@ definitions.StudioCommand = {oneOf:commands.map(({type,payload}) => ({type:'obje
   required:['type',...(payload ? definitions[payload].required : [])]}))}
 const swift = execFileSync('swift',['run','jnl-bridge-gen'],{encoding:'utf8',stdio:['ignore','pipe','inherit']})
 const specs = JSON.parse(swift)
+// jnl ships as a single file, including the messages it uses outside the app.
+const commandKeys = new Set([
+  'preset.missing', 'studio.smooth', 'studio.sun', 'studio.portrait', 'studio.street', 'studio.scan',
+  'source.decode', 'source.tooLarge', 'studio.render', 'studio.unsupported', 'studio.missingRender',
+  'studio.presetVersion', 'export.readOnly', 'export.inUse', 'export.empty',
+].map(key => 'windows.' + key))
+const command = Object.fromEntries(languages.map(lang => [lang, Object.fromEntries(
+  [...table(lang).entries].filter(([key]) => key.startsWith('cli.') || commandKeys.has(key))
+)]))
 // The manual is written in docs/guide; its tables and both copies are not.
-for (const [path, text] of Object.entries({...specs.guide.files, 'Sources/JNLStudio/Guide/GuideText.swift': specs.guide.swift})) {
+for (const [path, text] of Object.entries({...specs.guide.files,
+    'Sources/JNLCommandLine/command.json': JSON.stringify(command, null, 2) + '\n', 'Sources/JNLStudio/Guide/GuideText.swift': specs.guide.swift})) {
   if (existsSync(path) && read(path) === text) continue
   if (check) {
     console.error(path + ' is stale. Run node scripts/generate-bridge.mjs')
@@ -159,7 +170,7 @@ let spec = generated+"import type { FilmAdjustments, CurvePoint, ContactSheetRec
 spec += 'export interface MenuRow {\n  command?: string\n  roll?: string\n  choices?: string\n  menu?: string\n  sections?: MenuRow[][]\n}\n'
 for (const [key,value] of Object.entries(stable({...specs,ranges,frame:{x:.035,y:.115,width:.93,height:.77}, full:{x:0,y:0,width:1,height:1}}))) {
   spec += 'export const '+key+(annotations[key] ? ': '+annotations[key] : '')+' = '+JSON.stringify(value,null,2)+
-    (['ranges','mixerHues','formats','spaces','depths','tokens','curveChannels','cropGuides','filters','tonings','sharpeningTargets','printUnits','printFits','sharpeningStrengths','sameNamePolicies','shapes','mattes','captions','contactLayouts','contactSizes','contactPapers','contactFormats','printMapFormats','contactTexts','webStyles','webPackagings','webCaptions','consistencyIssues','recordFields','processingFields','lightboxBackdrops','photoScopes','maskKinds'].includes(key)?' as const':'')+'\n'
+    (['ranges','mixerHues','formats','flatEncoding','exportPictures','spaces','depths','tokens','curveChannels','cropGuides','filters','tonings','sharpeningTargets','printUnits','printFits','sharpeningStrengths','sameNamePolicies','shapes','mattes','captions','contactLayouts','contactSizes','contactPapers','contactFormats','printMapFormats','contactTexts','webStyles','webPackagings','webCaptions','consistencyIssues','recordFields','processingFields','lightboxBackdrops','photoScopes','maskKinds'].includes(key)?' as const':'')+'\n'
 }
 output('spec.ts',spec)
 console.log(specs.controls.length+' controls, '+specs.commands.length+' menu entries, '+commands.length+' wire commands')

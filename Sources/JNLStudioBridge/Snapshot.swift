@@ -91,7 +91,9 @@ extension StudioBridge {
     private func tetherState() -> TetherState? {
         guard store.tetherDraft != nil || store.tether != nil else { return nil }
         return TetherState(
-            settings: store.tetherSettings,
+            settings: store.tetherSettings, autoExports: store.tetherAutoExports,
+            recipeName: ExportPlan.suggestedName(for: store.exportRecipe),
+            destination: store.exportDestinationFolder?.path, exportProblem: store.tetherExportProblem,
             draft: store.tetherDraft.map {
                 .init(folder: $0.folder?.path, problem: $0.problem, existing: $0.existing, includesExisting: $0.includesExisting,
                       roll: $0.roll?.name, usesRoll: $0.usesRoll, name: $0.name, canStart: $0.canStart)
@@ -99,6 +101,8 @@ extension StudioBridge {
             session: store.tether.map { session in
                 .init(folder: session.folder.path, roll: store.tetherRollName, status: session.status, received: session.received,
                       unseen: session.unseen, failures: session.failures.map { .init(filename: $0.filename, reason: $0.reason) },
+                      exported: session.exports.exported, exportFailed: session.exports.failed,
+                      outdated: store.staleTetherExports.count, stopped: session.exports.stopped,
                       warnings: store.tetheredWarnings.isEmpty ? nil : store.tetheredWarnings)
             }
         )

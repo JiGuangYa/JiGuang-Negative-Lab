@@ -128,6 +128,12 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 <!-- topic: new-photos -->
 ## 同一个文件夹又多了照片
 在“胶卷”菜单里选[查找新照片](app:command/findNewPhotos)，只加入还没有导入的。
+
+<!-- topic: shortcuts-import -->
+## 用快捷指令导入文件夹
+在 Mac 的快捷指令 App 中添加“导入文件夹”，选好文件夹。这个文件夹和子文件夹里的照片会一起放进新胶卷，包括以前导入过的照片。保存后，操作会返回导入的张数。JNL 只链接原片，请保留原文件夹。遇到支持的照片无法读取时，不会新建胶卷。
+
+在 Windows 上，点[导入胶片](app:command/importPhotos)，选好文件夹。有多个文件夹时，选“全部放进一卷”。
 """#)
 
     private static let chinese4 = Chapter(id: "04-frame-crop", text: #"""
@@ -195,6 +201,10 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 <!-- topic: shared-range -->
 ## 整卷共用片基与密度范围
 平常每一张都单独计算，所以夜景和雪景都会有完整的反差。想保留拍摄时的明暗差别，比如一组连续变化的光线，选[整卷共用片基与密度范围](app:command/sharedRange)。
+
+快门或 ISO 逐张变化时，保持光源和光圈不变，至少留 3 张看得见透明片边的照片。JNL 分别核对片基颜色和翻拍曝光，至少要有 3 张、且占实测片边的六成。拍到片边的照片用它自己的片基亮度。没有片边时，能用快门和 ISO 核实曝光就能共用，估算的亮度可能略有偏差。[整卷一致性](app:command/consistency)会列出未能共用的画格和原因。
+
+没有开启整卷共用时，为避免暗部变灰，自动显影只在画面缺少深色时才跨曝光借用片基。
 
 其中某一张不合适，选[单独计算片基与密度范围](app:command/ownRange)。
 
@@ -472,6 +482,8 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 - JPEG 只有 8 位。
 - 还没有去色罩的和离线的照片会跳过，并列出来。
 
+要在别的软件里调色，在“画面”中选“平光母片”。JNL 只为已去色罩的负片写出文件名以 `-flat.tif` 结尾的 16 位 TIFF。保留画框、裁剪、拉直、旋转和除尘，略去白平衡、影调、曲线、混色、调色、LUT、蒙版、黑白调色、锐化和留白。打开时保留嵌入的密度配置文件。将母片存成方案，切回“成品”选 JPEG，再勾选母片方案，即可一次导出两份。
+
 下次用同样的设置，选[按上次设置导出](app:command/exportPrevious)。
 
 <!-- topic: print-size -->
@@ -497,6 +509,18 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 <!-- topic: notify -->
 ## 完成时通知我
 导出、去色罩或打印超过 20 秒，而你正在用其他软件时，系统会通知你。可以在[设置](app:settings)里关闭“后台完成时通知”。
+
+<!-- topic: command-line -->
+## 从命令行去色罩
+在 macOS 上运行 `'/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl' --help`，在 Windows PowerShell 中运行 `& (Join-Path $env:LOCALAPPDATA 'Programs\JiGuang Negative Lab\jnl.exe') --help`。安装时不会更改 PATH。
+
+把 `jnl develop scans --out prints --roll` 中的 `jnl` 换成上面的路径。这样会把 scans 里的照片当作同一卷，在条件允许时共用片基和白点，去色罩后把 JPEG 写入 prints，不打开图库。用 `jnl presets` 查看预设名称。只有加上 `--overwrite` 才会替换已有文件，原片始终保留。
+
+<!-- topic: shortcuts-export -->
+## 用快捷指令去色罩并导出
+在 Mac 的快捷指令 App 中添加“去色罩并导出”，传入照片，选好导出文件夹，还可以选一个显影预设。导出的 JPEG 会传给下一个操作。已有同名文件时，那张照片不会导出。只要有一张失败，操作就会报错，已导出的照片会保留。
+
+在 Windows 的 PowerShell 中运行[命令行](topic:command-line)并加上 `--json`，把每张成功照片的 `output` 路径传给下一条命令。
 """#)
 
     private static let chinese15 = Chapter(id: "15-contact-sheets", text: #"""
@@ -538,6 +562,14 @@ JNL 不直接控制相机。它盯着一个文件夹，相机软件把照片存�
 - 最新一张过曝、欠曝或者可能失焦时会提醒你，趁底片还在片夹里可以重拍。
 
 再选一次同一个命令就会结束，已经收进来的照片都留在图库里。
+
+<!-- topic: tether-export -->
+## 边拍边导出
+打开“自动去色罩”，选一个能写入的导出文件夹，再选当前设置或一个已存的导出方案。监视和导出文件夹不能相同，也不能互相包含。检查同名文件的处理方式，再打开“自动导出”。
+
+每张新照片首次分析完成后就会加入导出队列。联机栏显示已导出和失败的张数。如果整卷的片基、白点或共用密度范围改变了照片的样子，联机栏会提示有几张需要更新。点“重新导出”只更新这几张，仍按选好的方式处理同名文件。
+
+磁盘已满或找不到导出文件夹时，自动导出会停止，收片照常。检查队列后，可以在联机翻拍选项里重新打开自动导出。结束联机翻拍后，队列里的照片会继续导出。
 """#)
 
     private static let chinese17 = Chapter(id: "17-backup-moving", text: #"""
@@ -978,6 +1010,12 @@ Turn on “Remove the mask after importing” under Library in [Settings](app:se
 <!-- topic: new-photos -->
 ## More photos in the same folder
 Choose [Find New Photos](app:command/findNewPhotos) in the Roll menu. Only photos that are not in the library are added.
+
+<!-- topic: shortcuts-import -->
+## Import a folder with Shortcuts
+On Mac, add “Import Folder” in Shortcuts and choose a folder. The action links the originals in that folder and its subfolders as one new roll, even if already linked elsewhere, and returns the number of photos saved. Keep the folder in place. If a supported photo cannot be read, no roll is added.
+
+On Windows, choose [Import film](app:command/importPhotos) and select a folder. For several folders, choose to put everything in one roll.
 """#)
 
     private static let english4 = Chapter(id: "04-frame-crop", text: #"""
@@ -1045,6 +1083,10 @@ An update of JNL never changes photos you have already developed. To use the new
 <!-- topic: shared-range -->
 ## One film base and range for a roll
 Normally every photo is measured by itself, so a night scene and a snow scene both get full contrast. To keep the differences you saw, for example in a series with changing light, choose [Share film base and range across roll](app:command/sharedRange).
+
+If shutter speed or ISO changes between frames, keep the light and aperture fixed. Include at least three frames with clear film at the edge. JNL checks colour and exposure separately. Each check needs agreement from at least three borders and 60% of the measured frames with borders. A visible edge gives the frame its own base brightness. With sharing on, a crop can join if its exposure can be verified from shutter speed and ISO. Its estimated brightness may be less precise. [Roll consistency](app:command/consistency) lists skipped frames and explains why.
+
+With sharing off, automatic development borrows a base across different exposures only for scenes without deep shadows, to keep blacks from turning grey.
 
 If one photo does not fit, choose [Separate film base and range](app:command/ownRange) for it.
 
@@ -1322,6 +1364,8 @@ Select photos and choose [Export current photo](app:command/exportSelection).
 - JPEG always has 8 bits.
 - Photos that are not developed or are offline are skipped and listed.
 
+For grading in another app, choose **Picture → Flat master**. JNL writes a 16-bit TIFF ending in `-flat.tif` for each developed negative. It keeps framing, crop, straightening, rotation and dust repairs. It skips white balance, tone, curves, the mixer, grading, LUTs, masks, black-and-white toning, sharpening and margins. Keep the embedded density profile when opening it. To get both files, save the master as a plan, switch back to **Finished**, choose JPEG and tick the master plan.
+
 Next time, [Export with Previous Settings](app:command/exportPrevious) does the same again.
 
 <!-- topic: print-size -->
@@ -1347,6 +1391,18 @@ Save settings you use often as plans, and tick several to export them all at onc
 <!-- topic: notify -->
 ## Tell me when it is done
 If exporting, developing or printing takes more than 20 seconds while you use another program, the system notifies you. Turn off “Notify when done in the background” in [Settings](app:settings) if you do not want this.
+
+<!-- topic: command-line -->
+## Develop from the command line
+Run `'/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl' --help` on macOS. In Windows PowerShell use `& (Join-Path $env:LOCALAPPDATA 'Programs\JiGuang Negative Lab\jnl.exe') --help`. The installer leaves PATH unchanged.
+
+Use the same path in place of `jnl` in `jnl develop scans --out prints --roll`. This develops all scans as one roll, shares the film base and white point where possible, and writes JPEGs to prints without opening the library. Use `jnl presets` for preset names. Existing files are kept unless you pass `--overwrite`. Originals are always protected.
+
+<!-- topic: shortcuts-export -->
+## Develop and export with Shortcuts
+On Mac, add “Develop and Export” in Shortcuts. Pass in photos, choose an export folder and optionally a development preset. The action returns the finished JPEGs to the next action. A file with the same name stops that photo from exporting. If any photo fails, the action reports an error and keeps the successful exports.
+
+On Windows, run the [command line](topic:command-line) in PowerShell with `--json`. Pass each successful record’s `output` path to the next command.
 """#)
 
     private static let english15 = Chapter(id: "15-contact-sheets", text: #"""
@@ -1388,6 +1444,14 @@ JNL does not control the camera. It watches a folder, and takes in every photo t
 - JNL warns you if the newest copy is overexposed, underexposed or perhaps out of focus, while the film is still in the holder.
 
 Choose the same command again to stop. The photos stay in the library.
+
+<!-- topic: tether-export -->
+## Export as you shoot
+Turn on “Convert negatives”, choose a writable export folder and select the current recipe or one saved export plan. Keep the watched folder and the export folder separate, with neither inside the other. Check what to do if a file exists, then turn on “Auto export”.
+
+Each new photo joins the export queue once its first analysis finishes. The bar counts exports and failures. If the roll’s film base, white point or shared range changes a picture, the bar counts it as out of date. Choose “Export again” to update just those photos using the same file conflict rule.
+
+A full disk or a missing folder stops auto export. Photos keep coming in. Check the queue, then turn auto export back on in the capture options. Ending capture lets queued files finish.
 """#)
 
     private static let english17 = Chapter(id: "17-backup-moving", text: #"""

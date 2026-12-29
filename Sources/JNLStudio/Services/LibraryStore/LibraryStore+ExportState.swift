@@ -24,13 +24,17 @@ package extension LibraryStore {
     /// Compares the photo as it is now with its last exported file. Undoing
     /// back to what was exported makes the file current again.
     func exportState(of asset: FilmAsset) -> ExportState {
+        exportState(of: asset, using: exportRecipe)
+    }
+
+    internal func exportState(of asset: FilmAsset, using recipe: ExportRecipe) -> ExportState {
         guard let record = asset.lastExport else { return .never }
         let look = colorLook(for: asset) != nil
         let input = ExportStateInput(
             record: record, adjustments: asset.adjustments, analysis: asset.filmAnalysis, info: asset.originalFileInfo,
             sourceCrop: asset.sourceCrop, orientation: asset.rawSourceOrientation, isDeveloped: asset.isDeveloped, isSlide: asset.isSlide,
             hasColorLook: look,
-            grayscale: exportRecipe.forOutput(asset.adjustments, isConverted: asset.isConverted, hasColorLook: look).grayscale,
+            grayscale: recipe.forOutput(asset.adjustments, isConverted: asset.isConverted, hasColorLook: look).grayscale,
             flatField: thumbnailFlatFieldRevision(for: asset),
             rollBase: renderedRollDensityReference(for: asset)?.filmBaseLinear,
             filmEdge: filmEdge(around: asset)?.identity

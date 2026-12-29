@@ -170,6 +170,26 @@ targets.append(
 )
 #endif
 
+#if os(macOS) || os(Windows)
+products.append(.executable(name: "jnl", targets: ["JNLCommandLine"]))
+var commandDependencies: [Target.Dependency] = ["JNLCore", "JNLStudio"]
+var commandTests: [Target.Dependency] = ["JNLCommandLine", "JNLCore", "JNLStudio"]
+var commandResources: [Resource] = [.embedInCode("../../VERSION"), .embedInCode("command.json")]
+var commandExcludes: [String] = []
+#if os(macOS)
+// Compile the very same adapter, pipeline and kernels as JNLApp (relative
+// source links, as in JNLStudioCLI). No application entry point or library.
+commandResources.append(.embedInCode("Mac/JNLKernels.metallib"))
+commandTests += ["JNLApp", "JNLStudioBridge"]
+#else
+commandExcludes.append("Mac")
+commandDependencies += ["JNLStudioBridge", "JNLWindowsImage", "JNLWindowsCodecs"]
+#endif
+targets.append(.executableTarget(name: "JNLCommandLine", dependencies: commandDependencies,
+                                 exclude: commandExcludes, resources: commandResources))
+targets.append(.testTarget(name: "JNLCommandLineTests", dependencies: commandTests))
+#endif
+
 var studioCLI: [Target.Dependency] = ["JNLCore", "JNLStudio", "JNLStudioBridge", "JNLRender"]
 #if os(Windows)
 studioCLI += ["JNLWindowsImage", "JNLWindowsCodecs"]

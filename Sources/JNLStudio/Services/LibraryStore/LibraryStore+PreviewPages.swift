@@ -52,7 +52,7 @@ package extension LibraryStore {
 
     /// Called before every step with the arrow keys.
     internal func noteStep() {
-        let now = ContinuousClock.now
+        let now = stepTime()
         isRunningThroughPhotos = lastStep.map { $0.duration(to: now) < runStep } ?? false
         lastStep = now
     }

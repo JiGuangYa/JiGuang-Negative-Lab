@@ -27,8 +27,9 @@ package extension LibraryStore {
     }
 
     internal func exportFinished(since start: TimeInterval, completed: Int, failed: Int) {
-        let message = completed == 0 ? StudioMessage("shell.exportfailed", "%@ 张导出失败", failed)
+        var message = completed == 0 ? StudioMessage("shell.exportfailed", "%@ 张导出失败", failed)
             : StudioMessage("shell.exported", "%@ 张已导出", completed) + Self.alsoFailed(failed)
+        if pendingMasterSkips > 0 { message += .literal(" · ") + .skippedMasters(pendingMasterSkips) }
         finished(since: start, message) { store in
             if failed > 0 { store.showExportQueue() } else if let file = store.lastExportedFile { store.revealExport(file) }
         }

@@ -472,12 +472,20 @@ struct TetherSessionState: Codable {
     let received: Int
     let unseen: Int
     let failures: [TetherFailureState]
+    let exported: Int
+    let exportFailed: Int
+    let outdated: Int
+    let stopped: TetherExportProblem?
     /// About the photo that came in last.
     let warnings: [ScanWarning]?
 }
 
 struct TetherState: Codable {
     let settings: TetherSettings
+    let autoExports: Bool
+    let recipeName: String
+    let destination: String?
+    let exportProblem: TetherExportProblem?
     let draft: TetherDraftState?
     let session: TetherSessionState?
 }
@@ -1255,7 +1263,7 @@ struct MatchCommand: Codable {
 }
 
 enum TetherAction: String, Codable {
-    case open, choose, draft, settings, start, stop, newest, reveal, close
+    case open, choose, draft, settings, destination, reexport, start, stop, newest, reveal, close
 }
 
 struct TetherCommand: Codable {
@@ -1265,6 +1273,7 @@ struct TetherCommand: Codable {
     let usesRoll: Bool?
     let includesExisting: Bool?
     let settings: TetherSettings?
+    let sameName: SameNamePolicy?
 }
 
 struct ShortcutCommand: Codable {

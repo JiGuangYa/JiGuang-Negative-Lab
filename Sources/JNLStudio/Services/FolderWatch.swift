@@ -87,8 +87,8 @@ package struct FolderWatch: Sendable {
 
     /// The supported pictures in the folder and, because camera software sorts
     /// by day or session, two levels below it. nil while it is out of reach.
-    package static func files(in folder: URL, leavingOut excluded: URL? = nil) -> [WatchedFile]? {
-        let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
+    package static func files(in folder: URL, leavingOut excluded: URL? = nil, skippingLinks: Bool = true) -> [WatchedFile]? {
+        let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .fileSizeKey, .contentModificationDateKey]
         let excluded = excluded?.standardizedFileURL.path
         func list(_ folder: URL, levels: Int) -> [WatchedFile]? {
             guard folder.standardizedFileURL.path != excluded else { return [] }
@@ -98,7 +98,8 @@ package struct FolderWatch: Sendable {
             var files: [WatchedFile] = []
             // Windows does not hide the "._DSC0001.NEF" a Mac leaves on a drive.
             for url in entries where !url.lastPathComponent.hasPrefix(".") {
-                guard let values = try? url.resourceValues(forKeys: keys) else { continue }
+                // A link below the watch root may lead straight into an export folder.
+                guard let values = try? url.resourceValues(forKeys: keys), !skippingLinks || !isLink(url, values: values) else { continue }
                 if values.isDirectory == true {
                     if levels > 0 { files += list(url, levels: levels - 1) ?? [] }
                 } else if StudioGeometry.supportedExtensions.contains(url.pathExtension.lowercased()) {

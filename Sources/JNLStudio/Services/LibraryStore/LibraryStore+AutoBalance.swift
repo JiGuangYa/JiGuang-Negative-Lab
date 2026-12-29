@@ -51,14 +51,22 @@ package extension LibraryStore {
     private typealias Balance = (balance: NeutralWhiteBalance?, headroom: Double?)
 
     private func balances(for ids: Set<UUID>, colour: Bool, tone: Bool, replacing: Bool = false, in source: [FilmRoll]? = nil) -> [UUID: Balance] {
+        Self.balances(for: ids, colour: colour, tone: tone, replacing: replacing, in: source ?? rolls,
+                      reference: rollDensityReference(for:))
+    }
+
+    private static func balances(
+        for ids: Set<UUID>, colour: Bool, tone: Bool, replacing: Bool = false, in rolls: [FilmRoll],
+        reference: (FilmAsset) -> RollDensityReference?
+    ) -> [UUID: Balance] {
         var changes: [UUID: Balance] = [:]
-        for roll in source ?? rolls where roll.assets.contains(where: { ids.contains($0.id) }) {
-            for frames in measuredFrames(of: roll) {
+        for roll in rolls where roll.assets.contains(where: { ids.contains($0.id) }) {
+            for frames in measuredFrames(in: roll) {
                 var seen = Set<UUID>(), leans: [RollCast.Lean] = []
                 let measured = frames.map { asset, analysis in
                     var calibration = asset.adjustments.densityCalibration
                     calibration?.setHeadroom(nil)
-                    let profile = densityProfile(of: asset, calibration, analysis)
+                    let profile = densityProfile(analysis, calibration, reference(asset))
                     let lean = analysis.densityStatistics.flatMap { RollCast.Lean($0, profile) }
                     // Virtual copies show the same negative and count once.
                     if let lean, seen.insert(asset.familyID).inserted { leans.append(lean) }
@@ -94,6 +102,21 @@ package extension LibraryStore {
             }
         }
         return changes
+    }
+
+    /// The same last two passes as a fresh batch with the default switches,
+    /// without starting a store, a writer or an undo history.
+    internal static func finishDevelopment(
+        _ roll: inout FilmRoll, reference: (FilmAsset) -> RollDensityReference?
+    ) {
+        let anchors = rollAnchors(of: roll, reference: reference)
+        for index in roll.assets.indices {
+            if let change = anchors[roll.assets[index].id] { take(change, &roll.assets[index]) }
+        }
+        let changes = balances(for: Set(roll.assets.map(\.id)), colour: true, tone: true, in: [roll], reference: reference)
+        for index in roll.assets.indices {
+            if let change = changes[roll.assets[index].id] { take(change, &roll.assets[index]) }
+        }
     }
 
     private func apply(_ changes: [UUID: Balance]) {
