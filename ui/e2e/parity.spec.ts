@@ -1432,3 +1432,17 @@ test('combine frames in order for one queued picture or one printed page', async
     await expect(dialog).toHaveCount(0)
   }
 })
+
+
+test('lightbox exports a silent slideshow video', async ({ page }) => {
+  await load(page, 'lang=en')
+  await page.keyboard.press('f')
+  await expect(feature(page, 'lightbox.photo')).toBeVisible()
+  await useVideoOptions(page)
+})
+
+async function useVideoOptions(page: import('@playwright/test').Page) {
+  await feature(page, 'lightbox.options').click()
+  await expect(feature(page, 'lightbox.video')).toBeVisible()
+  await feature(page, 'lightbox.video').click()
+}

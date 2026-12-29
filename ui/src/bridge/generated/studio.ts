@@ -947,6 +947,24 @@ export interface SecondDisplayCommand {
 }
 export type SecondDisplayAction = "toggle" | "close" | "display" | "content" | "lock"
 export type SecondDisplayContent = "photo" | "comparison" | "lightbox"
+export interface VideoExportCommand {
+  action: VideoExportAction
+  settings?: SlideshowVideoSettings
+  folder?: string
+  rollID?: string
+  albumID?: string
+  ids?: string[]
+}
+export type VideoExportAction = "open" | "start" | "cancel" | "retry"
+export interface SlideshowVideoSettings {
+  secondsPerFrame: number
+  transition: SlideshowVideoTransition
+  title: string
+  frameRate: number
+  width: number
+  height: number
+}
+export type SlideshowVideoTransition = "cut" | "crossfade"
 export interface Hello {
   version: string
   build: number
@@ -1131,6 +1149,7 @@ export interface StudioState {
   record?: RecordState
   lightbox?: LightboxState
   lightboxSettings: LightboxSettings
+  videoExport?: VideoExportState
   secondDisplay: SecondDisplayState
   queuePaused: boolean
   queueProblem?: StudioPhrase[]
@@ -2382,6 +2401,15 @@ export interface LightboxMark {
   colorLabel: number
   isFavorite: boolean
 }
+export interface VideoExportState {
+  phase: SlideshowVideoPhase
+  progress: number
+  output?: string
+  error?: string
+  count: number
+  settings: SlideshowVideoSettings
+}
+export type SlideshowVideoPhase = "setup" | "running" | "completed" | "failed" | "cancelled"
 export interface SecondDisplayState {
   displays: ConnectedDisplay[]
   content: SecondDisplayContent
@@ -2666,3 +2694,4 @@ export type StudioCommand =
   | ({ type: "openPlace" } & OpenPlaceCommand)
   | ({ type: "goToRoll" })
   | ({ type: "secondDisplay" } & SecondDisplayCommand)
+  | ({ type: "videoExport" } & VideoExportCommand)

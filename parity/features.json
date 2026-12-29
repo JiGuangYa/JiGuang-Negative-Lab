@@ -9329,5 +9329,17 @@
       "Tests/JNLStudioTests/RenamedFolderSearchTests.swift",
       "ui/e2e/roll-package.spec.ts"
     ]
+  },
+  {
+    "id": "lightbox.video",
+    "area": "lightbox",
+    "titleZh": "胶卷或相册无声视频放映",
+    "titleEn": "Silent roll or album slideshow video",
+    "mac": "Sources/JNLApp/Views/LightboxView.swift#LightboxView",
+    "windows": "ui/src/Lightbox.tsx#SinglePhoto",
+    "tests": [
+      "Tests/JNLStudioTests/SlideshowVideoTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
   }
 ]

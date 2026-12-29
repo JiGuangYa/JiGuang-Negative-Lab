@@ -81,6 +81,7 @@ final class WindowsStudio {
             badge: { label in
                 window.submit { _ in _ = try hostCall("host.badge", ["count": Int(label ?? "") ?? 0]) }
             }, attention: { window.submit { _ in jnl_attention() } })
+            platform.videoEncoder = WindowsVideoEncoder()
             platform.memoryIsShort = { jnl_memory_is_short() != 0 }
             platform.isActive = { jnl_in_front() != 0 }
             platform.showNotice = { message in

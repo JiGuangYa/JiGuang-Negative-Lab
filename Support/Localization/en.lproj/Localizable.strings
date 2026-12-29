@@ -3503,3 +3503,20 @@
 "windows.rgb.partial" = "Could not read a complete exposure. Wait for the transfer to finish and check the files.";
 "windows.rgb.busy" = "Finish or cancel the current operation first.";
 "windows.rgb.select" = "Select 1 to 12 triplets of whole originals from one roll and folder.";
+
+"windows.video.export" = "Export silent video";
+"windows.video.cancel" = "Cancel video export";
+"windows.video.running" = "Exporting video %@%%";
+"windows.video.completed" = "Video exported";
+"windows.video.transitionCut" = "Cut";
+"windows.video.transitionCrossfade" = "Crossfade";
+"windows.video.unavailable" = "No video encoder is available on this system.";
+"windows.video.noPhotos" = "There are no photos available for a video.";
+"windows.video.missing" = "Source unavailable: %@";
+"windows.video.destination" = "The video destination cannot be written.";
+"windows.video.stale" = "A photo changed before export. Try again.";
+"windows.video.invalid" = "The video is incomplete. The existing file was left untouched.";
+"windows.video.duration" = "Seconds per photo";
+"windows.video.seconds" = "%@ seconds";
+"windows.video.transition" = "Transition";
+"windows.video.title" = "Title card (optional)";

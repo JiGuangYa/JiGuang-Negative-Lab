@@ -32,6 +32,10 @@ package final class WebPlatform: StudioPlatformServices {
     package let defaults: UserDefaults
     package let storage: LibraryStorageLocations
     package let defaultExportFolder: URL?
+    /// Set by the native host. The browser mock intentionally leaves this nil
+    /// and reports an unavailable encoder instead of pretending to create a
+    /// movie.
+    package var videoEncoder: (any StudioVideoEncoder)?
     package var choosePanel: (StudioPanel) throws -> [URL]
     package var revealFile: (URL) -> Void
     package var openURL: (URL) -> Void

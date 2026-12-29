@@ -3504,3 +3504,20 @@
 "windows.rgb.partial" = "画像を最後まで読み取れません。転送が完了してからファイルを確認してください。";
 "windows.rgb.busy" = "現在の操作を完了またはキャンセルしてください。";
 "windows.rgb.select" = "同じロールとフォルダにある元画像を3枚ずつ、1〜12組選んでください。";
+
+"windows.video.export" = "無音動画を書き出す";
+"windows.video.cancel" = "動画の書き出しをキャンセル";
+"windows.video.running" = "動画を書き出し中 %@%%";
+"windows.video.completed" = "動画を書き出しました";
+"windows.video.transitionCut" = "カット";
+"windows.video.transitionCrossfade" = "クロスフェード";
+"windows.video.unavailable" = "このシステムでは動画エンコーダーを利用できません。";
+"windows.video.noPhotos" = "動画に使える写真がありません。";
+"windows.video.missing" = "元画像を利用できません：%@";
+"windows.video.destination" = "動画の保存先に書き込めません。";
+"windows.video.stale" = "書き出し前に写真が変わりました。もう一度お試しください。";
+"windows.video.invalid" = "動画が不完全なため、既存ファイルは変更していません。";
+"windows.video.duration" = "写真ごとの秒数";
+"windows.video.seconds" = "%@ 秒";
+"windows.video.transition" = "トランジション";
+"windows.video.title" = "タイトルカード（任意）";

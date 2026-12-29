@@ -654,6 +654,15 @@ struct LightboxState: Codable {
     let mark: LightboxMark?
 }
 
+struct VideoExportState: Codable {
+    let phase: SlideshowVideoPhase
+    let progress: Double
+    let output: String?
+    let error: String?
+    let count: Int
+    let settings: SlideshowVideoSettings
+}
+
 struct RecipeState: Codable {
     let mode: RecipeMode
     let revision: Int
@@ -812,6 +821,7 @@ struct StudioState: Codable {
     let record: RecordState?
     let lightbox: LightboxState?
     let lightboxSettings: LightboxSettings
+    let videoExport: VideoExportState?
     let secondDisplay: SecondDisplayState
     let queuePaused: Bool
     let queueProblem: [StudioPhrase]?
@@ -933,7 +943,7 @@ enum CommandName: String, Codable {
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, resolveImport, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, photoPrint, recipe, consistency, lightbox, frameLog, words, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
-    case castView, negative, filmEdge, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, rollList, photoAlbum, reuse, printerKeys, fineTune, speedEdit, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll, secondDisplay
+    case castView, negative, filmEdge, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, rollList, photoAlbum, reuse, printerKeys, fineTune, speedEdit, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll, secondDisplay, videoExport
 }
 
 enum ArchiveAction: String, Codable {
@@ -1533,6 +1543,19 @@ struct LightboxCommand: Codable {
     /// A survey photo for focus/remove, or the lightbox view for a held comparison.
     let id: UUID?
     let settings: LightboxSettings?
+}
+
+enum VideoExportAction: String, Codable {
+    case open, start, cancel, retry
+}
+
+struct VideoExportCommand: Codable {
+    let action: VideoExportAction
+    let settings: SlideshowVideoSettings?
+    let folder: String?
+    let rollID: UUID?
+    let albumID: UUID?
+    let ids: [UUID]?
 }
 
 enum RowStep: String, Codable {

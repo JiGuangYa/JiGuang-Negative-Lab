@@ -706,6 +706,8 @@ package final class LibraryStore {
     package var lightboxSettings: LightboxSettings {
         didSet { lightboxSettingsDidChange(from: oldValue) }
     }
+    /// A video export is transient and is never written into the library.
+    package internal(set) var videoExport: SlideshowVideoState?
     /// See `LibraryStore+SecondDisplay.swift`.
     package internal(set) var displays: [ConnectedDisplay] = []
     package internal(set) var secondDisplay: SecondDisplaySession?
@@ -728,6 +730,7 @@ package final class LibraryStore {
     /// is rendered.
     var isRunningThroughPhotos = false
     @ObservationIgnored var slideshowTask: Task<Void, Never>?
+    @ObservationIgnored var videoExportTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+Consistency.swift`.
     package internal(set) var showsConsistency = false
     /// Its other view, frames in similar light.
@@ -1256,9 +1259,9 @@ package final class LibraryStore {
 
     @ObservationIgnored private var keepingAwake = false
 
-    private func updateActivity() {
+    func updateActivity() {
         renderPagesAhead()
-        let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil
+        let active = batchTask != nil || exportQueueTask != nil || contactSheetTask != nil || videoExportTask != nil
             || photoPrintTask != nil || webAlbumTask != nil || tetherTask != nil || isImporting || archive.busy
         guard active != keepingAwake else { return }
         keepingAwake = active
@@ -1270,6 +1273,7 @@ package final class LibraryStore {
     package var blocksUpdateRestart: Bool {
         isBatchRunning
             || archive.busy
+            || videoExportTask != nil
             || sharePreparation?.threeLight != nil
             || isImporting
             || (pendingExportCount > 0 && !isExportQueuePaused)

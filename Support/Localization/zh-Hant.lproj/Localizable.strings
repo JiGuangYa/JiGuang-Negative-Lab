@@ -3504,3 +3504,20 @@
 "windows.rgb.partial" = "無法完整讀取翻拍。請等待傳輸結束並檢查檔案。";
 "windows.rgb.busy" = "請先完成或取消目前的操作。";
 "windows.rgb.select" = "請在同一膠卷和資料夾中選擇 1 到 12 組原片，每組三張。";
+
+"windows.video.export" = "輸出無聲影片";
+"windows.video.cancel" = "取消影片輸出";
+"windows.video.running" = "正在輸出影片 %@%%";
+"windows.video.completed" = "影片已輸出";
+"windows.video.transitionCut" = "直接切換";
+"windows.video.transitionCrossfade" = "交叉淡化";
+"windows.video.unavailable" = "此系統沒有可用的影片編碼器。";
+"windows.video.noPhotos" = "沒有可用於影片的相片。";
+"windows.video.missing" = "原片無法使用：%@";
+"windows.video.destination" = "無法寫入影片儲存位置。";
+"windows.video.stale" = "相片在輸出前發生變化，請重試。";
+"windows.video.invalid" = "影片檔案不完整，原有檔案未被替換。";
+"windows.video.duration" = "每張時長";
+"windows.video.seconds" = "%@ 秒";
+"windows.video.transition" = "轉場";
+"windows.video.title" = "片頭標題（可選）";
