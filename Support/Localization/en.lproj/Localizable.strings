@@ -3281,6 +3281,7 @@
 "cli.value" = "Missing value for";
 "cli.preset" = "Specify one preset by name or a file containing one preset.";
 "cli.input" = "No readable photo found.";
+"cli.output" = "Could not write to standard output.";
 "cli.original" = "The output would replace an input file.";
 "cli.exists" = "Output file already exists.";
 

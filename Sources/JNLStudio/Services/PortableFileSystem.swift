@@ -9,7 +9,17 @@ import Darwin
 import WinSDK
 import struct Foundation.UUID
 
-private enum WindowsFile {
+package enum WindowsFile {
+    /// Only the native codec sees the extended namespace. Keep the URL
+    /// and its spelling intact for the library, the CLI and JSON consumers.
+    package static func withCodecPath<T>(_ url: URL, _ body: (LPCWSTR) -> T) -> T {
+        let path = url.path
+        if path.utf16.count >= Int(MAX_PATH) || path.hasPrefix("//?/") {
+            return withPath(path, body)
+        }
+        return path.withCString(encodedAs: UTF16.self, body)
+    }
+
     static func withPath<T>(_ path: String, _ body: (LPCWSTR) -> T) -> T {
         var native = path.replacingOccurrences(of: "/", with: "\\")
         if native.hasPrefix("\\"), native.dropFirst(2).first == ":" { native.removeFirst() }
@@ -871,10 +881,21 @@ struct OriginalIdentity: Codable, Hashable {
     private let inode: ino_t
     #endif
 
+    static func isRegularFile(_ url: URL) -> Bool {
+        #if os(Windows)
+        // URL resource values can be missing beyond MAX_PATH even when
+        // Foundation's file manager can open and describe the file.
+        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
+        return attributes?[.type] as? FileAttributeType == .typeRegular
+        #else
+        return (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+        #endif
+    }
+
     init(_ url: URL) throws {
         #if os(Windows)
         file = try FileIdentity(path: url.path, directory: false)
-        guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
+        guard Self.isRegularFile(url) else {
             throw CocoaError(.fileReadNoPermission)
         }
         #else

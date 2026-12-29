@@ -18,7 +18,7 @@ extension WindowsImageDecoder {
             if raw { jnl_raw_close(&scan) } else { jnl_scan_close(&scan) }
         }
         let size = limit.map { UInt32(clamping: max(1, $0)) } ?? 0
-        let result = url.path.withCString(encodedAs: UTF16.self) {
+        let result = WindowsFile.withCodecPath(url) {
             raw ? jnl_raw_open($0, size, &scan) : jnl_scan_open($0, size, &scan)
         }
         if result != 0 {

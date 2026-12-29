@@ -93,7 +93,7 @@ package enum WindowsImageEncoder {
                 exif = camera.segment(width: width, height: height, colorSpace: recipe.colorSpace,
                                       catalog: catalog, version: version, gray: gray, resolution: resolution)
             }
-            try check(url.path.withCString(encodedAs: UTF16.self) { path in
+            try check(WindowsFile.withCodecPath(url) { path in
                 profile.withUnsafeBytes { bytes in
                     jnl_writer_create(path, kind, UInt32(width), UInt32(height), Int32(recipe.bitDepth.rawValue),
                                       gray ? 1 : 0, Float(recipe.jpegQuality), Double(resolution ?? 72), bytes.bindMemory(to: UInt8.self).baseAddress,
