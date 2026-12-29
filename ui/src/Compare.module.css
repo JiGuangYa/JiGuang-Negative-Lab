@@ -53,11 +53,16 @@
   margin: 0;
   color: #fffc;
 }
+.labels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 28px;
+  align-self: stretch;
+  margin-inline: 6px;
+}
 .label {
-  position: absolute;
-  left: 14px;
-  bottom: 68px;
-  max-width: calc(50% - 28px);
+  justify-self: start;
+  max-width: 100%;
   padding: 5px 12px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -67,8 +72,7 @@
   pointer-events: none;
 }
 .label[data-end='true'] {
-  left: auto;
-  right: 14px;
+  justify-self: end;
 }
 .divider {
   position: absolute;
@@ -112,14 +116,33 @@
   right: 8px;
   bottom: 16px;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
+  gap: var(--inset);
   font-size: 12px;
+  pointer-events: none;
 }
-.hud > [role='status'][role] {
-  bottom: calc(100% + 40px);
+.hud > :global(.acrylic)[role='status'] {
+  bottom: calc(100% + var(--inset));
+}
+.hud .commands {
+  pointer-events: auto;
+  max-width: 100%;
+  column-gap: var(--gutter);
+  overflow: clip;
+}
+/* Fill each line. A separator in the gap before its first group falls
+   outside the bar, leaving the controls centred on every wrapped line. */
+.commands > div {
+  position: relative;
+  flex-grow: 1;
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.commands > div + div::before {
+  position: absolute;
+  margin: 0;
+  left: calc(-1 * var(--gap));
 }
 .hud select {
   max-width: 190px;

@@ -100,14 +100,13 @@ export function Compare({ a, children }: { a: FilmAsset; children?: ReactNode })
     <>
       <div className={s.stage} ref={ref} data-feature="compare.stage" data-layout={mode}>
         {mode === 'sideBySide' ? (
-          sides.map((side) => pane(side, <>{picture(side)}<Label side={side} /></>))
+          sides.map((side) => pane(side, picture(side)))
         ) : mode === 'flip' ? (
           pane(swapped ? 'reference' : 'current', (
             <>
               {/* Both stay mounted so the flip is instant. */}
               <div className={s.stack} data-hidden={swapped}>{picture('current')}</div>
               <div className={s.stack} data-hidden={!swapped}>{picture('reference')}</div>
-              <Label side={swapped ? 'reference' : 'current'} />
             </>
           ))
         ) : (
@@ -118,8 +117,6 @@ export function Compare({ a, children }: { a: FilmAsset; children?: ReactNode })
                 <div className={s.stack} style={{ clipPath: 'inset(0 ' + (1 - divider) * 100 + '% 0 0)' }}>
                   {picture(sides[0])}
                 </div>
-                <Label side={sides[0]} />
-                <Label side={sides[1]} end />
               </>
             ))}
             <Divider value={divider} change={setDivider} width={size.width} />
@@ -128,7 +125,15 @@ export function Compare({ a, children }: { a: FilmAsset; children?: ReactNode })
       </div>
       <div className={s.hud}>
         {children}
-        <div className="floating commandbar">
+        <div className={s.labels}>
+          {mode === 'flip' ? <Label side={swapped ? 'reference' : 'current'} /> : (
+            <>
+              <Label side={sides[0]} />
+              <Label side={sides[1]} end={mode === 'wipe'} />
+            </>
+          )}
+        </div>
+        <div className={'floating commandbar ' + s.commands}>
           <div>
             <Action data-feature="preview.hud.previous" icon={<ChevronLeft20Regular />} />
             <Action data-feature="preview.hud.next" icon={<ChevronRight20Regular />} />
@@ -155,6 +160,8 @@ export function Compare({ a, children }: { a: FilmAsset; children?: ReactNode })
                 }}
               />
             )}
+          </div>
+          <div>
             <B label={t('preview.hud.minus')} icon={<ZoomOut20Regular />} onClick={() => zoomTo(z / 1.3)} />
             <B label={t('preview.hud.plus')} icon={<ZoomIn20Regular />} onClick={() => zoomTo(z * 1.3)} />
             <Action data-feature="preview.zoom" className="ghost">
