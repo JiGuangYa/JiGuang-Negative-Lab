@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test'
 import { mkdirSync, readdirSync, renameSync, rmdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { click, feature } from '../e2e/helpers'
+import { type Language, translate } from '../src/i18n'
 import { convert, negative, run, sandbox } from './host'
 
 test('Save in Export settings refuses a replacement and keeps the recipe for retry', async () => {
@@ -11,7 +12,8 @@ test('Save in Export settings refuses a replacement and keeps the recipe for ret
     await page.keyboard.press('Control+,')
     await page.locator('[role=tab][data-feature="settings.export"]').click()
     const settings = page.getByRole('dialog')
-    const save = settings.getByRole('button', { name: /^(Save|保存|儲存)$/ })
+    const language = await page.locator('html').getAttribute('lang') as Language
+    const save = settings.getByRole('button', { name: translate(language, 'save'), exact: true })
     await click(page, 'export.archive')
     await click(page, 'export.folder')
     await expect(feature(page, 'export.folder')).toBeEnabled()

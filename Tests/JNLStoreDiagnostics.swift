@@ -5383,7 +5383,9 @@ extension JNLStoreDiagnostics {
         let folder = root.appendingPathComponent("export-takeover")
         let exports = folder.appendingPathComponent("exports", isDirectory: true)
         let library = folder.appendingPathComponent("library.json")
-        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        // A saved job with a missing destination pauses for the drive to
+        // return. This test needs an attached drive through the first encode.
+        try manager.createDirectory(at: exports, withIntermediateDirectories: true)
         let asset = FilmAsset(url: image, isConverted: true)
         let job = ExportJob(asset: asset, destinationURL: exports.appendingPathComponent("frame.tif"), recipe: .archivalTIFF)
         try JSONEncoder().encode([FilmRoll(name: "接管", assets: [asset])]).write(to: library)
