@@ -18,6 +18,8 @@ Select photos and choose [Export current photo](app:command/exportSelection).
 - JPEG always has 8 bits.
 - Photos that are not developed or are offline are skipped and listed.
 
+For grading in another app, choose **Picture → Flat master**. JNL writes a 16-bit TIFF ending in `-flat.tif` for each developed negative. It keeps framing, crop, straightening, rotation and dust repairs. It skips white balance, tone, curves, the mixer, grading, LUTs, masks, black-and-white toning, sharpening and margins. Keep the embedded density profile when opening it. To get both files, save the master as a plan, switch back to **Finished**, choose JPEG and tick the master plan.
+
 Next time, [Export with Previous Settings](app:command/exportPrevious) does the same again.
 
 <!-- topic: print-size -->

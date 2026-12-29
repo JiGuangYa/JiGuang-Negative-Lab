@@ -20,7 +20,7 @@ package extension LibraryStore {
             let outputs = [(recipe: recipe, folder: root)]
                 + plans.map { (recipe: $0.recipe.normalized, folder: exportFolder(for: $0, in: root)) }
             let size = exportedPixelSize(asset)
-            return outputs.map { settings, folder in
+            return outputs.filter { !$0.recipe.isFlatMaster || asset.canExportMaster }.map { settings, folder in
                 let recipe = settings.forOutput(asset.adjustments, isConverted: asset.isConverted, hasColorLook: colorLook(for: asset) != nil)
                 return (asset, recipe, ExportRequest(
                     photo: asset.id, folder: folder,
@@ -83,7 +83,10 @@ package extension LibraryStore {
             }
             var result = await withTaskCancellationHandler { await check.value } onCancel: { check.cancel() }
             guard !Task.isCancelled, isShowingExportSetup else { return }
-            result.print = recipe.printCheck(exportDraftAssets.compactMap(exportedPixelSize))
+            let skipped = skippedMasterCount(for: recipe)
+            result.skippedMasters = skipped > 0 ? skipped : nil
+            let printing = recipe.isFlatMaster ? exportDraftAssets.filter(\.canExportMaster) : exportDraftAssets
+            result.print = recipe.normalized.printCheck(printing.compactMap(exportedPixelSize))
             if usesRollFolders, let sample = requests.dropFirst(exportPlans.active.count).first {
                 let relative = sample.folder.pathComponents.dropFirst(folder.pathComponents.count)
                 result.folderExample = (Array(relative) + [sample.baseName + "." + sample.pathExtension]).joined(separator: "/")

@@ -13,15 +13,20 @@ public enum ICCProfile {
     /// Linear light with the primaries of Rec. 2020, for originals JNL makes.
     public static let linearWide = profile(name: "JNL Linear Wide", columns: StitchColor.columns, curve: [0, 0, 0, 0], gray: false)
 
+    private static let sRGBColumns = [
+        [0.436075, 0.222505, 0.013932], [0.385065, 0.716879, 0.097104], [0.143080, 0.060617, 0.714173]
+    ]
+
+    /// Density code values, in the scan's channel basis. No display OETF.
+    public static let flatDensity = profile(name: "JNL Flat Density", columns: sRGBColumns, curve: [0, 0, 0, 0], gray: false)
+
     private static func profile(for space: ExportColorSpace, gray: Bool) -> Data {
         let name: String
         let columns: [[Double]]
         switch space {
         case .sRGB:
             name = gray ? "JNL Gray (sRGB)" : "JNL sRGB"
-            columns = [
-                [0.436075, 0.222505, 0.013932], [0.385065, 0.716879, 0.097104], [0.143080, 0.060617, 0.714173]
-            ]
+            columns = sRGBColumns
         case .displayP3:
             name = "JNL Display P3"
             columns = [[0.51512, 0.2412, -0.00105], [0.29198, 0.69225, 0.04188], [0.1571, 0.06655, 0.78407]]

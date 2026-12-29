@@ -479,6 +479,13 @@
 "windows.split.create" = "Create frames";
 "windows.export.setup" = "Export";
 "windows.export.share" = "Share JPEG";
+"windows.export.flat-master" = "Picture";
+"windows.export.finished" = "Finished";
+"windows.export.flatMaster" = "Flat master";
+"windows.export.flatHint" = "Fixed 16-bit density TIFF (-flat). Skips white balance, tone, curves, mixer, grading, LUTs, masks, B&W toning, sharpening and margins.";
+"windows.export.flatProfile" = "JNL Flat Density";
+"windows.studio.skippedMasters" = "Flat masters skipped for %@. Only developed negatives qualify.";
+"windows.export.fileCount" = "Files to export · %@";
 "windows.export.archive" = "Archive 16-bit TIFF";
 "windows.library.package" = "Package Roll…";
 "windows.export.format" = "Format";

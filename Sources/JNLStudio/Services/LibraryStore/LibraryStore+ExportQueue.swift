@@ -55,13 +55,29 @@ package extension LibraryStore {
         endExportCheck()
     }
 
+    /// A legacy negative also uses density for a master. Only the probe
+    /// changes method. The queue and export history keep the original edits.
+    internal func exportRollDensityReference(for asset: FilmAsset, recipe: ExportRecipe) -> RollDensityReference? {
+        var probe = asset
+        if recipe.isFlatMaster { probe.adjustments.negativeConversionMethod = .densityV1 }
+        return renderedRollDensityReference(for: probe)
+    }
+
     func enqueueExportDraft(photos: [FilmAsset]? = nil, quick: Bool = false) {
         guard canWriteExportQueue else { return }
+        // The export sheet already set unconverted photos aside. Keep them
+        // in the result even when only the ready IDs come back from the UI.
+        let wantsMaster = masterPlanCount(for: exportRecipe) > 0
+        let undeveloped = wantsMaster ? Set(exportDraftSkipped.undeveloped) : []
         // All three entry points take the latest library snapshot at confirmation.
         if let photos = photos ?? (isShowingExportSetup ? exportDraftAssets : nil) {
             let scope = exportScope(of: photos.compactMap { asset(withID: $0.id) })
             guard !scope.ready.isEmpty else {
                 cancelExportSetup()
+                if wantsMaster, !scope.skipped.undeveloped.isEmpty {
+                    statusNotice = .skippedMasters(undeveloped.union(scope.skipped.undeveloped).count)
+                    return
+                }
                 alert = StudioMessage("studio.noReadyExport", "没有可导出的照片，请检查原片和去色罩状态。")
                 return
             }
@@ -73,8 +89,15 @@ package extension LibraryStore {
             return
         }
 
-        let recipe = exportRecipe.normalized
+        let recipe = exportRecipe.normalizedDraft
+        let masterSkips = wantsMaster
+            ? skippedMasterCount(for: recipe) + undeveloped.union(exportDraftSkipped.undeveloped).count : 0
         let now = Date.now, requests = exportRequests(recipe: recipe, folder: folder, date: now)
+        if requests.isEmpty, masterSkips > 0 {
+            cancelExportSetup()
+            statusNotice = .skippedMasters(masterSkips)
+            return
+        }
         let policy = exportSameName
         func review(_ reason: StudioMessage) {
             exportSetupReason = reason
@@ -115,7 +138,7 @@ package extension LibraryStore {
                 asset: asset,
                 colorLook: colorLook(for: asset),
                 flatFieldProfile: flatFieldProfile(for: asset),
-                rollDensityReference: renderedRollDensityReference(for: asset),
+                rollDensityReference: exportRollDensityReference(for: asset, recipe: recipe),
                 destinationURL: destination,
                 recipe: recipe,
                 metadata: signedMetadata(exportMetadata(for: asset, exposureIndex: indices[asset.familyID]), date: now)
@@ -138,10 +161,12 @@ package extension LibraryStore {
         guard !jobs.isEmpty else {
             cancelExportSetup()
             statusNotice = StudioMessage("studio.allSkipped", "同名文件都已存在，没有需要导出的照片")
+            if masterSkips > 0 { statusNotice += .literal(" · ") + .skippedMasters(masterSkips) }
             return
         }
         previousExport = PreviousExport(recipe: recipe, folder: folder, policy: policy)
-        let skippedPhotos = quick ? exportDraftSkipped.ids.count : 0
+        pendingMasterSkips += masterSkips
+        let skippedPhotos = quick ? (wantsMaster ? exportDraftSkipped.offline.count : exportDraftSkipped.ids.count) : 0
         quickExportSkipped += skippedPhotos
         exportJobs.append(contentsOf: jobs)
         exportDraftAssets = []
@@ -153,6 +178,7 @@ package extension LibraryStore {
             : StudioMessage("studio.queuedFiles", "已加入导出队列：%@ 个文件", jobs.count))
             + (skipped > 0 ? StudioMessage("studio.sameNameSkipped", "，跳过 %@ 个已有文件", skipped) : .empty)
         if skippedPhotos > 0 { statusNotice += StudioMessage("studio.skippedPhotos", "，跳过 %@ 张未去色罩或离线的照片", skippedPhotos) }
+        if masterSkips > 0 { statusNotice += .literal(" · ") + .skippedMasters(masterSkips) }
         if let exportPauseNotice { statusNotice = exportPauseNotice }
         startExportQueueIfNeeded()
     }
@@ -371,7 +397,7 @@ package extension LibraryStore {
             let pending = exportJobs[index]
             if pending.rollDensityReference == nil,
                pending.asset.isConverted,
-               pending.asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
+               pending.recipe.isFlatMaster || pending.asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
                pending.asset.filmAnalysis?.densityStatistics?.hasOwnFilmBorder != true,
                let location = location(of: pending.asset.id) {
                 if analysedRolls.insert(rolls[location.roll].id).inserted {
@@ -388,7 +414,7 @@ package extension LibraryStore {
                 if probe.filmAnalysis?.densityStatistics == nil {
                     probe.filmAnalysis = asset(withID: pending.asset.id)?.filmAnalysis
                 }
-                exportJobs[index].rollDensityReference = renderedRollDensityReference(for: probe)
+                exportJobs[index].rollDensityReference = exportRollDensityReference(for: probe, recipe: pending.recipe)
             }
             // Queued before its flat-field map was turned upright: take the
             // library's re-measured samples where there are any.
@@ -559,6 +585,10 @@ package extension LibraryStore {
         } else if skipped > 0 {
             statusNotice = StudioMessage("studio.allSkipped", "同名文件都已存在，没有需要导出的照片")
         }
+        if pendingExportCount == 0, pendingMasterSkips > 0 {
+            statusNotice += .literal(" · ") + .skippedMasters(pendingMasterSkips)
+            pendingMasterSkips = 0
+        }
         if pendingExportCount == 0, quickExportSkipped > 0 {
             statusNotice += StudioMessage("studio.skippedPhotos", "，跳过 %@ 张未去色罩或离线的照片", quickExportSkipped)
             quickExportSkipped = 0
@@ -664,7 +694,7 @@ package extension LibraryStore {
             // The other writer's running jobs and temporary files are live.
             if !libraryWriter.canWrite() {
                 exportJobs = document.jobs
-                exportRecipe = document.lastRecipe.normalized
+                exportRecipe = document.lastRecipe.normalizedDraft
                 return
             }
             ExportFile.removeStaleFiles(for: document.jobs)
@@ -685,7 +715,7 @@ package extension LibraryStore {
             exportJobs = document.jobs
             exportPause = document.pause
             previousExport = document.previous
-            exportRecipe = document.lastRecipe.normalized
+            exportRecipe = document.lastRecipe.normalizedDraft
             saveExportQueue()
         } catch {
             exportJobs = []
@@ -799,8 +829,14 @@ package extension LibraryStore {
     /// First filename the current recipe would produce, for the export sheet.
     var exportFilenamePreview: String {
         let recipe = exportRecipe.normalized
-        guard let asset = exportDraftAssets.first ?? selectedAsset else { return "" }
-        return exportBaseName(for: asset, sequence: 1, date: .now, recipe: recipe)
+        let photos = exportDraftAssets.isEmpty ? [selectedAsset].compactMap { $0 } : exportDraftAssets
+        guard let i = photos.firstIndex(where: { !recipe.isFlatMaster || $0.canExportMaster }) else { return "" }
+        let asset = photos[i]
+        var number = i + 1
+        if i > 0, usesRollFolders, let roll = location(of: asset.id)?.roll {
+            number = 1 + photos.prefix(i).count { location(of: $0.id)?.roll == roll }
+        }
+        return exportBaseName(for: asset, sequence: number, date: .now, recipe: recipe)
             + recipe.filenameSuffix + "." + recipe.fileExtension
     }
 

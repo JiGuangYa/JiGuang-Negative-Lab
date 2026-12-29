@@ -41,7 +41,16 @@ package extension LibraryStore {
         guard selectedSection != .trash, let asset = asset(withID: id) else { return nil }
         guard let (photos, left) = shareable(selectedAssetIDs.contains(id) ? selectedAssets : [asset]) else { return nil }
         dragOutLeft = left
-        return photos
+        guard dragOutRecipe.isFlatMaster else { return photos }
+        let negatives = photos.filter(\.canExportMaster)
+        guard !negatives.isEmpty else {
+            statusNotice = .skippedMasters(photos.count)
+            return nil
+        }
+        if negatives.count < photos.count {
+            dragOutLeft += .literal(" · ") + .skippedMasters(photos.count - negatives.count)
+        }
+        return negatives
     }
 
     func dragOutNames(_ photos: [FilmAsset]) -> [String] { sharedNames(photos, recipe: dragOutRecipe) }

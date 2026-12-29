@@ -477,6 +477,13 @@
 "windows.split.create" = "建立畫格";
 "windows.export.setup" = "匯出正片";
 "windows.export.share" = "分享 JPEG";
+"windows.export.flat-master" = "畫面";
+"windows.export.finished" = "成品";
+"windows.export.flatMaster" = "平光母片";
+"windows.export.flatHint" = "固定 16 位元 TIFF，略過白平衡、影調、曲線、混色、調色、LUT、遮色片、黑白調色、銳化和留白。";
+"windows.export.flatProfile" = "JNL Flat Density";
+"windows.studio.skippedMasters" = "平光母片略過 %@ 張，僅限已去色罩的底片";
+"windows.export.fileCount" = "共 %@ 個檔案";
 "windows.export.archive" = "歸檔 16 位元 TIFF";
 "windows.export.format" = "格式";
 "windows.export.depth" = "位元深度";

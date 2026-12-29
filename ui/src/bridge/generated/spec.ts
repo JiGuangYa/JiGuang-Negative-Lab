@@ -2466,6 +2466,10 @@ export const depths = [
   8,
   16
 ] as const
+export const exportPictures = [
+  "finished",
+  "flatMaster"
+] as const
 export const filters = [
   "none",
   "yellow",
@@ -2479,6 +2483,14 @@ export const fineTuneSteps = {
   "temperature": 150,
   "tint": 3
 }
+export const flatEncoding = {
+  "bitDepth": 16,
+  "colorSpace": "sRGB",
+  "filenameSuffix": "-flat",
+  "format": "tiff",
+  "jpegQuality": 0.95,
+  "picture": "flatMaster"
+} as const
 export const formats = [
   "jpeg",
   "tiff"

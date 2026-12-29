@@ -271,7 +271,7 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
         jobs: [ExportJob] = []
     ) {
         self.schemaVersion = schemaVersion
-        self.lastRecipe = lastRecipe.normalized
+        self.lastRecipe = lastRecipe.normalizedDraft
         self.jobs = jobs
     }
 
