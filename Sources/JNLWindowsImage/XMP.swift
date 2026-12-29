@@ -17,7 +17,12 @@ enum XMP {
         // On Windows the URL initializer can report a missing file beyond
         // MAX_PATH. The path initializer opens it. Keep the throwing form
         // for its diagnostic if the file really is unavailable.
-        let file = try FileHandle(forUpdatingAtPath: WindowsFile.accessPath(url)) ?? FileHandle(forUpdating: url)
+        #if os(Windows)
+        let path = WindowsFile.accessPath(url)
+        #else
+        let path = url.path
+        #endif
+        let file = try FileHandle(forUpdatingAtPath: path) ?? FileHandle(forUpdating: url)
         defer { try? file.close() }
         let end = try file.seekToEnd()
         func read(_ offset: UInt64, _ count: Int) throws -> Data {
