@@ -203,7 +203,7 @@ extension LibraryCheckTests {
 
     @Test func trashCopiesMultipleRollsAndCandidates() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png", "C.png", "D.png", "Gone.png", "Thin.png"]) {
-            for index in $0.indices { $0[index].filmAnalysis = .fallback }
+            for index in $0.indices { $0[index].filmAnalysis = .fallback; $0[index].isConverted = false }
         }
         defer { library.close() }
         let store = library.store, root = library.root, fm = FileManager.default
@@ -248,7 +248,7 @@ extension LibraryCheckTests {
 
     @Test func brokenReferencesDuplicatedIDsAndUnreadableDocumentsBlockWrites() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png"]) {
-            for index in $0.indices { $0[index].filmAnalysis = .fallback }
+            for index in $0.indices { $0[index].filmAnalysis = .fallback; $0[index].isConverted = false }
         }
         defer { library.close() }
         let store = library.store
