@@ -55,7 +55,7 @@ import { drawnFrame, guideLines, pictureOf, place } from './geometry'
 import { around } from '../bridge/picture'
 import { clamp } from '../design/Controls'
 import { presetText, studioText, t } from '../i18n'
-import { filename, outputRecipe, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
+import { filename, canExportMaster, outputRecipe, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
 import { canShareRange, consistency, lightGroups, rangeRole, shareRange, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
 import { negative } from './negative'
@@ -700,7 +700,6 @@ export function mock(q: URLSearchParams): Transport {
   let left: FailedPhoto[] = []
   /** The files on the pretended disk. */
   const disk = new Set<string>()
-  const canExportMaster = (a: FilmAsset) => a.isConverted && !a.isSlide && !a.retouchedFrom
   function skippedMasters(ids: string[], recipe: ExportRecipe) {
     const { plans, selected } = state.exportPlans
     if (recipe.picture !== 'flatMaster' && !plans.some((p) => selected.includes(p.id) && p.recipe.picture === 'flatMaster')) return 0
@@ -775,8 +774,10 @@ export function mock(q: URLSearchParams): Transport {
         else if (q.has('full')) reason = 'studio.reviewSpace'
         else if (exportTargets(ids, recipe, folder, policy).some((f) => f.outcome === 'replaced')) reason = 'studio.reviewReplace'
         else {
+          const omitted = skippedMasters([...ids, ...undeveloped], recipe)
+          if (omitted) patch({ exportSkipped: { undeveloped, offline } })
           run({ type: 'export', ids, recipe, folder, sameName: policy })
-          if (undeveloped.length + offline.length) notice(t('studio.queued', ids.length) + t('studio.skippedPhotos', undeveloped.length + offline.length))
+          if (!omitted && undeveloped.length + offline.length) notice(t('studio.queued', ids.length) + t('studio.skippedPhotos', undeveloped.length + offline.length))
           return
         }
       }
@@ -793,6 +794,8 @@ export function mock(q: URLSearchParams): Transport {
         exportSkipped: undeveloped.length + offline.length ? { undeveloped, offline } : undefined,
       })
     if (undeveloped.length) {
+      if (quick && previous && skippedMasters(undeveloped, previous.recipe))
+        return notice(t('studio.skippedMasters', undeveloped.length))
       if (!offersConversion) return
       promptReply = (accepted) => {
         if (accepted) batch(undefined, undeveloped, () => beginExport(ids, false))

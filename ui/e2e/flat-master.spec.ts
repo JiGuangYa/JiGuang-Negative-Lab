@@ -1,5 +1,26 @@
 import { expect, test } from '@playwright/test'
-import { click, feature, load } from './helpers'
+import { click, feature, load, submenu } from './helpers'
+
+test('flat master skips slides but still allows a finished plan', async ({ page }) => {
+  await load(page)
+  await page.locator('nav button').nth(4).click()
+  await submenu(page, 'filmKind').click()
+  await click(page.locator('[data-submenu]'), 'edit.slide')
+  await page.keyboard.press('Control+Shift+e')
+  const dialog = page.getByRole('dialog')
+  await feature(dialog, 'export.flat-master').selectOption('flatMaster')
+  await expect(dialog).toContainText('平光母片跳过 1 张')
+  await expect(feature(dialog, 'export.summary')).toHaveText('共 0 个文件')
+  await expect(feature(dialog, 'export.enqueue')).toBeDisabled()
+  await expect(feature(dialog, 'export.example')).toHaveCount(0)
+  await feature(dialog, 'export.plan.select').locator('input').first().check()
+  await expect(feature(dialog, 'export.summary')).toHaveText('共 1 个文件')
+  await expect(feature(dialog, 'export.enqueue')).toBeEnabled()
+  await click(dialog, 'export.enqueue')
+  await click(page, 'queue.show')
+  await expect(dialog).toContainText('-JNL.tif')
+  await expect(dialog).not.toContainText('-flat.tif')
+})
 
 for (const theme of ['light', 'dark']) {
   test('flat master locks the encoding and restores finished settings in ' + theme, async ({ page }) => {

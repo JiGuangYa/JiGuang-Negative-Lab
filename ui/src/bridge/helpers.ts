@@ -76,6 +76,8 @@ function push(value?: string) {
   const thirds = value ? pushes.indexOf(value) - pushes.indexOf('0') : 0
   return thirds ? (thirds < 0 ? '-' : '+') + Math.round((Math.abs(thirds) * 10) / 3) / 10 : ''
 }
+export const canExportMaster = (a?: FilmAsset) => !!a?.isConverted && !a.isSlide && !a.retouchedFrom
+
 /** The sheet keeps the finished settings while showing the fixed master encoding. */
 export function outputRecipe(draft: StudioState['exportRecipe']): StudioState['exportRecipe'] {
   if (draft.picture !== 'flatMaster') return draft

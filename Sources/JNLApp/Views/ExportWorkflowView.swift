@@ -35,7 +35,7 @@ struct ExportPicturePicker: View {
         }
         .pickerStyle(.segmented)
         if recipe.isFlatMaster {
-            Text(L10n.catalogueTitle("windows.export.flatHint", fallback: "16 位 TIFF，略去白平衡、影调、曲线、混色、调色、LUT、蒙版、黑白调色、锐化和留白。"))
+            Text(L10n.catalogueTitle("windows.export.flatHint", fallback: "固定 16 位 TIFF，略去白平衡、影调、曲线、混色、调色、LUT、蒙版、黑白调色、锐化和留白。"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -63,7 +63,7 @@ struct ExportEncodingPickers: View {
         // jnl-feature: export.colorspace
         Picker("输出色域", selection: $recipe.colorSpace) {
             if recipe.isFlatMaster {
-                Text(verbatim: "JNL Flat Density").tag(ExportColorSpace.sRGB)
+                Text(L10n.catalogueTitle("windows.export.flatProfile", fallback: "JNL Flat Density")).tag(ExportColorSpace.sRGB)
             } else {
                 ForEach(StudioOptions.colorSpaces) { Text($0.title).tag($0) }
             }
@@ -174,13 +174,16 @@ struct ExportSetupView: View {
                     }
                     .buttonStyle(.glass)
                     .textControlSize(.small)
-                    LabeledContent("示例") {
-                        Text(store.exportFilenamePreview)
-                            .font(.callout.monospaced())
-                            .foregroundStyle(.secondary)
-                            // jnl-feature: export.example
-                            .lineLimit(1)
-                            .truncationMode(.middle)
+                    let example = store.exportFilenamePreview
+                    if !example.isEmpty {
+                        LabeledContent("示例") {
+                            Text(example)
+                                .font(.callout.monospaced())
+                                .foregroundStyle(.secondary)
+                                // jnl-feature: export.example
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                        }
                     }
                 }
 
@@ -226,9 +229,10 @@ struct ExportSetupView: View {
                 }
 
                 Section {
+                    let skipped = store.skippedMasterCount(for: store.exportRecipe)
                     LabeledContent("将加入队列") {
                         let outputs = 1 + store.exportPlans.active.count
-                        if store.skippedMasterCount(for: store.exportRecipe) > 0 {
+                        if skipped > 0 {
                             Text(String(format: L10n.catalogueTitle("windows.export.fileCount", fallback: "共 %@ 个文件"),
                                         "\(store.exportDraftFileCount)"))
                         } else {
@@ -238,7 +242,6 @@ struct ExportSetupView: View {
                                 .monospacedDigit()
                         }
                     }
-                    let skipped = store.skippedMasterCount(for: store.exportRecipe)
                     if skipped > 0 {
                         Text(StudioMessage.skippedMasters(skipped).text).foregroundStyle(.secondary)
                     }

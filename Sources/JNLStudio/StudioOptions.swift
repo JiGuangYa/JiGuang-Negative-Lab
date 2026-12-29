@@ -88,7 +88,7 @@ package extension ExportRecipe {
 }
 
 package extension LibraryStore {
-    var canEnqueueExportDraft: Bool { exportDestinationFolder != nil && exportDraftAssetCount > 0 && exportPreflight?.writesNothing != true }
+    var canEnqueueExportDraft: Bool { exportDestinationFolder != nil && exportDraftFileCount > 0 && exportPreflight?.writesNothing != true }
 
     func terminationPrompt() -> StudioPrompt? {
         guard flushPendingSave() else {

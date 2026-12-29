@@ -53,7 +53,7 @@ import { NewPhotos } from './NewPhotos'
 import { MoveRoll } from './MoveRoll'
 import { Yearbook } from './Yearbook'
 import { Recipes } from './Recipes'
-import { filename, appendToken, outputRecipe } from './bridge/helpers'
+import { filename, appendToken, canExportMaster, outputRecipe } from './bridge/helpers'
 import type { ExportPreflight, ExportRecipe, InterfaceLanguage, PaletteGroup, PalettePlace, PaletteResults, Preferences, SameNamePolicy } from './bridge/generated/studio'
 import { Failures } from './Failures'
 import s from './Sheets.module.css'
@@ -197,14 +197,19 @@ function Recipe({ settings = false }: { settings?: boolean }) {
     flat = d.picture === 'flatMaster',
     reason = flat ? t('export.flatHint') : undefined,
     [folder, setFolder] = useState(state.exportDestinationFolder)
-  const a = get().assets.get(ids[0]) ?? current(get()),
-    r = a && get().rollFor.get(a.id)
+  const first = flat && !settings ? ids.findIndex((id) => canExportMaster(get().assets.get(id))) : 0,
+    a = first < 0 ? undefined : get().assets.get(ids[first]) ?? current(get()),
+    r = a && get().rollFor.get(a.id),
+    sequence = state.exportPlans.usesRollFolders && first > 0
+      ? 1 + ids.slice(0, first).filter((id) => get().rollFor.get(id)?.id === r?.id).length : first + 1
   const update = (v: Partial<ExportRecipe>) => change({ ...draft, ...v })
   const summary = summarize(d),
     outputs = settings ? 1 : 1 + state.exportPlans.selected.length
   const policy = state.exportSameName,
     check = settings ? undefined : state.exportPreflight,
-    nothing = !!check && !check.files && check.skipped > 0
+    nothing = check && !check.files
+      ? check.skipped ? t('sameName.nothing') : check.skippedMasters ? t('studio.skippedMasters', check.skippedMasters) : undefined
+      : undefined
   const checkExport = (sameName?: SameNamePolicy) => void command({ type: 'checkExport', recipe: draft, folder, sameName })
   const open = !settings && ids.length > 0,
     photos = ids.join()
@@ -281,7 +286,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
           title={reason}
           value={d.colorSpace}
           options={spaces}
-          format={flat ? () => 'JNL Flat Density' : undefined}
+          format={flat ? () => t('export.flatProfile') : undefined}
           change={(colorSpace) => update({ colorSpace })}
         />
         <Pick
@@ -392,7 +397,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       </div>
       {a && r && (
         <small data-feature="export.example">
-          {t('export.example')} · {filename(a, r, 1, d)}
+          {t('export.example')} · {filename(a, r, sequence, d)}
         </small>
       )}
       <hr />
@@ -468,7 +473,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       onEnter={save}
       footer={
         <>
-          <B data-feature="export.enqueue" primary disabled={!ids.length || nothing} title={nothing ? t('sameName.nothing') : undefined} onClick={save} />
+          <B data-feature="export.enqueue" primary disabled={!ids.length || !!nothing} title={nothing} onClick={save} />
           <Cancel />
         </>
       }

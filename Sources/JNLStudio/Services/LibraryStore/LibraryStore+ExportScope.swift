@@ -83,7 +83,9 @@ package extension LibraryStore {
         let scope = exportScope(of: photos)
         guard !scope.ready.isEmpty else {
             if !scope.skipped.undeveloped.isEmpty {
-                if isBatchRunning {
+                if previous, let last = previousExport, masterPlanCount(for: last.recipe) > 0 {
+                    statusNotice = .skippedMasters(scope.skipped.undeveloped.count)
+                } else if isBatchRunning {
                     statusNotice = StudioMessage("studio.waitForBatch", "批量去色罩完成后再试")
                 } else if offersConversion { offerConversion(of: scope.skipped, for: photos.map(\.id)) }
             } else if !scope.skipped.offline.isEmpty {

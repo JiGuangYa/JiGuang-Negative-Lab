@@ -482,8 +482,9 @@
 "windows.export.flat-master" = "画面";
 "windows.export.finished" = "成品";
 "windows.export.flatMaster" = "平光母片";
-"windows.export.flatHint" = "16 位 TIFF，略去白平衡、影调、曲线、混色、调色、LUT、蒙版、黑白调色、锐化和留白。";
-"studio.skippedMasters" = "平光母片跳过 %@ 张，仅限已去色罩的负片";
+"windows.export.flatHint" = "固定 16 位 TIFF，略去白平衡、影调、曲线、混色、调色、LUT、蒙版、黑白调色、锐化和留白。";
+"windows.export.flatProfile" = "JNL Flat Density";
+"windows.studio.skippedMasters" = "平光母片跳过 %@ 张，仅限已去色罩的负片";
 "windows.export.fileCount" = "共 %@ 个文件";
 "windows.export.archive" = "归档16位TIFF";
 "windows.library.package" = "打包胶卷…";

@@ -55,6 +55,14 @@ package extension LibraryStore {
         endExportCheck()
     }
 
+    /// A legacy negative also uses density for a master. Only the probe
+    /// changes method. The queue and export history keep the original edits.
+    internal func exportRollDensityReference(for asset: FilmAsset, recipe: ExportRecipe) -> RollDensityReference? {
+        var probe = asset
+        if recipe.isFlatMaster { probe.adjustments.negativeConversionMethod = .densityV1 }
+        return renderedRollDensityReference(for: probe)
+    }
+
     func enqueueExportDraft(photos: [FilmAsset]? = nil, quick: Bool = false) {
         guard canWriteExportQueue else { return }
         // The export sheet already set unconverted photos aside. Keep them
@@ -126,13 +134,11 @@ package extension LibraryStore {
         // Photo by photo, so that each scan is decoded once.
         let jobs = requests.compactMap { asset, recipe, request -> ExportJob? in
             let (destination, outcome) = targets.place(request)
-            var asset = asset
-            if recipe.isFlatMaster { asset.adjustments = asset.adjustments.forFlatMaster }
             var job = ExportJob(
                 asset: asset,
                 colorLook: colorLook(for: asset),
                 flatFieldProfile: flatFieldProfile(for: asset),
-                rollDensityReference: renderedRollDensityReference(for: asset),
+                rollDensityReference: exportRollDensityReference(for: asset, recipe: recipe),
                 destinationURL: destination,
                 recipe: recipe,
                 metadata: signedMetadata(exportMetadata(for: asset, exposureIndex: indices[asset.familyID]), date: now)
@@ -391,7 +397,7 @@ package extension LibraryStore {
             let pending = exportJobs[index]
             if pending.rollDensityReference == nil,
                pending.asset.isConverted,
-               pending.asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
+               pending.recipe.isFlatMaster || pending.asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
                pending.asset.filmAnalysis?.densityStatistics?.hasOwnFilmBorder != true,
                let location = location(of: pending.asset.id) {
                 if analysedRolls.insert(rolls[location.roll].id).inserted {
@@ -408,7 +414,7 @@ package extension LibraryStore {
                 if probe.filmAnalysis?.densityStatistics == nil {
                     probe.filmAnalysis = asset(withID: pending.asset.id)?.filmAnalysis
                 }
-                exportJobs[index].rollDensityReference = renderedRollDensityReference(for: probe)
+                exportJobs[index].rollDensityReference = exportRollDensityReference(for: probe, recipe: pending.recipe)
             }
             // Queued before its flat-field map was turned upright: take the
             // library's re-measured samples where there are any.
@@ -823,8 +829,14 @@ package extension LibraryStore {
     /// First filename the current recipe would produce, for the export sheet.
     var exportFilenamePreview: String {
         let recipe = exportRecipe.normalized
-        guard let asset = exportDraftAssets.first ?? selectedAsset else { return "" }
-        return exportBaseName(for: asset, sequence: 1, date: .now, recipe: recipe)
+        let photos = exportDraftAssets.isEmpty ? [selectedAsset].compactMap { $0 } : exportDraftAssets
+        guard let i = photos.firstIndex(where: { !recipe.isFlatMaster || $0.canExportMaster }) else { return "" }
+        let asset = photos[i]
+        var number = i + 1
+        if i > 0, usesRollFolders, let roll = location(of: asset.id)?.roll {
+            number = 1 + photos.prefix(i).count { location(of: $0.id)?.roll == roll }
+        }
+        return exportBaseName(for: asset, sequence: number, date: .now, recipe: recipe)
             + recipe.filenameSuffix + "." + recipe.fileExtension
     }
 
