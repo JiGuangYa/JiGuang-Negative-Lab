@@ -2642,7 +2642,13 @@
 "windows.export.previous" = "依上次設定匯出";
 "studio.firstExport" = "首次匯出，請先確認設定和儲存位置。";
 "studio.noReadyExport" = "沒有可匯出的照片，請檢查原檔和去色罩狀態。";
-"studio.reviewFolder" = "上次的資料夾不可用，請重新選擇儲存位置。";
+"studio.reviewFolder" = "匯出資料夾無法使用。請重新連接磁碟或選擇其他資料夾。";
+"studio.exportFolderChanged" = "此位置已換成另一個資料夾。請重新連接原來的磁碟，或重新選擇資料夾以確認使用新位置。";
+"studio.importUnavailable" = "無法讀取「%@」，未匯入照片。請檢查連線和讀取權限後再試一次。";
+"studio.originalOffline" = "「%@」已離線。請重新連線或重新定位原片後再試一次。";
+"studio.queueSavePending" = "匯出佇列尚未儲存，已完成的檔案仍保留。請檢查磁碟空間和寫入權限後重試儲存。";
+"queue.retrySave" = "重試儲存";
+"studio.queueSaved" = "已儲存匯出佇列。";
 "studio.reviewSpace" = "磁碟空間不足，請檢查儲存位置或調整匯出設定。";
 "studio.reviewReplace" = "將取代已有檔案，請先確認同名檔案的處理方式。";
 "studio.skippedPhotos" = "，跳過 %@ 張未去色罩或離線的照片";

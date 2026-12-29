@@ -102,7 +102,12 @@ package extension LibraryStore {
         endCastView()
         if previous, let last = previousExport {
             exportRecipe = last.recipe
-            exportDestinationFolder = last.folder
+            // Recalling a path must not grant consent to its current occupant.
+            if let saved = previousExportDestination, saved.folder.path == last.folder.path {
+                exportDestination = saved
+            } else if exportDestinationFolder?.path != last.folder.path {
+                exportDestination = ExportDestination(folder: last.folder, directory: try? ExportDirectory(last.folder))
+            }
             exportSameName = last.policy
             enqueueExportDraft(quick: true)
             return
@@ -110,6 +115,8 @@ package extension LibraryStore {
         if exportDestinationFolder == nil, let folder = storage.exportDestination ?? platform.defaultExportFolder,
            acceptExportFolder(folder) {
             exportDestinationFolder = folder
+        } else if let saved = exportDestination, saved.directory == nil, let verified = try? saved.checked() {
+            exportDestination = verified
         }
         if previous { exportSetupReason = StudioMessage("studio.firstExport", "首次导出，请先确认设置和保存位置。") }
         isShowingExportSetup = true

@@ -2687,7 +2687,13 @@
 "windows.export.previous" = "按上次设置导出";
 "studio.firstExport" = "首次导出，请先确认设置和保存位置。";
 "studio.noReadyExport" = "没有可导出的照片，请检查原片和去色罩状态。";
-"studio.reviewFolder" = "上次的文件夹不可用，请重新选择保存位置。";
+"studio.reviewFolder" = "导出文件夹不可用。请重新连接磁盘或选择其他文件夹。";
+"studio.exportFolderChanged" = "此位置已换成另一个文件夹。请重新连接原来的磁盘，或重新选择文件夹以确认使用新位置。";
+"studio.importUnavailable" = "无法读取“%@”，未导入照片。请检查连接和读取权限后重试。";
+"studio.originalOffline" = "“%@”已离线。请重新连接或重新定位原片后重试。";
+"studio.queueSavePending" = "导出队列未保存，已完成的文件仍保留。请检查磁盘空间和写入权限后重试保存。";
+"queue.retrySave" = "重试保存";
+"studio.queueSaved" = "导出队列已保存。";
 "studio.reviewSpace" = "磁盘空间不足，请检查保存位置或调整导出设置。";
 "studio.reviewReplace" = "将替换已有文件，请先确认同名文件的处理方式。";
 "studio.skippedPhotos" = "，跳过 %@ 张未去色罩或离线的照片";

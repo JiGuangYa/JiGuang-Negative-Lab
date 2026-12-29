@@ -23,12 +23,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { B, Check, Menu, Slider, Pick, Sheet, Tabs, Badge, below, composing, type Position } from './design/Controls'
 import { locale, t, studioText } from './i18n'
 import { displayPath } from './design/paths'
-import { client, sheet, command, useUI, get, ui, confirmAction, current, textScale } from './store'
+import { client, sheet, command, fail, useUI, get, ui, confirmAction, current, textScale } from './store'
 import { quit } from './Menus'
 import { rank } from './palette'
 import { standard, groups, recipe, printSize, sizes, ranges, exportPictures, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
 import { cropChoices, cropTitle } from './cropFormats'
-import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, speedEditKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, speedEditKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { GuideLink } from './Guide'
@@ -206,10 +206,12 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   const state = useUI((s) => s.state),
     ids = state.exportDraftIDs ?? []
   const [draft, change] = useState(state.exportRecipe),
+    [submitting, setSubmitting] = useState(false),
+    settingsPick = useRef(false),
     d = outputRecipe(draft),
     flat = d.picture === 'flatMaster',
     reason = flat ? t('export.flatHint') : undefined,
-    [folder, setFolder] = useState(state.exportDestinationFolder)
+    folder = settings ? state.exportSettingsFolder ?? state.exportDestinationFolder : state.exportDestinationFolder
   const first = flat && !settings ? ids.findIndex((id) => canExportMaster(get().assets.get(id))) : 0,
     a = first < 0 ? undefined : get().assets.get(ids[first]) ?? current(get()),
     r = a && get().rollFor.get(a.id),
@@ -229,10 +231,32 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   useEffect(() => {
     if (open) checkExport()
   }, [open, draft, folder, photos, state.exportPlans])
-  function save() {
-    if (nothing) return
-    void command({ type: 'export', recipe: draft, folder, ids: settings ? [] : ids, sameName: settings ? undefined : policy })
-    ui({ sheet: undefined })
+  // Leaving the tab and closing Settings both unmount this recipe.
+  useEffect(() => () => {
+    if (settingsPick.current) void command({ type: 'cancelExport', settings: true })
+  }, [])
+  async function chooseFolder() {
+    if (submitting) return
+    setSubmitting(true)
+    if (settings) settingsPick.current = true
+    await command({ type: 'checkExport', recipe: draft, folder, chooseFolder: true })
+    setSubmitting(false)
+  }
+  async function save() {
+    if (nothing || submitting) return
+    setSubmitting(true)
+    if (settings) {
+      try {
+        await client.invoke('studio.command', { type: 'export', recipe: draft, folder, ids: [] })
+        settingsPick.current = false
+        if (get().sheet === 'settings') ui({ sheet: undefined })
+      } catch (error) {
+        fail(error as Error)
+      }
+    } else {
+      await command({ type: 'export', recipe: draft, folder, ids, sameName: policy })
+    }
+    setSubmitting(false)
   }
   const form = (
     <>
@@ -420,7 +444,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         <span className="grow cut" data-tip={displayPath(folder)}>
           {displayPath(folder)}
         </span>
-        <B data-feature="export.folder" label={t('browse')} onClick={() => pick('folder', setFolder)} />
+        <B data-feature="export.folder" label={t('browse')} disabled={submitting} onClick={chooseFolder} />
       </div>
       {!settings && (
         <>
@@ -473,7 +497,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
     return (
       <>
         {form}
-        <B primary label={t('save')} onClick={save} />
+        <B primary label={t('save')} disabled={submitting} onClick={save} />
       </>
     )
   return (
@@ -486,7 +510,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       onEnter={save}
       footer={
         <>
-          <B data-feature="export.enqueue" primary disabled={!ids.length || !!nothing} title={nothing} onClick={save} />
+          <B data-feature="export.enqueue" primary disabled={!ids.length || !!nothing || submitting} title={nothing} onClick={save} />
           <Cancel />
         </>
       }
@@ -497,6 +521,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
 }
 function Queue() {
   const jobs = useUI((s) => s.state.exportJobs),
+    offline = new Set(useUI((s) => s.state.missingOriginals)),
     paused = useUI((s) => s.state.queuePaused),
     problem = useUI((s) => s.state.queueProblem),
     failures = jobs.filter((j) => j.status === 'failed' && !j.retryBlocked).length,
@@ -522,7 +547,8 @@ function Queue() {
             </B>
           )}
           {paused && !locked && (
-            <B data-feature="queue.resume" onClick={() => command({ type: 'queue', action: 'resume' })} />
+            <B data-feature="queue.resume" label={t(pending ? 'queue.resume' : 'queue.retrySave')}
+              onClick={() => command({ type: 'queue', action: 'resume' })} />
           )}
           <B
             data-feature="queue.all"
@@ -536,7 +562,7 @@ function Queue() {
       {locked && <p data-feature="queue.snapshot">{t('queue.snapshot')}</p>}
       {paused && (
         <p className="wrap warn" data-feature="queue.paused">
-          {problem ? studioText(problem) : t('queue.paused')}
+          {problem ? studioText(problem) : t(pending ? 'queue.paused' : 'studio.queueSavePending')}
           {problem && !locked && (
             <B data-feature="queue.move-waiting" onClick={() => command({ type: 'queue', action: 'moveWaiting' })} />
           )}
@@ -578,7 +604,8 @@ function Queue() {
                 {j.status === 'running' && <progress aria-label={t('running') + ' · ' + j.asset.filename} />}
                 {j.failureMessage && (
                   <small data-feature="queue.failed" className="danger">
-                    {j.failureMessage}
+                    {j.status === 'failed' && !j.retryBlocked && offline.has(j.asset.id)
+                      ? t('studio.originalOffline', j.asset.filename) : j.failureMessage}
                   </small>
                 )}
               </div>

@@ -89,8 +89,8 @@ package final class LibraryWriter: @unchecked Sendable {
 
     @MainActor
     package func writeSideFile(_ data: Data, to url: URL) throws {
-        guard canWrite() else { throw CocoaError(.fileWriteNoPermission) }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // The lock created the library folder. A separate queue or catalogue
+        // may live on a drive that has disappeared since the last save.
         guard canWrite() else { throw CocoaError(.fileWriteNoPermission) }
         try VerifiedStorage.write(data, to: url, allowed: lock.isValid)
     }
@@ -179,13 +179,9 @@ package final class LibraryWriter: @unchecked Sendable {
     }
 
     private func write(_ snapshot: Snapshot) throws {
-        // Continue nothing until this library is safely in place.
-        journal.stop()
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(snapshot.rolls)
-        guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
         let hasJournal = (try? FileManager.default.attributesOfItem(atPath: journal.url.path)[.type] as? FileAttributeType) == .typeRegular
         // Undo can return to the exact base. In that case the base is
@@ -197,6 +193,9 @@ package final class LibraryWriter: @unchecked Sendable {
             try VerifiedStorage.write(data, to: url, allowed: lock.isValid)
             if hasJournal, lock.isValid() { try? FileManager.default.removeItem(at: journal.url) }
         }
+        // A failed fold must still be pending on the next settle, even if
+        // the user did not make another edit before quitting.
+        journal.stop()
         writtenGeneration = snapshot.generation
         saved = snapshot
         if data.count >= journalThreshold { journal.start(after: data, rolls: snapshot.rolls) }

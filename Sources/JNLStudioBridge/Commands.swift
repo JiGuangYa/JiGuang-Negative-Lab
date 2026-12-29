@@ -51,8 +51,18 @@ extension StudioBridge {
         case .checkExport:
             let c = try read(CheckExportCommand.self)
             if let policy = c.sameName { s.exportSameName = policy }
-            s.checkExport(recipe: c.recipe, folder: try path(c.folder))
-        case .cancelExport: s.cancelExportSetup()
+            if c.chooseFolder == true {
+                guard s.chooseExportDestinationFolder(forDraft: true) else { return }
+                if s.isShowingExportSetup { s.checkExport(recipe: c.recipe, folder: s.exportSetupFolder) }
+                publish()
+            } else {
+                s.checkExport(recipe: c.recipe, folder: try exportFolder(c.folder))
+            }
+        case .cancelExport:
+            if try read(CancelExportCommand.self).settings == true {
+                s.cancelExportSettings()
+                publish()
+            } else { s.cancelExportSetup() }
         case .contactSheet:
             let c = try read(ContactSheetCommand.self)
             if let recipe = c.recipe { s.contactSheetRecipe = recipe.normalized }
@@ -786,12 +796,18 @@ extension StudioBridge {
             let assets = c.ids.compactMap(s.asset(id:))
             guard assets.count == c.ids.count else { throw StudioError.invalid }
             if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
-            let folder = try path(c.folder)
-            guard s.acceptExportFolder(folder) else { return }
-            s.exportDestinationFolder = folder
+            let folder = try exportFolder(c.folder)
+            if assets.isEmpty {
+                if let problem = s.saveExportSettings(c.recipe, folder: folder) {
+                    throw StudioError.localized("studio_error", problem)
+                }
+                publish()
+                return
+            }
+            guard s.useExportDestination(folder) else { return }
             s.exportRecipe = c.recipe.normalizedDraft
             if let policy = c.sameName { s.exportSameName = policy }
-            if !assets.isEmpty { s.enqueueExportDraft(photos: assets) }
+            s.enqueueExportDraft(photos: assets)
         case .queue:
             let c = try read(QueueCommand.self)
             switch c.action {
@@ -812,6 +828,13 @@ extension StudioBridge {
             case .readonly: s.keepLibraryReadOnly()
             }
         }
+    }
+
+    /// Keep the chosen URL through recipe changes. Inferring a path's type
+    /// again can synchronously probe a disconnected share on every keystroke.
+    private func exportFolder(_ text: String) throws -> URL {
+        if let folder = store.exportSetupFolder, folder.path == text { return folder }
+        return try path(text)
     }
 
     private func path(_ text: String?) throws -> URL {

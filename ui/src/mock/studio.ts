@@ -828,6 +828,7 @@ export function mock(q: URLSearchParams): Transport {
   }
   /** What an export takes and what it leaves out, as `exportScope(of:)` decides. */
   let previous: { recipe: ExportRecipe; folder: string; policy: SameNamePolicy } | undefined
+  let folderBeforePick: string | undefined
   function beginExport(ids: string[], offersConversion = true, quick = false) {
     const assets = new Map(state.rolls.flatMap((r) => r.assets).map((x) => [x.id, x]))
     const photos = ids.flatMap((x) => assets.get(x) ?? []).filter((x) => !x.trashedAt)
@@ -1218,14 +1219,21 @@ export function mock(q: URLSearchParams): Transport {
         return beginExport(ids, true, c.previous)
       }
       case 'checkExport': {
+        const folder = c.chooseFolder ? 'D:/Studio' : c.folder
+        if (c.chooseFolder) {
+          if (q.has('pickerError')) throw Error(t('pickError'))
+          if (!s.exportDraftIDs) return patch({ exportSettingsFolder: folder })
+          folderBeforePick ??= s.exportDestinationFolder
+        }
         const policy = c.sameName ?? s.exportSameName,
-          files = exportTargets(s.exportDraftIDs ?? [], c.recipe, c.folder, policy),
+          files = exportTargets(s.exportDraftIDs ?? [], c.recipe, folder, policy),
           count = (outcome: string) => files.filter((f) => f.outcome === outcome).length,
           written = files.filter((f) => f.outcome !== 'skipped')
         return patch({
+          ...(c.chooseFolder && { exportDestinationFolder: folder }),
           exportSameName: policy,
           exportPreflight: {
-            folderExample: s.exportPlans.usesRollFolders ? files[s.exportPlans.selected.length]?.url.slice(c.folder.length + 1) : undefined,
+            folderExample: s.exportPlans.usesRollFolders ? files[s.exportPlans.selected.length]?.url.slice(folder.length + 1) : undefined,
             files: written.length,
             skippedMasters: skippedMasters(s.exportDraftIDs ?? [], c.recipe) || undefined,
             grayFiles: written.some((f) => f.wantsGray) ? written.filter((f) => f.recipe.grayscale).length : undefined,
@@ -1240,8 +1248,12 @@ export function mock(q: URLSearchParams): Transport {
           },
         })
       }
-      case 'cancelExport':
-        return patch({ exportDraftIDs: undefined, exportSkipped: undefined, exportPreflight: undefined })
+      case 'cancelExport': {
+        if (c.settings) return patch({ exportSettingsFolder: undefined })
+        const exportDestinationFolder = folderBeforePick ?? s.exportDestinationFolder
+        folderBeforePick = undefined
+        return patch({ exportDestinationFolder, exportDraftIDs: undefined, exportSkipped: undefined, exportPreflight: undefined })
+      }
       case 'contactSheet': {
         if (c.recipe) patch({ contactSheetRecipe: c.recipe })
         const session = s.contactSheet
@@ -3603,6 +3615,12 @@ export function mock(q: URLSearchParams): Transport {
         return save({ plans: [...plans, { id: id(), name, recipe: c.recipe! }] })
       }
       case 'export': {
+        if (!c.ids.length) {
+          const folder = s.exportSettingsFolder ?? s.exportDestinationFolder
+          if (folder !== c.folder) throw Error(t('studio.exportFolderChanged'))
+          return patch({ exportSettingsFolder: undefined, exportDestinationFolder: folder, exportRecipe: c.recipe })
+        }
+        folderBeforePick = undefined
         const policy = c.sameName ?? s.exportSameName
         const jobs = queueJobs(c.ids, c.recipe, c.folder, policy)
         const omitted = c.ids.length ? skippedMasters([...c.ids, ...(s.exportSkipped?.undeveloped ?? [])], c.recipe) : 0

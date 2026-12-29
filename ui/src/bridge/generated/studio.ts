@@ -106,6 +106,7 @@ export interface CheckExportCommand {
   recipe: ExportRecipe
   folder: string
   sameName?: SameNamePolicy
+  chooseFolder?: boolean
 }
 export interface ExportRecipe {
   format: ExportFileFormat
@@ -149,6 +150,9 @@ export interface ExportPrintSize {
 export type PrintLengthUnit = "centimetres" | "inches"
 export type ExportPicture = "finished" | "flatMaster"
 export type SameNamePolicy = "rename" | "skip" | "replace"
+export interface CancelExportCommand {
+  settings?: boolean
+}
 export interface SelectCommand {
   id?: string
   mode?: Selection
@@ -1021,6 +1025,7 @@ export interface StudioState {
   exportRecipe: ExportRecipe
   exportPlans: ExportPlans
   exportDestinationFolder: string
+  exportSettingsFolder?: string
   exportJobs: JobSummary[]
   contactSheet?: ContactSheetState
   contactSheetRecipe: ContactSheetRecipe
@@ -2335,7 +2340,7 @@ export type StudioCommand =
   | ({ type: "resetGeometry" })
   | ({ type: "prepareExport" } & PrepareExportCommand)
   | ({ type: "checkExport" } & CheckExportCommand)
-  | ({ type: "cancelExport" })
+  | ({ type: "cancelExport" } & CancelExportCommand)
   | ({ type: "select" } & SelectCommand)
   | ({ type: "browse" } & BrowseCommand)
   | ({ type: "mark" } & MarkCommand)

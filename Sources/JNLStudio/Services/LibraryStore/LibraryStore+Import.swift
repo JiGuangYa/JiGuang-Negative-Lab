@@ -27,6 +27,18 @@ package enum ImportConversion {
     package static let defaultsKey = "JNLConvertsImports"
 }
 
+struct ImportFiles: Sendable {
+    var files: [URL] = []
+    var offline: Set<URL> = []
+    var failure: StudioMessage?
+}
+
+extension StudioMessage {
+    static func importUnavailable(_ url: URL) -> Self {
+        StudioMessage("studio.importUnavailable", "无法读取“%@”，未导入照片。请检查连接和读取权限后重试。", url.lastPathComponent)
+    }
+}
+
 package extension LibraryStore {
     /// Whether new negatives are developed as soon as they are in the library.
     var convertsImports: Bool {
@@ -67,8 +79,10 @@ package extension LibraryStore {
         var result: Result<Int, Error> = .failure(CancellationError())
         await withImportProgress { [self] id in
             do {
-                let files = await Self.filesForImport([root])
+                let found = await Self.filesForImport([root])
                 try Task.checkCancellation()
+                if let failure = found.failure { throw Failure(failure.text) }
+                let files = found.files
                 guard !files.isEmpty else { throw empty }
                 progress(0, files.count)
                 let assets = await readImport(files)

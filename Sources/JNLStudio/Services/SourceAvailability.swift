@@ -71,6 +71,19 @@ struct SourceCheckState {
 }
 
 package extension LibraryStore {
+    /// A previous positive probe can outlive the volume. A failed decoder
+    /// alone cannot tell a missing original from a damaged but present scan.
+    internal func readFailure(_ error: Error, for asset: FilmAsset) async -> StudioMessage {
+        let revision = sourceAvailabilityRevision
+        let answers = await SourceAnswers.look(at: [asset], identifying: false, probe: platform.sourceProbe)
+        guard answers.available[asset.url] == false else { return .failure(error) }
+        if !Task.isCancelled, revision == sourceAvailabilityRevision, asset.url == self.asset(id: asset.id)?.url {
+            refreshSourceAvailability(of: [asset])
+            sourceAvailability[asset.url] = false
+        }
+        return StudioMessage("studio.originalOffline", "“%@”已离线。请重新连接或重新定位原片后重试。", asset.filename)
+    }
+
     /// The answers so far stay until the new ones are complete. An original
     /// nobody has looked at yet counts as present.
     func checkSources() {

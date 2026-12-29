@@ -680,10 +680,12 @@ private struct ExportSheets: ViewModifier {
             .sheet(isPresented: $store.isShowingExportSetup) {
                 ExportSetupView()
                     .environment(store)
+                    .workspaceAlert(store, in: .sheet)
             }
             .sheet(isPresented: $store.isShowingExportQueue) {
                 ExportQueueView()
                     .environment(store)
+                    .workspaceAlert(store, in: .sheet)
             }
             .sheet(isPresented: $store.isShowingBatchFailures) {
                 BatchFailuresView()
@@ -749,6 +751,7 @@ extension View {
     /// Route file errors to the active presenter so they are immediately actionable.
     func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
         var active: AlertHost {
+            if store.isShowingExportSetup || store.isShowingExportQueue { return .sheet }
             if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil { return .sheet }
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.photoPrint != nil || store.recipe != nil || store.printMap != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil || store.match != nil

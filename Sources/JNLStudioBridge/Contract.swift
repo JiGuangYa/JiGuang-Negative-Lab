@@ -741,6 +741,7 @@ struct StudioState: Codable {
     let exportRecipe: ExportRecipe
     let exportPlans: ExportPlans
     let exportDestinationFolder: String
+    let exportSettingsFolder: String?
     let exportJobs: [JobSummary]
     let contactSheet: ContactSheetState?
     let contactSheetRecipe: ContactSheetRecipe
@@ -1708,6 +1709,13 @@ struct CheckExportCommand: Codable {
     let recipe: ExportRecipe
     let folder: String
     let sameName: SameNamePolicy?
+    /// Open the native picker. A normal preflight never changes consent.
+    let chooseFolder: Bool?
+}
+
+struct CancelExportCommand: Codable {
+    /// Discard only the Settings tab's uncommitted selection.
+    let settings: Bool?
 }
 
 enum QueueAction: String, Codable {

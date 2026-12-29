@@ -2642,7 +2642,13 @@
 "windows.export.previous" = "前回の設定で書き出す";
 "studio.firstExport" = "初めての書き出しです。設定と保存先を確認してください。";
 "studio.noReadyExport" = "書き出せる写真がありません。元画像とネガ反転の状態を確認してください。";
-"studio.reviewFolder" = "前回のフォルダを使えません。保存先を選び直してください。";
+"studio.reviewFolder" = "書き出し先のフォルダを使用できません。ドライブを接続し直すか、別のフォルダを選んでください。";
+"studio.exportFolderChanged" = "この場所のフォルダが別のものに変わりました。元のドライブを接続し直すか、使用するフォルダをもう一度選んでください。";
+"studio.importUnavailable" = "「%@」を読み込めなかったため、写真は取り込まれませんでした。接続と読み取り権限を確認して、もう一度お試しください。";
+"studio.originalOffline" = "「%@」はオフラインです。ドライブを接続し直すか、元の写真を再リンクしてから、もう一度お試しください。";
+"studio.queueSavePending" = "キューを保存できませんでした。書き出し済みのファイルは残っています。空き容量と書き込み権限を確認して、もう一度保存してください。";
+"queue.retrySave" = "保存を再試行";
+"studio.queueSaved" = "書き出しキューを保存しました。";
 "studio.reviewSpace" = "ディスクの空きが足りません。保存先を確認するか、書き出し設定を変更してください。";
 "studio.reviewReplace" = "既存のファイルが置き換わります。同名ファイルの処理方法を確認してください。";
 "studio.skippedPhotos" = "。未反転またはオフラインの %@ 枚は除外しました";

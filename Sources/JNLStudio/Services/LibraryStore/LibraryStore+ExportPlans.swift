@@ -123,9 +123,9 @@ package extension LibraryStore {
     }
 
     /// Count each photo once, even if several plans request a master.
-    func skippedMasterCount(for recipe: ExportRecipe) -> Int {
+    func skippedMasterCount(for recipe: ExportRecipe, in photos: [FilmAsset]? = nil) -> Int {
         guard masterPlanCount(for: recipe) > 0 else { return 0 }
-        return exportDraftAssets.count { !$0.canExportMaster }
+        return (photos ?? exportDraftAssets).count { !$0.canExportMaster }
     }
 
     func selectExportPlan(_ id: UUID, _ isSelected: Bool) {

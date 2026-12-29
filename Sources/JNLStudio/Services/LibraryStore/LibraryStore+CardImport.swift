@@ -5,6 +5,29 @@ struct CardIntake: Sendable {
     var files: [URL]
     var folder: URL?
     var detail: StudioMessage = .empty
+    var verified: [URL: Int64] = [:]
+
+    static var failure: StudioMessage {
+        StudioMessage("card.failed", safetyText("card.failed", "拷入或核对失败，未导入照片。请检查存储卡、磁盘空间和权限，选择卡外的文件夹重试。已核对的副本会保留。"))
+    }
+
+    /// Recheck the complete set, including the second destination and any
+    /// already linked files, before telling the user the card can be removed.
+    func failureAfterReading(_ assets: [FilmAsset], offline: Set<URL>) -> StudioMessage? {
+        for (file, size) in verified {
+            if Task.isCancelled { return nil }
+            guard (try? CardCopy.size(file)) == size, FileManager.default.isReadableFile(atPath: file.path) else {
+                return Self.failure
+            }
+        }
+        if folder == nil {
+            for asset in assets where !offline.contains(asset.url) {
+                if Task.isCancelled { return nil }
+                if !FileManager.default.isReadableFile(atPath: asset.url.path) { return .importUnavailable(asset.url) }
+            }
+        }
+        return nil
+    }
 
     var undoNotice: StudioMessage? {
         folder.map { StudioMessage("card.undo", safetyText("card.undo", "已撤销导入。原片副本仍在 %@。"), $0.path) }
@@ -77,16 +100,17 @@ extension LibraryStore {
                 if let extra, extra.folder.path.lowercased() == main.folder.path.lowercased() {
                     throw CocoaError(.fileWriteFileExists)
                 }
-                var copies: [URL] = [], seen = Set<URL>()
+                var copies: [URL] = [], verified: [URL: Int64] = [:]
                 for (index, file) in source.files.enumerated() {
                     await progress(index, file.lastPathComponent)
                     let result = try main.copy(file)
-                    if let extra { _ = try extra.copy(file) }
-                    if seen.insert(result).inserted { copies.append(result) }
+                    if verified[result] == nil { copies.append(result) }
+                    verified[result] = source.sizes[file]
+                    if let extra { verified[try extra.copy(file)] = source.sizes[file] }
                 }
                 try main.checkFolder()
                 try extra?.checkFolder()
-                return CardIntake(files: copies, folder: main.folder)
+                return CardIntake(files: copies, folder: main.folder, verified: verified)
             }
             var ready = try await withTaskCancellationHandler { try await work.value } onCancel: { work.cancel() }
             platform.defaults.set(parent.path, forKey: key)
@@ -96,7 +120,7 @@ extension LibraryStore {
             return ready
         } catch {
             if !Task.isCancelled {
-                alert = StudioMessage("card.failed", safetyText("card.failed", "拷入或核对失败，未导入照片。请检查存储卡、磁盘空间和权限，选择卡外的文件夹重试。已核对的副本会保留。"))
+                alert = CardIntake.failure
             }
             return nil
         }
