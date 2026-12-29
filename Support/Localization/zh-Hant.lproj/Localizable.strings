@@ -2293,6 +2293,7 @@
 "windows.inspector.pause" = "暫停這組調整";
 "windows.inspector.resume" = "恢復這組調整";
 "history.newSmartAlbum" = "新增智慧型相簿";
+"history.restoreBackup" = "從備份恢復膠卷";
 "history.editSmartAlbum" = "編輯智慧型相簿";
 "history.renameSmartAlbum" = "重新命名智慧型相簿";
 "history.deleteSmartAlbum" = "刪除智慧型相簿";

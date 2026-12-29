@@ -2333,6 +2333,7 @@
 "windows.inspector.pause" = "Pause adjustments";
 "windows.inspector.resume" = "Resume adjustments";
 "history.newSmartAlbum" = "Create smart album";
+"history.restoreBackup" = "Restore roll from backup";
 "history.editSmartAlbum" = "Edit smart album";
 "history.renameSmartAlbum" = "Rename smart album";
 "history.deleteSmartAlbum" = "Delete smart album";

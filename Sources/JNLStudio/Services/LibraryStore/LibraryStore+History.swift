@@ -171,7 +171,7 @@ package extension LibraryStore {
             alert = StudioMessage("studio.historyChanged", safetyText("studio.historyChanged", "胶卷已更改，请重新选择备份。"))
             return
         }
-        guard registerUndo(.init("history.restore", fallback: "恢复这一卷"),
+        guard registerUndo(.init("history.restoreBackup", fallback: "从备份恢复胶卷", subject: preview.before.name),
                            changing: preview.changed.isEmpty ? nil : preview.changed) else { return }
         closeRollHistory()
         rolls[index] = preview.after

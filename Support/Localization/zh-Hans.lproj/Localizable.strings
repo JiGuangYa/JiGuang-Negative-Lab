@@ -2333,6 +2333,7 @@
 "windows.inspector.pause" = "暂停这组调整";
 "windows.inspector.resume" = "恢复这组调整";
 "history.newSmartAlbum" = "新建智能相簿";
+"history.restoreBackup" = "从备份恢复胶卷";
 "history.editSmartAlbum" = "编辑智能相簿";
 "history.renameSmartAlbum" = "重命名智能相簿";
 "history.deleteSmartAlbum" = "删除智能相簿";

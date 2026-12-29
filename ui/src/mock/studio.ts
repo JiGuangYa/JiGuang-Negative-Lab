@@ -2072,7 +2072,6 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'rollHistory': {
-        action = title('history.restore')
         if (c.action === 'close') return patch({ rollHistory: undefined })
         const draft = s.rollHistory
         if (c.action === 'open') {
@@ -2089,6 +2088,7 @@ export function mock(q: URLSearchParams): Transport {
             canRestore: !unreadable, unreadable, missingLooks: c.date === draft.dates[1] ? ['Amber'] : [] } })
         }
         if (!draft.canRestore) return
+        action = title('history.restoreBackup', draft.name)
         if (photo && !photo.isLocked) change((x) => ({ rating: x.rating === 5 ? 1 : 5 }), new Set([photo.id]))
         notice(t('studio.historyRestored', draft.changed ?? 0) + (photo ? leftLocked(s, [photo.id]) : ''), draft.locked ? 'locked' : undefined)
         s.rollHistory = undefined

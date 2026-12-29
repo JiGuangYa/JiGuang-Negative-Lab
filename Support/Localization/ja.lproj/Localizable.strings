@@ -2293,6 +2293,7 @@
 "windows.inspector.pause" = "この調整を一時的にオフ";
 "windows.inspector.resume" = "この調整をオンに戻す";
 "history.newSmartAlbum" = "スマートアルバムを作成";
+"history.restoreBackup" = "バックアップからロールを復元";
 "history.editSmartAlbum" = "スマートアルバムを編集";
 "history.renameSmartAlbum" = "スマートアルバムの名前を変更";
 "history.deleteSmartAlbum" = "スマートアルバムを削除";
