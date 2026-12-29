@@ -1,4 +1,4 @@
-import './design/glass.css'
+import './design/fluent.css'
 import { readableAccent } from './design/accent'
 import { createRoot } from 'react-dom/client'
 import { useEffect, useLayoutEffect } from 'react'

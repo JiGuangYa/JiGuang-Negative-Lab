@@ -118,18 +118,8 @@
   gap: 8px;
   font-size: 12px;
 }
-.hud > :global(.floating) {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px;
-}
 .hud > [role='status'][role] {
   bottom: calc(100% + 40px);
-}
-.hud button {
-  min-width: 0;
-  border-radius: 16px;
 }
 .hud select {
   max-width: 190px;

@@ -440,8 +440,8 @@ function SinglePhoto() {
       {box.showsOriginal && <span className={'floating ' + s.original}>{t('compare.original')}</span>}
       <div className={s.chrome}>
         <Marked mark={box.mark} />
-        <div className={s.hud} data-hud="">
-          <div className="floating">
+        <div className={'floating commandbar ' + s.hud} data-hud="">
+          <div>
             <Action data-feature="lightbox.previous" title={t('lightbox.previous') + '  ' + keyTitle('ArrowLeft') + ' / A'} icon={<ChevronLeft20Regular />} />
             <Action
               data-feature="lightbox.play"
@@ -451,7 +451,7 @@ function SinglePhoto() {
             />
             <Action data-feature="lightbox.next" title={t('lightbox.next') + '  ' + keyTitle('ArrowRight') + ' / D'} icon={<ChevronRight20Regular />} />
           </div>
-          <fieldset className="floating" data-feature="lightbox.mark" aria-label={t('lightbox.mark')} disabled={!can('contact.favorite')}>
+          <fieldset data-feature="lightbox.mark" aria-label={t('lightbox.mark')} disabled={!can('contact.favorite')}>
             <Rating value={a.rating} change={(rating) => mark({ rating })} />
             <B label={t('contact.label')} className="ghost" onClick={(e) => toggle('label', e.currentTarget)}>
               <Dot n={a.colorLabel} />
@@ -464,7 +464,7 @@ function SinglePhoto() {
               icon={a.isFavorite ? <Heart20Filled /> : <Heart20Regular />}
             />
           </fieldset>
-          <div className="floating">
+          <div>
             <Action data-feature="lightbox.backdrop" label={t('lightbox.backdrop') + ' · ' + t('lightbox.' + settings.backdrop)} icon={<i className={s.swatch} />} />
             <Action
               data-feature="lightbox.details"
@@ -483,7 +483,7 @@ function SinglePhoto() {
               onClick={(e) => toggle('options', e.currentTarget)}
             />
           </div>
-          <div className="floating">
+          <div>
             <Action data-feature="lightbox.close" title={t('lightbox.close') + '  ' + keyTitle('Escape')} icon={<Dismiss20Regular />} />
           </div>
         </div>

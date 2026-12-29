@@ -93,5 +93,5 @@
 }
 .bar button {
   min-width: 0;
-  border-radius: 16px;
+  border-radius: var(--control-radius);
 }

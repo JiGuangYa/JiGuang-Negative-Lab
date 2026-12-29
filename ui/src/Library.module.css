@@ -357,7 +357,6 @@ button.more {
   align-self: center;
   display: flex;
   align-items: center;
-  padding: 4px;
   margin: 0 8px 0 0;
   gap: 4px;
 }
@@ -370,9 +369,6 @@ button.more {
 }
 .strip .scroller {
   padding-top: 2px;
-}
-.strip :global(.floating) button {
-  border-radius: 50%;
 }
 .caption .scan {
   flex: none;
