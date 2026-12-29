@@ -41,7 +41,7 @@ package extension LibraryStore {
         if tetherDraft?.problem == .exportFolder { return .overlap }
         if let problem = tetherDestinationProblem { return problem }
         if let pause = exportPause { return pause.reason == .space ? .space : .folder }
-        if isExportQueuePausedForSave || !canWriteExportQueue { return .queue }
+        if isExportQueuePausedForSave || exportQueueProtectionNotice != nil { return .queue }
         return nil
     }
 
@@ -61,7 +61,7 @@ package extension LibraryStore {
 
     /// Compare components, including through a link to an existing parent of
     /// a not-yet-created roll or plan directory. "In" must not match "Inbox".
-    private static func overlaps(_ watch: URL, _ destination: URL) -> Bool {
+    private nonisolated static func overlaps(_ watch: URL, _ destination: URL) -> Bool {
         func components(_ url: URL) -> [String] {
             var folder = url.standardizedFileURL
             var suffix: [String] = []
@@ -93,6 +93,17 @@ package extension LibraryStore {
         return false
     }
 
+    /// A draft cannot interrupt jobs that were already queued. Starting a
+    /// session checks those jobs, and we check for retargeted links while it runs.
+    internal func checkTetherDestination(of job: ExportJob) throws {
+        guard let watch = tether?.folder else { return }
+        let directory = job.destinationURL.deletingLastPathComponent()
+        if Self.overlaps(watch, directory) || (directory != job.rootFolder && Self.overlaps(watch, job.rootFolder)) {
+            if tetherSettings.autoExport == true { stopTetherExport(.overlap) }
+            throw CocoaError(.fileWriteNoPermission)
+        }
+    }
+
     internal func tetherDestinationChanged() {
         guard tether != nil || tetherDraft != nil else { return }
         if let watch = tetherDraft?.folder {
@@ -102,15 +113,35 @@ package extension LibraryStore {
         refreshTetherDestination()
     }
 
-    /// Check on folder changes and watch ticks, never on every view redraw.
+    private nonisolated static func destinationProblem(
+        _ folder: URL?, watch: URL?, freeSpace: @Sendable (URL) -> Int?
+    ) -> TetherExportProblem? {
+        guard let folder else { return .folder }
+        if let watch, overlaps(watch, folder) { return .overlap }
+        guard ExportPause.isDirectory(folder), FileManager.default.isWritableFile(atPath: folder.path) else { return .folder }
+        return freeSpace(folder) == 0 ? .space : nil
+    }
+
+    /// Recheck on selection and immediately before adding a job.
     internal func refreshTetherDestination() {
-        let problem: TetherExportProblem?
-        if let folder = exportDestinationFolder {
-            if let watch = tether?.folder ?? tetherDraft?.folder, Self.overlaps(watch, folder) { problem = .overlap }
-            else if !ExportPause.isDirectory(folder) || !FileManager.default.isWritableFile(atPath: folder.path) { problem = .folder }
-            else if exportFreeSpace(folder) == 0 { problem = .space }
-            else { problem = nil }
-        } else { problem = .folder }
+        updateTetherDestination(Self.destinationProblem(
+            exportDestinationFolder, watch: tether?.folder ?? tetherDraft?.folder, freeSpace: exportFreeSpace
+        ))
+    }
+
+    /// Keep the switch usable when a disk comes back. Poll off the main
+    /// actor and discard an answer for an old session or folder.
+    internal func pollTetherDestination(_ id: UUID) async {
+        guard let folder = exportDestinationFolder, let watch = tether?.folder else { return }
+        let freeSpace = exportFreeSpace
+        let problem = await Task.detached(priority: .utility) {
+            Self.destinationProblem(folder, watch: watch, freeSpace: freeSpace)
+        }.value
+        guard !Task.isCancelled, tether?.id == id, exportDestinationFolder == folder else { return }
+        updateTetherDestination(problem)
+    }
+
+    private func updateTetherDestination(_ problem: TetherExportProblem?) {
         if tetherDestinationProblem != problem { tetherDestinationProblem = problem }
         if tether != nil, tetherSettings.autoExport == true, let reason = tetherExportProblem, reason != .convert {
             stopTetherExport(reason)
@@ -181,6 +212,7 @@ package extension LibraryStore {
     private func enqueueTetherExports(_ photos: [FilmAsset]) {
         refreshTetherDestination()
         guard let session = tether, let folder = exportDestinationFolder, tetherExportProblem == nil else { return }
+        guard canWriteExportQueue else { stopTetherExport(.queue); return }
         let scope = exportScope(of: photos)
         tether?.exports.failures.formUnion(scope.skipped.ids)
         guard !scope.ready.isEmpty else { return }

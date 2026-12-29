@@ -445,9 +445,7 @@ package extension LibraryStore {
             var encoding = false
             var freeWhileStaged: Int?
             do {
-                guard acceptExportFolder(job.destinationURL.deletingLastPathComponent()) else {
-                    throw CocoaError(.fileWriteNoPermission)
-                }
+                try checkTetherDestination(of: job)
                 // Never recreate the mount point of an unplugged disk.
                 if job.exportRoot != nil, !ExportPause.isDirectory(job.destinationURL.deletingLastPathComponent()) {
                     throw CocoaError(.fileNoSuchFile)
@@ -481,9 +479,7 @@ package extension LibraryStore {
                 guard var current = exportJobs.firstIndex(where: { $0.id == job.id }) else { continue }
                 var collisions = Set<URL>(), looks = 0, isSkipped = false
                 while true {
-                    guard acceptExportFolder(exportJobs[current].destinationURL.deletingLastPathComponent()) else {
-                        throw CocoaError(.fileWriteNoPermission)
-                    }
+                    try checkTetherDestination(of: exportJobs[current])
                     if replacement != nil, !mayStillReplace(exportJobs[current]) { replacement = nil }
                     if try output.commit(
                         to: exportJobs[current].destinationURL, replacing: replacement, canPublish: libraryWriter.canWrite

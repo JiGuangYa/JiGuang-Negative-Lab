@@ -81,12 +81,12 @@ package extension LibraryStore {
             }
             return
         }
+        // A quick export restores all three settings. Reject an unsafe
+        // destination before it can change a running capture.
+        if previous, let last = previousExport, !acceptExportFolder(last.folder) { return }
         exportSetupReason = nil
         exportDraftAssets = scope.ready
         exportDraftSkipped = scope.skipped
-        if exportDestinationFolder == nil {
-            exportDestinationFolder = storage.exportDestination ?? platform.defaultExportFolder
-        }
         endCastView()
         if previous, let last = previousExport {
             exportRecipe = last.recipe
@@ -94,6 +94,10 @@ package extension LibraryStore {
             exportSameName = last.policy
             enqueueExportDraft(quick: true)
             return
+        }
+        if exportDestinationFolder == nil, let folder = storage.exportDestination ?? platform.defaultExportFolder,
+           acceptExportFolder(folder) {
+            exportDestinationFolder = folder
         }
         if previous { exportSetupReason = StudioMessage("studio.firstExport", "首次导出，请先确认设置和保存位置。") }
         isShowingExportSetup = true

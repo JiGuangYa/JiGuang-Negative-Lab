@@ -224,6 +224,63 @@ struct TetherExportTests {
         if policy == .rename { #expect(store.exportJobs.first?.filename == "F-JNL-2.jpg") }
     }
 
+    @Test func previousExportCannotRedirectACaptureIntoItsWatch() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.store.stopTether(); library.close() }
+        let store = library.store, folder = try await setup(library)
+        let output = try #require(store.exportDestinationFolder)
+        store.previousExport = PreviousExport(recipe: .archivalTIFF, folder: folder, policy: .replace)
+        store.startTether()
+        store.beginExport([library.asset], previous: true)
+        #expect(store.alert != nil && store.exportJobs.isEmpty)
+        #expect(store.exportDestinationFolder == output && store.tetherAutoExports)
+        #expect(store.exportSameName == .rename && store.exportRecipe.format == .jpeg)
+        let file = try write("F.nef", in: folder)
+        try await poll(store, [file], 0, 1)
+        await store.exportQueueTask?.value
+        #expect(store.tether?.exports.exported == 1)
+        #expect(store.exportJobs.first?.destinationURL == output.appendingPathComponent("F-JNL.jpg"))
+    }
+
+    @Test func aNewDraftDoesNotBlockAJobFromTheLastSession() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.store.stopTether(); library.close() }
+        let store = library.store, folder = try await setup(library)
+        let output = try #require(store.exportDestinationFolder)
+        await library.engine.holdExports(true)
+        store.startTether()
+        try await poll(store, [write("F.nef", in: folder)], 0, 1)
+        store.stopTether()
+        store.exportDestinationFolder = nil
+        store.beginTether()
+        await store.setTetherFolder(output)?.value
+        #expect(store.tetherDraft?.problem == .exportFolder && store.startTether() == nil)
+        await library.engine.holdExports(false)
+        await store.exportQueueTask?.value
+        #expect(store.exportJobs.first?.status == .completed && !store.isExportQueuePaused)
+    }
+
+    @Test(arguments: [true, false])
+    func restoredDestinationAllowsDeliberateRestart(_ full: Bool) async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.store.stopTether(); library.close() }
+        let store = library.store, folder = try await setup(library)
+        let output = try #require(store.exportDestinationFolder)
+        store.startTether()
+        if full { store.exportFreeSpace = { _ in 0 } }
+        else { try FileManager.default.removeItem(at: output) }
+        try await poll(store, [], 0)
+        #expect(!store.tetherAutoExports && store.tetherExportProblem == (full ? .space : .folder))
+        store.exportFreeSpace = { _ in 10_000_000 }
+        try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
+        try await poll(store, [write("A.nef", in: folder)], 1, 2)
+        #expect(store.tetherExportProblem == nil && !store.tetherAutoExports && store.exportJobs.isEmpty)
+        store.setTetherAutoExport(true)
+        try await poll(store, [write("B.nef", in: folder)], 3, 4)
+        await store.exportQueueTask?.value
+        #expect(store.exportJobs.map(\.asset.filename) == ["B.nef"] && store.tether?.exports.stopped == nil)
+    }
+
     @Test(arguments: [true, false])
     func aFullOrMissingDestinationStopsOnlyExport(_ full: Bool) async throws {
         let library = try await DarkroomLibrary()

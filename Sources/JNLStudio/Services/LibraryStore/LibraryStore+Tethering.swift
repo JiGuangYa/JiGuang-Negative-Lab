@@ -153,7 +153,6 @@ package extension LibraryStore {
     func startTether() -> Task<Void, Never>? {
         guard tether == nil, let draft = tetherDraft, draft.canStart, let folder = draft.folder else { return nil }
         guard !conflictsWithExports(folder) else { tetherDraft?.problem = .exportFolder; return nil }
-        refreshTetherDestination()
         platform.defaults.set(folder.path, forKey: Self.tetherFolderDefaultsKey)
         tetherDraft = nil
         let target = draft.usesRoll ? draft.roll : nil
@@ -163,6 +162,7 @@ package extension LibraryStore {
         session.rollID = target?.id
         if target == nil { session.rig = scanRigs.current.map(preparedRig) }
         tether = session
+        refreshTetherDestination()
         tetherWatch = FolderWatch(known: allAssets.map(\.url))
         recordEvent(.tethered)
         let id = session.id, takesAll = draft.includesExisting, seen = draft.files
@@ -225,7 +225,9 @@ package extension LibraryStore {
     private var importedPaths: Set<String> { Set(allAssets.map(\.url.standardizedFileURL.path)) }
 
     private nonisolated static func look(in folder: URL, leavingOut exports: URL?) async -> [WatchedFile]? {
-        await Task.detached(priority: .utility) { FolderWatch.files(in: folder, leavingOut: exports) }.value
+        // An invalid destination stops exports, never the watch itself.
+        let excluded = exports?.standardizedFileURL.path == folder.standardizedFileURL.path ? nil : exports
+        return await Task.detached(priority: .utility) { FolderWatch.files(in: folder, leavingOut: excluded) }.value
     }
 
     private func watchTetherFolder(_ id: UUID, takingAll: Bool, seen: [URL]) async {
@@ -248,8 +250,9 @@ package extension LibraryStore {
     /// One directory listing and its clock reading. A disconnect keeps the
     /// watcher and the export ledger of this session intact.
     internal func pollTether(_ files: [WatchedFile]?, at now: Date, for id: UUID) async {
+        guard !Task.isCancelled, tether?.id == id else { return }
+        if tetherSettings.autoExport == true || tetherDestinationProblem != nil { await pollTetherDestination(id) }
         guard !Task.isCancelled, let session = tether, session.id == id else { return }
-        if tetherSettings.autoExport == true { refreshTetherDestination() }
         guard let files else {
             if !session.isOffline { tether?.isOffline = true }
             return
