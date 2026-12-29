@@ -22,14 +22,16 @@ package extension LibraryStore {
             let outputs = [(recipe: recipe, folder: root)]
                 + plans.map { (recipe: $0.recipe.normalized, folder: exportFolder(for: $0, in: root)) }
             let size = exportedPixelSize(asset)
-            return outputs.filter { !$0.recipe.isFlatMaster || asset.canExportMaster }.map { settings, folder in
+            return outputs.enumerated().filter { !$0.element.recipe.isFlatMaster || asset.canExportMaster }.map { index, output in
+                let (settings, folder) = output
                 let recipe = settings.forOutput(asset.adjustments, isConverted: asset.isConverted, hasColorLook: colorLook(for: asset) != nil)
                 return (asset, recipe, ExportRequest(
                     photo: asset.id, folder: folder,
                     baseName: exportBaseName(for: asset, sequence: sequences?[asset.id] ?? numbers[root] ?? 1, date: date, recipe: recipe) + recipe.filenameSuffix,
                     pathExtension: recipe.fileExtension,
                     estimatedBytes: size.map { recipe.estimatedBytes(width: $0.width, height: $0.height) },
-                    grayscale: settings.grayscale == true ? recipe.grayscale == true : nil
+                    grayscale: settings.grayscale == true ? recipe.grayscale == true : nil,
+                    mainOutput: index == 0, pictureSize: size
                 ))
             }
         }
@@ -69,6 +71,7 @@ package extension LibraryStore {
     /// Counts what the panel would do, shortly after its last change.
     func checkExport(recipe: ExportRecipe? = nil, folder: URL? = nil) {
         exportCheckTask?.cancel()
+        exportProjection = nil
         guard isShowingExportSetup, let folder = folder ?? exportDestinationFolder else {
             exportPreflight = nil
             return
@@ -88,25 +91,31 @@ package extension LibraryStore {
         }
         checkedExportDestination = destination
         let recipe = recipe ?? exportRecipe
+        if exportProofRecipe != nil, exportProofRecipe != recipe.normalized { cancelExportProof() }
         exportCheckTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(150))
             guard let self, !Task.isCancelled, isShowingExportSetup else { return }
             let requests = exportRequests(recipe: recipe, folder: folder, date: .now).map(\.request)
             let targets = exportTargets(exportSameName), freeSpace = exportFreeSpace
-            let check = Task.detached(priority: .userInitiated) { () throws -> (ExportDestination, ExportPreflight) in
+            let check = Task.detached(priority: .userInitiated) { () throws -> (ExportDestination, ExportPreflight, ExportProjection?) in
                 let verified = try destination.checked()
                 var targets = targets
                 let free = freeSpace(folder)
                 try verified.directory?.check(folder)
-                let result = targets.preflight(requests, freeBytes: free)
+                var projection = requests.first.flatMap { first in
+                    recipe.normalized.format == .jpeg ? ExportProjection(
+                        recipe: recipe.normalized, sampleID: first.photo, sampleGray: first.grayscale == true
+                    ) : nil
+                }
+                let result = targets.preflight(requests, freeBytes: free) { projection?.include($0) }
                 try verified.directory?.check(folder)
-                return (verified, result)
+                return (verified, result, projection)
             }
             let answer = await withTaskCancellationHandler { await check.result } onCancel: { check.cancel() }
             guard !Task.isCancelled, isShowingExportSetup, checkedExportDestination == destination else { return }
             let verified: ExportDestination
             var result: ExportPreflight
-            do { (verified, result) = try answer.get() }
+            do { (verified, result, exportProjection) = try answer.get() }
             catch {
                 exportPreflight = nil
                 exportSetupReason = ExportDestination.problem(error)
@@ -131,6 +140,7 @@ package extension LibraryStore {
     internal func endExportCheck() {
         exportCheckTask?.cancel()
         exportCheckTask = nil
+        exportProjection = nil
         checkedExportDestination = nil
         isProposedExportFolder = false
         exportPreflight = nil

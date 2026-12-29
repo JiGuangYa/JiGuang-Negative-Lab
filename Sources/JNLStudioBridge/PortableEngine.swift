@@ -20,6 +20,11 @@ package protocol ScanHeaderReader: ScanDecoder {
     func metadata(for url: URL) throws -> ImageMetadata
 }
 
+/// Native-size top-first JPEG rectangle, using its embedded profile.
+package protocol ExportProofDecoder: ScanDecoder {
+    func proof(_ jpeg: Data, x: Double, y: Double) throws -> (ExportProofCrop, LinearImage)
+}
+
 package struct DecodedScan: Sendable {
     package let image: LinearImage
     package let metadata: ImageMetadata
@@ -231,6 +236,7 @@ package final class PortableEngine: StudioImageEngine {
     private let cache: ScanCache
     private let thumbnails: ScanCache
     private let encoder: any ScanExporter
+    private let proofDecoder: (any ExportProofDecoder)?
     private let text: (any TextRasterizer)?
     package let largestScan: Int?
 
@@ -240,6 +246,7 @@ package final class PortableEngine: StudioImageEngine {
         cache = ScanCache(decoder)
         thumbnails = ScanCache(decoder)
         self.encoder = encoder
+        proofDecoder = decoder as? any ExportProofDecoder
     }
 
     package func measureFilmEdgeSource(
@@ -442,6 +449,13 @@ package final class PortableEngine: StudioImageEngine {
             coordinates[other.id] = try await request(other).filmStripCoordinates()
         }
         return .init(image: frame.image.studioImage, segmentation: frame.segmentation, rawCoordinates: coordinates)
+    }
+
+    package func readExportProof(_ jpeg: Data, x: Double, y: Double) throws -> (ExportProofCrop, StudioImage) {
+        guard let proofDecoder else { throw ExportProofFailure.failed }
+        let (crop, tile) = try proofDecoder.proof(jpeg, x: x, y: y)
+        try Task.checkCancellation()
+        return try (crop, RenderedPixels(exportProof: tile).studioImage)
     }
 
     package func export(asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,

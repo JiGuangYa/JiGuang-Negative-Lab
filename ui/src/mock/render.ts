@@ -1,5 +1,5 @@
 import type {
-  RadialLocalAdjustment, ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, HealSpot, MonochromeSettings, NormalizedPoint, NormalizedRect, PhotoPrintSettings, PixelRequest,
+  ExportProofCrop, ExportRecipe, RadialLocalAdjustment, ContactSheetAnnotation, ContactSheetRecipe, ExportFrame, FilmAsset, HealSpot, MonochromeSettings, NormalizedPoint, NormalizedRect, PhotoPrintSettings, PixelRequest,
 } from '../bridge/generated/studio'
 import { curveValues } from '../bridge/curve'
 import { around, flipY } from '../bridge/picture'
@@ -9,6 +9,7 @@ import { contactGrid, contactPage, frame, full, paperGrades } from '../bridge/ge
 import { printMap, type MapPage } from './printMap'
 type Work = {
   request: PixelRequest
+  proof?: { recipe: ExportRecipe; crop: ExportProofCrop }
   key: string
   index: number
   asset: FilmAsset
@@ -50,7 +51,9 @@ async function drain() {
   try {
     if (job.contact) await Promise.all(job.contact.cells.map((cell) => prepare(cell.index)))
     else await prepare(job.index)
-    const { width, height, data } = job.contact
+    const { width, height, data } = job.proof
+      ? await demoJPEG(job, job.proof)
+      : job.contact
       ? contactSheet(job, job.contact)
       : job.request.frame
         ? framed(render(job), job.request.frame, job.caption!)
@@ -81,6 +84,30 @@ async function drain() {
     setTimeout(drain, 0)
   }
 }
+// Browser demo only. Compress a small mock fixture and reopen it at 1:1.
+async function demoJPEG(job: Work, { recipe, crop }: NonNullable<Work['proof']>) {
+  const { fullWidth, fullHeight, left, top, width, height } = crop
+  const source = render({ ...job, request: { ...job.request, maxDimension: fullWidth } })
+  const canvas = new OffscreenCanvas(fullWidth, fullHeight), c = canvas.getContext('2d')!
+  const fixture = await createImageBitmap(source)
+  c.drawImage(fixture, 0, 0, fullWidth, fullHeight)
+  fixture.close()
+  if (recipe.sharpening) {
+    const detail = c.getImageData(0, 0, fullWidth, fullHeight)
+    const pixels = detail.data, original = pixels.slice()
+    const strength = { low: 0.3, standard: 0.6, high: 1 }[recipe.sharpening.strength]
+    for (let i = 4; i < pixels.length - 4; i++) {
+      pixels[i] += strength * (original[i] - (original[i - 4] + original[i + 4]) / 2)
+    }
+    c.putImageData(detail, 0, 0)
+  }
+  const jpeg = await canvas.convertToBlob({ type: 'image/jpeg', quality: recipe.jpegQuality })
+  const decoded = await createImageBitmap(jpeg)
+  c.drawImage(decoded, 0, 0)
+  decoded.close()
+  return c.getImageData(left, top, width, height)
+}
+
 type Context = OffscreenCanvasRenderingContext2D
 // Resolve against the page's virtual host even in the hashed worker bundle.
 // Decode once per scene, off the UI thread. Keep the transparent failures in

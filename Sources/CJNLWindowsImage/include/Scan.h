@@ -22,6 +22,9 @@ void jnl_exif(const uint16_t *path, JNLScan *scan);
 int32_t jnl_scan_open(const uint16_t *path, uint32_t limit, JNLScan *scan);
 int32_t jnl_scan_read(JNLScan *scan, float *pixels, float *infrared);
 void jnl_scan_close(JNLScan *scan);
+// The JPEG bytes stay alive and unchanged through close, on the same thread.
+int32_t jnl_proof_open(const uint8_t *jpeg, uint32_t count, JNLScan *scan);
+int32_t jnl_proof_read(JNLScan *scan, uint32_t left, uint32_t top, uint32_t width, uint32_t height, float *pixels);
 int32_t jnl_raw_open(const uint16_t *path, uint32_t limit, JNLScan *scan);
 int32_t jnl_raw_read(JNLScan *scan, float *pixels, uint8_t *clipping, int legacy);
 void jnl_raw_close(JNLScan *scan);

@@ -58,6 +58,14 @@ extension StudioBridge {
             } else {
                 s.checkExport(recipe: c.recipe, folder: try exportFolder(c.folder))
             }
+        case .exportProof:
+            let c = try read(ExportProofCommand.self)
+            guard let recipe = c.recipe else { s.cancelExportProof(token: c.token); return }
+            guard s.isShowingExportSetup, let id = c.assetID, id == s.exportDraftAssets.first?.id,
+                  let asset = s.asset(id: id), renderRevision(for: asset) == c.renderRevision,
+                  recipe.normalized.format == .jpeg, let x = c.x, let y = c.y,
+                  (0...1).contains(x), (0...1).contains(y) else { throw StudioError.invalid }
+            s.requestExportProof(token: c.token, recipe: recipe, x: x, y: y)
         case .cancelExport:
             if try read(CancelExportCommand.self).settings == true {
                 s.cancelExportSettings()

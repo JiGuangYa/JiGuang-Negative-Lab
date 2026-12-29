@@ -18,6 +18,10 @@ Select photos and choose [Export current photo](app:command/exportSelection).
 - JPEG always has 8 bits.
 - Photos that are not developed or are offline are skipped and listed.
 
+Choose **Preview JPEG at 100%** to inspect the first ready photo with the main JPEG recipe. JNL encodes one temporary file with the actual export settings and reopens it. Each output pixel occupies one display pixel. Use the horizontal and vertical sliders or focus them with Tab and press the arrow keys. Coordinates start at the top left. Adjust quality, size or sharpening to compare the same part of the picture. Close the preview to cancel. Nothing enters the queue or the export folder.
+
+The sample’s byte count covers the complete JPEG. JNL estimates the other files by output dimensions, with rough figures for extra plans and different colour modes. Grain and detail can change the result. Totals round up to whole kB (1,000 bytes), exclude same-name skips and flag missing sizes. The separate disk-space check accounts for replaced files. Preview is unavailable above 100 million source or output pixels, above 128 MiB per JPEG or when memory is tight. The platform’s scan limit also applies.
+
 For grading in another app, choose **Picture → Flat master**. JNL writes a 16-bit TIFF ending in `-flat.tif` for each developed negative. It keeps framing, crop, straightening, rotation and dust repairs. It skips white balance, tone, curves, the mixer, grading, LUTs, masks, black-and-white toning, sharpening and margins. Keep the embedded density profile when opening it. To get both files, save the master as a plan, switch back to **Finished**, choose JPEG and tick the master plan.
 
 Next time, [Export with Previous Settings](app:command/exportPrevious) does the same again.

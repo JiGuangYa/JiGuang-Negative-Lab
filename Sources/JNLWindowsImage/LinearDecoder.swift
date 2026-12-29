@@ -126,3 +126,27 @@ private extension JNLScan {
             sourceOrientation: Int(orientation), capturedAt: captured, mayHaveInfraredChannel: infrared != 0)
     }
 }
+
+extension WindowsImageDecoder {
+    /// Only the requested, non-resampled rectangle is converted to linear
+    /// sRGB. Keep the stream and all of its COM objects on this thread.
+    package static func proof(_ jpeg: Data, x: Double, y: Double) throws -> (ExportProofCrop, LinearImage) {
+        guard !jpeg.isEmpty, let count = UInt32(exactly: jpeg.count) else {
+            throw WindowsImageDecoderError.invalidDecodedBuffer
+        }
+        return try jpeg.withUnsafeBytes { bytes in
+            var scan = JNLScan()
+            defer { jnl_scan_close(&scan) }
+            let opened = jnl_proof_open(bytes.bindMemory(to: UInt8.self).baseAddress, count, &scan)
+            guard opened == 0 else { throw WindowsImageDecoderError.windowsImagingFailure(opened) }
+            let crop = try ExportProofCrop(width: Int(scan.width), height: Int(scan.height), x: x, y: y)
+            var pixels = [SIMD4<Float>](repeating: .zero, count: crop.width * crop.height)
+            let result = pixels.withUnsafeMutableBytes {
+                jnl_proof_read(&scan, UInt32(crop.left), UInt32(crop.top), UInt32(crop.width), UInt32(crop.height),
+                               $0.bindMemory(to: Float.self).baseAddress)
+            }
+            guard result == 0 else { throw WindowsImageDecoderError.windowsImagingFailure(result) }
+            return try (crop, LinearImage(width: crop.width, height: crop.height, pixels: pixels))
+        }
+    }
+}

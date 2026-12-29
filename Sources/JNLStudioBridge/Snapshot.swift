@@ -249,6 +249,8 @@ extension StudioBridge {
             previousExportSummary: s.previousExportSummary,
             exportSkipped: s.isShowingExportSetup && !s.exportDraftSkipped.ids.isEmpty ? s.exportDraftSkipped : nil,
             exportSameName: s.exportSameName, exportPreflight: s.exportPreflight,
+            exportProof: s.exportProof, exportProofBlock: s.isShowingExportSetup ? s.exportProofBlock : nil,
+            exportProofEstimate: s.exportProofEstimate,
             exportRecipe: s.exportRecipe, exportPlans: s.exportPlans, exportDestinationFolder: (s.exportSetupFolder ?? platform.defaultExportFolder)?.path ?? "",
             exportSettingsFolder: s.exportSettingsFolder?.path,
             exportJobs: s.exportJobs.map(JobSummary.init),

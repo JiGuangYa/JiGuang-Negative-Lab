@@ -679,6 +679,32 @@
       },
       "required": []
     },
+    "ExportProofCommand": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string"
+        },
+        "recipe": {
+          "$ref": "#/$defs/ExportRecipe"
+        },
+        "assetID": {
+          "type": "string"
+        },
+        "renderRevision": {
+          "type": "integer"
+        },
+        "x": {
+          "type": "number"
+        },
+        "y": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "token"
+      ]
+    },
     "SelectCommand": {
       "type": "object",
       "properties": {
@@ -4109,6 +4135,36 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "exportProof"
+            },
+            "token": {
+              "type": "string"
+            },
+            "recipe": {
+              "$ref": "#/$defs/ExportRecipe"
+            },
+            "assetID": {
+              "type": "string"
+            },
+            "renderRevision": {
+              "type": "integer"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "type",
+            "token"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "select"
             },
             "id": {
@@ -6661,6 +6717,15 @@
         },
         "exportPreflight": {
           "$ref": "#/$defs/ExportPreflight"
+        },
+        "exportProof": {
+          "$ref": "#/$defs/ExportProofState"
+        },
+        "exportProofBlock": {
+          "$ref": "#/$defs/ExportProofFailure"
+        },
+        "exportProofEstimate": {
+          "$ref": "#/$defs/ExportProofEstimate"
         },
         "exportRecipe": {
           "$ref": "#/$defs/ExportRecipe"
@@ -9402,6 +9467,123 @@
         "tooSmall"
       ]
     },
+    "ExportProofState": {
+      "type": "object",
+      "properties": {
+        "token": {
+          "type": "string"
+        },
+        "info": {
+          "$ref": "#/$defs/ExportProofInfo"
+        },
+        "failure": {
+          "$ref": "#/$defs/ExportProofFailure"
+        }
+      },
+      "required": [
+        "token"
+      ]
+    },
+    "ExportProofInfo": {
+      "type": "object",
+      "properties": {
+        "assetID": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer"
+        },
+        "crop": {
+          "$ref": "#/$defs/ExportProofCrop"
+        },
+        "grayscale": {
+          "type": "boolean"
+        },
+        "colorSpace": {
+          "$ref": "#/$defs/ExportColorSpace"
+        }
+      },
+      "required": [
+        "assetID",
+        "bytes",
+        "crop",
+        "grayscale",
+        "colorSpace"
+      ]
+    },
+    "ExportProofCrop": {
+      "type": "object",
+      "properties": {
+        "fullWidth": {
+          "type": "integer"
+        },
+        "fullHeight": {
+          "type": "integer"
+        },
+        "left": {
+          "type": "integer"
+        },
+        "top": {
+          "type": "integer"
+        },
+        "width": {
+          "type": "integer"
+        },
+        "height": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "fullWidth",
+        "fullHeight",
+        "left",
+        "top",
+        "width",
+        "height"
+      ]
+    },
+    "ExportProofFailure": {
+      "enum": [
+        "busy",
+        "locked",
+        "offline",
+        "changed",
+        "large",
+        "failed",
+        "analysis"
+      ]
+    },
+    "ExportProofEstimate": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "integer"
+        },
+        "skipped": {
+          "type": "integer"
+        },
+        "sampleSkipped": {
+          "type": "boolean"
+        },
+        "missing": {
+          "type": "integer"
+        },
+        "rough": {
+          "type": "integer"
+        },
+        "kilobytes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "files",
+        "skipped",
+        "sampleSkipped",
+        "missing",
+        "rough",
+        "kilobytes"
+      ]
+    },
     "ExportPlans": {
       "type": "object",
       "properties": {
@@ -11639,6 +11821,9 @@
         },
         "match": {
           "$ref": "#/$defs/MatchPicture"
+        },
+        "proofToken": {
+          "type": "string"
         }
       },
       "required": [

@@ -139,6 +139,7 @@ package final class StudioBridge {
     package func disconnect() {
         generation &+= 1
         store.cancelExportSettings()
+        store.cancelExportProof()
         subscribed = false
         lastState = nil
         pendingState?.cancel()
@@ -351,6 +352,17 @@ package final class StudioBridge {
                         // Draft input follows its edit on the same transport, ahead
                         // of the coalesced state. Bind it to that live revision.
                         guard let asset = store.asset(id: p.assetID) else { throw CancellationError() }
+                        if p.purpose == "exportProof" || p.proofToken != nil {
+                            guard p.purpose == "exportProof", let token = p.proofToken,
+                                  store.exportProof?.token == token, store.exportProof?.info?.assetID == asset.id,
+                                  store.exportProofBlock == nil, renderRevision(for: asset) == p.renderRevision,
+                                  frames[p.purpose]?.0 == uuid,
+                                  let raster = store.exportProofImage?.storage as? RenderedPixels else {
+                                throw StudioError.invalid
+                            }
+                            try sendPixels(p, raster)
+                            return try reply(nil as Bool?)
+                        }
                         if p.contactSheet != nil || p.photoPrint != nil || p.recipe != nil || p.printMap == true {
                             let page = if p.printMap == true {
                                 try await store.printMapImage(maxDimension: p.maxDimension)

@@ -153,6 +153,14 @@ export type SameNamePolicy = "rename" | "skip" | "replace"
 export interface CancelExportCommand {
   settings?: boolean
 }
+export interface ExportProofCommand {
+  token: string
+  recipe?: ExportRecipe
+  assetID?: string
+  renderRevision?: number
+  x?: number
+  y?: number
+}
 export interface SelectCommand {
   id?: string
   mode?: Selection
@@ -1022,6 +1030,9 @@ export interface StudioState {
   exportSkipped?: ExportSkipped
   exportSameName: SameNamePolicy
   exportPreflight?: ExportPreflight
+  exportProof?: ExportProofState
+  exportProofBlock?: ExportProofFailure
+  exportProofEstimate?: ExportProofEstimate
   exportRecipe: ExportRecipe
   exportPlans: ExportPlans
   exportDestinationFolder: string
@@ -1720,6 +1731,35 @@ export interface ExportPrintCheck {
   pixelsPerInch: number
   tooSmall: number
 }
+export interface ExportProofState {
+  token: string
+  info?: ExportProofInfo
+  failure?: ExportProofFailure
+}
+export interface ExportProofInfo {
+  assetID: string
+  bytes: number
+  crop: ExportProofCrop
+  grayscale: boolean
+  colorSpace: ExportColorSpace
+}
+export interface ExportProofCrop {
+  fullWidth: number
+  fullHeight: number
+  left: number
+  top: number
+  width: number
+  height: number
+}
+export type ExportProofFailure = "busy" | "locked" | "offline" | "changed" | "large" | "failed" | "analysis"
+export interface ExportProofEstimate {
+  files: number
+  skipped: number
+  sampleSkipped: boolean
+  missing: number
+  rough: number
+  kilobytes: number
+}
 export interface ExportPlans {
   plans: ExportPlan[]
   selected: string[]
@@ -2259,6 +2299,7 @@ export interface PixelRequest {
   strip?: TestStripValues
   printMap?: boolean
   match?: MatchPicture
+  proofToken?: string
 }
 export type RecipePicture = "card" | "before" | "after"
 export type MatchPicture = "before" | "after"
@@ -2341,6 +2382,7 @@ export type StudioCommand =
   | ({ type: "prepareExport" } & PrepareExportCommand)
   | ({ type: "checkExport" } & CheckExportCommand)
   | ({ type: "cancelExport" } & CancelExportCommand)
+  | ({ type: "exportProof" } & ExportProofCommand)
   | ({ type: "select" } & SelectCommand)
   | ({ type: "browse" } & BrowseCommand)
   | ({ type: "mark" } & MarkCommand)

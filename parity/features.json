@@ -3924,6 +3924,19 @@
     ]
   },
   {
+    "id": "export.proof",
+    "area": "export",
+    "titleZh": "以 100% 预览 JPEG 并估算输出大小",
+    "titleEn": "Preview JPEG at 100% and estimate output size",
+    "mac": "Sources/JNLApp/Views/ExportProofView.swift#ExportProofView",
+    "windows": "ui/src/ExportProof.tsx#ExportProof",
+    "tests": [
+      "Tests/JNLStudioTests/ExportProofTests.swift",
+      "Tests/JNLExportProofTests/ExportProofPixelTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "export.quality",
     "area": "export",
     "titleZh": "JPEG品质",

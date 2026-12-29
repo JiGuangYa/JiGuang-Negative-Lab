@@ -147,6 +147,8 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
         recipe: ExportRecipe,
         metadata: ExportMetadata?
     ) async throws -> Bool
+    /// A colour-managed, unscaled region from a completed JPEG.
+    func readExportProof(_ jpeg: Data, x: Double, y: Double) async throws -> (ExportProofCrop, StudioImage)
     func suggestHealSource(
         for asset: FilmAsset,
         spot: HealSpot,
@@ -180,6 +182,10 @@ package extension StudioImageEngine {
     }
 
     var largestScan: Int? { nil }
+
+    func readExportProof(_ jpeg: Data, x: Double, y: Double) async throws -> (ExportProofCrop, StudioImage) {
+        throw ExportProofFailure.failed
+    }
 
     func page(
         for asset: FilmAsset, colorLook: ColorLook?, flatFieldProfile: FlatFieldProfile?,

@@ -74,3 +74,9 @@ package struct WindowsScanExporter: ScanExporter {
         try WindowsImageEncoder.jpeg(raster, quality: quality)
     }
 }
+
+extension WindowsScanDecoder: ExportProofDecoder {
+    package func proof(_ jpeg: Data, x: Double, y: Double) throws -> (ExportProofCrop, LinearImage) {
+        try WindowsImageDecoder.proof(jpeg, x: x, y: y)
+    }
+}
