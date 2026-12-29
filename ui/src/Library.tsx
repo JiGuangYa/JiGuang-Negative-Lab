@@ -57,7 +57,7 @@ import { GuideLink } from './Guide'
 import { Badge, B, Menu, MenuItem, SubMenu, below, type Position, Pick, Check, Rating, Colors, Dot, composing } from './design/Controls'
 import { labels, ranges } from './bridge/generated/spec'
 import type { LibrarySection, FilmAsset, FilmRoll, RollGroup, LibraryFilter, PhotoAlbumState, SmartAlbum } from './bridge/generated/studio'
-import { albumAction, albumEditRefusal, can, canRoll, execute, mark, ownAlbum, rollCommand, rowLabel } from './commands'
+import { albumAction, albumEditRefusal, can, canRoll, execute, mark, ownAlbum, rollCommand, rowLabel, rowRefusal } from './commands'
 import { developed, filmKind, spokenName, stitchPart } from './film'
 import s from './Library.module.css'
 const ImageMultiple20 = bundleIcon(ImageMultiple20Filled, ImageMultiple20Regular)
@@ -549,6 +549,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           </SubMenu>
           {offline && <Action data-feature="library.relink" {...target('relinkPhoto')} />}
           <Action data-feature="inspector.frame.split" {...target('split')} />
+          <Action menu data-feature="photo.three-light" aria-description={can('photo.three-light') ? undefined : rowRefusal('photo.three-light', get())} {...target('threeLight')} />
           {can('photo.stitch') && <Action menu data-feature="photo.stitch" {...target('stitch')} />}
           <Action menu data-feature="version.create" {...target('virtualCopy')} />
           <Action menu data-feature="contact.reveal" {...target('reveal')} />

@@ -902,7 +902,10 @@ struct FilmPreviewView: View {
                         .progressViewStyle(.linear)
                         .frame(width: 90)
                     // jnl-feature: stitch.progress
-                    Text(progress.stitching.map {
+                    Text(progress.threeLight.map {
+                        L10n.catalogueTitle("windows.rgb.progress", fallback: "正在合成 %@ 组 RGB 底片").replacingOccurrences(of: "%@", with: "\($0)")
+                            + "  \(progress.completed)%"
+                    } ?? progress.stitching.map {
                         L10n.catalogueTitle("windows.stitch.progress", fallback: "正在拼接 %@ 张").replacingOccurrences(of: "%@", with: "\($0)")
                             + "  \(progress.completed)%"
                     } ?? L10n.catalogueTitle("windows.share.preparing", fallback: "正在准备照片") + "  \(progress.completed) / \(progress.total)")

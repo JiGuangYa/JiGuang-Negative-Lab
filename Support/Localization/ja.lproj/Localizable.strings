@@ -3361,3 +3361,32 @@
 "windows.automation.cli" = "コマンドラインで現像";
 "windows.automation.shortcuts-export" = "PowerShell で現像して書き出す";
 "windows.automation.shortcuts-import" = "フォルダを 1 ロールとして読み込む";
+
+/* Three-light negatives */
+"command.threeLight" = "RGB 撮影を合成…";
+"windows.photo.three-light" = "RGB 撮影を合成…";
+"windows.rgb.title" = "RGB 撮影を合成";
+"windows.rgb.hint" = "ファイル名順に並んでいます。各組が同じコマの3枚か確認し、光源の順序を選んでください。過不足があればキャンセルして選び直してください。";
+"windows.rgb.order" = "組 %@ の光源の順序";
+"windows.rgb.choose" = "順序を選択";
+"windows.rgb.gain" = "%@ のゲイン";
+"windows.rgb.reference" = "同じ機材で無彩色の基準を測定し、目標値を各色のリニア測定値で割ります。ゲインは 0.0625 から 16 の範囲で、一致する場合は 1 を入力します。";
+"windows.rgb.check" = "各組のファイルと光源の順序を確認し、校正したゲインを3色分入力してください。";
+"windows.rgb.target" = "各組から16ビットのリニア TIFF を1枚作成し、元画像と同じ場所に新規フォルダを作って保存します。";
+"windows.rgb.combine" = "確認して合成";
+"windows.rgb.photo" = "三色光合成ネガ";
+"windows.rgb.progress" = "RGB 撮影を合成中 · %@ 組";
+"windows.rgb.done" = "RGB ネガを %@ 枚作成し、「%@」に保存しました";
+"windows.rgb.cancelled" = "RGB 合成をキャンセルしました";
+"windows.rgb.failure" = "RGB 撮影を合成できませんでした。%@";
+"windows.rgb.changed" = "元画像またはロールが変更されました。ファイルを確認して選び直してください。";
+"windows.rgb.duplicate" = "同じ画像が重複しています。光源ごとに別の元画像を選んでください。";
+"windows.rgb.space" = "元画像と一時ファイルのディスクに空き容量を確保してください。";
+"windows.rgb.size" = "同じサイズの元画像を使ってください。短辺は128ピクセル以上、画素数は1億画素以下です。";
+"windows.rgb.signal" = "選択したチャンネルの信号や細部が不足しています。光源の順序と露出を確認してください。";
+"windows.rgb.clipped" = "黒つぶれまたは白飛びがあります。露出を調整して撮り直してください。";
+"windows.rgb.moved" = "移動や変形が大きすぎます。カメラを固定し、フィルムを平らにしてください。";
+"windows.rgb.evidence" = "同じコマか確認できません。組み合わせを確認し、各所に細部が写った画像を選んでください。";
+"windows.rgb.partial" = "画像を最後まで読み取れません。転送が完了してからファイルを確認してください。";
+"windows.rgb.busy" = "現在の操作を完了またはキャンセルしてください。";
+"windows.rgb.select" = "同じロールとフォルダにある元画像を3枚ずつ、1〜12組選んでください。";

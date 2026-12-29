@@ -56,6 +56,7 @@ export type Sheet =
   | 'filmStock'
   | 'rollHistory'
   | 'newPhotos'
+  | 'threeLight'
   | 'yearbook'
   | 'web'
   | 'level'
@@ -346,6 +347,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.stockDraft && prev.state.stockDraft && prev.sheet === 'filmStock') patch.sheet = undefined
   if (state.rollHistory && !prev.state.rollHistory) patch.sheet = 'rollHistory'
   if (!state.rollHistory && prev.state.rollHistory && prev.sheet === 'rollHistory') patch.sheet = undefined
+  if (state.threeLightDraft && !prev.state.threeLightDraft) patch.sheet = 'threeLight'
+  if (!state.threeLightDraft && prev.state.threeLightDraft && prev.sheet === 'threeLight') patch.sheet = undefined
   if (state.newPhotosDraft && !prev.state.newPhotosDraft) patch.sheet = 'newPhotos'
   if (!state.newPhotosDraft && prev.state.newPhotosDraft && prev.sheet === 'newPhotos') patch.sheet = undefined
   if (state.moveDraft && !prev.state.moveDraft) patch.sheet = 'movePhotos'

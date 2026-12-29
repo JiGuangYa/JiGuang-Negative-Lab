@@ -606,6 +606,17 @@ JNL 不直接控制相机。它盯着一个文件夹，相机软件把照片存�
 每张新照片首次分析完成后就会加入导出队列。联机栏显示已导出和失败的张数。如果整卷的片基、白点或共用密度范围改变了照片的样子，联机栏会提示有几张需要更新。点“重新导出”只更新这几张，仍按选好的方式处理同名文件。
 
 磁盘已满或找不到导出文件夹时，自动导出会停止，收片照常。检查队列后，可以在联机翻拍选项里重新打开自动导出。结束联机翻拍后，队列里的照片会继续导出。
+
+<!-- topic: three-light -->
+## 三色光翻拍同一格底片
+压平底片，固定相机，锁定对焦、光圈和白平衡。每格分别用红、绿、蓝三种光各拍一张，每种灯光保持各自的曝光设置。用连续编号保存整张原片。联机翻拍时请等文件传完。合成不会改变联机选项。如果不想单独导出每次翻拍，请自行关闭自动导出。
+
+1. 用均匀的中性目标或没有底片的空光路校准。相机、光源、拍摄设置、解码方式和平场要与翻拍时一致。取一块干净、没有过曝的区域，测量各灯对应线性通道的中位数。用同一个目标值分别除以实测值。红、绿、蓝读数为 0.25、0.50、0.40，目标值为 0.50 时，三个增益依次填 2、1、1.25。不要用画面平均颜色或橙色片基校准。
+2. 在同一胶卷和文件夹中选 3 到 36 张整张原片，选择[合成 RGB 底片](app:command/threeLight)。每三张按文件名分组，与传输完成顺序无关。逐组核对文件名，选实际亮灯顺序。漏拍、重复或混入别的照片时，请取消并重新选择。后来收到的照片不会加入这次合成。
+3. 填入三个校准增益并确认。JNL 在显影前读取全分辨率线性 sRGB 中与灯光对应的通道。单色相机的三个通道相同。以红光为基准校正小幅平移和旋转，裁掉未覆盖的边缘。高光超出白点时，三个通道按相同比例缩小。单色照片本身无法识别灯光，只有确定顺序和校准值时才确认。
+4. 每组生成一张尚未去色罩的 16 位线性 sRGB TIFF，在原片旁新建的 RGB 文件夹中保存。按彩色负片去色罩后即可打印或导出。撤销会从图库移除这一批合成照片，保留文件以便重做。
+
+原片不完整、重复、曝光截断、尺寸不同、细节不足或移动过大时无法合成。请检查分组、曝光和对齐，必要时重拍，让画面各处都有清晰细节。取消或失败时不会添加照片。为临时文件和全部 TIFF 留出磁盘空间。意外中断后，先查看是否已有完整的 RGB 文件夹。
 """#)
 
     private static let chinese17 = Chapter(id: "17-backup-moving", text: #"""
@@ -784,6 +795,7 @@ JNL 会先问你，不会直接覆盖。你可以从最近的备份恢复，也�
 | --- | --- | --- |
 | 导入胶片… | `⌘I` | `Ctrl+I` |
 | 联机翻拍… | `⌘T` | `Ctrl+T` |
+| 合成 RGB 底片… | `⇧⌘G` | `Ctrl+Shift+G` |
 | 导出当前照片… | `⇧⌘E` | `Ctrl+Shift+E` |
 | 按上次设置导出 | `⌥⇧⌘E` | `Ctrl+Alt+Shift+E` |
 | 显示导出队列 | `⇧⌘J` | `Ctrl+Shift+J` |
@@ -1528,6 +1540,17 @@ Turn on “Convert negatives”, choose a writable export folder and select the 
 Each new photo joins the export queue once its first analysis finishes. The bar counts exports and failures. If the roll’s film base, white point or shared range changes a picture, the bar counts it as out of date. Choose “Export again” to update just those photos using the same file conflict rule.
 
 A full disk or a missing folder stops auto export. Photos keep coming in. Check the queue, then turn auto export back on in the capture options. Ending capture lets queued files finish.
+
+<!-- topic: three-light -->
+## One negative under three lights
+Keep the film flat and the camera fixed. Lock focus, aperture and white balance. Photograph each frame three times under separate red, green and blue lights. Use consistent exposure settings for each light. Save whole originals with increasing file numbers. For tethering, wait for the files to finish arriving. Capture settings stay as chosen. Turn off auto export yourself if you do not want separate exports of the exposures.
+
+1. Calibrate with a uniform neutral target or a clear light path without film. Use the same camera, lights, settings, decoder and flat field as the scans. Measure the matching linear channel for each light, using the median of a clean, unclipped area. Divide one target level by each reading. For readings 0.25, 0.50 and 0.40 and a target of 0.50, enter 2, 1 and 1.25 in R, G, B order. Never balance the average colour of the scene or the orange mask.
+2. Select 3 to 36 whole originals in one folder and roll. Choose [Combine RGB exposures](app:command/threeLight). The groups follow filename order, even when transfers finish out of order. Check every name and choose each group’s actual light order. Cancel and reselect if a shot is missing, repeated or unrelated. Later arrivals stay outside this review.
+3. Enter your three calibrated gains and confirm. JNL reads the matching component of each full-resolution linear sRGB scan before development. On a monochrome camera the components are equal. It aligns small shifts and turns against red, trims the uncovered edges and reduces all channels by the same factor if highlights exceed white. Only confirm if you know the order and calibration. Monochrome files alone cannot identify the light.
+4. Each group adds one undeveloped 16-bit linear sRGB TIFF in a new RGB folder beside the originals. Convert it like a colour negative to print or export. Undo removes the batch from the library and keeps its files for Redo.
+
+JNL refuses incomplete, duplicate, clipped or mismatched shots, weak detail and excessive movement. Check the group, exposure and alignment. Reshoot with visible detail across the frame if needed. A cancelled or failed batch adds no photos. Keep space available for temporary files and all TIFFs. After an interruption, look for a complete RGB folder before trying again.
 """#)
 
     private static let english17 = Chapter(id: "17-backup-moving", text: #"""
@@ -1706,6 +1729,7 @@ Choose [Crop](app:command/crop) or [Calibrate with color chart](app:command/cali
 | --- | --- | --- |
 | Import film… | `⌘I` | `Ctrl+I` |
 | Tethered capture… | `⌘T` | `Ctrl+T` |
+| Combine RGB exposures… | `⇧⌘G` | `Ctrl+Shift+G` |
 | Export current photo… | `⇧⌘E` | `Ctrl+Shift+E` |
 | Export with Previous Settings | `⌥⇧⌘E` | `Ctrl+Alt+Shift+E` |
 | Show export queue | `⇧⌘J` | `Ctrl+Shift+J` |

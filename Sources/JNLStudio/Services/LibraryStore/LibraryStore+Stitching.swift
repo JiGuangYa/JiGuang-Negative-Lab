@@ -184,11 +184,18 @@ package extension FilmAsset {
     var isStitched: Bool { stitchedFrom != nil }
 
     /// The flat field is in the file already.
-    var isEvenAlready: Bool { isRetouched || isStitched }
+    var isEvenAlready: Bool { isRetouched || isStitched || threeLightFrom != nil }
 
     /// Film, frame and marks of the first shot. Its development is not taken
     /// over: the frame is another one now.
     internal mutating func becomeStitched(from first: FilmAsset, parts: [UUID], at target: URL) {
+        inheritScanDetails(from: first, at: target)
+        isSlide = first.isSlide
+        isBlackAndWhite = first.isBlackAndWhite
+        stitchedFrom = parts
+    }
+
+    internal mutating func inheritScanDetails(from first: FilmAsset, at target: URL) {
         url = target
         filename = target.lastPathComponent
         capturedAt = first.capturedAt
@@ -200,9 +207,6 @@ package extension FilmAsset {
         keywords = first.keywords
         title = first.title
         caption = first.caption
-        isSlide = first.isSlide
-        isBlackAndWhite = first.isBlackAndWhite
-        stitchedFrom = parts
         adjustments.applyOrientation(FrameOrientation(first.adjustments))
     }
 }

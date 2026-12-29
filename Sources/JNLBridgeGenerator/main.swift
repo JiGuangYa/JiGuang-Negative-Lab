@@ -142,6 +142,8 @@ private func generate() throws {
         "presetKeys": Dictionary(uniqueKeysWithValues: options.presetKeys.map { ($0.key.uuidString, $0.value) }),
         "stripFormats": Dictionary(uniqueKeysWithValues: options.stripFormats.map { ($0.key.uuidString, $0.value) }),
         "spotLimit": HealSpot.maximumCount, "strokeLimit": HealSpot.maximumPathPoints,
+        "threeLight": ["orders": ThreeLightDraft.lightOrders, "maxShots": ThreeLightDraft.maxShots,
+                       "minimum": ThreeLightNegative.gainRange.lowerBound, "maximum": ThreeLightNegative.gainRange.upperBound] as [String: Any],
         "maskLimit": RadialLocalAdjustment.maximumCount, "brushDefault": HealSpot.defaultRadius,
         "reversedControls": store.adjustmentControls.filter(\.isReversed).map(\.id.rawValue),
         "controls": controls, "commands": store.commands.map { ["id": $0.id, "title": $0.titleKey] },

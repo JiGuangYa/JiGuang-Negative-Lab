@@ -137,6 +137,7 @@ Choose [Crop](app:command/crop) or [Calibrate with color chart](app:command/cali
 | --- | --- | --- |
 | Import film… | `⌘I` | `Ctrl+I` |
 | Tethered capture… | `⌘T` | `Ctrl+T` |
+| Combine RGB exposures… | `⇧⌘G` | `Ctrl+Shift+G` |
 | Export current photo… | `⇧⌘E` | `Ctrl+Shift+E` |
 | Export with Previous Settings | `⌥⇧⌘E` | `Ctrl+Alt+Shift+E` |
 | Show export queue | `⇧⌘J` | `Ctrl+Shift+J` |

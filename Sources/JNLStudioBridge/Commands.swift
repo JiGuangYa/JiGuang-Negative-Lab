@@ -630,6 +630,17 @@ extension StudioBridge {
         case .copyPhotos: try run(.copyPhotos)
         case .externalEdit: try run(.externalEdit)
         case .stitch: try run(.stitch)
+        case .threeLight:
+            let c = try read(ThreeLightCommand.self)
+            switch c.action {
+            case .open: try run(.threeLight)
+            case .close:
+                guard let id = c.id, s.threeLightDraft?.id == id else { throw StudioError.invalid }
+                s.closeThreeLight()
+            case .combine:
+                guard let id = c.id, let orders = c.orders, let gains = c.gains,
+                      s.combineThreeLight(id, orders: orders, gains: gains) else { throw StudioError.invalid }
+            }
         case .chooseEditor: s.chooseExternalEditor()
         case .dragOut:
             let c = try read(DragOutCommand.self)

@@ -137,6 +137,7 @@
 | --- | --- | --- |
 | 导入胶片… | `⌘I` | `Ctrl+I` |
 | 联机翻拍… | `⌘T` | `Ctrl+T` |
+| 合成 RGB 底片… | `⇧⌘G` | `Ctrl+Shift+G` |
 | 导出当前照片… | `⇧⌘E` | `Ctrl+Shift+E` |
 | 按上次设置导出 | `⌥⇧⌘E` | `Ctrl+Alt+Shift+E` |
 | 显示导出队列 | `⇧⌘J` | `Ctrl+Shift+J` |

@@ -328,6 +328,7 @@ package extension LibraryStore {
                 child.dngPreviewRevision = source.dngPreviewRevision
                 child.retouchedFrom = source.retouchedFrom
                 child.stitchedFrom = source.stitchedFrom
+                child.threeLightFrom = source.threeLightFrom
                 child.isBlackAndWhite = source.isBlackAndWhite
                 child.otherMonochrome = source.otherMonochrome
                 return child

@@ -247,6 +247,8 @@ struct ContactSheetView: View {
                 if store.canPerform(.stitch, source: .photo(asset.id)) {
                     photoCommand(.stitch, asset)
                 }
+                photoCommand(.threeLight, asset)
+                    .help(store.threeLightRefusal?.text ?? store.title(for: .threeLight))
                 photoCommand(.virtualCopy, asset)
                 // jnl-feature: contact.reveal
                 photoCommand(.reveal, asset)

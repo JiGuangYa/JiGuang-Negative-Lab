@@ -51,6 +51,7 @@ import { FrameLog } from './FrameLog'
 import { Album } from './Albums'
 import { FilmStock } from './FilmStock'
 import { NewPhotos } from './NewPhotos'
+import { ThreeLight } from './ThreeLight'
 import { MoveRoll } from './MoveRoll'
 import { Yearbook } from './Yearbook'
 import { Recipes } from './Recipes'
@@ -1387,6 +1388,8 @@ export function Sheets() {
       return <FilmStock />
     case 'rollHistory':
       return <RollHistorySheet />
+    case 'threeLight':
+      return <ThreeLight />
     case 'newPhotos':
       return <NewPhotos />
     case 'movePhotos':

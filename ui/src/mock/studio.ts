@@ -32,7 +32,7 @@ import type {
   SmartAlbum,
   SpeedEditControl,
 } from '../bridge/generated/studio'
-import { commands, controls, labels, editTitles, shortcutSpecs, archiveLimits, contactGrid, contactPage, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, cropOptions, stocks } from '../bridge/generated/spec'
+import { commands, controls, labels, editTitles, shortcutSpecs, threeLight, archiveLimits, contactGrid, contactPage, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, cropOptions, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -75,7 +75,7 @@ import * as film from './processing'
 import { yearbook } from './yearbook'
 import { dayOf, rollList } from './rollList'
 import { rank } from '../palette'
-import { balanceable, developed, filmKind, monochrome, fixedDustPhotos, neutralTones, sharesRange, shownValue, stitchable, type FilmKind } from '../film'
+import { balanceable, developed, filmKind, monochrome, fixedDustPhotos, neutralTones, sharesRange, shownValue, stitchable, threeLightShots, type FilmKind } from '../film'
 import { exposures, parse, recordState, rows, text } from './frameLog'
 
 /** What the batch wrote after a snapshot; undo of an edit keeps it. */
@@ -368,7 +368,7 @@ export function mock(q: URLSearchParams): Transport {
   let sharing = 0,
     sharingStitching: number | undefined,
     dragging = false
-  const share = (total: number, done: () => void, stitching?: number) => {
+  const share = (total: number, done: () => void, stitching?: number, threeLight?: number) => {
     clearInterval(sharing)
     sharingStitching = stitching
     const each = Number(q.get('sharing') ?? 0)
@@ -377,9 +377,9 @@ export function mock(q: URLSearchParams): Transport {
       return done()
     }
     let completed = 0
-    patch({ sharing: { completed, total, stitching } })
+    patch({ sharing: { completed, total, stitching, threeLight } })
     sharing = window.setInterval(() => {
-      if (++completed < total) return patch({ sharing: { completed, total, stitching } })
+      if (++completed < total) return patch({ sharing: { completed, total, stitching, threeLight } })
       clearInterval(sharing)
       sharingStitching = undefined
       patch({ sharing: undefined })
@@ -2703,6 +2703,51 @@ export function mock(q: URLSearchParams): Transport {
           warning: false,
         } })
       }
+      case 'threeLight': {
+        if (c.action === 'open') {
+          const shots = threeLightShots(s)
+          if (!shots) return notice(t('rgb.select'))
+          return patch({ threeLightDraft: {
+            ...threeLight, id: id(), ids: shots.map((a) => a.id), names: shots.map((a) => a.filename),
+          } })
+        }
+        const draft = s.threeLightDraft
+        if (!draft || c.id !== draft.id) return
+        if (c.action === 'close') return patch({ threeLightDraft: undefined })
+        const { gains, orders } = c
+        if (!gains || gains.length !== 3 || !gains.every((v) => v >= draft.minimum && v <= draft.maximum) ||
+            !orders || orders.length !== draft.ids.length / 3 || !orders.every((o) => draft.orders.includes(o))) return
+        const groups = orders.map((order, i) => [...'RGB'].map((key) => draft.ids[3 * i + order.indexOf(key)]))
+        patch({ threeLightDraft: undefined })
+        share(100, () => {
+          const source = state.rolls.find((roll) => roll.assets.some((a) => a.id === draft.ids[0]))
+          if (!source || !draft.ids.every((id) => source.assets.some((a) => a.id === id && !a.trashedAt))) return
+          const editHistory = remember(title('windows.rgb.title'))
+          const folder = 'RGB-' + draft.id.slice(0, 8)
+          const metadata = { ...state.metadata }, density = { ...state.density }
+          const made = groups.map((ids, n): FilmAsset => {
+            const first = source.assets.find((a) => a.id === ids[0])!
+            const filename = (n + 1) + '-' + first.filename.replace(/\.[^.]+$/, '') + '-RGB.tif'
+            const key = id()
+            metadata[key] = metadata[first.id]
+            density[key] = density[first.id]
+            return {
+              ...first, id: key, url: first.url.replace(/[^/\\]+$/, folder + '/' + filename), filename,
+              isConverted: false, isEdited: false, isSlide: undefined, isBlackAndWhite: undefined,
+              adjustments: { ...defaults, rotationQuarterTurns: first.adjustments.rotationQuarterTurns,
+                isHorizontallyFlipped: first.adjustments.isHorizontallyFlipped },
+              filmAnalysis: undefined, snapshots: undefined, isLocked: undefined, lastExport: undefined,
+              rawSourceOrientation: undefined, rawEXIFOrientation: undefined, stitchedInto: undefined, threeLightFrom: ids,
+            }
+          })
+          const created = made.map((a) => a.id)
+          patch({ rolls: state.rolls.map((r) => r === source ? { ...r, assets: [...r.assets, ...made] } : r),
+            editHistory, canUndo: true, canRedo: false, metadata, density, selectedAssetID: created[0], selectedAssetIDs: created,
+            filteredAssets: [...state.filteredAssets, ...created] })
+          notice(t('rgb.done', made.length, folder))
+        }, undefined, groups.length)
+        return
+      }
       case 'stitch':
         if (stitchable(s)) stitch(s.filteredAssets.filter((x) => s.selectedAssetIDs.includes(x)))
         return
@@ -2726,7 +2771,7 @@ export function mock(q: URLSearchParams): Transport {
         const wasStitching = sharingStitching != null
         sharingStitching = undefined
         patch({ sharing: undefined })
-        return notice(t(wasStitching ? 'studio.stitchCancelled' : 'studio.shareCancelled'))
+        return notice(t(s.sharing?.threeLight ? 'rgb.cancelled' : wasStitching ? 'studio.stitchCancelled' : 'studio.shareCancelled'))
       case 'copy':
         if (a) {
           patch({
