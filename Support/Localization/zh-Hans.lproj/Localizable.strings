@@ -3253,3 +3253,25 @@
 "片边" = "片边";
 "本卷片边" = "本卷片边";
 "frame.roll-edge" = "本卷片边";
+
+/* jnl */
+"cli.develop" = "直接去色罩并导出文件或文件夹，不打开图库。JPEG 只支持 8 位，只有 JPEG 可设置 --quality。";
+"cli.roll" = "视作同一卷，共用片基和白点。";
+"cli.overwrite" = "替换已有的导出文件，始终保留原片。";
+"cli.json" = "每张照片输出一行 JSON，最后一行汇总。";
+"cli.invalid" = "参数无效";
+"cli.value" = "参数缺少值";
+"cli.preset" = "请指定唯一的预设名称，或只含一个预设的文件。";
+"cli.input" = "未找到可读取的照片。";
+"cli.original" = "导出会覆盖输入文件。";
+"cli.exists" = "导出文件已存在。";
+
+/* Shortcuts */
+"shortcuts.develop" = "去色罩并导出";
+"shortcuts.import" = "导入文件夹";
+"shortcuts.destination" = "导出文件夹";
+"shortcuts.importFailed" = "未能保存新胶卷，请在 JNL 中检查图库。";
+"shortcuts.folderRequired" = "请选择 JNL 能访问的文件夹。";
+"windows.automation.cli" = "从命令行去色罩";
+"windows.automation.shortcuts-export" = "用 PowerShell 去色罩并导出";
+"windows.automation.shortcuts-import" = "将文件夹导入为一卷";

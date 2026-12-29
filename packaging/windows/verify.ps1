@@ -16,6 +16,19 @@ $executable = 'JiGuangNegativeLabWindows.exe'
 New-Item -ItemType Directory -Force $shots | Out-Null
 Expand-Archive "$folder/*.zip" $portable
 function Test-HostPackage($path, [switch]$Capture) {
+    if (!$Capture) {
+        $cli = [Diagnostics.ProcessStartInfo]::new("$path/jnl.exe")
+        $cli.UseShellExecute = $false
+        $cli.RedirectStandardOutput = $true
+        $cli.Environment['PATH'] = "$env:SystemRoot\System32;$env:SystemRoot"
+        $cli.ArgumentList.Add('--version')
+        $version = (Get-Content "$PSScriptRoot/../../VERSION" -Raw).Trim()
+        $probe = [Diagnostics.Process]::Start($cli)
+        if (!$probe.WaitForExit(30000)) { $probe.Kill($true); throw 'jnl --version timed out' }
+        if ($probe.ExitCode -ne 0 -or $probe.StandardOutput.ReadToEnd().Trim() -ne $version) {
+            throw "Missing or incorrect jnl version in $path"
+        }
+    }
     $start = [Diagnostics.ProcessStartInfo]::new("$path/$executable")
     $start.UseShellExecute = $false
     $start.RedirectStandardOutput = $true

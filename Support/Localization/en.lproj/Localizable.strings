@@ -3253,3 +3253,25 @@
 "片边" = "Film Edge";
 "本卷片边" = "Roll Film Edge";
 "frame.roll-edge" = "Roll film edge";
+
+/* jnl */
+"cli.develop" = "Develop files or folders without opening the library. JPEG uses 8 bits. Only JPEG accepts --quality.";
+"cli.roll" = "Share the film base and white point across one roll.";
+"cli.overwrite" = "Replace existing exports. Originals are always protected.";
+"cli.json" = "Write one JSON object per photo and a final summary.";
+"cli.invalid" = "Invalid argument";
+"cli.value" = "Missing value for";
+"cli.preset" = "Specify one preset by name or a file containing one preset.";
+"cli.input" = "No readable photo found.";
+"cli.original" = "The output would replace an input file.";
+"cli.exists" = "Output file already exists.";
+
+/* Shortcuts */
+"shortcuts.develop" = "Develop and Export";
+"shortcuts.import" = "Import Folder";
+"shortcuts.destination" = "Export Folder";
+"shortcuts.importFailed" = "Could not save the new roll. Check the library in JNL.";
+"shortcuts.folderRequired" = "Choose a folder that JNL can access.";
+"windows.automation.cli" = "Develop from the command line";
+"windows.automation.shortcuts-export" = "Develop and export in PowerShell";
+"windows.automation.shortcuts-import" = "Import a folder as one roll";

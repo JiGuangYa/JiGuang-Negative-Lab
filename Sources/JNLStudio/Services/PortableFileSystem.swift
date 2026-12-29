@@ -53,7 +53,7 @@ private enum WindowsFile {
     }
 }
 
-private struct FileIdentity: Codable, Equatable {
+private struct FileIdentity: Codable, Hashable {
     let volume: DWORD
     let index: UInt64
 
@@ -815,7 +815,7 @@ struct ExportFile {
 
 /// Rename a regular file within its folder. A late collision must never
 /// replace somebody else's original, even on the rollback path.
-struct OriginalIdentity: Codable, Equatable {
+struct OriginalIdentity: Codable, Hashable {
     #if os(Windows)
     private let file: FileIdentity
     #else

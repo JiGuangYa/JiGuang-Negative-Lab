@@ -19,19 +19,26 @@ package extension LibraryStore {
     /// touched, and only photos that are already developed count.
     /// `resets` also takes back what the roll no longer lends.
     internal func rollAnchors(of roll: FilmRoll, for ids: Set<UUID>? = nil, resets: Bool = false) -> [UUID: RollAnchors] {
+        Self.rollAnchors(of: roll, for: ids, resets: resets, shared: sharesRange(roll) ? roll.sharedRange : nil,
+                         reference: rollDensityReference(for:))
+    }
+
+    internal static func rollAnchors(
+        of roll: FilmRoll, for ids: Set<UUID>? = nil, resets: Bool = false, shared: SharedDensityRange? = nil,
+        reference rollBase: (FilmAsset) -> RollDensityReference?
+    ) -> [UUID: RollAnchors] {
         let revision = roll.flatFieldProfile?.effectiveRenderRevision
-        let shared = sharesRange(roll) ? roll.sharedRange : nil
         func reference(_ value: RGBValue, _ asset: FilmAsset) -> DensityReference {
             var reference = DensityReference(linearRGB: value, sourceAssetID: asset.id, sourceFlatFieldRevision: revision)
             reference.isRollWhite = true
             return reference
         }
         var changes: [UUID: RollAnchors] = [:]
-        for group in measuredFrames(of: roll) {
+        for group in measuredFrames(in: roll) {
             let frames = group.map { frame in
                 let base = frame.asset.adjustments.densityCalibration?.withoutRollWhite.filmBase
                 return (asset: frame.asset, analysis: frame.analysis,
-                        profile: densityProfile(of: frame.asset, DensityCalibration(filmBase: base), frame.analysis))
+                        profile: densityProfile(frame.analysis, DensityCalibration(filmBase: base), rollBase(frame.asset)))
             }
             // The layers of a film without colour do not differ. Virtual
             // copies show the same negative and count once.
@@ -67,6 +74,10 @@ package extension LibraryStore {
     /// The developed frames whose film was measured, by camera: a different
     /// one sees the dyes differently.
     internal func measuredFrames(of roll: FilmRoll) -> [[(asset: FilmAsset, analysis: FilmAnalysis)]] {
+        Self.measuredFrames(in: roll)
+    }
+
+    internal static func measuredFrames(in roll: FilmRoll) -> [[(asset: FilmAsset, analysis: FilmAnalysis)]] {
         let revision = roll.flatFieldProfile?.effectiveRenderRevision
         struct Setup: Hashable { let camera: String?, isBlackAndWhite: Bool }
         var groups: [Setup: [(asset: FilmAsset, analysis: FilmAnalysis)]] = [:]
@@ -80,8 +91,14 @@ package extension LibraryStore {
     }
 
     internal func densityProfile(of asset: FilmAsset, _ calibration: DensityCalibration?, _ analysis: FilmAnalysis) -> DensityDevelopmentProfile {
+        Self.densityProfile(analysis, calibration, rollDensityReference(for: asset))
+    }
+
+    internal static func densityProfile(
+        _ analysis: FilmAnalysis, _ calibration: DensityCalibration?, _ reference: RollDensityReference?
+    ) -> DensityDevelopmentProfile {
         DensityDevelopmentProfile(analysis: analysis, calibration: calibration, sourceFlatFieldRevision: analysis.sourceFlatFieldRevision,
-                                  rollReference: rollDensityReference(for: asset))
+                                  rollReference: reference)
     }
 
     private static func isSame(_ a: DensityReference?, _ b: DensityReference?) -> Bool {

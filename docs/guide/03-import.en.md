@@ -23,3 +23,9 @@ Turn on “Remove the mask after importing” under Library in [Settings](app:se
 <!-- topic: new-photos -->
 ## More photos in the same folder
 Choose [Find New Photos](app:command/findNewPhotos) in the Roll menu. Only photos that are not in the library are added.
+
+<!-- topic: shortcuts-import -->
+## Import a folder with Shortcuts
+On Mac, add “Import Folder” in Shortcuts and choose a folder. The action links the originals in that folder and its subfolders as one new roll, even if already linked elsewhere, and returns the number of photos saved. Keep the folder in place. If a supported photo cannot be read, no roll is added.
+
+On Windows, choose [Import film](app:command/importPhotos) and select a folder. For several folders, choose to put everything in one roll.

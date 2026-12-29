@@ -3254,3 +3254,25 @@
 "片边" = "片邊";
 "本卷片边" = "本卷片邊";
 "frame.roll-edge" = "本卷片邊";
+
+/* jnl */
+"cli.develop" = "直接顯影並輸出檔案或資料夾，不開啟圖庫。JPEG 僅支援 8 位元，僅 JPEG 可設定 --quality。";
+"cli.roll" = "視為同一卷，共用片基與白點。";
+"cli.overwrite" = "取代已有的輸出檔案，一律保留原始檔。";
+"cli.json" = "每張照片輸出一行 JSON，最後一行為摘要。";
+"cli.invalid" = "參數無效";
+"cli.value" = "參數缺少值";
+"cli.preset" = "請指定唯一的預設名稱，或只含一個預設的檔案。";
+"cli.input" = "找不到可讀取的照片。";
+"cli.original" = "輸出會覆蓋輸入檔案。";
+"cli.exists" = "輸出檔案已存在。";
+
+/* Shortcuts */
+"shortcuts.develop" = "顯影並輸出";
+"shortcuts.import" = "匯入資料夾";
+"shortcuts.destination" = "輸出資料夾";
+"shortcuts.importFailed" = "無法儲存新膠卷，請在 JNL 中檢查圖庫。";
+"shortcuts.folderRequired" = "請選擇 JNL 能存取的資料夾。";
+"windows.automation.cli" = "從命令列顯影";
+"windows.automation.shortcuts-export" = "用 PowerShell 顯影並輸出";
+"windows.automation.shortcuts-import" = "將資料夾匯入為一卷";

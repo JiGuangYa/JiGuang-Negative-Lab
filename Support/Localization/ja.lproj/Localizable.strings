@@ -3254,3 +3254,25 @@
 "片边" = "フィルムの縁";
 "本卷片边" = "ロールのフィルムの縁";
 "frame.roll-edge" = "ロールのフィルムの縁";
+
+/* jnl */
+"cli.develop" = "ライブラリを開かずにファイルやフォルダを現像します。JPEG は 8 ビットのみで、--quality は JPEG 専用です。";
+"cli.roll" = "同じロールとしてフィルムベースと白色点を共有します。";
+"cli.overwrite" = "書き出し済みのファイルを置き換えます。元の写真は常に保護されます。";
+"cli.json" = "写真ごとに JSON を 1 行ずつ出力し、最後に集計を表示します。";
+"cli.invalid" = "無効な引数";
+"cli.value" = "値が指定されていません";
+"cli.preset" = "プリセット名を 1 つ指定するか、プリセットが 1 つだけ入ったファイルを指定してください。";
+"cli.input" = "読み込める写真がありません。";
+"cli.original" = "書き出すと入力ファイルが上書きされます。";
+"cli.exists" = "書き出し先に同名のファイルがあります。";
+
+/* Shortcuts */
+"shortcuts.develop" = "現像して書き出す";
+"shortcuts.import" = "フォルダを読み込む";
+"shortcuts.destination" = "書き出し先フォルダ";
+"shortcuts.importFailed" = "新しいロールを保存できませんでした。JNL でライブラリを確認してください。";
+"shortcuts.folderRequired" = "JNL がアクセスできるフォルダを選んでください。";
+"windows.automation.cli" = "コマンドラインで現像";
+"windows.automation.shortcuts-export" = "PowerShell で現像して書き出す";
+"windows.automation.shortcuts-import" = "フォルダを 1 ロールとして読み込む";
