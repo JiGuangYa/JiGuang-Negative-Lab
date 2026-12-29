@@ -30,12 +30,6 @@ struct RollExposure: Codable, Hashable, Sendable {
         return value.isFinite && value > 0 ? value : nil
     }
 
-    static func varies(_ borders: [DensityStatistics]) -> Bool {
-        let settings = borders.compactMap { light($0.scanSession) }
-        guard let first = settings.first, hasQuorum(settings.count, of: borders.count) else { return false }
-        return settings.contains { $0 != first }
-    }
-
     init?(_ borders: [DensityStatistics]) {
         guard let first = borders.first, borders.count >= SharedDensityRange.minimumFrames,
               borders.allSatisfy({ $0.filmBaseSource == .filmBorder && $0.filmBaseLinear.isFinitePositive
