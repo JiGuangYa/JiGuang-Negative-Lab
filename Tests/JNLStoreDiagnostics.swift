@@ -98,6 +98,9 @@ struct JNLStoreDiagnostics {
         try await checkPreviewWarning(root: root, image: images[0])
         try await checkChartPreview(root: root)
         try await checkHealInterruption(root: root)
+        try await ImagePipeline.$forceBitmapPatches.withValue(true) {
+            try await checkHealInterruption(root: root, compactBitmap: true)
+        }
         try await checkFailedHealRead(root: root)
         try await checkDegradedPreview(root: root, image: images[0])
         try await checkLensCorrection(root: root)
@@ -1798,17 +1801,19 @@ struct JNLStoreDiagnostics {
     }
 
     @MainActor
-    private static func checkHealInterruption(root: URL) async throws {
-        let folder = root.appendingPathComponent("heal-interruption")
+    private static func checkHealInterruption(root: URL, compactBitmap: Bool = false) async throws {
+        let folder = root.appendingPathComponent(compactBitmap ? "heal-interruption-bitmap" : "heal-interruption")
         let exports = folder.appendingPathComponent("exports")
         try FileManager.default.createDirectory(at: exports, withIntermediateDirectories: true)
-        let image = try writeSampleNegative(to: folder.appendingPathComponent("dense.png"), width: 1_536, height: 1_024)
+        let image = try writeSampleNegative(to: folder.appendingPathComponent("dense.png"),
+                                            width: compactBitmap ? 768 : 1_536, height: compactBitmap ? 512 : 1_024)
         var photo = FilmAsset(url: image)
         photo.adjustments.healSpots = (0..<96).map { i in
             let point = NormalizedPoint(x: (Double(i % 12) + 0.5) / 12, y: (Double(i / 12) + 0.5) / 8)
             return HealSpot(points: [point], radius: 0.02, source: .center, mode: .clone)
         }
-        let pipeline = ImagePipeline()
+        let retained = Mutex<Int?>(nil)
+        let pipeline = ImagePipeline(observeHealBuffers: { usage in retained.withLock { $0 = usage.retainedBytes } })
         let output = exports.appendingPathComponent("cancelled.jpg")
         for exporting in [false, true] {
             let visited = Mutex(0)
@@ -1838,7 +1843,13 @@ struct JNLStoreDiagnostics {
         let complete = try await pipeline.preview(for: photo)
         let fresh = try await ImagePipeline().preview(for: photo)
         let cached = await pipeline.hasPreviewRepairs
-        try require(cached && samePixels(complete.image, fresh.image), "取消后重试的除尘像素或缓存不正确")
+        let bytes = try requireValue(retained.withLock { $0 }, "取消后重试时没有生成除尘补丁")
+        // Without sparse Metal textures the same 96 repairs can retain
+        // more than 16 MiB. The smaller bitmap must always fit the cache.
+        let fits = bytes <= 16 * 1_024 * 1_024
+        try require(!compactBitmap || (fits && cached), "小位图重试后必须缓存：\(bytes) 字节")
+        try require(cached == fits && complete.missingStep == nil && samePixels(complete.image, fresh.image),
+                    "取消后重试的除尘像素或缓存不正确：\(bytes) 字节，缓存 \(cached)")
         photo.isConverted = true
         let store = try await openLibrary(at: folder, assets: [photo])
         store.exportSelection()
