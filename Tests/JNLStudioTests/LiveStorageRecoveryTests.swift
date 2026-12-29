@@ -233,12 +233,31 @@ struct LiveStorageRecoveryTests {
         reader.cancelPendingExports()
         #expect(reader.exportQueueTask == nil && reader.exportJobs == jobs)
         #expect(try Data(contentsOf: queue) == saved)
+        // A pending write can outlive the store. Force that overlap even on
+        // a quiet machine, then wait for the actual lock before opening once.
+        var finishingWriter = first?.store.libraryWriter
         first = nil
         let deadline = ContinuousClock.now + .seconds(20)
         while !closed() && ContinuousClock.now < deadline { await Task.yield() }
         try #require(closed())
+        func lockAvailable() throws -> Bool {
+            // Scope the probe to this call so it releases a successful lock.
+            let probe = LibraryWriteLock(library: platform.storage.library)
+            if probe.checkAccess() { return true }
+            try #require(probe.status.notice?.parts.first?.key == "studio.conflict")
+            return false
+        }
+        try #require(try !lockAvailable())
+        try #require(finishingWriter?.canWrite() == true)
+        finishingWriter = nil
+        while try !lockAvailable() {
+            try #require(ContinuousClock.now < deadline, "First writer did not release the library lock")
+            await Task.yield()
+        }
         let reopened = LibraryStore(platform: platform, makeEngine: { TestEngine() })
         await reopened.startup?.value
+        #expect(reopened.canWriteExportQueue)
+        #expect(reopened.exportPause?.reason == .permission)
         #expect(reopened.isExportQueuePaused && reopened.exportJobs.map(\.status) == [.completed, .queued])
         reopened.resumeExportQueue()
         await reopened.exportQueueTask?.value
@@ -246,6 +265,7 @@ struct LiveStorageRecoveryTests {
         #expect(reopened.exportJobs.map(\.status) == [.completed, .completed])
         #expect(try OriginalIdentity(completed.destinationURL) == identity)
         #expect(reopened.flushPendingSave())
+        #expect(!reader.canWriteExportQueue && reader.exportJobs == jobs)
     }
     #endif
 }
