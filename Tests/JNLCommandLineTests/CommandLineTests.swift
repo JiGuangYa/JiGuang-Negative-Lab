@@ -27,16 +27,13 @@ struct CommandLineTests {
         #if os(Windows)
         let folder = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
         child.executableURL = folder.appendingPathComponent("jnl.exe")
-        // Process on Windows otherwise drops an empty argument while building
-        // the native command line. An explicit "" passes one empty string.
-        child.arguments = args.map { $0.isEmpty ? "\"\"" : $0 }
         #else
         final class TestBundle {}
         let folder = Bundle(for: TestBundle.self).bundleURL.deletingLastPathComponent()
         child.executableURL = folder.appendingPathComponent("jnl")
-        child.arguments = args
         #endif
         child.currentDirectoryURL = root
+        child.arguments = args
         var env = ProcessInfo.processInfo.environment
         for key in ["LIBRARY", "PRESETS", "FILM_STRIP_TEMPLATES", "SCAN_RIGS", "COLOR_LOOKS",
                     "SMART_ALBUMS", "PHOTO_ALBUMS", "EXPORT_QUEUE", "EXPORT_DESTINATION"] {
@@ -88,7 +85,7 @@ struct CommandLineTests {
                      develop + ["--bogus"], develop + ["--quality"], develop + ["--quality", "101"],
                      develop + ["--format", "tiff", "--quality", "92"], develop + ["--depth", "16"],
                      develop + ["--long-edge", "0"], develop + ["--suffix", "../escape"],
-                     develop + ["--suffix", "--overwrite"]] {
+                     develop + ["--suffix", "--overwrite"], develop + ["--suffix=", "--suffix", "-second"]] {
             let result = try run(root, args)
             #expect(result.status == 2 && result.output.isEmpty, "\(args)")
             #expect(result.errors.split(separator: "\n").count == 1, "\(args)")
@@ -119,7 +116,13 @@ struct CommandLineTests {
         #expect(replaced.status == 0)
         let jpeg = try Data(contentsOf: target)
         #expect(jpeg.starts(with: [0xff, 0xd8]))
-        let same = try run(root, ["develop", "prints", "--out", "prints", "--suffix", "", "--overwrite", "--json"])
+        #if os(Windows)
+        // Foundation.Process drops empty arguments on Windows.
+        let suffix = ["--suffix="]
+        #else
+        let suffix = ["--suffix", ""]
+        #endif
+        let same = try run(root, ["develop", "prints", "--out", "prints"] + suffix + ["--overwrite", "--json"])
         #expect(same.status == 1, "\(same.errors)")
         #expect(try same.objects().first?["ok"] as? Bool == false)
         #expect(try Data(contentsOf: target) == jpeg)

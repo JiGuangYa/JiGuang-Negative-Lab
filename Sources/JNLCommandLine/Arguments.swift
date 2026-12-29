@@ -23,6 +23,13 @@ struct DevelopArguments {
                 files.append(URL(fileURLWithPath: arg))
                 continue
             }
+            // Some Windows command launchers omit a separate empty argument.
+            // An attached suffix can unambiguously request the original stem.
+            if arg.hasPrefix("--suffix=") {
+                guard seen.insert("--suffix").inserted else { throw invalid(arg) }
+                values["--suffix"] = String(arg.dropFirst("--suffix=".count))
+                continue
+            }
             guard seen.insert(arg).inserted else { throw invalid(arg) }
             switch arg {
             case "--json", "--roll", "--overwrite": continue
