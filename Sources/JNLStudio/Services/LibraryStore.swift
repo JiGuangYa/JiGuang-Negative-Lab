@@ -650,6 +650,8 @@ package final class LibraryStore {
     @ObservationIgnored var surveyedRetakes: RetakeSession?
     @ObservationIgnored var retakeTask: Task<Void, Never>?
     @ObservationIgnored var retakeSources = [UUID: URL]()
+    package var copyCheck: CopyCheck?
+    @ObservationIgnored var copyCheckTask: Task<Void, Never>?
     package var lightCheck: LightCheck?
     @ObservationIgnored var lightProfile: FlatFieldProfile?
     @ObservationIgnored var lightTask: Task<Void, Never>?

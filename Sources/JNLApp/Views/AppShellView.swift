@@ -608,6 +608,9 @@ private struct RollSheets: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .sheet(isPresented: Binding(get: { store.copyCheck != nil }, set: { if !$0 { store.closeCopyCheck() } })) {
+                CopyCheckView().workspaceAlert(store, in: .sheet)
+            }
             .sheet(isPresented: Binding(get: { store.lightCheck != nil }, set: { if !$0 { store.closeLightCheck() } })) {
                 LightCheckView().workspaceAlert(store, in: .sheet)
             }
@@ -845,7 +848,7 @@ extension View {
             if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil { return .sheet }
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.photoPrint != nil || store.recipe != nil || store.printMap != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil || store.match != nil
-                || store.lightCheck != nil || store.fixedDust != nil || store.whiteSource != nil || store.retakes != nil || store.scanRigPanel != nil || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
+                || store.copyCheck != nil || store.lightCheck != nil || store.fixedDust != nil || store.whiteSource != nil || store.retakes != nil || store.scanRigPanel != nil || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }
             return store.lightbox == nil ? .window : .lightbox
         }
         return alert(

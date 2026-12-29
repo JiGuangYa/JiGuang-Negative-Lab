@@ -260,6 +260,15 @@ extension StudioBridge {
             case .apply: s.applyFixedDust()
             case .close: s.endFixedDust()
             }
+        case .copyCheck:
+            let action = try read(CopyCheckCommand.self).action
+            guard action == .open || action == .latest || s.copyCheck != nil else { throw StudioError.invalid }
+            switch action {
+            case .open, .latest: s.openCopyCheck(tethered: action == .latest)
+            case .focus, .blank: s.measureCopy(blank: action == .blank)
+            case .cancel: s.cancelCopyCheck()
+            case .close: s.closeCopyCheck()
+            }
         case .lightCheck:
             let c = try read(LightCheckCommand.self)
             guard c.action == .open || s.lightCheck != nil else { throw StudioError.invalid }

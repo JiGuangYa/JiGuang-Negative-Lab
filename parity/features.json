@@ -8089,6 +8089,20 @@
     ]
   },
   {
+    "id": "rig.focus",
+    "area": "rig",
+    "titleZh": "边角对焦与照明",
+    "titleEn": "Corner focus and lighting",
+    "mac": "Sources/JNLApp/Views/Components/CopyCheckView.swift#CopyCheckButton",
+    "windows": "ui/src/CopyCheck.tsx#CopyCheckButton",
+    "tests": [
+      "Tests/JNLCoreTests/CopyScanTests.swift",
+      "Tests/JNLStudioTests/CopyCheckStoreTests.swift",
+      "Tests/JNLStudioBridgeTests/CopyCheckBridgeTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "rig.light",
     "area": "rig",
     "titleZh": "翻拍光源体检",

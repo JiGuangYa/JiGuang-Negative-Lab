@@ -71,6 +71,7 @@ import { MaskControls, parts, editPart } from './Mask'
 import { ToneCurveGroup } from './ToneCurve'
 import { clippingOf, percentage } from './Clipping'
 import { DensitometerPanel } from './Densitometer'
+import { CopyCheckButton } from './CopyCheck'
 import { NegativePanel } from './NegativeHealth'
 import type { ClippingSummary, StudioState } from './bridge/generated/studio'
 import { Record as FrameRecord } from './FrameLog'
@@ -341,6 +342,7 @@ export function Inspector() {
           </>
         )}
         {/* Library edits are still reachable with an empty or read-only photo selection. */}
+        {a && !trash && tab === 'frame' && <CopyCheckButton />}
         {tab === 'develop' && <EditHistory />}
       </ScrollViewer>
     </div>

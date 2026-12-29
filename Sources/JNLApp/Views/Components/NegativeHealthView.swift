@@ -69,6 +69,7 @@ struct NegativeHealthPanel: View {
             note(roll.text + text("negative.stop", "。") + text("negative.scenes", "拍摄的场景也会影响这个结果。"))
         }
         actions
+        CopyCheckButton().textControlSize(.small)
         if report.health != nil { note(text("negative.camera", "数值由这台相机翻拍测得，不是实验室密度。")) }
     }
 

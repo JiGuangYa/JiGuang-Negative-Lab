@@ -13,6 +13,8 @@ JNL does not control the camera. It watches a folder, and takes in every photo t
 - If you shoot RAW and JPEG together, JNL takes only the RAW file.
 - JNL warns you if the newest copy is overexposed, underexposed or perhaps out of focus, while the film is still in the holder.
 
+In the capture bar, open **Tethered capture options → Corner focus and lighting** to check the latest file, even if you are viewing an earlier one. The filename stays fixed while the panel is open. Reopen it after the next capture. [Compare several detailed frames or measure an empty gate](02-scanner.en.md). Cancel at any time. Capture and export continue.
+
 Choose the same command again to stop. The photos stay in the library.
 
 <!-- topic: tether-export -->

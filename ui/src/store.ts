@@ -59,6 +59,7 @@ export type Sheet =
   | 'yearbook'
   | 'web'
   | 'level'
+  | 'copyCheck'
   | 'lightCheck'
   | 'retakes'
   | 'fixedDust'
@@ -318,6 +319,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (state.webAlbum && !prev.state.webAlbum) patch.sheet = 'web'
   if (state.autoLevel && !prev.state.autoLevel) patch.sheet = 'level'
   if (!state.autoLevel && prev.state.autoLevel && prev.sheet === 'level') patch.sheet = undefined
+  if (state.copyCheck && !prev.state.copyCheck) patch.sheet = 'copyCheck'
+  if (!state.copyCheck && prev.state.copyCheck && prev.sheet === 'copyCheck') patch.sheet = undefined
   if (state.lightCheck && !prev.state.lightCheck) patch.sheet = 'lightCheck'
   if (!state.lightCheck && prev.state.lightCheck && prev.sheet === 'lightCheck') patch.sheet = undefined
   if (state.whiteSource && !prev.state.whiteSource) patch.sheet = 'whiteSource'
