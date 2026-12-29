@@ -654,6 +654,8 @@ JNL 会先问你，不会直接覆盖。你可以从最近的备份恢复，也�
 
 <!-- topic: browse-keys -->
 ## 浏览
+按住 `\` 查看原片，松开就回到显影后的照片，不用等原片载入。想一直看原片，轻按一下 `\`，再按一下返回。
+
 <!-- table: browse-keys -->
 | 操作 | macOS | Windows |
 | --- | --- | --- |
@@ -1540,6 +1542,8 @@ With two displays, choose [Show photo on second display](app:command/secondDispl
 
 <!-- topic: browse-keys -->
 ## Browsing
+Hold `\` to see the original scan. Release to return to the developed photo, even if the scan is still loading. To keep the original on screen, tap `\` once and tap again to return.
+
 <!-- table: browse-keys -->
 | Action | macOS | Windows |
 | --- | --- | --- |

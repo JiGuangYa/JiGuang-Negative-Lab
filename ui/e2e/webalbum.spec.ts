@@ -2,10 +2,11 @@ import { expect, test } from '@playwright/test'
 import { click, feature, load, shot, submenu } from './helpers'
 
 test('a web album is described, previewed and written', async ({ page }) => {
-  await load(page)
+  await load(page, '', 'paused')
   await feature(page, 'shell.menu').getByRole('button').first().click()
   await click(page, 'webalbum.show')
   const preview = feature(page, 'webalbum.preview')
+  await page.clock.runFor(80) // Release the thumbnail requests.
   await expect(preview.locator('canvas[data-ready]').first()).toBeVisible()
   await feature(page, 'webalbum.title').fill('Autumn walks')
   await feature(page, 'webalbum.note').fill('Kamakura, two rolls and one lens.')
@@ -21,6 +22,7 @@ test('a web album is described, previewed and written', async ({ page }) => {
   await feature(page, 'webalbum.size').selectOption('1600')
   await click(page, 'webalbum.save')
   await expect(feature(page, 'webalbum.progress')).toBeVisible()
+  await page.clock.runFor(18 * 40)
   await expect(feature(page, 'webalbum.reveal')).toBeVisible()
   await expect(page.getByRole('dialog')).toContainText('Autumn walks.html')
   await page.keyboard.press('Escape')
@@ -34,6 +36,7 @@ test('a web album is described, previewed and written', async ({ page }) => {
   await expect(feature(page, 'webalbum.size')).toHaveValue('1600')
   await click(page, 'webalbum.save')
   await click(page, 'webalbum.cancel')
+  await page.clock.resume()
   await expect(feature(page, 'webalbum.save')).toBeVisible()
   await expect(feature(page, 'webalbum.reveal')).toHaveCount(0)
 })

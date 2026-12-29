@@ -96,11 +96,15 @@ struct FilmEdgeStoreTests {
         #expect(store.filmEdgeMeasurement.reason == "noWholeHolesOnBothSides" && store.rolls[0].filmEdgeSource == old)
 
         await library.engine.record(edge: testFilmEdge(of: assets[1].id), forFile: "B.png")
-        var started = false
-        await TestEngine.$beforeEdge.withValue({ started = true; try? await Task.sleep(for: .milliseconds(60)) }) { store.measureFilmEdgeSource(assets[1].id) }
-        try await waitUntil { started }
+        let gate = RenderPause()
+        defer { gate.resume() }
+        TestEngine.$beforeEdge.withValue({ await gate.pause() }) { store.measureFilmEdgeSource(assets[1].id) }
+        let measurement = try #require(store.filmEdgeMeasurementTask)
+        try await waitUntil { gate.isWaiting }
         store.cancelFilmEdgeMeasurement()
-        try await Task.sleep(for: .milliseconds(150))
+        // The engine returns a valid edge even after cancellation.
+        gate.resume()
+        await measurement.value
         #expect(store.filmEdgeMeasurement.phase == .cancelled && store.rolls[0].filmEdgeSource == old)
         store.removeFilmEdgeSource()
         #expect(store.rolls[0].filmEdgeSource == nil)

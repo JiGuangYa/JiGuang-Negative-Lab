@@ -41,6 +41,8 @@ With two displays, choose [Show photo on second display](app:command/secondDispl
 
 <!-- topic: browse-keys -->
 ## Browsing
+Hold `\` to see the original scan. Release to return to the developed photo, even if the scan is still loading. To keep the original on screen, tap `\` once and tap again to return.
+
 <!-- table: browse-keys -->
 | Action | macOS | Windows |
 | --- | --- | --- |

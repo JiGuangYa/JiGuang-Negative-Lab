@@ -12,7 +12,7 @@ async function pack(page: Page) {
 }
 
 test('a roll is packed with its originals, with progress and cancel', async ({ page }) => {
-  await load(page, 'slow=300')
+  await load(page, 'slow=300', 'paused')
   await pack(page)
   await expect(dialog(page)).toContainText('LUT')
   await answer(page, '连同原片…')
@@ -20,6 +20,7 @@ test('a roll is packed with its originals, with progress and cancel', async ({ p
   await expect(bar).toContainText('正在打包胶卷')
   await expect(feature(page, 'shell.import.words-guide')).toHaveCount(0)
   await click(page, 'shell.cancel-import')
+  await page.clock.resume()
   await expect(bar).toHaveCount(0)
   await expect(status(page).filter({ hasText: '已取消打包' })).toBeVisible()
   await pack(page)

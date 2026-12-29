@@ -960,7 +960,8 @@ package extension LibraryStore {
         case .automaticAperture: filmAnalysis?.isManuallyAdjusted == true && !isPhotoHeld(framing: true)
         case .batch: !batchConversionCandidates.isEmpty && !isBatchRunning
         case .cancelBatch: isBatchRunning
-        case .compare: !isRendering && (source == .keyboard ? selectedAsset != nil : canDevelopSelection)
+        case .compare where source == .keyboard: selectedAsset != nil && (!isRendering || canInterruptOriginal)
+        case .compare: !isRendering && canDevelopSelection
         case .rotateLeft: canDevelopSelection && !isSelectionHeld(framing: true)
         case .rotateRight: canDevelopSelection && !isSelectionHeld(framing: true)
         case .flip: canDevelopSelection && !isSelectionHeld(framing: true)

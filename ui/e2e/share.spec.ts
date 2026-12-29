@@ -47,13 +47,13 @@ test('a text field keeps its own copy and Ctrl+Shift+C still copies adjustments'
 })
 
 test('slow photos show their progress and can be cancelled', async ({ page }) => {
-  await load(page, 'sharing=700')
+  await load(page, 'sharing=700', 'paused')
   await page.keyboard.press('Control+Alt+c')
   const progress = feature(page, 'share.progress')
   await expect(progress).toBeVisible()
   await click(page, 'share.cancel')
   await expect(progress).toHaveCount(0)
   await expect(page.locator('main [role=status].acrylic')).toContainText(/已取消准备|Cancelled/)
-  await page.waitForTimeout(900)
+  await page.clock.runFor(900)
   await expect(page.locator('main [role=status].acrylic')).not.toContainText(copied)
 })

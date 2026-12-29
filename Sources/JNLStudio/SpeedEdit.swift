@@ -71,7 +71,7 @@ package struct SpeedEditHold {
     package let control: SpeedEditControl
     package let key: String
     package let id = UUID()
-    let since = ContinuousClock.now
+    let since: ContinuousClock.Instant
     var hasMoved = false
 }
 
@@ -190,7 +190,7 @@ package extension LibraryStore {
             return held.key == key || speedEditControl(for: key) != nil
         }
         guard !repeating, canSpeedEdit, let control = speedEditControl(for: key) else { return false }
-        speedEditHold = SpeedEditHold(control: control, key: key)
+        speedEditHold = SpeedEditHold(control: control, key: key, since: inputTime())
         guard let id = speedEditHold?.id else { return false }
         // Held a little longer it shows where the value is.
         speedEditTask?.cancel()
@@ -229,7 +229,7 @@ package extension LibraryStore {
         // A key-up for another speed-edit letter belongs to the ignored
         // second key, not to this hold.
         guard hold.key == key else { return speedEditControl(for: key) != nil }
-        let now = ContinuousClock.now
+        let now = inputTime()
         let isTap = !hold.hasMoved && hold.since.duration(to: now) < Self.holdDuration
         if isTap {
             let last = speedEditTap

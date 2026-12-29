@@ -2174,6 +2174,7 @@ export interface RecordState {
   exposureValue?: string
 }
 export interface LightboxState {
+  viewID: string
   survey?: string[]
   surveySizes?: PhotoSize[]
   isPlaying: boolean

@@ -201,12 +201,15 @@ struct ExternalEditorTests {
         store.mutateAsset(first.id) { $0.isConverted = true }
 
         // Cancelled half way.
-        await library.engine.holdExports(true)
-        store.editExternally()
-        try await Task.sleep(for: .milliseconds(30))
+        let gate = RenderPause()
+        defer { gate.resume() }
+        TestEngine.$beforeExport.withValue({ await gate.pause() }) { store.editExternally() }
+        let preparing = try #require(store.shareTask)
+        for _ in 0..<800 where !gate.isWaiting { try await Task.sleep(for: .milliseconds(5)) }
+        try #require(gate.isWaiting)
         store.cancelShare()
-        await library.engine.holdExports(false)
-        for _ in 0..<800 where store.shareTask != nil { try await Task.sleep(for: .milliseconds(5)) }
+        gate.resume()
+        await preparing.value
         #expect(isUntouched())
 
         // The program does not start: the photo is there, and it is said.

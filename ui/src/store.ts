@@ -489,6 +489,10 @@ function flush() {
   cancelAnimationFrame(animation)
   void client.invoke('studio.command', params).catch(fail)
 }
+function sendDiscrete(params: StudioCommand) {
+  flush()
+  return client.invoke('studio.command', params)
+}
 export function command(params: StudioCommand) {
   if ((params.type === 'adjust' || params.type === 'speedEdit' || params.type === 'heal' || params.type === 'cropDrag') && params.group && get().state.enabledCommands) {
     const result = client.invoke('studio.command', params).catch(fail)
@@ -502,8 +506,20 @@ export function command(params: StudioCommand) {
     queued = params
     return Promise.resolve()
   }
-  flush()
-  return client.invoke('studio.command', params).catch(fail)
+  return sendDiscrete(params).catch(fail)
+}
+
+/** A command can be acknowledged before the next Studio snapshot. Balance
+ * the accepted press once, even when key-up came before either message. */
+export function pressLightboxCompare(viewID: string) {
+  const toggle = { type: 'lightbox', action: 'compare', id: viewID } as const
+  const accepted = sendDiscrete(toggle).then(() => true, (error) => {
+    fail(error)
+    return false
+  })
+  return async () => {
+    if (await accepted && get().state.lightbox?.viewID === viewID) await command(toggle)
+  }
 }
 export function sheet(sheet?: Sheet) {
   if (get().sheet === 'export' && !sheet) void command({ type: 'cancelExport' })

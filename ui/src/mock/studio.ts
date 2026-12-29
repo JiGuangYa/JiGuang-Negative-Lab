@@ -590,6 +590,7 @@ export function mock(q: URLSearchParams): Transport {
         before = previous.lightbox
       state.lightbox = !selected || !ids.includes(selected) || (state.lightbox.survey && ids.length < 2) ? undefined : {
         ...state.lightbox, survey: state.lightbox.survey ? ids : undefined,
+        viewID: previous.selectedAssetID === selected ? state.lightbox.viewID : id(),
         surveySizes: state.lightbox.survey && ids.map((id) => {
           const a = state.rolls.flatMap((r) => r.assets).find((x) => x.id === id)!,
             { width, height } = pictureOf(a, { width: state.metadata[id].pixelWidth, height: state.metadata[id].pixelHeight }, 'finished')
@@ -1586,7 +1587,7 @@ export function mock(q: URLSearchParams): Transport {
           chosen = tour = ids
           return publish({ ...s, retakes: undefined, selectedSection: 'roll', selectedRollID: session.rollID, searchText: '',
             selectedAssetID: ids[0], selectedAssetIDs: [ids[0]], lightbox: {
-              survey: ids, isPlaying: false, showsOriginal: false, position: 1, count: ids.length, details: [],
+              viewID: id(), survey: ids, isPlaying: false, showsOriginal: false, position: 1, count: ids.length, details: [],
             } }, true)
         }
         const next = { ...session, groups: session.groups.filter((g) => g !== group), reviewed: session.reviewed + 1 }
@@ -2270,7 +2271,7 @@ export function mock(q: URLSearchParams): Transport {
           const id = focus && tour.includes(focus) ? focus : tour[0]
           if (id) patch({
             selectedAssetID: id, selectedAssetIDs: [id],
-            lightbox: { survey: c.action === 'survey' ? tour : undefined, isPlaying: isPlaying && tour.length > 1, showsOriginal: false, position: 1, count: tour.length, details: [] },
+            lightbox: { viewID: crypto.randomUUID(), survey: c.action === 'survey' ? tour : undefined, isPlaying: isPlaying && tour.length > 1, showsOriginal: false, position: 1, count: tour.length, details: [] },
           })
         }
         switch (c.action) {
@@ -2296,7 +2297,9 @@ export function mock(q: URLSearchParams): Transport {
           case 'next': return show(ids[index + 1])
           case 'first': return show(ids[0])
           case 'last': return show(ids.at(-1))
-          case 'compare': return patch({ lightbox: { ...s.lightbox!, showsOriginal: !s.lightbox!.showsOriginal } })
+          case 'compare':
+            if (!s.lightbox || (c.id && c.id !== s.lightbox.viewID)) return
+            return patch({ lightbox: { ...s.lightbox, viewID: c.id ?? id(), showsOriginal: !s.lightbox.showsOriginal } })
           case 'pause': return patch({ lightbox: { ...s.lightbox!, isPlaying: false } })
           case 'settings': return patch({ lightboxSettings: c.settings! })
           case 'play':

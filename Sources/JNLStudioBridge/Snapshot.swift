@@ -350,7 +350,7 @@ extension StudioBridge {
             },
             lightbox: s.lightbox.flatMap { session in
                 guard let position = s.lightboxPosition, let asset = s.selectedAsset else { return nil }
-                return .init(survey: session.isSurvey ? s.lightboxPhotos : nil,
+                return .init(viewID: session.viewID, survey: session.isSurvey ? s.lightboxPhotos : nil,
                              surveySizes: session.isSurvey ? s.lightboxPhotos.map {
                                  let size = s.finishedPixelSize(of: $0) ?? CGSize()
                                  return .init(width: Int(size.width), height: Int(size.height))
