@@ -32,7 +32,7 @@ enum { NORMAL, SELF_TEST, SMOKE };
 typedef struct {
     HWND hwnd;
     int mode, devtools, scale;
-    BOOL review, fullscreen, integrated, overlay, ready;
+    BOOL review, displayTest, fullscreen, integrated, overlay, ready;
     WINDOWPLACEMENT prior;
     LPCWSTR output;
     void *context;

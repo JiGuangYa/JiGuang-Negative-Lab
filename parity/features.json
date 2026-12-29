@@ -8614,7 +8614,9 @@
     "windows": "ui/src/Menus.tsx#Command",
     "tests": [
       "Tests/JNLStudioTests/SecondDisplayTests.swift",
-      "ui/e2e/second-display.spec.ts"
+      "Tests/JNLStudioBridgeTests/SecondDisplayReopenTests.swift",
+      "ui/e2e/second-display.spec.ts",
+      "ui/e2e-real/second-display.spec.ts"
     ]
   },
   {

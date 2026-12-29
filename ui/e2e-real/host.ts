@@ -108,7 +108,7 @@ export async function run(
   imports: string[][],
   body: (page: Page, pid: number) => Promise<void>,
   files: string[] = [],
-  provider?: 'infrared' | 'updates' | 'pixelURL' | 'slowDecode',
+  provider?: 'infrared' | 'updates' | 'pixelURL' | 'slowDecode' | 'displays',
 ) {
   const port = await freePort()
   const child = spawn(executable, [windows ? '--devtools' : String(port), ...files], {
@@ -126,6 +126,7 @@ export async function run(
       JNL_DEFAULTS_SUITE: suite(root),
       JNL_E2E: '1',
       JNL_E2E_PROVIDER: provider,
+      ...(provider === 'displays' && { JNL_REVIEW_SCALE: '100', JNL_REVIEW_LANGUAGE: 'en' }),
       JNL_E2E_PORT: String(port),
       JNL_E2E_PICKERS: JSON.stringify({
         import: imports,
@@ -285,7 +286,9 @@ export async function run(
       await delay(200)
     }
   } catch (e) {
-    await page?.screenshot({ path: join(root, 'failure.png'), timeout: 5000 }).catch(() => undefined)
+    // Display reviews use the PID-checked Windows.Graphics.Capture helper.
+    if (provider !== 'displays')
+      await page?.screenshot({ path: join(root, 'failure.png'), timeout: 5000 }).catch(() => undefined)
     console.error({
       root,
       ...diagnostics(),
