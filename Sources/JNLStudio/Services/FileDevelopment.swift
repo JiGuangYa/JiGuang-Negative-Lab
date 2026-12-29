@@ -37,7 +37,23 @@ package struct FileDevelopment: Sendable {
         translations[key] ?? L10n.catalogueTitle(key, fallback: fallback)
     }
 
+    package func diagnostic(_ error: Error) -> String {
+        if let notice = (error as? StudioMessageError)?.notice, notice.parts.count == 1,
+           let part = notice.parts.first, let format = translations["windows." + part.key] {
+            return InterfaceText.fill(format, with: part.arguments)
+        }
+        if let failure = error as? ExportReplaceError {
+            return text("windows.export.\(failure)", error.localizedDescription)
+        }
+        return error.localizedDescription
+    }
+
+    private func isLibrary(_ url: URL) -> Bool {
+        url.resolvingSymlinksInPath().path.caseInsensitiveCompare(storage.library.resolvingSymlinksInPath().path) == .orderedSame
+    }
+
     private func read(_ url: URL) throws -> [DevelopmentPreset] {
+        guard !isLibrary(url) else { throw Failure(text("cli.invalid", "Invalid argument") + " --preset") }
         let file = try JSONDecoder().decode(DevelopmentPresetDocument.self, from: Data(contentsOf: url))
         guard file.schemaVersion <= DevelopmentPresetDocument.currentSchemaVersion else {
             throw DevelopmentPresetStoreError.unsupportedSchema(file.schemaVersion)
@@ -75,8 +91,9 @@ package struct FileDevelopment: Sendable {
         let adjustments = preset.adjustments.reusablePresetAdjustments
         var look: ColorLook?
         if let id = adjustments.colorLookID {
-            let document = try JSONDecoder().decode(ColorLookDocument.self, from: Data(contentsOf: storage.colorLooks))
-            guard document.schemaVersion <= ColorLookDocument.currentSchemaVersion,
+            guard !isLibrary(storage.colorLooks),
+                  let document = try? JSONDecoder().decode(ColorLookDocument.self, from: Data(contentsOf: storage.colorLooks)),
+                  document.schemaVersion <= ColorLookDocument.currentSchemaVersion,
                   let match = document.looks.first(where: { $0.id == id }) else {
                 throw Failure(text("windows.preset.missing", "LUT unavailable"))
             }
@@ -100,7 +117,7 @@ package struct FileDevelopment: Sendable {
 
     private func measure(_ file: URL, engine: any StudioImageEngine) async throws -> FilmAsset {
         let unreadable = Failure(text("cli.input", "No readable photo found."))
-        guard extensions.contains(file.pathExtension.lowercased()),
+        guard extensions.contains(file.pathExtension.lowercased()), !isLibrary(file),
               (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { throw unreadable }
         // A new roll applies the camera's RAW orientation before analysis.
         var roll = FilmRoll(name: "")
@@ -145,11 +162,11 @@ package struct FileDevelopment: Sendable {
         let files = files(inputs)
         guard !files.isEmpty else { throw Failure(text("cli.input", "No readable photo found.")) }
         let protected = files + [storage.developmentPresets, storage.colorLooks, preset?.source].compactMap { $0 }
-        let paths = Set((protected + [storage.library]).map { $0.standardizedFileURL.path })
-        let originals = Set(protected.compactMap { try? OriginalIdentity($0.resolvingSymlinksInPath()) })
+        let paths = Set(protected.map { $0.standardizedFileURL.path })
+        let originals = Set(protected.filter { !isLibrary($0) }.compactMap { try? OriginalIdentity($0.resolvingSymlinksInPath()) })
         var published = Set<String>(), results = [Photo]()
         func record(_ input: URL, output: URL? = nil, error: Error? = nil) {
-            let result = Photo(input: input.path, output: output?.path, error: error?.localizedDescription, ok: error == nil)
+            let result = Photo(input: input.path, output: output?.path, error: error.map(diagnostic), ok: error == nil)
             results.append(result)
             report(result)
         }
@@ -172,11 +189,12 @@ package struct FileDevelopment: Sendable {
                 let filename = asset.filenameStem + recipe.filenameSuffix + "." + recipe.fileExtension
                 let destination = folder.appendingPathComponent(filename)
                 do {
+                    let original = Failure(text("cli.original", "The output would replace an input file."))
+                    guard !isLibrary(destination), !isLibrary(folder),
+                          !paths.contains(destination.standardizedFileURL.path) else { throw original }
                     let exists = FileManager.default.fileExists(atPath: destination.path)
                     let old = exists ? try OriginalIdentity(destination) : nil
-                    guard !paths.contains(destination.standardizedFileURL.path), old.map(originals.contains) != true else {
-                        throw Failure(text("cli.original", "The output would replace an input file."))
-                    }
+                    guard old.map(originals.contains) != true else { throw original }
                     let key = destination.standardizedFileURL.path.lowercased()
                     let collision = Failure(text("cli.exists", "Output file already exists.") + " " + destination.path)
                     guard !published.contains(key), !exists || overwrite else { throw collision }

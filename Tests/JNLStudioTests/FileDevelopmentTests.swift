@@ -4,6 +4,24 @@ import Testing
 @testable import JNLStudio
 
 struct FileDevelopmentTests {
+    @Test func protectsTheLibraryAndUsesTheHostsDiagnostics() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appendingPathComponent("broken.tif")
+        let library = root.appendingPathComponent("library.json")
+        let storage = LibraryStorageLocations(environment: ["JNL_LIBRARY_PATH": library.path])
+        let service = FileDevelopment(storage: storage, translations: ["windows.studio.unsupported": "Unreadable %@"])
+        let preset = DevelopmentPreset(name: "Sample", adjustments: FilmAdjustments())
+        try JSONEncoder().encode(DevelopmentPresetDocument(presets: [preset])).write(to: library)
+        #expect(throws: FileDevelopment.Failure.self) { try service.preset(library.path) }
+        try Data([1]).write(to: source)
+        let engine = TestEngine()
+        await engine.refuse([source.lastPathComponent])
+        let result = try await service.develop([source], to: root, engine: engine)
+        #expect(result.first?.error == "Unreadable broken.tif")
+    }
+
     @Test func interruptDuringEncodingDiscardsOnlyTheStagedFile() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let fm = FileManager.default

@@ -76,7 +76,7 @@ enum CommandLineTool {
             do {
                 let items = try service.presets().map { Listed(name: service.name($0), builtIn: $0.isBuiltIn) }
                 if args.count == 2 { json(items) } else { for item in items { print(item.name) } }
-            } catch { message(error.localizedDescription); exit(1) }
+            } catch { message(service.diagnostic(error)); exit(1) }
             return
         }
         guard args.first == "develop" else {
@@ -85,7 +85,7 @@ enum CommandLineTool {
         }
         let options: DevelopArguments
         do { options = try DevelopArguments(args.dropFirst(), using: service) }
-        catch { message(error.localizedDescription); exit(2) }
+        catch { message(service.diagnostic(error)); exit(2) }
 
         // A signal requests cooperative cancellation. Leave the encoder and
         // unwind ExportFile's defer before terminating the process.
@@ -106,7 +106,7 @@ enum CommandLineTool {
         #endif
         do { if try await !task.value { exit(1) } }
         catch is CancellationError { exit(130) }
-        catch { message(error.localizedDescription); exit(1) }
+        catch { message(service.diagnostic(error)); exit(1) }
     }
 
     #if os(Windows)
