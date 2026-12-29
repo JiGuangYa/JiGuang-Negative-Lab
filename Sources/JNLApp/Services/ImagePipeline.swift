@@ -767,6 +767,38 @@ actor ImagePipeline: StudioSourceReader {
         return map
     }
 
+    /// Full linear readback. Fail a bad tile instead of reusing the last
+    /// successful bitmap. The decoder handles scanner EXIF and RAW sensor axes.
+    func lightPlane(for asset: FilmAsset, channel: Int, flatFieldProfile: FlatFieldProfile?, in file: URL) throws -> SameViewPlane {
+        guard asset.sourceCrop == nil, let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else {
+            throw SameViewProblem.partial
+        }
+        defer { context.clearCaches() }
+        let image = try preparedSource(for: asset, flatFieldProfile: flatFieldProfile, maxDimension: nil,
+                                       rawDecodeRevision: .extendedHighlights).image
+        let extent = image.extent.integral
+        let width = Int(extent.width), height = Int(extent.height)
+        let writer = try LightPlaneWriter(width: width, height: height, channel: channel, file: file)
+        for top in stride(from: 0, to: height, by: 128) {
+            try Task.checkCancellation()
+            let count = min(128, height - top)
+            let region = CGRect(x: extent.minX, y: extent.maxY - CGFloat(top + count), width: extent.width, height: CGFloat(count))
+            var pixels = [Float](repeating: 0, count: width * count * 4)
+            try autoreleasepool {
+                try pixels.withUnsafeMutableBytes { bytes in
+                    let target = CIRenderDestination(bitmapData: bytes.baseAddress!, width: width, height: count,
+                                                     bytesPerRow: width * 16, format: .RGBAf)
+                    target.colorSpace = space
+                    target.isFlipped = true
+                    let task = try context.startTask(toRender: image, from: region, to: target, at: .zero)
+                    _ = try task.waitUntilCompleted()
+                }
+            }
+            try pixels.withUnsafeBufferPointer { try writer.append($0) }
+        }
+        return try writer.finish()
+    }
+
     /// The untouched scan at full size, in strips.
     func stitchShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) throws -> StitchShot {
         defer { context.clearCaches() }

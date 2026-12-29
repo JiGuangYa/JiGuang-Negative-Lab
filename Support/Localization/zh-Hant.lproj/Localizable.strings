@@ -3294,3 +3294,32 @@
 "windows.automation.cli" = "從命令列顯影";
 "windows.automation.shortcuts-export" = "用 PowerShell 顯影並輸出";
 "windows.automation.shortcuts-import" = "將資料夾匯入為一卷";
+
+/* Three-light negatives */
+"command.threeLight" = "合成 RGB 底片…";
+"windows.photo.three-light" = "合成 RGB 底片…";
+"windows.rgb.title" = "合成 RGB 底片";
+"windows.rgb.hint" = "依檔名排序。逐組核對同一畫面的三張翻拍並選擇亮燈順序。若缺片或混入其他照片，請取消後重新選擇。";
+"windows.rgb.order" = "第 %@ 組燈光順序";
+"windows.rgb.choose" = "選擇順序";
+"windows.rgb.gain" = "%@ 色版增益";
+"windows.rgb.reference" = "用同一套設備測量中性參考。各色版增益為目標值除以實測線性值（0.0625 至 16）。已校準至一致時填 1。";
+"windows.rgb.check" = "請核對每組檔案及燈光順序，填寫三個校準增益。";
+"windows.rgb.target" = "每組產生一張 16 位元線性 TIFF，儲存在原片旁的新資料夾。";
+"windows.rgb.combine" = "確認並合成";
+"windows.rgb.photo" = "三色光合成底片";
+"windows.rgb.progress" = "正在合成 %@ 組 RGB 底片";
+"windows.rgb.done" = "已合成 %@ 張 RGB 底片，儲存於「%@」";
+"windows.rgb.cancelled" = "已取消合成 RGB 底片";
+"windows.rgb.failure" = "無法合成 RGB 底片：%@";
+"windows.rgb.changed" = "原片或膠卷已更改。請檢查檔案並重新選擇。";
+"windows.rgb.duplicate" = "選到了重複的翻拍。請為每種燈光選擇一張不同的原片。";
+"windows.rgb.space" = "磁碟空間不足。請在原片和暫存檔所在的磁碟騰出空間。";
+"windows.rgb.size" = "請使用相同尺寸的整張原片，短邊至少 128 像素，最多 1 億像素。";
+"windows.rgb.signal" = "所選色版缺少訊號或細節。請檢查燈光順序和曝光。";
+"windows.rgb.clipped" = "色版有大片死黑或過曝。請調整曝光並重拍。";
+"windows.rgb.moved" = "底片移動或變形過多。請固定相機並壓平底片。";
+"windows.rgb.evidence" = "無法確認是同一畫面。請檢查分組，並選擇多處細節清晰的翻拍。";
+"windows.rgb.partial" = "無法完整讀取翻拍。請等待傳輸結束並檢查檔案。";
+"windows.rgb.busy" = "請先完成或取消目前的操作。";
+"windows.rgb.select" = "請在同一膠卷和資料夾中選擇 1 到 12 組原片，每組三張。";

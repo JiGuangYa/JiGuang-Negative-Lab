@@ -539,6 +539,11 @@ private struct RollSheets: ViewModifier {
             .sheet(isPresented: Binding(get: { store.rollHistory?.fromSettings == false }, set: { if !$0 { store.closeRollHistory() } })) {
                 RollHistoryView()
             }
+            .sheet(isPresented: Binding(get: { store.threeLightDraft != nil }, set: { if !$0 { store.closeThreeLight() } })) {
+                if let draft = store.threeLightDraft {
+                    ThreeLightView(draft: draft).id(draft.id).workspaceAlert(store, in: .sheet)
+                }
+            }
             .sheet(isPresented: Binding(get: { store.newPhotosDraft != nil }, set: { if !$0 { store.closeNewPhotos() } })) {
                 NewPhotosView().workspaceAlert(store, in: .sheet)
             }
@@ -752,7 +757,7 @@ extension View {
     func workspaceAlert(_ store: LibraryStore, in host: AlertHost) -> some View {
         var active: AlertHost {
             if store.isShowingExportSetup || store.isShowingExportQueue { return .sheet }
-            if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil { return .sheet }
+            if store.moveDraft != nil || store.stockDraft != nil || store.newPhotosDraft != nil || store.threeLightDraft != nil { return .sheet }
             if store.filmStripSplitDraft != nil || store.contactSheet != nil || store.photoPrint != nil || store.recipe != nil || store.printMap != nil || store.frameLog != nil
                 || store.albumDraft != nil || store.yearbook != nil || store.webAlbum != nil || store.level != nil || store.match != nil
                 || store.lightCheck != nil || store.fixedDust != nil || store.whiteSource != nil || store.retakes != nil || store.scanRigPanel != nil || store.tetherDraft != nil || store.renameDraft != nil { return .sheet }

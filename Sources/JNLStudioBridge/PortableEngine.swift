@@ -460,6 +460,11 @@ package final class PortableEngine: StudioImageEngine {
         return try Renderer.stitchShot(input, in: file)
     }
 
+    package func lightPlane(for asset: FilmAsset, channel: Int, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> SameViewPlane {
+        let input = try await cache.request(asset, flatFieldProfile, keeping: false)
+        return try Renderer.lightPlane(input, channel: channel, in: file)
+    }
+
     package func suggestHealSource(for asset: FilmAsset, spot: HealSpot, otherSpots: [HealSpot],
         flatFieldProfile: FlatFieldProfile?, allowedArea: NormalizedRect?) async throws -> NormalizedPoint? {
         try await Renderer.suggestHealSource(request(asset, flatFieldProfile), spot: spot,

@@ -46,6 +46,8 @@ package enum StudioCommand: Hashable, Sendable {
     case externalEdit
     /// Joins overlapping shots of one frame.
     case stitch
+    /// Review original exposures of the same negative under three lights.
+    case threeLight
     case paste
     case selectivePaste
     /// The settings of the photo that was developed last.
@@ -241,6 +243,7 @@ package enum StudioCommand: Hashable, Sendable {
         case .copyPhotos: "copyPhotos"
         case .externalEdit: "externalEdit"
         case .stitch: "stitch"
+        case .threeLight: "threeLight"
         case .paste: "paste"
         case .selectivePaste: "selectivePaste"
         case .reuse: "reuse"
@@ -426,7 +429,7 @@ package extension LibraryStore {
         var result: [StudioCommand] = [
             .lightCheck, .retakes, .scanRigs, .backupNow, .restoreArchive, .cancelArchive,
             .importPhotos, .cancelImport, .tether, .exportSelection, .exportPrevious, .reexportChanged, .exportQueue, .contactSheet, .webAlbum, .printPhotos, .frameLog, .newAlbum, .editAlbum, .deleteAlbum,
-            .newPhotoAlbum, .albumFromSelection, .renameAlbum, .removeFromAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .externalEdit, .stitch, .cancelShare, .copy, .paste,
+            .newPhotoAlbum, .albumFromSelection, .renameAlbum, .removeFromAlbum, .yearbook, .renameFiles, .moveToRoll, .splitRoll, .goToRoll, .recoverLibrary, .copyPhotos, .externalEdit, .stitch, .threeLight, .cancelShare, .copy, .paste,
             .selectivePaste, .reuse, .inspector, .filmstrip, .actualPixels, .previous, .next, .previousRow, .nextRow,
             .selectAll, .deselect, .search, .palette, .favorite, .lock, .split, .virtualCopy, .reveal, .restore, .restoreRoll,
             .emptyTrash, .trash, .convert, .treatAsNegative, .treatAsBlackAndWhite, .treatAsSlide, .reset, .neutralBalance, .autoBalance, .rollHeadroom, .matchReference, .greyPair, .restoreFade, .addMask,
@@ -522,6 +525,7 @@ package extension LibraryStore {
         case .whiteSource: return whiteSourceRefusal(ofRoll: nil)
         case .fixedDust: return fixedDustRefusal(fixedDustPhotos())
         case .stitch: return stitchRefusal
+        case .threeLight: return threeLightRefusal
         case .testStrip:
             return developmentRefusal ?? StudioMessage("studio.testStripPaused", L10n.catalogueTitle(
                 "windows.studio.testStripPaused", fallback: "这张照片的基础调整和白平衡都已暂停，先恢复其中一组"))
@@ -653,6 +657,7 @@ package extension LibraryStore {
         case .copyPhotos: L10n.catalogueTitle("command.copyPhotos", fallback: "拷贝照片")
         case .externalEdit: externalEditTitle
         case .stitch: L10n.catalogueTitle("command.stitch", fallback: "拼接翻拍")
+        case .threeLight: L10n.catalogueTitle("command.threeLight", fallback: "合成 RGB 底片…")
         case .paste: pasteTitle
         case .selectivePaste: L10n.text("选择性粘贴显影设置…")
         case .reuse: reuseTitle
@@ -866,6 +871,7 @@ package extension LibraryStore {
             case .reveal: return !isSourceMissing(asset)
             case .copyPhotos, .printPhotos: return !isBatchRunning
             case .stitch: return selectedAssetIDs.contains(id) && stitchRefusal == nil
+            case .threeLight: return selectedAssetIDs.contains(id) && threeLightRefusal == nil
             case .externalEdit: return !isBatchRunning && !isLibraryWriteProtected && !isSourceMissing(asset)
             case .exportSelection, .exportPrevious:
                 return !exportWaits(for: selectedAssetIDs.contains(id) ? selectedAssets : [asset]) && exportQueueWriteProtection == nil
@@ -898,6 +904,7 @@ package extension LibraryStore {
         case .copyPhotos: selectedAsset != nil && selectedSection != .trash && !isBatchRunning
         case .externalEdit: canEditExternally
         case .stitch: stitchRefusal == nil
+        case .threeLight: threeLightRefusal == nil
         case .printPhotos: canPrintPhotos
         case .paste: canPasteAdjustments
         case .selectivePaste: canPasteAdjustments
@@ -1139,6 +1146,7 @@ package extension LibraryStore {
         case .copyPhotos: copyPhotos()
         case .externalEdit: editExternally()
         case .stitch: stitchSelection()
+        case .threeLight: reviewThreeLight()
         case .printPhotos: beginPhotoPrint()
         case .paste: pasteAdjustments()
         case .selectivePaste: pasteAdjustmentsSelectively()

@@ -309,6 +309,10 @@ struct CoreImageStudioEngine: StudioImageEngine {
         try await pipeline.stitchShot(for: asset, flatFieldProfile: flatFieldProfile, in: file)
     }
 
+    func lightPlane(for asset: FilmAsset, channel: Int, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> SameViewPlane {
+        try await pipeline.lightPlane(for: asset, channel: channel, flatFieldProfile: flatFieldProfile, in: file)
+    }
+
     func mayHaveInfraredChannel(_ asset: FilmAsset) async -> Bool {
         await pipeline.mayHaveInfraredChannel(asset)
     }

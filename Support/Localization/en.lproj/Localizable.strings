@@ -3293,3 +3293,32 @@
 "windows.automation.cli" = "Develop from the command line";
 "windows.automation.shortcuts-export" = "Develop and export in PowerShell";
 "windows.automation.shortcuts-import" = "Import a folder as one roll";
+
+/* Three-light negatives */
+"command.threeLight" = "Combine RGB exposures…";
+"windows.photo.three-light" = "Combine RGB exposures…";
+"windows.rgb.title" = "Combine RGB exposures";
+"windows.rgb.hint" = "Files are sorted by name. Check each triplet and choose the order of the lights. If a shot is missing or out of place, cancel and select again.";
+"windows.rgb.order" = "Light order for group %@";
+"windows.rgb.choose" = "Choose order";
+"windows.rgb.gain" = "%@ gain";
+"windows.rgb.reference" = "Measure a neutral reference on this setup. Divide the target level by each measured linear level. Enter gains from 0.0625 to 16. Use 1 for a matched light.";
+"windows.rgb.check" = "Check every group and light order, then enter three calibrated gains.";
+"windows.rgb.target" = "Each group creates one 16-bit linear TIFF in a new folder beside the originals.";
+"windows.rgb.combine" = "Confirm and combine";
+"windows.rgb.photo" = "Three-light negative";
+"windows.rgb.progress" = "Combining RGB exposures · %@";
+"windows.rgb.done" = "RGB negatives created · %@ in “%@”";
+"windows.rgb.cancelled" = "RGB combination cancelled";
+"windows.rgb.failure" = "Could not combine the RGB exposures. %@";
+"windows.rgb.changed" = "The originals or roll changed. Check the files and select again.";
+"windows.rgb.duplicate" = "Duplicate exposure. Select a different original for each light.";
+"windows.rgb.space" = "Free space on the disks for the originals and temporary files, then try again.";
+"windows.rgb.size" = "Use whole originals of the same size, at least 128 pixels on the short side and up to 100 megapixels.";
+"windows.rgb.signal" = "Too little signal or detail in the selected channel. Check the light order and exposure.";
+"windows.rgb.clipped" = "A channel has blocked shadows or clipped highlights. Adjust the exposure and reshoot.";
+"windows.rgb.moved" = "Too much movement or distortion. Secure the camera and flatten the film.";
+"windows.rgb.evidence" = "Could not verify the same frame. Check the groups and use shots with detail in several areas.";
+"windows.rgb.partial" = "Could not read a complete exposure. Wait for the transfer to finish and check the files.";
+"windows.rgb.busy" = "Finish or cancel the current operation first.";
+"windows.rgb.select" = "Select 1 to 12 triplets of whole originals from one roll and folder.";

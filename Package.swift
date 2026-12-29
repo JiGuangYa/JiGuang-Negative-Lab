@@ -184,6 +184,7 @@ commandTests += ["JNLApp", "JNLStudioBridge"]
 #else
 commandExcludes.append("Mac")
 commandDependencies += ["JNLStudioBridge", "JNLWindowsImage", "JNLWindowsCodecs"]
+commandTests += ["JNLStudioBridge", "JNLWindowsImage", "JNLWindowsCodecs"]
 #endif
 targets.append(.executableTarget(name: "JNLCommandLine", dependencies: commandDependencies,
                                  exclude: commandExcludes, resources: commandResources))

@@ -327,6 +327,7 @@ package extension LibraryStore {
                 child.isSlide = source.isSlide
                 child.retouchedFrom = source.retouchedFrom
                 child.stitchedFrom = source.stitchedFrom
+                child.threeLightFrom = source.threeLightFrom
                 child.isBlackAndWhite = source.isBlackAndWhite
                 child.otherMonochrome = source.otherMonochrome
                 return child

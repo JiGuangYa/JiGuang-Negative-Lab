@@ -263,8 +263,8 @@ function Importing() {
 function Sharing() {
   const progress = useUI((s) => (s.state.batch || s.importing ? undefined : s.state.sharing))
   if (!progress) return null
-  const { stitching } = progress,
-    label = stitching ? t('stitch.progress', stitching) : t('share.progress')
+  const { stitching, threeLight } = progress,
+    label = threeLight ? t('rgb.progress', threeLight) : stitching ? t('stitch.progress', stitching) : t('share.progress')
   return (
     <div className={'floating stack ' + s.batch} role="group" aria-label={label} data-feature="share.progress">
       <div className="row">
@@ -273,9 +273,9 @@ function Sharing() {
             {label}
           </span>
         ) : (
-          <span className="cut grow">{t('share.preparing')}</span>
+          <span className="cut grow">{threeLight ? label : t('share.preparing')}</span>
         )}
-        {stitching ? progress.completed + '%' : progress.completed + ' / ' + progress.total}
+        {stitching || threeLight ? progress.completed + '%' : progress.completed + ' / ' + progress.total}
         <Action data-feature="share.cancel">{t('cancel')}</Action>
       </div>
       <progress aria-label={label} value={progress.completed} max={progress.total || 1} />

@@ -19,7 +19,7 @@ import {
   notice,
   waiting, held as holds,
 } from './store'
-import { t } from './i18n'
+import { studioText, t } from './i18n'
 import type {
   StudioCommand,
   FilmAsset,
@@ -38,7 +38,7 @@ import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeSc
 import { canvasKeys, cropGuides, snapshotLimits } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp, composing } from './design/Controls'
-import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange, stitchable, stitchPart } from './film'
+import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange, stitchable, stitchPart, threeLightShots } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const kinds = {
@@ -88,6 +88,7 @@ const features: Record<string, string> = {
   copyPhotos: 'edit.copy-photos',
   externalEdit: 'edit.external',
   stitch: 'photo.stitch',
+  threeLight: 'photo.three-light',
   cancelShare: 'share.cancel',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
@@ -592,7 +593,8 @@ export const secondDisplayRefusal = (s: UI) =>
   !s.state.secondDisplay.displays.length ? t('studio.noSecondDisplay') : !current(s) ? t('studio.selectFirst') : undefined
 /** Why a menu row is greyed out, where that is not plain to see. */
 export const rowRefusal = (name: string, s: UI) =>
-  name === 'second-display.lock' && !s.state.secondDisplay.isOpen ? t('studio.secondDisplayClosed')
+  name === 'photo.three-light' ? (s.state.threeLightRefusal ? studioText(s.state.threeLightRefusal) : t(s.state.sharing ? 'rgb.busy' : 'rgb.select'))
+    : name === 'second-display.lock' && !s.state.secondDisplay.isOpen ? t('studio.secondDisplayClosed')
     : name.startsWith('second-display.') ? secondDisplayRefusal(s)
       : steps[name] ? arrangeRefusal(s) : undefined
 /** The check mark of a menu row, or undefined for a plain command. */
@@ -746,6 +748,8 @@ export function can(name: string) {
       return !!a && !trash && !busy
     case 'edit.external':
       return !!a && !trash && !busy && !state.protection
+    case 'photo.three-light':
+      return state.enabledCommands?.includes('threeLight') ?? !!threeLightShots(state)
     case 'photo.stitch':
       return !trash && !busy && !state.protection && stitchable(state)
     case 'share.cancel':
@@ -1358,6 +1362,8 @@ export function execute(name: string, keyboard = false) {
       return simple('copyPhotos')
     case 'edit.external':
       return simple('externalEdit')
+    case 'photo.three-light':
+      return void command({ type: 'threeLight', action: 'open' })
     case 'photo.stitch':
       return simple('stitch')
     case 'share.cancel':

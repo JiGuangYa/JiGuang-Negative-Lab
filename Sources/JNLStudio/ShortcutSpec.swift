@@ -37,6 +37,7 @@ package struct ShortcutSpec: Sendable {
     package static let menu: [Self] = [
         .init(.importPhotos, "i", [.command]),
         .init(.tether, "t", [.command]),
+        .init(.threeLight, "g", [.command, .shift]),
         .init(.exportSelection, "e", [.command, .shift]),
         .init(.exportPrevious, "e", [.command, .shift, .option]),
         .init(.exportQueue, "j", [.command, .shift]),

@@ -9113,6 +9113,20 @@
     ]
   },
   {
+    "id": "photo.three-light",
+    "area": "photo",
+    "titleZh": "合成 RGB 底片",
+    "titleEn": "Combine three light exposures into a linear negative",
+    "mac": "Sources/JNLApp/Views/ThreeLightView.swift#ThreeLightView",
+    "windows": "ui/src/Library.tsx#FrameMenu",
+    "tests": [
+      "Tests/JNLCoreTests/ThreeLightTests.swift",
+      "Tests/JNLCommandLineTests/ThreeLightStudioTests.swift",
+      "Tests/JNLStudioBridgeTests/ThreeLightRecoveryTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "photo.stitch",
     "area": "photo",
     "titleZh": "拼接翻拍",

@@ -705,6 +705,8 @@ struct StudioState: Codable {
     let moveDraft: MoveDraft?
     let stockDraft: FilmStockDraft?
     let newPhotosDraft: NewPhotosDraft?
+    let threeLightDraft: ThreeLightDraft?
+    let threeLightRefusal: [StudioPhrase]?
     let rollHistory: RollHistory?
     let filmStocks: [FilmStockChoice]
     /// The roll whose development record could be taken over.
@@ -881,7 +883,7 @@ enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
     case select, browse, mark, lock, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, fade, reset, undo, redo
     case archive
-    case findOriginals, copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, externalEdit, stitch, chooseEditor, dragOut, syncDensity, syncChart, recommend
+    case findOriginals, copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, externalEdit, stitch, threeLight, chooseEditor, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, photoPrint, recipe, consistency, lightbox, frameLog, words, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
@@ -1302,6 +1304,17 @@ struct RollHistoryCommand: Codable {
     let action: RollHistoryAction
     let rollID: UUID?
     let date: Date?
+}
+
+enum ThreeLightAction: String, Codable {
+    case open, combine, close
+}
+
+struct ThreeLightCommand: Codable {
+    let action: ThreeLightAction
+    let id: UUID?
+    let orders: [String]?
+    let gains: [Double]?
 }
 
 enum NewPhotosAction: String, Codable {
