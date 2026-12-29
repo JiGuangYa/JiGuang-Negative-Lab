@@ -2778,6 +2778,11 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
+      "Tests/JNLCoreTests/VisibleSpeckTests.swift",
+      "Tests/JNLCoreTests/VisibleRidgeTests.swift",
+      "Tests/JNLRenderTests/VisibleDustRenderTests.swift",
+      "Tests/JNLStudioTests/VisibleDustStoreTests.swift",
+      "ui/e2e/canvas-tools.spec.ts",
       "ui/e2e/parity.spec.ts"
     ]
   },

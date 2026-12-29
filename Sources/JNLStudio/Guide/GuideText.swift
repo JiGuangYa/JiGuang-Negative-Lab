@@ -385,6 +385,7 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 
 - 扫描里有红外通道时，JNL 用它定位灰尘并直接修复。
 - 没有红外时，灰尘和细小的高光不容易分清。橙色虚线圈是候选，确认以后点“应用候选”，不要的点选后删除。
+- 留意晴空中圈出的浅淡尘点。为了保留星点、胶片颗粒和水面反光，JNL 可能会漏掉附近的灰尘，用画笔补上即可。
 - 黑白银盐胶片会挡住红外线，JNL 会自动改用普通检测。
 
 <!-- topic: fixed-dust -->
@@ -1319,6 +1320,7 @@ Choose [Detect dust](app:command/detectDust). It works on several photos at once
 
 - If the scan has an infrared channel, JNL uses it to find dust and repairs it at once.
 - Without infrared, dust and tiny highlights look alike. Orange dashed circles are proposals. Check them, delete the wrong ones and click “Apply proposals”.
+- Check faint specks against a clear sky. To preserve stars, film grain and glints on water, JNL may skip nearby dust. Use the brush for any it misses.
 - Silver black-and-white film blocks infrared light, so JNL then uses the normal way.
 
 <!-- topic: fixed-dust -->
