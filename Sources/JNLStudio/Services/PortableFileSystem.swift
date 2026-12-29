@@ -10,6 +10,14 @@ import WinSDK
 import struct Foundation.UUID
 
 package enum WindowsFile {
+    static func isLocalDrive(_ url: URL) -> Bool {
+        let path = url.path.drop(while: { $0 == "/" })
+        guard path.first?.isLetter == true, path.dropFirst().first == ":" else { return false }
+        let root = String(path.prefix(2)) + "\\"
+        let drive = root.withCString(encodedAs: UTF16.self) { GetDriveTypeW($0) }
+        return drive == DWORD(DRIVE_FIXED) || drive == DWORD(DRIVE_REMOVABLE) || drive == DWORD(DRIVE_RAMDISK)
+    }
+
     /// Only file operations see the extended namespace. Retain the caller's
     /// original URL for library records, CLI arguments and JSON output.
     package static func accessPath(_ url: URL) -> String {

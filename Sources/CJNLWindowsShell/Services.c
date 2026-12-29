@@ -47,20 +47,22 @@ int32_t jnl_dialog(int32_t kind, LPCWSTR name, LPCWSTR filter, WCHAR **paths) {
     IFileDialog *dialog = NULL;
     *paths = NULL;
     BOOL save = kind == 2;
+    BOOL frameLog = !kind && filter && wcsstr(filter, L"*.gpx") != NULL;
     HRESULT hr = CoCreateInstance(save ? &CLSID_FileSaveDialog : &CLSID_FileOpenDialog, NULL,
         CLSCTX_INPROC_SERVER, &IID_IFileDialog, (void **)&dialog);
     if (FAILED(hr)) return hr;
     FILEOPENDIALOGOPTIONS options;
     hr = IFileDialog_GetOptions(dialog, &options);
     if (SUCCEEDED(hr)) hr = IFileDialog_SetOptions(dialog, options | FOS_FORCEFILESYSTEM |
-        (save ? FOS_OVERWRITEPROMPT : kind == 1 ? FOS_PICKFOLDERS : FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST));
+        (save ? FOS_OVERWRITEPROMPT : kind == 1 ? FOS_PICKFOLDERS :
+         frameLog ? FOS_FILEMUSTEXIST : FOS_ALLOWMULTISELECT | FOS_FILEMUSTEXIST));
     WCHAR images[1024];
     if (SUCCEEDED(hr) && !kind && !*filter) {
         if (!LoadStringW(GetModuleHandleW(NULL), 102, images, ARRAYSIZE(images))) hr = last_error();
         filter = images;
     }
     if (SUCCEEDED(hr) && kind != 1) {
-        UINT label = !wcscmp(filter, L"*.cube") ? IDS_CUBE : !wcscmp(filter, L"*.exe") ? IDS_APPS :
+        UINT label = frameLog ? IDS_FRAMELOG : !wcscmp(filter, L"*.cube") ? IDS_CUBE : !wcscmp(filter, L"*.exe") ? IDS_APPS :
             !wcscmp(filter, L"*.json") ? IDS_PRESET : IDS_IMAGES;
         COMDLG_FILTERSPEC types[] = {{localized(label), filter}, {localized(IDS_FILES), L"*.*"}};
         hr = IFileDialog_SetFileTypes(dialog, save ? 1 : 2, types + (save ? 1 : 0));
@@ -280,7 +282,7 @@ int32_t jnl_version(WCHAR **version) {
 
 LPCWSTR localized(UINT id) {
     // LoadString uses the current UI language and the resource fallback chain.
-    static WCHAR strings[IDS_PRINTFAILED - IDS_IMAGES + 1][512];
+    static WCHAR strings[IDS_FRAMELOG - IDS_IMAGES + 1][512];
     WCHAR *value = strings[id - IDS_IMAGES];
     if (!*value && !LoadStringW(GetModuleHandleW(NULL), id, value, 512)) return APP;
     return value;

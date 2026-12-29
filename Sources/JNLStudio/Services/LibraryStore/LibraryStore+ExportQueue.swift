@@ -1071,6 +1071,8 @@ package extension LibraryStore {
 
     func exportMetadata(for asset: FilmAsset, exposureIndex: Int? = nil) -> ExportMetadata {
         let roll = location(of: asset.id).map { rolls[$0.roll] }
+        var record = asset.record
+        record?.trackPlace = nil
         return ExportMetadata(
             title: asset.title?.isEmpty == false ? asset.title! : asset.filenameStem,
             rating: asset.rating,
@@ -1085,7 +1087,7 @@ package extension LibraryStore {
             photoTitle: asset.title,
             caption: asset.caption,
             frameNumber: frameNumber(of: asset),
-            record: asset.record,
+            record: record,
             exposureIndex: asset.record?.exposedAt?.count == 10 ? exposureIndex : nil,
             digitizedAt: asset.record?.exposedAt == nil ? nil : ExportMetadata.scanTime(asset.capturedAt)
         )

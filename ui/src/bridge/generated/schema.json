@@ -2810,6 +2810,12 @@
         "rollID": {
           "type": "string"
         },
+        "offset": {
+          "type": "integer"
+        },
+        "overwrite": {
+          "type": "boolean"
+        },
         "id": {
           "type": "string"
         },
@@ -2829,6 +2835,9 @@
     },
     "FrameLogAction": {
       "enum": [
+        "reviewImport",
+        "applyImport",
+        "cancelImport",
         "open",
         "close",
         "set",
@@ -5508,6 +5517,12 @@
             },
             "rollID": {
               "type": "string"
+            },
+            "offset": {
+              "type": "integer"
+            },
+            "overwrite": {
+              "type": "boolean"
             },
             "id": {
               "type": "string"
@@ -8410,6 +8425,9 @@
           "type": "string"
         },
         "place": {
+          "type": "string"
+        },
+        "trackPlace": {
           "type": "string"
         },
         "note": {
@@ -11605,6 +11623,12 @@
         "numbering": {
           "$ref": "#/$defs/FrameNumbering"
         },
+        "preview": {
+          "$ref": "#/$defs/FrameImportPreview"
+        },
+        "isReading": {
+          "type": "boolean"
+        },
         "notice": {
           "type": "array",
           "items": {
@@ -11619,6 +11643,7 @@
         "rollID",
         "rows",
         "numbering",
+        "isReading",
         "isWarning"
       ]
     },
@@ -11646,6 +11671,138 @@
         "position",
         "filename",
         "values"
+      ]
+    },
+    "FrameImportPreview": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "offset": {
+          "type": "integer"
+        },
+        "offsetLimit": {
+          "type": "integer"
+        },
+        "overwrite": {
+          "type": "boolean"
+        },
+        "matches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FrameMatch"
+          }
+        },
+        "changed": {
+          "type": "integer"
+        },
+        "filled": {
+          "type": "integer"
+        },
+        "replaced": {
+          "type": "integer"
+        },
+        "invalid": {
+          "type": "integer"
+        },
+        "missing": {
+          "type": "integer"
+        },
+        "ambiguous": {
+          "type": "integer"
+        },
+        "unmatched": {
+          "type": "integer"
+        },
+        "locked": {
+          "type": "integer"
+        },
+        "excluded": {
+          "type": "integer"
+        },
+        "unchanged": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "filename",
+        "offsetLimit",
+        "overwrite",
+        "matches",
+        "changed",
+        "filled",
+        "replaced",
+        "invalid",
+        "missing",
+        "ambiguous",
+        "unmatched",
+        "locked",
+        "excluded",
+        "unchanged"
+      ]
+    },
+    "FrameMatch": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "number": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "wallTime": {
+          "type": "string"
+        },
+        "sourceTime": {
+          "type": "string"
+        },
+        "changes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/FrameChange"
+          }
+        },
+        "selected": {
+          "type": "boolean"
+        },
+        "enabled": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "number",
+        "filename",
+        "changes",
+        "selected",
+        "enabled"
+      ]
+    },
+    "FrameChange": {
+      "type": "object",
+      "properties": {
+        "field": {
+          "$ref": "#/$defs/FrameRecordField"
+        },
+        "before": {
+          "type": "string"
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "field",
+        "before",
+        "after"
       ]
     },
     "RecordState": {

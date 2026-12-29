@@ -1041,3 +1041,71 @@ test('review an interrupted import and its renamed copy with the keyboard', asyn
     await expect(rolls).toHaveCount(before)
   }
 })
+
+test('local GPX matches are previewed and undoable in all four languages', async ({ page }) => {
+  test.setTimeout(120000)
+  await page.setViewportSize({ width: 1024, height: 720 })
+  for (const lang of ['zh-Hans', 'en', 'zh-Hant', 'ja']) {
+    await load(page, 'lang=' + lang + '&gpx')
+    await tab(page, 'info')
+    await click(page, 'record.open')
+    const dialog = page.getByRole('dialog')
+    const cell = (key: string, n = 0) => dialog.locator('[name="record.' + key + '"]').nth(n)
+    for (let i = 0; i < 3; ++i) {
+      await cell('date', i).fill('2096-03-01 06:3' + i)
+      await cell('date', i).blur()
+    }
+    await cell('place').fill('Test old, “試験”')
+    await cell('place').blur()
+    await feature(page, 'record.import').press('Enter')
+    const apply = dialog.locator('button.primary')
+    await expect(apply).toBeDisabled()
+    const offset = dialog.getByRole('spinbutton')
+    await offset.fill('841')
+    await expect(offset).toHaveAttribute('aria-invalid', 'true')
+    await offset.fill('330')
+    await offset.press('Enter')
+    const matches = dialog.getByRole('listitem')
+    await expect(matches).toHaveCount(3)
+    await expect(matches.first()).toContainText('Test old, “試験” → Test・試験, %1$@ & <北>')
+    await expect(matches.first().getByRole('checkbox')).toBeDisabled()
+    await expect(matches.nth(1)).toContainText('0.001, -0.002')
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(cell('place')).toHaveValue('Test old, “試験”')
+    const dataTransfer = await page.evaluateHandle(() => {
+      const data = new DataTransfer()
+      data.items.add(new File([], 'Test.gpx'))
+      // Chromium fixes dropEffect to none outside an OS drag. Observe what
+      // the dialog actually writes during this synthetic dragover.
+      Object.defineProperty(data, 'dropEffect', { value: 'none', writable: true })
+      return data
+    })
+    const acceptsFiles = await feature(page, 'record.gpx').evaluate((node, files) => {
+      const over = new DragEvent('dragover', { dataTransfer: files, bubbles: true, cancelable: true })
+      return !node.dispatchEvent(over) && files.dropEffect === 'copy'
+    }, dataTransfer)
+    expect(acceptsFiles).toBe(true)
+    await cell('note').fill('Test draft %1$@')
+    await feature(page, 'record.gpx').dispatchEvent('drop', { dataTransfer })
+    await offset.fill('330')
+    await offset.press('Enter')
+    await expect(matches).toHaveCount(3)
+    await dialog.getByRole('checkbox').first().press('Space')
+    await expect(matches.first().getByRole('checkbox')).toBeChecked()
+    await matches.last().getByRole('checkbox').press('Space')
+    await expect(matches.last().getByRole('checkbox')).not.toBeChecked()
+    await apply.press('Enter')
+    await expect(cell('place')).toHaveValue('Test・試験, %1$@ & <北>')
+    await expect(cell('place', 1)).toHaveValue('0.001, -0.002')
+    await expect(cell('place', 2)).toHaveValue('')
+    await expect(cell('note')).toHaveValue('Test draft %1$@')
+    await expect(cell('date')).toHaveValue('2096-03-01 06:30')
+    await page.keyboard.press('Escape')
+    const place = feature(page, 'record.photo').locator('[name="record.place"]')
+    await page.keyboard.press('Control+z')
+    await expect(place).toHaveValue('Test old, “試験”')
+    await page.keyboard.press('Control+y')
+    await expect(place).toHaveValue('Test・試験, %1$@ & <北>')
+  }
+})

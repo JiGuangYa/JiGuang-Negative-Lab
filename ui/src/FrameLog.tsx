@@ -3,7 +3,7 @@ import { ArrowDownload20Regular, CheckmarkCircle20Filled, Warning20Filled } from
 import { B, Check, Sheet } from './design/Controls'
 import { Thumbnail } from './Library'
 import { recordFields } from './bridge/generated/spec'
-import type { FrameLogCommand, FrameLogState, FrameRecordField } from './bridge/generated/studio'
+import type { FrameImportPreview, FrameLogCommand, FrameLogState, FrameRecordField } from './bridge/generated/studio'
 import { studioText, t } from './i18n'
 import { command, sheet, useAssets, useUI, type UI } from './store'
 import s from './FrameLog.module.css'
@@ -20,7 +20,100 @@ export const locked = ({ state }: UI) =>
  * down, Tab to the right, Ctrl+D repeats a note on the frames below. */
 export function FrameLog() {
   const log = useUI((s) => s.state.frameLog)
-  return log ? <Table log={log} /> : null
+  if (!log) return null
+  if (log.isReading) return (
+    <Sheet title={t('record.reading')} close={cancelImport} footer={<B label={t('cancel')} onClick={cancelImport} />}>
+      <progress aria-label={t('record.reading')} />
+    </Sheet>
+  )
+  return log.preview ? <Review preview={log.preview} /> : <Table log={log} />
+}
+
+const cancelImport = () => void run('cancelImport')
+
+function Review({ preview: p }: { preview: FrameImportPreview }) {
+  const [draft, setDraft] = useState(String(p.offset ?? 0))
+  const disabled = useUI(locked)
+  const gps = p.offset !== undefined
+  const valid = /^[+-]?\d+$/.test(draft) && Math.abs(Number(draft)) <= p.offsetLimit
+  const pending = gps && (!valid || Number(draft) !== p.offset)
+  const refresh = () => {
+    if (valid && pending) void run('reviewImport', { offset: Number(draft) })
+  }
+  return (
+    <Sheet
+      title={t('record.review') + ' · ' + p.filename}
+      width={960}
+      close={cancelImport}
+      footer={
+        <>
+          <span className="grow" role="status">{t('record.changes', p.changed, p.filled, p.replaced)}</span>
+          <B
+            primary label={t('record.apply')} disabled={disabled || pending || !p.changed}
+            title={disabled ? t('record.readOnly') : pending ? t('record.refresh') : !p.changed ? t('record.nothing') : undefined}
+            onClick={() => void run('applyImport', { id: p.id })}
+          />
+          <B label={t('cancel')} onClick={cancelImport} />
+        </>
+      }
+    >
+      <div className={s.review}>
+        {gps && <span>{t('record.rule')}</span>}
+        <div className={'row ' + s.tools}>
+          {gps && (
+            <>
+              <label className="row">
+                {t('record.offset')}
+                <input
+                  type="number" min={-p.offsetLimit} max={p.offsetLimit} value={draft}
+                  aria-invalid={!valid} aria-describedby="offset-help"
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      e.preventDefault()
+                      refresh()
+                    }
+                  }}
+                />
+              </label>
+              <B label={t('record.refresh')} disabled={!pending || !valid} onClick={refresh} />
+              <small id="offset-help">{t('record.offsetHelp')}</small>
+            </>
+          )}
+          <Check
+            box label={t('record.overwrite')} value={p.overwrite} disabled={pending}
+            change={(overwrite) => void run('reviewImport', { overwrite })}
+          />
+        </div>
+        <ul aria-label={t('record.review')} className={s.matches}>
+          {p.matches.map((match) => (
+            <li key={match.id}>
+              <label>
+                <input
+                  type="checkbox" checked={match.selected} disabled={pending || !match.enabled}
+                  onChange={() => void run('reviewImport', { id: match.id })}
+                />
+                <span>
+                  <strong>№ {match.number} · <bdi>{match.filename}</bdi></strong>
+                  {match.sourceTime && <small>{match.wallTime} ← {match.sourceTime}</small>}
+                </span>
+                <span>
+                  {match.changes.map(({ field, before, after }) => (
+                    <span key={field}>
+                      {t('record.' + field)}　<bdi>{before || t('record.blank')}</bdi> → <bdi>{after}</bdi>
+                      {(!match.selected || (before && !p.overwrite)) && <small> · {t('record.kept')}</small>}
+                    </span>
+                  ))}
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+        {disabled ? <span>{t('record.readOnly')}</span> : !p.changed && <span>{t('record.nothing')}</span>}
+        <small role="status">{t('record.skips', p.missing, p.unmatched, p.ambiguous, p.locked, p.excluded, p.unchanged, p.invalid)}</small>
+      </div>
+    </Sheet>
+  )
 }
 
 function Table({ log }: { log: FrameLogState }) {
@@ -50,7 +143,7 @@ function Table({ log }: { log: FrameLogState }) {
       close={close}
       footer={
         <>
-          <B data-feature="record.import" disabled={disabled} title={t('record.importHelp')} onClick={() => void run('import')} />
+          <B data-feature="record.import" disabled={disabled} title={t(disabled ? 'record.readOnly' : 'record.importHelp')} onClick={() => void run('import')} />
           <B data-feature="record.export" onClick={() => void run('export')} />
           <span data-feature="record.notice" role="status" className={'row grow ' + s.notice}>
             {log.notice && (
@@ -109,7 +202,23 @@ function Table({ log }: { log: FrameLogState }) {
             {t('record.fill')}
           </B>
         </div>
-        <div ref={grid} role="table" aria-label={t('record.table')} className={s.table}>
+        <div
+          ref={grid} role="table" aria-label={t('record.table')} className={s.table}
+          data-feature="record.gpx" aria-description={t('record.gpx')}
+          onDragOver={(e) => {
+            if (!e.dataTransfer.types.includes('Files')) return
+            e.preventDefault()
+            e.dataTransfer.dropEffect = disabled ? 'none' : 'copy'
+          }}
+          onDrop={(e) => {
+            e.preventDefault()
+            if (disabled || window.chrome?.webview) return
+            const paths = [...e.dataTransfer.files].map((file) => file.name)
+            if (!paths.some((path) => /\.(csv|tsv|txt|gpx)$/i.test(path))) return
+            if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur()
+            void command({ type: 'import', paths })
+          }}
+        >
           <div role="row" className={s.head}>
             <span role="columnheader" />
             {recordFields.map((field) => (

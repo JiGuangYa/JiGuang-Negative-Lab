@@ -84,6 +84,9 @@ async function start() {
     }
   } else connect(new Client(port && !q.has('mock') ? socket(port) : mock(q), fail))
   const files = ({ paths }: { paths: string[] }) => {
+    // WebView2 delivers a native drop without moving focus out of the cell.
+    if (document.activeElement instanceof HTMLInputElement && document.activeElement.hasAttribute('data-cell'))
+      document.activeElement.blur()
     void command({ type: 'import', paths })
   }
   client.on('host.openRequested', files)

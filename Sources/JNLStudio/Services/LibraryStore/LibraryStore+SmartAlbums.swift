@@ -172,7 +172,7 @@ package extension LibraryStore {
         case .sleeve: rolls.map { $0.processing?.sleeve }
         case .developer: rolls.map { $0.processing?.developer }
         case .lab: rolls.map { $0.processing?.lab }
-        case .place: photos.map { $0.record?.place }
+        case .place: photos.map { $0.record?.place ?? $0.record?.trackPlace }
         default: []
         }
         return Set(found.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })

@@ -27,11 +27,25 @@ struct FrameLogView: View {
         if let session = store.frameLog {
             let rows = store.frameLogRows
             VStack(spacing: 0) {
-                header(session)
-                Divider()
-                table(rows)
-                Divider()
-                footer(session)
+                if let preview = session.preview {
+                    FrameImportReview(preview: preview)
+                } else if session.isReading {
+                    ProgressView(L10n.catalogueTitle("record.reading", fallback: "正在读取拍摄记录…"))
+                    Button("取消") { store.cancelFrameImport() }.keyboardShortcut(.cancelAction)
+                        .padding(.top, 14)
+                } else {
+                    header(session)
+                    Divider()
+                    // jnl-feature: record.gpx
+                    table(rows)
+                        .accessibilityHint(L10n.catalogueTitle("record.gpx", fallback: "拖入本地 GPX 轨迹，按拍摄时间匹配地点。"))
+                        .dropDestination(for: URL.self, isEnabled: store.canEditRecords) { urls, _ in
+                            commit()
+                            store.dropFrameLog(urls)
+                        }
+                    Divider()
+                    footer(session)
+                }
             }
             .frame(width: 1_040, height: 660)
             .background(.ultraThinMaterial)
@@ -232,12 +246,14 @@ struct FrameLogView: View {
     private func footer(_ session: FrameLogSession) -> some View {
         HStack(spacing: 10) {
             // jnl-feature: record.import
-            Button(L10n.catalogueTitle("windows.record.import", fallback: "导入 CSV…")) {
+            Button(L10n.catalogueTitle("windows.record.import", fallback: "导入 CSV 或 GPX…")) {
                 commit()
                 store.importFrameLog()
             }
             .disabled(!store.canEditRecords)
-            .help(L10n.catalogueTitle("record.importHelp", fallback: "读取手机记录应用或表格软件导出的拍摄记录，按帧号对应"))
+            .help(store.canEditRecords
+                ? L10n.catalogueTitle("record.importHelp", fallback: "选择文件或拖到表格上。表格按帧号对应，GPX 按拍摄时间匹配。")
+                : L10n.catalogueTitle("record.readOnly", fallback: "当前无法编辑拍摄记录。请检查图库是否只读或正在批处理。"))
             // jnl-feature: record.export
             Button(L10n.catalogueTitle("windows.record.export", fallback: "导出 CSV…")) {
                 commit()
@@ -259,6 +275,119 @@ struct FrameLogView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
+    }
+}
+
+private struct FrameImportReview: View {
+    @Environment(LibraryStore.self) private var store
+    let preview: FrameImportPreview
+    @State private var draft: String?
+
+    private var minutes: Int? {
+        guard let draft else { return preview.offset }
+        guard let value = Int(draft), (-preview.offsetLimit...preview.offsetLimit).contains(value) else { return nil }
+        return value
+    }
+
+    private var needsUpdate: Bool { minutes != preview.offset }
+
+    private func update() {
+        guard let minutes, needsUpdate else { return }
+        store.reviewFrameImport(offset: minutes)
+        draft = nil
+    }
+
+    private var summary: String {
+        StudioMessage("record.changes", "将修改 %@ 格 · 补填 %@ 项 · 替换 %@ 项",
+                      preview.changed, preview.filled, preview.replaced).text
+    }
+
+    private var skips: String {
+        StudioMessage("record.skips", "无时分 %@ · 未匹配 %@ · 有歧义 %@ · 已锁定 %@ · 未选 %@ · 相同 %@ · 无效或不支持 %@",
+                      preview.missing, preview.unmatched, preview.ambiguous, preview.locked, preview.excluded,
+                      preview.unchanged, preview.invalid).text
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text(L10n.catalogueTitle("record.review", fallback: "核对拍摄记录")).font(.headline)
+                Text(verbatim: preview.filename).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+            }
+            if let offset = preview.offset {
+                Text(L10n.catalogueTitle("record.rule", fallback: "匹配同一分钟的第一个点。拍摄时间不变。GPX 地点仅保存在图库中，不随照片、网页相册或 CSV 导出。"))
+                HStack(spacing: 10) {
+                    let label = L10n.catalogueTitle("record.offset", fallback: "相机 UTC 偏移（分钟）")
+                    Text(label)
+                    TextField(label, text: Binding(get: { draft ?? String(offset) }, set: { draft = $0 }))
+                        .labelsHidden().textFieldStyle(.roundedBorder).monospacedDigit().frame(width: 80)
+                        .onSubmit(update)
+                    Button(L10n.catalogueTitle("record.refresh", fallback: "更新预览"), action: update)
+                        .disabled(!needsUpdate || minutes == nil)
+                    Text(L10n.catalogueTitle("record.offsetHelp", fallback: "UTC+05:30 填 330，UTC−04:00 填 −240。"))
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            Toggle(L10n.catalogueTitle("record.overwrite", fallback: "替换已有内容"), isOn: Binding(
+                get: { preview.overwrite }, set: { store.reviewFrameImport(overwrite: $0) }
+            ))
+            .toggleStyle(.checkbox)
+            .disabled(needsUpdate)
+            Divider()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 10) {
+                    ForEach(preview.matches) { match in
+                        matchRow(match)
+                        Divider()
+                    }
+                }
+            }
+            .disabled(needsUpdate)
+            if preview.changed == 0 {
+                Text(L10n.catalogueTitle("record.nothing", fallback: "没有选中可应用的修改。请核对记录和匹配条件。"))
+            }
+            Text(skips).font(.callout).foregroundStyle(.secondary)
+            Divider()
+            HStack {
+                Text(summary).fontWeight(.medium).monospacedDigit()
+                Spacer()
+                Button("取消") { store.cancelFrameImport() }.keyboardShortcut(.cancelAction)
+                Button(L10n.catalogueTitle("record.apply", fallback: "应用所选修改")) {
+                    store.applyFrameImport(preview.id)
+                }
+                .buttonStyle(.glassProminent)
+                .disabled(!store.canEditRecords || preview.changed == 0 || needsUpdate)
+            }
+        }
+        .padding(20)
+    }
+
+    private func matchRow(_ match: FrameMatch) -> some View {
+        let title = "№ " + match.number + " · " + match.filename
+        return Toggle(isOn: Binding(get: { match.selected }, set: { _ in store.reviewFrameImport(toggle: match.id) })) {
+            HStack(alignment: .top, spacing: 20) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: title).fontWeight(.medium)
+                    if let time = match.wallTime, let source = match.sourceTime {
+                        Text(verbatim: time + " ← " + source).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(width: 380, alignment: .leading)
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(match.changes, id: \.field) { change in
+                        let before = change.before.isEmpty ? L10n.catalogueTitle("record.blank", fallback: "空白") : change.before
+                        let kept = !match.selected || (!preview.overwrite && !change.before.isEmpty)
+                        let suffix = kept ? " · " + L10n.catalogueTitle("record.kept", fallback: "保留原值") : ""
+                        Text(verbatim: change.field.title + "   " + before + " → " + change.after + suffix)
+                            .foregroundStyle(kept ? .secondary : .primary)
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+        }
+        .toggleStyle(.checkbox)
+        .disabled(!match.enabled)
     }
 }
 

@@ -116,7 +116,7 @@ package struct LibrarySearch {
         }
         return { asset in
             tests.allSatisfy { $0(asset) } && remaining.allSatisfy { phrase in
-                [asset.filename, asset.title, asset.caption, asset.record?.lens, asset.record?.place, asset.record?.note, asset.record?.exposedAt,
+                [asset.filename, asset.title, asset.caption, asset.record?.lens, asset.record?.text(.place), asset.record?.note, asset.record?.exposedAt,
                  asset.keywords?.joined(separator: " ")]
                     .contains { $0?.localizedCaseInsensitiveContains(phrase) == true }
             }

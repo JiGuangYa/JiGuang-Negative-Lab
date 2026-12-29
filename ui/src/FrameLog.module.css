@@ -72,6 +72,51 @@
 .notice {
   min-width: 0;
 }
+.review {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.review .tools input[type='number'] {
+  width: 86px;
+}
+.matches {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 44vh;
+  overflow-y: auto;
+  border-radius: 8px;
+  background: var(--card);
+}
+.matches li + li {
+  border-top: 1px solid var(--stroke);
+}
+.matches label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+}
+.matches label > span {
+  display: grid;
+  gap: 4px;
+}
+.matches label:has(input:checked) {
+  background: var(--select);
+}
+.matches input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+.matches bdi {
+  white-space: pre-wrap;
+}
 .record {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));

@@ -1,4 +1,5 @@
 /* Native Windows shell */
+"windows.shell.framelog" = "撮影記録と GPX トラック";
 "windows.shell.images" = "画像";
 "windows.shell.files" = "すべてのファイル";
 "windows.shell.cube" = "Cube LUT";
@@ -1639,7 +1640,7 @@
 "windows.record.ev" = "露出値";
 "windows.record.fill" = "下へコピー";
 "windows.record.numbering" = "順に番号を付ける";
-"windows.record.import" = "CSV を読み込む…";
+"windows.record.import" = "CSV または GPX を読み込む…";
 "windows.record.export" = "CSV を書き出す…";
 "windows.record.notice" = "処理結果";
 "windows.library.records" = "撮影記録表…";
@@ -1675,7 +1676,7 @@
 "record.descending" = "末尾から逆に数える";
 "record.descendingHelp" = "フィルムの末尾からスキャンした場合に、番号を順に減らします";
 "record.fillHelp" = "現在のセルの内容を下のすべてのコマにコピーします。コマ番号は順に増えます（⌘D / Ctrl+D）";
-"record.importHelp" = "スマートフォンの記録アプリや表計算ソフトから書き出した撮影記録を読み取り、コマ番号で対応付けます";
+"record.importHelp" = "ファイルを選択するか表にドロップします。表はコマ番号、GPX は撮影時刻で照合します。";
 "record.evHelp" = "絞り、シャッター速度、ロールの感度から求めた現場の明るさ。晴れた日の正午は約 EV 15 です";
 "record.selection" = "コマ番号以外の変更は、選択したすべての写真に反映されます";
 "record.edit" = "撮影記録を編集";
@@ -1692,7 +1693,26 @@
 "record.exportFailed" = "表を書き込めませんでした：";
 "record.openTitle" = "撮影記録を読み込む";
 "record.openAction" = "読み込む";
-"record.openMessage" = "記録アプリや表計算ソフトから書き出した CSV ファイルを選んでください。1 行目に列名が必要です。";
+"record.gpx" = "ローカルの GPX トラックをドロップすると、撮影時刻で場所を照合できます。";
+"record.drop" = "CSV、TSV、TXT、GPX のいずれかを 1 ファイルだけドロップしてください。";
+"record.limit" = "ファイルが大きすぎるか複雑すぎます。8 MB 以下、5 万件以内に分割してください。";
+"record.invalidFile" = "読み取れません。ローカルの表か、完全な UTF-8 の GPX 1.0 または 1.1 ファイルを選択してください。";
+"record.stale" = "ファイル、選択範囲または撮影記録が変わりました。読み込み直して確認してください。";
+"record.reading" = "撮影記録を読み込み中…";
+"record.review" = "撮影記録を確認";
+"record.offset" = "カメラの UTC オフセット（分）";
+"record.offsetHelp" = "UTC+05:30 は 330、UTC−04:00 は −240 を入力します。";
+"record.refresh" = "プレビューを更新";
+"record.rule" = "同じ分の最初の点を照合し、撮影時刻は変更しません。GPX の場所はライブラリにのみ保存し、写真、ウェブアルバム、CSV には書き出しません。";
+"record.overwrite" = "既存の値を置き換える";
+"record.kept" = "元の値を保持";
+"record.blank" = "空欄";
+"record.changes" = "変更するコマ %@ · 空欄に追加 %@ · 置き換え %@";
+"record.skips" = "時刻なし %@ · 一致なし %@ · 判別不能 %@ · ロック %@ · 未選択 %@ · 同じ値 %@ · 無効または非対応 %@";
+"record.nothing" = "適用できる変更が選択されていません。記録と照合条件を確認してください。";
+"record.apply" = "選択した変更を適用";
+"record.readOnly" = "ライブラリが読み取り専用の場合や一括処理中は、撮影記録を編集できません。";
+"record.openMessage" = "列名のある CSV、TSV、TXT の表、またはローカルの GPX トラックを選択します。";
 "record.saveTitle" = "撮影記録を書き出す";
 "record.saveAction" = "書き出す";
 "command.newAlbum" = "新規スマートアルバム…";

@@ -437,9 +437,18 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 - “向下填充”把一格的内容重复到下面所有画格，帧号会依次递增。
 - 从卷尾开始翻拍的，选“从卷尾倒数”。
 - “补齐本卷日期”只填空白的日期，已有的不变。
-- 手机记录应用或表格软件导出的 CSV 可以直接导入，第一行要写列名，按帧号对应。
+- 选择“导入 CSV 或 GPX…”，或把一个本地文件拖到表格上。CSV、TSV 和文本表格需要列名，按帧号对应，没写帧号的按胶卷顺序对应。空白项可以直接填入，已有内容不同时先预览。
 
 单张照片的记录也可以在[信息页](app:panel/record)填写。
+
+## 用 GPX 匹配地点
+1. 按相机显示的时间填写每格的拍摄日期和时分。要限制范围，可先多选照片再打开记录表。
+2. 选择 UTF-8 编码的 GPX 1.0 或 1.1 文件，最多 8 MB、5 万个点。轨迹点或航点的时间需要带 Z 或明确的 UTC 偏移量。
+3. 按分钟输入相机时间相对 UTC 的偏移量。UTC+05:30 填 330，UTC−04:00 填 −240。更新预览后，原来的拍摄时间保持不变。
+4. 对照每格与同一分钟内的第一个点。使用文件中的名称或坐标。缺少时间、拍摄时间重复、轨迹段重叠或轨迹中断时会跳过，不插值，也不联网查询。
+5. 取消勾选不想改的画格。已锁定的画格不会改动。要覆盖已有内容，请勾选“替换已有内容”。按 Esc 取消，也可应用所选修改，整次操作可一步撤销。
+
+GPX 地点只保存在图库中，不写入 CSV、导出的照片或网页相册。手动输入的地点仍会随其他记录导出。
 
 <!-- topic: record-use -->
 ## 记录有什么用
@@ -1359,9 +1368,18 @@ The [Frame log](app:command/frameLog) holds date, aperture, shutter, lens, place
 - “Fill Down” repeats a cell in all frames below; frame numbers count up.
 - If you copied the film from its end, choose “Count down from the end”.
 - “Fill missing dates” fills only empty dates.
-- CSV files from phone apps and spreadsheets can be imported. The first row must hold the column names, and rows are matched by frame number.
+- Choose “Import CSV or GPX…” or drop a single local file on the table. CSV, TSV and text tables need column names. Rows match by frame number, or by film order when unnumbered. Empty fields are filled directly. If values conflict, review them before replacing anything.
 
 You can also fill in a single photo on the [Info page](app:panel/record).
+
+## Match places from GPX
+1. Enter the date and time shown on the camera for each frame. To limit the roll, select several photos before opening the log.
+2. Choose a UTF-8 GPX 1.0 or 1.1 file with timed track points or waypoints. The limit is 8 MB and 50,000 points. Each time needs Z or an explicit UTC offset.
+3. Enter the camera’s UTC offset in minutes. For UTC+05:30 enter 330, for UTC−04:00 enter −240. Update the preview. The written times stay as they are.
+4. Check each frame against the first point in the same minute. JNL uses its name or coordinates. It skips missing or repeated frame times, overlapping segments and gaps. It never interpolates or looks up a place online.
+5. Uncheck unwanted rows. Locked frames stay untouched. Replacing existing values requires turning on “Replace existing values”. Cancel with Escape or apply the checked changes in one undoable step.
+
+GPX places stay in the library. They are omitted from CSV, exported photos and web albums. A place you type yourself is an ordinary exportable note.
 
 <!-- topic: record-use -->
 ## What records are good for
