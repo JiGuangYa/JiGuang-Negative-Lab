@@ -2772,6 +2772,8 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
+      "Tests/JNLAppTests/HealModeLayoutTests.swift",
+      "ui/e2e/heal-mode.spec.ts",
       "ui/e2e/parity.spec.ts"
     ]
   },
@@ -2861,6 +2863,8 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Dust",
     "tests": [
+      "Tests/JNLAppTests/HealModeLayoutTests.swift",
+      "ui/e2e/heal-mode.spec.ts",
       "ui/e2e/parity.spec.ts"
     ]
   },

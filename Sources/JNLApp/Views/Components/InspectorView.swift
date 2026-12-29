@@ -2499,22 +2499,9 @@ struct InspectorView: View {
             )
             .help("新除尘点的大小；除尘时按 [ 或 ] 调整")
 
-            HStack {
-                // jnl-feature: heal.mode
-                Text(store.control(.brushMode).title)
-                    .font(.system(size: 12))
-                    .foregroundStyle(AppTheme.secondaryLabel)
-                Spacer()
-                Picker(store.control(.brushMode).title, selection: $store.healSpotMode) {
-                    Text("修复").tag(HealSpotMode.heal)
-                    Text("仿制").tag(HealSpotMode.clone)
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .textControlSize(.small)
-                .frame(width: 120)
-            }
-            .help("修复会匹配周围的明暗与颜色；仿制原样复制取样区域")
+            // jnl-feature: heal.mode
+            HealModePicker(title: store.control(.brushMode).title, selection: $store.healSpotMode, showsTitle: true)
+                .help("修复会匹配周围的明暗与颜色；仿制原样复制取样区域")
 
             AdjustmentSlider(
                 // jnl-feature: heal.sensitivity
@@ -2631,16 +2618,10 @@ struct InspectorView: View {
             .font(.system(size: 11, weight: .medium))
 
             // jnl-feature: heal.method
-            Picker(store.control(.spotMode).title, selection: Binding(
+            HealModePicker(title: store.control(.spotMode).title, selection: Binding(
                 get: { spot.mode },
                 set: { store.setSelectedHealSpotMode($0) }
-            )) {
-                Text("修复").tag(HealSpotMode.heal)
-                Text("仿制").tag(HealSpotMode.clone)
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .textControlSize(.small)
+            ))
 
             AdjustmentSlider(
                 // jnl-feature: heal.radius

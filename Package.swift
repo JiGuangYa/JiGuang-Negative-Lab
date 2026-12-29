@@ -221,6 +221,7 @@ targets.append(.target(name: "WindowsImageTags", dependencies: ["JNLCore", "JNLS
                        exclude: ["LinearDecoder.swift", "WindowsImageDecoder.swift", "WindowsImageEncoder.swift", "WindowsTextRasterizer.swift"]))
 targets.append(.testTarget(name: "JNLExportWriterTests",
                            dependencies: ["JNLApp", "JNLStudio", "JNLCore", "JNLRender", "JNLStudioBridge", "WindowsImageTags"]))
+targets.append(.testTarget(name: "JNLAppTests", dependencies: ["JNLApp", "JNLStudio", "JNLCore"]))
 products.append(.executable(name: "JiGuangNegativeLab", targets: ["JNLApp"]))
 targets.append(
     .executableTarget(
