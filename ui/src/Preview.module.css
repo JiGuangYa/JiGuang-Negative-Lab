@@ -180,6 +180,11 @@
   padding: 4px 8px;
   gap: 6px;
 }
+.finish {
+  display: flex;
+  flex: none;
+  gap: inherit;
+}
 .hud {
   bottom: 16px;
   left: 8px;

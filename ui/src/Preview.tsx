@@ -992,31 +992,29 @@ function Photo({ a }: { a: FilmAsset }) {
                   </Action>
                 )}
                 {!!fade.targets && <Action data-feature="canvas.fade-apply">{t('fade.apply', fade.targets)}</Action>}
-                <Action data-feature="canvas.fade-discard">{t('cancel')}</Action>
               </>
             )}
-            {mode === 'greyPair' && (
-              <>
-                {!!grey?.targets && <Action data-feature="canvas.grey-apply" />}
-                <Action data-feature="canvas.grey-discard">{t('cancel')}</Action>
-              </>
-            )}
-            {mode === 'crop' && <Action data-feature="canvas.cancel">{t('cancel')}</Action>}
-            <B
-              primary={mode === 'crop' || mode === 'greyPair' || mode === 'fade'}
-              onClick={() => mode === 'crop' ? execute('edit.finish') : ui({ tool: 'none' })}
-              label={t(
-                [
-                  'colorChecker',
-                  'densityFilmBase',
-                  'densityMaximum',
-                  'neutralWhiteBalance',
-                  'straightenLine',
-                ].includes(mode)
-                  ? 'cancel'
-                  : 'done',
-              )}
-            />
+            {mode === 'greyPair' && !!grey?.targets && <Action data-feature="canvas.grey-apply" />}
+            <div className={s.finish}>
+              {mode === 'fade' && fade && <Action data-feature="canvas.fade-discard">{t('cancel')}</Action>}
+              {mode === 'greyPair' && <Action data-feature="canvas.grey-discard">{t('cancel')}</Action>}
+              {mode === 'crop' && <Action data-feature="canvas.cancel">{t('cancel')}</Action>}
+              <B
+                primary={mode === 'crop' || mode === 'greyPair' || mode === 'fade'}
+                onClick={() => mode === 'crop' ? execute('edit.finish') : ui({ tool: 'none' })}
+                label={t(
+                  [
+                    'colorChecker',
+                    'densityFilmBase',
+                    'densityMaximum',
+                    'neutralWhiteBalance',
+                    'straightenLine',
+                  ].includes(mode)
+                    ? 'cancel'
+                    : 'done',
+                )}
+              />
+            </div>
           </div>
         )}
       </div>

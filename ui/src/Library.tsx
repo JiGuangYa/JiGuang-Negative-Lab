@@ -296,9 +296,9 @@ export function Library() {
       </div>
       {grouping && (
         <Menu role="menu" label={t('menu.rollList')} point={grouping} close={() => group(undefined)}>
-          <MenuItem radio checked={list.grouping === 'none'} data-feature="library.group-none" onClick={() => execute('library.group-none')} />
-          <MenuItem radio checked={list.grouping === 'year'} data-feature="library.group-year" onClick={() => execute('library.group-year')} />
-          <MenuItem radio checked={list.grouping === 'stock'} data-feature="library.group-stock" onClick={() => execute('library.group-stock')} />
+          <MenuItem radio checked={list.grouping === 'none'} data-feature="library.group-none" label={t('library.group-none')} onClick={() => execute('library.group-none')} />
+          <MenuItem radio checked={list.grouping === 'year'} data-feature="library.group-year" label={t('library.group-year')} onClick={() => execute('library.group-year')} />
+          <MenuItem radio checked={list.grouping === 'stock'} data-feature="library.group-stock" label={t('library.group-stock')} onClick={() => execute('library.group-stock')} />
         </Menu>
       )}
       {menu && (

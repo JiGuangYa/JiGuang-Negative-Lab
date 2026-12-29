@@ -3,11 +3,30 @@
   inset: 0;
   display: grid;
   place-items: center;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  padding-block: 14px 16px;
+  gap: var(--gap);
   overflow: hidden;
 }
-.grid {
+.viewport {
+  grid-row: 2;
+  place-self: stretch;
+  container-type: size;
   display: grid;
-  gap: 8px;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+/* Fit the three rows in the space left by the hint and command bar.
+   Their actual height can change even when the stage stays the same size. */
+.grid {
+  --gaps: calc(2 * var(--gap));
+  --cell-width: min((100cqw - 28px - var(--gaps)) / 3, (100cqh - var(--gaps)) * var(--aspect) / 3);
+  --cell-height: calc(var(--cell-width) / var(--aspect));
+  display: grid;
+  grid-template-columns: repeat(3, var(--cell-width));
+  grid-template-rows: repeat(3, minmax(0, var(--cell-height)));
+  max-height: 100%;
+  gap: var(--gap);
 }
 .cell {
   position: relative;
@@ -29,11 +48,13 @@
   outline: 3px solid var(--accent);
   outline-offset: 1px;
 }
+.picture,
 .cell canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  object-fit: contain;
 }
 .empty {
   padding: 8px;
@@ -46,9 +67,8 @@
   bottom: 6px;
   max-width: calc(100% - 12px);
   padding: 2px 8px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: pre;
+  white-space: normal;
+  text-wrap: balance;
   font-size: 11px;
   line-height: 16px;
   font-variant-numeric: tabular-nums;
@@ -57,9 +77,8 @@
   font-weight: 600;
 }
 .head {
-  position: absolute;
+  grid-row: 1;
   z-index: 2;
-  top: 14px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -68,13 +87,19 @@
   max-width: calc(100% - 28px);
 }
 .bar {
-  position: absolute;
+  grid-row: 3;
   z-index: 2;
-  bottom: 16px;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  max-width: calc(100% - 16px);
   align-items: center;
   gap: 8px;
   padding: 4px 6px;
+}
+.finish {
+  display: flex;
+  gap: inherit;
 }
 .choice {
   display: flex;
@@ -92,6 +117,31 @@
 }
 .hint {
   padding: 5px 12px;
+}
+/* A two-line reading would cover the whole of a small picture. Give
+   the readings their own row, keeping all three pictures aligned. */
+@container (max-width: 480px) {
+  .grid {
+    grid-template-rows: repeat(3, minmax(0, max-content));
+  }
+  .cell {
+    grid-template: minmax(0, var(--cell-height)) auto / minmax(0, 1fr);
+  }
+  .picture {
+    position: relative;
+    grid-area: 1 / 1;
+  }
+  .empty,
+  .wait {
+    grid-area: 1 / 1;
+  }
+  .numbers {
+    position: relative;
+    inset: auto;
+    grid-row: 2;
+    max-width: 100%;
+    padding-inline: var(--unit);
+  }
 }
 @container (max-width: 480px) or (max-height: 420px) {
   .hint {
