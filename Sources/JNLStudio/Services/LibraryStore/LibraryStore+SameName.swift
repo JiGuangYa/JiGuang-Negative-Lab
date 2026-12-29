@@ -7,13 +7,15 @@ package extension LibraryStore {
     static let sameNameDefaultsKey = "JNLExportSameName"
 
     /// Every file the export panel would write, photo by photo.
-    internal func exportRequests(recipe: ExportRecipe, folder: URL, date: Date) -> [(asset: FilmAsset, recipe: ExportRecipe, request: ExportRequest)] {
+    internal func exportRequests(
+        recipe: ExportRecipe, folder: URL, date: Date, photos: [FilmAsset]? = nil, sequences: [UUID: Int]? = nil
+    ) -> [(asset: FilmAsset, recipe: ExportRecipe, request: ExportRequest)] {
         let recipe = recipe.normalized
         // The settings of the panel first, then every plan that goes along.
-        let plans = exportPlans.active
+        let plans = sequences == nil ? exportPlans.active : []
         let names = usesRollFolders ? rollFolderNames(in: folder) : [:]
         var numbers = [URL: Int]()
-        return exportDraftAssets.flatMap { asset in
+        return (photos ?? exportDraftAssets).flatMap { asset in
             let name = names.isEmpty ? nil : location(of: asset.id).flatMap { names[rolls[$0.roll].id] }
             let root = name.map { folder.appendingPathComponent($0, isDirectory: true) } ?? folder
             numbers[root, default: 0] += 1
@@ -24,7 +26,7 @@ package extension LibraryStore {
                 let recipe = settings.forOutput(asset.adjustments, isConverted: asset.isConverted, hasColorLook: colorLook(for: asset) != nil)
                 return (asset, recipe, ExportRequest(
                     photo: asset.id, folder: folder,
-                    baseName: exportBaseName(for: asset, sequence: numbers[root] ?? 1, date: date, recipe: recipe) + recipe.filenameSuffix,
+                    baseName: exportBaseName(for: asset, sequence: sequences?[asset.id] ?? numbers[root] ?? 1, date: date, recipe: recipe) + recipe.filenameSuffix,
                     pathExtension: recipe.fileExtension,
                     estimatedBytes: size.map { recipe.estimatedBytes(width: $0.width, height: $0.height) },
                     grayscale: settings.grayscale == true ? recipe.grayscale == true : nil
@@ -59,7 +61,7 @@ package extension LibraryStore {
         Array(Set(rolls.flatMap(\.assets).map(\.url) + exportJobs.map(\.asset.url)))
     }
 
-    private var knownExports: [(url: URL, photo: UUID)] {
+    internal var knownExports: [(url: URL, photo: UUID)] {
         rolls.flatMap(\.assets).compactMap { asset in asset.lastExport.map { ($0.url, asset.id) } }
             + exportJobs.filter { $0.status == .completed && $0.skipped != true }.map { ($0.destinationURL, $0.asset.id) }
     }

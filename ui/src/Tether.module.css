@@ -1,6 +1,7 @@
 .setup {
   display: grid;
-  gap: 10px;
+  container-type: inline-size;
+  gap: 8px;
 }
 .setup > p {
   margin: 0 0 4px;
@@ -8,8 +9,8 @@
 }
 .setup section {
   display: grid;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 8px;
+  padding: 10px 14px;
   background: var(--card);
   border: 1px solid var(--stroke);
   border-radius: var(--card-radius);
@@ -22,7 +23,23 @@
   font: var(--strong);
 }
 .setup input[type='text'] {
-  width: 240px;
+  width: 190px;
+}
+@container (min-width: 560px) {
+  .setup .paired,
+  .setup .outputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 26px;
+  }
+  .paired small,
+  .paired > :only-child,
+  .outputs .folder,
+  .outputs > :first-child {
+    grid-column: 1 / -1;
+  }
+  .setup .outputs select {
+    max-width: 190px;
+  }
 }
 .folder > span {
   display: grid;
@@ -42,10 +59,7 @@
 }
 .bar {
   container-type: inline-size;
-  display: flex;
   flex: none;
-  gap: 8px;
-  align-items: center;
   min-height: 44px;
   margin-bottom: 8px;
   padding: 5px 6px 5px 14px;
@@ -53,6 +67,31 @@
   border: 1px solid var(--stroke);
   border-radius: var(--card-radius);
   animation: arrive var(--slow) var(--enter);
+}
+.receiving,
+.exports {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.exports {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 5px 0 2px;
+  padding-top: 6px;
+  border-top: 1px solid var(--stroke);
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.exportOptions {
+  display: grid;
+  gap: 8px;
+  padding: 6px 10px;
+  width: min(376px, 86vw);
+}
+.exportOptions select,
+.setup select {
+  max-width: 220px;
 }
 @keyframes arrive {
   from {

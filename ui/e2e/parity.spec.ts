@@ -470,6 +470,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await feature(page, 'tether.target').selectOption('new')
   await expect(feature(page, 'tether.name')).toHaveValue('Portra 400')
   await feature(page, 'tether.existing').getByRole('switch').click()
+  await expect(feature(page, 'tether.export').getByRole('switch')).toBeVisible()
   await use('tether.start')
   await expect(feature(page, 'tether.failures')).toBeVisible()
   await expect(feature(page, 'tether.status')).toContainText('3')

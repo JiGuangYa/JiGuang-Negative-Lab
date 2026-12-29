@@ -3183,6 +3183,9 @@
         },
         "settings": {
           "$ref": "#/$defs/TetherSettings"
+        },
+        "sameName": {
+          "$ref": "#/$defs/SameNamePolicy"
         }
       },
       "required": [
@@ -3195,6 +3198,8 @@
         "choose",
         "draft",
         "settings",
+        "destination",
+        "reexport",
         "start",
         "stop",
         "newest",
@@ -3216,6 +3221,15 @@
         },
         "playsSound": {
           "type": "boolean"
+        },
+        "autoExport": {
+          "type": "boolean"
+        },
+        "exportPlanID": {
+          "type": "string"
+        },
+        "exportFormat": {
+          "$ref": "#/$defs/ExportFileFormat"
         }
       },
       "required": [
@@ -5553,6 +5567,9 @@
             },
             "settings": {
               "$ref": "#/$defs/TetherSettings"
+            },
+            "sameName": {
+              "$ref": "#/$defs/SameNamePolicy"
             }
           },
           "required": [
@@ -10974,6 +10991,18 @@
         "settings": {
           "$ref": "#/$defs/TetherSettings"
         },
+        "autoExports": {
+          "type": "boolean"
+        },
+        "recipeName": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "exportProblem": {
+          "$ref": "#/$defs/TetherExportProblem"
+        },
         "draft": {
           "$ref": "#/$defs/TetherDraftState"
         },
@@ -10982,7 +11011,19 @@
         }
       },
       "required": [
-        "settings"
+        "settings",
+        "autoExports",
+        "recipeName"
+      ]
+    },
+    "TetherExportProblem": {
+      "enum": [
+        "convert",
+        "folder",
+        "overlap",
+        "space",
+        "queue",
+        "plan"
       ]
     },
     "TetherDraftState": {
@@ -11051,6 +11092,18 @@
             "$ref": "#/$defs/TetherFailureState"
           }
         },
+        "exported": {
+          "type": "integer"
+        },
+        "exportFailed": {
+          "type": "integer"
+        },
+        "outdated": {
+          "type": "integer"
+        },
+        "stopped": {
+          "$ref": "#/$defs/TetherExportProblem"
+        },
         "warnings": {
           "type": "array",
           "items": {
@@ -11064,7 +11117,10 @@
         "status",
         "received",
         "unseen",
-        "failures"
+        "failures",
+        "exported",
+        "exportFailed",
+        "outdated"
       ]
     },
     "TetherStatus": {

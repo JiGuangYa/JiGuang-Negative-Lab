@@ -739,13 +739,17 @@ export interface TetherCommand {
   usesRoll?: boolean
   includesExisting?: boolean
   settings?: TetherSettings
+  sameName?: SameNamePolicy
 }
-export type TetherAction = "open" | "choose" | "draft" | "settings" | "start" | "stop" | "newest" | "reveal" | "close"
+export type TetherAction = "open" | "choose" | "draft" | "settings" | "destination" | "reexport" | "start" | "stop" | "newest" | "reveal" | "close"
 export interface TetherSettings {
   converts: boolean
   carriesSettings: boolean
   followsNewest: boolean
   playsSound: boolean
+  autoExport?: boolean
+  exportPlanID?: string
+  exportFormat?: ExportFileFormat
 }
 export interface CastViewCommand {
   on?: boolean
@@ -2096,9 +2100,14 @@ export interface GreyPairState {
 }
 export interface TetherState {
   settings: TetherSettings
+  autoExports: boolean
+  recipeName: string
+  destination?: string
+  exportProblem?: TetherExportProblem
   draft?: TetherDraftState
   session?: TetherSessionState
 }
+export type TetherExportProblem = "convert" | "folder" | "overlap" | "space" | "queue" | "plan"
 export interface TetherDraftState {
   folder?: string
   problem?: TetherProblem
@@ -2117,6 +2126,10 @@ export interface TetherSessionState {
   received: number
   unseen: number
   failures: TetherFailureState[]
+  exported: number
+  exportFailed: number
+  outdated: number
+  stopped?: TetherExportProblem
   warnings?: ScanWarning[]
 }
 export type TetherStatus = "waiting" | "receiving" | "offline"

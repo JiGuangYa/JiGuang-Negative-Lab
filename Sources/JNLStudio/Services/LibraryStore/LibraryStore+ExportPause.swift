@@ -58,6 +58,7 @@ package extension LibraryStore {
     func moveWaitingExports() {
         guard canWriteExportQueue, let pause = exportPause,
               let folder = platform.choose(.exportFolder(pause.root)).first?.standardizedFileURL else { return }
+        guard acceptExportFolder(folder) else { return }
         let moving = exportJobs.indices.filter {
             exportJobs[$0].status == .queued && exportJobs[$0].rootFolder.path == pause.root.path
         }
@@ -73,6 +74,7 @@ package extension LibraryStore {
                 let directory = parent.dropFirst(pause.root.pathComponents.count).reduce(folder) {
                     $0.appendingPathComponent($1, isDirectory: true)
                 }
+                guard acceptExportFolder(directory) else { return }
                 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 let name = job.requestedName ?? job.destinationURL.deletingPathExtension().lastPathComponent
                 guard !name.contains("/"), !name.contains("\\") else { throw CocoaError(.fileWriteInvalidFileName) }

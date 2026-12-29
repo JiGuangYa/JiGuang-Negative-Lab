@@ -103,7 +103,7 @@ package extension LibraryStore {
     private nonisolated static func newPhotos(
         in folder: URL, known: Set<String>, exports: URL?, isOwn: (URL) -> Bool
     ) -> [NewPhoto]? {
-        guard let files = FolderWatch.files(in: folder, leavingOut: exports) else { return nil }
+        guard let files = FolderWatch.files(in: folder, leavingOut: exports, skippingLinks: false) else { return nil }
         let raws = Set(files.lazy.filter { StudioGeometry.isRAW($0.url) }.map(\.stem))
         let root = folder.standardizedFileURL.path
         var found = [NewPhoto]()
