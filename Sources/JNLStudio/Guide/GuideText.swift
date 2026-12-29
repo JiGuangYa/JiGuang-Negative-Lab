@@ -101,6 +101,8 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 ## 能打开哪些文件
 - RAW：NEF、NRW、CR2、CR3、ARW、DNG、RAF、RW2、ORF、PEF。
 - 图片：TIFF、JPEG、PNG、HEIC、HEIF、BMP。
+
+在 Windows 上，新导入的线性 DNG 扫描件在裁切前会显示整张扫描的缩小预览。早先导入的照片沿用原来的预览范围，保留已有的显影效果。全尺寸导出仍然读取整张扫描。
 """#)
 
     private static let chinese3 = Chapter(id: "03-import", text: #"""
@@ -1007,6 +1009,8 @@ Choose [Split film strip](app:command/split). JNL finds the frames; you can also
 ## Files JNL opens
 - RAW: NEF, NRW, CR2, CR3, ARW, DNG, RAF, RW2, ORF, PEF.
 - Pictures: TIFF, JPEG, PNG, HEIC, HEIF, BMP.
+
+On Windows, reduced previews of newly imported linear DNG scans show the whole scan before cropping. Earlier imports keep their previous preview area so saved developments stay consistent. Full-size exports still read the whole scan.
 """#)
 
     private static let english3 = Chapter(id: "03-import", text: #"""

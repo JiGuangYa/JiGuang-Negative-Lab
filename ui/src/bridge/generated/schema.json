@@ -7795,6 +7795,9 @@
         "rawEXIFOrientation": {
           "type": "integer"
         },
+        "dngPreviewRevision": {
+          "type": "integer"
+        },
         "originalFileInfo": {
           "$ref": "#/$defs/OriginalFileInfo"
         },

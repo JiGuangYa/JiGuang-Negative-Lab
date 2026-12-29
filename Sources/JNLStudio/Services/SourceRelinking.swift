@@ -40,6 +40,7 @@ package extension StudioSourceReader {
                 rawEXIFOrientation: raw ? ((1...8).contains(flag) ? flag : 1) : nil,
                 originalFileInfo: OriginalFileInfo(url: url, metadata: tags)
             )
+            if url.pathExtension.lowercased() == "dng" { asset.dngPreviewRevision = 1 }
             if let sidecar = XMPMetadata.read(for: url) {
                 asset.rating = sidecar.rating ?? asset.rating
                 asset.colorLabel = Self.colorLabel(sidecar.label)

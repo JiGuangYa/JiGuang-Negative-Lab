@@ -46,7 +46,8 @@ extension WindowsImageDecoder {
     /// Pass the asset's optional orientation explicitly when opening a saved
     /// RAW. nil reproduces the legacy double orientation. New imports use sensor.
     package static func decode(
-        url: URL, maxDimension: Int?, rawSourceOrientation: RAWSourceOrientation? = .sensor
+        url: URL, maxDimension: Int?, rawSourceOrientation: RAWSourceOrientation? = .sensor,
+        legacyDNGPreview: Bool = false
     ) throws -> (LinearImage, ImageMetadata) {
         try withScan(url, limit: maxDimension) { scan, raw in
             let width = Int(scan.width), height = Int(scan.height)
@@ -64,7 +65,8 @@ extension WindowsImageDecoder {
                 let result = pixels.withMemoryRebound(to: Float.self) { buffer -> Int32 in
                     if raw {
                         return clipping.withUnsafeMutableBufferPointer { mask in
-                            jnl_raw_read(&scan, buffer.baseAddress, mask.baseAddress, rawSourceOrientation == nil ? 1 : 0)
+                            jnl_raw_read(&scan, buffer.baseAddress, mask.baseAddress,
+                                         rawSourceOrientation == nil ? 1 : 0, legacyDNGPreview ? 1 : 0)
                         }
                     }
                     return infrared.withUnsafeMutableBufferPointer { plane in

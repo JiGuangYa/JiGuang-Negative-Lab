@@ -7,12 +7,19 @@ import JNLStudio
 /// A nil dimension requires native resolution. Metadata always describes the original.
 package protocol ScanDecoder: Sendable {
     func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan
+    func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?,
+                legacyDNGPreview: Bool) throws -> DecodedScan
     /// The most pixels a scan may have, if there is a limit.
     var largestScan: Int? { get }
 }
 
 package extension ScanDecoder {
     var largestScan: Int? { nil }
+
+    func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?,
+                legacyDNGPreview: Bool) throws -> DecodedScan {
+        try decode(url, orientation: orientation, maxDimension: maxDimension)
+    }
 }
 
 /// A decoder with a header-only path can import a roll without demosaicing it.
@@ -116,14 +123,15 @@ private actor ScanCache {
     private func read(_ asset: FilmAsset, edge: Int?, draft: Bool = false, retain: Bool = true) throws -> DecodedScan {
         try Task.checkCancellation()
         guard let key = PreviewSourceIdentity(asset) else { throw ImagePipelineError.unsupportedImage(asset.url) }
-        if !matches(key) { current = nil }
+        if !matches(key) || current?.key.legacyDNGPreview != key.legacyDNGPreview { current = nil }
         // A draft only lives for a gesture. Never evict a settled preview
         // for a 320 px drag, or accept draft pixels for the refinement.
         if draft, let current { return current.scan }
         let limit = try edge.flatMap { try decodeLimit($0, asset: asset) }
         if let current, current.limit == limit { return current.scan }
         current = nil
-        let scan = try decoder.decode(asset.url, orientation: asset.rawSourceOrientation, maxDimension: limit)
+        let scan = try decoder.decode(asset.url, orientation: asset.rawSourceOrientation, maxDimension: limit,
+                                      legacyDNGPreview: key.legacyDNGPreview)
         guard PreviewSourceIdentity(asset) == key else { throw ImagePipelineError.colorCheckerPreviewChanged }
         let bytes = scan.image.pixels.count * 16 + (scan.image.infrared?.count ?? 0) * 4
         if retain && bytes <= 512 * 1024 * 1024 { current = (key, limit, scan) }

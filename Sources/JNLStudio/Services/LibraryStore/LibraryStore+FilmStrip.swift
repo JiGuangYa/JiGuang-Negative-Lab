@@ -325,6 +325,7 @@ package extension LibraryStore {
                     originalFileInfo: source.originalFileInfo
                 )
                 child.isSlide = source.isSlide
+                child.dngPreviewRevision = source.dngPreviewRevision
                 child.retouchedFrom = source.retouchedFrom
                 child.stitchedFrom = source.stitchedFrom
                 child.isBlackAndWhite = source.isBlackAndWhite

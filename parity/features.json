@@ -126,6 +126,8 @@
     "mac": "Sources/JNLApp/JNLApp.swift#LibraryCommands",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
+      "Tests/JNLStudioBridgeTests/DNGPreviewRevisionTests.swift",
+      "Tests/JNLWindowsImageTests/RawLinearLevelsTests.swift",
       "ui/e2e/parity.spec.ts",
       "ui/e2e/design.spec.ts",
       "Tests/JNLStudioTests/LiveStorageFailureTests.swift",

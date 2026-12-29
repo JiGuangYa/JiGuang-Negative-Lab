@@ -51,6 +51,7 @@ struct RollHistoryPreview: Sendable {
             prior.sourceAssetID = current.sourceAssetID
             prior.rawSourceOrientation = current.rawSourceOrientation
             prior.rawEXIFOrientation = current.rawEXIFOrientation
+            prior.dngPreviewRevision = current.dngPreviewRevision
             // Notes typed since then stay; lost ones come back.
             prior.record = current.record ?? prior.record
             prior.isLocked = current.isLocked
