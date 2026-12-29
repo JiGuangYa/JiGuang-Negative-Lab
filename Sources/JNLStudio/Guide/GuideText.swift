@@ -653,6 +653,16 @@ JNL 不直接控制相机。它盯着一个文件夹，相机软件把照片存�
 
 在[设置](app:settings)的“图库”里选择备份文件夹，最好在另一块硬盘上。JNL 每天会备份图库、显影预设、分帧模板、LUT、相簿、翻拍台设置和导出队列。想立刻备份，选[现在备份](app:command/backupNow)。
 
+<!-- topic: library-check -->
+## 检查图库
+在[设置](app:settings)中选“检查图库”，只读取本机文件。只有能访问上级文件夹时才会报告文件缺失。若文件夹或磁盘不可用，请重新连接再检查。原片已移动时，用[找回原片](app:command/findOriginals)重新定位。
+
+可另选一个胶卷文件夹，列出可能未被引用的文件。JNL 会核对所有胶卷中的引用，包括虚拟副本和废纸篓。请自行查看候选文件，检查不会导入或删除文件。
+
+大小和日期相同也无法确认内容没变。勾选“读取完整文件，计算 SHA-256”，预览并确认“记录校验值”，以后再做完整检查就能与这次的记录比较。
+
+可以按原片名称补全图库中的空文件名。修改日期有变化时，若校验值相符，还可以更新图库中记录的日期。核对列表后选“备份并应用”，原片不会改名或改写。可以撤销这一步，或在[从备份文件夹恢复](app:command/restoreArchive)中选择显示的文件夹，再重新打开 JNL。
+
 <!-- topic: new-computer -->
 ## 搬到新电脑
 macOS 和 Windows 的图库格式相同，可以互相搬。
@@ -1611,6 +1621,16 @@ JNL refuses incomplete, duplicate, clipped or mismatched shots, weak detail and 
 - The library: all adjustments, ratings, records and albums.
 
 Choose a backup folder under Library in [Settings](app:settings), best on another disk. Every day JNL backs up the library, presets, strip templates, LUTs, albums, copy stand settings and the export queue. To do it at once, choose [Back up now](app:command/backupNow).
+
+<!-- topic: library-check -->
+## Check the library
+In [Settings](app:settings), choose **Check library**. This reads local files only. A missing file has a reachable parent folder. If the folder or drive is unavailable, reconnect it and check again. Use [Find originals](app:command/findOriginals) for moved scans.
+
+Optionally choose a roll folder to list possible unreferenced files. JNL checks references across all rolls, including copies and trash. Review candidates yourself. The check never imports or deletes files.
+
+Matching size and date cannot establish that the contents are unchanged. Select **Read entire files for SHA-256** and review **Record checksums** to set a baseline for future checks. Only a later full check can verify a match.
+
+You can fill an empty catalog filename from the original or update a changed modification date when the checksum matches. Review the list, then choose **Back up and apply**. This never renames or edits an original. Undo the step, or choose the displayed folder under [Restore from backup folder](app:command/restoreArchive) and reopen JNL.
 
 <!-- topic: new-computer -->
 ## Move to a new computer

@@ -53,6 +53,7 @@ import { Album } from './Albums'
 import { FilmStock } from './FilmStock'
 import { NewPhotos } from './NewPhotos'
 import { ThreeLight } from './ThreeLight'
+import { LibraryCheckSettings } from './LibraryCheckSettings'
 import { MoveRoll } from './MoveRoll'
 import { Yearbook } from './Yearbook'
 import { Recipes } from './Recipes'
@@ -1057,6 +1058,7 @@ function Settings() {
             {t('history.keep')}
           </p>
           <ArchiveSettings />
+          <LibraryCheckSettings />
         </div>
       ) : tab === 'settings.export' ? (
         <div className="stack" data-feature="settings.export">

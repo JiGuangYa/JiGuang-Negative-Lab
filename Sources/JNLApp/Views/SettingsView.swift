@@ -174,6 +174,7 @@ private struct GeneralSettingsView: View {
                     .foregroundStyle(AppTheme.secondaryLabel)
             }
             ArchiveSettings()
+            LibraryCheckSettings()
         }
         .formStyle(.grouped)
         .onChange(of: appearance) { _, value in AppAppearance.apply(value) }

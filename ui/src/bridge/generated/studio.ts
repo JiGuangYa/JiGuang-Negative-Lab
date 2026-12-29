@@ -428,6 +428,15 @@ export interface ArchiveCommand {
   action: ArchiveAction
 }
 export type ArchiveAction = "choose" | "now" | "stop" | "restore" | "cancel"
+export interface LibraryCheckCommand {
+  action: LibraryCheckAction
+  rollID?: string
+  checksums?: boolean
+  id?: string
+  change?: LibraryCheckChange
+}
+export type LibraryCheckAction = "start" | "cancel" | "apply" | "close"
+export type LibraryCheckChange = "filename" | "baseline" | "refresh"
 export interface ThreeLightCommand {
   action: ThreeLightAction
   id?: string
@@ -1121,6 +1130,7 @@ export interface StudioState {
   interruptedImport?: InterruptedImport
   recoveryBackupDate?: number
   archive: ArchiveStatus
+  libraryCheck?: LibraryCheckReport
   backupDate?: number
   protection?: Protection
   backupWarning: boolean
@@ -1346,6 +1356,7 @@ export interface FilmAsset {
   rawEXIFOrientation?: number
   dngPreviewRevision?: number
   originalFileInfo?: OriginalFileInfo
+  sourceSHA256?: string
   snapshots?: DevelopmentSnapshot[]
   copyOf?: string
   copyIndex?: number
@@ -2388,6 +2399,24 @@ export interface ArchiveStatus {
   busy: boolean
   pending: boolean
 }
+export interface LibraryCheckReport {
+  id: string
+  phase: LibraryCheckPhase
+  completed: number
+  total: number
+  items: LibraryCheckItem[]
+  blocked: boolean
+  backup?: string
+}
+export type LibraryCheckPhase = "checking" | "ready" | "saving" | "saved" | "cancelled" | "failed" | "stale"
+export interface LibraryCheckItem {
+  kind: LibraryCheckKind
+  path: string
+  roll?: string
+  change?: LibraryCheckChange
+  value?: string
+}
+export type LibraryCheckKind = "missing" | "unavailable" | "metadata" | "unknown" | "verified" | "different" | "empty" | "candidate" | "folder" | "duplicate" | "broken" | "damaged" | "blank" | "unreadable" | "pending"
 export type Protection = "locked" | "damaged" | "readonly" | "saveFailed"
 export type UpdateStatus = "idle" | "checking" | "ready" | "failed" | "current"
 export interface PixelRequest {
@@ -2517,6 +2546,7 @@ export type StudioCommand =
   | ({ type: "undo" })
   | ({ type: "redo" })
   | ({ type: "archive" } & ArchiveCommand)
+  | ({ type: "libraryCheck" } & LibraryCheckCommand)
   | ({ type: "findOriginals" })
   | ({ type: "copy" })
   | ({ type: "trash" })

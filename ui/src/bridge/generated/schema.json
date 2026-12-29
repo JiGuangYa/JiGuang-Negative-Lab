@@ -1775,6 +1775,44 @@
         "cancel"
       ]
     },
+    "LibraryCheckCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/LibraryCheckAction"
+        },
+        "rollID": {
+          "type": "string"
+        },
+        "checksums": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "change": {
+          "$ref": "#/$defs/LibraryCheckChange"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "LibraryCheckAction": {
+      "enum": [
+        "start",
+        "cancel",
+        "apply",
+        "close"
+      ]
+    },
+    "LibraryCheckChange": {
+      "enum": [
+        "filename",
+        "baseline",
+        "refresh"
+      ]
+    },
     "ThreeLightCommand": {
       "type": "object",
       "properties": {
@@ -4661,6 +4699,33 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "libraryCheck"
+            },
+            "action": {
+              "$ref": "#/$defs/LibraryCheckAction"
+            },
+            "rollID": {
+              "type": "string"
+            },
+            "checksums": {
+              "type": "boolean"
+            },
+            "id": {
+              "type": "string"
+            },
+            "change": {
+              "$ref": "#/$defs/LibraryCheckChange"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "findOriginals"
             }
           },
@@ -7149,6 +7214,9 @@
         "archive": {
           "$ref": "#/$defs/ArchiveStatus"
         },
+        "libraryCheck": {
+          "$ref": "#/$defs/LibraryCheckReport"
+        },
         "backupDate": {
           "type": "number"
         },
@@ -8055,6 +8123,9 @@
         },
         "originalFileInfo": {
           "$ref": "#/$defs/OriginalFileInfo"
+        },
+        "sourceSHA256": {
+          "type": "string"
         },
         "snapshots": {
           "type": "array",
@@ -12297,6 +12368,97 @@
         "sameVolume",
         "overdue",
         "busy",
+        "pending"
+      ]
+    },
+    "LibraryCheckReport": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "phase": {
+          "$ref": "#/$defs/LibraryCheckPhase"
+        },
+        "completed": {
+          "type": "integer"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LibraryCheckItem"
+          }
+        },
+        "blocked": {
+          "type": "boolean"
+        },
+        "backup": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "phase",
+        "completed",
+        "total",
+        "items",
+        "blocked"
+      ]
+    },
+    "LibraryCheckPhase": {
+      "enum": [
+        "checking",
+        "ready",
+        "saving",
+        "saved",
+        "cancelled",
+        "failed",
+        "stale"
+      ]
+    },
+    "LibraryCheckItem": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/LibraryCheckKind"
+        },
+        "path": {
+          "type": "string"
+        },
+        "roll": {
+          "type": "string"
+        },
+        "change": {
+          "$ref": "#/$defs/LibraryCheckChange"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "path"
+      ]
+    },
+    "LibraryCheckKind": {
+      "enum": [
+        "missing",
+        "unavailable",
+        "metadata",
+        "unknown",
+        "verified",
+        "different",
+        "empty",
+        "candidate",
+        "folder",
+        "duplicate",
+        "broken",
+        "damaged",
+        "blank",
+        "unreadable",
         "pending"
       ]
     },

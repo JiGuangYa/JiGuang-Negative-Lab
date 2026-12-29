@@ -635,6 +635,19 @@ extension StudioBridge {
         case .restoreRoll: try run(.restoreRoll)
         case .empty: try run(.emptyTrash)
         case .cancelBatch: try run(.cancelBatch)
+        case .libraryCheck:
+            let c = try read(LibraryCheckCommand.self)
+            switch c.action {
+            case .start:
+                guard s.startLibraryCheck(rollID: c.rollID, checksums: c.checksums == true) else { throw StudioError.invalid }
+            case .apply:
+                guard let id = c.id, let change = c.change, s.libraryCheck?.id == id,
+                      s.libraryCheck?.phase == .ready else { throw StudioError.invalid }
+                if !s.applyLibraryCheck(id, change: change), s.libraryCheck?.phase != .stale { throw StudioError.invalid }
+            case .cancel, .close:
+                guard let id = c.id, s.libraryCheck?.id == id else { throw StudioError.invalid }
+                if c.action == .cancel { s.cancelLibraryCheck() } else { s.closeLibraryCheck() }
+            }
         case .archive:
             switch try read(ArchiveCommand.self).action {
             case .choose: s.chooseBackupFolder()

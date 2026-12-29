@@ -806,6 +806,7 @@ struct StudioState: Codable {
     let interruptedImport: InterruptedImport?
     let recoveryBackupDate: Date?
     let archive: ArchiveStatus
+    let libraryCheck: LibraryCheckReport?
     let backupDate: Date?
     let protection: Protection?
     let backupWarning: Bool
@@ -905,7 +906,7 @@ enum CommandName: String, Codable {
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport, exportProof
     case firstRoll
     case select, browse, mark, lock, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, fade, reset, undo, redo
-    case archive
+    case archive, libraryCheck
     case findOriginals, copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, externalEdit, stitch, threeLight, chooseEditor, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
     case heal, level, detect, batch, `import`, resolveImport, roll, preset, look, template, split, preferences
@@ -919,6 +920,18 @@ enum ArchiveAction: String, Codable {
 
 struct ArchiveCommand: Codable {
     let action: ArchiveAction
+}
+
+enum LibraryCheckAction: String, Codable {
+    case start, cancel, apply, close
+}
+
+struct LibraryCheckCommand: Codable {
+    let action: LibraryCheckAction
+    let rollID: UUID?
+    let checksums: Bool?
+    let id: UUID?
+    let change: LibraryCheckChange?
 }
 
 enum TestStripAction: String, Codable {

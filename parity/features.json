@@ -9031,6 +9031,19 @@
     ]
   },
   {
+    "id": "settings.library-check",
+    "area": "settings",
+    "titleZh": "检查图库，核对备份后修复",
+    "titleEn": "Check the library and verify a backup before repair",
+    "mac": "Sources/JNLApp/Views/LibraryCheckSettings.swift#LibraryCheckSettings",
+    "windows": "ui/src/LibraryCheckSettings.tsx#LibraryCheckSettings",
+    "tests": [
+      "Tests/JNLStudioTests/LibraryCheckTests.swift",
+      "Tests/JNLStudioBridgeTests/LibraryCheckBridgeTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "library.history",
     "area": "library",
     "titleZh": "图库回到某一天",

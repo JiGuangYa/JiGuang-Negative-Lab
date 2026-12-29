@@ -1,4 +1,5 @@
 import { albumsOf, marked, newAlbum, openAlbum, placed, withPhotos } from './photoAlbums'
+import { mockCheck } from './libraryCheck'
 import { changeStrip, openStrip, valuesOf } from './testStrip'
 import { edges, mapLines, mapText } from './printMap'
 import { isLine, line, takePoint } from '../bridge/curve'
@@ -718,6 +719,7 @@ export function mock(q: URLSearchParams): Transport {
       ? { ...r, removedAt: undefined, assets: r.assets.map((x) => (ids.has(x.id) ? { ...x, trashedAt: undefined } : x)) } : r)
   }
   const patch = (p: Partial<StudioState>) => publish({ ...state, ...p })
+  const check = mockCheck(q, () => state, patch)
   let stoppedOnce = false, failures = Number(q.get('failures')), failedOnce = false,
     queueTimer = 0
   const exported = { completed: 0, failed: 0, skippedMasters: 0, file: '' }
@@ -3396,6 +3398,13 @@ export function mock(q: URLSearchParams): Transport {
         s.rolls = s.rolls.map((item) => (item === r ? next : item))
         notice(t('studio.rollArchive'))
         refresh = true
+        break
+      }
+      case 'libraryCheck': {
+        const updates = check(c)
+        if (!updates) return
+        action = title('check.' + c.change)
+        Object.assign(s, updates)
         break
       }
       case 'archive': {

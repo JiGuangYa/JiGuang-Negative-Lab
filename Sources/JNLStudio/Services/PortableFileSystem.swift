@@ -468,7 +468,7 @@ final class LibraryWriteLock: @unchecked Sendable {
 
 /// A mount point can still be a directory after the selected disk goes away.
 /// Compare the actual folder, following junctions and links on both platforms.
-struct ExportDirectory: Equatable, Sendable {
+struct ExportDirectory: Hashable, Sendable {
     struct Changed: Error {}
     #if os(Windows)
     private let identity: FileIdentity
@@ -1139,5 +1139,103 @@ enum VerifiedStorage {
         guard try Data(contentsOf: stage) == data else { throw CocoaError(.fileReadCorruptFile) }
         guard allowed() else { throw CocoaError(.fileWriteNoPermission) }
         try publish(stage, to: url, replace: replace)
+    }
+}
+
+/// A check only visits local, directly named files. Check each ancestor
+/// before asking about its children. A missing *parent* is not evidence
+/// that any particular negative went missing.
+enum CheckPath {
+    enum Kind { case file, directory, missing, unavailable }
+
+    static func kind(_ url: URL) -> Kind {
+        #if os(Windows)
+        let path = url.path.replacingOccurrences(of: "\\", with: "/")
+        #else
+        let path = url.path
+        #endif
+        guard url.isFileURL, url.baseURL == nil, (url.host ?? "").isEmpty,
+              !path.hasPrefix("//"), !path.utf8.contains(0), !path.contains("\\"),
+              !path.split(separator: "/").contains(where: { $0 == ".." || $0 == "." }) else { return .unavailable }
+        var parts = path.split(separator: "/").map(String.init)
+        #if os(Windows)
+        guard let drive = parts.first, drive.count == 2, drive.last == ":",
+              let letter = drive.first, letter.isASCII, letter.isLetter else { return .unavailable }
+        let type = (drive + "\\").withCString(encodedAs: UTF16.self) { GetDriveTypeW($0) }
+        guard type == DRIVE_FIXED || type == DRIVE_REMOVABLE || type == DRIVE_RAMDISK else { return .unavailable }
+        var current = parts.removeFirst()
+        #else
+        guard path.hasPrefix("/"), parts.first != "net", parts.first != "Network" else { return .unavailable }
+        var current = ""
+        #if canImport(Darwin)
+        // The system's own spellings for temporary and user cache roots.
+        if parts.first == "tmp" || parts.first == "var" { current = "/private" }
+        #endif
+        #endif
+        for (i, name) in parts.enumerated() {
+            current += "/" + name
+            let last = i == parts.count - 1
+            #if os(Windows)
+            guard !name.contains(":") else { return .unavailable }
+            let (flags, code) = WindowsFile.withPath(current) { (GetFileAttributesW($0), GetLastError()) }
+            guard flags != INVALID_FILE_ATTRIBUTES else {
+                return last && code == ERROR_FILE_NOT_FOUND ? .missing : .unavailable
+            }
+            guard flags & DWORD(FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_DEVICE) == 0
+            else { return .unavailable }
+            let directory = flags & DWORD(FILE_ATTRIBUTE_DIRECTORY) != 0
+            #else
+            var info = stat()
+            guard lstat(current, &info) == 0 else { return last && errno == ENOENT ? .missing : .unavailable }
+            let directory = info.st_mode & S_IFMT == S_IFDIR
+            guard directory || info.st_mode & S_IFMT == S_IFREG else { return .unavailable }
+            #if canImport(Darwin)
+            var volume = statfs()
+            guard statfs(current, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0,
+                  info.st_flags & UInt32(SF_DATALESS) == 0 else { return .unavailable }
+            if !directory {
+                let file = URL(fileURLWithPath: current, isDirectory: false)
+                guard (try? file.resourceValues(forKeys: [.isAliasFileKey]).isAliasFile) == false else { return .unavailable }
+            }
+            #endif
+            #endif
+            if last { return directory ? .directory : .file }
+            if !directory { return .unavailable }
+        }
+        return .unavailable
+    }
+
+    /// Check readability even in quick mode. In full mode hash every byte
+    /// through a bounded buffer, including the final short read.
+    static func read(_ url: URL, full: Bool, size: Int64) throws -> String? {
+        var sha = SHA256Digest(), total: Int64 = 0
+        let count = full ? 256 * 1024 : 1
+        #if os(Windows)
+        let file = try WindowsFile.open(url.path, noFollow: true)
+        defer { CloseHandle(file) }
+        _ = try FileIdentity(file, rejectReparsePoint: true)
+        var buffer = [UInt8](repeating: 0, count: count)
+        #else
+        let fd = open(url.path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { throw CocoaError(.fileReadNoPermission) }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? file.close() }
+        #endif
+        repeat {
+            try Task.checkCancellation()
+            #if os(Windows)
+            var length: DWORD = 0
+            guard ReadFile(file, &buffer, DWORD(count), &length, nil) else { throw WindowsFile.error() }
+            let chunk = Data(buffer.prefix(Int(length)))
+            #else
+            let chunk = try file.read(upToCount: count) ?? Data()
+            #endif
+            if chunk.isEmpty { break }
+            total += Int64(chunk.count)
+            guard total <= size else { throw CocoaError(.fileReadCorruptFile) }
+            if full { sha.update(chunk) }
+        } while full
+        guard total > 0, !full || total == size else { throw CocoaError(.fileReadCorruptFile) }
+        return full ? sha.hex() : nil
     }
 }
