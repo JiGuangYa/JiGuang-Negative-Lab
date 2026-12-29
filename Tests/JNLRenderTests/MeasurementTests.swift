@@ -138,14 +138,17 @@ extension MeasurementTests {
         }
         let settings = settings(0.7)
         let ref = try #require(RollDensityReference.make(from: borders, flatFieldRevision: nil, scanSession: settings))
-        let pixels: [Pixel] = (0..<(160 * 96)).map { index in
-            let x = Float(index % 160) / 160 * 0.03 + 0.01
-            return Pixel(x, x * 0.7, x * 0.4, 1)
+        // Vary both axes. A flat strip of clear colour down one
+        // side is a verified border and must win over the roll.
+        let pixels = try testScan(160, 96).pixels.map { pixel in
+            Pixel(pixel.x * 0.06, pixel.y * 0.06, pixel.z * 0.06, 1)
         }
         var request = RenderRequest(source: try LinearImage(width: 160, height: 96, pixels: pixels), target: .thumbnail())
         request.scanSession = settings
         request.rollReference = ref
         let measured = try Renderer.analyze(request)
+        #expect(measured.densityStatistics?.filmBaseSource == .frameHighlight)
+        #expect(measured.densityStatistics?.rollBaseRevision == DensityStatistics.currentRollBaseRevision)
         #expect(measured.densityStatistics?.maximumDensityBaseLinear == ref.filmBaseLinear)
         #expect(Renderer.canReuse(measured, adjustments: request.adjustments, revision: nil, reference: ref))
         var legacy = measured

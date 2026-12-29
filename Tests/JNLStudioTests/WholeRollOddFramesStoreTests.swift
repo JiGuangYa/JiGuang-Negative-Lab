@@ -124,17 +124,83 @@ struct WholeRollOddFramesStoreTests {
         let rendered = PreviewRenderFingerprint(source: source, render: store.thumbnailFingerprint(for: frames[4]))
         #expect(rendered.rollBase == ref.filmBaseLinear)
         for frame in frames.suffix(2) { #expect(store.renderedRollDensityReference(for: frame) == nil) }
-        store.toggleSharedRange()
-        let assets = store.rolls[0].assets
-        #expect(assets[4].adjustments.densityCalibration?.filmBase?.linearRGB == ref.filmBaseLinear)
-        #expect(assets[4].adjustments.densityCalibration?.maximumDensity?.isRollWhite == true)
-        for frame in assets.suffix(2) { #expect(frame.adjustments.densityCalibration == nil) }
         store.showConsistency()
         let notes = store.consistencyNotes.compactMap { $0.parts.first?.key }
         #expect(notes.contains("consistency.baseExposure") && notes.contains("consistency.baseShadows"))
         store.endConsistency()
+        store.toggleSharedRange()
+        let assets = store.rolls[0].assets
+        #expect(assets[4].adjustments.densityCalibration?.filmBase?.linearRGB == ref.filmBaseLinear)
+        #expect(assets[4].adjustments.densityCalibration?.maximumDensity?.isRollWhite == true)
+        #expect(assets[5].adjustments.densityCalibration == nil)
+        #expect(assets[6].adjustments.densityCalibration?.filmBase?.isRollWhite == true)
         library.history.undo()
         #expect(store.rolls[0].sharedRange == nil && store.rolls[0].assets == frames)
+    }
+
+    @Test("Choosing the range includes verified crops even in shadow, and switching it off restores automatic development")
+    func explicitRangeMatchesTheMeasuredBorder() async throws {
+        let gains = [0.35, 0.51, 0.69, 0.76, 0.58, 0.42, 0.62]
+        let scans = gains.enumerated().map { index, gain -> DensityStatistics in
+            var stats = Self.scan(0, scanGain: gain, border: index < 4, shadow: 0.42)
+            stats.rollBaseRevision = DensityStatistics.currentRollBaseRevision
+            stats.apertureHighlightLinear = stats.shadowLinear
+            if index != 6 {
+                let iso = index.isMultiple(of: 2) ? 100.0 : 200.0
+                stats.scanSession = DensityScanSession(camera: "Camera", exposureTimeSeconds: gain / iso,
+                                                       apertureFNumber: 8, isoSpeed: iso)
+            }
+            return stats
+        }
+        let library = try await library(scans)
+        defer { library.close() }
+        let store = library.store
+        let ids = Set(store.rolls[0].assets.map(\.id))
+        _ = store.takeRollWhites(for: ids)
+        store.balanceAutomatically(ids)
+        let before = store.rolls[0].assets
+        #expect(before[0].adjustments.densityCalibration?.isHeadroomAutomatic == true)
+        #expect(before.suffix(3).allSatisfy { store.renderedRollDensityReference(for: $0) == nil })
+        store.toggleSharedRange()
+        let assets = store.rolls[0].assets
+        #expect(store.sharedRangeSummary(of: store.rolls[0]) == SharedRangeSummary(isOn: true, shared: 6, alone: 1))
+        #expect(assets[6].adjustments == before[6].adjustments)
+        store.showConsistency()
+        let notes = store.consistencyNotes.compactMap { $0.parts.first }
+        #expect(notes.first { $0.key == "consistency.baseExposure" }?.arguments == ["7"])
+        #expect(notes.allSatisfy { $0.key != "consistency.baseShadows" })
+        store.endConsistency()
+
+        // The same samples in linear scan space, seen through four real
+        // borders and two tight crops at different shutter speeds and ISOs.
+        func picture(_ index: Int) throws -> [ColorScience.Lab] {
+            let photo = assets[index], settings = photo.adjustments
+            let analysis = try #require(photo.filmAnalysis)
+            let profile = store.densityProfile(of: photo, settings.densityCalibration, analysis)
+            #expect(settings.densityCalibration?.filmBase?.isRollWhite == true)
+            #expect(settings.densityCalibration?.maximumDensity?.isRollWhite == true)
+            return ColorChecker.referenceLinear.map { patch in
+                let signal = RGBValue(red: 0.82 * pow(10, -0.42 - 0.78 * patch.red),
+                                      green: 0.55 * pow(10, -0.42 - 0.78 * patch.green),
+                                      blue: 0.36 * pow(10, -0.42 - 0.78 * patch.blue))
+                let d = profile.normalizedDensity(forLinearRGB: signal.scaled(by: gains[index]))
+                let balance = settings.neutralWhiteBalance?.effectiveGains
+                func paper(_ channel: Double, _ gain: Double?) -> Double {
+                    let value = DensityDevelopmentProfile.paperCurve(channel, grade: settings.gamma)
+                    return ColorScience.decodeSRGB(min(1, ColorScience.encodeSRGB(value) * (gain ?? 1)))
+                }
+                return ColorScience.lab(fromLinearSRGB: RGBValue(red: paper(d.red, balance?.red),
+                    green: paper(d.green, balance?.green), blue: paper(d.blue, balance?.blue)))
+            }
+        }
+        let reference = try picture(0)
+        for index in 1..<6 {
+            let errors = zip(try picture(index), reference).map { ColorScience.deltaE2000($0, $1) }
+            #expect(try #require(errors.max()) < 0.5)
+        }
+        store.toggleSharedRange()
+        #expect(store.rolls[0].sharedRange == nil)
+        #expect(store.rolls[0].assets.map(\.adjustments) == before.map(\.adjustments))
     }
 
     @Test("Opening a pre-update library keeps its anchors until explicit reanalysis")

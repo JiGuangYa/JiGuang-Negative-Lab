@@ -332,15 +332,38 @@ struct WholeRollOddFramesTests {
             ("untagged", (0..<30).map { (0.15 + 0.33 * Double($0) / 29) / green }, false)
         ]
         var rows = ["| scan | darkest patch | shared crops | mean ΔE00 | p95 ΔE00 |", "|---|---:|---:|---:|---:|"]
-        let darkest = [23, 22, 21]
+        let darkest = [23, 22, 21, 12, 3, 14]
         for (name, gains, tags) in cases {
             for patch in darkest {
+                let coloured = patch < 18
+                if coloured && name != "constant" && name != "variable" { continue }
                 let dark = ColorChecker.referenceLinear[patch]
-                let truth = ColorChecker.referenceLinear.filter { $0.average >= dark.average }
+                // A blue, foliage or red shadow, without the three darkest
+                // neutrals. Make it both the darkest patch and the one the
+                // borderless estimator would choose (largest RGB sum).
+                let film = SimulatedFilm()
+                func luminance(_ rgb: RGBValue) -> Double {
+                    0.2126 * rgb.red + 0.7152 * rgb.green + 0.0722 * rgb.blue
+                }
+                let indices = ColorChecker.referenceLinear.indices.filter { i in
+                    let rgb = ColorChecker.referenceLinear[i]
+                    if !coloured { return rgb.average >= dark.average }
+                    return i < 21 && luminance(rgb) >= luminance(dark) && film.scan(rgb).average <= film.scan(dark).average
+                }
+                let truth = indices.map { ColorChecker.referenceLinear[$0] }
+                #expect(indices.contains(patch) && indices.contains(18))
                 let frames = gains.enumerated().map { index, gain -> Frame in
                     let crop = index < 24 ? index % 5 == 1 : index != 29
                     var value = frame(index: index, border: !crop, scanGain: gain,
                                       maximumScene: Self.neutralWhite, darkScene: dark)
+                    if coloured {
+                        let signals = truth.map(value.scan)
+                        value.analysis.densityStatistics?.middleLinear = signals[index % signals.count]
+                        if crop {
+                            value.analysis.densityStatistics?.apertureHighlightLinear = RGBValue(
+                                red: signals.map(\.red).max()!, green: signals.map(\.green).max()!, blue: signals.map(\.blue).max()!)
+                        }
+                    }
                     if tags {
                         let iso = name == "variable" && index.isMultiple(of: 2) ? 200.0 : 100.0
                         value.analysis.densityStatistics?.scanSession = DensityScanSession(
@@ -367,6 +390,10 @@ struct WholeRollOddFramesTests {
                 let metrics = [mean, p95].map { String(format: "%.6f", $0) }.joined(separator: " | ")
                 rows.append("| \(name) | \(patch) | \(shared)/10 | \(metrics) |")
                 #expect(verified == (tags ? 10 : 0), "\(name), patch \(patch)")
+                if coloured {
+                    #expect(shared == (name == "constant" ? 10 : 0))
+                    continue
+                }
                 let fallbackCount = name == "constant" ? 10 : name == "step" ? 5 : 0
                 #expect(shared == (tags && patch == 21 ? 10 : fallbackCount))
                 let before: [String: [(Double, Double)]] = [
