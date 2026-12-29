@@ -82,10 +82,17 @@ package extension LibraryStore {
     /// one sees the dyes differently.
     internal func measuredFrames(of roll: FilmRoll) -> [[(asset: FilmAsset, analysis: FilmAnalysis)]] {
         let revision = roll.flatFieldProfile?.effectiveRenderRevision
+        // Pre-update analyses compared whites and casts by camera only.
+        // Introducing a decoder boundary there would change a legacy roll
+        // when its next frame is developed.
+        let current = roll.assets.contains {
+            $0.trashedAt == nil && $0.isConverted && $0.isSlide != true
+                && $0.filmAnalysis?.densityStatistics?.rollBaseRevision == DensityStatistics.currentRollBaseRevision
+        }
         struct Setup: Hashable {
             let camera: String?
             let isBlackAndWhite: Bool
-            let revision: RawDecodeRevision
+            let revision: RawDecodeRevision?
             let aperture: Double?
         }
         var groups: [Setup: [(asset: FilmAsset, analysis: FilmAnalysis)]] = [:]
@@ -94,7 +101,8 @@ package extension LibraryStore {
             guard let analysis = asset.filmAnalysis, let statistics = analysis.densityStatistics,
                   statistics.filmBaseSource != nil, analysis.sourceFlatFieldRevision == revision else { continue }
             let key = Setup(camera: statistics.scanSession?.camera, isBlackAndWhite: asset.isBlackAndWhite == true,
-                            revision: analysis.effectiveRawDecodeRevision, aperture: statistics.scanSession?.apertureFNumber)
+                            revision: current ? analysis.effectiveRawDecodeRevision : nil,
+                            aperture: current ? statistics.scanSession?.apertureFNumber : nil)
             groups[key, default: []].append((asset, analysis))
         }
         return Array(groups.values)

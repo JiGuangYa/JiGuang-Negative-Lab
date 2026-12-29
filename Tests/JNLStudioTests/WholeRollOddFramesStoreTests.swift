@@ -105,6 +105,26 @@ struct WholeRollOddFramesStoreTests {
         #expect(store.rolls[0].assets[5].adjustments.densityCalibration?.filmBase?.isRollWhite == true)
     }
 
+    /// Seed the Dmax provenance just as a completed analysis does. An
+    /// incomplete fixture starts a thumbnail remeasurement while the test
+    /// engine is still being prepared.
+    private func measuredLibrary(_ scans: [DensityStatistics]) async throws -> DarkroomLibrary {
+        let analyses = scans.map { stats -> FilmAnalysis in
+            var analysis = FilmAnalysis.fallback
+            analysis.densityStatistics = stats
+            return analysis
+        }
+        let measured = scans.map { stats -> DensityStatistics in
+            var value = stats
+            if stats.filmBaseSource == .frameHighlight {
+                let ref = RollDensityReference.make(from: analyses, flatFieldRevision: nil, scanSession: stats.scanSession)
+                value.maximumDensityBaseLinear = ref?.base(for: stats, flatFieldRevision: nil)
+            }
+            return value
+        }
+        return try await library(measured)
+    }
+
     @Test("Fresh scans share the measured colour, only verified crops join the range")
     func changingExposureSharesOnlyVerifiedFrames() async throws {
         let gains = [0.35, 0.51, 0.69, 0.76, 0.58, 0.42, 0.62]
@@ -115,7 +135,7 @@ struct WholeRollOddFramesStoreTests {
                                                    apertureFNumber: 8, isoSpeed: index == 5 ? nil : 100)
             return stats
         }
-        let library = try await library(scans)
+        let library = try await measuredLibrary(scans)
         defer { library.close() }
         let store = library.store, frames = store.rolls[0].assets
         let ref = try #require(store.renderedRollDensityReference(for: frames[4]))
@@ -215,7 +235,7 @@ struct WholeRollOddFramesStoreTests {
             if index >= 4 { stats.maximumDensityLinear.blue *= 0.5 }
             return stats
         }
-        let library = try await library(scans)
+        let library = try await measuredLibrary(scans)
         defer { library.close() }
         let store = library.store, frames = store.rolls[0].assets
         let base = try #require(store.renderedRollDensityReference(for: frames[4])?.filmBaseLinear)
