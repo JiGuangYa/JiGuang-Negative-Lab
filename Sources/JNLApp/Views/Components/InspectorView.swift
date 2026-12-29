@@ -1882,6 +1882,7 @@ struct InspectorView: View {
                 HStack(spacing: 8) {
                     ForEach(StudioOptions.tonalRanges) { range in
                         TonalColorWheel(
+                            range: range,
                             title: range.title,
                             adjustment: grading[range],
                             isSelected: store.activeColorGradeRange == range,
@@ -3077,6 +3078,8 @@ private struct ChipRows: Layout {
 private struct TonalColorWheel: View {
     @Environment(LibraryStore.self) private var store
     @GestureState private var drag: JNLStudio.DragSession<Void>?
+    @FocusState private var focused: Bool
+    let range: TonalRange
     let title: String
     let adjustment: TonalColorAdjustment
     let isSelected: Bool
@@ -3146,8 +3149,22 @@ private struct TonalColorWheel: View {
         }
         .frame(maxWidth: .infinity)
         .onTapGesture(perform: select)
+        .focusable(interactions: .edit)
+        .focused($focused)
+        .onChange(of: focused) {
+            if focused { store.focusedColorWheel = range }
+            else if store.focusedColorWheel == range { store.focusedColorWheel = nil }
+        }
+        .onDisappear {
+            if store.focusedColorWheel == range { store.focusedColorWheel = nil }
+        }
+        .onKeyPress(keys: [.return, .space]) { _ in
+            select()
+            return .handled
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title)调色轮")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityValue(
             adjustment.wheelDescription
         )
@@ -3352,6 +3369,7 @@ private struct AdjustmentValueField: View {
     }
 
     private func nudge(_ press: KeyPress) -> KeyPress.Result {
+        if LibraryKeyboardShortcuts.isComposing() { return .ignored }
         let count = press.modifiers.contains(.shift) ? 10 : press.modifiers.contains(.option) ? 0.1 : 1
         let base = text == spec.format.entry(value, shortSide: shortSide) ? value
             : spec.format.value(typed: text, shortSide: shortSide) ?? value

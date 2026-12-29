@@ -331,13 +331,9 @@ function SinglePhoto() {
     }, 2500)
   }
   useLayoutEffect(() => {
-    const old = document.activeElement as HTMLElement | null
     root.current!.focus({ preventScroll: true })
     wake()
-    return () => {
-      clearTimeout(timer.current)
-      old?.focus?.({ preventScroll: true })
-    }
+    return () => clearTimeout(timer.current)
   }, [])
 
   // Space held down is the loupe at the pointer. A focused button keeps it.

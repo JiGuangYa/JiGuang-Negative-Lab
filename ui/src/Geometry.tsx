@@ -1,7 +1,22 @@
 import type { CropGuideLine, NormalizedPoint as Point, NormalizedRect as Rect } from './bridge/generated/studio'
 import { clamp } from './design/Controls'
+import { t } from './i18n'
 export type Edge = 'left' | 'right' | 'top' | 'bottom'
 export type Handle = Edge | 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight' | 'move'
+/** Grips are in displayed coordinates. Announce both axes for a point and
+ * just the changing edge for a one-dimensional adjustment. */
+export function canvasSlider(label: string, { x, y }: Point, axis?: 'x' | 'y') {
+  const percent = (v: number) => Math.round(10000 * v) / 100
+  return {
+    role: 'slider',
+    tabIndex: 0,
+    'aria-label': label,
+    'aria-description': t('canvas.handleKeys'),
+    'aria-orientation': axis === 'y' ? 'vertical' as const : undefined,
+    'aria-valuenow': percent(clamp(axis === 'y' ? y : x)),
+    'aria-valuetext': axis ? percent(axis === 'y' ? y : x) + '%' : `X ${percent(x)}%, Y ${percent(y)}%`,
+  }
+}
 export function at(el: SVGSVGElement, x: number, y: number) {
   const p = new DOMPoint(x, y).matrixTransform(el.getScreenCTM()!.inverse())
   return { x: clamp(p.x), y: clamp(1 - p.y) }
@@ -55,12 +70,13 @@ export function Handles({
     ['bottom', 0.5, 1, 'ns'],
     ['topLeft', 0, 0, 'nwse'],
     ['topRight', 1, 0, 'nesw'],
-    ['bottomLeft', 0, 1, 'nesw'],
     ['bottomRight', 1, 1, 'nwse'],
+    ['bottomLeft', 0, 1, 'nesw'],
   ]
   return (
     <g>
       <rect
+        {...(crop && canvasSlider(t('canvas.crop'), { x, y }))}
         x={x}
         y={y}
         width={w}
@@ -121,6 +137,11 @@ export function Handles({
           </g>
           <rect
             data-edge={edge}
+            {...(crop && canvasSlider(
+              t((a === 0.5 || b === 0.5 ? 'inspector.frame.' : 'canvas.') + edge),
+              { x: x + a * w, y: y + b * h },
+              a === 0.5 ? 'y' : b === 0.5 ? 'x' : undefined,
+            ))}
             x={-sx * (b === 0.5 ? 14 : a === 0.5 ? 22 : 18)}
             y={-sy * (a === 0.5 ? 14 : b === 0.5 ? 22 : 18)}
             width={sx * (b === 0.5 ? 28 : a === 0.5 ? 44 : 36)}

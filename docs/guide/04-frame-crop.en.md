@@ -22,6 +22,7 @@ The frame is the part of the film that holds the picture. The film edge and the 
 After developing, press `R` or choose [Crop](app:command/crop).
 
 - `X` switches the orientation, `O` changes the guide, the arrow keys nudge the crop, and Shift makes larger steps.
+- Press Tab to reach an edge or corner, then use the arrows to resize the crop. Shift+Tab goes back. In “Perspective crop” the arrows move just the selected corner.
 - Return finishes. Esc discards this crop.
 - The ratios include film formats such as 6×4.5, 6×7 and XPan, and common paper sizes.
 - Nothing is lost. [Clear crop](app:command/resetCrop) brings the whole frame back.

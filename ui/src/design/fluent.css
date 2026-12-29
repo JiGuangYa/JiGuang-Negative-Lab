@@ -444,10 +444,23 @@ progress::-webkit-progress-value {
     outline: 2px solid Highlight;
     outline-offset: -3px;
   }
+  /* System text backplates use the button face even behind an accent fill. */
+  button.primary,
+  button.primary:enabled:hover,
+  button.primary:enabled:active {
+    background: ButtonFace;
+    color: ButtonText;
+  }
   button:focus-visible {
     outline: 2px solid ButtonText;
     border: 1px dashed ButtonText;
     outline-offset: 1px;
+  }
+  /* Forced colors remove the accent underline drawn with a shadow. */
+  textarea:focus-visible,
+  input:is([type='search'], [type='text'], [type='number']):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
   input[type='range'] {
     appearance: auto;

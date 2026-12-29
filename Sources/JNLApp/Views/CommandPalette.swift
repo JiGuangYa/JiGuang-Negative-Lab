@@ -25,10 +25,12 @@ struct CommandPalette: View {
                     .onChange(of: query) { index = 0 }
                     .onSubmit { if rows.indices.contains(index) { choose(rows[index]) } }
                     .onKeyPress(.downArrow) {
+                        if LibraryKeyboardShortcuts.isComposing() { return .ignored }
                         index = max(0, min(rows.count - 1, index + 1))
                         return .handled
                     }
                     .onKeyPress(.upArrow) {
+                        if LibraryKeyboardShortcuts.isComposing() { return .ignored }
                         index = max(0, index - 1)
                         return .handled
                     }

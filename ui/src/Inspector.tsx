@@ -498,6 +498,7 @@ function Develop({ a }: Photo) {
               <div className={s.beside} title={t('inspector.develop.headroom.hint')}>
                 <Slider
                   data-feature="inspector.develop.headroom"
+                  control="whiteHeadroom"
                   value={cal?.whiteHeadroom ?? 1}
                   range={ranges.headroom}
                   reset={1}
@@ -517,6 +518,7 @@ function Develop({ a }: Photo) {
                 </small>
                 <Slider
                   data-feature="inspector.develop.strength"
+                  control="chartStrength"
                   value={(cal.crosstalkStrength ?? 1) * 100}
                   range={[0, 100, 1]}
                   reset={100}
@@ -874,6 +876,7 @@ function Color({ a }: Photo) {
         />
         <Slider
           data-feature="inspector.color.hue"
+          control="gradeHue"
           value={grading[range].hueDegrees}
           range={ranges.hue}
           track="linear-gradient(90deg,#f66,#fe8,#8d8,#8df,#88f,#f8f,#f66)"
@@ -1050,9 +1053,11 @@ function Local({ a }: Photo) {
     }
   }
   function tone(key: 'exposure' | 'contrast' | 'saturation' | 'temperature' | 'tint') {
+    const linear = key === 'exposure' && m.tone.exposureModel === 'linearV1'
     return {
       value: m.tone[key],
-      range: key === 'exposure' && m.tone.exposureModel === 'linearV1' ? ranges.localEV : ranges.highlights,
+      range: linear ? ranges.localEV : ranges.highlights,
+      control: linear ? 'localExposure' : undefined,
       change: (v: number, g?: string) => update(({ tone }) => ({ tone: { ...tone, [key]: v } }), g),
     }
   }
@@ -1178,6 +1183,7 @@ function Dust({ a }: Photo) {
     dustView = useUI((s) => !!s.dustView),
     sensitivity = useUI((s) => s.sensitivity),
     ir = useUI((s) => s.state.metadata[a.id].mayHaveInfraredChannel),
+    shortSide = useUI((s) => Math.min(s.state.metadata[a.id].pixelWidth, s.state.metadata[a.id].pixelHeight)),
     editing = useUI((s) => s.tool === 'healSpots')
   const update = (values: HealProperties, group?: string) =>
     command({ type: 'heal', assetID: a.id, action: 'properties', id, values, group })
@@ -1195,6 +1201,8 @@ function Dust({ a }: Photo) {
         </div>
         <Slider
           data-feature="heal.size"
+          control="brushRadius"
+          shortSide={shortSide}
           value={brush}
           logarithmic
           range={ranges.brush}
@@ -1261,6 +1269,8 @@ function Dust({ a }: Photo) {
             />
             <Slider
               data-feature="heal.radius"
+              control="spotRadius"
+              shortSide={shortSide}
               logarithmic
               range={ranges.radius}
               reset={brushDefault}
@@ -1395,6 +1405,7 @@ function Frame({ a }: Photo) {
       opposite = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const
     return {
       value: Math.round(values[edge] * 1000) / 1000,
+      control: 'inset' + edge[0].toUpperCase() + edge.slice(1),
       range: [0, 1 - values[opposite[edge]] - 0.06, 0.001] as const,
       reset: edge === 'left' || edge === 'right' ? frame.x : frame.y,
       change: (value: number, group?: string) => void command({ type: 'aperture', edge, value, group }),
@@ -1469,6 +1480,7 @@ function Frame({ a }: Photo) {
         </div>
         <Slider
           data-feature="inspector.frame.straighten"
+          control="straighten"
           value={Math.round((d.straightenDegrees ?? 0) * 10) / 10}
           range={ranges.straightenDegrees}
           change={(straightenDegrees, g) => adjust({ straightenDegrees }, g)}

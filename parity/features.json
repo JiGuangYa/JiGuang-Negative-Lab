@@ -106,7 +106,10 @@
       "ui/e2e/menus.spec.ts",
       "ui/e2e/parity.spec.ts",
       "ui/e2e/design.spec.ts",
-      "Tests/JNLStudioTests/StudioMenuTests.swift"
+      "Tests/JNLStudioTests/StudioMenuTests.swift",
+      "Tests/JNLStudioTests/KeyboardCoverageTests.swift",
+      "ui/tests/keyboard-coverage.test.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -235,7 +238,8 @@
     "mac": "Sources/JNLApp/Views/Components/BottomFilmstripView.swift#BottomFilmstripView",
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -270,7 +274,8 @@
     "windows": "ui/src/Workspace.tsx#Toolbar",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -663,7 +668,8 @@
     "tests": [
       "ui/e2e/parity.spec.ts",
       "ui/e2e/workflows.spec.ts",
-      "ui/e2e/design.spec.ts"
+      "ui/e2e/design.spec.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -1146,7 +1152,8 @@
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
     "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -2264,7 +2271,9 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioTests/CanvasKeyboardTests.swift",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -2308,7 +2317,8 @@
     "mac": "Sources/JNLApp/Views/Components/InspectorView.swift#InspectorView",
     "windows": "ui/src/Inspector.tsx#Color",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -3206,7 +3216,9 @@
     "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "Tests/JNLStudioTests/CanvasKeyboardTests.swift",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -3218,7 +3230,9 @@
     "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "Tests/JNLStudioTests/CanvasKeyboardTests.swift",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -3230,7 +3244,9 @@
     "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "Tests/JNLStudioTests/CanvasKeyboardTests.swift",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -3290,7 +3306,9 @@
     "mac": "Sources/JNLApp/Views/Components/FilmPreviewView.swift#FilmPreviewView",
     "windows": "ui/src/Preview.tsx#Overlay",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioTests/CanvasKeyboardTests.swift",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -3679,7 +3697,8 @@
     "windows": "ui/src/Split.tsx#Split",
     "tests": [
       "ui/e2e/parity.spec.ts",
-      "ui/e2e/workflows.spec.ts"
+      "ui/e2e/workflows.spec.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -6099,6 +6118,7 @@
     "mac": "Sources/JNLApp/Views/LightboxView.swift#LoupeLens",
     "windows": "ui/src/Lightbox.tsx#Loupe",
     "tests": [
+      "ui/e2e/keyboard-focus.spec.ts",
       "Tests/JNLStudioTests/DarkroomStoreTests.swift",
       "ui/e2e/darkroom.spec.ts"
     ]
@@ -6353,7 +6373,8 @@
     "windows": "ui/src/design/Controls.tsx#inspector.value",
     "tests": [
       "ui/tests/studio.test.tsx",
-      "ui/e2e/habits.spec.ts"
+      "ui/e2e/habits.spec.ts",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -6961,7 +6982,8 @@
     "windows": "ui/src/WebAlbum.tsx#WebAlbum",
     "tests": [
       "Tests/JNLStudioTests/WebAlbumStoreTests.swift",
-      "ui/e2e/webalbum.spec.ts"
+      "ui/e2e/webalbum.spec.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -7360,7 +7382,8 @@
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPlanSection",
     "windows": "ui/src/Sheets.tsx#Plans",
     "tests": [
-      "ui/e2e/plans.spec.ts"
+      "ui/e2e/plans.spec.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {
@@ -8385,7 +8408,9 @@
     "tests": [
       "Tests/JNLCoreTests/CompositeMaskTests.swift",
       "Tests/JNLStudioTests/MaskAreaTests.swift",
-      "ui/e2e/canvas-tools.spec.ts"
+      "ui/e2e/canvas-tools.spec.ts",
+      "Tests/JNLStudioTests/CanvasKeyboardTests.swift",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -8397,7 +8422,9 @@
     "windows": "ui/src/Preview.tsx#Photo",
     "tests": [
       "Tests/JNLStudioTests/PerspectiveCropTests.swift",
-      "ui/e2e/canvas-tools.spec.ts"
+      "ui/e2e/canvas-tools.spec.ts",
+      "Tests/JNLStudioTests/CanvasKeyboardTests.swift",
+      "ui/e2e/keyboard-canvas.spec.ts"
     ]
   },
   {
@@ -8433,7 +8460,8 @@
     "windows": "ui/src/Sheets.tsx#Palette",
     "tests": [
       "Tests/JNLStudioTests/StudioMenuTests.swift",
-      "ui/e2e/library-tools.spec.ts"
+      "ui/e2e/library-tools.spec.ts",
+      "ui/e2e/keyboard-focus.spec.ts"
     ]
   },
   {

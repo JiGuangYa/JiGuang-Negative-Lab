@@ -27,10 +27,12 @@ import {
   Checkmark16Regular,
 } from '@fluentui/react-icons'
 import { t } from '../i18n'
-import { labels } from '../bridge/generated/spec'
+import { controls, labels } from '../bridge/generated/spec'
 import type { TonalColorAdjustment } from '../bridge/generated/studio'
 import s from './Controls.module.css'
 type Feature = { 'data-feature'?: string }
+// WebView2 can deliver the first IME key before compositionstart.
+export const composing = (event: globalThis.KeyboardEvent) => event.isComposing || event.keyCode === 229
 export function B({
   children,
   icon,
@@ -254,8 +256,30 @@ type SliderProps = Feature & {
   label?: string
   track?: string
   logarithmic?: boolean
+  /** AdjustmentControlSpec for a reading with units. The adjacent NumberBox
+   * keeps its exact editable number, including fractional values. */
+  control?: string
+  shortSide?: number
   /** Names of the whole steps, shown instead of a number to type. */
   labels?: readonly string[]
+}
+const formats = new Map(controls.map((c) => [c.id, c.format]))
+function sliderReading(p: SliderProps, v: number) {
+  if (p.labels) return p.labels[v]
+  const signed = v < 0 ? '' : '+'
+  switch (p.control && formats.get(p.control)) {
+    case 'degrees': return v.toFixed(0) + '°'
+    case 'signedDegrees': return signed + v.toFixed(1) + '°'
+    case 'exposureEV': return signed + v.toFixed(2) + ' EV'
+    case 'percent': return v.toFixed(0) + '%'
+    case 'fraction': return (v * 100).toFixed(1) + '%'
+    case 'factor': return v.toFixed(2) + '×'
+    // Unlike SwiftUI, the Windows range has already converted the track
+    // position back to a share of the short side.
+    case 'logRadius': return p.shortSide && p.shortSide > 0
+      ? '≈ ' + Math.max(1, Math.round(v * p.shortSide)) + ' px' : (v * 100).toFixed(1) + '%'
+    default: return String(v)
+  }
 }
 export function Slider(p: SliderProps) {
   const [min, max, step] = p.range ?? [0, 1, 0.01],
@@ -293,7 +317,7 @@ export function Slider(p: SliderProps) {
         step={p.logarithmic ? 'any' : p.labels ? step : step / 10}
         value={position(v)}
         aria-label={label}
-        aria-valuetext={p.labels?.[v] ?? String(v)}
+        aria-valuetext={sliderReading(p, v)}
         style={
           {
             '--fill': (100 * (position(v) - position(min))) / span + '%',
@@ -318,6 +342,7 @@ export function Slider(p: SliderProps) {
         onPointerCancel={finish}
         onPointerUp={finish}
         onKeyDown={(e) => {
+          if (composing(e.nativeEvent)) return
           if (e.key.startsWith('Arrow')) {
             e.preventDefault()
             e.stopPropagation()
@@ -349,12 +374,16 @@ export function Slider(p: SliderProps) {
             before.current = v
           }}
           onKeyDown={(e) => {
+            if (composing(e.nativeEvent)) return
             if (e.key === 'Enter') {
               e.preventDefault()
               e.currentTarget.blur()
             }
             if (e.key === 'Escape') {
               e.stopPropagation()
+              // A native modal would otherwise close before the field
+              // could discard its draft. A second Escape leaves the sheet.
+              if (draft !== undefined || v !== before.current) e.preventDefault()
               setDraft(undefined)
               if (v !== before.current) set(before.current)
             }
@@ -438,12 +467,13 @@ export function Sheet({
       onKeyDown={(e) => {
         if (
           e.key === 'Enter' &&
-          !e.nativeEvent.isComposing &&
+          onEnter &&
+          !composing(e.nativeEvent) &&
           !e.defaultPrevented &&
-          !['BUTTON', 'SELECT'].includes((e.target as HTMLElement).tagName)
+          !['BUTTON', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement).tagName)
         ) {
           e.preventDefault()
-          onEnter?.()
+          onEnter()
         }
       }}
     >
@@ -464,7 +494,8 @@ export const below = (el: HTMLElement) => {
   return { x: left, y: bottom + 4, trigger: el }
 }
 const choices = 'button:enabled,select:enabled,input:enabled'
-const focusFirst = (el: HTMLElement) => el.querySelector<HTMLElement>(choices)?.focus({ preventScroll: true })
+// A disabled list must own Escape too. Otherwise it goes to the parent.
+const focusFirst = (el: HTMLElement) => (el.querySelector<HTMLElement>(choices) ?? el).focus({ preventScroll: true })
 /** Up, Down, Home, End and Tab go round a menu. */
 function walk(e: KeyboardEvent<HTMLElement>) {
   const arrow = e.target instanceof HTMLButtonElement && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)
@@ -547,6 +578,7 @@ export function Menu({
     <Submenus value={submenus}>
       <div
         role={role}
+        tabIndex={-1}
         aria-label={label}
         data-feature={feature}
         popover={dialog ? 'manual' : undefined}
@@ -564,6 +596,7 @@ export function Menu({
         }}
         onKeyDown={(e) => {
           e.stopPropagation()
+          if (composing(e.nativeEvent)) return
           if (e.key === 'Escape') {
             e.preventDefault()
             close()
@@ -669,6 +702,7 @@ export function SubMenu({ name, children, 'data-feature': feature }: Feature & {
         createPortal(
           <div
             role="menu"
+            tabIndex={-1}
             aria-label={label}
             data-submenu=""
             popover={dialog ? 'manual' : undefined}
@@ -756,10 +790,14 @@ export function Wheel(
         data-feature={p['data-feature']}
         aria-label={t(p['data-feature']!)}
         className={s.wheel}
+        aria-pressed={p.active}
+        aria-description={t('inspector.color.hue') + ' ' + Math.round(h) + '°, ' + t('inspector.color.amount') + ' ' + Math.round(r * 100)}
+        onClick={p.select}
         onKeyDown={(e) => {
-          if (e.key.startsWith('Arrow')) {
+          if (!composing(e.nativeEvent) && e.key.startsWith('Arrow')) {
             e.preventDefault()
             e.stopPropagation()
+            p.select()
             p.change({
               hueDegrees: (h + (e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0) + 360) % 360,
               amount: clamp(r + (e.key === 'ArrowUp' ? 0.01 : e.key === 'ArrowDown' ? -0.01 : 0)),

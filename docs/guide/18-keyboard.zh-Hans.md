@@ -87,6 +87,8 @@
 
 <!-- topic: tool-keys -->
 ## 裁剪和除尘
+打开[裁剪](app:command/crop)或[色卡校准](app:command/calibrate)后，按 Tab 切换控制点。方向键每次移动画面宽度或高度的 0.25%，按住 Shift 每次移动 2.5%。X 从左边算起，Y 从上边算起。
+
 <!-- table: tool-keys -->
 | 操作 | macOS | Windows |
 | --- | --- | --- |

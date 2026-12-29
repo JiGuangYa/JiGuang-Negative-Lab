@@ -144,6 +144,8 @@ private func generate() throws {
         "maskLimit": RadialLocalAdjustment.maximumCount, "brushDefault": HealSpot.defaultRadius,
         "reversedControls": store.adjustmentControls.filter(\.isReversed).map(\.id.rawValue),
         "controls": controls, "commands": store.commands.map { ["id": $0.id, "title": $0.titleKey] },
+        "canvasKeys": ["steps": CanvasHandle.steps, "corners": CanvasHandle.corners.map(\.rawValue),
+                       "patches": CanvasHandle.patches] as [String: Any],
         "shortcutSpecs": shortcuts, "menuSpecs": menus, "bridgeVersion": bridgeVersion,
         "sizes": options.longEdges, "labels": options.colorLabels.map { String(describing: $0) },
         "cropOptions": options.cropRatios.map { ["id": $0.rawValue, "size": $0.dimensions ?? "", "extended": $0.usesFormatField] as [String: Any] },

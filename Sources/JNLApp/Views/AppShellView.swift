@@ -449,6 +449,13 @@ struct LibraryKeyboardShortcuts: ViewModifier {
             guard let character = event.charactersIgnoringModifiers?.lowercased().first else { return false }
             key = String(character)
         }
+        // Focus can enter an editor between pressing a speed key and releasing
+        // it. End the hold without firing its tap command in the new context.
+        if eventWindow.attachedSheet != nil || isEditingText(in: eventWindow) {
+            if store.speedEditHold != nil { store.endSpeedEdit() }
+            if event.type == .keyUp { store.routeShortcutRelease(key) }
+            return false
+        }
         if event.type == .keyUp { return store.releaseSpeedEdit(key) || store.routeShortcutRelease(key) }
         guard flags.isEmpty || flags == .shift else {
             // ⌘S or ⌘X is a command, whatever letter is still down.
@@ -459,7 +466,7 @@ struct LibraryKeyboardShortcuts: ViewModifier {
         // its tap command.
         if store.speedEditHold != nil, store.speedEditControl(for: key) != nil { return true }
         // While a letter is held down the arrows change its value.
-        if store.speedEditHold != nil, eventWindow.attachedSheet == nil {
+        if store.speedEditHold != nil {
             if key == "delete" {
                 if !event.isARepeat { store.resetHeldSpeedEdit() }
                 return true
@@ -469,8 +476,7 @@ struct LibraryKeyboardShortcuts: ViewModifier {
                 return true
             }
         }
-        if flags.isEmpty, eventWindow.attachedSheet == nil, !isEditingText(in: eventWindow),
-           store.pressSpeedEdit(key, repeating: event.isARepeat) { return true }
+        if flags.isEmpty, store.pressSpeedEdit(key, repeating: event.isARepeat) { return true }
         // The sidebar moves through its own rows while it has the focus.
         if key == "up" || key == "down", window.firstResponder is NSTableView { return false }
         // Delete removes the chosen point of the curve, not the photo.
@@ -479,12 +485,16 @@ struct LibraryKeyboardShortcuts: ViewModifier {
         // With full keyboard access Space presses the focused control.
         if key == "space", NSApp.isFullKeyboardAccessEnabled { return false }
         return store.routeShortcut(key, modifiers: flags == .shift ? .shift : [], repeating: event.isARepeat,
-                                   editingText: isEditingText(in: eventWindow), adjustable: focusIsAdjustable(in: eventWindow),
-                                   sheet: eventWindow.attachedSheet != nil)
+                                   adjustable: focusIsAdjustable(in: eventWindow))
     }
 
-    private static func isEditingText(in window: NSWindow) -> Bool {
+    static func isComposing(in window: NSWindow? = NSApp.keyWindow) -> Bool {
+        (window?.firstResponder as? NSTextInputClient)?.hasMarkedText() == true
+    }
+
+    static func isEditingText(in window: NSWindow) -> Bool {
         let responder = window.firstResponder
+        if isComposing(in: window) { return true }
         if responder is NSText || responder is NSTextView { return true }
         if let field = responder as? NSTextField, field.isEditable { return true }
         return false

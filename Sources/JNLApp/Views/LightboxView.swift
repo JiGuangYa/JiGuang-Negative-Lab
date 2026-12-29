@@ -118,10 +118,22 @@ struct LightboxPresenter: ViewModifier {
 
 // MARK: - Content
 
+private struct LightboxControlsKey: FocusedValueKey {
+    typealias Value = Bool
+}
+
+private extension FocusedValues {
+    var inLightboxControls: Bool? {
+        get { self[LightboxControlsKey.self] }
+        set { self[LightboxControlsKey.self] = newValue }
+    }
+}
+
 /// The photo on a black or grey backdrop. Controls appear with the pointer
 /// and leave it alone afterwards.
 struct LightboxView: View {
     @Environment(LibraryStore.self) private var store
+    @FocusedValue(\.inLightboxControls) private var controlsFocused
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(AutoAdvance.defaultsKey) private var autoAdvance = false
     @State private var window: NSWindow?
@@ -196,7 +208,8 @@ struct LightboxView: View {
         .environment(\.colorScheme, .dark)
         .background(WindowReader(window: $window))
         .modifier(LibraryKeyboardShortcuts(window: window))
-        .modifier(SpaceHold(window: window, isHeld: $holdsSpace))
+        .modifier(SpaceHold(window: window, isHeld: $holdsSpace, controlsFocused: controlsFocused == true, wake: wake))
+        .onChange(of: controlsFocused) { wake() }
         .workspaceAlert(store, in: .lightbox)
         .task(id: activity) {
             try? await Task.sleep(for: .seconds(2.5))
@@ -296,8 +309,9 @@ struct LightboxView: View {
             if let mark = shownMark {
                 MarkBadge(mark: mark).transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
-            if showsControls || overControls {
+            if showsControls || overControls || controlsFocused == true {
                 controls
+                    .focusedValue(\.inLightboxControls, true)
                     .onHover { overControls = $0; if !$0 { wake() } }
                     .transition(.opacity)
             }
@@ -617,25 +631,40 @@ struct LoupeLens: View {
 private struct SpaceHold: ViewModifier {
     let window: NSWindow?
     @Binding var isHeld: Bool
+    let controlsFocused: Bool
+    let wake: @MainActor () -> Void
     @State private var monitor: Any?
     @State private var box = Box()
 
-    private final class Box { weak var window: NSWindow? }
+    private final class Box {
+        weak var window: NSWindow?
+        var controlsFocused = false
+    }
 
     func body(content: Content) -> some View {
         content
             .onChange(of: window, initial: true) { _, window in box.window = window }
+            .onChange(of: controlsFocused, initial: true) { _, value in box.controlsFocused = value }
             .onAppear {
                 guard monitor == nil else { return }
                 let box = box
                 let isHeld = $isHeld
+                let wake = wake
                 monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp]) { event in
                     nonisolated(unsafe) let event = event
                     let handled = MainActor.assumeIsolated { () -> Bool in
-                        guard event.keyCode == 49, let window = box.window, event.window === window else { return false }
+                        guard let window = box.window, event.window === window else { return false }
+                        if event.keyCode == 48, event.type == .keyDown { wake(); return false }
+                        guard event.keyCode == 49 else { return false }
                         if event.type == .keyUp {
+                            guard isHeld.wrappedValue else { return false }
                             isHeld.wrappedValue = false
                         } else if event.modifierFlags.isDisjoint(with: [.command, .option, .control]) {
+                            // As in the workspace, let Space activate the
+                            // focused control during full keyboard access.
+                            guard window.attachedSheet == nil, !LibraryKeyboardShortcuts.isEditingText(in: window),
+                                  !box.controlsFocused, !(NSApp.isFullKeyboardAccessEnabled && window.firstResponder is NSControl)
+                            else { return false }
                             isHeld.wrappedValue = true
                         } else {
                             return false

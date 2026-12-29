@@ -2356,6 +2356,14 @@
 "windows.crop.corners" = "Drag the corners onto a rectangle";
 "windows.crop.unreachable" = "Cannot straighten within the correction limits. Adjust the four corners.";
 "windows.canvas.perspective" = "Perspective crop";
+"canvas.topLeft" = "Top left";
+"canvas.gradientStart" = "Gradient start";
+"canvas.gradientMiddle" = "Gradient midpoint";
+"canvas.gradientEnd" = "Gradient end";
+"canvas.topRight" = "Top right";
+"canvas.bottomRight" = "Bottom right";
+"canvas.bottomLeft" = "Bottom left";
+"canvas.handleKeys" = "Use the arrow keys to move. Hold Shift for larger steps. Tab moves to the next handle.";
 "windows.heal.strokes" = "Orange dashed lines mark possible hairs and scratches. Review them before applying repairs.";
 "windows.workspace.search-fields" = "Search by field";
 "command.palette" = "Commands";
