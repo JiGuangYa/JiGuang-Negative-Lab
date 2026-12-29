@@ -85,10 +85,10 @@ function Toolbar() {
       .catch(fail)
   }, [pending, failed, protection, paused, jobs.length])
   return (
-    <header className={s.title}>
-      <div className={'row ' + s.bar} data-jnl-titlebar="">
-        <img width="16" height="16" src="./icon.png" alt="" title={t('app')} />
-        <MenuBar menu={menu?.name === 'export' ? undefined : menu} open={open} />
+    <header className={s.title} data-jnl-titlebar="">
+      <img width="16" height="16" src="./icon.png" alt="" title={t('app')} />
+      <MenuBar menu={menu?.name === 'export' ? undefined : menu} open={open} />
+      <div className={'row ' + s.bar}>
         {menu?.name === 'export' && (
           <Menu role="menu" label={t('export')} point={menu.point} close={() => open(undefined)}>
             <Action menu data-feature="export.previous" />
