@@ -14,7 +14,10 @@ enum XMP {
     // WIC's query writer does not preserve language alternatives and bags
     // uniformly across codecs. Add a standards-based packet without recoding.
     static func embed(_ packet: Data, at url: URL, kind: Int32, exif: Data, dates: ExportMetadata? = nil, fields: [(tag: UInt16, text: String?)] = []) throws -> Bool {
-        let file = try FileHandle(forUpdating: url)
+        // On Windows the URL initializer can report a missing file beyond
+        // MAX_PATH. The path initializer opens it. Keep the throwing form
+        // for its diagnostic if the file really is unavailable.
+        let file = try FileHandle(forUpdatingAtPath: url.path) ?? FileHandle(forUpdating: url)
         defer { try? file.close() }
         let end = try file.seekToEnd()
         func read(_ offset: UInt64, _ count: Int) throws -> Data {

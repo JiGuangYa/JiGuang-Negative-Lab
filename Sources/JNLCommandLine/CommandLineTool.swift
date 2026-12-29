@@ -17,6 +17,9 @@ private func installInterruptHandler() {
         activeDevelopment.withLock { $0 }?.cancel()
         return true
     }, true)
+    // Launchers can pass down their ignore-Ctrl-C flag. Installing a
+    // handler alone still leaves Ctrl-Break as the only working interrupt.
+    SetConsoleCtrlHandler(nil, false)
 }
 #else
 import Darwin

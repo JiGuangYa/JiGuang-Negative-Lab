@@ -113,7 +113,9 @@ package struct FileDevelopment: Sendable {
                 photos.append(url)
                 continue
             }
-            let found = LibraryStore.expandURL(URL(fileURLWithPath: url.path, isDirectory: true))
+            let entries = LibraryStore.expandURL(URL(fileURLWithPath: url.path, isDirectory: true))
+            guard !Task.isCancelled else { return [] }
+            let found = entries
                 .filter { !$0.hasDirectoryPath && extensions.contains($0.pathExtension.lowercased()) }
                 .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
             // Of a RAW + JPEG pair only the RAW counts, as in tethered capture.
@@ -134,7 +136,7 @@ package struct FileDevelopment: Sendable {
     private func measure(_ file: URL, engine: any StudioImageEngine) async throws -> FilmAsset {
         let unreadable = Failure(text("cli.input", "No readable photo found."))
         guard extensions.contains(file.pathExtension.lowercased()), !isLibrary(file),
-              (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { throw unreadable }
+              OriginalIdentity.isRegularFile(file) else { throw unreadable }
         // A new roll applies the camera's RAW orientation before analysis.
         var roll = FilmRoll(name: "")
         roll.appendImportedSources(await engine.importSources([file]))
@@ -220,7 +222,9 @@ package struct FileDevelopment: Sendable {
                     let exists = FileManager.default.fileExists(atPath: destination.path)
                     let old = exists ? try OriginalIdentity(destination) : nil
                     guard old.map(originals.contains) != true else { throw original }
-                    let key = destination.standardizedFileURL.path.lowercased()
+                    // All exports share one directory. Standardizing its path
+                    // can change the prefix after the first export creates it.
+                    let key = filename.lowercased()
                     let collision = Failure(text("cli.exists", "Output file already exists.") + " " + destination.path)
                     guard !published.contains(key), !exists || overwrite else { throw collision }
                     if exists { try ExportFile.checkReplaceable(destination) }
