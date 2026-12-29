@@ -85,8 +85,15 @@ public struct SharedDensityRange: Codable, Hashable, Sendable {
     public func anchors(for statistics: DensityStatistics, isBlackAndWhite: Bool, white: RGBValue? = nil,
                         exposureSessionID: UUID? = nil) -> (base: RGBValue, maximum: RGBValue)? {
         let (key, _) = Self.setup(statistics, isBlackAndWhite)
-        guard let setup = setups.first(where: {
-            $0.key == key && $0.sessionID == exposureSessionID && ($0.revision == nil || $0.revision == (statistics.rawDecodeRevision ?? .legacy))
+        guard let setup = setups.first(where: { setup in
+            guard setup.sessionID == exposureSessionID,
+                  setup.revision == nil || setup.revision == (statistics.rawDecodeRevision ?? .legacy) else { return false }
+            if let exposure = setup.exposure {
+                // A measured border with missing tags still has its own
+                // scale. Only a prediction needs every exposure setting.
+                return setup.key.isBlackAndWhite == isBlackAndWhite && exposure.camera == statistics.scanSession?.camera
+            }
+            return setup.key == key
         }), let (base, range) = setup.anchors(statistics) else { return nil }
         // Black-and-white film has no colour, and a thin frame does not show it.
         let own = range.mean >= RollWhiteReference.minimumDensity ? range.scaled(by: 1 / range.mean) : RGBValue(red: 1, green: 1, blue: 1)
@@ -120,7 +127,8 @@ public struct SharedDensitySetup: Codable, Hashable, Sendable {
                 guard let measured = exposure.measuredBase(statistics) else { return nil }
                 base = measured
             } else {
-                guard let predicted = exposure.predictedBase(statistics.scanSession),
+                guard statistics.filmBaseSource == .frameHighlight,
+                      let predicted = exposure.predictedBase(statistics.scanSession),
                       RollDensityReference.acceptsPrediction(predicted, rule: statistics.rollBaseRevision,
                                                              highlight: statistics.apertureHighlightLinear, use: .sharedRange) else { return nil }
                 base = predicted

@@ -468,6 +468,96 @@ struct WholeRollOddFramesTests {
         #expect(shared.anchors(for: missing, isBlackAndWhite: false) == nil)
     }
 
+    @Test("An agreeing roll keeps the absolute median and the old range bit for bit")
+    func unchangedMedians() throws {
+        let session = DensityScanSession(camera: "Camera", exposureTimeSeconds: 1 / 125, apertureFNumber: 5.6, isoSpeed: 200)
+        let gains = [0.471, 0.483, 0.479, 0.475, 0.622, 0.48]
+        let frames = gains.enumerated().map { index, gain -> FilmAnalysis in
+            var value = frame(index: index, border: index < 5, scanGain: gain,
+                              maximumScene: Self.neutralWhite).analysis
+            value.densityStatistics?.scanSession = session
+            return value
+        }
+        let old = frames.map { analysis -> FilmAnalysis in
+            var value = analysis
+            value.densityStatistics?.rollBaseRevision = nil
+            return value
+        }
+        func bits(_ value: RGBValue) -> [UInt64] {
+            [value.red.bitPattern, value.green.bitPattern, value.blue.bitPattern]
+        }
+        func numbers(_ photos: [FilmAnalysis]) throws -> [UInt64] {
+            let ref = try #require(RollDensityReference.make(from: photos, flatFieldRevision: nil, scanSession: session))
+            #expect(ref.exposureVerified == nil && ref.contributingFrameCount == 4)
+            let scans = photos.map { RollScan(id: UUID(), number: 1, statistics: $0.densityStatistics) }
+            let range = try #require(SharedDensityRange(scans, flatFieldRevision: nil))
+            let crop = try #require(photos.last?.densityStatistics)
+            let anchors = try #require(range.anchors(for: crop, isBlackAndWhite: false))
+            return bits(ref.filmBaseLinear) + bits(anchors.base) + bits(anchors.maximum) + [range.setups[0].level.bitPattern]
+        }
+        let base = SimulatedFilm().unexposed
+        let low = base.scaled(by: 0.475), high = base.scaled(by: 0.479)
+        let expected = RGBValue(red: low.red + (high.red - low.red) * 0.5,
+                                green: low.green + (high.green - low.green) * 0.5,
+                                blue: low.blue + (high.blue - low.blue) * 0.5)
+        let current = try numbers(frames)
+        #expect(Array(current.prefix(3)) == bits(expected))
+        #expect(try numbers(old) == current)
+    }
+
+    @Test("The exposure fit keeps scan sessions and RAW revisions separate")
+    func differentSetups() throws {
+        func scan(_ gain: Double, _ border: Bool = true) -> FilmAnalysis {
+            var result = frame(index: 0, border: border, scanGain: gain, maximumScene: Self.neutralWhite).analysis
+            result.densityStatistics?.scanSession = DensityScanSession(camera: "Camera", exposureTimeSeconds: gain / 100, isoSpeed: 100)
+            return result
+        }
+        let borders = [0.35, 0.51, 0.69, 0.76].map { scan($0) }
+        let crop = try #require(scan(0.56, false).densityStatistics)
+        let ref = try #require(RollDensityReference.make(from: borders, flatFieldRevision: nil, scanSession: crop.scanSession))
+        #expect(ref.base(for: crop, flatFieldRevision: nil) == nil)
+        let verified = try #require(ref.base(for: crop, flatFieldRevision: nil, use: .sharedRange))
+        let sessionID = UUID()
+        let scans = borders.map { RollScan(id: UUID(), number: 1, statistics: $0.densityStatistics, exposureSessionID: sessionID) }
+        let range = try #require(SharedDensityRange(scans, flatFieldRevision: nil))
+        func base(_ stats: DensityStatistics, _ session: UUID?) -> RGBValue? {
+            range.anchors(for: stats, isBlackAndWhite: false, exposureSessionID: session)?.base
+        }
+        #expect(base(crop, sessionID) == verified)
+        #expect(base(crop, UUID()) == nil && base(crop, nil) == nil)
+        #expect(range.anchors(for: crop, isBlackAndWhite: true, exposureSessionID: sessionID) == nil)
+        for index in 0..<4 {
+            var different = crop
+            switch index {
+            case 0: different.rawDecodeRevision = .extendedHighlights
+            case 1: different.scanSession?.camera = "Other"
+            case 2: different.scanSession?.apertureFNumber = 8
+            default: different.scanSession?.exposureTimeSeconds = nil
+            }
+            #expect(base(different, sessionID) == nil)
+            #expect(ref.base(for: different, flatFieldRevision: nil, decoder: .portable, use: .sharedRange) == nil)
+        }
+    }
+
+    @Test("One missing tag vetoes extrapolation, not the other measured borders")
+    func partialBorderMetadata() throws {
+        let gains = [0.35, 0.51, 0.69, 0.76, 0.58]
+        let scans = gains.enumerated().map { index, gain -> RollScan in
+            var stats = frame(index: index, border: index != 4, scanGain: gain,
+                              maximumScene: Self.neutralWhite).analysis.densityStatistics
+            stats?.scanSession = DensityScanSession(camera: "Camera", exposureTimeSeconds: gain / 100,
+                                                    apertureFNumber: 8, isoSpeed: index == 0 ? nil : 100)
+            return RollScan(id: UUID(), number: index + 1, statistics: stats)
+        }
+        let range = try #require(SharedDensityRange(scans, flatFieldRevision: nil))
+        #expect(range.setups.first?.frames == 4)
+        for index in scans.indices {
+            let stats = try #require(scans[index].statistics)
+            let anchors = range.anchors(for: stats, isBlackAndWhite: false)
+            #expect((anchors != nil) == (index < 4))
+        }
+    }
+
     @Test("A scanner exposure step keeps the shared colour and range")
     func exposureStepKnownIssue() throws {
         let baseline = (0..<15).map { index in

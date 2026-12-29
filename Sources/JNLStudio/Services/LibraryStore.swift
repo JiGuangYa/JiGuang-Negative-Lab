@@ -3332,7 +3332,8 @@ package final class LibraryStore {
             return analysis
         }
         return RollDensityReference.make(
-            from: analyses, flatFieldRevision: revision, scanSession: session, decoder: decoder
+            from: analyses, flatFieldRevision: revision, scanSession: session, decoder: decoder,
+            rawDecodeRevision: rawDecodeRevision
         )
     }
 

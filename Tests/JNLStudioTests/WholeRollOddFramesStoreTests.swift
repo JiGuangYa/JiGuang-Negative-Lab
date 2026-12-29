@@ -203,6 +203,83 @@ struct WholeRollOddFramesStoreTests {
         #expect(store.rolls[0].assets.map(\.adjustments) == before.map(\.adjustments))
     }
 
+    @Test("Roll white uses the verified base, and skips an untagged crop")
+    func rollWhiteFollowsTheBase() async throws {
+        let gains = [0.35, 0.51, 0.69, 0.76, 0.58, 0.42]
+        let scans = gains.enumerated().map { index, gain -> DensityStatistics in
+            var stats = Self.scan(0, scanGain: gain, border: index < 4, shadow: 1.05)
+            stats.rollBaseRevision = DensityStatistics.currentRollBaseRevision
+            if index != 5 {
+                stats.scanSession = DensityScanSession(camera: "Camera", exposureTimeSeconds: gain / 100, isoSpeed: 100)
+            }
+            if index >= 4 { stats.maximumDensityLinear.blue *= 0.5 }
+            return stats
+        }
+        let library = try await library(scans)
+        defer { library.close() }
+        let store = library.store, frames = store.rolls[0].assets
+        let base = try #require(store.renderedRollDensityReference(for: frames[4])?.filmBaseLinear)
+        let changes = store.rollAnchors(of: store.rolls[0])
+        let white = try #require(changes[frames[4].id]?.maximumDensity?.linearRGB)
+        let range = DensityDevelopmentProfile.rawDensity(base: base, signal: white)
+        #expect(abs(range.red - range.blue) < 1e-12 && abs(range.green - range.blue) < 1e-12)
+        #expect(changes[frames[5].id] == nil)
+    }
+
+    @Test("Other film, slides and mixed light do not establish a copy exposure")
+    func incompatibleBorders() async throws {
+        let gains = [0.35, 0.51, 0.69, 0.76, 0.58]
+        let scans = gains.enumerated().map { index, gain -> DensityStatistics in
+            var stats = Self.scan(0, scanGain: gain, border: index < 4, shadow: 1.05)
+            stats.rollBaseRevision = DensityStatistics.currentRollBaseRevision
+            stats.scanSession = DensityScanSession(camera: "Camera", exposureTimeSeconds: gain / 100, isoSpeed: 100)
+            return stats
+        }
+        let mixed = try await library(scans, blackAndWhite: [2], slides: [3])
+        defer { mixed.close() }
+        let crop = mixed.store.rolls[0].assets[4]
+        #expect(mixed.store.renderedRollDensityReference(for: crop) == nil)
+        mixed.store.toggleSharedRange()
+        #expect(mixed.store.rolls[0].sharedRange == nil)
+
+        var different = scans
+        different[2].filmBaseLinear.blue *= 0.6
+        let other = try await library(different)
+        defer { other.close() }
+        let store = other.store
+        #expect(store.renderedRollDensityReference(for: store.rolls[0].assets[4]) == nil)
+        store.toggleSharedRange()
+        #expect(store.rolls[0].sharedRange == nil)
+        store.showConsistency()
+        #expect(store.consistencyNotes.contains { $0.parts.first?.key == "consistency.baseSetup" })
+        store.endConsistency()
+    }
+
+    @Test("A dissimilar decoder cannot validate or invalidate a measured series")
+    func measuredRevisionSubset() throws {
+        var photos = [0.4, 0.5, 0.6, 0.7].enumerated().map { index, gain -> FilmAsset in
+            let revision: RawDecodeRevision = index == 0 ? .legacy : .extendedHighlights
+            var analysis = FilmAnalysis.fallback
+            analysis.rawDecodeRevision = revision
+            var stats = Self.scan(0, scanGain: gain)
+            stats.rollBaseRevision = DensityStatistics.currentRollBaseRevision
+            stats.rawDecodeRevision = revision
+            stats.scanSession = DensityScanSession(camera: "Camera", exposureTimeSeconds: gain / 100, isoSpeed: 100)
+            analysis.densityStatistics = stats
+            return FilmAsset(url: URL(fileURLWithPath: "F\(index).png"), isConverted: true, filmAnalysis: analysis)
+        }
+        let target = DensityScanSession(camera: "Camera", exposureTimeSeconds: 0.0055, isoSpeed: 100)
+        for engine in [RawDecodeEngine.coreImage, .portable] {
+            let ref = LibraryStore.makeRollDensityReference(in: FilmRoll(name: "R", assets: photos),
+                revision: nil, session: target, rawDecodeRevision: .extendedHighlights, decoder: engine)
+            #expect(ref?.contributingFrameCount == 3 && ref?.exposureVerified == true)
+        }
+        photos.removeLast()
+        let missing = LibraryStore.makeRollDensityReference(in: FilmRoll(name: "R", assets: photos),
+            revision: nil, session: target, rawDecodeRevision: .extendedHighlights, decoder: .portable)
+        #expect(missing == nil)
+    }
+
     @Test("Opening a pre-update library keeps its anchors until explicit reanalysis")
     func legacyExposureLibrary() async throws {
         let gains = [0.35, 0.51, 0.69, 0.76, 0.58, 0.42]

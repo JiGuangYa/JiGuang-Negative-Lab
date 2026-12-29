@@ -102,6 +102,12 @@ package extension LibraryStore {
         var exposure = [Int](), shadows = [Int](), setup = [Int]()
         let shared = sharesRange(roll) ? roll.sharedRange : nil
         let photos = consistencyAssets(of: roll)
+        // The command may be unable to form even one group. Show the
+        // conflicting setups then, too, while keeping small rolls quiet.
+        let flat = roll.flatFieldProfile?.effectiveRenderRevision
+        let borders = photos.count { $0.isConverted && $0.filmAnalysis?.densityStatistics?.filmBaseSource == .filmBorder }
+        let noGroup = shared == nil && borders >= SharedDensityRange.minimumFrames
+            && SharedDensityRange(rangeScans(of: roll), flatFieldRevision: flat) == nil
         for (index, asset) in photos.enumerated() where asset.isConverted {
             let calibration = asset.adjustments.densityCalibration
             guard let analysis = asset.filmAnalysis, let stats = analysis.densityStatistics,
@@ -111,7 +117,6 @@ package extension LibraryStore {
                   calibration?.filmBase?.isRollWhite != true, shared?.leftOut?.contains(asset.id) != true else { continue }
             if stats.filmBaseSource == .frameHighlight {
                 let reference = rollDensityReference(for: asset)
-                let flat = roll.flatFieldProfile?.effectiveRenderRevision
                 if reference?.base(for: stats, flatFieldRevision: flat, use: .sharedRange) == nil {
                     exposure.append(index + 1)
                     continue
@@ -121,7 +126,7 @@ package extension LibraryStore {
                     continue
                 }
             }
-            if let shared, shared.anchors(for: stats, isBlackAndWhite: asset.isBlackAndWhite == true) == nil {
+            if noGroup || (shared != nil && shared?.anchors(for: stats, isBlackAndWhite: asset.isBlackAndWhite == true) == nil) {
                 setup.append(index + 1)
             }
         }

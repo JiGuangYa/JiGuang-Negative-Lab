@@ -426,14 +426,15 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
     }
 
     /// Combines the verified borders of `analyses` (one per frame) measured
-    /// under `flatFieldRevision` in `scanSession`. Returns nil unless at least
-    /// two frames show a border and most of them agree (auto exposure, a
-    /// changed light or mixed sessions disagree).
+    /// under `flatFieldRevision`. An exact session needs two agreeing
+    /// borders. Across exposures, require three and check the whole
+    /// series against the requested decoder and camera settings.
     public static func make(
         from analyses: [FilmAnalysis],
         flatFieldRevision: UUID?,
         scanSession: DensityScanSession? = nil,
-        decoder: RawDecodeEngine = .platform
+        decoder: RawDecodeEngine = .platform,
+        rawDecodeRevision: RawDecodeRevision? = nil
     ) -> RollDensityReference? {
         let session = scanSession?.identifying
         let borders = analyses.filter {
@@ -443,10 +444,14 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
         // Keep the original computation (including its rounding and outlier
         // rejection) ahead of any cross-exposure inference.
         if let absolute = absolute(contributing, flatFieldRevision, session, decoder) { return absolute }
-        let group = borders.filter { $0.densityStatistics?.scanSession?.camera == session?.camera }
-        guard let revision = group.first?.effectiveRawDecodeRevision,
-              group.allSatisfy({ $0.effectiveRawDecodeRevision == revision &&
-                  ($0.densityStatistics?.rawDecodeRevision ?? .legacy) == revision }),
+        // An old unclipped base can still serve an *exact* session as
+        // before. It cannot calibrate a different decoder's response.
+        let series = borders.filter { $0.densityStatistics?.scanSession?.camera == session?.camera }
+        guard let revision = rawDecodeRevision ?? series.first?.effectiveRawDecodeRevision else { return nil }
+        let group = series.filter {
+            $0.effectiveRawDecodeRevision == revision && ($0.densityStatistics?.rawDecodeRevision ?? .legacy) == revision
+        }
+        guard rawDecodeRevision != nil || group.count == series.count,
               let fit = RollExposure(group.compactMap(\.densityStatistics)) else { return nil }
         let predicted = fit.predictedBase(session)
         guard predicted != nil || (session == nil && contributing.count == group.count) else { return nil }
