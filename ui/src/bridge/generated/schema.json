@@ -1846,6 +1846,27 @@
         "close"
       ]
     },
+    "ExposureBracketCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ExposureBracketAction"
+        },
+        "id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "ExposureBracketAction": {
+      "enum": [
+        "open",
+        "combine",
+        "close"
+      ]
+    },
     "DragOutCommand": {
       "type": "object",
       "properties": {
@@ -4940,6 +4961,24 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "exposureBracket"
+            },
+            "action": {
+              "$ref": "#/$defs/ExposureBracketAction"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "chooseEditor"
             }
           },
@@ -6972,6 +7011,15 @@
             "$ref": "#/$defs/StudioPhrase"
           }
         },
+        "exposureBracketDraft": {
+          "$ref": "#/$defs/ExposureBracketDraft"
+        },
+        "exposureBracketRefusal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "rollHistory": {
           "$ref": "#/$defs/RollHistory"
         },
@@ -8257,6 +8305,12 @@
             "type": "string"
           }
         },
+        "exposureBracketFrom": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "stitchedInto": {
           "type": "string"
         }
@@ -9382,6 +9436,39 @@
         "orders",
         "minimum",
         "maximum"
+      ]
+    },
+    "ExposureBracketDraft": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "minimumShots": {
+          "type": "integer"
+        },
+        "maximumShots": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "ids",
+        "names",
+        "minimumShots",
+        "maximumShots"
       ]
     },
     "RollHistory": {
@@ -12439,6 +12526,9 @@
           "type": "integer"
         },
         "threeLight": {
+          "type": "integer"
+        },
+        "exposureBracket": {
           "type": "integer"
         }
       },

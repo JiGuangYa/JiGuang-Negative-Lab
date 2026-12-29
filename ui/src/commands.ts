@@ -38,7 +38,7 @@ import { menuSpecs, shortcutSpecs, ranges, maskLimit, lightboxBackdrops, loupeSc
 import { canvasKeys, cropGuides, snapshotLimits, sequenceBounds } from './bridge/generated/spec'
 import { comparing, layout, toggle } from './comparison'
 import { clamp, composing } from './design/Controls'
-import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange, stitchable, stitchPart, threeLightShots } from './film'
+import { balanceable, developed, filmKind, fixedDustPhotos, monochrome, sharesRange, stitchable, stitchPart, threeLightShots, exposureBracketShots } from './film'
 // Studio owns the key catalogue. Keep only the Windows presentation names,
 // keyboard aliases and the binding between command IDs and view actions here.
 const kinds = {
@@ -90,6 +90,7 @@ const features: Record<string, string> = {
   externalEdit: 'edit.external',
   stitch: 'photo.stitch',
   threeLight: 'photo.three-light',
+  exposureBracket: 'photo.exposure-bracket',
   cancelShare: 'share.cancel',
   paste: 'edit.paste',
   selectivePaste: 'edit.selective',
@@ -605,6 +606,7 @@ export const albumEditRefusal = ({ state }: UI) => state.albumEditRefusal ? stud
 /** Why a menu row is greyed out, where that is not plain to see. */
 export const rowRefusal = (name: string, s: UI) =>
   name === 'photo.three-light' ? (s.state.threeLightRefusal ? studioText(s.state.threeLightRefusal) : t(s.state.sharing ? 'rgb.busy' : 'rgb.select'))
+    : name === 'photo.exposure-bracket' ? (s.state.exposureBracketRefusal ? studioText(s.state.exposureBracketRefusal) : t(s.state.sharing ? 'bracket.busy' : 'bracket.select'))
     : name === 'second-display.lock' && !s.state.secondDisplay.isOpen ? t('studio.secondDisplayClosed')
       : name === 'album.new' || name === 'album.edit' || (name === 'album.delete' && !ownAlbum(s)) ? albumEditRefusal(s)
         : name.startsWith('second-display.') ? secondDisplayRefusal(s)
@@ -762,6 +764,8 @@ export function can(name: string) {
       return !!a && !trash && !busy && !state.protection
     case 'photo.three-light':
       return state.enabledCommands?.includes('threeLight') ?? !!threeLightShots(state)
+    case 'photo.exposure-bracket':
+      return state.enabledCommands?.includes('exposureBracket') ?? !!exposureBracketShots(state)
     case 'sequence.compose':
       return !trash && !busy && state.selectedAssetIDs.length >= sequenceBounds.min &&
         state.selectedAssetIDs.length <= sequenceBounds.max && state.selectedAssetIDs.every((key) => {
@@ -1382,6 +1386,8 @@ export function execute(name: string, keyboard = false) {
       return simple('externalEdit')
     case 'photo.three-light':
       return void command({ type: 'threeLight', action: 'open' })
+    case 'photo.exposure-bracket':
+      return void command({ type: 'exposureBracket', action: 'open' })
     case 'photo.stitch':
       return simple('stitch')
     case 'share.cancel':

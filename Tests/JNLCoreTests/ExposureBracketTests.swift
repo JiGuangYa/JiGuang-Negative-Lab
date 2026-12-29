@@ -1,0 +1,97 @@
+import Foundation
+import Testing
+@testable import JNLCore
+
+@Suite("Exposure bracket negative")
+struct ExposureBracketTests {
+    @Test("two and three inputs register in either order and recover exposure ratios")
+    func ratiosAndOrder() throws {
+        let truth = synthetic(width: 160, height: 128)
+        let dark = scale(truth, 0.25)
+        let bright = scale(truth, 4.0, clip: 1.35)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("jnl-bracket-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let a = try ExposureBracketShot(width: 160, height: 128, values: dark, clippedFraction: 0)
+        let b = try ExposureBracketShot(width: 160, height: 128, values: truth, clippedFraction: 0)
+        let c = try ExposureBracketShot(width: 160, height: 128, values: bright, clippedFraction: 0.03)
+        let one = try ExposureBracketNegative.write([a, b], to: folder.appendingPathComponent("two.tif"))
+        #expect(one.measurements.count == 2)
+        #expect(abs(one.measurements[1].exposureEV - 2) < 0.2)
+        #expect(one.retainedFraction > 0.5)
+        let three = try ExposureBracketNegative.write([c, b, a], to: folder.appendingPathComponent("three.tif"))
+        #expect(three.measurements.count == 3)
+        #expect(three.measurements[1].exposureEV < -1.5)
+        #expect(three.measurements[2].exposureEV < -3.5)
+        #expect(three.retainedFraction > 0.5)
+        let output = try Data(contentsOf: folder.appendingPathComponent("three.tif"))
+        #expect(output.prefix(4) == Data([73, 73, 42, 0]))
+        let directory = Int(output[4]) | Int(output[5]) << 8 | Int(output[6]) << 16 | Int(output[7]) << 24
+        #expect(directory > 8 && directory + 2 + 12 <= output.count)
+        print("BRACKET_MEASUREMENTS twoEV=\(one.measurements.map(\.exposureEV)) threeEV=\(three.measurements.map(\.exposureEV)) retained=\(three.retainedFraction)")
+    }
+
+    @Test("unrelated and locally moved captures are refused before publication")
+    func movementAndUnrelated() throws {
+        let truth = synthetic(width: 160, height: 128)
+        let movedValues = shifted(truth, width: 160, height: 128, dx: 26, dy: 0)
+        let unrelatedValues = synthetic(width: 160, height: 128).reversed()
+        let first = try ExposureBracketShot(width: 160, height: 128, values: truth)
+        let moved = try ExposureBracketShot(width: 160, height: 128, values: movedValues)
+        let unrelated = try ExposureBracketShot(width: 160, height: 128, values: Array(unrelatedValues))
+        let movedFile = FileManager.default.temporaryDirectory.appendingPathComponent("jnl-bracket-moved-\(UUID().uuidString).tif")
+        let unrelatedFile = FileManager.default.temporaryDirectory.appendingPathComponent("jnl-bracket-unrelated-\(UUID().uuidString).tif")
+        defer { try? FileManager.default.removeItem(at: movedFile); try? FileManager.default.removeItem(at: unrelatedFile) }
+        #expect(throws: (any Error).self) { try ExposureBracketNegative.write([first, moved], to: movedFile) }
+        #expect(throws: (any Error).self) { try ExposureBracketNegative.write([first, unrelated], to: unrelatedFile) }
+    }
+
+    @Test("same exposure is refused before publishing a file")
+    func sameExposure() throws {
+        let values = synthetic(width: 160, height: 128)
+        let first = try ExposureBracketShot(width: 160, height: 128, values: values)
+        let second = try ExposureBracketShot(width: 160, height: 128, values: values.map { $0 * 1.01 })
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("jnl-bracket-refuse-\(UUID().uuidString).tif")
+        defer { try? FileManager.default.removeItem(at: file) }
+        #expect(throws: ExposureBracketProblem.sameExposure) {
+            try ExposureBracketNegative.write([first, second], to: file)
+        }
+        #expect(!FileManager.default.fileExists(atPath: file.path))
+    }
+
+    private func synthetic(width: Int, height: Int) -> [Float] {
+        var values = [Float](repeating: 0, count: width * height * 3)
+        for y in 0..<height {
+            for x in 0..<width {
+                let fx = Double(x) / Double(width - 1), fy = Double(y) / Double(height - 1)
+                let detail = 0.06 * (sin(Double(x) * 0.32 + 1.8 * cos(Double(y) / 8))
+                    + cos(Double(y) * 0.38 + 2.3 * cos(Double(x) / 12)))
+                    + 0.04 * sin(0.001 * Double(x * y)) + 0.03 * sin(Double(x) / 28 - Double(y) / 12)
+                let at = (y * width + x) * 3
+                values[at] = Float((0.25 + 0.55 * fx + 0.1 * fy + detail) * 0.9)
+                values[at + 1] = Float((0.20 + 0.15 * fx + 0.62 * fy + detail * 0.7) * 0.7)
+                values[at + 2] = Float((0.12 + 0.31 * fx + 0.28 * fy + detail * 0.4) * 0.5)
+            }
+        }
+        return values
+    }
+
+    private func shifted(_ image: [Float], width: Int, height: Int, dx: Int, dy: Int) -> [Float] {
+        var output = [Float](repeating: 0, count: image.count)
+        for y in 0..<height {
+            for x in 0..<width {
+                let sx = min(width - 1, max(0, x + dx)), sy = min(height - 1, max(0, y + dy))
+                let source = (sy * width + sx) * 3, target = (y * width + x) * 3
+                output[target] = image[source]; output[target + 1] = image[source + 1]; output[target + 2] = image[source + 2]
+            }
+        }
+        return output
+    }
+
+    private func scale(_ image: [Float], _ factor: Float, clip: Float? = nil) -> [Float] {
+        image.map { value in
+            let scaled = value * factor
+            return clip.map { min($0, scaled) } ?? scaled
+        }
+    }
+}

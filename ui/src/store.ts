@@ -57,6 +57,7 @@ export type Sheet =
   | 'rollHistory'
   | 'newPhotos'
   | 'threeLight'
+  | 'exposureBracket'
   | 'yearbook'
   | 'web'
   | 'level'
@@ -352,6 +353,8 @@ export function receive(state: StudioState, delta?: StateDelta) {
   if (!state.rollHistory && prev.state.rollHistory && prev.sheet === 'rollHistory') patch.sheet = undefined
   if (state.threeLightDraft && !prev.state.threeLightDraft) patch.sheet = 'threeLight'
   if (!state.threeLightDraft && prev.state.threeLightDraft && prev.sheet === 'threeLight') patch.sheet = undefined
+  if (state.exposureBracketDraft && !prev.state.exposureBracketDraft) patch.sheet = 'exposureBracket'
+  if (!state.exposureBracketDraft && prev.state.exposureBracketDraft && prev.sheet === 'exposureBracket') patch.sheet = undefined
   if (state.newPhotosDraft && !prev.state.newPhotosDraft) patch.sheet = 'newPhotos'
   if (!state.newPhotosDraft && prev.state.newPhotosDraft && prev.sheet === 'newPhotos') patch.sheet = undefined
   if (state.moveDraft && !prev.state.moveDraft) patch.sheet = 'movePhotos'

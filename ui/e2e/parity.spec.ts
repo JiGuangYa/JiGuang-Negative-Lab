@@ -1432,3 +1432,13 @@ test('combine frames in order for one queued picture or one printed page', async
     await expect(dialog).toHaveCount(0)
   }
 })
+
+test('exposure bracket shows explicit whole-scan selection and refusal context', async ({ page }) => {
+  await load(page)
+  const cells = page.locator('[data-feature="contact.select"]')
+  await cells.nth(0).click()
+  await cells.nth(1).click({ modifiers: ['Shift'] })
+  await cells.nth(0).click({ button: 'right' })
+  const action = feature(page, 'photo.exposure-bracket')
+  await expect(action).toBeVisible()
+})

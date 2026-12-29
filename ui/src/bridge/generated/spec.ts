@@ -511,6 +511,10 @@ export const commands = [
     "title": "command.threeLight"
   },
   {
+    "id": "exposureBracket",
+    "title": "command.exposureBracket"
+  },
+  {
     "id": "cancelShare",
     "title": "command.cancelShare"
   },
@@ -3087,6 +3091,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
               },
               {
                 "command": "threeLight"
+              },
+              {
+                "command": "exposureBracket"
               }
             ],
             [

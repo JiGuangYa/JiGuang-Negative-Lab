@@ -3504,3 +3504,34 @@
 "windows.rgb.partial" = "画像を最後まで読み取れません。転送が完了してからファイルを確認してください。";
 "windows.rgb.busy" = "現在の操作を完了またはキャンセルしてください。";
 "windows.rgb.select" = "同じロールとフォルダにある元画像を3枚ずつ、1〜12組選んでください。";
+
+/* Exposure bracket negatives */
+"command.exposureBracket" = "露出ブラケットを合成…";
+"windows.photo.exposure-bracket" = "露出ブラケットを合成…";
+"windows.bracket.title" = "露出ブラケットを合成";
+"windows.bracket.hint" = "同じネガを写した2枚または3枚の元画像を選びます。JNL はファイルの識別情報を表示し、重なる線形ディテールを測定して暗部とハイライトを保ちます。";
+"windows.bracket.identity" = "元画像全体";
+"windows.bracket.measure" = "書き込む前にシーンリニアの浮動小数点データで小さな平行移動と回転を登録し、露出比を検証します。移動、クリップ、平坦、暗すぎる、無関係、同じ露出の画像は拒否します。元画像、編集、設定は保持されます。";
+"windows.bracket.combine" = "合成";
+"windows.bracket.combineHelp" = "測定して新しいリニアネガを作成";
+"windows.bracket.progress" = "露出画像 %@ 枚を合成中";
+"windows.bracket.done" = "露出画像 %@ 枚を「%@」に合成しました（%@ × %@ ピクセル）";
+"windows.bracket.cancelled" = "露出ブラケットをキャンセルしました";
+"windows.bracket.failure" = "露出ブラケットを合成できません：%@";
+"windows.bracket.changed" = "元画像またはロールが変更されました。ファイルを確認して再選択してください。";
+"windows.bracket.space" = "元画像と一時ファイルのディスクに空き容量を確保してください。";
+"windows.bracket.count" = "1枚のネガを写した元画像を2枚または3枚選択してください。";
+"windows.bracket.size" = "露出ブラケットには同じサイズの元画像全体が必要です。";
+"windows.bracket.dim" = "%@ の信頼できる線形ディテールが不足しています。露出とライトを確認してください。";
+"windows.bracket.clipped" = "%@ はほぼ全体がクリップされています。暗い画像を1枚残してください。";
+"windows.bracket.flat" = "%@ は平坦すぎるため露出を測定できません。";
+"windows.bracket.unrelated" = "選択した画像は同じネガではありません。";
+"windows.bracket.sameExposure" = "選択した画像の露出差が不足しています。";
+"windows.bracket.incompatible" = "画像間で色または露出比が一致しません。";
+"windows.bracket.moved" = "撮影間にネガが移動したか局所的に変化しています。";
+"windows.bracket.partial" = "露出ブラケットの元画像を完全に読み取れません。もう一度試してください。";
+"windows.bracket.large" = "合成結果が大きすぎて書き込めません。";
+"windows.bracket.photo" = "露出ブラケット合成ネガ";
+"bracket.suffix" = "露出ブラケット";
+"windows.bracket.busy" = "現在の操作を完了またはキャンセルしてください。";
+"windows.bracket.select" = "同じロールとフォルダから元画像全体を2枚または3枚選択してください。";

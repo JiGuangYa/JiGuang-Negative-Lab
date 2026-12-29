@@ -196,6 +196,7 @@ package final class LibraryStore {
     package var moveDraft: MoveDraft?
     package var newPhotosDraft: NewPhotosDraft?
     var threeLightReview: ThreeLightReview?
+    var exposureBracketReview: ExposureBracketReview?
     package var archive = ArchiveStatus() { didSet { if archive.busy != oldValue.busy { updateActivity() } } }
     @ObservationIgnored var archiveTask: Task<Void, Never>?
     @ObservationIgnored var archiveTimer: Task<Void, Never>?
@@ -1270,7 +1271,7 @@ package final class LibraryStore {
     package var blocksUpdateRestart: Bool {
         isBatchRunning
             || archive.busy
-            || sharePreparation?.threeLight != nil
+            || sharePreparation?.threeLight != nil || sharePreparation?.exposureBracket != nil
             || isImporting
             || (pendingExportCount > 0 && !isExportQueuePaused)
             || contactSheet?.isPrinting == true

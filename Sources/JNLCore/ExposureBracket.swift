@@ -1,0 +1,403 @@
+import Foundation
+
+/// A full-resolution, scene-linear colour scan used for an exposure bracket.
+/// Values are float32 RGB samples in top-first row order. They stay in scene
+/// linear form until the final TIFF writer, so highlights above display white
+/// are available to the merge.
+public final class ExposureBracketShot: Sendable {
+    public let width: Int
+    public let height: Int
+    public let peak: Float
+    public let minimum: Float
+    public let mean: Float
+    public let clippedFraction: Double
+    let data: Data
+
+    public init(width: Int, height: Int, values: [Float], clippedFraction: Double = 0) throws {
+        guard (128...100_000).contains(width), (128...100_000).contains(height),
+              width * height <= 100_000_000, values.count == width * height * 3,
+              values.allSatisfy({ $0.isFinite && $0 >= 0 }),
+              clippedFraction.isFinite, (0...1).contains(clippedFraction) else {
+            throw ExposureBracketProblem.invalid
+        }
+        self.width = width
+        self.height = height
+        self.data = values.withUnsafeBytes { Data($0) }
+        var peak: Float = 0, minimum = Float.infinity, sum = 0.0
+        for value in values {
+            peak = max(peak, value)
+            minimum = min(minimum, value)
+            sum += Double(value)
+        }
+        self.peak = peak
+        self.minimum = minimum.isFinite ? minimum : 0
+        self.mean = Float(sum / Double(values.count))
+        self.clippedFraction = clippedFraction
+    }
+
+    /// Reads a float32 RGB file produced by a platform decoder. The file is
+    /// deliberately not a TIFF and is private scratch data for one operation.
+    public init(width: Int, height: Int, file: URL, clippedFraction: Double = 0) throws {
+        let bytes = try Data(contentsOf: file, options: .alwaysMapped)
+        guard bytes.count == width * height * 3 * MemoryLayout<Float>.size else { throw ExposureBracketProblem.partial }
+        self.width = width
+        self.height = height
+        self.data = bytes
+        var peak: Float = 0, minimum = Float.infinity, sum = 0.0
+        bytes.withUnsafeBytes { raw in
+            let values = raw.bindMemory(to: Float.self)
+            for value in values {
+                guard value.isFinite, value >= 0 else { continue }
+                peak = max(peak, value)
+                minimum = min(minimum, value)
+                sum += Double(value)
+            }
+        }
+        guard peak.isFinite, peak > 0 else { throw ExposureBracketProblem.signal }
+        self.peak = peak
+        self.minimum = minimum.isFinite ? minimum : 0
+        self.mean = Float(sum / Double(width * height * 3))
+        self.clippedFraction = clippedFraction
+    }
+
+    func read<T>(_ body: (UnsafeBufferPointer<Float>) throws -> T) rethrows -> T {
+        try data.withUnsafeBytes { try body($0.bindMemory(to: Float.self)) }
+    }
+
+    func sampled(x: Double, y: Double) -> SIMD3<Float>? {
+        guard x >= 0, y >= 0, x < Double(width - 1), y < Double(height - 1) else { return nil }
+        let i = min(width - 2, max(0, Int(x))), j = min(height - 2, max(0, Int(y)))
+        let dx = Float(x - Double(i)), dy = Float(y - Double(j))
+        return read { p in
+            let a = (j * width + i) * 3, b = ((j + 1) * width + i) * 3
+            let top = SIMD3(p[a], p[a + 1], p[a + 2]) +
+                (SIMD3(p[a + 3], p[a + 4], p[a + 5]) - SIMD3(p[a], p[a + 1], p[a + 2])) * dx
+            let bottom = SIMD3(p[b], p[b + 1], p[b + 2]) +
+                (SIMD3(p[b + 3], p[b + 4], p[b + 5]) - SIMD3(p[b], p[b + 1], p[b + 2])) * dx
+            return top + (bottom - top) * dy
+        }
+    }
+}
+
+public enum ExposureBracketProblem: Error, Equatable, Sendable {
+    case count
+    case size
+    case signal
+    case clipped
+    case flat
+    case dim
+    case unrelated
+    case sameExposure
+    case incompatible
+    case moved
+    case invalid
+    case partial
+    case tooLarge
+}
+
+/// Measurements recorded for every accepted bracket input. `gain` turns that
+/// input into the first frame's radiance. `exposureEV` is the measured capture
+/// exposure relative to the first frame.
+public struct ExposureBracketMeasurement: Equatable, Sendable {
+    public let gain: Double
+    public let exposureEV: Double
+    public let samples: Int
+    public let residualEV: Double
+
+    public init(gain: Double, exposureEV: Double, samples: Int, residualEV: Double) {
+        self.gain = gain
+        self.exposureEV = exposureEV
+        self.samples = samples
+        self.residualEV = residualEV
+    }
+}
+
+public struct ExposureBracketResult: Sendable {
+    public let registration: SameViewRegistration
+    public let measurements: [ExposureBracketMeasurement]
+    /// Common multiplier written into the 16-bit TIFF. A value below one means
+    /// the merge contained scene-linear values above white.
+    public let scale: Double
+    /// Number of output pixels where at least two reliable exposures agreed.
+    public let retainedPixels: Int
+    /// Fraction of output pixels that used more than one input measurement.
+    public let retainedFraction: Double
+
+    public init(registration: SameViewRegistration, measurements: [ExposureBracketMeasurement], scale: Double,
+                retainedPixels: Int, retainedFraction: Double) {
+        self.registration = registration
+        self.measurements = measurements
+        self.scale = scale
+        self.retainedPixels = retainedPixels
+        self.retainedFraction = retainedFraction
+    }
+}
+
+/// Combines two or three repeated copies of one negative. Registration uses
+/// the existing rigid same-view matcher. Exposure ratios are measured from
+/// overlapping, non-clipped linear samples, so camera tags are only a preview
+/// hint and never become an unchecked normalisation.
+public enum ExposureBracketNegative {
+    public static let counts = 2...3
+    public static let minimumExposureSpan = 0.35
+    private static let lowFraction: Float = 0.003
+    private static let highFraction: Float = 0.997
+
+    public static func write(_ shots: [ExposureBracketShot], to file: URL,
+                             info: LinearTIFF.Info = .init(), didCreate: () throws -> Void = {},
+                             progress: (Double) -> Void = { _ in }) throws -> ExposureBracketResult {
+        guard counts.contains(shots.count) else { throw ExposureBracketProblem.count }
+        guard let first = shots.first else { throw ExposureBracketProblem.count }
+        guard shots.allSatisfy({ $0.width == first.width && $0.height == first.height }) else { throw ExposureBracketProblem.size }
+        guard first.width >= 128, first.height >= 128 else { throw ExposureBracketProblem.size }
+        try Task.checkCancellation()
+        guard shots.allSatisfy({ $0.peak > 0.00001 && $0.mean > 0.0000001 && $0.peak > $0.minimum * 1.01 }) else {
+            throw ExposureBracketProblem.dim
+        }
+        guard shots.allSatisfy({ $0.clippedFraction < 0.98 }) else { throw ExposureBracketProblem.clipped }
+
+        let planes = try shots.map { shot in
+            var luminance = [Float](repeating: 0, count: shot.width * shot.height)
+            shot.read { source in
+                for i in 0..<luminance.count {
+                    let at = i * 3
+                    luminance[i] = max(0, source[at] * 0.2126 + source[at + 1] * 0.7152 + source[at + 2] * 0.0722)
+                }
+            }
+            return try SameViewPlane(width: shot.width, height: shot.height, peak: shot.peak,
+                                     values: luminance)
+        }
+        let registration: SameViewRegistration
+        do {
+            registration = try SameViewRegistration.align(planes) { progress(0.18 * $0) }
+        } catch let problem as SameViewProblem {
+            switch problem {
+            case .count: throw ExposureBracketProblem.count
+            case .size: throw ExposureBracketProblem.size
+            case .moved: throw ExposureBracketProblem.moved
+            case .ambiguous: throw ExposureBracketProblem.unrelated
+            case .signal, .clipped: throw ExposureBracketProblem.signal
+            case .partial, .calibration: throw ExposureBracketProblem.invalid
+            }
+        }
+        guard registration.width >= 64, registration.height >= 64 else { throw ExposureBracketProblem.moved }
+
+        var measurements = [ExposureBracketMeasurement(gain: 1, exposureEV: 0, samples: 0, residualEV: 0)]
+        for index in 1..<shots.count {
+            let measured: ExposureBracketMeasurement
+            measured = try measure(shots[index], against: first, frame: index, registration: registration)
+            measurements.append(measured)
+            progress(0.18 + 0.22 * Double(index) / Double(shots.count - 1))
+        }
+        let span = measurements.map(\.exposureEV).max()! - measurements.map(\.exposureEV).min()!
+        guard span >= minimumExposureSpan else { throw ExposureBracketProblem.sameExposure }
+
+        let outputURL = file
+        let width = registration.width, height = registration.height
+        let provisional = try merge(shots, measurements: measurements, registration: registration, progress: progress)
+        let maximum = provisional.maximum
+        guard maximum.isFinite, maximum > 0 else { throw ExposureBracketProblem.signal }
+        let scale = 1 / max(1, Double(maximum))
+        let output = try LinearTIFF(width: width, height: height, file: outputURL, info: normalizedInfo(info, measurements: measurements, scale: scale), linearSRGB: true, exclusive: true)
+        try didCreate()
+        let factor = Float(scale * 65535)
+        for top in stride(from: 0, to: height, by: 64) {
+            try Task.checkCancellation()
+            let rows = min(64, height - top)
+            var strip = [UInt16](repeating: 0, count: rows * width * 3)
+            for row in 0..<rows {
+                let y = top + row
+                for x in 0..<width {
+                    let value = provisional.values[y * width + x]
+                    let at = (row * width + x) * 3
+                    strip[at] = UInt16(max(0, min(65535, (value.x * factor).rounded())))
+                    strip[at + 1] = UInt16(max(0, min(65535, (value.y * factor).rounded())))
+                    strip[at + 2] = UInt16(max(0, min(65535, (value.z * factor).rounded())))
+                }
+            }
+            try output.append(strip)
+            progress(0.4 + 0.6 * Double(top + rows) / Double(height))
+        }
+        try Task.checkCancellation()
+        try output.finish()
+        return ExposureBracketResult(registration: registration, measurements: measurements, scale: scale,
+                                     retainedPixels: provisional.retained, retainedFraction: Double(provisional.retained) / Double(width * height))
+    }
+
+    private struct Merge: Sendable {
+        let values: [SIMD3<Float>]
+        let maximum: Float
+        let retained: Int
+    }
+
+    private static func measure(_ shot: ExposureBracketShot, against reference: ExposureBracketShot, frame: Int,
+                                registration: SameViewRegistration) throws -> ExposureBracketMeasurement {
+        var logs = [Double](), channelLogs = (r: [Double](), g: [Double](), b: [Double]())
+        let gridX = 52, gridY = 52
+        for gy in 0..<gridY {
+            try Task.checkCancellation()
+            let y = Double(registration.top) + Double(gy + 1) * Double(registration.height - 2) / Double(gridY + 1)
+            for gx in 0..<gridX {
+                let x = Double(registration.left) + Double(gx + 1) * Double(registration.width - 2) / Double(gridX + 1)
+                let p = registration.source(frame, x: x, y: y)
+                guard let a = reference.sampled(x: x, y: y), let b = shot.sampled(x: p.x, y: p.y) else { continue }
+                let la = a.x * 0.2126 + a.y * 0.7152 + a.z * 0.0722
+                let lb = b.x * 0.2126 + b.y * 0.7152 + b.z * 0.0722
+                guard reliable(la, in: reference), reliable(lb, in: shot), la > 0, lb > 0 else { continue }
+                let ratio = Double(la / lb)
+                guard ratio.isFinite, ratio > 0 else { continue }
+                logs.append(log2(ratio))
+                if reliable(a.x, in: reference), reliable(b.x, in: shot) { channelLogs.r.append(log2(Double(a.x / b.x))) }
+                if reliable(a.y, in: reference), reliable(b.y, in: shot) { channelLogs.g.append(log2(Double(a.y / b.y))) }
+                if reliable(a.z, in: reference), reliable(b.z, in: shot) { channelLogs.b.append(log2(Double(a.z / b.z))) }
+            }
+        }
+        guard logs.count >= 32 else { throw ExposureBracketProblem.signal }
+        let logMiddle = median(logs)
+        let channels = [channelLogs.r, channelLogs.g, channelLogs.b].filter { !$0.isEmpty }.map(median)
+        let middle = channels.isEmpty ? logMiddle : median(channels)
+        let inliers = logs.filter { abs($0 - middle) <= 0.30 }
+        if inliers.count < max(32, logs.count * 30 / 100) {
+            throw ExposureBracketProblem.moved
+        }
+        let residual = median(inliers.map { abs($0 - middle) })
+        guard residual <= 0.25 else { throw ExposureBracketProblem.moved }
+        guard channels.allSatisfy({ abs($0 - middle) <= 0.16 }) else { throw ExposureBracketProblem.incompatible }
+        let gain = pow(2, middle)
+        guard gain.isFinite, gain > 0.01, gain < 100 else { throw ExposureBracketProblem.incompatible }
+        return ExposureBracketMeasurement(gain: gain, exposureEV: -middle, samples: logs.count, residualEV: residual)
+    }
+
+    private static func merge(_ shots: [ExposureBracketShot], measurements: [ExposureBracketMeasurement],
+                              registration: SameViewRegistration, progress: (Double) -> Void) throws -> Merge {
+        let width = registration.width, height = registration.height
+        var values = [SIMD3<Float>](repeating: .zero, count: width * height)
+        var maximum: Float = 0, retained = 0
+        for y in 0..<height {
+            try Task.checkCancellation()
+            for x in 0..<width {
+                let targetX = Double(x + registration.left), targetY = Double(y + registration.top)
+                var samples = [(value: SIMD3<Float>, weight: Float)]()
+                for index in shots.indices {
+                    let p = registration.source(index, x: targetX, y: targetY)
+                    guard let sample = shots[index].sampled(x: p.x, y: p.y) else { continue }
+                    let normalized = sample * Float(measurements[index].gain)
+                    let lum = normalized.x * 0.2126 + normalized.y * 0.7152 + normalized.z * 0.0722
+                    let rawLum = sample.x * 0.2126 + sample.y * 0.7152 + sample.z * 0.0722
+                    guard normalized.x.isFinite, normalized.y.isFinite, normalized.z.isFinite, rawLum > 0 else { continue }
+                    var weight = reliability(rawLum, in: shots[index])
+                    if lum <= 0 { weight = 0 }
+                    samples.append((normalized, weight))
+                }
+                guard !samples.isEmpty else { continue }
+                let ordered = samples.sorted { ($0.value.x + $0.value.y + $0.value.z) < ($1.value.x + $1.value.y + $1.value.z) }
+                let middle = ordered[ordered.count / 2].value
+                let inliers = ordered.filter { distance($0.value, middle) <= max(0.00001, 0.35 * max(middle.x, middle.y, middle.z)) }
+                let use = inliers.isEmpty ? [ordered[ordered.count / 2]] : inliers
+                let total = use.reduce(Float.zero) { $0 + $1.weight }
+                let value: SIMD3<Float>
+                if total > 0 { value = use.reduce(SIMD3<Float>.zero) { $0 + $1.value * $1.weight } / total }
+                else { value = use[0].value }
+                values[y * width + x] = value
+                maximum = max(maximum, max(value.x, value.y, value.z))
+                if use.count >= 2 { retained += 1 }
+            }
+            progress(0.4 * Double(y + 1) / Double(height))
+        }
+        return Merge(values: values, maximum: maximum, retained: retained)
+    }
+
+    private static func reliability(_ value: Float, in shot: ExposureBracketShot) -> Float {
+        guard shot.peak > 0 else { return 0 }
+        let low = max(shot.peak * lowFraction, 1e-7)
+        let high = max(low * 2, shot.peak * highFraction)
+        if value <= low || value >= high { return 0.05 }
+        let lower = min(1, (value - low) / (high - low) * 2)
+        let upper = min(1, (high - value) / (high - low) * 2)
+        return max(0.05, min(lower, upper))
+    }
+
+    private static func reliable(_ value: Float, in shot: ExposureBracketShot) -> Bool {
+        value.isFinite && value > max(shot.peak * lowFraction, 1e-7) && value < shot.peak * highFraction
+    }
+
+    private static func distance(_ a: SIMD3<Float>, _ b: SIMD3<Float>) -> Float {
+        max(abs(a.x - b.x), abs(a.y - b.y), abs(a.z - b.z))
+    }
+
+    private static func median(_ values: [Double]) -> Double {
+        guard !values.isEmpty else { return 0 }
+        let sorted = values.sorted(), middle = sorted.count / 2
+        return sorted.count.isMultiple(of: 2) ? (sorted[middle - 1] + sorted[middle]) / 2 : sorted[middle]
+    }
+
+    private static func normalizedInfo(_ original: LinearTIFF.Info, measurements: [ExposureBracketMeasurement], scale: Double) -> LinearTIFF.Info {
+        var info = original
+        let gains = measurements.map { String(format: "%.5f", $0.gain) }.joined(separator: ",")
+        let ev = measurements.map { String(format: "%.3f", $0.exposureEV) }.joined(separator: ",")
+        let scaleText = String(format: "%.8f", scale)
+        let note = "Exposure bracket gains [\(gains)] EV [\(ev)] scale \(scaleText); scene-linear weighted merge"
+        info.description = [info.description, note].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " | ")
+        return info
+    }
+}
+
+/// Streaming writer used by both platform decoders. It keeps the scratch file
+/// bounded to one strip while retaining clipping evidence for validation.
+public final class ExposureBracketShotWriter {
+    public let width: Int
+    public let height: Int
+    private let file: URL
+    private let handle: FileHandle
+    private var rows = 0
+    private var clipped = 0
+    private var samples = 0
+    private var peak: Float = 0
+
+    public init(width: Int, height: Int, file: URL) throws {
+        guard (128...100_000).contains(width), (128...100_000).contains(height),
+              width * height <= 100_000_000 else { throw ExposureBracketProblem.size }
+        self.width = width
+        self.height = height
+        self.file = file
+        try Data().write(to: file, options: .withoutOverwriting)
+        handle = try FileHandle(forWritingTo: file)
+    }
+
+    deinit { try? handle.close() }
+
+    public func append(_ rgba: UnsafeBufferPointer<Float>, sensorMask: ArraySlice<UInt8>? = nil) throws {
+        let count = rgba.count / (width * 4)
+        guard count > 0, rgba.count == count * width * 4, rows + count <= height,
+              sensorMask == nil || sensorMask?.count == count * width else { throw ExposureBracketProblem.partial }
+        var rgb = [Float](repeating: 0, count: count * width * 3)
+        for row in 0..<count {
+            try Task.checkCancellation()
+            for x in 0..<width {
+                let i = row * width + x, source = i * 4, target = i * 3
+                let r = rgba[source], g = rgba[source + 1], b = rgba[source + 2], alpha = rgba[source + 3]
+                guard r.isFinite, g.isFinite, b.isFinite, alpha > 0 else { throw ExposureBracketProblem.partial }
+                rgb[target] = max(0, r); rgb[target + 1] = max(0, g); rgb[target + 2] = max(0, b)
+                peak = max(peak, max(r, max(g, b)))
+                if x >= width / 10, x < width - width / 10, rows + row >= height / 10, rows + row < height - height / 10 {
+                    samples += 1
+                    let mask = sensorMask.map { $0[$0.startIndex + i] }
+                    if mask.map({ $0 != 0 }).or((abs(r - 1) < 0.00005 || abs(g - 1) < 0.00005 || abs(b - 1) < 0.00005)) { clipped += 1 }
+                }
+            }
+        }
+        try rgb.withUnsafeBytes { try handle.write(contentsOf: Data($0)) }
+        rows += count
+    }
+
+    public func finish() throws -> ExposureBracketShot {
+        try handle.close()
+        guard rows == height, peak > 0 else { throw ExposureBracketProblem.signal }
+        let fraction = samples > 0 ? Double(clipped) / Double(samples) : 0
+        return try ExposureBracketShot(width: width, height: height, file: file, clippedFraction: fraction)
+    }
+}
+
+private extension Optional where Wrapped == Bool {
+    func or(_ fallback: @autoclosure () -> Bool) -> Bool { self ?? fallback() }
+}

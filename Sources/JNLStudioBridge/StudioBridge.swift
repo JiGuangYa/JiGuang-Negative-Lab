@@ -183,7 +183,7 @@ package final class StudioBridge {
         return [s.isShowingExportSetup, s.contactSheet != nil, s.photoPrint != nil, s.recipe != nil, s.printMap != nil, s.frameLog != nil, s.webAlbum != nil,
                 s.copyCheck != nil, s.lightCheck != nil, s.fixedDust != nil, s.whiteSource != nil, s.retakes != nil, s.scanRigPanel != nil,
                 s.level != nil, s.match != nil, s.tetherDraft != nil, s.releaseNotes != nil, s.renameDraft != nil, s.moveDraft != nil,
-                s.stockDraft != nil, s.rollHistory != nil, s.newPhotosDraft != nil, s.threeLightDraft != nil, s.yearbook != nil,
+                s.stockDraft != nil, s.rollHistory != nil, s.newPhotosDraft != nil, s.threeLightDraft != nil, s.exposureBracketDraft != nil, s.yearbook != nil,
                 s.albumDraft != nil, s.consistency != nil, s.lightbox != nil, s.isShowingBatchFailures]
     }
 

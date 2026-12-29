@@ -444,6 +444,11 @@ export interface ThreeLightCommand {
   gains?: number[]
 }
 export type ThreeLightAction = "open" | "combine" | "close"
+export interface ExposureBracketCommand {
+  action: ExposureBracketAction
+  id?: string
+}
+export type ExposureBracketAction = "open" | "combine" | "close"
 export interface DragOutCommand {
   id?: string
   place?: DragOutPlace
@@ -1056,6 +1061,8 @@ export interface StudioState {
   newPhotosDraft?: NewPhotosDraft
   threeLightDraft?: ThreeLightDraft
   threeLightRefusal?: StudioPhrase[]
+  exposureBracketDraft?: ExposureBracketDraft
+  exposureBracketRefusal?: StudioPhrase[]
   rollHistory?: RollHistory
   filmStocks: FilmStockChoice[]
   processingSource?: string
@@ -1387,6 +1394,7 @@ export interface FilmAsset {
   retouchedFrom?: string
   stitchedFrom?: string[]
   threeLightFrom?: string[]
+  exposureBracketFrom?: string[]
   stitchedInto?: string
 }
 export interface FilmAdjustments {
@@ -1666,6 +1674,13 @@ export interface ThreeLightDraft {
   orders: string[]
   minimum: number
   maximum: number
+}
+export interface ExposureBracketDraft {
+  id: string
+  ids: string[]
+  names: string[]
+  minimumShots: number
+  maximumShots: number
 }
 export interface RollHistory {
   rollID: string
@@ -2411,6 +2426,7 @@ export interface SharePreparation {
   total: number
   stitching?: number
   threeLight?: number
+  exposureBracket?: number
 }
 export interface InterruptedImport {
   id: string
@@ -2590,6 +2606,7 @@ export type StudioCommand =
   | ({ type: "externalEdit" })
   | ({ type: "stitch" })
   | ({ type: "threeLight" } & ThreeLightCommand)
+  | ({ type: "exposureBracket" } & ExposureBracketCommand)
   | ({ type: "chooseEditor" })
   | ({ type: "dragOut" } & DragOutCommand)
   | ({ type: "syncDensity" })

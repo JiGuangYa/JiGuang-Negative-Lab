@@ -184,7 +184,7 @@ package extension FilmAsset {
     var isStitched: Bool { stitchedFrom != nil }
 
     /// The flat field is in the file already.
-    var isEvenAlready: Bool { isRetouched || isStitched || threeLightFrom != nil }
+    var isEvenAlready: Bool { isRetouched || isStitched || threeLightFrom != nil || exposureBracketFrom != nil }
 
     /// Film, frame and marks of the first shot. Its development is not taken
     /// over: the frame is another one now.

@@ -36,3 +36,7 @@ Fog, dull days and night scenes contain no white, and forcing one looks wrong. W
 <!-- topic: density -->
 ## Was the film exposed well?
 [Negative Density](app:command/negativeHealth) tells you whether a negative is thin, normal or dense, which helps with the next roll. The [Densitometer](app:command/densitometer) reads density and zone anywhere in the photo.
+
+<!-- topic: exposure-bracket -->
+## Recovering a dense negative from exposure brackets
+Select two or three whole scans of the same negative and choose [Combine exposure bracket](app:command/exposureBracket). The review lists each file identity before any write. JNL registers small translations and rotations, measures scene-linear exposure ratios from reliable overlap, and keeps unclipped detail from every capture. It refuses unrelated, moved, flat, dim, clipped, incompatible or same-exposure scans and leaves the originals and their edits unchanged. The result is one 16-bit scene-linear TIFF accepted by the normal develop, print and export paths.

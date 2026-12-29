@@ -514,6 +514,11 @@ package final class PortableEngine: SequenceEngine {
         return try Renderer.stitchShot(input, in: file)
     }
 
+    package func exposureBracketShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> ExposureBracketShot {
+        let input = try await cache.request(asset, flatFieldProfile, keeping: false)
+        return try Renderer.exposureBracketShot(input, in: file)
+    }
+
     package func lightPlane(for asset: FilmAsset, channel: Int, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> SameViewPlane {
         let input = try await cache.request(asset, flatFieldProfile, keeping: false)
         return try Renderer.lightPlane(input, channel: channel, in: file)

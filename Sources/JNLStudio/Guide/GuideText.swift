@@ -245,6 +245,10 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 <!-- topic: density -->
 ## 这张底片曝光够不够
 [底片厚薄](app:command/negativeHealth)会告诉你底片偏薄、正常还是偏厚，对下一次拍摄和冲洗很有用。[密度计](app:command/densitometer)可以读出画面上每一点的密度和分区。
+
+<!-- topic: exposure-bracket -->
+## 用包围曝光恢复高密度底片
+选中同一张底片的两张或三张整张翻拍，选择[合成包围曝光底片](app:command/exposureBracket)。确认前会列出每个文件的身份。JNL 在场景线性数据中注册小幅平移和旋转，从可靠重叠区域测量曝光比例，并保留各张翻拍的未溢出细节。无关、移动、平坦、昏暗、溢出、不兼容或同曝光的翻拍会被拒绝，原片和编辑不会改变。结果是一张 16 位场景线性 TIFF，可直接进入原有显影、打印和导出流程。
 """#)
 
     private static let chinese6 = Chapter(id: "06-colour-balance", text: #"""
@@ -1225,6 +1229,10 @@ Fog, dull days and night scenes contain no white, and forcing one looks wrong. W
 <!-- topic: density -->
 ## Was the film exposed well?
 [Negative Density](app:command/negativeHealth) tells you whether a negative is thin, normal or dense, which helps with the next roll. The [Densitometer](app:command/densitometer) reads density and zone anywhere in the photo.
+
+<!-- topic: exposure-bracket -->
+## Recovering a dense negative from exposure brackets
+Select two or three whole scans of the same negative and choose [Combine exposure bracket](app:command/exposureBracket). The review lists each file identity before any write. JNL registers small translations and rotations, measures scene-linear exposure ratios from reliable overlap, and keeps unclipped detail from every capture. It refuses unrelated, moved, flat, dim, clipped, incompatible or same-exposure scans and leaves the originals and their edits unchanged. The result is one 16-bit scene-linear TIFF accepted by the normal develop, print and export paths.
 """#)
 
     private static let english6 = Chapter(id: "06-colour-balance", text: #"""

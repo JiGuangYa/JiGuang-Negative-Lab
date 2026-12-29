@@ -627,6 +627,9 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     package var stitchedFrom: [UUID]?
     /// Originals of a three-light negative, always in R, G, B order.
     package var threeLightFrom: [UUID]?
+    /// Originals of an exposure-bracket negative, in the photographer's
+    /// chosen order. Missing on libraries written before bracket merging.
+    package var exposureBracketFrom: [UUID]?
     /// On a shot: the original it became a part of. Both are missing before
     /// 0.35 and in photos that were never joined.
     package var stitchedInto: UUID?
@@ -809,6 +812,7 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
         copy.retouchedFrom = retouchedFrom
         copy.stitchedFrom = stitchedFrom
         copy.threeLightFrom = threeLightFrom
+        copy.exposureBracketFrom = exposureBracketFrom
         copy.otherDevelopment = otherDevelopment
         copy.isBlackAndWhite = isBlackAndWhite
         copy.otherMonochrome = otherMonochrome

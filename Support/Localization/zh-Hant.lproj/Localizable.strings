@@ -3504,3 +3504,34 @@
 "windows.rgb.partial" = "無法完整讀取翻拍。請等待傳輸結束並檢查檔案。";
 "windows.rgb.busy" = "請先完成或取消目前的操作。";
 "windows.rgb.select" = "請在同一膠卷和資料夾中選擇 1 到 12 組原片，每組三張。";
+
+/* Exposure bracket negatives */
+"command.exposureBracket" = "合成包圍曝光底片…";
+"windows.photo.exposure-bracket" = "合成包圍曝光底片…";
+"windows.bracket.title" = "合成包圍曝光底片";
+"windows.bracket.hint" = "請選擇同一張底片的兩張或三張整張翻拍。JNL 會預覽檔案身分，測量重疊線性細節，並保留暗部與高光。";
+"windows.bracket.identity" = "整張原片";
+"windows.bracket.measure" = "合成前會在場景線性、浮點精度下註冊小幅平移和旋轉，驗證曝光比例，並拒絕移動、溢出、平坦、昏暗、無關或同曝光的畫面。原片、編輯和設定都會保留。";
+"windows.bracket.combine" = "確認並合成";
+"windows.bracket.combineHelp" = "測量並寫入新的線性底片";
+"windows.bracket.progress" = "正在合成 %@ 張包圍曝光";
+"windows.bracket.done" = "已把 %@ 張包圍曝光合成為「%@」，%@ × %@ 像素";
+"windows.bracket.cancelled" = "已取消合成包圍曝光底片";
+"windows.bracket.failure" = "無法合成包圍曝光底片：%@";
+"windows.bracket.changed" = "原片或膠卷已更改。請檢查檔案並重新選擇。";
+"windows.bracket.space" = "請在原片磁碟和暫存磁碟上騰出空間。";
+"windows.bracket.count" = "請選擇兩張或三張同一底片的整張翻拍。";
+"windows.bracket.size" = "包圍曝光必須使用相同尺寸的整張原片。";
+"windows.bracket.dim" = "%@ 缺少可靠的線性細節，請檢查曝光和燈光。";
+"windows.bracket.clipped" = "%@ 的高光幾乎全部溢出，請保留一張較暗翻拍。";
+"windows.bracket.flat" = "%@ 過於平坦，無法測量曝光比例。";
+"windows.bracket.unrelated" = "選取的翻拍不是同一底片。";
+"windows.bracket.sameExposure" = "選取的翻拍沒有足夠的曝光差異。";
+"windows.bracket.incompatible" = "不同翻拍的色彩或曝光比例不一致。";
+"windows.bracket.moved" = "底片在翻拍之間發生了移動或局部變化。";
+"windows.bracket.partial" = "無法完整讀取包圍曝光原片，請重試。";
+"windows.bracket.large" = "合成結果太大，無法寫入。";
+"windows.bracket.photo" = "包圍曝光合成底片";
+"bracket.suffix" = "包圍曝光";
+"windows.bracket.busy" = "請先完成或取消目前操作。";
+"windows.bracket.select" = "請在同一膠卷和資料夾中選擇兩張或三張整張原片。";
