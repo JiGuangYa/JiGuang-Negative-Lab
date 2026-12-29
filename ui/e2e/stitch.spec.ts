@@ -6,7 +6,7 @@ const toast = 'main [role=status].acrylic'
 const shots = process.env.JNL_STITCH_SHOTS
 
 test('selected shots become one new photo in one step', async ({ page }) => {
-  await load(page, 'sharing=60')
+  await load(page, 'sharing=60', 'paused')
   const cell = page.locator(cells)
   await cell.first().click()
   // One shot is not enough, so the row is not there.
@@ -23,6 +23,7 @@ test('selected shots become one new photo in one step', async ({ page }) => {
   await row.click()
   await expect(feature(page, 'stitch.progress')).toHaveText(/正在拼接 3 张|Stitching 3 shots/)
   await expect(feature(page, 'share.progress')).toContainText('%')
+  await page.clock.resume()
   if (shots) await page.screenshot({ path: shots + '/progress.png' })
   await expect(page.locator(toast)).toContainText(/已把 3 张拼成|Stitched 3 shots into/)
 
@@ -53,7 +54,7 @@ test('selected shots become one new photo in one step', async ({ page }) => {
 })
 
 test('stitching can be cancelled and is reached from the roll menu and the palette', async ({ page }) => {
-  await load(page, 'sharing=200')
+  await load(page, 'sharing=200', 'paused')
   const cell = page.locator(cells)
   const open = async () => {
     await page.locator('nav button').nth(3).click()
@@ -69,6 +70,7 @@ test('stitching can be cancelled and is reached from the roll menu and the palet
   await feature(page, 'photo.stitch').click()
   await expect(feature(page, 'stitch.progress')).toBeVisible()
   await click(page, 'share.cancel')
+  await page.clock.resume()
   await expect(feature(page, 'share.progress')).toHaveCount(0)
   await expect(page.locator(toast)).toContainText(/已取消拼接|Stitching cancelled/)
   await expect(page.locator('[data-feature="contact.stitched"]')).toHaveCount(0)

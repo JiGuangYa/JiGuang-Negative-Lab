@@ -5,7 +5,7 @@ const toast = 'main [role=status].acrylic'
 const cells = '[data-feature="contact.select"]'
 
 test('photos are laid out on paper and sent to a printer', async ({ page }) => {
-  await load(page)
+  await load(page, '', 'paused')
   await page.locator(cells).first().click()
   await page.locator(cells).nth(1).click({ modifiers: ['Shift'] })
   await page.locator(cells).nth(1).click({ button: 'right' })
@@ -16,6 +16,7 @@ test('photos are laid out on paper and sent to a printer', async ({ page }) => {
   await expect(preview).toBeVisible()
   await expect(dialog).toContainText('A4')
   await expect(dialog).toContainText('sRGB')
+  await page.clock.runFor(40) // Release the debounced print preview.
   // White paper around the photo, the photo in the middle.
   const pixel = (x: number, y: number) =>
     preview.evaluate((c: HTMLCanvasElement, [x, y]) => {
@@ -32,6 +33,7 @@ test('photos are laid out on paper and sent to a printer', async ({ page }) => {
   await feature(page, 'photoprint.margin').locator('input[type=range]').fill('20')
   await feature(page, 'photoprint.page').getByRole('button').last().click()
   await expect(feature(page, 'photoprint.page')).toContainText('2')
+  await page.clock.runFor(40)
   await shot(page, 'photo-print-fill')
   await click(page, 'photoprint.print')
   await click(page, 'photoprint.cancel')
@@ -40,6 +42,7 @@ test('photos are laid out on paper and sent to a printer', async ({ page }) => {
   await click(page, 'photoprint.print')
   await expect(feature(page, 'photoprint.progress')).toBeVisible()
   await shot(page, 'photo-print-progress')
+  await page.clock.resume()
   await expect(dialog).toHaveCount(0, { timeout: 10000 })
   await expect(page.locator(toast)).toContainText(/已送到打印机：2|Pages sent to the printer: 2/)
 
@@ -59,10 +62,11 @@ test('photos are laid out on paper and sent to a printer', async ({ page }) => {
 })
 
 test('a contact sheet goes to the printer', async ({ page }) => {
-  await load(page)
+  await load(page, '', 'paused')
   await page.keyboard.press('Control+p')
   await click(page, 'print.send')
   await expect(feature(page, 'print.progress')).toBeVisible()
+  await page.clock.resume()
   await expect(feature(page, 'print.sent')).toContainText('96')
   await shot(page, 'print-sent')
   await page.keyboard.press('Escape')

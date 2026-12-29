@@ -196,15 +196,15 @@ test('holding Space moves the photo while the dust brush stays in the hand', asy
 })
 
 test('the original shows while its key is held and stays after a tap', async ({ page }) => {
-  await load(page)
+  await load(page, '', 'paused')
   const positive = await status(page).textContent()
   await page.keyboard.down('\\')
   await expect(status(page)).not.toHaveText(positive!)
-  await page.waitForTimeout(420)
+  await page.clock.runFor(420)
   await page.keyboard.up('\\')
   await expect(status(page)).toHaveText(positive!)
   await page.keyboard.press('\\')
-  await page.waitForTimeout(420)
+  await page.clock.runFor(420)
   await expect(status(page)).not.toHaveText(positive!)
 })
 
@@ -269,7 +269,8 @@ test('the panes come back the way they were left', async ({ page }) => {
   const wide = (await cells.first().boundingBox())!.width
   await click(page, 'shell.sidebar')
   await expect(feature(page, 'library.all')).toHaveCount(0)
-  await page.waitForTimeout(600)
+  await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('jnl.mock.layout') ?? 'null')))
+    .toMatchObject({ sidebar: false, thumbnail: 180 })
   await load(page)
   await expect(feature(page, 'library.all')).toHaveCount(0)
   await expect.poll(async () => (await cells.first().boundingBox())!.width).toBe(wide)

@@ -34,10 +34,10 @@ test('a click on a notification of failures leads to the queue', async ({ page }
 })
 
 test('a panel somebody was working on stays open', async ({ page }) => {
-  await load(page, 'noticed&fail')
+  await load(page, 'noticed&fail', 'paused')
   await exportOne(page)
   await click(page, 'shell.settings')
   await expect(feature(page, 'shell.badge')).toContainText('1')
-  await page.waitForTimeout(1200)
+  await page.clock.runFor(1200)
   await expect(setting(page)).toBeVisible()
 })

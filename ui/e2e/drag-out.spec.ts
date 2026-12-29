@@ -45,7 +45,7 @@ test('dragging a thumbnail takes the photo, or the selection it belongs to', asy
 })
 
 test('letting go too early keeps the files, and the settings choose what they are', async ({ page }) => {
-  await load(page, 'sharing=700')
+  await load(page, 'sharing=700', 'paused')
   await pull(page, 0)
   await leave(page)
   await expect(feature(page, 'share.progress')).toBeVisible()
@@ -55,6 +55,7 @@ test('letting go too early keeps the files, and the settings choose what they ar
   await leave(page)
   await expect(feature(page, 'share.progress')).toBeVisible()
   await page.mouse.up()
+  await page.clock.resume()
   await expect(notice(page)).toContainText(/再拖一次|Drag once more/)
 
   await click(page, 'shell.settings')

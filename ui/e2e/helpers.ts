@@ -4,13 +4,30 @@ export const feature = (root: Page | Locator, id: string) =>
 export const click = (root: Page | Locator, id: string) => feature(root, id).click()
 /** The row that opens a submenu. */
 export const submenu = (root: Page | Locator, name: string) => root.locator('[data-menu="' + name + '"]')
-export async function load(page: Page, query = '') {
+export async function load(page: Page, query = '', clock?: 'paused') {
+  if (clock === 'paused') {
+    // Stop before navigation. No running page timer can race the pause.
+    const now = Date.now()
+    await page.clock.install({ time: now - 60_000 })
+    await page.clock.pauseAt(now)
+  }
   await page.goto('/?mock=1&' + query)
   await expect(feature(page, 'workspace.search')).toBeVisible()
   if (!query.includes('empty')) {
     await expect(feature(page, 'preview.status')).toBeVisible()
-    await expect(feature(page, 'preview.loading')).toHaveCount(0)
+    const ready = expect(feature(page, 'preview.loading')).toHaveCount(0)
+    if (clock === 'paused') await runWithFrames(page, ready)
+    else await ready
   }
+}
+/** Advance a paused page while a preview or axe needs its timers. The original
+ * check runs once and keeps its own deadline. */
+export async function runWithFrames<T>(page: Page, work: Promise<T>) {
+  let pending = true
+  const done = () => { pending = false }
+  void work.then(done, done)
+  while (pending) await page.clock.runFor(16)
+  return work
 }
 export const tab = (p: Page, name: string) => feature(p, 'inspector.' + name).click()
 export async function drag(page: Page, el: Locator, dx: number, dy: number, x = 0.5, y = 0.5) {

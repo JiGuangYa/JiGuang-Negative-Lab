@@ -41,7 +41,7 @@ test('the program is chosen once and a finished photo joins the roll', async ({ 
 })
 
 test('more than ten photos are asked about and slow ones can be cancelled', async ({ page }) => {
-  await load(page, 'sharing=300&editor=Affinity')
+  await load(page, 'sharing=300&editor=Affinity', 'paused')
   await page.keyboard.press('Control+a')
   const run = async () => {
     await feature(page, 'shell.menu').getByRole('button').nth(4).click()
@@ -57,6 +57,7 @@ test('more than ten photos are asked about and slow ones can be cancelled', asyn
   await run()
   await expect(feature(page, 'share.progress')).toBeVisible()
   await click(page, 'share.cancel')
+  await page.clock.runFor(300)
   await expect(page.locator(toast)).toContainText(/已取消准备|Cancelled/)
   await expect(page.locator('[data-feature="contact.retouched"]')).toHaveCount(0)
 })

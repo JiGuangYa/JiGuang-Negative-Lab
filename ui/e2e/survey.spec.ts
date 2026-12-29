@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
 import { drag, feature, load, submenu } from './helpers'
 
-async function open(page: Page, last: number, query = 'lang=en') {
-  await load(page, query)
+async function open(page: Page, last: number, query = 'lang=en', clock?: 'paused') {
+  await load(page, query, clock)
   await page.locator('[data-feature="contact.select"]').nth(last).click({ modifiers: ['Shift'] })
   await page.locator('nav button').nth(2).click()
   await submenu(page, 'compare').click()
@@ -87,9 +87,11 @@ test('survey photos zoom and move together, one can be moved alone', async ({ pa
 })
 
 test('zoomed survey photos say that their detail is loading and show it', async ({ page }) => {
-  const survey = await open(page, 1, 'lang=en&decoding=900')
+  const survey = await open(page, 1, 'lang=en&decoding=900', 'paused')
   await page.keyboard.press('z')
+  await page.clock.runFor(180) // Request detail, keeping the decode pending.
   await expect(survey.getByText('Loading detail').first()).toBeVisible()
+  await page.clock.resume()
   const details = survey.locator('canvas[data-survey-detail]')
   await expect.poll(() => details.evaluateAll((els) => els.every((el) => !(el as HTMLCanvasElement).hidden))).toBe(true)
   await expect(survey.getByText('Loading detail')).toHaveCount(0)
