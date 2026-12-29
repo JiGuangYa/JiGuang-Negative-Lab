@@ -1,11 +1,65 @@
 import Dispatch
 import Foundation
+import JNLCore
 import Testing
 @testable import JNLStudio
 @testable import JNLStudioBridge
 
+/// Simulate a second writer swapping a staged TIFF while Studio reads its
+/// header. A valid header and matching extent alone cannot confer ownership.
+private struct ReplacingLightDecoder: ScanHeaderReader {
+    func metadata(for url: URL) throws -> ImageMetadata {
+        if url.pathExtension == "tif", url.deletingLastPathComponent().lastPathComponent.hasPrefix(".jnl-rgb-") {
+            let bytes = try Data(contentsOf: url)
+            try (bytes + Data("other writer".utf8)).write(to: url, options: .atomic)
+        }
+        return .init(pixelWidth: 240, pixelHeight: 160)
+    }
+
+    func decode(_ url: URL, orientation: RAWSourceOrientation?, maxDimension: Int?) throws -> DecodedScan {
+        try StitchBridgeTests.part(url)
+    }
+}
+
 @MainActor
 struct ThreeLightRecoveryTests {
+    @Test func rejectsReplacedStagedOutputWithoutDeletingTheReplacement() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let disk = FileManager.default
+        try disk.createDirectory(at: root, withIntermediateDirectories: false)
+        let folder = root.appendingPathComponent("originals", isDirectory: true)
+        try disk.createDirectory(at: folder, withIntermediateDirectories: false)
+        let platform = WebPlatform(environment: [:], root: root, defaults: UserDefaults(suiteName: root.lastPathComponent)!,
+            choose: { _ in [] }, reveal: { _ in }, open: { _ in }, badge: { _ in }, attention: {})
+        let bridge = StudioBridge(platform: platform, version: "test",
+            makeEngine: { PortableEngine(decoder: ReplacingLightDecoder(), encoder: PortableTIFF()) },
+            post: { _ in }, pixels: { _, _ in })
+        let store = bridge.store
+        defer {
+            bridge.disconnect()
+            _ = store.flushPendingSave()
+            platform.defaults.removePersistentDomain(forName: root.lastPathComponent)
+            try? disk.removeItem(at: root)
+        }
+        await store.startup?.value
+        let urls = (1...3).map { folder.appendingPathComponent("part-0-\($0).png") }
+        for (i, file) in urls.enumerated() { try Data([UInt8(i)]).write(to: file) }
+        await store.importURLs(urls, into: nil)
+        store.selectedAssetIDs = Set(store.rolls.flatMap(\.assets).map(\.id))
+        let steps = store.editHistory.count
+        try #require(store.perform(.threeLight))
+        let draft = try #require(store.threeLightDraft)
+        try #require(store.combineThreeLight(draft.id, orders: ["RGB"], gains: [1, 1, 1]))
+        await store.shareTask?.value
+        #expect(store.alert?.parts.first?.key == "rgb.changed")
+        #expect(store.rolls.flatMap(\.assets).count == 3 && store.editHistory.count == steps)
+        let contents = try disk.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        #expect(!contents.contains { $0.lastPathComponent.hasPrefix("RGB-") })
+        let hidden = try #require(contents.first { $0.lastPathComponent.hasPrefix(".jnl-rgb-") })
+        let replacement = try #require(disk.contentsOfDirectory(at: hidden, includingPropertiesForKeys: nil).first)
+        #expect(try Data(contentsOf: replacement).suffix(12) == Data("other writer".utf8))
+    }
+
     @Test func reviewInvalidationDuplicateLowSpaceAndCancellationAreRecoverable() async throws {
         let session = try Session()
         defer { session.cleanup() }

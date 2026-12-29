@@ -37,7 +37,7 @@ struct ThreeLightReview: Sendable {
         return photo
     }
 
-    func groups(_ choices: [String]) -> [[FilmAsset]] {
+    func groups(_ choices: [String], from originals: [FilmAsset]) -> [[FilmAsset]] {
         choices.enumerated().map { index, order in
             let letters = Array(order)
             return "RGB".map { originals[3 * index + letters.firstIndex(of: $0)!] }
@@ -51,15 +51,22 @@ struct ThreeLightReview: Sendable {
 
     /// Exact duplicate copies can have different names and different inodes.
     /// Compare like sizes in bounded chunks and stop at the first difference.
-    func preflight(work: URL, free: @Sendable (URL) -> Int?, limit: Int?) throws {
+    func preflight(work: URL, free: @Sendable (URL) -> Int?, reader: any StudioImageEngine) async throws -> [FilmAsset] {
         try checkFiles()
+        var verified = originals
         var total = 0, largest = 0
         for (i, source) in sources.enumerated() {
             try Task.checkCancellation()
-            guard let info = originals[i].originalFileInfo else { throw SameViewProblem.partial }
+            // Older libraries may not have recorded the source header. Read
+            // it for this job without migrating or changing the source asset.
+            if verified[i].originalFileInfo == nil {
+                let tags = await reader.metadata(for: source.url)
+                verified[i].originalFileInfo = OriginalFileInfo(url: source.url, metadata: tags)
+            }
+            guard let info = verified[i].originalFileInfo else { throw SameViewProblem.partial }
             guard info.width >= 128, info.height >= 128,
                   info.width <= 100_000, info.height <= 100_000,
-                  info.width * info.height <= min(limit ?? .max, 100_000_000) else { throw SameViewProblem.size }
+                  info.width * info.height <= min(reader.largestScan ?? .max, 100_000_000) else { throw SameViewProblem.size }
             guard source.size > 0, !info.dated(as: source.url).differs(from: info) else { throw LightFailure.changed }
             let pixels = info.width * info.height
             largest = max(largest, pixels)
@@ -72,6 +79,7 @@ struct ThreeLightReview: Sendable {
         let local = try VerifiedStorage.volume(work) == VerifiedStorage.volume(parent)
         if let space = free(parent), space < output + (local ? scratch : 0) { throw LightFailure.space }
         if !local, let space = free(work), space < scratch { throw LightFailure.space }
+        return verified
     }
 
     private static func identical(_ a: URL, _ b: URL) throws -> Bool {
@@ -85,6 +93,15 @@ struct ThreeLightReview: Sendable {
             guard x == (try second.read(upToCount: 256 * 1024)) else { return false }
             if x?.isEmpty != false { return true }
         }
+    }
+}
+
+/// Captured by the writer before handing the path to another decoder.
+private struct StagedNegative: Sendable {
+    let identity: PreviewSourceIdentity
+    let registration: SameViewRegistration
+    var unchanged: Bool {
+        PreviewSourceIdentity(FilmAsset(id: identity.id, url: identity.url)) == identity
     }
 }
 
@@ -183,17 +200,25 @@ package extension LibraryStore {
         try files.createDirectory(at: work, withIntermediateDirectories: false)
         let scratch = try ExportDirectory(work)
         defer { if (try? scratch.check(work)) != nil { try? files.removeItem(at: work) } }
-        let available = exportFreeSpace, limit = exportPipeline.largestScan
+        let available = exportFreeSpace, reader = exportPipeline
         let check = Task.detached(priority: .userInitiated) {
-            try review.preflight(work: work, free: available, limit: limit)
+            try await review.preflight(work: work, free: available, reader: reader)
         }
-        try await withTaskCancellationHandler { try await check.value } onCancel: { check.cancel() }
+        let verified = try await withTaskCancellationHandler { try await check.value } onCancel: { check.cancel() }
         try Task.checkCancellation()
         try files.createDirectory(at: stage, withIntermediateDirectories: false)
         let staging = try ExportDirectory(stage)
-        defer { if (try? staging.check(stage)) != nil { try? files.removeItem(at: stage) } }
-        let groups = review.groups(orders)
-        var results = [FilmAsset](), identities = [PreviewSourceIdentity]()
+        var staged = [StagedNegative]()
+        defer {
+            if (try? staging.check(stage)) != nil {
+                for item in staged where item.unchanged { try? files.removeItem(at: item.identity.url) }
+                if (try? files.contentsOfDirectory(atPath: stage.path))?.isEmpty == true {
+                    try? files.removeItem(at: stage)
+                }
+            }
+        }
+        let groups = review.groups(orders, from: verified)
+        var results = [FilmAsset]()
         for (n, group) in groups.enumerated() {
             try Task.checkCancellation()
             try staging.check(stage)
@@ -201,7 +226,7 @@ package extension LibraryStore {
             try review.checkFiles()
             let stem = group[0].filenameStem.prefix(48)
             let output = stage.appendingPathComponent("\(n + 1)-\(stem)-RGB.tif")
-            let result: ThreeLightNegative.Result
+            let result: StagedNegative
             do {
                 result = try await writeNegative(group, profile: review.profile, gains: gains, work: work, to: output) { step in
                     progress(Int(99 * (Double(n) + step) / Double(groups.count)))
@@ -210,13 +235,15 @@ package extension LibraryStore {
                 let names = group.map(\.sourceFilename).joined(separator: ", ")
                 throw LightFailure(notice: .literal(names + " · ") + LightFailure.explain(problem).notice)
             }
+            staged.append(result)
             try Task.checkCancellation()
-            guard let picture = await pipeline.importSources([output]).first, let info = picture.originalFileInfo,
+            let imported = await pipeline.importSources([output])
+            guard result.unchanged else { throw LightFailure.changed }
+            guard let picture = imported.first, let info = picture.originalFileInfo,
                   info.width == result.registration.width, info.height == result.registration.height,
-                  let identity = PreviewSourceIdentity(picture), identity.size > Int64(info.width * info.height * 6)
+                  result.identity.size > Int64(info.width * info.height * 6)
             else { throw SameViewProblem.partial }
             results.append(picture)
-            identities.append(identity)
         }
 
         // Publication is one exclusive directory rename. No partially
@@ -224,7 +251,7 @@ package extension LibraryStore {
         try Task.checkCancellation()
         try staging.check(stage)
         guard validThreeLight(review), let first = location(of: review.originals[0].id),
-              results.compactMap(PreviewSourceIdentity.init) == identities,
+              staged.allSatisfy(\.unchanged),
               Set(try files.contentsOfDirectory(atPath: stage.path)) == Set(results.map(\.filename))
         else { throw LightFailure.changed }
         try VerifiedStorage.publish(stage, to: destination, replace: false)
@@ -268,7 +295,7 @@ package extension LibraryStore {
     /// At most one decoder, three mapped monochrome planes and one output
     /// strip at a time, regardless of the number of negatives in this job.
     private func writeNegative(_ group: [FilmAsset], profile: FlatFieldProfile?, gains: [Double], work: URL, to output: URL,
-                               progress: @escaping @MainActor (Double) -> Void) async throws -> ThreeLightNegative.Result {
+                               progress: @escaping @MainActor (Double) -> Void) async throws -> StagedNegative {
         let paths = group.indices.map { work.appendingPathComponent("\($0).plane") }
         defer { for path in paths { try? FileManager.default.removeItem(at: path) } }
         var planes = [SameViewPlane]()
@@ -285,8 +312,18 @@ package extension LibraryStore {
         let (steps, feed) = AsyncStream.makeStream(of: Double.self, bufferingPolicy: .bufferingNewest(1))
         let inputs = planes
         let task = Task.detached(priority: .userInitiated) {
+            var created: OriginalIdentity?
             defer { feed.finish() }
-            return try ThreeLightNegative.write(inputs, gains: gains, to: output, info: info) { feed.yield($0) }
+            do {
+                let result = try ThreeLightNegative.write(inputs, gains: gains, to: output, info: info,
+                    didCreate: { created = try OriginalIdentity(output) }, progress: { feed.yield($0) })
+                guard let identity = PreviewSourceIdentity(FilmAsset(url: output)),
+                      try OriginalIdentity(output) == created else { throw LightFailure.changed }
+                return StagedNegative(identity: identity, registration: result.registration)
+            } catch {
+                if let created, (try? OriginalIdentity(output)) == created { try? FileManager.default.removeItem(at: output) }
+                throw error
+            }
         }
         return try await withTaskCancellationHandler {
             for await step in steps { progress(0.36 + 0.64 * step) }

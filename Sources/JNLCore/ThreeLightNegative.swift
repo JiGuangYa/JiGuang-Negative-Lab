@@ -77,7 +77,8 @@ public enum ThreeLightNegative {
     }
 
     public static func write(_ planes: [SameViewPlane], gains: [Double], to file: URL,
-                             info: LinearTIFF.Info = .init(), progress: (Double) -> Void = { _ in }) throws -> Result {
+                             info: LinearTIFF.Info = .init(), didCreate: () throws -> Void = {},
+                             progress: (Double) -> Void = { _ in }) throws -> Result {
         guard planes.count == 3 else { throw SameViewProblem.count }
         guard gains.count == 3, gains.allSatisfy(gainRange.contains) else { throw SameViewProblem.calibration }
         let registration = try SameViewRegistration.align(planes) { progress(0.6 * $0) }
@@ -89,6 +90,9 @@ public enum ThreeLightNegative {
         info.description = (info.description ?? "") + " RGB gains \(gains), scale \(scale)"
         let w = registration.width, h = registration.height
         let output = try LinearTIFF(width: w, height: h, file: file, info: info, linearSRGB: true, exclusive: true)
+        // The publishing layer can now track the exclusively created file
+        // through readback and discard only its own partial writes.
+        try didCreate()
         for top in stride(from: 0, to: h, by: 64) {
             let rows = min(64, h - top)
             var strip = [UInt16](repeating: 0, count: rows * w * 3)

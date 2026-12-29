@@ -92,6 +92,91 @@ struct ThreeLightStudioTests {
         for i in 0..<3 { #expect(abs(Double(sample[i]) - signal(89, 60, i, 0)) < 0.001) }
     }
 
+    /// Crosses the preview and registration size limits and a partial
+    /// decoder strip. Single-pixel alternation exposes any resampling.
+    @Test func fullResolutionLinearReadbackBeforeEdits() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("codes.tif")
+        let w = 2503, h = 859
+        let writer = try LinearTIFF(width: w, height: h, file: file, linearSRGB: true)
+        func code(_ x: Int, _ y: Int, _ channel: Int) -> UInt16 {
+            let levels: [UInt16] = [83, 9411, 20785, 46339, 56486, 64733]
+            return levels[(x + 3 * y + channel) % levels.count]
+        }
+        var row = [UInt16](repeating: 0, count: w * 3)
+        for y in 0..<h {
+            for x in 0..<w {
+                for channel in 0..<3 { row[3 * x + channel] = code(x, y, channel) }
+            }
+            try writer.append(row)
+        }
+        try writer.finish()
+        var asset = FilmAsset(url: file)
+        asset.isConverted = true
+        asset.adjustments.exposure = 2
+        asset.adjustments.rotationQuarterTurns = 1
+        let decoder = engine()
+        var worst = 0.0
+        for channel in 0..<3 {
+            let path = root.appendingPathComponent("\(channel).plane")
+            let plane = try await decoder.lightPlane(for: asset, channel: channel, flatFieldProfile: nil, in: path)
+            try #require(plane.width == w && plane.height == h)
+            let data = try Data(contentsOf: path)
+            try #require(data.count == w * h * 4)
+            data.withUnsafeBytes { bytes in
+                for y in [0, 1, 126, 127, 128, 255, 256, h - 2, h - 1] {
+                    for x in [0, 1, 2, 3, 4, 5, 1250, w - 2, w - 1] {
+                        let measured = bytes.loadUnaligned(fromByteOffset: 4 * (y * w + x), as: Float.self)
+                        worst = max(worst, abs(Double(measured) - Double(code(x, y, channel)) / 65535))
+                    }
+                }
+            }
+        }
+        print("RGB native \(w)x\(h), 243 linear samples, max absolute error \(worst)")
+        #expect(worst < 0.001)
+    }
+
+    @Test func headlessReviewPreservesLegacyRecordsWithoutFileInfo() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let library = root.appendingPathComponent("library.json")
+        var originals = try (0..<3).map { FilmAsset(url: try shoot($0, root)) }
+        originals[2].record = FrameRecord()
+        originals[2].record?.number = "12"
+        originals[2].caption = "Keep the handwritten frame number"
+        let data = try JSONEncoder().encode([FilmRoll(name: "Legacy", sourceFolder: root, assets: originals)])
+        #expect(data.range(of: Data("threeLightFrom".utf8)) == nil)
+        #expect(data.range(of: Data("originalFileInfo".utf8)) == nil)
+        try data.write(to: library)
+        let session = try await StudioScript(library: library, makeEngine: engine)
+        defer { _ = session.close() }
+        @discardableResult
+        func run(_ command: [String: Any]) async throws -> [String: Any] {
+            let line = String(decoding: try JSONSerialization.data(withJSONObject: command), as: UTF8.self)
+            let reply = await session.run(line)
+            let object = try #require(JSONSerialization.jsonObject(with: reply) as? [String: Any])
+            try #require(object["ok"] as? Bool == true)
+            return object["result"] as? [String: Any] ?? [:]
+        }
+        try await run(["type": "select", "mode": "all"])
+        try await run(["command": "threeLight"])
+        let state = try await run(["method": "studio.state"])
+        let draft = try #require(state["threeLightDraft"] as? [String: Any])
+        let id = try #require(draft["id"] as? String)
+        try await run(["type": "threeLight", "action": "combine", "id": id, "gains": gains, "orders": ["BGR"]])
+        try await run(["wait": true])
+        let saved = try JSONDecoder().decode([FilmRoll].self, from: Data(contentsOf: library))
+        let photos = try #require(saved.first?.assets)
+        try #require(photos.count == 4)
+        #expect(photos[2].record == originals[2].record && photos[2].caption == originals[2].caption)
+        #expect(photos[3].record?.number == "12" && photos[3].caption == originals[2].caption)
+        #expect(photos[3].threeLightFrom == originals.reversed().map(\.id))
+        try roundTrip(photos[3].url)
+    }
+
     @Test func watchedTripletsWaitForAnExplicitReviewedMapping() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let folder = root.appendingPathComponent("camera", isDirectory: true)
@@ -133,7 +218,8 @@ struct ThreeLightStudioTests {
         var clock = Date(timeIntervalSince1970: 1_800_000_000)
         func poll() async throws {
             clock += 1
-            await store.pollTether(try #require(FolderWatch.files(in: folder)), at: clock, for: session)
+            let listing = try #require(FolderWatch.files(in: folder))
+            await store.pollTether(listing, at: clock, for: session)
         }
         let partial = folder.appendingPathComponent("F8.tif")
         try Data().write(to: partial)

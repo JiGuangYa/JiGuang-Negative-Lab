@@ -811,4 +811,31 @@ test('three-light negatives require review and calibrated gains for every triple
   await expect(negatives).toHaveCount(0)
   await page.keyboard.press('Control+Shift+z')
   await expect(negatives).toHaveCount(2)
+
+  for (const [lang, title, action] of [
+    ['zh-Hans', '合成 RGB 底片', '确认并合成'],
+    ['zh-Hant', '合成 RGB 底片', '確認並合成'],
+    ['ja', 'RGB 撮影を合成', '確認して合成'],
+  ]) {
+    await load(page, 'lang=' + lang)
+    await cells.first().click()
+    await cells.nth(2).click({ modifiers: ['Shift'] })
+    await page.keyboard.press('Control+Shift+g')
+    const panel = page.getByRole('dialog', { name: title })
+    const submit = panel.getByRole('button', { name: action })
+    await expect(submit).toBeDisabled()
+    const order = panel.getByRole('combobox')
+    await expect(order).toHaveAccessibleName(/\S/)
+    await order.selectOption('GBR')
+    const fields = panel.getByRole('textbox')
+    await expect(fields).toHaveCount(3)
+    for (const field of await fields.all()) {
+      await expect(field).toHaveAccessibleName(/[RGB]/)
+      await field.fill('1.25')
+    }
+    await expect(submit).toBeEnabled()
+    expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+    await page.keyboard.press('Escape')
+    await expect(panel).toHaveCount(0)
+  }
 })

@@ -148,6 +148,34 @@ struct ThreeLightTests {
         #expect(try Data(contentsOf: target) == original)
     }
 
+    @Test func clippingCutoffIsChannelSpecificAndMeasuredInTheInterior() throws {
+        try withFolder { folder in
+            // A 200×160 frame has 160×128 = 20,480 interior samples.
+            let w = 200, h = 160
+            func write(_ clipped: Int, bit: UInt8?, peg: Float = 1) throws -> SameViewPlane {
+                let file = folder.appendingPathComponent(UUID().uuidString)
+                let writer = try LightPlaneWriter(width: w, height: h, channel: 1, file: file)
+                var rgba = [Float](repeating: 0.35, count: 4 * w * h)
+                var mask = [UInt8](repeating: 0, count: w * h)
+                for n in 0..<clipped {
+                    let pixel = (16 + n / 160) * w + 20 + n % 160
+                    if let bit { mask[pixel] = bit }
+                    rgba[4 * pixel + 1] = peg
+                }
+                try rgba.withUnsafeBufferPointer { try writer.append($0, sensorMask: bit == nil ? nil : mask[...]) }
+                return try writer.finish()
+            }
+            let below = try write(204, bit: nil)
+            #expect(below.peak == 1)
+            #expect(throws: SameViewProblem.clipped) { try write(205, bit: nil) }
+            #expect(throws: SameViewProblem.clipped) { try write(205, bit: nil, peg: 0) }
+            #expect(throws: SameViewProblem.clipped) { try write(205, bit: 2, peg: 1.7) }
+            let otherLight = try write(205, bit: 1, peg: 1.7)
+            #expect(otherLight.peak > 1.6)
+            print("RGB clipping 204/20480 accepted, 205/20480 refused for selected channel only")
+        }
+    }
+
     @Test func rejectsIncompleteWeakWrongMovedAndClippedInputs() throws {
         try withFolder { folder in
             let one = try plane(folder, 0)
