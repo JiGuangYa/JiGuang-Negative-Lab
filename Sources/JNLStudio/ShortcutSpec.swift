@@ -213,7 +213,7 @@ package extension LibraryStore {
         // Anything else would flicker between two states.
         case .previous, .next, .previousRow, .nextRow, .nudgeCrop, .brushSmaller, .brushLarger: break
         case _ where repeating: return true
-        case .compare: originalHeldSince = .now
+        case .compare: originalHeldSince = inputTime()
         case .castView: holdCastView(key)
         default: break
         }
@@ -236,7 +236,7 @@ package extension LibraryStore {
         case "\\":
             guard let since = originalHeldSince else { return false }
             originalHeldSince = nil
-            if since.duration(to: .now) >= Self.holdDuration { perform(.compare, source: .keyboard) }
+            if since.duration(to: inputTime()) >= Self.holdDuration { perform(.compare, source: .keyboard) }
             return true
         default:
             return false
@@ -254,7 +254,7 @@ package extension LibraryStore {
         case .previous, .next: perform(command, source: .keyboard)
         case _ where repeating || !staysInLightbox(command): break
         case .compare:
-            originalHeldSince = .now
+            originalHeldSince = inputTime()
             perform(command, source: .keyboard)
         case .rate, .label, .favorite: mark(with: [command])
         default: perform(command, source: .keyboard)

@@ -259,6 +259,8 @@ package final class LibraryStore {
     @ObservationIgnored var testStripPage = TestStripPage.color
     @ObservationIgnored var testStripStep = TestStripStep.medium
     @ObservationIgnored var testStripImages: [(key: ThumbnailRenderFingerprint, image: StudioImage)] = []
+    /// One monotonic time source for key presses, repeats and releases.
+    @ObservationIgnored var inputTime: () -> ContinuousClock.Instant = { .now }
     /// The key held down to change a value, see SpeedEdit.
     package internal(set) var speedEditHold: SpeedEditHold?
     /// The value that stands next to the picture for a moment.

@@ -110,7 +110,7 @@ package extension LibraryStore {
         }
         guard case .fineTune(let control, let up)? = ShortcutSpec.workspace.first(where: { $0.scope == .printer && $0.key == key })?.command
         else { return false }
-        let now = ContinuousClock.now
+        let now = inputTime()
         if repeating, let hold = printerHold, hold.key == key {
             // The keyboard may repeat faster than an eye can follow.
             guard hold.last.duration(to: now) >= Self.printerRepeat else { return true }

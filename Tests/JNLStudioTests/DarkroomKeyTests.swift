@@ -86,7 +86,7 @@ struct PrinterKeyTests {
     @Test func eachPressIsOneStepAndEachHoldOneUndo() async throws {
         let library = try await DarkroomLibrary(["A.png", "B.png"])
         defer { library.close() }
-        let store = library.store
+        let store = library.store, clock = TestInputClock(store)
         let start = store.selectedAsset!.adjustments
         var now: FilmAdjustments { store.selectedAsset!.adjustments }
         #expect(!store.showsPrinterKeys && store.routeShortcut("k") && store.showsPrinterKeys)
@@ -95,9 +95,8 @@ struct PrinterKeyTests {
         #expect(abs(now.exposure - start.exposure - 0.15) < 1e-9 && store.printer?.changed == .exposure)
         #expect(store.spatialEditingMode == .none, "Q is not the dust brush here")
         // A held key runs on, but not as fast as the keyboard repeats.
-        store.printerHold?.last = .now
         #expect(store.routeShortcut("q", repeating: true) && abs(now.exposure - start.exposure - 0.15) < 1e-9)
-        store.printerHold?.last = .now - .milliseconds(100)
+        clock.advance(.milliseconds(100))
         #expect(store.routeShortcut("q", repeating: true) && abs(now.exposure - start.exposure - 0.3) < 1e-9)
         store.routeShortcutRelease("q")
         #expect(store.editPosition == steps + 1)
@@ -120,6 +119,21 @@ struct PrinterKeyTests {
         await store.selectAsset(store.filteredAssets[1].id)
         #expect(store.showsPrinterKeys && store.printer?.changed == nil)
         #expect(store.routeShortcut("escape") && store.printer == nil && !store.routeShortcut("e"))
+        try await library.settle()
+    }
+
+    @Test func printerRepeatCountsFromTheLastAcceptedStep() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store, clock = TestInputClock(store)
+        #expect(store.routeShortcut("k") && store.routeShortcut("q"))
+        for count in 1...2 {
+            clock.advance(.milliseconds(89))
+            #expect(store.routeShortcut("q", repeating: true) && store.printer?.count == count)
+            clock.advance(.milliseconds(1))
+            #expect(store.routeShortcut("q", repeating: true) && store.printer?.count == count + 1)
+        }
+        store.routeShortcutRelease("q")
         try await library.settle()
     }
 

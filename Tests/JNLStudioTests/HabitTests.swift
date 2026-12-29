@@ -182,23 +182,39 @@ struct HabitTests {
     @Test func holdingTheOriginalKeyShowsItOnlyWhileItIsDown() async throws {
         let library = try await DarkroomLibrary()
         defer { library.close() }
-        let store = library.store
+        let store = library.store, clock = TestInputClock(store)
         // A tap switches and stays.
         #expect(store.routeShortcut("\\") && store.isShowingOriginal)
-        // Date each key-down relative to its release, however long the test took.
-        store.originalHeldSince? = .now
+        clock.advance(.milliseconds(349))
         #expect(store.routeShortcutRelease("\\") && store.isShowingOriginal)
         store.routeShortcut("\\")
-        store.originalHeldSince? = .now
         store.routeShortcutRelease("\\")
         #expect(!store.isShowingOriginal)
         // Held: key repeats do not flicker, the release returns.
         store.routeShortcut("\\")
-        store.originalHeldSince? = .now - LibraryStore.holdDuration - .milliseconds(60)
+        clock.advance(LibraryStore.holdDuration + .milliseconds(60))
         #expect(store.routeShortcut("\\", repeating: true) && store.isShowingOriginal)
         store.routeShortcutRelease("\\")
         #expect(!store.isShowingOriginal)
+        // Exactly 350 ms is a hold, even without a repeat.
+        #expect(store.routeShortcut("\\") && store.isShowingOriginal)
+        clock.advance(.milliseconds(350))
+        #expect(store.routeShortcutRelease("\\") && !store.isShowingOriginal)
         try await library.settle()
+    }
+
+    @Test func theOriginalKeyHasTheSameCutoffInTheLightbox() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store, clock = TestInputClock(store)
+        store.openLightbox()
+        #expect(store.routeShortcut("\\") && store.lightbox?.showsOriginal == true)
+        clock.advance(.milliseconds(349))
+        #expect(store.routeShortcutRelease("\\") && store.lightbox?.showsOriginal == true)
+        #expect(store.routeShortcut("\\") && store.lightbox?.showsOriginal == false)
+        clock.advance(.milliseconds(350))
+        #expect(store.routeShortcutRelease("\\") && store.lightbox?.showsOriginal == true)
+        store.closeLightbox()
     }
 
     @Test func aHeldLetterDoesNotFlickerItsTool() async throws {

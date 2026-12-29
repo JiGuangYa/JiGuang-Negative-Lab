@@ -116,6 +116,14 @@ final class TestPlatform: StudioPlatformServices {
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void) { self.refresh = refresh }
 }
 
+/// Keep input time far from the system clock so mixing them is observable.
+@MainActor
+final class TestInputClock {
+    private var instant = ContinuousClock.now + .seconds(3_600)
+    init(_ store: LibraryStore) { store.inputTime = { self.instant } }
+    func advance(_ duration: Duration) { instant += duration }
+}
+
 /// Hold a fake renderer at the same boundary where the native diagnostics
 /// interrupt Core Image. Resuming a cancelled task is intentional because
 /// late results must still be rejected by the store.

@@ -75,14 +75,13 @@ struct SpeedEditTests {
     @Test func aTapKeepsItsMeaningAndTwoResetWhereItHasNone() async throws {
         let library = try await DarkroomLibrary()
         defer { library.close() }
-        let store = library.store
+        let store = library.store, clock = TestInputClock(store)
         store.setExposure(0.8)
         store.setContrast(0.3)
         // Nothing happens on one tap of a free letter.
         #expect(store.pressSpeedEdit("e") && store.releaseSpeedEdit("e"))
         #expect(store.selectedAsset?.adjustments.exposure == 0.8)
-        // Both taps belong to one pair, even if the test was suspended.
-        store.speedEditTap?.at = .now
+        clock.advance(.milliseconds(399))
         #expect(store.pressSpeedEdit("e") && store.releaseSpeedEdit("e"))
         #expect(store.selectedAsset?.adjustments.exposure == FilmAdjustments().exposure)
         store.perform(.undo)
@@ -104,6 +103,31 @@ struct SpeedEditTests {
         store.resetHeldSpeedEdit()
         #expect(store.releaseSpeedEdit("p") && store.selectedAsset?.isFavorite == false)
         #expect(store.selectedAsset?.adjustments.contrast == FilmAdjustments().contrast)
+        try await library.settle()
+    }
+
+    @Test func speedEditMeasuresHoldsAndDoubleTapsAtRelease() async throws {
+        let library = try await DarkroomLibrary()
+        defer { library.close() }
+        let store = library.store, clock = TestInputClock(store)
+        store.setShortcut("speedEdit.contrast", binding: .init(key: "p", modifiers: 0))
+        #expect(store.pressSpeedEdit("p"))
+        clock.advance(.milliseconds(349))
+        #expect(store.releaseSpeedEdit("p") && library.asset.isFavorite)
+        #expect(store.pressSpeedEdit("p"))
+        clock.advance(.milliseconds(350))
+        #expect(store.releaseSpeedEdit("p") && library.asset.isFavorite)
+
+        // The second press starts within 400 ms but its release falls on the cutoff.
+        store.setExposure(0.8)
+        #expect(store.pressSpeedEdit("e") && store.releaseSpeedEdit("e"))
+        clock.advance(.milliseconds(380))
+        #expect(store.pressSpeedEdit("e"))
+        clock.advance(.milliseconds(20))
+        #expect(store.releaseSpeedEdit("e") && library.asset.adjustments.exposure == 0.8)
+        clock.advance(.milliseconds(399))
+        #expect(store.pressSpeedEdit("e") && store.releaseSpeedEdit("e"))
+        #expect(library.asset.adjustments.exposure == FilmAdjustments().exposure)
         try await library.settle()
     }
 
