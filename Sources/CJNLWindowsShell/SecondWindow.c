@@ -14,6 +14,31 @@ typedef struct {
 } Display;
 typedef struct { Display items[16]; int count; } Displays;
 
+// Only the isolated CDP display provider can substitute a monitor layout.
+// Without the property the test sees the machine's actual enumeration.
+// The fixture numbers are shared with ui/e2e-real/second-display.spec.ts.
+enum { TEST_SINGLE = 1, TEST_WALL, TEST_SCALED, TEST_MOVED, TEST_PROJECTOR, TEST_RECONNECTED };
+
+static int display_fixture(void) {
+    return shell.displayTest ? (int)(INT_PTR)GetPropW(shell.hwnd, L"JNL.E2E.Displays") : 0;
+}
+
+static void test_displays(Displays *all, int layout) {
+    *all = (Displays){0};
+    RECT desk;
+    if (!GetWindowRect(shell.hwnd, &desk)) return;
+    // Keep all destinations clear of the workspace even on small runners.
+    LONG x = desk.right + 16;
+    BOOL moved = layout == TEST_MOVED;
+    all->items[all->count++] = (Display){.id = L"desk", .name = L"Desk", .workspace = !moved,
+        .area = {x, 0, x + 800, 600}};
+    if (layout == TEST_PROJECTOR || layout == TEST_RECONNECTED)
+        all->items[all->count++] = (Display){.id = L"other", .name = L"Projector", .area = {x, 0, x + 900, 600}};
+    if (layout == TEST_WALL || layout == TEST_SCALED || moved || layout == TEST_RECONNECTED)
+        all->items[all->count++] = (Display){.id = L"wall", .name = L"Wall", .workspace = moved,
+            .area = layout == TEST_SCALED ? (RECT){x, 0, x + 1000, 750} : (RECT){x, 0, x + 960, 640}};
+}
+
 static BOOL CALLBACK add_display(HMONITOR monitor, HDC dc, LPRECT area, LPARAM context) {
     Displays *all = (Displays *)context;
     MONITORINFOEXW info = {sizeof(info)};
@@ -30,6 +55,11 @@ static BOOL CALLBACK add_display(HMONITOR monitor, HDC dc, LPRECT area, LPARAM c
 // Device names change with every plug. The path of the monitor does not, and
 // comes with the name that its maker gave it.
 static void list_displays(Displays *all) {
+    int layout = display_fixture();
+    if (layout) {
+        test_displays(all, layout);
+        return;
+    }
     all->count = 0;
     EnumDisplayMonitors(NULL, NULL, add_display, (LPARAM)all);
     UINT32 pathCount = 0, modeCount = 0;
@@ -97,6 +127,14 @@ static BOOL place(void) {
 static void fill(void) {
     RECT bounds;
     if (!controller || !GetClientRect(window, &bounds)) return;
+    if (shell.displayTest) {
+        ICoreWebView2Controller3 *scale = NULL;
+        if (SUCCEEDED(QUERY(controller, ICoreWebView2Controller3, scale))) {
+            scale->lpVtbl->put_ShouldDetectMonitorScaleChanges(scale, FALSE);
+            scale->lpVtbl->put_RasterizationScale(scale, display_fixture() == TEST_SCALED ? 1.25 : 1.0);
+            RELEASE(scale);
+        }
+    }
     controller->lpVtbl->put_Bounds(controller, bounds);
     controller->lpVtbl->put_IsVisible(controller, !IsIconic(window));
 }
