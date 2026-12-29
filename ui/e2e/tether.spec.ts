@@ -102,3 +102,32 @@ for (const theme of ['light', 'dark']) {
     await expect(panel).toContainText('.tif')
   })
 }
+
+test('tether auto export waits for a restart after a full disk while photos keep arriving', async ({ page }) => {
+  await load(page, 'lang=en&fullDisk')
+  await page.keyboard.press('Control+t')
+  await feature(page, 'tether.folder').getByRole('button').click()
+  await feature(page, 'tether.export').getByRole('switch').click()
+  await click(page, 'tether.start')
+  const bar = page.getByRole('status').filter({ hasText: 'Auto export stopped' })
+  await expect(bar).toContainText('The export disk is full.')
+  await expect(feature(page, 'tether.status')).toContainText('3 received')
+  await click(page, 'tether.options')
+  const toggle = feature(page, 'tether.export').getByRole('switch')
+  await expect(toggle).toBeDisabled()
+  if (process.env.JNL_SHOTS) {
+    await page.screenshot({ path: process.env.JNL_SHOTS + '/disk-full.png', animations: 'disabled' })
+  }
+  await page.keyboard.press('Escape')
+  await click(page, 'queue.show')
+  await click(page, 'queue.resume')
+  await page.keyboard.press('Escape')
+  await expect(bar).toContainText('1 exported')
+  await click(page, 'tether.options')
+  await expect(toggle).toBeEnabled()
+  await expect(toggle).not.toBeChecked()
+  await toggle.click()
+  await expect(bar).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await click(page, 'tether.stop')
+})

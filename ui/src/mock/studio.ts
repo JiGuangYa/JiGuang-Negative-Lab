@@ -533,15 +533,20 @@ export function mock(q: URLSearchParams): Transport {
       })
     }
     state = { ...marked(refresh ? browse(next) : next), revision: state.revision + 1, renderRevisions }
-    if (state.tether?.session) {
-      const session = state.tether.session
-      const stopped = state.queuePaused && session.received > 0 && state.tether.autoExports
+    if (state.tether) {
+      const { settings, session } = state.tether
+      const missingPlan = settings.exportPlanID && !state.exportPlans.plans.some((p) => p.id === settings.exportPlanID)
+      const stop = settings.autoExport && (missingPlan ? 'plan' : state.queuePaused ? 'space' : undefined)
+      const updated = {
+        ...settings, ...(missingPlan && { exportPlanID: undefined }), ...(stop && { autoExport: undefined }),
+      }
+      const exportProblem = !updated.converts ? 'convert' : state.queuePaused ? 'space' : undefined
       state.tether = {
-        ...state.tether,
-        ...(stopped && { autoExports: false, exportProblem: 'space', settings: { ...state.tether.settings, autoExport: undefined } }),
-        session: {
+        ...state.tether, settings: updated, exportProblem, autoExports: !!updated.autoExport && !exportProblem,
+        destination: state.exportDestinationFolder.replaceAll('/', '\\'),
+        session: session && {
           ...session, exported: tetherSuccess.size, exportFailed: tetherFailures.size, outdated: staleTether().length,
-          stopped: stopped ? 'space' : session.stopped,
+          stopped: stop || session.stopped,
         },
       }
     }
