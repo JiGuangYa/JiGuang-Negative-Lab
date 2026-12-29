@@ -12,7 +12,8 @@ package enum WindowsImageEncoder {
         _ request: RenderRequest, to url: URL, recipe: ExportRecipe, metadata: ExportMetadata? = nil,
         version: String? = nil, sourceURL: URL? = nil
     ) throws -> Bool {
-        try encode(request, to: url, recipe: recipe.normalized, metadata: metadata, version: version,
+        let recipe = recipe.normalized
+        return try encode(request, to: url, recipe: recipe, metadata: metadata, version: version,
                    kind: recipe.format == .jpeg ? 0 : 1, sourceURL: sourceURL)
     }
 
@@ -149,8 +150,10 @@ package enum WindowsImageEncoder {
         }
         try Task.checkCancellation()
         let packet = catalog.map { XMP.packet($0, version: version) }
-        guard packet != nil || !exif.isEmpty || kind == 2 else { return true }
-        return try XMP.embed(packet ?? Data(), at: url, kind: kind, exif: exif, dates: catalog,
-                             fields: [(315, catalog?.creator), (33432, catalog?.rights)])
+        guard recipe.isFlatMaster || packet != nil || !exif.isEmpty || kind == 2 else { return true }
+        let written = try XMP.embed(packet ?? Data(), at: url, kind: kind, exif: exif, dates: catalog,
+                                    fields: [(270, recipe.imageDescription), (315, catalog?.creator), (33432, catalog?.rights)])
+        if recipe.isFlatMaster && !written { throw RenderError.invalidImage }
+        return written
     }
 }

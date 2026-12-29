@@ -368,6 +368,7 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await expect(feature(page, 'compare.divider')).toBeVisible()
   await use('compare.end')
   await key('Control+Shift+e')
+  await expect(feature(page, 'export.flat-master')).toHaveValue('finished')
   await page.locator('[data-feature="export.plan.select"] input').first().check()
   await use('export.plan.menu')
   await expect(feature(page, 'export.plan.apply')).toBeVisible()

@@ -500,6 +500,7 @@ package final class LibraryStore {
     var previousExport: PreviousExport?
     package var exportSetupReason: StudioMessage?
     var quickExportSkipped = 0
+    var pendingMasterSkips = 0
     /// Seconds that do not count while the computer sleeps. Tests set the clock.
     @ObservationIgnored var uptime: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
     package var isExportQueuePausedForSave = false

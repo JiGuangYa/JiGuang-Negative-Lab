@@ -22,6 +22,15 @@ struct Pipeline: Sendable {
 
     init(_ request: RenderRequest) throws {
         var request = request
+        let flatMaster: Bool
+        if case .export(let recipe) = request.target, recipe.isFlatMaster {
+            guard request.isConverted, !request.isSlide else { throw RenderError.invalidSettings }
+            request.adjustments = request.adjustments.forFlatMaster
+            request.colorLook = nil
+            flatMaster = true
+        } else {
+            flatMaster = false
+        }
         if request.adjustments.pausedSections?.contains(.lut) == true { request.colorLook = nil }
         request.adjustments = request.adjustments.rendered
         let a = request.adjustments
@@ -63,7 +72,8 @@ struct Pipeline: Sendable {
         guard aperture.width > 0, aperture.height > 0, aperture.x >= 0, aperture.y >= 0,
             aperture.maxX <= 1.000001, aperture.maxY <= 1.000001
         else { throw RenderError.invalidSettings }
-        processing = Processing(request, upright: upright, analysis: analysis, aperture: framing.edited)
+        processing = Processing(request, upright: upright, analysis: analysis, aperture: framing.edited, flatMaster: flatMaster)
+        if flatMaster, processing.flatDensity?.isValid != true { throw RenderError.invalidSettings }
         geometry = Geometry(upright.extent, framing.canvas == nil ? a : a.afterLevelling, framing,
                             converted: analysis != nil)
         direct =
@@ -342,7 +352,7 @@ struct Pipeline: Sendable {
             } else {
                 strip = try scaled(pictureFirst, pictureCount)
             }
-            var tile = try Renderer.encode(w, count, space, depth) { x, y in
+            var tile = try Renderer.encode(w, count, space, depth, flatMaster: plan.recipe?.isFlatMaster == true) { x, y in
                 if let mount {
                     let px = x - mount.pictureX
                     let py = first + y - mount.pictureY
@@ -448,7 +458,7 @@ extension Renderer {
 
     static func encode(
         _ w: Int, _ h: Int, _ space: ExportColorSpace, _ depth: ExportBitDepth,
-        read: @Sendable (Int, Int) -> RGB
+        flatMaster: Bool = false, read: @Sendable (Int, Int) -> RGB
     ) throws -> RenderedPixels {
         let curve = space == .adobeRGB1998 ? Curve.adobe : Curve.encoding
         @Sendable func channel(_ x: Float) -> Float {
@@ -456,6 +466,7 @@ extension Renderer {
             return curve.at(x)
         }
         @Sendable func encoded(_ x: Int, _ y: Int) -> RGB {
+            if flatMaster { return read(x, y).bounded }
             let c = RGBColor.fromLinearSRGB(read(x, y), to: space).bounded
             return RGB(channel(c.x), channel(c.y), channel(c.z))
         }

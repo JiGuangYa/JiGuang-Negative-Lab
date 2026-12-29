@@ -3,6 +3,16 @@ import JNLCore
 
 // MARK: - Which photos an export takes
 
+package extension FilmAsset {
+    var canExportMaster: Bool { isConverted && isSlide != true && !isRetouched }
+}
+
+package extension StudioMessage {
+    static func skippedMasters(_ count: Int) -> Self {
+        StudioMessage("studio.skippedMasters", "平光母片跳过 %@ 张，仅限已去色罩的负片", count)
+    }
+}
+
 /// What an export leaves out, and why.
 package struct ExportSkipped: Codable, Equatable, Sendable {
     package var undeveloped: [UUID] = []

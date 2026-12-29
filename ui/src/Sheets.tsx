@@ -26,7 +26,7 @@ import { displayPath } from './design/paths'
 import { client, sheet, command, useUI, get, ui, confirmAction, current, textScale } from './store'
 import { quit } from './Menus'
 import { rank } from './palette'
-import { standard, groups, recipe, printSize, sizes, ranges, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
+import { standard, groups, recipe, printSize, sizes, ranges, exportPictures, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
 import { cropChoices, cropTitle } from './cropFormats'
 import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, speedEditKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
@@ -53,7 +53,7 @@ import { NewPhotos } from './NewPhotos'
 import { MoveRoll } from './MoveRoll'
 import { Yearbook } from './Yearbook'
 import { Recipes } from './Recipes'
-import { filename, appendToken } from './bridge/helpers'
+import { filename, appendToken, outputRecipe } from './bridge/helpers'
 import type { ExportPreflight, ExportRecipe, InterfaceLanguage, PaletteGroup, PalettePlace, PaletteResults, Preferences, SameNamePolicy } from './bridge/generated/studio'
 import { Failures } from './Failures'
 import s from './Sheets.module.css'
@@ -64,16 +64,18 @@ function Cancel() {
 function Done() {
   return <B primary label={t('done')} onClick={close} />
 }
-const summarize = (d: ExportRecipe) =>
-  [
+function summarize(draft: ExportRecipe) {
+  const d = outputRecipe(draft)
+  return [
     d.format.toUpperCase(),
     t('bitDepth', d.bitDepth),
-    t(d.colorSpace),
+    d.picture === 'flatMaster' ? t('export.flatMaster') : t(d.colorSpace),
     ...(d.grayscale ? [t('export.grayAuto')] : []),
     d.printSize ? printTitle(d.printSize) : d.maxLongEdge ? t('pixels', d.maxLongEdge) : t('full'),
     ...(d.sharpening ? [t('sharpen.summary', t('sharpen.' + d.sharpening.target))] : []),
     ...(d.frame ? [t('frameShape.' + d.frame.shape) + ' ' + t('matte.' + d.frame.matte)] : []),
   ].join(' · ')
+}
 /** Saved settings that are written along with the ones below. */
 function Plans({ recipe, apply }: { recipe: ExportRecipe; apply: (recipe: ExportRecipe) => void }) {
   const { plans, selected, usesSubfolders } = useUI((s) => s.state.exportPlans)
@@ -190,41 +192,56 @@ function Skipped() {
 function Recipe({ settings = false }: { settings?: boolean }) {
   const state = useUI((s) => s.state),
     ids = state.exportDraftIDs ?? []
-  const [d, change] = useState(state.exportRecipe),
+  const [draft, change] = useState(state.exportRecipe),
+    d = outputRecipe(draft),
+    flat = d.picture === 'flatMaster',
+    reason = flat ? t('export.flatHint') : undefined,
     [folder, setFolder] = useState(state.exportDestinationFolder)
   const a = get().assets.get(ids[0]) ?? current(get()),
     r = a && get().rollFor.get(a.id)
-  const update = (v: Partial<ExportRecipe>) => change({ ...d, ...v })
+  const update = (v: Partial<ExportRecipe>) => change({ ...draft, ...v })
   const summary = summarize(d),
     outputs = settings ? 1 : 1 + state.exportPlans.selected.length
   const policy = state.exportSameName,
     check = settings ? undefined : state.exportPreflight,
     nothing = !!check && !check.files && check.skipped > 0
-  const checkExport = (sameName?: SameNamePolicy) => void command({ type: 'checkExport', recipe: d, folder, sameName })
+  const checkExport = (sameName?: SameNamePolicy) => void command({ type: 'checkExport', recipe: draft, folder, sameName })
   const open = !settings && ids.length > 0,
     photos = ids.join()
   useEffect(() => {
     if (open) checkExport()
-  }, [open, d, folder, photos, state.exportPlans])
+  }, [open, draft, folder, photos, state.exportPlans])
   function save() {
     if (nothing) return
-    void command({ type: 'export', recipe: d, folder, ids: settings ? [] : ids, sameName: settings ? undefined : policy })
+    void command({ type: 'export', recipe: draft, folder, ids: settings ? [] : ids, sameName: settings ? undefined : policy })
     ui({ sheet: undefined })
   }
   const form = (
     <>
       {!settings && state.exportSetupReason && <p role="status" className="warn">{studioText(state.exportSetupReason)}</p>}
       {!settings && <Skipped />}
-      {!settings && <Plans recipe={d} apply={change} />}
+      {!settings && <Plans recipe={draft} apply={change} />}
+      <Pick
+        data-feature="export.flat-master"
+        value={draft.picture ?? 'finished'}
+        options={exportPictures}
+        format={(picture) => t('export.' + picture)}
+        change={(picture) => update({ picture: picture === 'finished' ? undefined : picture })}
+      />
+      {reason && <small role="status" className="caption dim">{reason}</small>}
       <div className="wrap">
         <B
           data-feature="export.share"
+          disabled={flat}
+          title={reason}
           icon={<ArrowDownload20Regular />}
           children={t('export.share')}
           onClick={() => update({ ...recipe, maxLongEdge: undefined, printSize: undefined, embedsMetadata: d.embedsMetadata, frame: d.frame })}
         />
         <B
           data-feature="export.archive"
+          disabled={flat}
+          title={reason}
           icon={<Archive20Regular />}
           children={t('export.archive')}
           onClick={() =>
@@ -243,6 +260,8 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       <div className={s.form}>
         <Pick
           data-feature="export.format"
+          disabled={flat}
+          title={reason}
           value={d.format}
           options={formats}
           change={(format) => update({ format, bitDepth: format === 'jpeg' ? 8 : d.bitDepth })}
@@ -250,15 +269,19 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         <Pick
           data-feature="export.depth"
           value={String(d.bitDepth)}
-          disabled={d.format === 'jpeg'}
+          disabled={flat || d.format === 'jpeg'}
+          title={reason}
           options={depths.map(String)}
           format={(v) => t('bitDepth', v)}
           change={(v) => update({ bitDepth: v === '8' ? 8 : 16 })}
         />
         <Pick
           data-feature="export.colorspace"
+          disabled={flat}
+          title={reason}
           value={d.colorSpace}
           options={spaces}
+          format={flat ? () => 'JNL Flat Density' : undefined}
           change={(colorSpace) => update({ colorSpace })}
         />
         <Pick
@@ -270,7 +293,8 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         />
         <Pick
           data-feature="export.sharpening"
-          title={t('sharpen.hint')}
+          disabled={flat}
+          title={reason ?? t('sharpen.hint')}
           value={d.sharpening?.target ?? 'off'}
           options={['off', ...sharpeningTargets]}
           format={(v) => t('sharpen.' + v)}
@@ -292,17 +316,21 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       {d.printSize && (
         <PrintSize size={d.printSize} change={(printSize) => update({ printSize })} check={check?.print} photos={ids.length} />
       )}
-      {d.format === 'jpeg' && (
-        <Slider
-          data-feature="export.quality"
-          value={d.jpegQuality}
-          reset={recipe.jpegQuality}
-          range={ranges.quality}
-          change={(jpegQuality) => update({ jpegQuality })}
-        />
+      {draft.format === 'jpeg' && (
+        <fieldset disabled={flat} title={reason} style={{ display: 'contents' }}>
+          <Slider
+            data-feature="export.quality"
+            value={draft.jpegQuality}
+            reset={recipe.jpegQuality}
+            range={ranges.quality}
+            change={(jpegQuality) => { if (!flat) update({ jpegQuality }) }}
+          />
+        </fieldset>
       )}
       <Check
         data-feature="export.grayscale"
+        disabled={flat}
+        title={reason}
         value={!!d.grayscale}
         change={(gray) => update({ grayscale: gray || undefined })}
       />
@@ -318,6 +346,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       )}
       {!settings && (
         <FrameSettings
+          disabledReason={reason}
           frame={d.frame}
           change={(frame) => update({ frame })}
           photos={ids.flatMap((id) => {
@@ -331,6 +360,8 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         {t('export.suffix')}
         <input
           data-feature="export.suffix"
+          disabled={flat}
+          title={reason}
           type="text"
           className="end"
           value={d.filenameSuffix}
@@ -398,9 +429,14 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         </>
       )}
       <p data-feature="export.summary">
-        {!settings && t(ids.length === 1 ? 'frame' : 'frames', ids.length) + (outputs > 1 ? ' × ' : ' · ')}
-        {outputs > 1 ? t('export.outputs', outputs, outputs * ids.length) : summary}
+        {check?.skippedMasters ? t('export.fileCount', check.files) : (
+          <>
+            {!settings && t(ids.length === 1 ? 'frame' : 'frames', ids.length) + (outputs > 1 ? ' × ' : ' · ')}
+            {outputs > 1 ? t('export.outputs', outputs, outputs * ids.length) : summary}
+          </>
+        )}
       </p>
+      {!!check?.skippedMasters && <small role="status">{t('studio.skippedMasters', check.skippedMasters)}</small>}
       {check?.grayFiles !== undefined && (
         <small role="status">{t('export.grayCount', check.grayFiles, check.files - check.grayFiles)}</small>
       )}
@@ -519,7 +555,7 @@ function Queue() {
                   {displayPath(j.destinationURL)}
                 </small>
                 <small>
-                  {j.recipe.format.toUpperCase()} · {t(j.recipe.grayscale ? 'export.gray' : j.recipe.colorSpace)} · {t('bitDepth', j.recipe.bitDepth)}
+                  {j.recipe.format.toUpperCase()} · {t(j.recipe.picture === 'flatMaster' ? 'export.flatMaster' : j.recipe.grayscale ? 'export.gray' : j.recipe.colorSpace)} · {t('bitDepth', j.recipe.bitDepth)}
                 </small>
                 {j.status === 'running' && <progress aria-label={t('running') + ' · ' + j.asset.filename} />}
                 {j.failureMessage && (

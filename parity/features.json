@@ -3804,6 +3804,18 @@
     ]
   },
   {
+    "id": "export.flat-master",
+    "area": "export",
+    "titleZh": "导出平光母片",
+    "titleEn": "Export a flat density master",
+    "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportPicturePicker",
+    "windows": "ui/src/Sheets.tsx#Recipe",
+    "tests": [
+      "Tests/JNLExportWriterTests/FlatMasterWriterTests.swift",
+      "ui/e2e/flat-master.spec.ts"
+    ]
+  },
+  {
     "id": "export.format",
     "area": "export",
     "titleZh": "格式",

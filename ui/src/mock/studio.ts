@@ -55,7 +55,7 @@ import { drawnFrame, guideLines, pictureOf, place } from './geometry'
 import { around } from '../bridge/picture'
 import { clamp } from '../design/Controls'
 import { presetText, studioText, t } from '../i18n'
-import { filename, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
+import { filename, outputRecipe, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
 import { canShareRange, consistency, lightGroups, rangeRole, shareRange, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
 import { negative } from './negative'
@@ -613,7 +613,7 @@ export function mock(q: URLSearchParams): Transport {
   const patch = (p: Partial<StudioState>) => publish({ ...state, ...p })
   let stoppedOnce = false, failures = Number(q.get('failures')), failedOnce = false,
     queueTimer = 0
-  const exported = { completed: 0, failed: 0, file: '' }
+  const exported = { completed: 0, failed: 0, skippedMasters: 0, file: '' }
   // A 45 MB installer over a slow line.
   const packageSize = 45_120_000
   let received = 0,
@@ -679,13 +679,17 @@ export function mock(q: URLSearchParams): Transport {
             kind: 'event',
             event: 'studio.notice',
             payload: {
-              message: [{ key: bad ? 'studio.failed' : 'studio.done', arguments: [String(bad ? exported.failed : exported.completed)] }],
+              message: [
+                { key: bad ? 'studio.failed' : 'studio.done', arguments: [String(bad ? exported.failed : exported.completed)] },
+                ...(exported.skippedMasters ? [{ key: 'studio.literal', arguments: [' · '] },
+                  { key: 'studio.skippedMasters', arguments: [String(exported.skippedMasters)] }] : []),
+              ],
               action: bad ? 'queue' : 'reveal',
             },
           })
           // As if a click on the notification of the system had led back here.
           if (q.has('noticed')) receive({ v: 1, kind: 'event', event: 'studio.opened', payload: { queue: bad } })
-          exported.completed = exported.failed = 0
+          exported.completed = exported.failed = exported.skippedMasters = 0
         }
         pump()
       },
@@ -696,6 +700,13 @@ export function mock(q: URLSearchParams): Transport {
   let left: FailedPhoto[] = []
   /** The files on the pretended disk. */
   const disk = new Set<string>()
+  const canExportMaster = (a: FilmAsset) => a.isConverted && !a.isSlide && !a.retouchedFrom
+  function skippedMasters(ids: string[], recipe: ExportRecipe) {
+    const { plans, selected } = state.exportPlans
+    if (recipe.picture !== 'flatMaster' && !plans.some((p) => selected.includes(p.id) && p.recipe.picture === 'flatMaster')) return 0
+    const keys = new Set(ids)
+    return state.rolls.flatMap((r) => r.assets).filter((a) => keys.has(a.id) && !canExportMaster(a)).length
+  }
   /** Under which name each file is written, as `ExportTargets` decides. */
   function exportTargets(ids: string[], recipe: ExportRecipe, folder: string, policy: SameNamePolicy) {
     const { plans, selected, usesSubfolders } = state.exportPlans,
@@ -717,11 +728,13 @@ export function mock(q: URLSearchParams): Transport {
         names.set(roll.id, name)
       }
     }
-    return ids.flatMap((key, index) => outputs.map(({ recipe, folder: destination }, output) => {
-      const r = state.rolls.find((r) => r.assets.some((a) => a.id === key))!,
+    return ids.flatMap((key, index) => outputs.flatMap(({ recipe: draft, folder: destination }, output) => {
+      const recipe = outputRecipe(draft),
+        r = state.rolls.find((r) => r.assets.some((a) => a.id === key))!,
         asset = r.assets.find((a) => a.id === key)!,
         name = names.get(r.id)
       if (!output) counts.set(r.id, (counts.get(r.id) ?? 0) + 1)
+      if (recipe.picture === 'flatMaster' && !canExportMaster(asset)) return []
       const base = folder + (name ? '/' + name : '') + destination.slice(folder.length) + '/' +
         filename(asset, r, name ? counts.get(r.id)! : index + 1, recipe)
       let url = base,
@@ -740,8 +753,8 @@ export function mock(q: URLSearchParams): Transport {
       }
       used.add(url)
       const grayscale = grayOutput(asset, recipe)
-      const outputRecipe: ExportRecipe = { ...recipe, grayscale, colorSpace: grayscale ? 'sRGB' : recipe.colorSpace }
-      return { asset, r, recipe: outputRecipe, url, outcome, wantsGray: recipe.grayscale }
+      const resolved: ExportRecipe = { ...recipe, grayscale, colorSpace: grayscale ? 'sRGB' : recipe.colorSpace }
+      return [{ asset, r, recipe: resolved, url, outcome, wantsGray: recipe.grayscale }]
     }))
   }
   /** What an export takes and what it leaves out, as `exportScope(of:)` decides. */
@@ -1141,6 +1154,7 @@ export function mock(q: URLSearchParams): Transport {
           exportPreflight: {
             folderExample: s.exportPlans.usesRollFolders ? files[s.exportPlans.selected.length]?.url.slice(c.folder.length + 1) : undefined,
             files: written.length,
+            skippedMasters: skippedMasters(s.exportDraftIDs ?? [], c.recipe) || undefined,
             grayFiles: written.some((f) => f.wantsGray) ? written.filter((f) => f.recipe.grayscale).length : undefined,
             renamed: count('renamed'),
             skipped: count('skipped'),
@@ -3497,8 +3511,8 @@ export function mock(q: URLSearchParams): Transport {
         if (c.action === 'update') return change({ recipe: c.recipe! })
         if (c.action === 'rename') return change({ name: plans.find((p) => p.id === c.id)!.name + ' 2' })
         if (c.action === 'delete') return save({ plans: plans.filter((p) => p.id !== c.id), selected: selected.filter((x) => x !== c.id) })
-        const { format, bitDepth, maxLongEdge, printSize } = c.recipe!
-        const name = [format.toUpperCase(), format === 'tiff' && bitDepth + '-bit', maxLongEdge && maxLongEdge + ' px', printSize && printTitle(printSize)].filter(Boolean).join(' ')
+        const { format, bitDepth, maxLongEdge, printSize, picture } = outputRecipe(c.recipe!)
+        const name = [picture === 'flatMaster' && t('export.flatMaster'), format.toUpperCase(), format === 'tiff' && bitDepth + '-bit', maxLongEdge && maxLongEdge + ' px', printSize && printTitle(printSize)].filter(Boolean).join(' ')
         return save({ plans: [...plans, { id: id(), name, recipe: c.recipe! }] })
       }
       case 'export': {
@@ -3529,9 +3543,13 @@ export function mock(q: URLSearchParams): Transport {
             cancellationRequested: false,
           })
         }
-        if (jobs.length) previous = { recipe: c.recipe, folder: c.folder, policy }
+        const omitted = c.ids.length ? skippedMasters([...c.ids, ...(s.exportSkipped?.undeveloped ?? [])], c.recipe) : 0
+        if (jobs.length) {
+          previous = { recipe: c.recipe, folder: c.folder, policy }
+          exported.skippedMasters += omitted
+        } else if (omitted) notice(t('studio.skippedMasters', omitted))
         patch({
-          previousExportSummary: previous ? [previous.recipe.format.toUpperCase(), previous.recipe.maxLongEdge && previous.recipe.maxLongEdge + ' px']
+          previousExportSummary: previous ? [previous.recipe.picture === 'flatMaster' ? t('export.flatMaster') : previous.recipe.format.toUpperCase(), previous.recipe.maxLongEdge && previous.recipe.maxLongEdge + ' px']
             .filter(Boolean).join(' ') + ' → ' + previous.folder.split('/').pop() : undefined,
           exportDraftIDs: undefined,
           exportSkipped: undefined,

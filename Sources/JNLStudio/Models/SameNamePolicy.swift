@@ -34,6 +34,8 @@ package struct ExportPreflight: Codable, Equatable, Sendable {
     package var print: ExportPrintCheck?
     package var folderExample: String?
     package var grayFiles: Int?
+    /// Developed positives that can get a finished file but no master.
+    package var skippedMasters: Int?
 
     package var isShortOfSpace: Bool {
         guard let estimatedBytes, let freeBytes else { return false }

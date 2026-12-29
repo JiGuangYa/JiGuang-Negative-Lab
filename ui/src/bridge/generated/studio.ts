@@ -120,6 +120,7 @@ export interface ExportRecipe {
   frame?: ExportFrame
   sharpening?: ExportSharpening
   printSize?: ExportPrintSize
+  picture?: ExportPicture
 }
 export type ExportFileFormat = "jpeg" | "tiff"
 export type ExportBitDepth = 8 | 16
@@ -146,6 +147,7 @@ export interface ExportPrintSize {
   pixelsPerInch: number
 }
 export type PrintLengthUnit = "centimetres" | "inches"
+export type ExportPicture = "finished" | "flatMaster"
 export type SameNamePolicy = "rename" | "skip" | "replace"
 export interface SelectCommand {
   id?: string
@@ -1689,6 +1691,7 @@ export interface ExportPreflight {
   print?: ExportPrintCheck
   folderExample?: string
   grayFiles?: number
+  skippedMasters?: number
 }
 export interface ExportPrintCheck {
   width: number

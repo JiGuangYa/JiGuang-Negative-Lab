@@ -19,6 +19,7 @@ package struct ExportPlan: Codable, Equatable, Identifiable, Sendable {
     package static func suggestedName(for recipe: ExportRecipe) -> String {
         let recipe = recipe.normalized
         var parts = [recipe.format.rawValue.uppercased()]
+        if recipe.isFlatMaster { parts.insert(L10n.catalogueTitle("windows.export.flatMaster", fallback: "平光母片"), at: 0) }
         if recipe.format == .tiff { parts.append("\(recipe.bitDepth.rawValue)-bit") }
         if let edge = recipe.maxLongEdge { parts.append("\(edge) px") }
         if let print = recipe.printSize { parts.append(print.title) }
@@ -54,7 +55,7 @@ package struct ExportPlans: Codable, Equatable, Sendable {
     package var normalized: ExportPlans {
         var value = self, seen = Set<UUID>()
         value.plans = plans.filter { seen.insert($0.id).inserted }.prefix(Self.limit).map {
-            ExportPlan(id: $0.id, name: String($0.name.prefix(ExportPlan.nameLimit)), recipe: $0.recipe.normalized)
+            ExportPlan(id: $0.id, name: String($0.name.prefix(ExportPlan.nameLimit)), recipe: $0.recipe.normalizedDraft)
         }
         value.selected = value.plans.map(\.id).filter(selected.contains)
         return value
@@ -112,7 +113,20 @@ package extension LibraryStore {
     }
 
     /// Files the export panel will write.
-    var exportDraftFileCount: Int { exportDraftAssets.count * (1 + exportPlans.active.count) }
+    var exportDraftFileCount: Int {
+        let count = 1 + exportPlans.active.count
+        return exportDraftAssets.count * count - skippedMasterCount(for: exportRecipe) * masterPlanCount(for: exportRecipe)
+    }
+
+    internal func masterPlanCount(for recipe: ExportRecipe) -> Int {
+        (recipe.isFlatMaster ? 1 : 0) + exportPlans.active.filter { $0.recipe.isFlatMaster }.count
+    }
+
+    /// Count each photo once, even if several plans request a master.
+    func skippedMasterCount(for recipe: ExportRecipe) -> Int {
+        guard masterPlanCount(for: recipe) > 0 else { return 0 }
+        return exportDraftAssets.count { !$0.canExportMaster }
+    }
 
     func selectExportPlan(_ id: UUID, _ isSelected: Bool) {
         guard exportPlans.plans.contains(where: { $0.id == id }) else { return }
@@ -141,7 +155,7 @@ package extension LibraryStore {
     func saveExportPlan(_ name: String, _ recipe: ExportRecipe) {
         let name = Self.planName(name)
         guard !name.isEmpty, exportPlans.plans.count < ExportPlans.limit else { return }
-        let plan = ExportPlan(name: uniquePlanName(name), recipe: recipe.normalized)
+        let plan = ExportPlan(name: uniquePlanName(name), recipe: recipe.normalizedDraft)
         exportPlans.plans.append(plan)
         statusNotice = StudioMessage("studio.savedPlan", "已存储导出方案“%@”", plan.name)
     }
@@ -149,7 +163,7 @@ package extension LibraryStore {
     /// Gives a plan the settings that are in the panel now.
     func updateExportPlan(_ id: UUID, _ recipe: ExportRecipe) {
         guard let index = exportPlans.plans.firstIndex(where: { $0.id == id }) else { return }
-        exportPlans.plans[index].recipe = recipe.normalized
+        exportPlans.plans[index].recipe = recipe.normalizedDraft
         statusNotice = StudioMessage("studio.updatedPlan", "已更新导出方案“%@”", exportPlans.plans[index].name)
     }
 

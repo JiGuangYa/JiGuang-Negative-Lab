@@ -37,7 +37,7 @@ enum XMP {
             let offset = UInt64(header.withUnsafeBytes { $0.loadUnaligned(fromByteOffset: 4, as: UInt32.self) })
             let n = try read(offset, 2).withUnsafeBytes { $0.loadUnaligned(as: UInt16.self) }
             // Artist and Copyright are text with a closing zero.
-            var added: [(tag: UInt16, type: UInt16, data: Data)] = [(700, 1, packet)]
+            var added: [(tag: UInt16, type: UInt16, data: Data)] = packet.isEmpty ? [] : [(700, 1, packet)]
             for field in fields {
                 if let text = field.text, !text.isEmpty { added.append((field.tag, 2, Data(text.utf8) + Data([0]))) }
             }

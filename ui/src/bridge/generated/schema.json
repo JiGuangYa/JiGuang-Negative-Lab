@@ -513,6 +513,9 @@
         },
         "printSize": {
           "$ref": "#/$defs/ExportPrintSize"
+        },
+        "picture": {
+          "$ref": "#/$defs/ExportPicture"
         }
       },
       "required": [
@@ -649,6 +652,12 @@
       "enum": [
         "centimetres",
         "inches"
+      ]
+    },
+    "ExportPicture": {
+      "enum": [
+        "finished",
+        "flatMaster"
       ]
     },
     "SameNamePolicy": {
@@ -9280,6 +9289,9 @@
           "type": "string"
         },
         "grayFiles": {
+          "type": "integer"
+        },
+        "skippedMasters": {
           "type": "integer"
         }
       },
