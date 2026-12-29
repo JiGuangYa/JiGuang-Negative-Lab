@@ -191,9 +191,9 @@ package extension LibraryStore {
     }
 
     /// Exactly the photos of the last import, wherever the selection is now.
-    internal func convertImport() {
+    internal func convertImport(completion: (@MainActor () -> Void)? = nil) {
         let photos = importedNegatives
-        if !photos.isEmpty { startBatchConversion(of: photos) }
+        if !photos.isEmpty { startBatchConversion(of: photos, completion: completion) }
     }
 
     /// Someone who opens the first roll sees an orange picture and does not

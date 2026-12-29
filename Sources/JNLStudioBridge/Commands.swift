@@ -39,6 +39,9 @@ extension StudioBridge {
         case .cropDrag:
             try dragCrop(read(CropDragCommand.self))
         case .resetGeometry: try run(.resetGeometry)
+        case .firstRoll:
+            let c = try read(FirstRollCommand.self)
+            s.followFirstRoll(c.hint, c.action)
         case .prepareExport:
             let c = try read(PrepareExportCommand.self)
             if let id = c.reveal { s.revealLastExport(of: id) }

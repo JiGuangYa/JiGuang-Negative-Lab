@@ -488,6 +488,7 @@ export function mock(q: URLSearchParams): Transport {
   }
   /** What the button of the import notice converts, while it is shown. */
   let imported: string[] = []
+  let firstRoll: { id: string; photos: string[] } | undefined
   let offered: NoticeAction | undefined
   const notice = (message: string, action?: NoticeAction) => {
     offered = action
@@ -564,6 +565,23 @@ export function mock(q: URLSearchParams): Transport {
     const active = state.rolls.filter((r) => !r.removedAt), photos = state.rolls.flatMap((r) => r.assets)
     state.maskHint = (active.length === 1 && !state.batch && state.selectedSection !== 'trash' && !photos.some((x) => x.isConverted) &&
       photos.some((x) => x.id === state.selectedAssetID && !x.isSlide)) || undefined
+    // Mirror Studio's short-lived offer. The last-import notice expires
+    // independently, so its list cannot stand in for the first roll.
+    const first = firstRoll, filter = state.libraryFilter
+    const review = first && state.rolls.length === 1 && active[0]?.id === first.id &&
+      !state.exportJobs.length && !state.previousExportSummary && !state.protection &&
+      first.photos.length === photos.length && photos.every((a, i) =>
+        a.id === first.photos[i] && !a.trashedAt && !a.lastExport && !a.stitchedInto)
+    state.firstRollReviewCount = review && state.exportDraftIDs ? photos.length : undefined
+    state.firstRollHint = review && state.selectedSection === 'roll' && state.selectedRollID === first.id &&
+      !state.batch && !state.testStrip && !state.lightbox && !state.exportDraftIDs && !state.tether?.session &&
+      !state.searchText && !filter.minimumRating && !filter.favoritesOnly && !filter.lockedOnly &&
+      filter.colorLabel === undefined && !filter.exportState && filter.developmentState === 'any' &&
+      state.selectedAssetIDs.length === 1 && state.selectedAssetID && !state.degraded[state.selectedAssetID] &&
+      photos.some((x) => x.id === state.selectedAssetID && developed(x)) &&
+      photos.every((x) => !state.missingOriginals.includes(x.id) && (!x.isLocked || developed(x)))
+      ? { rollID: first.id, photoID: state.selectedAssetID, total: photos.length, remaining: photos.filter((x) => !developed(x)).length }
+      : undefined
     for (const r of state.rolls) for (const x of r.assets) {
       const sharedRange = rangeRole(r, x), density = state.density[x.id]
       if (density && density.sharedRange !== sharedRange) state.density = { ...state.density, [x.id]: { ...density, sharedRange } }
@@ -715,6 +733,7 @@ export function mock(q: URLSearchParams): Transport {
         }
         if (!state.exportJobs.some((j) => j.status === 'queued') && exported.completed + exported.failed) {
           const bad = exported.failed > 0
+          offered = bad ? 'queue' : 'reveal'
           receive({
             v: 1,
             kind: 'event',
@@ -725,7 +744,7 @@ export function mock(q: URLSearchParams): Transport {
                 ...(exported.skippedMasters ? [{ key: 'studio.literal', arguments: [' · '] },
                   { key: 'studio.skippedMasters', arguments: [String(exported.skippedMasters)] }] : []),
               ],
-              action: bad ? 'queue' : 'reveal',
+              action: offered,
             },
           })
           // As if a click on the notification of the system had led back here.
@@ -1191,6 +1210,27 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'photo':
         throw Error('Photo menus require Studio')
+      case 'firstRoll': {
+        const { hint, action } = c, now = s.firstRollHint
+        if (!now || now.photoID !== hint.photoID || now.rollID !== hint.rollID ||
+            now.total !== hint.total || now.remaining !== hint.remaining) return
+        if (action === 'dismiss') {
+          firstRoll = undefined
+          return publish(s)
+        }
+        if (action === 'photo') return run({ type: 'prepareExport' })
+        if (hint.total === 1) return
+        const show = () => {
+          const ready = state.firstRollHint
+          if (!ready || ready.remaining || ready.rollID !== hint.rollID || ready.photoID !== hint.photoID || ready.total !== hint.total) return
+          // As in exportRoll(), select every ready photo in display order.
+          const ids = state.filteredAssets
+          patch({ selectedAssetID: ids[0], selectedAssetIDs: ids })
+          beginExport(ids)
+        }
+        if (!hint.remaining) return show()
+        return batch(undefined, roll!.assets.filter((x) => !developed(x)).map((x) => x.id), show)
+      }
       case 'prepareExport': {
         if (c.reveal) {
           const file = s.rolls.flatMap((r) => r.assets).find((x) => x.id === c.reveal)?.lastExport
@@ -2715,6 +2755,8 @@ export function mock(q: URLSearchParams): Transport {
           detail += t('rig.used', defaultRig.name)
         }
         const r = { ...added[0], assets: added.flatMap((x) => x.assets) }
+        firstRoll = !s.rolls.length && added.length === 1 && !c.rollID
+          ? { id: r.id, photos: r.assets.map((x) => x.id) } : undefined
         s.rolls = c.rollID
           ? s.rolls.map((item) =>
               item.id === c.rollID ? { ...item, assets: [...item.assets, ...r.assets.map((x) => treatedAs(x, filmKind(item)))] } : item,
@@ -2773,6 +2815,7 @@ export function mock(q: URLSearchParams): Transport {
           break
         }
         if (a?.isSlide || held(s, focus)) return
+        if (firstRoll && offered?.startsWith('convert')) notice('')
         s.degraded = { ...s.degraded }
         delete s.degraded[focus!]
         change((item) => ({ isConverted: true, isEdited: true, filmAnalysis: analysis(), adjustments: balanced(item, roll!, s.preferences) }), current)
@@ -3643,6 +3686,9 @@ export function mock(q: URLSearchParams): Transport {
         return
       }
       case 'queue': {
+        // A first export can finish while the import notice still has a
+        // target, or with all three developed photos selected.
+        if (c.action === 'follow' && offered === 'reveal') return notice(t('mockPath', exported.file))
         if (c.action === 'follow' && offered === 'unlock') return run({ type: 'lock' })
         if (c.action === 'follow' && offered === 'locked') {
           const ids = skipped.filter((x) => s.filteredAssets.includes(x))

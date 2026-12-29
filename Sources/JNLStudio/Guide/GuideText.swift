@@ -13,9 +13,10 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 2. 点一张照片，再选[去色罩](app:command/convert)。橙色消失，负片变成正片。
 3. 画面歪了，或者露出片边，选[框到画格](app:command/fitFrame)。
 4. 颜色偏了，打开[白平衡](app:panel/whiteBalance)移动色温和色调；太亮或太暗，在[基础调整](app:panel/tone)里移动曝光。
-5. 选[导出当前照片](app:command/exportSelection)，确认格式和保存位置。
+5. 只选中这一张时，[导出当前照片](app:command/exportSelection)只处理这张。想导出第一卷，在照片下方选整卷导出。JNL 会先给剩下的负片去色罩，反转片和已显影的照片保持原样。
+6. 核对照片张数、文件数和保存位置。初始设置是原始尺寸的 JPEG、sRGB 色域、95% 品质。勾选附加方案会多生成文件。选**加入导出队列**才开始写入，也可以取消并继续调整。
 
-一张满意了，再选[全部去色罩](app:command/batch)处理其余的照片。
+可以随时关闭提示。以后在胶卷菜单里选[导出整卷](app:command/exportRoll)，有未去色罩的负片时选**先去色罩**。原片离线时请先重新定位。只想处理当前可见的负片，选[全部去色罩](app:command/batch)。
 
 <!-- topic: window -->
 ## 认识窗口
@@ -911,9 +912,10 @@ JNL turns camera copies and scans of film into positives. The originals stay whe
 2. Click a photo and choose [Develop negative](app:command/convert). The orange goes and the negative becomes a positive.
 3. If the picture is tilted or shows the film edge, choose [Fit to film frame](app:command/fitFrame).
 4. If the colour is off, open [White balance](app:panel/whiteBalance) and move Temperature and Tint. If it is too light or too dark, move Exposure in [Tone](app:panel/tone).
-5. Choose [Export current photo](app:command/exportSelection) and check the format and the folder.
+5. With just this photo selected, [Export current photo](app:command/exportSelection) exports only this photo. To finish your first roll, use the option below the photo to develop the remaining negatives and export all the photos. Slides and finished photos keep their edits.
+6. Check how many photos and files you will get and where they will go. For full-size JPEGs, the starting settings are sRGB and 95% quality. Extra plans add files. Choose **Add to queue** to start writing, or cancel to keep editing.
 
-Once you like one photo, choose [Develop all](app:command/batch) for the rest.
+You can close the hint. To come back later, open the roll’s menu and choose [Export roll](app:command/exportRoll). If negatives were skipped, choose **Convert first**. Relink any offline originals. To develop the visible photos without exporting, choose [Develop all](app:command/batch).
 
 <!-- topic: window -->
 ## The window
@@ -1799,5 +1801,69 @@ Choose [Reveal diagnostic log](app:command/revealLog) and attach the log to your
 
     package static let english: [Chapter] = [
         english0, english1, english2, english3, english4, english5, english6, english7, english8, english9, english10, english11, english12, english13, english14, english15, english16, english17, english18, english19,
+    ]
+
+    private static let traditional0 = Chapter(id: "00-start-here", text: #"""
+# 五分鐘得到第一張正片
+JNL 能把翻拍或掃描的底片轉成正片。原始檔會留在原處，內容不變，顯影步驟都可以還原。
+
+1. 在「檔案」選單中選取[匯入底片](app:command/importPhotos)，選擇放底片的資料夾。也可以把資料夾直接拖進視窗。每個資料夾各成一卷。
+2. 點選一張照片，再選[去色罩](app:command/convert)。橙色消失，負片就變成正片。
+3. 畫面歪斜或露出片邊時，選[框到畫格](app:command/fitFrame)。
+4. 顏色偏了，可在[白平衡](app:panel/whiteBalance)調整色溫和色調。太亮或太暗時，在[基礎調整](app:panel/tone)改變曝光。
+5. 只選取一張時，[匯出目前照片](app:command/exportSelection)只會處理這張。若要匯出第一卷，請在照片下方選擇匯出整卷。JNL 會先為剩下的負片去色罩，反轉片和已顯影的照片保持原樣。
+6. 確認照片張數、檔案數和儲存位置。預設為原始尺寸的 JPEG、sRGB 色域、95% 品質。勾選其他方案會多產生檔案。選取**加入匯出佇列**才會寫入，也可以取消並繼續調整。
+
+可以隨時關閉提示。日後請在膠卷選單中選[匯出整卷](app:command/exportRoll)，若有尚未去色罩的負片，請選**先去色罩**。原始檔離線時，請先重新連結。若只要處理目前看得到的負片，請選[全部去色罩](app:command/batch)。
+
+<!-- topic: window -->
+## 認識視窗
+- 左邊是膠卷和相簿，旁邊是接觸印樣，中間是大圖，右邊是檢閱器。
+- 檢閱器有顯影、色彩、局部、畫幅和資訊五個頁面。
+- 找不到功能時，打開[指令面板](app:command/palette)輸入名稱。忘了名稱，可以搜尋這本手冊。
+- 點選手冊中的藍色連結會顯示對應的指令或面板，不會改動照片。
+
+<!-- topic: undo -->
+## 如何復原
+- [還原](app:command/undo)一次退回一步，整卷操作也只算一步。
+- [重設調整](app:command/reset)會清除這張照片的所有調整。負片會恢復橙色，再去一次色罩即可。
+- 滿意的照片可以[鎖定顯影](app:command/lock)，之後的調整和整卷操作都不會改動它。
+- 想試另一種效果，先[儲存顯影快照](app:command/saveSnapshot)，或[建立虛擬副本](app:command/virtualCopy)保留兩種效果。
+"""#)
+
+    package static let traditional: [Chapter] = [
+        traditional0,
+    ]
+
+    private static let japanese0 = Chapter(id: "00-start-here", text: #"""
+# 5分で最初のポジを作る
+JNL は、カメラで複写した写真やスキャンしたフィルムをポジに変換します。元のファイルは移動も変更もしません。現像の操作は取り消せます。
+
+1. ファイルメニューで[フィルムを読み込む](app:command/importPhotos)を選び、写真のフォルダを指定します。フォルダをウインドウにドロップしてもかまいません。1つのフォルダが1本のロールになります。
+2. 写真を1枚選び、[ネガ反転](app:command/convert)を選びます。オレンジ色が消えてポジになります。
+3. 写真が傾いていたりフィルムの縁が写っていたりするときは、[コマに合わせる](app:command/fitFrame)を選びます。
+4. 色味は[ホワイトバランス](app:panel/whiteBalance)の色温度と色かぶりで、明るさは[基本補正](app:panel/tone)の露出で調整します。
+5. 1枚だけ選択して[現在の写真を書き出す](app:command/exportSelection)を選ぶと、その写真だけが対象になります。最初のロールをまとめて書き出すには、写真の下で全コマの書き出しを選びます。残りのネガだけを現像し、スライドと現像済みの写真の調整はそのままにします。
+6. 写真の枚数、ファイル数、保存先を確認します。初期設定はフルサイズの JPEG、sRGB、画質 95% です。追加のプランを選ぶとファイル数が増えます。**書き出しキューに追加**を選ぶと書き込みが始まります。キャンセルして調整を続けることもできます。
+
+ヒントはいつでも閉じられます。後から書き出すにはロールのメニューで[ロールを書き出す](app:command/exportRoll)を選びます。未現像のネガがあれば**先にネガ反転**を選び、オフラインの原本は再リンクします。表示中のネガを現像するだけなら[すべてネガ反転](app:command/batch)を使います。
+
+<!-- topic: window -->
+## ウインドウの構成
+- 左から順にロールとアルバム、コンタクトシート、大きな写真、インスペクタが並びます。
+- インスペクタには現像、カラー、部分補正、画面枠、情報の5つのページがあります。
+- 機能が見つからないときは[コマンドパレット](app:command/palette)に名前を入力します。名前がわからない場合は、このガイドを検索してください。
+- ガイドの青いリンクは対応するコマンドやパネルを表示します。写真には変更を加えません。
+
+<!-- topic: undo -->
+## 操作をやり直す
+- [取り消す](app:command/undo)で1つ前の状態に戻ります。ロール全体の操作も1回で取り消せます。
+- [調整をリセット](app:command/reset)はその写真の調整をすべて消去します。ネガがオレンジ色に戻ったら、もう一度ネガ反転します。
+- 仕上がった写真は[現像をロック](app:command/lock)しておくと、ロール全体の調整からも保護できます。
+- 別の仕上がりを試すには、先に[現像スナップショットを保存](app:command/saveSnapshot)するか、[仮想コピーを作成](app:command/virtualCopy)して両方を残します。
+"""#)
+
+    package static let japanese: [Chapter] = [
+        japanese0,
     ]
 }

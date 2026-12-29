@@ -510,7 +510,24 @@ function Recipe({ settings = false }: { settings?: boolean }) {
       onEnter={save}
       footer={
         <>
-          <B data-feature="export.enqueue" primary disabled={!ids.length || !!nothing || submitting} title={nothing} onClick={save} />
+          {state.firstRollReviewCount !== undefined && (
+            <div className={s.review} id="first-roll-review" role="status" aria-atomic="true" data-roll-review="">
+              <strong>
+                {t('firstRoll.scope', ids.length, state.firstRollReviewCount)}
+                {check && ' · ' + t('export.fileCount', check.files)}
+              </strong>
+              <span>
+                {summary}{d.format === 'jpeg' && ' · ' + Math.round(d.jpegQuality * 100) + '%'}
+                {outputs > 1 && ' · ' + t('firstRoll.additional', outputs - 1)}
+              </span>
+              {/* Elide the start of a long path, keeping the destination visible. */}
+              <span className="cut" dir="rtl" data-tip={displayPath(folder)}>
+                <bdi dir="ltr">{displayPath(folder)}</bdi>
+              </span>
+            </div>
+          )}
+          <B data-feature="export.enqueue" primary disabled={!ids.length || !!nothing || submitting} title={nothing} onClick={save}
+            aria-describedby={state.firstRollReviewCount ? 'first-roll-review' : undefined} />
           <Cancel />
         </>
       }

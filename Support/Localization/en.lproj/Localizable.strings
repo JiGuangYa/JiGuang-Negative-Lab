@@ -2667,6 +2667,13 @@
 "windows.studio.importBusy" = "An import is running. Finish or cancel it before importing again.";
 "windows.import.searching" = "Looking for photos…";
 "windows.preview.mask-hint" = "The orange is the mask of the film. Remove it to see the real colors.";
+"preview.first-roll" = "First roll export options";
+"firstRoll.photo" = "Export this photo…";
+"firstRoll.develop" = "Develop %@ more and export all %@…";
+"firstRoll.roll" = "Export all %@…";
+"firstRoll.dismiss" = "Dismiss export options";
+"firstRoll.scope" = "%@ of %@ in this roll";
+"firstRoll.additional" = "Additional plans · %@";
 "windows.settings.convert-imports" = "Remove the mask after importing";
 "export.notice.convertRoll" = "Convert roll";
 "export.notice.convertAll" = "Convert all";

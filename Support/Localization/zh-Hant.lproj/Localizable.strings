@@ -2622,6 +2622,13 @@
 "windows.studio.importBusy" = "正在匯入照片，請在完成或取消後再匯入。";
 "windows.import.searching" = "正在尋找照片…";
 "windows.preview.mask-hint" = "橙色是底片的色罩，去色罩後顯示正常顏色";
+"preview.first-roll" = "第一卷的匯出選項";
+"firstRoll.photo" = "匯出這張照片…";
+"firstRoll.develop" = "再去色罩 %@ 張並匯出整卷 %@ 張…";
+"firstRoll.roll" = "匯出整卷 %@ 張…";
+"firstRoll.dismiss" = "關閉匯出提示";
+"firstRoll.scope" = "本次選取 %@ 張，整卷共 %@ 張";
+"firstRoll.additional" = "附加方案 %@ 個";
 "windows.settings.convert-imports" = "匯入後自動去色罩";
 "export.notice.convertRoll" = "去色罩整卷";
 "export.notice.convertAll" = "全部去色罩";

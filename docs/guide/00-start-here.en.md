@@ -5,9 +5,10 @@ JNL turns camera copies and scans of film into positives. The originals stay whe
 2. Click a photo and choose [Develop negative](app:command/convert). The orange goes and the negative becomes a positive.
 3. If the picture is tilted or shows the film edge, choose [Fit to film frame](app:command/fitFrame).
 4. If the colour is off, open [White balance](app:panel/whiteBalance) and move Temperature and Tint. If it is too light or too dark, move Exposure in [Tone](app:panel/tone).
-5. Choose [Export current photo](app:command/exportSelection) and check the format and the folder.
+5. With just this photo selected, [Export current photo](app:command/exportSelection) exports only this photo. To finish your first roll, use the option below the photo to develop the remaining negatives and export all the photos. Slides and finished photos keep their edits.
+6. Check how many photos and files you will get and where they will go. For full-size JPEGs, the starting settings are sRGB and 95% quality. Extra plans add files. Choose **Add to queue** to start writing, or cancel to keep editing.
 
-Once you like one photo, choose [Develop all](app:command/batch) for the rest.
+You can close the hint. To come back later, open the roll’s menu and choose [Export roll](app:command/exportRoll). If negatives were skipped, choose **Convert first**. Relink any offline originals. To develop the visible photos without exporting, choose [Develop all](app:command/batch).
 
 <!-- topic: window -->
 ## The window

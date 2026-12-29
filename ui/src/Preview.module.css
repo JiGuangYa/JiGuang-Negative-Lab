@@ -397,6 +397,20 @@
 .hint svg {
   flex: none;
 }
+.firstRoll {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 12px 8px;
+  animation: smoke var(--normal) backwards;
+}
+.firstRoll button {
+  max-width: 100%;
+  white-space: normal;
+  text-wrap: balance;
+}
 .stage .decoding {
   top: 50%;
   animation: smoke var(--normal) 120ms backwards;
