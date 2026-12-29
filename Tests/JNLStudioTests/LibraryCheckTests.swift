@@ -227,6 +227,7 @@ extension LibraryCheckTests {
         #endif
         store.rolls = [roll, other, removed]
         store.saveLibrary()
+        try await library.settle()
         let before = try library.saved()
         let disk = try Data(contentsOf: store.storage.library)
         store.startLibraryCheck(rollID: roll.id, checksums: true)
@@ -248,6 +249,7 @@ extension LibraryCheckTests {
         defer { library.close() }
         let store = library.store
         _ = try library.saved()
+        try await library.settle()
         let before = try Data(contentsOf: store.storage.library)
         var bad = store.rolls[0]
         bad.assets[1].copyOf = UUID()
