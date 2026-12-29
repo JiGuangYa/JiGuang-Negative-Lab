@@ -92,7 +92,7 @@ enum CommandLineTool {
         let task = Task { try await develop(options, service: service) }
         #if os(Windows)
         active.withLock { $0 = task }
-        SetConsoleCtrlHandler({ event in
+        SetConsoleCtrlHandler({ @Sendable event in
             guard event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT else { return false }
             active.withLock { $0 }?.cancel()
             return true
@@ -100,7 +100,7 @@ enum CommandLineTool {
         #else
         signal(SIGINT, SIG_IGN)
         let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
-        interrupt.setEventHandler { task.cancel() }
+        interrupt.setEventHandler { @Sendable in task.cancel() }
         interrupt.resume()
         defer { interrupt.cancel() }
         #endif
