@@ -6346,8 +6346,17 @@ extension JNLStoreDiagnostics {
         try await waitUntil("首次转换前的预览") { store.previewAssetID == asset.id && !store.isRendering }
         try await checkNativeSampling(store, asset: asset)
         store.clearDetailPreview()
+        // The first pass learns the camera settings, the second one follows on
+        // its own with the base of the roll. Hold it to look in between.
+        var passes = 0
+        var gate: CheckedContinuation<Void, Never>?
+        store.beforePreviewCommit = {
+            passes += 1
+            if passes == 2 { await withCheckedContinuation { gate = $0 } }
+        }
+        defer { store.beforePreviewCommit = nil }
         store.convertSelected()
-        try await waitUntil("首次转换") { store.filmAnalysis?.densityStatistics != nil && !store.isRendering }
+        try await waitUntil("首次转换后自动套用卷片基") { gate != nil }
         let first = try requireValue(store.selectedAsset, "首次转换丢失照片")
         let stats = try requireValue(first.filmAnalysis?.densityStatistics, "首次转换缺少测量")
         let reference = try requireValue(store.renderedRollDensityReference(for: first), "首次分析后未取得卷片基")
@@ -6355,7 +6364,16 @@ extension JNLStoreDiagnostics {
                     && stats.filmBaseSource == .frameHighlight && stats.maximumDensityBaseLinear == nil,
                     "首次转换未复现从无片边分析获得会话的情形")
         let visible = CGRect(x: 0.3, y: 0.2, width: 0.12, height: 0.3)
-        try await checkInputRefresh(store, visible: visible, label: "首次分析取得扫描会话")
+        let old = try requireValue(store.previewImage, "首次转换后无预览")
+        for _ in 0..<3 { store.requestDetailPreview(targetLongEdge: 9_000, visibleRect: visible) }
+        try require(store.detailRegionTask == nil && !store.hasPendingDetailBase && store.previewImage === old,
+                    "首次转换后在旧预览上启动了新细节")
+        gate?.resume()
+        try await waitUntil("套用卷片基后的预览") { store.previewImage !== old && !store.isRendering }
+        try await checkDetailPixelsAfterRefresh(store, visible: visible, label: "首次分析取得扫描会话")
+        try require(passes == 2 && store.flushPendingSave(), "首次转换后的刷新次数或图库保存错误")
+        store.beforePreviewCommit = nil
+        print("✓ 首次分析取得扫描会话，自动套用卷片基只多渲染一次，预览、底图与区域像素符合当前图库")
         let saved = try requireValue(try savedAssets(in: dir).first { $0.id == asset.id }, "未保存首次转换")
         try require(saved.filmAnalysis?.densityStatistics?.maximumDensityBaseLinear == reference.filmBaseLinear
                     && store.activeDensityProfile?.filmBaseOrigin == .roll, "刷新后的测量没有采用卷片基")
