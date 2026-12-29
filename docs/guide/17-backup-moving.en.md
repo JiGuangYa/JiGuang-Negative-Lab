@@ -6,6 +6,16 @@
 
 Choose a backup folder under Library in [Settings](app:settings), best on another disk. Every day JNL backs up the library, presets, strip templates, LUTs, albums, copy stand settings and the export queue. To do it at once, choose [Back up now](app:command/backupNow).
 
+<!-- topic: library-check -->
+## Check the library
+In [Settings](app:settings), choose **Check library**. This reads local files only. A missing file has a reachable parent folder. If the folder or drive is unavailable, reconnect it and check again. Use [Find originals](app:command/findOriginals) for moved scans.
+
+Optionally choose a roll folder to list possible unreferenced files. JNL checks references across all rolls, including copies and trash. Review candidates yourself. The check never imports or deletes files.
+
+Matching size and date cannot establish that the contents are unchanged. Select **Read entire files for SHA-256** and review **Record checksums** to set a baseline for future checks. Only a later full check can verify a match.
+
+You can fill an empty catalog filename from the original or update a changed modification date when the checksum matches. Review the list, then choose **Back up and apply**. This never renames or edits an original. Undo the step, or choose the displayed folder under [Restore from backup folder](app:command/restoreArchive) and reopen JNL.
+
 <!-- topic: new-computer -->
 ## Move to a new computer
 Libraries are the same on macOS and Windows and can move either way.

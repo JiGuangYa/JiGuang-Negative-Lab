@@ -186,6 +186,11 @@ export function makeLibrary(q: URLSearchParams): StudioState {
     }),
   )
   if (first && q.has('missingLUT')) first.adjustments = { ...defaults, colorLookID: id() }
+  if (assets[1] && q.has('checkup')) {
+    assets[1].filename = ''
+    assets[2].sourceSHA256 = assets[2].id.replaceAll('-', '').repeat(2)
+    assets[2].originalFileInfo!.modifiedAt = 810000000
+  }
   return {
     bridgeVersion: 1,
     revision: 0,

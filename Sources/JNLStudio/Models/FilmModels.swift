@@ -536,6 +536,10 @@ package struct OriginalFileInfo: Codable, Hashable, Sendable {
         return Self(width: width, height: height, byteCount: values?.fileSize, modifiedAt: values?.contentModificationDate)
     }
 
+    func withVerifiedDate(_ date: Date) -> Self {
+        Self(width: width, height: height, byteCount: byteCount, modifiedAt: date)
+    }
+
     private init(width: Int, height: Int, byteCount: Int?, modifiedAt: Date?) {
         self.width = width
         self.height = height
@@ -581,6 +585,9 @@ package struct FilmAsset: Identifiable, Codable, Hashable, Sendable {
     /// Missing on older imports, including snapshots in the export queue.
     package var dngPreviewRevision: Int?
     package var originalFileInfo: OriginalFileInfo?
+    /// Recorded only after the photographer reviews a complete file check.
+    /// Retain this across moves and relinks so they cannot attest new bytes.
+    package var sourceSHA256: String?
     /// Named states of the development, oldest first. Missing before 0.26.
     package var snapshots: [DevelopmentSnapshot]?
     /// The photo a virtual copy was made from. The copies of one photo share

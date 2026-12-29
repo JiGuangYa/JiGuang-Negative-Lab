@@ -96,7 +96,15 @@ package struct PreviewRenderGeometry: Equatable {
 @Observable
 package final class LibraryStore {
     package var rolls: [FilmRoll] = [] {
-        didSet { libraryContentDidChange() }
+        didSet {
+            checkGeneration &+= 1
+            if libraryCheckPlan != nil {
+                libraryCheckPlan = nil
+                libraryCheck?.phase = .stale
+                libraryCheck?.items = []
+            }
+            libraryContentDidChange()
+        }
     }
     package var selectedRollID: UUID? {
         didSet {
@@ -192,6 +200,11 @@ package final class LibraryStore {
     @ObservationIgnored var archiveTimer: Task<Void, Never>?
     @ObservationIgnored var archiveRetry: Date?
     @ObservationIgnored var archiveLocation: ArchiveLocation?
+    package internal(set) var libraryCheck: LibraryCheckReport?
+    @ObservationIgnored var checkGeneration: UInt64 = 0
+    @ObservationIgnored var libraryCheckTask: Task<Void, Never>?
+    @ObservationIgnored var libraryCheckPlan: LibraryCheckPlan?
+    @ObservationIgnored var afterCheckBackup: (@Sendable (URL) throws -> Void)?
     package var rollHistory: RollHistory?
     @ObservationIgnored var historyTask: Task<Void, Never>?
     @ObservationIgnored var historyPreview: RollHistoryPreview?

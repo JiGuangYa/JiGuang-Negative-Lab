@@ -60,7 +60,7 @@ struct LibraryArchive: Sendable {
         self.init(files: try snapshot.files(), owner: owner, date: date)
     }
 
-    private init(files: [String: Data], owner: UUID, date: Date, id: UUID = UUID()) {
+    init(files: [String: Data], owner: UUID, date: Date, id: UUID = UUID()) {
         self.files = files
         marker = Marker(version: 1, id: id, owner: owner, date: date, checksums: files.mapValues(LibraryJournal.checksum))
     }
@@ -96,6 +96,10 @@ struct LibraryArchive: Sendable {
             guard marker.checksums[name] == LibraryJournal.checksum(data) else { throw CocoaError(.fileReadCorruptFile) }
             files[name] = data
         }
+        try validateContents()
+    }
+
+    func validateContents() throws {
         let decoder = JSONDecoder()
         let rolls = try decoder.decode([FilmRoll].self, from: files["library.json"]!)
         let looks = try decoder.decode(ColorLookDocument.self, from: files["color-looks.json"]!)

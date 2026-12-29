@@ -143,6 +143,25 @@ package final class LibraryWriter: @unchecked Sendable {
         return queue.sync { lastResult }
     }
 
+    /// Staging, streaming and verification ran off the main actor. Serialize
+    /// the last checks and same-directory publication with ordinary saves.
+    @MainActor
+    func publishCheck(_ prepared: LibraryCheckPlan.Prepared, generation: UInt64) throws {
+        guard canWrite() else { throw LibraryCheckPlan.Failure.stale }
+        try queue.sync { [self] in
+            guard generation > writtenGeneration, journal.count == 0, lock.hasExclusiveAccess else {
+                throw LibraryCheckPlan.Failure.stale
+            }
+            try prepared.revalidate()
+            guard lock.hasExclusiveAccess else { throw LibraryCheckPlan.Failure.stale }
+            try VerifiedStorage.publish(prepared.stage, to: url, replace: true)
+            journal.stop()
+            saved = nil
+            writtenGeneration = generation
+            lastResult = .success(())
+        }
+    }
+
     /// Finish what is under way and fold the journal into the library.
     @MainActor
     package func settle() -> Result<Void, Error> {
