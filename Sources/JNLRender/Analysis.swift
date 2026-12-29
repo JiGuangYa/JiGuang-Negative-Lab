@@ -13,9 +13,7 @@ extension Renderer {
         let density = adjustments.resolvedNegativeConversionMethod == .densityV1
         let staleRoll =
             stored?.densityStatistics.map { stats in
-                let base = reference.flatMap {
-                    $0.applies(to: stats, flatFieldRevision: revision, decoder: .portable) ? $0.filmBaseLinear : nil
-                }
+                let base = reference?.base(for: stats, flatFieldRevision: revision, decoder: .portable)
                 return stats.filmBaseSource == .frameHighlight && stats.maximumDensityBaseLinear != base
             } ?? false
         guard let stored else { return false }
@@ -51,22 +49,12 @@ extension Renderer {
         let linear = try scan.resized(width: 256, height: 192, on: canvas).withUnsafeBytes {
             Array($0.bindMemory(to: Float.self))
         }
-        let session = request.scanSession?.identifying
-        let rawDecodeRevision = stored?.effectiveRawDecodeRevision ?? .extendedHighlights
-        let base = reference.flatMap {
-            $0.sourceFlatFieldRevision == revision
-                && $0.scanSession == session
-                && ($0.rawDecodeRevision ?? .legacy).isEquivalent(to: rawDecodeRevision, engine: .portable)
-                ? $0.filmBaseLinear
-                : nil
-        }
         let manual = stored?.manualAperture
-        result.measureDensities(rgba: linear, width: 256, height: 192, on: canvas,
-                                manual: manual.map { _ in framing.aperture }, externalFilmBase: base)
-        result.densityStatistics?.scanSession = session
-        result.densityStatistics?.rawDecodeRevision = .extendedHighlights
         result.sourceFlatFieldRevision = revision
         result.rawDecodeRevision = .extendedHighlights
+        result.measureDensities(rgba: linear, width: 256, height: 192, on: canvas,
+                                manual: manual.map { _ in framing.aperture },
+                                rollReference: reference, session: request.scanSession, decoder: .portable)
         if let manual { result.setManualAperture(manual, on: stored?.manualApertureLevel) }
         try Task.checkCancellation()
         return result

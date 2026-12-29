@@ -187,12 +187,30 @@ package extension LibraryStore {
 
     /// Called by both preview and thumbnail commits, after roll white and
     /// automatic balance have settled. A later render cannot claim it again.
-    internal func exportMeasuredArrival(_ id: UUID) {
+    /// Without `isFinal` a frame whose Dmax still has to be measured against
+    /// the base of its roll waits for that second pass. Exported earlier, the
+    /// same picture would be reported as out of date a moment later.
+    internal func exportMeasuredArrival(_ id: UUID, isFinal: Bool = false) {
         guard tether?.exports.awaitingAnalysis.contains(id) == true, let asset = asset(withID: id),
-              asset.isDeveloped, asset.isSlide == true || asset.filmAnalysis?.version == FilmAnalysis.currentVersion else { return }
+              asset.isDeveloped, asset.isSlide == true || asset.filmAnalysis?.version == FilmAnalysis.currentVersion,
+              isFinal || !awaitsRollMaximum(asset) else { return }
         tether?.exports.awaitingAnalysis.remove(id)
         guard tetherAutoExports else { return }
         enqueueTetherExports([asset])
+    }
+
+    private func awaitsRollMaximum(_ asset: FilmAsset) -> Bool {
+        guard let statistics = asset.filmAnalysis?.densityStatistics, statistics.filmBaseSource == .frameHighlight,
+              let base = renderedRollDensityReference(for: asset) else { return false }
+        return statistics.maximumDensityBaseLinear != base.filmBaseLinear
+    }
+
+    /// The second pass of a photo can be dropped when the selection moves on.
+    internal func exportWaitingArrivals() {
+        guard let exports = tether?.exports else { return }
+        for id in exports.awaitingAnalysis.sorted(by: { exports.sequences[$0] ?? 0 < exports.sequences[$1] ?? 0 }) {
+            exportMeasuredArrival(id, isFinal: true)
+        }
     }
 
     internal func finishTetherExport(_ job: ExportJob) {

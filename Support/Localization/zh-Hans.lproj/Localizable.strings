@@ -1477,6 +1477,9 @@
 "windows.consistency.table" = "以表格显示";
 "windows.consistency.measuring" = "正在测量 %@ 张…";
 "windows.consistency.even" = "整卷一致，没有异常画格";
+"consistency.baseExposure" = "第 %@ 格没有片边，无法用快门和 ISO 核实翻拍曝光，单独计算片基";
+"consistency.baseShadows" = "第 %@ 格没有片边，自动显影时单独计算片基，避免暗部变灰";
+"consistency.baseSetup" = "第 %@ 格的片基或翻拍条件与整卷不符，单独计算";
 "consistency.exposureHint" = "翻拍曝光有变化：%@";
 "consistency.exposure-short" = "翻拍曝光有变化";
 "consistency.lampApertureAdvice" = "，检查灯箱预热，并用胶带固定光圈环";
@@ -1486,6 +1489,7 @@
 "consistency.shutter" = "快门 %@";
 "consistency.aperture" = "光圈 %@";
 "consistency.iso" = "ISO %@";
+"consistency.base-exposure" = "片基与翻拍曝光";
 "consistency.exposure-hint" = "整卷曝光提示";
 "library.roll-exposure-hint" = "胶卷曝光变化提示";
 "windows.consistency.found" = "%@ 张画格与整卷不一致";

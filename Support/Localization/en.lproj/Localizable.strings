@@ -1477,6 +1477,9 @@
 "windows.consistency.table" = "Show as a table";
 "windows.consistency.measuring" = "Measuring %@ frames…";
 "windows.consistency.even" = "The roll is even. No outliers";
+"consistency.baseExposure" = "Separate base for %@. No clear film edge, and shutter speed and ISO could not confirm the exposure.";
+"consistency.baseShadows" = "Separate base for %@. With no film edge, automatic development keeps the shadows from turning grey.";
+"consistency.baseSetup" = "Measured %@ separately because the film base or copy settings differ.";
 "consistency.exposureHint" = "Exposure changed: %@";
 "consistency.exposure-short" = "Roll exposure changed";
 "consistency.lampApertureAdvice" = ", let the lamp warm up and tape the aperture ring";
@@ -1486,6 +1489,7 @@
 "consistency.shutter" = "Shutter %@";
 "consistency.aperture" = "Aperture %@";
 "consistency.iso" = "ISO %@";
+"consistency.base-exposure" = "Film base and copy exposure";
 "consistency.exposure-hint" = "Roll exposure hint";
 "library.roll-exposure-hint" = "Roll exposure change hint";
 "windows.consistency.found" = "%@ frames differ from the roll";

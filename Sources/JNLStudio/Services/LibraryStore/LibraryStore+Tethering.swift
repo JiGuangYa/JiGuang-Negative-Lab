@@ -186,6 +186,7 @@ package extension LibraryStore {
 
     func stopTether() {
         guard let session = tether else { return }
+        exportWaitingArrivals()
         tetherTask?.cancel()
         tetherTask = nil
         tether = nil
@@ -283,6 +284,7 @@ package extension LibraryStore {
     }
 
     private func receive(_ urls: [URL], for id: UUID) async {
+        exportWaitingArrivals()
         // A renamed export can still carry the queue's ownership marker.
         // Check only stable incoming files, not every photo on every poll.
         let exported = await Task.detached(priority: .utility) {
@@ -383,7 +385,7 @@ package extension LibraryStore {
             if photo != selectedAssetID, let asset = asset(withID: photo) { await loadThumbnail(for: asset) }
             // Slides have no negative analysis. Also handles an analysis
             // already supplied by another renderer.
-            exportMeasuredArrival(photo)
+            exportMeasuredArrival(photo, isFinal: photo != selectedAssetID)
         }
     }
 

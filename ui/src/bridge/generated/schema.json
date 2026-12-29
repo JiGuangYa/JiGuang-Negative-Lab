@@ -7445,12 +7445,71 @@
         },
         "frames": {
           "type": "integer"
+        },
+        "revision": {
+          "$ref": "#/$defs/RawDecodeRevision"
+        },
+        "sessionID": {
+          "type": "string"
+        },
+        "fixedSession": {
+          "$ref": "#/$defs/DensityScanSession"
+        },
+        "exposure": {
+          "$ref": "#/$defs/RollExposure"
+        },
+        "legacyBase": {
+          "$ref": "#/$defs/RGBValue"
         }
       },
       "required": [
         "base",
         "level",
         "frames"
+      ]
+    },
+    "RawDecodeRevision": {
+      "enum": [
+        "legacy",
+        "extendedHighlights"
+      ]
+    },
+    "DensityScanSession": {
+      "type": "object",
+      "properties": {
+        "camera": {
+          "type": "string"
+        },
+        "exposureTimeSeconds": {
+          "type": "number"
+        },
+        "apertureFNumber": {
+          "type": "number"
+        },
+        "isoSpeed": {
+          "type": "number"
+        }
+      },
+      "required": []
+    },
+    "RollExposure": {
+      "type": "object",
+      "properties": {
+        "colour": {
+          "$ref": "#/$defs/RGBValue"
+        },
+        "camera": {
+          "type": "string"
+        },
+        "aperture": {
+          "type": "number"
+        },
+        "perUnit": {
+          "$ref": "#/$defs/RGBValue"
+        }
+      },
+      "required": [
+        "colour"
       ]
     },
     "BorrowedWhite": {
@@ -7998,6 +8057,9 @@
         "middleLinear": {
           "$ref": "#/$defs/RGBValue"
         },
+        "rollBaseRevision": {
+          "type": "integer"
+        },
         "scanSession": {
           "$ref": "#/$defs/DensityScanSession"
         },
@@ -8029,30 +8091,6 @@
         "densestRegion",
         "neutralHighlight",
         "chromaLimited"
-      ]
-    },
-    "DensityScanSession": {
-      "type": "object",
-      "properties": {
-        "camera": {
-          "type": "string"
-        },
-        "exposureTimeSeconds": {
-          "type": "number"
-        },
-        "apertureFNumber": {
-          "type": "number"
-        },
-        "isoSpeed": {
-          "type": "number"
-        }
-      },
-      "required": []
-    },
-    "RawDecodeRevision": {
-      "enum": [
-        "legacy",
-        "extendedHighlights"
       ]
     },
     "OriginalFileInfo": {

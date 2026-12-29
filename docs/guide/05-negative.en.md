@@ -23,6 +23,10 @@ An update of JNL never changes photos you have already developed. To use the new
 ## One film base and range for a roll
 Normally every photo is measured by itself, so a night scene and a snow scene both get full contrast. To keep the differences you saw, for example in a series with changing light, choose [Share film base and range across roll](app:command/sharedRange).
 
+If shutter speed or ISO changes between frames, keep the light and aperture fixed. Include at least three frames with clear film at the edge. JNL checks colour and exposure separately. Each check needs agreement from at least three borders and 60% of the measured frames with borders. A visible edge gives the frame its own base brightness. With sharing on, a crop can join if its exposure can be verified from shutter speed and ISO. Its estimated brightness may be less precise. [Roll consistency](app:command/consistency) lists skipped frames and explains why.
+
+With sharing off, automatic development borrows a base across different exposures only for scenes without deep shadows, to keep blacks from turning grey.
+
 If one photo does not fit, choose [Separate film base and range](app:command/ownRange) for it.
 
 <!-- topic: headroom -->

@@ -274,11 +274,8 @@ public enum DensityMaximumSource: String, Codable, Hashable, Sendable {
     case chromaLimited
 }
 
-/// Camera settings that fix how bright clear base appears in a camera scan
-/// under one light. Frames share a roll base only within one session, so a
-/// frame shot at another shutter speed, aperture, ISO or on another camera
-/// keeps its own anchors. Sources without this metadata (scanner TIFFs, PNG)
-/// have no session and match each other.
+/// Camera identity and copy settings. The absolute base needs an exact
+/// match. Only a checked exposure series may span shutter or ISO changes.
 public struct DensityScanSession: Codable, Hashable, Sendable {
     public var camera: String?
     public var exposureTimeSeconds: Double?
@@ -335,6 +332,11 @@ public struct DensityStatistics: Codable, Hashable, Sendable {
     public var shadowLinear: RGBValue?
     /// The per-channel median of its middle tones. Absent when there are none.
     public var middleLinear: RGBValue?
+    /// Missing on pre-exposure-fit analyses. Deliberately independent of
+    /// FilmAnalysis.version so opening a library never triggers migration.
+    public var rollBaseRevision: Int?
+    public static let currentRollBaseRevision = 1
+
     /// Capture settings of the scan, set by the platform pipeline.
     public var scanSession: DensityScanSession?
     /// The RAW decoder used for this measurement. Missing is legacy data.
@@ -357,8 +359,10 @@ public struct DensityStatistics: Codable, Hashable, Sendable {
         middleLinear: RGBValue? = nil,
         scanSession: DensityScanSession? = nil,
         rawDecodeRevision: RawDecodeRevision? = nil,
-        greenDensities: [Int]? = nil
+        greenDensities: [Int]? = nil,
+        rollBaseRevision: Int? = nil
     ) {
+        self.rollBaseRevision = rollBaseRevision
         self.shadowLinear = shadowLinear?.sanitizedLinearReference
         self.middleLinear = middleLinear?.sanitizedLinearReference
         self.filmBaseLinear = filmBaseLinear.sanitizedLinearReference
@@ -401,6 +405,9 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
     public var contributingFrameCount: Int
     public var sourceFlatFieldRevision: UUID?
     public var scanSession: DensityScanSession?
+    /// nil is the original absolute median. true is scaled for this
+    /// exact session. false carries colour alone and can never be applied.
+    public internal(set) var exposureVerified: Bool?
     /// All contributing analyses must use the same RAW decode revision.
     public var rawDecodeRevision: RawDecodeRevision?
 
@@ -419,21 +426,46 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
     }
 
     /// Combines the verified borders of `analyses` (one per frame) measured
-    /// under `flatFieldRevision` in `scanSession`. Returns nil unless at least
-    /// two frames show a border and most of them agree (auto exposure, a
-    /// changed light or mixed sessions disagree).
+    /// under `flatFieldRevision`. An exact session needs two agreeing
+    /// borders. Across exposures, require three and check the whole
+    /// series against the requested decoder and camera settings.
     public static func make(
         from analyses: [FilmAnalysis],
         flatFieldRevision: UUID?,
         scanSession: DensityScanSession? = nil,
-        decoder: RawDecodeEngine = .platform
+        decoder: RawDecodeEngine = .platform,
+        rawDecodeRevision: RawDecodeRevision? = nil
     ) -> RollDensityReference? {
         let session = scanSession?.identifying
-        let contributing = analyses.filter { analysis in
-            analysis.sourceFlatFieldRevision == flatFieldRevision
-                && analysis.densityStatistics?.filmBaseSource == .filmBorder
-                && analysis.densityStatistics?.scanSession == session
+        let borders = analyses.filter {
+            $0.sourceFlatFieldRevision == flatFieldRevision && $0.densityStatistics?.filmBaseSource == .filmBorder
         }
+        let contributing = borders.filter { $0.densityStatistics?.scanSession == session }
+        // Keep the original computation (including its rounding and outlier
+        // rejection) ahead of any cross-exposure inference.
+        if let exact = absolute(contributing, flatFieldRevision, session, decoder) { return exact }
+        // An old unclipped base can still serve an *exact* session as
+        // before. It cannot calibrate a different decoder's response.
+        let series = borders.filter { $0.densityStatistics?.scanSession?.camera == session?.camera }
+        guard let revision = rawDecodeRevision ?? series.first?.effectiveRawDecodeRevision else { return nil }
+        let group = series.filter {
+            $0.effectiveRawDecodeRevision == revision && ($0.densityStatistics?.rawDecodeRevision ?? .legacy) == revision
+        }
+        let measurements = group.compactMap(\.densityStatistics)
+        guard rawDecodeRevision != nil || group.count == series.count,
+              let fit = RollExposure(measurements) else { return nil }
+        let predicted = fit.predictedBase(session)
+        guard predicted != nil || (session == nil && contributing.count == group.count) else { return nil }
+        let count = measurements.count { fit.measuredBase($0) != nil }
+        var result = RollDensityReference(
+            filmBaseLinear: predicted ?? fit.colour, contributingFrameCount: count,
+            sourceFlatFieldRevision: flatFieldRevision, scanSession: session, rawDecodeRevision: revision)
+        result.exposureVerified = predicted != nil
+        return result
+    }
+
+    private static func absolute(_ contributing: [FilmAnalysis], _ flatFieldRevision: UUID?,
+                                 _ session: DensityScanSession?, _ decoder: RawDecodeEngine) -> RollDensityReference? {
         let decodeRevision = contributing.first?.effectiveRawDecodeRevision
         guard contributing.dropFirst().allSatisfy({
             guard let decodeRevision else { return true }
@@ -470,14 +502,44 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
     public func applies(
         to statistics: DensityStatistics, flatFieldRevision: UUID?, decoder: RawDecodeEngine = .platform
     ) -> Bool {
-        guard sourceFlatFieldRevision == flatFieldRevision,
-              (statistics.rawDecodeRevision ?? .legacy).isEquivalent(
-                to: rawDecodeRevision ?? .legacy, engine: decoder
-              ),
-              statistics.filmBaseSource == .frameHighlight,
-              statistics.scanSession == scanSession,
-              let highlight = statistics.apertureHighlightLinear else { return false }
-        return LinearDensityAnalyzer.dominates(filmBaseLinear, highlight, tolerance: Self.frameDominanceTolerance)
+        base(for: statistics, flatFieldRevision: flatFieldRevision, decoder: decoder) != nil
+    }
+
+    /// Sharing the range is an explicit request to keep differences in
+    /// brightness, including shadows. Automatic development protects those
+    /// shadows. Neither mode can supply missing exposure evidence.
+    public enum Use { case automatic, sharedRange }
+
+    public func base(for statistics: DensityStatistics, flatFieldRevision: UUID?,
+                     decoder: RawDecodeEngine = .platform, use: Use = .automatic) -> RGBValue? {
+        guard statistics.filmBaseSource == .frameHighlight, let highlight = statistics.apertureHighlightLinear else { return nil }
+        return base(session: statistics.scanSession, flatFieldRevision: flatFieldRevision,
+                    revision: statistics.rawDecodeRevision ?? .legacy, decoder: decoder,
+                    rule: statistics.rollBaseRevision, highlight: highlight, use: use)
+    }
+
+    /// Shared by fresh Dmax analysis, stored profiles and render caches.
+    func base(session: DensityScanSession?, flatFieldRevision: UUID?, revision: RawDecodeRevision,
+              decoder: RawDecodeEngine, rule: Int?, highlight: RGBValue, use: Use = .automatic) -> RGBValue? {
+        guard sourceFlatFieldRevision == flatFieldRevision, scanSession == session,
+              revision.isEquivalent(to: rawDecodeRevision ?? .legacy, engine: decoder) else { return nil }
+        if let exposureVerified {
+            guard exposureVerified, revision == rawDecodeRevision,
+                  Self.acceptsPrediction(filmBaseLinear, rule: rule, highlight: highlight, use: use) else { return nil }
+        } else if !LinearDensityAnalyzer.dominates(filmBaseLinear, highlight, tolerance: Self.frameDominanceTolerance) {
+            return nil
+        }
+        return filmBaseLinear
+    }
+
+    /// In the borderless chart sweep, lending across exposures helped when
+    /// even the clearest picture tone was dense (at least 1 D in green).
+    /// With shadows present it lifted them too far. This veto never sets or
+    /// adjusts a gain: the prediction comes solely from borders and EXIF.
+    static func acceptsPrediction(_ base: RGBValue, rule: Int?, highlight: RGBValue?, use: Use) -> Bool {
+        guard rule == DensityStatistics.currentRollBaseRevision, let highlight, highlight.isFinitePositive,
+              LinearDensityAnalyzer.dominates(base, highlight, tolerance: frameDominanceTolerance) else { return false }
+        return use == .sharedRange || highlight.green <= base.green * 0.1
     }
 }
 
@@ -545,7 +607,8 @@ public enum LinearDensityAnalyzer {
         rowOrder: RGBA8RowOrder,
         searchesFilmBorder: Bool,
         externalFilmBase: RGBValue?,
-        film: FilmPerforations?
+        film: FilmPerforations?,
+        rollBase: ((RGBValue) -> RGBValue?)? = nil
     ) -> DensityStatistics? {
         guard width >= 16, height >= 12, width <= Int.max / height / 4 else { return nil }
         let requiredPixels = width * height * 4
@@ -663,7 +726,7 @@ public enum LinearDensityAnalyzer {
         let chromaBase: RGBValue?
         if hasBorderBase {
             chromaBase = base
-        } else if let externalFilmBase,
+        } else if let externalFilmBase = rollBase?(highlight) ?? externalFilmBase,
                   dominates(externalFilmBase, highlight, tolerance: RollDensityReference.frameDominanceTolerance) {
             chromaBase = externalFilmBase.sanitizedLinearReference
         } else {
@@ -682,7 +745,8 @@ public enum LinearDensityAnalyzer {
             maximumDensityBaseLinear: chromaBase,
             shadowLinear: tones?.shadow,
             middleLinear: tones?.middle,
-            greenDensities: NegativeHealth.summary(green: picture.map(\.green))
+            greenDensities: NegativeHealth.summary(green: picture.map(\.green)),
+            rollBaseRevision: DensityStatistics.currentRollBaseRevision
         )
     }
 
@@ -1121,10 +1185,9 @@ public struct DensityDevelopmentProfile: Hashable, Sendable {
             automaticBase = statistics.filmBaseLinear
             automaticDense = statistics.maximumDensityLinear
             automaticOrigin = statistics.hasOwnFilmBorder ? .filmBorder : .frameHighlight
-            if let rollReference,
-               rollReference.applies(to: statistics, flatFieldRevision: sourceFlatFieldRevision, decoder: decoder),
-               Self.isValidPair(base: rollReference.filmBaseLinear, dense: automaticDense) {
-                automaticBase = rollReference.filmBaseLinear
+            if let base = rollReference?.base(for: statistics, flatFieldRevision: sourceFlatFieldRevision, decoder: decoder),
+               Self.isValidPair(base: base, dense: automaticDense) {
+                automaticBase = base
                 automaticOrigin = .roll
             }
         } else {

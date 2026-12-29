@@ -52,7 +52,9 @@ package extension LibraryStore {
                 let own = calibration?.withoutRollWhite
                 var next = RollAnchors()
                 if let shared, own?.hasAnyManualReference != true, own?.hasColorChartCalibration != true, shared.leftOut?.contains(asset.id) != true,
-                   let anchors = analysis.densityStatistics.flatMap({ shared.anchors(for: $0, isBlackAndWhite: asset.isBlackAndWhite == true, white: roll.borrowedWhite?.ratio) }) {
+                   let stats = analysis.densityStatistics,
+                   let anchors = shared.anchors(for: stats, isBlackAndWhite: asset.isBlackAndWhite == true, white: roll.borrowedWhite?.ratio),
+                   canTakeSharedBase(anchors.base, stats, revision, from: rollBase(asset)) {
                     next = RollAnchors(filmBase: reference(anchors.base, asset), maximumDensity: reference(anchors.maximum, asset))
                 } else if !resets, current.filmBase != nil, shared == nil {
                     // Moved here with the range of another roll.
@@ -71,6 +73,20 @@ package extension LibraryStore {
         return changes
     }
 
+    /// A stored range can outlive the borders that established it. Check
+    /// a new crop against the roll as it is now, even for pre-update ranges.
+    private static func canTakeSharedBase(
+        _ base: RGBValue, _ stats: DensityStatistics, _ revision: UUID?, from reference: RollDensityReference?
+    ) -> Bool {
+        guard stats.rollBaseRevision == DensityStatistics.currentRollBaseRevision,
+              stats.filmBaseSource == .frameHighlight else { return true }
+        guard let reference,
+              let verified = reference.base(for: stats, flatFieldRevision: revision, use: .sharedRange) else { return false }
+        // For an exact match, keep the existing normalized median and
+        // rounding. Across exposures the same fit must supply both anchors.
+        return reference.exposureVerified == nil || verified == base
+    }
+
     /// The developed frames whose film was measured, by camera: a different
     /// one sees the dyes differently.
     internal func measuredFrames(of roll: FilmRoll) -> [[(asset: FilmAsset, analysis: FilmAnalysis)]] {
@@ -79,13 +95,28 @@ package extension LibraryStore {
 
     internal static func measuredFrames(in roll: FilmRoll) -> [[(asset: FilmAsset, analysis: FilmAnalysis)]] {
         let revision = roll.flatFieldProfile?.effectiveRenderRevision
-        struct Setup: Hashable { let camera: String?, isBlackAndWhite: Bool }
+        // Pre-update analyses compared whites and casts by camera only.
+        // Introducing a decoder boundary there would change a legacy roll
+        // when its next frame is developed.
+        let current = roll.assets.contains {
+            $0.trashedAt == nil && $0.isConverted && $0.isSlide != true
+                && $0.filmAnalysis?.densityStatistics?.rollBaseRevision == DensityStatistics.currentRollBaseRevision
+        }
+        struct Setup: Hashable {
+            let camera: String?
+            let isBlackAndWhite: Bool
+            let revision: RawDecodeRevision?
+            let aperture: Double?
+        }
         var groups: [Setup: [(asset: FilmAsset, analysis: FilmAnalysis)]] = [:]
         for asset in roll.assets where asset.trashedAt == nil && asset.isConverted && asset.isSlide != true
             && asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
             guard let analysis = asset.filmAnalysis, let statistics = analysis.densityStatistics,
                   statistics.filmBaseSource != nil, analysis.sourceFlatFieldRevision == revision else { continue }
-            groups[Setup(camera: statistics.scanSession?.camera, isBlackAndWhite: asset.isBlackAndWhite == true), default: []].append((asset, analysis))
+            let key = Setup(camera: statistics.scanSession?.camera, isBlackAndWhite: asset.isBlackAndWhite == true,
+                            revision: current ? analysis.effectiveRawDecodeRevision : nil,
+                            aperture: current ? statistics.scanSession?.apertureFNumber : nil)
+            groups[key, default: []].append((asset, analysis))
         }
         return Array(groups.values)
     }

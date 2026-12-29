@@ -145,11 +145,11 @@ package struct FileDevelopment: Sendable {
         let roll = FilmRoll(name: "", assets: measured)
         var references: [RollDensityKey: RollDensityReference?] = [:]
         func reference(_ asset: FilmAsset) -> RollDensityReference? {
-            let key = RollDensityKey(rollID: roll.id, session: asset.filmAnalysis?.densityStatistics?.scanSession,
+            let key = RollDensityKey(kind: asset.rollBaseKind, rollID: roll.id, session: asset.filmAnalysis?.densityStatistics?.scanSession,
                                      rawDecodeRevision: asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights)
             if let cached = references[key] { return cached }
             let result = LibraryStore.makeRollDensityReference(in: roll, revision: nil, session: key.session,
-                                                               rawDecodeRevision: key.rawDecodeRevision)
+                                                               rawDecodeRevision: key.rawDecodeRevision, kind: key.kind)
             references[key] = result
             return result
         }

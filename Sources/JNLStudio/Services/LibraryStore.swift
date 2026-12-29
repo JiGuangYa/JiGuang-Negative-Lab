@@ -2,13 +2,23 @@ import Observation
 import Foundation
 import JNLCore
 
+extension FilmAsset {
+    /// Preserve the old grouping on already developed negatives.
+    var rollBaseKind: FilmKind? {
+        guard let stats = filmAnalysis?.densityStatistics else { return filmKind }
+        return stats.rollBaseRevision == DensityStatistics.currentRollBaseRevision ? filmKind : nil
+    }
+}
+
 struct RollDensityKey: Hashable {
+    var kind: FilmKind?
     var rollID: UUID
     var session: DensityScanSession?
     var rawDecodeRevision: RawDecodeRevision
 }
 
 private struct RollDensityContribution: Equatable {
+    var kind: FilmKind
     var base: RGBValue
     var session: DensityScanSession?
     var flatFieldRevision: UUID?
@@ -2558,8 +2568,17 @@ package final class LibraryStore {
                    current.adjustments.resolvedNegativeConversionMethod
                     == asset.adjustments.resolvedNegativeConversionMethod {
                     mutateAsset(asset.id) { $0.filmAnalysis = analysis }
+                    // First analysis learns the EXIF settings. The render
+                    // started without them, so its Dmax may need a second
+                    // pass against the newly identifiable roll base.
+                    if asset.filmAnalysis?.densityStatistics == nil,
+                       let measured = self.asset(withID: asset.id),
+                       let base = renderedRollDensityReference(for: measured),
+                       base.filmBaseLinear != analysis.densityStatistics?.maximumDensityBaseLinear {
+                        schedulePreviewRender()
+                    }
                     takeAwaitedRollWhites()
-                    exportMeasuredArrival(asset.id)
+                    exportMeasuredArrival(asset.id, isFinal: asset.filmAnalysis?.densityStatistics != nil)
                     saveLibrary()
                 }
                 // A temporary editing variant or a changed input must never
@@ -3244,7 +3263,7 @@ package final class LibraryStore {
     package func rollDensityReference(for asset: FilmAsset) -> RollDensityReference? {
         guard let location = location(of: asset.id) else { return nil }
         return rollDensityReference(
-            in: rolls[location.roll],
+            in: rolls[location.roll], kind: asset.rollBaseKind,
             session: asset.filmAnalysis?.densityStatistics?.scanSession,
             rawDecodeRevision: asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights
         )
@@ -3260,7 +3279,7 @@ package final class LibraryStore {
         let reference: RollDensityReference?
         if let rawDecodeRevision, let location = location(of: asset.id) {
             reference = rollDensityReference(
-                in: rolls[location.roll],
+                in: rolls[location.roll], kind: asset.filmKind,
                 session: asset.filmAnalysis?.densityStatistics?.scanSession,
                 rawDecodeRevision: rawDecodeRevision
             )
@@ -3277,7 +3296,7 @@ package final class LibraryStore {
     ) -> RollDensityReference? {
         guard asset.isConverted,
               asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
-              let reference else { return nil }
+              let reference, reference.exposureVerified != false else { return nil }
         let revision = reference.sourceFlatFieldRevision
         if asset.adjustments.densityCalibration?.filmBaseReference(for: revision) != nil { return nil }
         if let analysis = asset.filmAnalysis {
@@ -3301,15 +3320,15 @@ package final class LibraryStore {
     }
 
     private func rollDensityReference(
-        in roll: FilmRoll,
+        in roll: FilmRoll, kind: FilmKind?,
         session: DensityScanSession?,
         rawDecodeRevision: RawDecodeRevision
     ) -> RollDensityReference? {
-        let key = RollDensityKey(rollID: roll.id, session: session, rawDecodeRevision: rawDecodeRevision)
+        let key = RollDensityKey(kind: kind, rollID: roll.id, session: session, rawDecodeRevision: rawDecodeRevision)
         if let cached = rollDensityReferenceCache[key] { return cached }
         let reference = Self.makeRollDensityReference(
             in: roll, revision: roll.flatFieldProfile?.effectiveRenderRevision,
-            session: session, rawDecodeRevision: rawDecodeRevision
+            session: session, rawDecodeRevision: rawDecodeRevision, kind: kind
         )
         rollDensityReferenceCache[key] = reference
         return reference
@@ -3322,12 +3341,13 @@ package final class LibraryStore {
     static func makeRollDensityReference(
         in roll: FilmRoll, revision: UUID?, session: DensityScanSession?,
         rawDecodeRevision: RawDecodeRevision? = nil,
-        decoder: RawDecodeEngine = .platform
+        decoder: RawDecodeEngine = .platform, kind: FilmKind? = nil
     ) -> RollDensityReference? {
         // Virtual copies measure the same border and count once.
         var measured = Set<UUID>()
         let analyses = roll.assets.compactMap { sibling -> FilmAnalysis? in
-            guard sibling.trashedAt == nil, sibling.isConverted, var analysis = sibling.filmAnalysis else { return nil }
+            guard sibling.trashedAt == nil, sibling.isConverted, kind == nil || sibling.filmKind == kind,
+                  var analysis = sibling.filmAnalysis else { return nil }
             if let rawDecodeRevision,
                !analysis.effectiveRawDecodeRevision.isEquivalent(to: rawDecodeRevision, engine: decoder) {
                 // A roll that was developed before the update and is scanned
@@ -3343,7 +3363,8 @@ package final class LibraryStore {
             return analysis
         }
         return RollDensityReference.make(
-            from: analyses, flatFieldRevision: revision, scanSession: session, decoder: decoder
+            from: analyses, flatFieldRevision: revision, scanSession: session, decoder: decoder,
+            rawDecodeRevision: rawDecodeRevision
         )
     }
 
@@ -3354,7 +3375,7 @@ package final class LibraryStore {
               let statistics = analysis.densityStatistics,
               statistics.filmBaseSource == .filmBorder else { return nil }
         return RollDensityContribution(
-            base: statistics.filmBaseLinear,
+            kind: asset.filmKind, base: statistics.filmBaseLinear,
             session: statistics.scanSession,
             flatFieldRevision: analysis.sourceFlatFieldRevision,
             rawDecodeRevision: analysis.effectiveRawDecodeRevision
@@ -3370,7 +3391,7 @@ package final class LibraryStore {
         var changed = Set<UUID>()
         for (key, value) in previous {
             guard let roll = rolls.first(where: { $0.id == key.rollID }) else { continue }
-            if rollDensityReference(in: roll, session: key.session, rawDecodeRevision: key.rawDecodeRevision) != value {
+            if rollDensityReference(in: roll, kind: key.kind, session: key.session, rawDecodeRevision: key.rawDecodeRevision) != value {
                 changed.insert(key.rollID)
             }
         }

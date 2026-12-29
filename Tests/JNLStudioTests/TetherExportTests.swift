@@ -419,4 +419,52 @@ struct TetherExportTests {
         #expect(store.exportJobs.count == 1 && store.tether?.exports.failed == 1)
         #expect(store.statusNotice == .skippedMasters(1))
     }
+
+    /// The first analysis learns the camera settings, the second one measures
+    /// Dmax against the base of the roll. Only the second is the picture.
+    @Test(arguments: [false, true])
+    func aCropWaitsForTheBaseOfItsRoll(_ follows: Bool) async throws {
+        func film(_ part: Double) -> RGBValue { RGBValue(red: 0.8 * part, green: 0.5 * part, blue: 0.3 * part) }
+        let clear = film(1), thin = film(0.06)
+        let settings = DensityScanSession(camera: "Camera", exposureTimeSeconds: 0.01, apertureFNumber: 8, isoSpeed: 100)
+        func scan(_ maximum: Double, own: Bool = false, against base: RGBValue? = nil) -> DensityStatistics {
+            DensityStatistics(
+                filmBaseLinear: own ? clear : thin, maximumDensityLinear: film(maximum), apertureSampleCount: 1_000,
+                filmBaseSampleCount: own ? 200 : 0, filmBaseSource: own ? .filmBorder : .frameHighlight,
+                apertureHighlightLinear: own ? nil : thin, maximumDensityBaseLinear: base,
+                scanSession: settings, rawDecodeRevision: .extendedHighlights, rollBaseRevision: DensityStatistics.currentRollBaseRevision
+            )
+        }
+        let library = try await DarkroomLibrary(["A.png", "B.png", "C.png"]) { assets in
+            for index in assets.indices {
+                assets[index].isConverted = true
+                assets[index].adjustments.negativeConversionMethod = .densityV1
+                var analysis = FilmAnalysis.fallback
+                analysis.rawDecodeRevision = .extendedHighlights
+                analysis.densityStatistics = scan(0.01, own: true)
+                assets[index].filmAnalysis = analysis
+            }
+        }
+        defer { library.store.stopTether(); library.close() }
+        let store = library.store, folder = try await setup(library, follows: follows)
+        await library.engine.record(developed: scan(0.005), forFile: "F.nef")
+        store.startTether()
+        let shot = try write("F.nef", in: folder)
+        let engine = library.engine
+        try await TestEngine.$beforeThumbnail.withValue({ asset in
+            guard asset.url == shot.url, asset.filmAnalysis?.densityStatistics != nil else { return }
+            if !follows { #expect(store.exportJobs.isEmpty) }
+            await engine.record(developed: scan(0.008, against: clear), forFile: "F.nef")
+        }) { try await poll(store, [shot], 0, 1) }
+        // The preview of the newest photo is measured by its own render. If
+        // that is dropped, the end of the session still sends the photo off.
+        if follows, store.exportJobs.isEmpty { store.exportWaitingArrivals() }
+        await store.exportQueueTask?.value
+        let job = try #require(store.exportJobs.first)
+        #expect(store.exportJobs.count == 1 && job.status == .completed && job.rollDensityReference?.filmBaseLinear == clear)
+        if !follows {
+            #expect(job.asset.filmAnalysis?.densityStatistics?.maximumDensityBaseLinear == clear)
+            #expect(store.staleTetherExports.isEmpty)
+        }
+    }
 }

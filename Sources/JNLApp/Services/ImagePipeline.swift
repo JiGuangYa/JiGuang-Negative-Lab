@@ -2042,11 +2042,7 @@ actor ImagePipeline: StudioSourceReader {
         // estimate and Dmax must not stay chosen for the old base.
         let needsRollMaximumDensity = stored?.densityStatistics.map { statistics -> Bool in
             guard statistics.filmBaseSource == .frameHighlight else { return false }
-            let applicableBase = rollDensityReference.flatMap { reference in
-                reference.applies(to: statistics, flatFieldRevision: sourceFlatFieldRevision)
-                    ? reference.filmBaseLinear
-                    : nil
-            }
+            let applicableBase = rollDensityReference?.base(for: statistics, flatFieldRevision: sourceFlatFieldRevision)
             return statistics.maximumDensityBaseLinear != applicableBase
         } ?? false
         if !forceAnalysis,
@@ -2823,22 +2819,12 @@ actor ImagePipeline: StudioSourceReader {
         // Without a detected film edge the band outside the fallback aperture
         // is picture, never border. A roll base from the same session and
         // flat field lets a borderless frame check its Dmax chroma.
-        let session = scanSession?.identifying
-        let externalBase = rollDensityReference.flatMap { reference in
-            reference.sourceFlatFieldRevision == sourceFlatFieldRevision
-                && reference.scanSession == session
-                && (reference.rawDecodeRevision ?? .legacy).isEquivalent(to: rawDecodeRevision)
-                ? reference.filmBaseLinear
-                : nil
-        }
-        analysis.measureDensities(
-            rgba: linearPixels, width: densityWidth, height: densityHeight, on: canvas,
-            manual: densityApertureOverride, externalFilmBase: externalBase
-        )
-        analysis.densityStatistics?.scanSession = session
         analysis.sourceFlatFieldRevision = sourceFlatFieldRevision
         analysis.rawDecodeRevision = rawDecodeRevision
-        analysis.densityStatistics?.rawDecodeRevision = rawDecodeRevision
+        analysis.measureDensities(
+            rgba: linearPixels, width: densityWidth, height: densityHeight, on: canvas,
+            manual: densityApertureOverride, rollReference: rollDensityReference, session: scanSession
+        )
         if let manual { analysis.setManualAperture(manual, on: asset.filmAnalysis?.manualApertureLevel) }
         return analysis
     }

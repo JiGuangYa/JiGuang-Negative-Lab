@@ -537,7 +537,9 @@ extension FilmAnalysis {
     /// the frame the user has drawn, on the same canvas.
     public mutating func measureDensities(
         rgba: [Float], width: Int, height: Int, on canvas: ScanCanvas?,
-        manual: NormalizedRect? = nil, externalFilmBase: RGBValue? = nil
+        manual: NormalizedRect? = nil, externalFilmBase: RGBValue? = nil,
+        rollReference: RollDensityReference? = nil, session: DensityScanSession? = nil,
+        decoder: RawDecodeEngine = .platform
     ) {
         let film = FilmPerforations.find(rgba: rgba, width: width, height: height)
         if let film, manual == nil, hasDetectedAperture || film.count > 0 {
@@ -550,9 +552,15 @@ extension FilmAnalysis {
                 settle(on: canvas)
             }
         }
+        let flat = sourceFlatFieldRevision, revision = effectiveRawDecodeRevision
         densityStatistics = LinearDensityAnalyzer.analyze(
             rgba: rgba, width: width, height: height, aperture: manual ?? frame(on: canvas?.level), rowOrder: .topToBottom,
             searchesFilmBorder: manual != nil || hasDetectedAperture, externalFilmBase: externalFilmBase, film: film
-        )
+        ) { highlight in
+            rollReference?.base(session: session?.identifying, flatFieldRevision: flat, revision: revision,
+                                decoder: decoder, rule: DensityStatistics.currentRollBaseRevision, highlight: highlight)
+        }
+        densityStatistics?.scanSession = session?.identifying
+        densityStatistics?.rawDecodeRevision = rawDecodeRevision
     }
 }

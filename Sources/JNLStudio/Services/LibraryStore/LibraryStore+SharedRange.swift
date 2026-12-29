@@ -41,7 +41,7 @@ package extension LibraryStore {
     }
 
     /// Every developed negative once, as its scan is.
-    private func rangeScans(of roll: FilmRoll) -> [RollScan] {
+    internal func rangeScans(of roll: FilmRoll) -> [RollScan] {
         var seen = Set<UUID>()
         return measuredFrames(of: roll).joined().filter { seen.insert($0.asset.familyID).inserted }.enumerated().map { index, frame in
             RollScan(id: frame.asset.id, number: index + 1, statistics: frame.analysis.densityStatistics,
