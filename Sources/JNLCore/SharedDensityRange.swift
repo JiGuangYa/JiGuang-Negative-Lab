@@ -50,16 +50,21 @@ public struct SharedDensityRange: Codable, Hashable, Sendable {
             let bases = borders.map { $0.filmBaseLinear.scaled(by: 1 / RollConsistencyReport.Setup.make($0.scanSession).light) }
             let middle = RollExposure.median(bases)
             let agreeing = bases.filter { LinearDensityAnalyzer.agrees($0, middle, tolerance: Self.tolerance) }
-            let stable = agreeing.count >= Self.minimumFrames && Double(agreeing.count) >= Double(bases.count) * 0.6
+            let stable = RollExposure.hasQuorum(agreeing.count, of: bases.count)
             var setup = SharedDensitySetup(key: key, base: RollExposure.median(agreeing), ratio: nil, level: 0, frames: 0,
                                            revision: group.revision, sessionID: group.sessionID)
-            if current && (!stable || borders.contains(where: { $0.scanSession != first.scanSession })) {
-                guard let fit = RollExposure(borders) else { return nil }
+            let oneSession = borders.allSatisfy { $0.scanSession == first.scanSession }
+            if current, !stable || !oneSession, let fit = RollExposure(borders) {
+                // Keep the old normalized anchor available for a border
+                // outside the colour vote that the old setup accepted.
+                if stable && borders.contains(where: { fit.measuredBase($0) == nil }) {
+                    setup.legacyBase = setup.base
+                }
                 setup.exposure = fit
                 setup.base = fit.perUnit ?? fit.colour
             } else {
                 guard stable else { return nil }
-                if current { setup.fixedSession = first.scanSession }
+                if current && oneSession { setup.fixedSession = first.scanSession }
             }
             let ranges = frames.compactMap { setup.anchors($0)?.range }.filter { $0.mean >= RollWhiteReference.minimumDensity }
             guard ranges.count >= Self.minimumFrames else { return nil }
@@ -119,13 +124,20 @@ public struct SharedDensitySetup: Codable, Hashable, Sendable {
     var sessionID: UUID?
     var fixedSession: DensityScanSession?
     var exposure: RollExposure?
+    var legacyBase: RGBValue?
 
     func anchors(_ statistics: DensityStatistics) -> (base: RGBValue, range: RGBValue)? {
         let base: RGBValue
         if let exposure {
             if statistics.filmBaseSource == .filmBorder {
-                guard let measured = exposure.measuredBase(statistics) else { return nil }
-                base = measured
+                if let measured = exposure.measuredBase(statistics) {
+                    base = measured
+                } else {
+                    guard let legacyBase else { return nil }
+                    let light = RollConsistencyReport.Setup.make(statistics.scanSession).light
+                    base = legacyBase.scaled(by: light)
+                    guard LinearDensityAnalyzer.agrees(statistics.filmBaseLinear, base, tolerance: SharedDensityRange.tolerance) else { return nil }
+                }
             } else {
                 guard statistics.filmBaseSource == .frameHighlight,
                       let predicted = exposure.predictedBase(statistics.scanSession),
@@ -134,7 +146,7 @@ public struct SharedDensitySetup: Codable, Hashable, Sendable {
                 base = predicted
             }
         } else {
-            if revision != nil && statistics.scanSession != fixedSession { return nil }
+            if revision != nil && statistics.filmBaseSource != .filmBorder && statistics.scanSession != fixedSession { return nil }
             let light = RollConsistencyReport.Setup.make(statistics.scanSession).light
             base = self.base.scaled(by: light)
             if statistics.filmBaseSource == .filmBorder {

@@ -9,7 +9,11 @@ struct RollExposure: Codable, Hashable, Sendable {
     let aperture: Double?
     let perUnit: RGBValue?
 
-    private static let tolerance = log(1.04)
+    private static let tolerance = SharedDensityRange.tolerance
+
+    static func hasQuorum(_ agreeing: Int, of total: Int) -> Bool {
+        agreeing >= SharedDensityRange.minimumFrames && Double(agreeing) >= Double(total) * 0.6
+    }
 
     static func median(_ values: [RGBValue]) -> RGBValue {
         RGBValue(red: LinearDensityAnalyzer.median(values.map(\.red)),
@@ -26,27 +30,45 @@ struct RollExposure: Codable, Hashable, Sendable {
         return value.isFinite && value > 0 ? value : nil
     }
 
+    static func varies(_ borders: [DensityStatistics]) -> Bool {
+        let settings = borders.compactMap { light($0.scanSession) }
+        guard let first = settings.first, hasQuorum(settings.count, of: borders.count) else { return false }
+        return settings.contains { $0 != first }
+    }
+
     init?(_ borders: [DensityStatistics]) {
         guard let first = borders.first, borders.count >= SharedDensityRange.minimumFrames,
               borders.allSatisfy({ $0.filmBaseSource == .filmBorder && $0.filmBaseLinear.isFinitePositive
                   && $0.scanSession?.camera == first.scanSession?.camera
                   && $0.scanSession?.apertureFNumber == first.scanSession?.apertureFNumber }) else { return nil }
-        let ratios = borders.map { $0.filmBaseLinear.scaled(by: 1 / $0.filmBaseLinear.green) }
+        // Colour and exposure are independent votes. Flare or a rounded
+        // shutter may spoil the scale of a perfectly good colour sample.
+        let ratios = borders.map { stats in
+            let value = stats.filmBaseLinear
+            return RGBValue(red: value.red / value.green, green: 1, blue: value.blue / value.green)
+        }
         let middle = Self.median(ratios)
-        guard ratios.allSatisfy({ LinearDensityAnalyzer.agrees($0, middle, tolerance: Self.tolerance) }) else { return nil }
-        colour = middle
+        let matching = ratios.filter { LinearDensityAnalyzer.agrees($0, middle, tolerance: Self.tolerance) }
+        guard Self.hasQuorum(matching.count, of: borders.count) else { return nil }
+        colour = Self.median(matching)
         camera = first.scanSession?.camera
         aperture = first.scanSession?.apertureFNumber
 
-        // At one exposure the response to a change is unknown. A clipped
-        // channel, a varying lamp or an ISO tag unrelated to linear gain also
-        // disqualifies the fit. Never discard contradictory measurements.
-        let lights = borders.compactMap { Self.light($0.scanSession) }
-        guard lights.count == borders.count, let low = lights.min(), let high = lights.max(),
-              high > low * 1.08 else { perUnit = nil; return }
-        let signals = zip(borders, lights).map { $0.filmBaseLinear.scaled(by: 1 / $1) }
-        let unit = Self.median(signals)
-        perUnit = signals.allSatisfy { LinearDensityAnalyzer.agrees($0, unit, tolerance: Self.tolerance) } ? unit : nil
+        // Only the measured green channel sets brightness. A missing tag
+        // casts no vote, but that border still counts in the denominator.
+        let samples = borders.compactMap { stats -> (light: Double, green: Double)? in
+            guard let light = Self.light(stats.scanSession) else { return nil }
+            let green = stats.filmBaseLinear.green / light
+            return green.isFinite && green > 0 ? (light, green) : nil
+        }
+        let unit = LinearDensityAnalyzer.median(samples.map(\.green))
+        let agreeing = samples.filter { abs(log($0.green / unit)) <= Self.tolerance }
+        guard Self.hasQuorum(agreeing.count, of: borders.count),
+              let firstLight = agreeing.first?.light, agreeing.contains(where: { $0.light != firstLight }) else {
+            perUnit = nil
+            return
+        }
+        perUnit = colour.scaled(by: LinearDensityAnalyzer.median(agreeing.map(\.green)))
     }
 
     func predictedBase(_ session: DensityScanSession?) -> RGBValue? {
@@ -59,7 +81,8 @@ struct RollExposure: Codable, Hashable, Sendable {
     func measuredBase(_ statistics: DensityStatistics) -> RGBValue? {
         guard statistics.scanSession?.camera == camera, statistics.scanSession?.apertureFNumber == aperture else { return nil }
         let signal = statistics.filmBaseLinear
-        let base = predictedBase(statistics.scanSession) ?? colour.scaled(by: signal.green)
+        // A visible border already includes the actual shutter and flare.
+        let base = colour.scaled(by: signal.green)
         return LinearDensityAnalyzer.agrees(signal, base, tolerance: Self.tolerance) ? base : nil
     }
 }

@@ -408,6 +408,9 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
     /// nil is the original absolute median. true is scaled for this
     /// exact session. false carries colour alone and can never be applied.
     public internal(set) var exposureVerified: Bool?
+    /// An old exact-setting median can remain valid for an existing
+    /// analysis even though the roll now reveals unrecorded gain changes.
+    private var legacyOnly: Bool?
     /// All contributing analyses must use the same RAW decode revision.
     public var rawDecodeRevision: RawDecodeRevision?
 
@@ -443,20 +446,29 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
         let contributing = borders.filter { $0.densityStatistics?.scanSession == session }
         // Keep the original computation (including its rounding and outlier
         // rejection) ahead of any cross-exposure inference.
-        if let absolute = absolute(contributing, flatFieldRevision, session, decoder) { return absolute }
+        let exact = absolute(contributing, flatFieldRevision, session, decoder)
+        if let exact, session == nil || contributing.count == borders.count { return exact }
         // An old unclipped base can still serve an *exact* session as
         // before. It cannot calibrate a different decoder's response.
         let series = borders.filter { $0.densityStatistics?.scanSession?.camera == session?.camera }
-        guard let revision = rawDecodeRevision ?? series.first?.effectiveRawDecodeRevision else { return nil }
+        guard let revision = rawDecodeRevision ?? series.first?.effectiveRawDecodeRevision else { return exact }
         let group = series.filter {
             $0.effectiveRawDecodeRevision == revision && ($0.densityStatistics?.rawDecodeRevision ?? .legacy) == revision
         }
+        let measurements = group.compactMap(\.densityStatistics)
         guard rawDecodeRevision != nil || group.count == series.count,
-              let fit = RollExposure(group.compactMap(\.densityStatistics)) else { return nil }
+              let fit = RollExposure(measurements) else { return exact }
+        if var exact {
+            // A repeated shutter does not prove a repeated exposure if
+            // the camera series contradicts it (e.g. a manual diaphragm).
+            if fit.perUnit == nil && RollExposure.varies(measurements) { exact.legacyOnly = true }
+            return exact
+        }
         let predicted = fit.predictedBase(session)
         guard predicted != nil || (session == nil && contributing.count == group.count) else { return nil }
+        let count = measurements.count { fit.measuredBase($0) != nil }
         var result = RollDensityReference(
-            filmBaseLinear: predicted ?? fit.colour, contributingFrameCount: group.count,
+            filmBaseLinear: predicted ?? fit.colour, contributingFrameCount: count,
             sourceFlatFieldRevision: flatFieldRevision, scanSession: session, rawDecodeRevision: revision)
         result.exposureVerified = predicted != nil
         return result
@@ -520,6 +532,7 @@ public struct RollDensityReference: Codable, Hashable, Sendable {
     func base(session: DensityScanSession?, flatFieldRevision: UUID?, revision: RawDecodeRevision,
               decoder: RawDecodeEngine, rule: Int?, highlight: RGBValue, use: Use = .automatic) -> RGBValue? {
         guard sourceFlatFieldRevision == flatFieldRevision, scanSession == session,
+              legacyOnly != true || rule == nil,
               revision.isEquivalent(to: rawDecodeRevision ?? .legacy, engine: decoder) else { return nil }
         if let exposureVerified {
             guard exposureVerified, revision == rawDecodeRevision,

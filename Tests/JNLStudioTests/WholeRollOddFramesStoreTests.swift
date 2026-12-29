@@ -223,6 +223,86 @@ struct WholeRollOddFramesStoreTests {
         #expect(store.rolls[0].assets.map(\.adjustments) == before.map(\.adjustments))
     }
 
+    @Test("Rounded third-stop shutters and flare on matched copies")
+    func roundedShuttersAndFlare() async throws {
+        let base = RGBValue(red: 0.82, green: 0.55, blue: 0.36)
+        let chart = ColorChecker.referenceLinear.map { patch in
+            RGBValue(red: base.red * pow(10, -0.42 - 0.78 * patch.red),
+                     green: base.green * pow(10, -0.42 - 0.78 * patch.green),
+                     blue: base.blue * pow(10, -0.42 - 0.78 * patch.blue))
+        }
+        let mean = RGBValue(red: chart.map(\.red).reduce(0, +), green: chart.map(\.green).reduce(0, +),
+                            blue: chart.map(\.blue).reduce(0, +)).scaled(by: 1 / Double(chart.count))
+        // Ten triplets, each with a measured copy, a crop, and another
+        // measured copy. The flare term ramps from 0 to 8% over the roll.
+        for stepped in [false, true] {
+            var signals = [[RGBValue]](), scans = [DensityStatistics]()
+            for index in 0..<30 {
+                let order = stepped ? (index % 3) * 10 + index / 3 : index
+                let gain = (0.15 + 0.33 * Double(order) / 29) / base.green
+                let iso = index.isMultiple(of: 2) ? 200.0 : 100.0
+                let shutter = pow(2.0, (3 * log2(gain / iso)).rounded() / 3)
+                let flare = mean.scaled(by: 0.08 * Double(index) / 29)
+                func signal(_ rgb: RGBValue) -> RGBValue {
+                    RGBValue(red: rgb.red + flare.red, green: rgb.green + flare.green,
+                             blue: rgb.blue + flare.blue).scaled(by: gain)
+                }
+                signals.append(chart.map(signal))
+                let border = index % 3 != 1
+                let shadow = signal(base.scaled(by: pow(10, -0.42)))
+                let session = DensityScanSession(camera: "Camera", exposureTimeSeconds: shutter, isoSpeed: iso)
+                scans.append(DensityStatistics(
+                    filmBaseLinear: border ? signal(base) : shadow,
+                    maximumDensityLinear: signal(base.scaled(by: pow(10, -1.2))),
+                    apertureSampleCount: 1000, filmBaseSampleCount: border ? 100 : 0,
+                    filmBaseSource: border ? .filmBorder : .frameHighlight,
+                    apertureHighlightLinear: shadow, shadowLinear: shadow, scanSession: session,
+                    rollBaseRevision: DensityStatistics.currentRollBaseRevision))
+            }
+            let library = try await measuredLibrary(scans)
+            defer { library.close() }
+            let store = library.store
+            store.toggleSharedRange()
+            let photos = store.rolls[0].assets
+            // The ramp has 13/20 agreeing exposures, the jumps only 11/20.
+            #expect(store.sharedRangeSummary(of: store.rolls[0]).shared == (stepped ? 20 : 30))
+            func picture(_ index: Int) throws -> [ColorScience.Lab] {
+                let photo = photos[index], calibration = photo.adjustments.densityCalibration
+                let analysis = try #require(photo.filmAnalysis)
+                let profile = store.densityProfile(of: photo, calibration, analysis)
+                #expect(calibration?.filmBase?.isRollWhite == true)
+                if index % 3 != 1 { #expect(profile.baseLinear.green == scans[index].filmBaseLinear.green) }
+                func paper(_ value: Double) -> Double {
+                    DensityDevelopmentProfile.paperCurve(value, grade: photo.adjustments.gamma)
+                }
+                return signals[index].map { rgb in
+                    let d = profile.normalizedDensity(forLinearRGB: rgb)
+                    return ColorScience.lab(fromLinearSRGB: RGBValue(red: paper(d.red), green: paper(d.green), blue: paper(d.blue)))
+                }
+            }
+            var bordered = [Double](), crops = [Double]()
+            for start in stride(from: 0, to: 30, by: 3) {
+                let reference = try picture(start)
+                bordered += zip(reference, try picture(start + 2)).map { ColorScience.deltaE2000($0, $1) }
+                if !stepped {
+                    crops += zip(reference, try picture(start + 1)).map { ColorScience.deltaE2000($0, $1) }
+                } else {
+                    #expect(photos[start + 1].adjustments.densityCalibration?.filmBase == nil)
+                }
+            }
+            #expect(try #require(bordered.max()) < 0.5)
+            func summary(_ values: [Double]) -> [Double] {
+                let sorted = values.sorted()
+                return [values.reduce(0, +) / Double(values.count), sorted[Int(ceil(0.95 * Double(values.count))) - 1], sorted.last!]
+            }
+            let expected = stepped ? [0.134867, 0.206789, 0.306298] : [0.131845, 0.207353, 0.305580]
+            for (value, target) in zip(summary(bordered), expected) { #expect(abs(value - target) < 0.00001) }
+            if !stepped {
+                for (value, target) in zip(summary(crops), [1.412827, 2.581967, 2.637526]) { #expect(abs(value - target) < 0.00001) }
+            }
+        }
+    }
+
     @Test("Roll white uses the verified base, and skips an untagged crop")
     func rollWhiteFollowsTheBase() async throws {
         let gains = [0.35, 0.51, 0.69, 0.76, 0.58, 0.42]
@@ -263,6 +343,7 @@ struct WholeRollOddFramesStoreTests {
         #expect(mixed.store.rolls[0].sharedRange == nil)
 
         var different = scans
+        different[1].filmBaseLinear.blue *= 1.5
         different[2].filmBaseLinear.blue *= 0.6
         let other = try await library(different)
         defer { other.close() }

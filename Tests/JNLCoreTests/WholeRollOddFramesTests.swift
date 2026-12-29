@@ -445,11 +445,19 @@ struct WholeRollOddFramesTests {
         for index in 0..<7 {
             var bad = borders
             switch index {
-            case 0: bad[0].densityStatistics?.scanSession?.exposureTimeSeconds = 0.006
-            case 1: bad[0].densityStatistics?.scanSession?.isoSpeed = 200
+            case 0:
+                bad[0].densityStatistics?.scanSession?.exposureTimeSeconds = 0.006
+                bad[1].densityStatistics?.scanSession?.exposureTimeSeconds = 0.020
+            case 1:
+                bad[0].densityStatistics?.scanSession?.isoSpeed = 200
+                bad[1].densityStatistics?.scanSession?.isoSpeed = 400
             case 2: bad[0].densityStatistics?.scanSession?.apertureFNumber = 4
-            case 3: bad[0].densityStatistics?.filmBaseLinear.red *= 0.6
-            case 4: bad[0].densityStatistics?.scanSession?.isoSpeed = nil
+            case 3:
+                bad[0].densityStatistics?.filmBaseLinear.red *= 0.6
+                bad[1].densityStatistics?.filmBaseLinear.red *= 1.5
+            case 4:
+                bad[0].densityStatistics?.scanSession?.isoSpeed = nil
+                bad[1].densityStatistics?.scanSession?.isoSpeed = nil
             case 5: bad = Array(repeating: borders[0], count: 4)
             default: bad = bad.map { item in
                 var other = item
@@ -539,7 +547,7 @@ struct WholeRollOddFramesTests {
         }
     }
 
-    @Test("One missing tag vetoes extrapolation, not the other measured borders")
+    @Test("Three complete borders out of four still establish the exposure")
     func partialBorderMetadata() throws {
         let gains = [0.35, 0.51, 0.69, 0.76, 0.58]
         let scans = gains.enumerated().map { index, gain -> RollScan in
@@ -550,11 +558,11 @@ struct WholeRollOddFramesTests {
             return RollScan(id: UUID(), number: index + 1, statistics: stats)
         }
         let range = try #require(SharedDensityRange(scans, flatFieldRevision: nil))
-        #expect(range.setups.first?.frames == 4)
+        #expect(range.setups.first?.frames == 5)
         for index in scans.indices {
             let stats = try #require(scans[index].statistics)
-            let anchors = range.anchors(for: stats, isBlackAndWhite: false)
-            #expect((anchors != nil) == (index < 4))
+            let anchors = try #require(range.anchors(for: stats, isBlackAndWhite: false))
+            #expect(abs(anchors.base.green - SimulatedFilm().unexposed.green * gains[index]) < 1e-12)
         }
     }
 

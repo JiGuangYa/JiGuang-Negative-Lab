@@ -107,12 +107,39 @@ struct RollExposureTests {
             #expect((automatic != nil) == (name != "C"))
             #expect(shared.anchors(for: crop, isBlackAndWhite: false)?.base == automatic)
             if name == "C" {
-                for border in borders {
-                    crop.scanSession = border.scanSession
+                // Even a repeated shutter value cannot establish the gain
+                // if the series shows that EXIF is unreliable.
+                for session in Set(borders.compactMap(\.scanSession)) {
+                    crop.scanSession = session
                     #expect(shared.anchors(for: crop, isBlackAndWhite: false) == nil)
+                    let repeated = RollDensityReference.make(from: analyses, flatFieldRevision: nil, scanSession: session)
+                    #expect(repeated?.base(for: crop, flatFieldRevision: nil) == nil)
+                    if session.exposureTimeSeconds == 1 / 60 {
+                        var oldCrop = crop
+                        oldCrop.rollBaseRevision = nil
+                        #expect(repeated?.base(for: oldCrop, flatFieldRevision: nil) != nil)
+                    }
                 }
             }
         }
+    }
+
+    @Test("A colour outlier that passed the old range keeps its old anchor")
+    func legacyOutlier() throws {
+        var rows = Self.borders([
+            [0.30, 0.20, 0.10, 100, 100], [0.60, 0.40, 0.20, 50, 100],
+            [0.15, 0.10, 0.05, 200, 100], [0.30, 0.20, 0.10, 100, 100],
+            [0.282, 0.212, 0.10, 100, 100]
+        ])
+        let range = try #require(Self.range(rows))
+        let outlier = try #require(rows.last)
+        // Red and green are within 6% separately, but R/G differs by 11%.
+        #expect(range.setups.first?.exposure?.measuredBase(outlier) == nil)
+        let after = try #require(range.anchors(for: outlier, isBlackAndWhite: false))
+        for index in rows.indices { rows[index].rollBaseRevision = nil }
+        let old = try #require(Self.range(rows))
+        let before = try #require(old.anchors(for: rows[4], isBlackAndWhite: false))
+        #expect(after.base == before.base && after.maximum == before.maximum)
     }
 
     @Test("Predict each green signal from the remaining borders only")
