@@ -667,6 +667,51 @@
         "replace"
       ]
     },
+    "FirstRollCommand": {
+      "type": "object",
+      "properties": {
+        "hint": {
+          "$ref": "#/$defs/FirstRollHint"
+        },
+        "action": {
+          "$ref": "#/$defs/FirstRollAction"
+        }
+      },
+      "required": [
+        "hint",
+        "action"
+      ]
+    },
+    "FirstRollHint": {
+      "type": "object",
+      "properties": {
+        "rollID": {
+          "type": "string"
+        },
+        "photoID": {
+          "type": "string"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "remaining": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rollID",
+        "photoID",
+        "total",
+        "remaining"
+      ]
+    },
+    "FirstRollAction": {
+      "enum": [
+        "photo",
+        "roll",
+        "dismiss"
+      ]
+    },
     "SelectCommand": {
       "type": "object",
       "properties": {
@@ -4091,6 +4136,25 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "firstRoll"
+            },
+            "hint": {
+              "$ref": "#/$defs/FirstRollHint"
+            },
+            "action": {
+              "$ref": "#/$defs/FirstRollAction"
+            }
+          },
+          "required": [
+            "type",
+            "hint",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "select"
             },
             "id": {
@@ -6781,6 +6845,12 @@
         },
         "maskHint": {
           "type": "boolean"
+        },
+        "firstRollHint": {
+          "$ref": "#/$defs/FirstRollHint"
+        },
+        "firstRollReviewCount": {
+          "type": "integer"
         },
         "libraryFolderURL": {
           "type": "string"

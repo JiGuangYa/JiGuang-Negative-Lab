@@ -5,9 +5,10 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 2. 点一张照片，再选[去色罩](app:command/convert)。橙色消失，负片变成正片。
 3. 画面歪了，或者露出片边，选[框到画格](app:command/fitFrame)。
 4. 颜色偏了，打开[白平衡](app:panel/whiteBalance)移动色温和色调；太亮或太暗，在[基础调整](app:panel/tone)里移动曝光。
-5. 选[导出当前照片](app:command/exportSelection)，确认格式和保存位置。
+5. 只选中这一张时，[导出当前照片](app:command/exportSelection)只处理这张。想导出第一卷，在照片下方选整卷导出。JNL 会先给剩下的负片去色罩，反转片和已显影的照片保持原样。
+6. 核对照片张数、文件数和保存位置。初始设置是原始尺寸的 JPEG、sRGB 色域、95% 品质。勾选附加方案会多生成文件。选**加入导出队列**才开始写入，也可以取消并继续调整。
 
-一张满意了，再选[全部去色罩](app:command/batch)处理其余的照片。
+可以随时关闭提示。以后在胶卷菜单里选[导出整卷](app:command/exportRoll)，有未去色罩的负片时选**先去色罩**。原片离线时请先重新定位。只想处理当前可见的负片，选[全部去色罩](app:command/batch)。
 
 <!-- topic: window -->
 ## 认识窗口

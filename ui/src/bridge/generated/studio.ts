@@ -149,6 +149,17 @@ export interface ExportPrintSize {
 export type PrintLengthUnit = "centimetres" | "inches"
 export type ExportPicture = "finished" | "flatMaster"
 export type SameNamePolicy = "rename" | "skip" | "replace"
+export interface FirstRollCommand {
+  hint: FirstRollHint
+  action: FirstRollAction
+}
+export interface FirstRollHint {
+  rollID: string
+  photoID: string
+  total: number
+  remaining: number
+}
+export type FirstRollAction = "photo" | "roll" | "dismiss"
 export interface SelectCommand {
   id?: string
   mode?: Selection
@@ -1061,6 +1072,8 @@ export interface StudioState {
   sharing?: SharePreparation
   draggingOut?: boolean
   maskHint?: boolean
+  firstRollHint?: FirstRollHint
+  firstRollReviewCount?: number
   libraryFolderURL: string
   recoveryBackupDate?: number
   archive: ArchiveStatus
@@ -2335,6 +2348,7 @@ export type StudioCommand =
   | ({ type: "prepareExport" } & PrepareExportCommand)
   | ({ type: "checkExport" } & CheckExportCommand)
   | ({ type: "cancelExport" })
+  | ({ type: "firstRoll" } & FirstRollCommand)
   | ({ type: "select" } & SelectCommand)
   | ({ type: "browse" } & BrowseCommand)
   | ({ type: "mark" } & MarkCommand)

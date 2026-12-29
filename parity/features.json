@@ -973,6 +973,19 @@
     ]
   },
   {
+    "id": "preview.first-roll",
+    "area": "preview",
+    "titleZh": "第一卷从底片色罩提示到单张或整卷导出确认",
+    "titleEn": "Guide the first roll from its mask to photo or roll export settings",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#FirstRollOptions",
+    "windows": "ui/src/Preview.tsx#MaskHint",
+    "tests": [
+      "Tests/JNLStudioTests/FirstRollTests.swift",
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/first-roll.spec.ts"
+    ]
+  },
+  {
     "id": "preview.welcome",
     "area": "preview",
     "titleZh": "导入一卷翻拍底片",
@@ -4078,11 +4091,13 @@
   {
     "id": "export.summary",
     "area": "export",
-    "titleZh": "配方摘要",
-    "titleEn": "Summary",
+    "titleZh": "配方摘要和第一卷导出范围、文件数与保存位置",
+    "titleEn": "Recipe summary and first roll scope, file count and destination",
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
     "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
+      "Tests/JNLStudioTests/FirstRollTests.swift",
+      "ui/e2e-real/first-roll.spec.ts",
       "ui/e2e/parity.spec.ts"
     ]
   },

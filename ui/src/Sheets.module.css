@@ -1,3 +1,20 @@
+.review {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 2px;
+  font: var(--caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.review strong {
+  color: var(--text);
+}
+.review [dir='rtl'] {
+  text-align: left;
+}
 .plans {
   display: flex;
   flex-direction: column;

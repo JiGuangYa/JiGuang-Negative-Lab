@@ -25,6 +25,7 @@ import {
   LayoutColumnTwo20Regular,
   FullScreenMaximize20Regular,
   Info16Regular,
+  Dismiss16Regular,
 } from '@fluentui/react-icons'
 import { get, ui, useUI, isEmpty, client, current, command, fail, notice, subscribeDraft, held } from './store'
 import { mark, execute, can, cropKeys, nudgeCorner } from './commands'
@@ -33,6 +34,7 @@ import { Action } from './Action'
 import { t, toolSummary } from './i18n'
 import { B, clamp, Rating, Menu, Dot, Colors, Pick, below, composing, type Position } from './design/Controls'
 import { upload } from './bridge/client'
+import type { FirstRollAction } from './bridge/generated/studio'
 import type { CropGrip, CropGuide, CropGuideLine, FilmAsset, FilmEdgeMountState, NormalizedPoint as Point, PictureMap, RenamedFolderOffer as NearbyOffer } from './bridge/generated/studio'
 import { canvasKeys, cropGuides, quality, full, spotLimit, strokeLimit } from './bridge/generated/spec'
 import { at, canvasSlider, Handles, type Handle } from './Geometry'
@@ -284,13 +286,33 @@ function Sharing() {
 }
 /** Its own row, so the photo is never covered. */
 export function MaskHint() {
-  const shown = useUI((u) => !!u.state.maskHint && !u.state.testStrip && !comparing(u) && u.tool === 'none')
-  return shown ? (
-    <p className={s.hint} role="note" data-feature="preview.mask-hint">
-      <Info16Regular />
-      {t('preview.mask-hint')}
-    </p>
-  ) : null
+  const mask = useUI((u) => u.state.maskHint),
+    hint = useUI((u) => u.state.firstRollHint),
+    editing = useUI((u) => !!u.state.testStrip || comparing(u) || u.tool !== 'none' || (!!u.state.firstRollHint && u.photoOnly))
+  if (editing || (!mask && !hint)) return null
+  const follow = (action: FirstRollAction) => {
+    if (hint) void command({ type: 'firstRoll', hint, action })
+  }
+  return (
+    <div data-feature="preview.first-roll">
+      {mask && (
+        <p className={s.hint} role="note" data-feature="preview.mask-hint">
+          <Info16Regular />
+          {t('preview.mask-hint')}
+        </p>
+      )}
+      {hint && (
+        <div className={s.firstRoll} role="group" aria-label={t('preview.first-roll')}>
+          <B data-first-roll="photo" label={t('firstRoll.photo')} onClick={() => follow('photo')} />
+          {hint.total > 1 && (
+            <B data-first-roll="roll" onClick={() => follow('roll')}
+              label={hint.remaining ? t('firstRoll.develop', hint.remaining, hint.total) : t('firstRoll.roll', hint.total)} />
+          )}
+          <B icon={<Dismiss16Regular />} label={t('firstRoll.dismiss')} onClick={() => follow('dismiss')} />
+        </div>
+      )}
+    </div>
+  )
 }
 /** `actual` keeps one photo pixel per screen pixel, whatever the window does. */
 type View = { z: number; x: number; y: number; actual?: boolean }

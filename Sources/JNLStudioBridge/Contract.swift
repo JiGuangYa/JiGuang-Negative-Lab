@@ -785,6 +785,8 @@ struct StudioState: Codable {
     let draggingOut: Bool?
     /// The line that explains the orange mask, under the first roll.
     let maskHint: Bool?
+    let firstRollHint: FirstRollHint?
+    let firstRollReviewCount: Int?
     let libraryFolderURL: URL
     let recoveryBackupDate: Date?
     let archive: ArchiveStatus
@@ -877,6 +879,7 @@ enum CommandName: String, Codable {
     case retakes
     case scanRigs
     case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
+    case firstRoll
     case select, browse, mark, lock, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, fade, reset, undo, redo
     case archive
     case findOriginals, copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, externalEdit, stitch, chooseEditor, dragOut, syncDensity, syncChart, recommend
@@ -1140,6 +1143,11 @@ struct CropDragCommand: Codable {
     let height: Double
     let keepsShape: Bool
     let fromCenter: Bool
+}
+
+struct FirstRollCommand: Codable {
+    let hint: FirstRollHint
+    let action: FirstRollAction
 }
 
 struct PrepareExportCommand: Codable {

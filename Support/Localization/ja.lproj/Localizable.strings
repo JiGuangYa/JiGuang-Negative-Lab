@@ -2622,6 +2622,13 @@
 "windows.studio.importBusy" = "写真を読み込み中です。完了またはキャンセルしてから、次を読み込んでください。";
 "windows.import.searching" = "写真を検索中…";
 "windows.preview.mask-hint" = "オレンジ色はフィルムのベースの色です。ネガ反転すると本来の色になります";
+"preview.first-roll" = "最初のロールの書き出しオプション";
+"firstRoll.photo" = "この写真を書き出す…";
+"firstRoll.develop" = "残り%@枚を現像して全%@枚を書き出す…";
+"firstRoll.roll" = "全%@枚を書き出す…";
+"firstRoll.dismiss" = "書き出しのヒントを閉じる";
+"firstRoll.scope" = "対象%@枚（ロール全%@枚）";
+"firstRoll.additional" = "追加プラン %@ 件";
 "windows.settings.convert-imports" = "読み込み後に自動でネガ反転";
 "export.notice.convertRoll" = "ロールをネガ反転";
 "export.notice.convertAll" = "すべてネガ反転";

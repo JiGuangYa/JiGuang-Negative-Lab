@@ -2667,6 +2667,13 @@
 "windows.studio.importBusy" = "正在导入照片，请在完成或取消后再导入。";
 "windows.import.searching" = "正在查找照片…";
 "windows.preview.mask-hint" = "橙色是底片的色罩，去色罩后显示正常颜色";
+"preview.first-roll" = "第一卷的导出选项";
+"firstRoll.photo" = "导出这张照片…";
+"firstRoll.develop" = "再去色罩 %@ 张并导出整卷 %@ 张…";
+"firstRoll.roll" = "导出整卷 %@ 张…";
+"firstRoll.dismiss" = "关闭导出提示";
+"firstRoll.scope" = "本次选中 %@ 张，整卷共 %@ 张";
+"firstRoll.additional" = "附加方案 %@ 个";
 "windows.settings.convert-imports" = "导入后自动去色罩";
 "export.notice.convertRoll" = "去色罩整卷";
 "export.notice.convertAll" = "全部去色罩";

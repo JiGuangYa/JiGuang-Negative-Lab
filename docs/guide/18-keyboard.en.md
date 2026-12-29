@@ -87,7 +87,7 @@ With two displays, choose [Show photo on second display](app:command/secondDispl
 
 <!-- topic: tool-keys -->
 ## Crop and dust
-When the [crop](app:command/crop) or [color chart](app:command/calibrate) is open, Tab moves between handles. The arrow keys move a handle by 0.25% of the picture, or 2.5% with Shift. X and Y give the position from the left and top edges.
+With [Crop](app:command/crop) or [Calibrate with color chart](app:command/calibrate) open, Tab moves between handles. The arrow keys move a handle by 0.25% of the picture, or 2.5% with Shift. X and Y give the position from the left and top edges.
 
 <!-- table: tool-keys -->
 | Action | macOS | Windows |

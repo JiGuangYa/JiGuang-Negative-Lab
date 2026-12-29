@@ -309,14 +309,52 @@ struct ExportSetupView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("导出正片")
                     .font(.title3.weight(.semibold))
-                Text("配置会随每个任务保存，可在后台连续输出。")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                if let total = store.firstRollReviewCount {
+                    FirstRollReview(total: total)
+                } else {
+                    Text("配置会随每个任务保存，可在后台连续输出。")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer()
             GuideButton("export")
         }
         .padding(18)
+    }
+}
+
+/// Keep the scope and destination in view while the settings scroll.
+private struct FirstRollReview: View {
+    @Environment(LibraryStore.self) private var store
+    let total: Int
+
+    var body: some View {
+        let recipe = store.exportRecipe.normalized
+        let plans = store.exportPlans.active.count
+        let scope = String(format: L10n.catalogueTitle("firstRoll.scope", fallback: "本次选中 %@ 张，整卷共 %@ 张"),
+                           "\(store.exportDraftAssetCount)", "\(total)")
+        let files = store.exportPreflight.map {
+            String(format: L10n.catalogueTitle("windows.export.fileCount", fallback: "共 %@ 个文件"), "\($0.files)")
+        }
+        let destination = store.exportDestinationFolder?.path(percentEncoded: false) ?? L10n.text("选择文件夹")
+        VStack(alignment: .leading, spacing: 2) {
+            Text([scope, files].compactMap { $0 }.joined(separator: " · "))
+                .monospacedDigit()
+            Text([
+                recipe.summary,
+                recipe.usesJPEGQuality ? recipe.qualityText : nil,
+                recipe.maxLongEdge == nil && recipe.printSize == nil ? L10n.catalogueTitle("windows.full", fallback: "原始尺寸") : nil,
+                plans == 0 ? nil : String(format: L10n.catalogueTitle("firstRoll.additional", fallback: "附加方案 %@ 个"), "\(plans)"),
+            ].compactMap { $0 }.joined(separator: " · "))
+            Text(destination)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(destination)
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine)
     }
 }
 

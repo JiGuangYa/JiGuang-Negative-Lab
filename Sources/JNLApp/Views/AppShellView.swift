@@ -286,6 +286,7 @@ private struct DetailWorkspaceView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             FilmPreviewView()
+            // jnl-feature: preview.first-roll
             // jnl-feature: preview.mask-hint
             if store.showsMaskHint {
                 Label(L10n.catalogueTitle("windows.preview.mask-hint", fallback: "橙色是底片的色罩，去色罩后显示正常颜色"),
@@ -296,6 +297,9 @@ private struct DetailWorkspaceView: View {
                     .padding(.horizontal, 14)
                     .padding(.vertical, 7)
                     .frame(maxWidth: .infinity)
+                    .transition(.opacity)
+            } else if let hint = store.firstRollHint {
+                FirstRollOptions(hint: hint)
                     .transition(.opacity)
             }
             if store.showsConsistency {
@@ -310,8 +314,49 @@ private struct DetailWorkspaceView: View {
         .animation(.snappy(duration: 0.25), value: showsFilmstrip)
         .animation(.snappy(duration: 0.25), value: store.showsConsistency)
         .animation(.snappy(duration: 0.25), value: store.showsMaskHint)
+        .animation(.snappy(duration: 0.25), value: store.firstRollHint)
         .animation(.snappy(duration: 0.25), value: store.tether != nil)
         .background(AppTheme.canvas)
+    }
+}
+
+/// Occupies the same space below the picture as the film mask explanation.
+private struct FirstRollOptions: View {
+    @Environment(LibraryStore.self) private var store
+    let hint: FirstRollHint
+
+    var body: some View {
+        let dismiss = L10n.catalogueTitle("firstRoll.dismiss", fallback: "关闭导出提示")
+        HStack(spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { choices }.fixedSize()
+                VStack(spacing: 6) { choices }
+            }
+            Button { store.followFirstRoll(hint, .dismiss) } label: {
+                Image(systemName: "xmark")
+            }
+            .accessibilityLabel(dismiss)
+            .help(dismiss)
+        }
+        .buttonStyle(.glass)
+        .textControlSize(.small)
+        .padding(.horizontal, 12)
+        .padding(.bottom, 8)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(L10n.catalogueTitle("preview.first-roll", fallback: "第一卷的导出选项"))
+    }
+
+    @ViewBuilder private var choices: some View {
+        Button(L10n.catalogueTitle("firstRoll.photo", fallback: "导出这张照片…")) {
+            store.followFirstRoll(hint, .photo)
+        }
+        if hint.total > 1 {
+            let title = hint.remaining > 0
+                ? String(format: L10n.catalogueTitle("firstRoll.develop", fallback: "再去色罩 %@ 张并导出整卷 %@ 张…"),
+                         "\(hint.remaining)", "\(hint.total)")
+                : String(format: L10n.catalogueTitle("firstRoll.roll", fallback: "导出整卷 %@ 张…"), "\(hint.total)")
+            Button(title) { store.followFirstRoll(hint, .roll) }
+        }
     }
 }
 

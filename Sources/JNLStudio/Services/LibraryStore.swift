@@ -959,6 +959,9 @@ package final class LibraryStore {
     /// What the last import added, for the button in its notice.
     var importedPhotos: [UUID] = []
     var importedOneRoll = false
+    /// Only a fresh import into an empty window can offer the next step.
+    /// Closing the hint or the window forgets it without changing preferences.
+    var firstRollID: UUID?
     @ObservationIgnored package private(set) var startup: Task<Void, Never>?
     // Virtualized clients request just their visible cells. Prefetching the
     // first 36 full scans would delay opening a roll on a cold decoder.
@@ -1684,6 +1687,7 @@ package final class LibraryStore {
             }
             guard !requiresWrite || (!isLibraryWriteProtected && libraryWriter.canWrite()) else { return nil }
             guard registerUndo("导入胶片", undoNotice: undoNotice) else { return nil }
+            firstRollID = rolls.isEmpty && added.count == 1 && !requiresWrite ? added.first?.id : nil
             rolls += added
             selectedRollID = added.first?.id
             importedPhotos = added.flatMap { $0.assets.map(\.id) }
