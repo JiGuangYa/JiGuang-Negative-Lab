@@ -503,6 +503,10 @@ export const commands = [
     "title": "command.stitch"
   },
   {
+    "id": "threeLight",
+    "title": "command.threeLight"
+  },
+  {
     "id": "cancelShare",
     "title": "command.cancelShare"
   },
@@ -2993,6 +2997,9 @@ export const menuSpecs: { id: string; sections: MenuRow[][] }[] = [
             [
               {
                 "command": "stitch"
+              },
+              {
+                "command": "threeLight"
               }
             ],
             [
@@ -4087,6 +4094,13 @@ export const shortcutSpecs = [
     "slot": "menu.tether.t"
   },
   {
+    "id": "threeLight",
+    "key": "g",
+    "modifiers": 3,
+    "scope": "menu",
+    "slot": "menu.threeLight.g"
+  },
+  {
     "id": "exportSelection",
     "key": "e",
     "modifiers": 3,
@@ -5124,6 +5138,19 @@ export const stripFormats = {
   "9B000003-4A4E-4C42-9000-000000000003": "120"
 }
 export const strokeLimit = 256
+export const threeLight = {
+  "maxShots": 36,
+  "maximum": 16,
+  "minimum": 0.0625,
+  "orders": [
+    "RGB",
+    "RBG",
+    "GRB",
+    "GBR",
+    "BRG",
+    "BGR"
+  ]
+}
 export const tokens = [
   "name",
   "title",

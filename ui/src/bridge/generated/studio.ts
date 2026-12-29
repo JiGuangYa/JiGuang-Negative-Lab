@@ -404,6 +404,13 @@ export interface ArchiveCommand {
   action: ArchiveAction
 }
 export type ArchiveAction = "choose" | "now" | "stop" | "restore" | "cancel"
+export interface ThreeLightCommand {
+  action: ThreeLightAction
+  id?: string
+  orders?: string[]
+  gains?: number[]
+}
+export type ThreeLightAction = "open" | "combine" | "close"
 export interface DragOutCommand {
   id?: string
   place?: DragOutPlace
@@ -991,6 +998,8 @@ export interface StudioState {
   moveDraft?: MoveDraft
   stockDraft?: FilmStockDraft
   newPhotosDraft?: NewPhotosDraft
+  threeLightDraft?: ThreeLightDraft
+  threeLightRefusal?: StudioPhrase[]
   rollHistory?: RollHistory
   filmStocks: FilmStockChoice[]
   processingSource?: string
@@ -1307,6 +1316,7 @@ export interface FilmAsset {
   lastExport?: ExportRecord
   retouchedFrom?: string
   stitchedFrom?: string[]
+  threeLightFrom?: string[]
   stitchedInto?: string
 }
 export interface FilmAdjustments {
@@ -1577,6 +1587,14 @@ export interface NewPhoto {
   id: string
   name: string
   modified: number
+}
+export interface ThreeLightDraft {
+  id: string
+  ids: string[]
+  names: string[]
+  orders: string[]
+  minimum: number
+  maximum: number
 }
 export interface RollHistory {
   rollID: string
@@ -2228,6 +2246,7 @@ export interface SharePreparation {
   completed: number
   total: number
   stitching?: number
+  threeLight?: number
 }
 export interface ArchiveStatus {
   folder?: string
@@ -2373,6 +2392,7 @@ export type StudioCommand =
   | ({ type: "copyPhotos" })
   | ({ type: "externalEdit" })
   | ({ type: "stitch" })
+  | ({ type: "threeLight" } & ThreeLightCommand)
   | ({ type: "chooseEditor" })
   | ({ type: "dragOut" } & DragOutCommand)
   | ({ type: "syncDensity" })

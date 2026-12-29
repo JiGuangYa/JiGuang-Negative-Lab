@@ -1680,6 +1680,39 @@
         "cancel"
       ]
     },
+    "ThreeLightCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/ThreeLightAction"
+        },
+        "id": {
+          "type": "string"
+        },
+        "orders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "gains": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "ThreeLightAction": {
+      "enum": [
+        "open",
+        "combine",
+        "close"
+      ]
+    },
     "DragOutCommand": {
       "type": "object",
       "properties": {
@@ -4565,6 +4598,36 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "threeLight"
+            },
+            "action": {
+              "$ref": "#/$defs/ThreeLightAction"
+            },
+            "id": {
+              "type": "string"
+            },
+            "orders": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "gains": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "chooseEditor"
             }
           },
@@ -6536,6 +6599,15 @@
         "newPhotosDraft": {
           "$ref": "#/$defs/NewPhotosDraft"
         },
+        "threeLightDraft": {
+          "$ref": "#/$defs/ThreeLightDraft"
+        },
+        "threeLightRefusal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "rollHistory": {
           "$ref": "#/$defs/RollHistory"
         },
@@ -7767,6 +7839,12 @@
             "type": "string"
           }
         },
+        "threeLightFrom": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "stitchedInto": {
           "type": "string"
         }
@@ -8849,6 +8927,46 @@
         "id",
         "name",
         "modified"
+      ]
+    },
+    "ThreeLightDraft": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "orders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "minimum": {
+          "type": "number"
+        },
+        "maximum": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "id",
+        "ids",
+        "names",
+        "orders",
+        "minimum",
+        "maximum"
       ]
     },
     "RollHistory": {
@@ -11526,6 +11644,9 @@
           "type": "integer"
         },
         "stitching": {
+          "type": "integer"
+        },
+        "threeLight": {
           "type": "integer"
         }
       },
