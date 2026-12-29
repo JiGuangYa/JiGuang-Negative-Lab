@@ -103,6 +103,7 @@ build_renderer() {
     -parse-as-library \
     -emit-module \
     -emit-library \
+    -package-name JNL \
     -module-name JNLCore \
     "${warning_flags[@]}" \
     "$sources"/JNLCore/*.swift \
