@@ -1479,6 +1479,7 @@
 "consistency.shutter" = "快門 %@";
 "consistency.aperture" = "光圈 %@";
 "consistency.iso" = "ISO %@";
+"consistency.base-exposure" = "片基與翻拍曝光";
 "consistency.exposure-hint" = "整卷曝光提示";
 "library.roll-exposure-hint" = "膠卷曝光變化提示";
 "windows.consistency.found" = "%@ 張畫格與整卷不一致";

@@ -1482,6 +1482,7 @@
 "consistency.shutter" = "Shutter %@";
 "consistency.aperture" = "Aperture %@";
 "consistency.iso" = "ISO %@";
+"consistency.base-exposure" = "Film base and copy exposure";
 "consistency.exposure-hint" = "Roll exposure hint";
 "library.roll-exposure-hint" = "Roll exposure change hint";
 "windows.consistency.found" = "%@ frames differ from the roll";

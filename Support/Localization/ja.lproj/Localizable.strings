@@ -1479,6 +1479,7 @@
 "consistency.shutter" = "シャッター %@";
 "consistency.aperture" = "絞り %@";
 "consistency.iso" = "ISO %@";
+"consistency.base-exposure" = "フィルムベースと複写露出";
 "consistency.exposure-hint" = "ロール露出のヒント";
 "library.roll-exposure-hint" = "ロール露出変化のヒント";
 "windows.consistency.found" = "%@ コマがロール全体と異なります";
