@@ -63,6 +63,12 @@ struct FlatMasterWriterTests {
         let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
         let space = try #require(image.colorSpace)
         try #require(image.bitsPerComponent == 16 && space.model == .rgb)
+        // Check the actual embedded primaries and transfer curves, not only the name.
+        let linear = try #require(CGColorSpace(name: CGColorSpace.linearSRGB))
+        let sample: [CGFloat] = [0.10, 0.475, 0.85, 1]
+        let swatch = try #require(CGColor(colorSpace: space, components: sample))
+        let converted = try #require(swatch.converted(to: linear, intent: .relativeColorimetric, options: nil)?.components)
+        #expect(zip(converted, sample).allSatisfy { abs($0 - $1) < 0.001 })
         let w = image.width, h = image.height
         // No conversion to a monitor space. Read into the file's own profile.
         let info = CGBitmapInfo.byteOrder16Little.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
@@ -89,6 +95,7 @@ struct FlatMasterWriterTests {
             let saved = try await pipeline.export(asset: asset, colorLook: look, rollDensityReference: roll,
                                                   to: mac, recipe: recipe, metadata: tags)
             var request = RenderRequest(source: scan, adjustments: asset.adjustments, analysis: asset.filmAnalysis)
+            request.sourceCrop = asset.sourceCrop
             request.colorLook = look?.cube
             request.rollReference = roll
             let written = try PortableTIFF().export(request, to: cpu, recipe: recipe, metadata: tags, sourceURL: asset.url)
@@ -124,6 +131,8 @@ struct FlatMasterWriterTests {
             ("white balance", { $0.neutralWhiteBalance = .init(point: .center, sampledColor: base, gains: .init(red: 2, green: 1, blue: 0.7)) }),
             ("temperature", { $0.temperature = 1200; $0.tint = 40 }),
             ("tone", { $0.exposure = 2; $0.contrast = 0.5; $0.saturation = -1 }),
+            ("levels", { $0.blacks = -0.2; $0.whites = 0.2; $0.highlights = -0.5; $0.shadows = 0.5 }),
+            ("roll-off", { $0.highlightRollOff = 0.8; $0.shadowRollOff = 0.9 }),
             ("paper", { $0.gamma = 2; $0.paperResponse = .contrasty }),
             ("curve", { $0.toneCurve = .init(master: [.init(0, 0), .init(0.5, 0.9), .init(1, 1)]) }),
             ("mixer", { $0.colorMixer = [.init(hue: 0.7, saturation: 1)] }),
@@ -132,6 +141,7 @@ struct FlatMasterWriterTests {
             ("missing LUT", { $0.colorLookID = UUID() }),
             ("mask", { $0.localAdjustments = [.init(tone: .init(exposure: 2))] }),
             ("toning", { $0.monochrome = .init(filter: .red, toning: .sepia) }),
+            ("skin", { $0.skinProtection = 1 }),
             ("noise", { $0.chromaNoiseReduction = 1 }),
             ("legacy", { $0.negativeConversionMethod = .adaptiveLegacy })
         ]
@@ -150,7 +160,24 @@ struct FlatMasterWriterTests {
         options.embedsMetadata = true
         let framed = try await export(photo, recipe: options)
         #expect(framed.elementsEqual(originals))
+        options = master
+        options.colorSpace = .adobeRGB1998
+        options.grayscale = true
+        let reencoded = try await export(photo, recipe: options)
+        #expect(reencoded.elementsEqual(originals))
 
+        var strip = photo
+        strip.sourceCrop = .init(x: 0.2, y: 0, width: 0.6, height: 1)
+        let frames = try await export(strip, recipe: master)
+        #expect(frames.allSatisfy { $0.width < width && $0.channel(0, 0) > 0.15 })
+        var rotated = photo
+        rotated.adjustments.rotationQuarterTurns = 1
+        let turns = try await export(rotated, recipe: master)
+        #expect(turns.allSatisfy { $0.width == height && $0.height == width })
+        var straightened = photo
+        straightened.adjustments.straightenDegrees = 4
+        let level = try await export(straightened, recipe: master)
+        #expect(zip(level, originals).allSatisfy { $0.values != $1.values })
         var cropped = photo
         cropped.adjustments.crop = FrameCrop(rect: .init(x: 0.25, y: 0, width: 0.5, height: 1))
         let crops = try await export(cropped, recipe: master)
@@ -159,6 +186,9 @@ struct FlatMasterWriterTests {
         repaired.adjustments.healSpots = [.init(points: [.center], radius: 0.12, source: .init(x: 0.2, y: 0.5), mode: .clone)]
         let repairs = try await export(repaired, recipe: master)
         #expect(zip(repairs, originals).allSatisfy { $0.values != $1.values })
+        repaired.adjustments.pausedSections = [.dust]
+        let paused = try await export(repaired, recipe: master)
+        #expect(paused.elementsEqual(originals))
 
         var calibrated = photo
         calibrated.adjustments.densityCalibration = .init(crosstalkMatrix: .identity, channelSlope: .init(red: 1.25, green: 1, blue: 1))
@@ -180,5 +210,16 @@ struct FlatMasterWriterTests {
         let tagged = try XMP.embed(Data(), at: cpu, kind: 1, exif: Data(), fields: [(270, master.imageDescription)])
         #expect(tagged)
         #expect(try read(cpu) == shared[1])
+
+        // A bad density measurement must never fall back to a normal picture.
+        var bad = photo
+        bad.filmAnalysis?.densityStatistics?.maximumDensityLinear = base
+        await #expect(throws: ImagePipelineError.self) {
+            _ = try await pipeline.export(asset: bad, to: mac, recipe: master)
+        }
+        let invalid = RenderRequest(source: scan, adjustments: bad.adjustments, analysis: bad.filmAnalysis)
+        #expect(throws: RenderError.invalidSettings) {
+            _ = try PortableTIFF().export(invalid, to: cpu, recipe: master, metadata: nil, sourceURL: photo.url)
+        }
     }
 }
