@@ -7,6 +7,15 @@ import JNLWindowsCodecs
 import JNLWindowsImage
 import Synchronization
 import WinSDK
+
+// Win32 calls this on a console thread. A C callback cannot capture the
+// enclosing type or the task that started it.
+private let activeDevelopment = Mutex<Task<Bool, Error>?>(nil)
+private func interruptDevelopment(_ event: DWORD) -> Bool {
+    guard event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT else { return false }
+    activeDevelopment.withLock { $0 }?.cancel()
+    return true
+}
 #else
 import Darwin
 import Dispatch
@@ -91,12 +100,8 @@ enum CommandLineTool {
         // unwind ExportFile's defer before terminating the process.
         let task = Task { try await develop(options, service: service) }
         #if os(Windows)
-        active.withLock { $0 = task }
-        SetConsoleCtrlHandler({ @Sendable event in
-            guard event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT else { return false }
-            active.withLock { $0 }?.cancel()
-            return true
-        }, true)
+        activeDevelopment.withLock { $0 = task }
+        SetConsoleCtrlHandler(interruptDevelopment, true)
         #else
         signal(SIGINT, SIG_IGN)
         let interrupt = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global())
@@ -108,10 +113,6 @@ enum CommandLineTool {
         catch is CancellationError { exit(130) }
         catch { message(service.diagnostic(error)); exit(1) }
     }
-
-    #if os(Windows)
-    private static let active = Mutex<Task<Bool, Error>?>(nil)
-    #endif
 
     static func develop(_ options: DevelopArguments, service: FileDevelopment) async throws -> Bool {
         #if os(Windows)
