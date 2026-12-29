@@ -235,7 +235,7 @@ struct StitchAligner {
         guard reached.count == shots.count else { throw StitchProblem.moved }
     }
 
-    private func evidence(_ a: StitchPlane, _ b: StitchPlane, _ i: Int, _ j: Int, _ g: StitchGeometry, _ matches: [StitchMatch]) -> Evidence {
+    func evidence(_ a: StitchPlane, _ b: StitchPlane, _ i: Int, _ j: Int, _ g: StitchGeometry, _ matches: [StitchMatch]) -> Evidence {
         let radius = 12, side = 2 * radius + 1, count = side * side, border = Double(radius + 3)
         var low = SIMD2(Double.infinity, .infinity), high = -low
         func target(_ x: Double, _ y: Double) -> SIMD2<Double> { pixel(b, g.shot(j, g.film(i, point(a, x, y)))) }
@@ -386,7 +386,7 @@ struct StitchAligner {
     }
 
     /// The plane as it would have been seen without its turn.
-    private func turned(_ plane: StitchPlane, _ degrees: Double) -> StitchPlane {
+    func turned(_ plane: StitchPlane, _ degrees: Double) -> StitchPlane {
         let c = cos(degrees * .pi / 180), s = sin(degrees * .pi / 180)
         let cx = Double(plane.width - 1) / 2, cy = Double(plane.height - 1) / 2
         var out = [Float](repeating: 0, count: plane.values.count)
@@ -447,7 +447,7 @@ struct StitchAligner {
     }
 
     /// Normalised correlation when `b` lies `x`, `y` further on `a`.
-    private func agreement(_ a: StitchPlane, _ b: StitchPlane, _ x: Int, _ y: Int) -> Double {
+    func agreement(_ a: StitchPlane, _ b: StitchPlane, _ x: Int, _ y: Int) -> Double {
         var ab: Float = 0, aa: Float = 0, bb: Float = 0
         a.values.withUnsafeBufferPointer { p in
             b.values.withUnsafeBufferPointer { q in
@@ -506,7 +506,7 @@ struct StitchAligner {
     }
 
     /// Small patches with detail in both directions, moved until they agree.
-    private func measure(_ a: StitchPlane, _ b: StitchPlane, _ i: Int, _ j: Int, _ g: StitchGeometry, reach: Double) throws -> [StitchMatch] {
+    func measure(_ a: StitchPlane, _ b: StitchPlane, _ i: Int, _ j: Int, _ g: StitchGeometry, reach: Double) throws -> [StitchMatch] {
         let radius = max(a.width, a.height) <= 400 ? 8 : 13
         let shared = max(0.01, overlap(g, i, j)) * Double(a.width * a.height)
         let spacing = max(6, (shared / 260).squareRoot())
@@ -621,7 +621,7 @@ struct StitchAligner {
 
     /// Least squares over all shots at once. Details that do not fit lose
     /// their say.
-    private func solve(_ start: StitchGeometry, _ matches: [StitchMatch], rigid: Bool) throws -> (StitchGeometry, Double) {
+    func solve(_ start: StitchGeometry, _ matches: [StitchMatch], rigid: Bool) throws -> (StitchGeometry, Double) {
         var g = start
         let count = g.shots.count, n = g.parameters.count
         var spread = 0.0
