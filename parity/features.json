@@ -1,5 +1,17 @@
 [
   {
+    "id": "automation.cli",
+    "area": "automation",
+    "titleZh": "命令行去色罩并导出",
+    "titleEn": "Develop and export with jnl",
+    "mac": "Sources/JNLApp/Views/GuideView.swift#GuideView",
+    "windows": "ui/src/Guide.tsx#command-line",
+    "tests": [
+      "Tests/JNLCommandLineTests/CommandLineTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "export.grayscale",
     "area": "export",
     "titleZh": "黑白照片存为灰度",

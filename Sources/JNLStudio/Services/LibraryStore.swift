@@ -2,7 +2,7 @@ import Observation
 import Foundation
 import JNLCore
 
-private struct RollDensityKey: Hashable {
+struct RollDensityKey: Hashable {
     var rollID: UUID
     var session: DensityScanSession?
     var rawDecodeRevision: RawDecodeRevision

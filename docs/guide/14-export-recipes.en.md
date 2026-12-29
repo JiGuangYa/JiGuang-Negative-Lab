@@ -43,3 +43,9 @@ Save settings you use often as plans, and tick several to export them all at onc
 <!-- topic: notify -->
 ## Tell me when it is done
 If exporting, developing or printing takes more than 20 seconds while you use another program, the system notifies you. Turn off “Notify when done in the background” in [Settings](app:settings) if you do not want this.
+
+<!-- topic: command-line -->
+## Develop from the command line
+Run `"/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl" --help` on macOS. In Windows PowerShell use `& "$env:LOCALAPPDATA\Programs\JiGuang Negative Lab\jnl.exe" --help`. The installer leaves PATH unchanged.
+
+Use the same path in place of `jnl` in `jnl develop scans --out prints --roll`. This develops all scans as one roll, shares the film base and white point where possible, and writes JPEGs to prints without opening the library. Use `jnl presets` for preset names. Existing files are kept unless you pass `--overwrite`. Originals are always protected.

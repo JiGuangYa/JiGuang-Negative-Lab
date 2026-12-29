@@ -115,6 +115,7 @@ struct GuideView: View {
         ScrollViewReader { reader in
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
+                    // jnl-feature: automation.cli
                     ForEach(chapter.sections) { part in
                         VStack(alignment: .leading, spacing: 10) {
                             Text(part.title)

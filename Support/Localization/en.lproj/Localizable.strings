@@ -3231,3 +3231,15 @@
 "片边" = "Film Edge";
 "本卷片边" = "Roll Film Edge";
 "frame.roll-edge" = "Roll film edge";
+
+/* jnl */
+"cli.develop" = "Develop files or folders without opening the library. JPEG uses 8 bits. Only JPEG accepts --quality.";
+"cli.roll" = "Share the film base and white point across one roll.";
+"cli.overwrite" = "Replace existing exports. Originals are always protected.";
+"cli.json" = "Write one JSON object per photo and a final summary.";
+"cli.invalid" = "Invalid argument";
+"cli.value" = "Missing value for";
+"cli.preset" = "Specify one preset by name or a file containing one preset.";
+"cli.input" = "No readable photo found.";
+"cli.original" = "The output would replace an input file.";
+"cli.exists" = "Output file already exists.";

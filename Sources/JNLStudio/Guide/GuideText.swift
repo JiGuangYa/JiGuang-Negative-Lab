@@ -497,6 +497,12 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 <!-- topic: notify -->
 ## 完成时通知我
 导出、去色罩或打印超过 20 秒，而你正在用其他软件时，系统会通知你。可以在[设置](app:settings)里关闭“后台完成时通知”。
+
+<!-- topic: command-line -->
+## 从命令行去色罩
+在 macOS 上运行 `"/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl" --help`，在 Windows PowerShell 中运行 `& "$env:LOCALAPPDATA\Programs\JiGuang Negative Lab\jnl.exe" --help`。安装时不会更改 PATH。
+
+把 `jnl develop scans --out prints --roll` 中的 `jnl` 换成上面的路径。这样会把 scans 里的照片当作同一卷，在条件允许时共用片基和白点，去色罩后把 JPEG 写入 prints，不打开图库。用 `jnl presets` 查看预设名称。只有加上 `--overwrite` 才会替换已有文件，原片始终保留。
 """#)
 
     private static let chinese15 = Chapter(id: "15-contact-sheets", text: #"""
@@ -1347,6 +1353,12 @@ Save settings you use often as plans, and tick several to export them all at onc
 <!-- topic: notify -->
 ## Tell me when it is done
 If exporting, developing or printing takes more than 20 seconds while you use another program, the system notifies you. Turn off “Notify when done in the background” in [Settings](app:settings) if you do not want this.
+
+<!-- topic: command-line -->
+## Develop from the command line
+Run `"/Applications/JiGuang Negative Lab.app/Contents/MacOS/jnl" --help` on macOS. In Windows PowerShell use `& "$env:LOCALAPPDATA\Programs\JiGuang Negative Lab\jnl.exe" --help`. The installer leaves PATH unchanged.
+
+Use the same path in place of `jnl` in `jnl develop scans --out prints --roll`. This develops all scans as one roll, shares the film base and white point where possible, and writes JPEGs to prints without opening the library. Use `jnl presets` for preset names. Existing files are kept unless you pass `--overwrite`. Originals are always protected.
 """#)
 
     private static let english15 = Chapter(id: "15-contact-sheets", text: #"""
