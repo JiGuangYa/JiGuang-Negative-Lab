@@ -73,18 +73,49 @@ package extension LibraryStore {
             exportPreflight = nil
             return
         }
+        // Older bridge clients can preview a folder without changing the
+        // saved location. A new recipe must keep checking the same directory.
+        let destination: ExportDestination
+        if let checked = checkedExportDestination, checked.folder.path == folder.path {
+            destination = checked
+        } else if let current = exportDestination, current.folder.path == folder.path {
+            destination = current
+            isProposedExportFolder = false
+        } else {
+            destination = ExportDestination(folder: folder, directory: try? ExportDirectory(folder))
+            isProposedExportFolder = true
+            exportPreflight = nil
+        }
+        checkedExportDestination = destination
         let recipe = recipe ?? exportRecipe
         exportCheckTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(150))
             guard let self, !Task.isCancelled, isShowingExportSetup else { return }
             let requests = exportRequests(recipe: recipe, folder: folder, date: .now).map(\.request)
             let targets = exportTargets(exportSameName), freeSpace = exportFreeSpace
-            let check = Task.detached(priority: .userInitiated) {
+            let check = Task.detached(priority: .userInitiated) { () throws -> (ExportDestination, ExportPreflight) in
+                let verified = try destination.checked()
                 var targets = targets
-                return targets.preflight(requests, freeBytes: freeSpace(folder))
+                let free = freeSpace(folder)
+                try verified.directory?.check(folder)
+                let result = targets.preflight(requests, freeBytes: free)
+                try verified.directory?.check(folder)
+                return (verified, result)
             }
-            var result = await withTaskCancellationHandler { await check.value } onCancel: { check.cancel() }
-            guard !Task.isCancelled, isShowingExportSetup else { return }
+            let answer = await withTaskCancellationHandler { await check.result } onCancel: { check.cancel() }
+            guard !Task.isCancelled, isShowingExportSetup, checkedExportDestination == destination else { return }
+            let verified: ExportDestination
+            var result: ExportPreflight
+            do { (verified, result) = try answer.get() }
+            catch {
+                exportPreflight = nil
+                exportSetupReason = ExportDestination.problem(error)
+                return
+            }
+            if verified != destination, exportDestination == destination { exportDestination = verified }
+            checkedExportDestination = verified
+            isProposedExportFolder = false
+            clearExportFolderProblem()
             let skipped = skippedMasterCount(for: recipe)
             result.skippedMasters = skipped > 0 ? skipped : nil
             let printing = recipe.isFlatMaster ? exportDraftAssets.filter(\.canExportMaster) : exportDraftAssets
@@ -100,6 +131,8 @@ package extension LibraryStore {
     internal func endExportCheck() {
         exportCheckTask?.cancel()
         exportCheckTask = nil
+        checkedExportDestination = nil
+        isProposedExportFolder = false
         exportPreflight = nil
     }
 

@@ -468,6 +468,9 @@
         },
         "sameName": {
           "$ref": "#/$defs/SameNamePolicy"
+        },
+        "chooseFolder": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -4068,6 +4071,9 @@
             },
             "sameName": {
               "$ref": "#/$defs/SameNamePolicy"
+            },
+            "chooseFolder": {
+              "type": "boolean"
             }
           },
           "required": [

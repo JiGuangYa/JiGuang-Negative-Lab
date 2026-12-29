@@ -2680,6 +2680,7 @@
 "studio.firstExport" = "For your first export, confirm the settings and folder.";
 "studio.noReadyExport" = "No photos ready to export. Check the originals and conversion.";
 "studio.reviewFolder" = "The export folder is unavailable. Reconnect the drive or choose another folder.";
+"studio.exportFolderChanged" = "A different folder is at this location. Reconnect the original drive or select the folder again to use it.";
 "studio.importUnavailable" = "Could not read “%@”. No photos were imported. Check the connection and read permissions, then try again.";
 "studio.originalOffline" = "“%@” is offline. Reconnect the drive or relink the original, then try again.";
 "studio.queueSavePending" = "Could not save the queue. Finished files are safe. Check disk space and permissions, then retry saving.";

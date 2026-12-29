@@ -106,6 +106,7 @@ export interface CheckExportCommand {
   recipe: ExportRecipe
   folder: string
   sameName?: SameNamePolicy
+  chooseFolder?: boolean
 }
 export interface ExportRecipe {
   format: ExportFileFormat

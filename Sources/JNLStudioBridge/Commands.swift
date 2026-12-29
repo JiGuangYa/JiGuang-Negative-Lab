@@ -51,7 +51,13 @@ extension StudioBridge {
         case .checkExport:
             let c = try read(CheckExportCommand.self)
             if let policy = c.sameName { s.exportSameName = policy }
-            s.checkExport(recipe: c.recipe, folder: try path(c.folder))
+            if c.chooseFolder == true {
+                guard s.chooseExportDestinationFolder(forDraft: true) else { return }
+                s.checkExport(recipe: c.recipe, folder: s.exportSetupFolder)
+                publish()
+            } else {
+                s.checkExport(recipe: c.recipe, folder: try exportFolder(c.folder))
+            }
         case .cancelExport: s.cancelExportSetup()
         case .contactSheet:
             let c = try read(ContactSheetCommand.self)
@@ -782,10 +788,8 @@ extension StudioBridge {
             let assets = c.ids.compactMap(s.asset(id:))
             guard assets.count == c.ids.count else { throw StudioError.invalid }
             if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
-            let folder = try path(c.folder)
-            if folder.path != s.exportDestinationFolder?.path {
-                guard s.useExportDestination(folder) else { return }
-            } else if !s.acceptExportFolder(folder) { return }
+            let folder = try exportFolder(c.folder)
+            guard s.useExportDestination(folder) else { return }
             s.exportRecipe = c.recipe.normalizedDraft
             if let policy = c.sameName { s.exportSameName = policy }
             if !assets.isEmpty { s.enqueueExportDraft(photos: assets) }
@@ -809,6 +813,13 @@ extension StudioBridge {
             case .readonly: s.keepLibraryReadOnly()
             }
         }
+    }
+
+    /// Keep the chosen URL through recipe changes. Inferring a path's type
+    /// again can synchronously probe a disconnected share on every keystroke.
+    private func exportFolder(_ text: String) throws -> URL {
+        if let folder = store.exportSetupFolder, folder.path == text { return folder }
+        return try path(text)
     }
 
     private func path(_ text: String?) throws -> URL {

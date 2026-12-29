@@ -1700,6 +1700,8 @@ struct CheckExportCommand: Codable {
     let recipe: ExportRecipe
     let folder: String
     let sameName: SameNamePolicy?
+    /// Open the native picker. A normal preflight never changes consent.
+    let chooseFolder: Bool?
 }
 
 enum QueueAction: String, Codable {

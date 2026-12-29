@@ -61,12 +61,15 @@ private struct FileIdentity: Codable, Hashable {
         let file = try WindowsFile.open(path, access: DWORD(FILE_READ_ATTRIBUTES),
                                         noFollow: !directory, directory: directory)
         defer { CloseHandle(file) }
-        try self.init(file, rejectReparsePoint: !directory)
+        try self.init(file, rejectReparsePoint: !directory, requireDirectory: directory)
     }
 
-    init(_ file: HANDLE, rejectReparsePoint: Bool = false) throws {
+    init(_ file: HANDLE, rejectReparsePoint: Bool = false, requireDirectory: Bool = false) throws {
         var info = BY_HANDLE_FILE_INFORMATION()
         guard GetFileInformationByHandle(file, &info) else { throw WindowsFile.error() }
+        if requireDirectory && info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0 {
+            throw CocoaError(.fileReadUnknown)
+        }
         if rejectReparsePoint && info.dwFileAttributes & DWORD(FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
             throw CocoaError(.fileWriteNoPermission)
         }

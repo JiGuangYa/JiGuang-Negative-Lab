@@ -63,6 +63,12 @@ package extension LibraryStore {
     }
 
     func setTetherAutoExport(_ enabled: Bool) {
+        // The switch is an explicit restart after a disconnected destination
+        // returned. Polling alone never authorizes a different directory.
+        if enabled, tether?.exports.stopped == .folder, tetherDestinationProblem == nil,
+           let folder = exportDestinationFolder, let directory = try? ExportDirectory(folder) {
+            exportDestination = ExportDestination(folder: folder, directory: directory)
+        }
         refreshTetherDestination()
         guard !enabled || tetherExportProblem == nil else {
             tetherSettings.autoExport = nil
@@ -131,30 +137,38 @@ package extension LibraryStore {
     }
 
     private nonisolated static func destinationProblem(
-        _ folder: URL?, watch: URL?, freeSpace: @Sendable (URL) -> Int?
+        _ destination: ExportDestination?, watch: URL?, freeSpace: @Sendable (URL) -> Int?
     ) -> TetherExportProblem? {
-        guard let folder else { return .folder }
+        guard let destination else { return .folder }
+        let folder = destination.folder
         if let watch, overlaps(watch, folder) { return .overlap }
-        guard ExportPause.isDirectory(folder), FileManager.default.isWritableFile(atPath: folder.path) else { return .folder }
+        guard (try? destination.checked().directory) != nil, FileManager.default.isWritableFile(atPath: folder.path) else { return .folder }
         return freeSpace(folder) == 0 ? .space : nil
     }
 
     /// Recheck on selection and immediately before adding a job.
     internal func refreshTetherDestination() {
+        if let current = exportDestination, current.directory == nil,
+           let verified = try? current.checked(), verified.directory != nil {
+            // The selection's observer refreshes the problem with this binding.
+            exportDestination = verified
+            return
+        }
         updateTetherDestination(Self.destinationProblem(
-            exportDestinationFolder, watch: tether?.folder ?? tetherDraft?.folder, freeSpace: exportFreeSpace
+            exportDestination, watch: tether?.folder ?? tetherDraft?.folder, freeSpace: exportFreeSpace
         ))
     }
 
     /// Keep the switch usable when a disk comes back. Poll off the main
     /// actor and discard an answer for an old session or folder.
     internal func pollTetherDestination(_ id: UUID) async {
-        guard let folder = exportDestinationFolder, let watch = tether?.folder else { return }
+        guard let selected = exportDestination, let watch = tether?.folder else { return }
+        let destination = tether?.exports.stopped == .folder ? ExportDestination(folder: selected.folder) : selected
         let freeSpace = exportFreeSpace
         let problem = await Task.detached(priority: .utility) {
-            Self.destinationProblem(folder, watch: watch, freeSpace: freeSpace)
+            Self.destinationProblem(destination, watch: watch, freeSpace: freeSpace)
         }.value
-        guard !Task.isCancelled, tether?.id == id, exportDestinationFolder == folder else { return }
+        guard !Task.isCancelled, tether?.id == id, exportDestination == selected else { return }
         updateTetherDestination(problem)
     }
 

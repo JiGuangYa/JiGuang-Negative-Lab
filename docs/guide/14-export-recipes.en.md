@@ -34,6 +34,8 @@ Save settings you use often as plans, and tick several to export them all at onc
 ## The export queue
 [Show export queue](app:command/exportQueue) shows progress and the reason for a failure. If the disk is full or disconnected, the queue pauses and can go on later. For photos you changed after exporting, choose [Export changed photos again](app:command/reexportChanged).
 
+If a different folder appears at the selected path, JNL keeps the export settings open. Reconnect the original drive and try again, or select the new folder explicitly. Check the same-name setting before confirming a replacement.
+
 If one original goes offline, the other photos continue. [Find the original](topic:relink), then retry the failed photo. If the destination disappears, reconnect it or choose another folder for the waiting files. If only the final queue save failed, check free space and write permissions, then choose “Retry save”. Completed files stay in place.
 
 <!-- topic: editor -->

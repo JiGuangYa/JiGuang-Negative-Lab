@@ -69,7 +69,8 @@
     "mac": "Sources/JNLApp/Views/AppShellView.swift#AppShellView",
     "windows": "ui/src/Workspace.tsx#Workspace",
     "tests": [
-      "ui/e2e/export-previous.spec.ts"
+      "ui/e2e/export-previous.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageDestinationTests.swift"
     ]
   },
   {
@@ -81,7 +82,8 @@
     "windows": "ui/src/Sheets.tsx#Queue",
     "tests": [
       "ui/e2e/export-recovery.spec.ts",
-      "Tests/JNLStudioTests/LiveStorageFailureTests.swift"
+      "Tests/JNLStudioTests/LiveStorageFailureTests.swift",
+      "Tests/JNLStudioTests/LiveStorageDestinationTests.swift"
     ]
   },
   {
@@ -4053,7 +4055,11 @@
     "mac": "Sources/JNLApp/Views/ExportWorkflowView.swift#ExportSetupView",
     "windows": "ui/src/Sheets.tsx#Recipe",
     "tests": [
-      "ui/e2e/parity.spec.ts"
+      "ui/e2e/parity.spec.ts",
+      "Tests/JNLStudioTests/LiveStorageDestinationTests.swift",
+      "Tests/JNLStudioBridgeTests/LiveStorageDestinationBridgeTests.swift",
+      "ui/e2e/chosen-destination.spec.ts",
+      "ui/e2e-real/chosen-destination.spec.ts"
     ]
   },
   {
@@ -8105,6 +8111,7 @@
     "windows": "ui/src/Tether.tsx#ExportOptions",
     "tests": [
       "Tests/JNLStudioTests/TetherExportTests.swift",
+      "Tests/JNLStudioTests/LiveStorageDestinationTests.swift",
       "Tests/JNLStudioBridgeTests/TetherExportBridgeTests.swift",
       "ui/e2e/tether.spec.ts"
     ]

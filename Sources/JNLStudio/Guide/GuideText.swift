@@ -502,6 +502,8 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 ## 导出队列
 [显示导出队列](app:command/exportQueue)可以看到进度和失败的原因。磁盘满了或硬盘断开时，队列会暂停，处理好以后可以继续。导出后又改过的照片，用[重新导出改过的照片](app:command/reexportChanged)。
 
+如果同一路径下换成了另一个文件夹，JNL 会保留导出设置。请重新连接原来的磁盘后重试，或重新选择文件夹来确认新位置。确认替换前，请检查同名文件的处理方式。
+
 单张原片离线时，其他照片会继续导出。[找回原片](topic:relink)后，重试失败的照片。如果导出位置断开，请重新连接磁盘，或给等待中的文件换个文件夹。如果只有最后保存队列这一步失败，请检查磁盘空间和写入权限，然后点“重试保存”。已导出的文件会保留。
 
 <!-- topic: editor -->
@@ -1389,6 +1391,8 @@ Save settings you use often as plans, and tick several to export them all at onc
 <!-- topic: queue -->
 ## The export queue
 [Show export queue](app:command/exportQueue) shows progress and the reason for a failure. If the disk is full or disconnected, the queue pauses and can go on later. For photos you changed after exporting, choose [Export changed photos again](app:command/reexportChanged).
+
+If a different folder appears at the selected path, JNL keeps the export settings open. Reconnect the original drive and try again, or select the new folder explicitly. Check the same-name setting before confirming a replacement.
 
 If one original goes offline, the other photos continue. [Find the original](topic:relink), then retry the failed photo. If the destination disappears, reconnect it or choose another folder for the waiting files. If only the final queue save failed, check free space and write permissions, then choose “Retry save”. Completed files stay in place.
 

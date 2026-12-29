@@ -28,7 +28,7 @@ import { quit } from './Menus'
 import { rank } from './palette'
 import { standard, groups, recipe, printSize, sizes, ranges, exportPictures, formats, spaces, depths, tokens, sharpeningTargets, sharpeningStrengths, sameNamePolicies } from './bridge/generated/spec'
 import { cropChoices, cropTitle } from './cropFormats'
-import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, speedEditKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, pick, reveal, activeJobs } from './commands'
+import { execute, showPane, cropTo, allCommands, can, keyOf, rowLabel, keyless, printerKeys, speedEditKeys, type Listed, keyTitle, shortcuts, shortcutSlots, lightboxKeys, reveal, activeJobs } from './commands'
 import { date } from './Inspector'
 import { Split } from './Split'
 import { GuideLink } from './Guide'
@@ -197,7 +197,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
     d = outputRecipe(draft),
     flat = d.picture === 'flatMaster',
     reason = flat ? t('export.flatHint') : undefined,
-    [folder, setFolder] = useState(state.exportDestinationFolder)
+    folder = state.exportDestinationFolder
   const first = flat && !settings ? ids.findIndex((id) => canExportMaster(get().assets.get(id))) : 0,
     a = first < 0 ? undefined : get().assets.get(ids[first]) ?? current(get()),
     r = a && get().rollFor.get(a.id),
@@ -217,6 +217,12 @@ function Recipe({ settings = false }: { settings?: boolean }) {
   useEffect(() => {
     if (open) checkExport()
   }, [open, draft, folder, photos, state.exportPlans])
+  async function chooseFolder() {
+    if (submitting) return
+    setSubmitting(true)
+    await command({ type: 'checkExport', recipe: draft, folder, chooseFolder: true })
+    setSubmitting(false)
+  }
   async function save() {
     if (nothing || submitting) return
     setSubmitting(true)
@@ -410,7 +416,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
         <span className="grow cut" data-tip={displayPath(folder)}>
           {displayPath(folder)}
         </span>
-        <B data-feature="export.folder" label={t('browse')} onClick={() => pick('folder', setFolder)} />
+        <B data-feature="export.folder" label={t('browse')} disabled={submitting} onClick={chooseFolder} />
       </div>
       {!settings && (
         <>

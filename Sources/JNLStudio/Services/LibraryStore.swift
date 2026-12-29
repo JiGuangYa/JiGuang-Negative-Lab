@@ -510,7 +510,9 @@ package final class LibraryStore {
     /// A live queue remembers the folders it reserved, even when a mount
     /// point is replaced with an ordinary local folder at the same path.
     @ObservationIgnored var exportDirectories: [UUID: ExportDirectory] = [:]
-    @ObservationIgnored var mayCreateExportFolder = false
+    @ObservationIgnored var previousExportDestination: ExportDestination?
+    @ObservationIgnored var checkedExportDestination: ExportDestination?
+    @ObservationIgnored var isProposedExportFolder = false
     var previousExport: PreviousExport?
     package var exportSetupReason: StudioMessage?
     var quickExportSkipped = 0
@@ -542,10 +544,11 @@ package final class LibraryStore {
         }
     }
     package var exportDestinationFolder: URL? {
+        get { exportDestination?.folder }
+        set { exportDestination = newValue.map(ExportDestination.requested) }
+    }
+    var exportDestination: ExportDestination? {
         didSet {
-            // Explicitly requesting a new output leaf is supported, even at
-            // a path used before. Pickers and remembered folders opt out.
-            mayCreateExportFolder = exportDestinationFolder.map { !ExportPause.isDirectory($0) } ?? false
             tetherDestinationChanged()
             // QA/diagnostic overrides must never leak into saved preferences.
             guard storage.exportDestination == nil else { return }
@@ -1015,8 +1018,9 @@ package final class LibraryStore {
         }
         if storage.exportDestination == nil,
            let path = defaults.string(forKey: Self.exportFolderDefaultsKey) {
-            exportDestinationFolder = URL(fileURLWithPath: path, isDirectory: true)
-            mayCreateExportFolder = false
+            // Do not wake a disconnected disk at startup. Bind its identity
+            // on the first use of the remembered location.
+            exportDestination = ExportDestination(folder: URL(fileURLWithPath: path, isDirectory: true))
         }
         restoreShortcuts()
         recordEvent(.started, detail: ProcessInfo.processInfo.operatingSystemVersionString)

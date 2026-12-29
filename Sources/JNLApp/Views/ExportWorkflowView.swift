@@ -190,7 +190,7 @@ struct ExportSetupView: View {
                 Section("保存位置") {
                     LabeledContent("文件夹") {
                         Button {
-                            store.chooseExportDestinationFolder()
+                            if store.chooseExportDestinationFolder() { store.checkExport() }
                         } label: {
                             HStack(spacing: 6) {
                                 Image(systemName: "folder")
