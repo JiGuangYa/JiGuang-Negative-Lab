@@ -99,11 +99,13 @@ package struct FileDevelopment: Sendable {
     }
 
     private func measure(_ file: URL, engine: any StudioImageEngine) async throws -> FilmAsset {
+        let unreadable = Failure(text("cli.input", "No readable photo found."))
         guard extensions.contains(file.pathExtension.lowercased()),
-              (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
-              var asset = await engine.importSources([file]).first else {
-            throw Failure(text("cli.input", "No readable photo found."))
-        }
+              (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { throw unreadable }
+        // A new roll applies the camera's RAW orientation before analysis.
+        var roll = FilmRoll(name: "")
+        roll.appendImportedSources(await engine.importSources([file]))
+        guard var asset = roll.assets.first else { throw unreadable }
         asset.isConverted = true
         asset.isEdited = true
         asset.adjustments.negativeConversionMethod = .densityV1
