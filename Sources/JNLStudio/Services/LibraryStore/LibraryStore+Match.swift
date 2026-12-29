@@ -142,7 +142,7 @@ package extension LibraryStore {
         let changes = session.changes.filter { change in
             asset(withID: change.frame.id).map { $0.trashedAt == nil && LookMatch.Values($0.adjustments) == change.frame.start } == true
         }
-        guard !changes.isEmpty, registerUndo("按参考照片统一", changing: changes.map(\.frame.id)) else { return }
+        guard !changes.isEmpty, registerUndo(.init(.match), changing: changes.map(\.frame.id)) else { return }
         endMatch()
         for (frame, values) in changes {
             mutateAsset(frame.id) { asset in

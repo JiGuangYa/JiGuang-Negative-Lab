@@ -67,7 +67,7 @@ package extension LibraryStore {
         let ids = Set(others).union([selectedAssetID]).filter { id in
             asset(withID: id).map { $0.isSlide != true && $0.adjustments.resolvedFilmEdgeChoice != choice } == true
         }
-        guard !ids.isEmpty, registerUndo("片边", coalescing: "film-edge|\(selectedAssetID)", changing: photoInView) else { return }
+        guard !ids.isEmpty, registerUndo(.init(.filmEdgeChoice), coalescing: "film-edge|\(selectedAssetID)", changing: photoInView) else { return }
         isShowingOriginal = false
         for id in ids {
             mutateAsset(id) {
@@ -116,7 +116,7 @@ package extension LibraryStore {
         guard !isLibraryWriteProtected, let index = rolls.firstIndex(where: { $0.id == id }) else { return false }
         if let source, !source.isValid || !source.isWithinStorageBudget || !rolls[index].assets.contains(where: { $0.id == source.assetID }) { return false }
         guard rolls[index].filmEdgeSource != source else { return true }
-        guard registerUndo("本卷片边") else { return false }
+        guard registerUndo(.init(.filmEdge)) else { return false }
         rolls[index].filmEdgeSource = source
         for asset in rolls[index].assets where asset.wantsRollEdge { refreshThumbnailIfNeeded(asset.id) }
         saveLibrary()

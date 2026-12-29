@@ -385,8 +385,11 @@ extension NSScreen {
 
 extension UndoManager: StudioUndoManaging {
     package var continuesGroup: Bool { groupingLevel > 0 }
+    package var undoTitle: String? { canUndo ? undoActionName : nil }
+    package var redoTitle: String? { canRedo ? redoActionName : nil }
 
-    package func record(_ store: LibraryStore, action: @escaping @MainActor (LibraryStore) -> Void) {
+    package func record(_ store: LibraryStore, named name: EditAction, action: @escaping @MainActor (LibraryStore) -> Void) {
         registerUndo(withTarget: store) { target in MainActor.assumeIsolated { action(target) } }
+        setActionName(name.message.text)
     }
 }

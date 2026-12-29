@@ -447,7 +447,8 @@ package extension LibraryStore {
         case "studio.allConverted": canPerform(.reanalyze) ? .reanalyze : nil
         // Only while it takes back the roll and nothing else.
         case "studio.removedRoll", "studio.removedEmptyRoll":
-            removalStep == editPosition && undoManager?.canUndo == true && !isBatchRunning ? .undo : nil
+            removalStep != nil && editHistory.last(where: { $0.position == editPosition })?.id == removalStep
+                && undoManager?.canUndo == true && !isBatchRunning ? .undo : nil
         default: nil
         }
     }

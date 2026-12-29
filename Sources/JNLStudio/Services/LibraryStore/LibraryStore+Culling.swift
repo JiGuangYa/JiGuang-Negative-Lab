@@ -4,8 +4,8 @@ import Foundation
 
 package extension LibraryStore {
     func toggleFavorite(_ id: UUID) {
-        guard asset(withID: id) != nil else { return }
-        registerMarksUndo("收藏", ids: [id])
+        guard let asset = asset(withID: id) else { return }
+        registerMarksUndo(asset.isFavorite ? .init(.unfavorite) : .init(.favorite), ids: [id])
         mutateAsset(id) { $0.isFavorite.toggle() }
         saveLibrary()
     }
@@ -15,7 +15,7 @@ package extension LibraryStore {
         let rating = min(5, max(0, value))
         guard !ids.isEmpty, ids.contains(where: { asset(withID: $0)?.rating != rating }) else { return }
         let next = neighbour(ofRemoved: ids)
-        registerMarksUndo(rating == 0 ? "清除评分" : L10n.text("评为 %@ 星", rating), ids: ids)
+        registerMarksUndo(rating == 0 ? .init(.clearRating) : .init(.rate, value: String(rating)), ids: ids)
         for id in ids {
             mutateAsset(id) { $0.rating = rating }
         }
@@ -44,7 +44,7 @@ package extension LibraryStore {
         guard !ids.isEmpty else { return }
         let makeFavorite = !selectionIsFavorite
         let next = neighbour(ofRemoved: ids)
-        registerMarksUndo(makeFavorite ? "收藏" : "取消收藏", ids: ids)
+        registerMarksUndo(makeFavorite ? .init(.favorite) : .init(.unfavorite), ids: ids)
         for id in ids {
             mutateAsset(id) { $0.isFavorite = makeFavorite }
         }
@@ -71,7 +71,7 @@ package extension LibraryStore {
         guard !ids.isEmpty else { return }
         let target: FilmColorLabel = selectionColorLabel == label && label != .none ? .none : label
         let next = neighbour(ofRemoved: ids)
-        registerMarksUndo(target == .none ? "清除色标" : L10n.text("色标：%@", target.title), ids: ids)
+        registerMarksUndo(target == .none ? .init(.clearLabel) : .init(.colorLabel, value: target.title, valueKey: String(describing: target)), ids: ids)
         for id in ids {
             mutateAsset(id) { $0.colorLabel = target.rawValue }
         }
@@ -163,16 +163,15 @@ private struct AssetMarks: Sendable, Equatable {
 }
 
 package extension LibraryStore {
-    fileprivate func registerMarksUndo(_ actionName: String, ids: Set<UUID>) {
+    fileprivate func registerMarksUndo(_ actionName: EditAction, ids: Set<UUID>) {
         presetBlend = nil
         guard !isApplyingUndoSnapshot, let undoManager else { return }
         lastUndoCoalescingKey = nil
         let before = currentMarks(for: ids)
         let step = recordStep(actionName)
-        undoManager.record(self) { store in
+        undoManager.record(self, named: actionName) { store in
             store.applyMarks(before, actionName: actionName, step: step)
         }
-        undoManager.setActionName(L10n.text(actionName))
     }
 
     private func currentMarks(for ids: Set<UUID>) -> [UUID: AssetMarks] {
@@ -183,14 +182,13 @@ package extension LibraryStore {
         return marks
     }
 
-    private func applyMarks(_ marks: [UUID: AssetMarks], actionName: String, step: Int) {
+    private func applyMarks(_ marks: [UUID: AssetMarks], actionName: EditAction, step: Int) {
         let isUndoing = undoManager?.isUndoing == true
         editPosition = isUndoing ? step - 1 : step
         let current = currentMarks(for: Set(marks.keys))
-        undoManager?.record(self) { store in
+        undoManager?.record(self, named: actionName) { store in
             store.applyMarks(current, actionName: actionName, step: step)
         }
-        undoManager?.setActionName(L10n.text(actionName))
         lastUndoCoalescingKey = nil
         for (id, value) in marks {
             mutateAsset(id) { asset in

@@ -20,6 +20,7 @@ JNL 能把翻拍或掃描的底片轉成正片。原始檔會留在原處，內�
 <!-- topic: undo -->
 ## 如何復原
 - [還原](app:command/undo)一次退回一步，整卷操作也只算一步。
+- [還原](app:command/undo)和[重做](app:command/redo)會顯示操作名稱。在顯影頁的「歷史記錄」中，可以跳到最近 200 個步驟中的任一步。還原後再做新的調整，會取代後面的步驟。
 - [重設調整](app:command/reset)會清除這張照片的所有調整。負片會恢復橙色，再去一次色罩即可。
 - 滿意的照片可以[鎖定顯影](app:command/lock)，之後的調整和整卷操作都不會改動它。
 - 想試另一種效果，先[儲存顯影快照](app:command/saveSnapshot)，或[建立虛擬副本](app:command/virtualCopy)保留兩種效果。

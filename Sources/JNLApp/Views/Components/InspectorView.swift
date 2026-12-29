@@ -124,6 +124,9 @@ struct InspectorView: View {
                     Text("在接触印样或胶片条中选择一张底片后即可显影、调色和检查元数据。")
                 }
                 .frame(maxHeight: .infinity)
+                if tab == .develop, !store.editHistory.isEmpty {
+                    historySection.padding(14)
+                }
             } else {
                 ScrollViewReader { reader in
                 ScrollView {
@@ -1716,7 +1719,8 @@ struct InspectorView: View {
                         Button { store.jumpToStep(step.id) } label: {
                             HStack {
                                 Image(systemName: "checkmark").opacity(step.position == store.editPosition ? 1 : 0)
-                                Text(step.name).lineLimit(1)
+                                    .accessibilityHidden(true)
+                                Text(verbatim: step.name).lineLimit(1).truncationMode(.middle)
                                 Spacer()
                                 Text(step.date, format: .dateTime.hour().minute().second()).monospacedDigit()
                             }
@@ -1725,6 +1729,10 @@ struct InspectorView: View {
                         }
                         .buttonStyle(.plain)
                         .opacity(step.position > store.editPosition ? 0.5 : 1)
+                        .accessibilityAddTraits(step.position == store.editPosition ? .isSelected : [])
+                        .accessibilityValue(Text(step.position > store.editPosition
+                            ? L10n.catalogueTitle("history.future", fallback: "可重做") : ""))
+                        .help(Text(verbatim: step.name))
                     }
                 }
             }
@@ -1732,6 +1740,7 @@ struct InspectorView: View {
             .font(.caption)
         }
         .disabled(store.editHistory.isEmpty || store.isBatchRunning)
+        .help(store.isBatchRunning ? L10n.catalogueTitle("windows.studio.waitForBatch", fallback: "批量去色罩完成后再试") : "")
     }
 
     private var adjustmentSection: some View {

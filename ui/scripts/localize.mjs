@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs'
+import { macTable, macTexts } from '../../scripts/lib/localization.mjs'
 const messages = {}
 for (const lang of ['zh-Hans', 'en', 'zh-Hant', 'ja']) {
   const source = readFileSync('../Support/Localization/' + lang + '.lproj/Localizable.strings', 'utf8')
@@ -22,4 +23,14 @@ for (const lang of Object.values(messages))
     for (const key in other)
       if (!lang[key] || (lang[key].match(/%@/g) || []).length !== (other[key].match(/%@/g) || []).length)
         throw Error('Missing or mismatched ' + key)
+// Use the same source catalog as native Studio. Restrict it to the shared
+// module and keep its namespace separate from keyed messages and user data.
+const sources = new Set(macTexts().filter(({ place }) => place.startsWith('Sources/JNLStudio/')).map(({ text }) => text))
+for (const [lang, entries] of Object.entries(messages)) {
+  const translated = macTable(lang).entries
+  for (const source of sources) {
+    const value = lang === 'zh-Hans' ? source : translated.get(source)
+    if (value) entries['source.' + source] = value
+  }
+}
 writeFileSync('src/messages.json', JSON.stringify(messages))

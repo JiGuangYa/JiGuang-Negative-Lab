@@ -174,7 +174,7 @@ package extension LibraryStore {
         }
     }
 
-    internal static var retouchStep: String { L10n.catalogueTitle("undo.retouch", fallback: "添加修图文件") }
+    internal static var retouchStep: EditAction { .init("undo.retouch", fallback: "添加修图文件") }
 
     private func openForRetouch(_ photos: [FilmAsset], left: StudioMessage) {
         guard let editor = externalEditor else { return }

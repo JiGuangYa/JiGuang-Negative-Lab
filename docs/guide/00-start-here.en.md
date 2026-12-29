@@ -20,6 +20,7 @@ You can close the hint. To come back later, open the roll’s menu and choose [E
 <!-- topic: undo -->
 ## If something goes wrong
 - [Undo](app:command/undo) goes back one step. Changes to a whole roll count as one step.
+- [Undo](app:command/undo) and [Redo](app:command/redo) name the edit they will change. In Develop, open History to jump between the last 200 steps. A new edit after Undo replaces the steps ahead.
 - [Reset adjustments](app:command/reset) removes all adjustments of the photo. A negative turns orange again; just develop it once more.
 - [Lock development](app:command/lock) protects a finished photo from every adjustment and roll command.
 - To try another look, first choose [Save development snapshot](app:command/saveSnapshot), or [Create virtual copy](app:command/virtualCopy) to keep both.

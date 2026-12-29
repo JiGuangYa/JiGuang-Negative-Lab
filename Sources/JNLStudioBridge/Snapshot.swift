@@ -226,6 +226,7 @@ extension StudioBridge {
             selectedRollID: s.selectedRollID, selectedSection: s.selectedSection, searchText: s.searchText,
             shortcutOverrides: s.shortcutOverrides, shortcutIssue: s.shortcutIssue?.parts,
             rollList: s.rollList, selectedAlbumID: s.selectedAlbumID, smartAlbums: s.smartAlbums,
+            albumEditRefusal: s.albumEditRefusal?.parts,
             photoAlbums: s.photoAlbums.map { .init(id: $0.id, name: $0.name, holds: s.albumHoldsSelection($0)) },
             albumOrder: s.showsAlbumOrder ? true : nil,
             albumDraft: s.albumDraft.map { draft in
@@ -241,6 +242,7 @@ extension StudioBridge {
             activeDevelopmentPresetID: s.activeDevelopmentPresetID,
             pasteGroups: pasteOptions.compactMap { s.pasteGroups.contains($0.1) ? $0.0 : nil },
             linkDevelopment: s.linkDevelopment, presetAmount: s.presetAmount, editHistory: s.editHistory, editPosition: s.editPosition,
+            undoTarget: history.undoTarget?.parts, redoTarget: history.redoTarget?.parts,
             canUndo: history.canUndo, canRedo: history.canRedo, adjustmentClipboard: s.adjustmentClipboard,
             lastDevelopedID: s.lastDevelopedPhoto?.id, printer: s.printer, testStrip: s.testStrip,
             exportDraftIDs: s.isShowingExportSetup ? s.exportDraftAssets.map(\.id) : nil,

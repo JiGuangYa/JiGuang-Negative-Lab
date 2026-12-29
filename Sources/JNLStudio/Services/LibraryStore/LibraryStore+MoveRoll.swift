@@ -254,15 +254,15 @@ package extension LibraryStore {
         let next = neighbour(ofRemoved: moveIDs)
         invalidateWhiteBalanceSampling()
         invalidateDensityReferenceSampling()
+        let name = result.rolls.first { $0.id == result.target }?.name ?? ""
         guard registerUndo(draft.isSplit
-            ? L10n.catalogueTitle("studio.splitRoll", fallback: "拆分胶卷")
-            : L10n.catalogueTitle("studio.moveToRoll", fallback: "移到另一卷")) else { return }
+            ? .init("studio.splitRoll", fallback: "拆分胶卷", subject: name)
+            : .init("studio.moveToRoll", fallback: "移到另一卷", subject: name)) else { return }
         rolls = result.rolls
         lastMoveTarget = result.target
         moveDraft = nil
         moveIDs = []
         saveLibrary()
-        let name = rolls.first { $0.id == result.target }?.name ?? ""
         var notice = StudioMessage("studio.moved", "已将 %@ 张移到“%@”", draft.count, name)
         if draft.companions > 0 { notice += StudioMessage("studio.movedAlong", "，一起移动相关照片 %@ 张", draft.companions) }
         let visible = filteredAssets

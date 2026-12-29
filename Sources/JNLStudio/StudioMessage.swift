@@ -86,10 +86,16 @@ package struct StudioMessage: Equatable, Sendable {
         StudioMessage("studio.literal", "%@", value)
     }
 
-    /// The native action name comes from UndoManager and may itself contain
-    /// user data. Do not try to infer a command by parsing it.
-    static func history(_ undo: Bool, _ action: String) -> StudioMessage {
-        Self(native: L10n.text(undo ? "已撤销：" : "已重做：") + L10n.text(action), key: undo ? "studio.undone" : "studio.redone")
+    static func history(_ undo: Bool, _ action: EditAction) -> StudioMessage {
+        Self(native: L10n.text(undo ? "已撤销：" : "已重做："), key: undo ? "studio.undone" : "studio.redone") + action.message
+    }
+
+    /// Only source literals become translation keys. Values (including a
+    /// photographer's album name) are always separate from the format.
+    fileprivate static func source(_ source: String, _ arguments: [String], keys: [String: String]?) -> Self {
+        let values = arguments.indices.map { keys?[String($0)] == nil ? arguments[$0] : "" }
+        return Self(text: InterfaceText.fill(L10n.text(source), with: arguments),
+                    parts: [.init(key: "source." + source, arguments: values, argumentKeys: keys)])
     }
 
     init(native: String, key: String) {
@@ -105,6 +111,26 @@ package struct StudioMessage: Equatable, Sendable {
     static func failure(_ error: Error) -> Self {
         if let failure = error as? StudioMessageError { return failure.notice }
         return .literal(error.localizedDescription)
+    }
+}
+
+/// One title for the native manager, the history list and the portable
+/// host. The literal form uses the same Source table as the Mac app.
+package struct EditAction: ExpressibleByStringLiteral, Sendable {
+    package let message: StudioMessage
+
+    package init(stringLiteral value: String) {
+        message = .source(value, [], keys: nil)
+    }
+
+    init(_ title: EditTitle, value: String? = nil, valueKey: String? = nil, subject: String? = nil) {
+        let label = StudioMessage.source(title.rawValue, value.map { [$0] } ?? [], keys: valueKey.map { ["0": $0] })
+        message = subject.map { label + .literal(" · " + $0) } ?? label
+    }
+
+    package init(_ key: String, fallback: String, subject: String? = nil) {
+        let title = StudioMessage(native: L10n.message(key) ?? fallback, key: key)
+        message = subject.map { title + .literal(" · " + $0) } ?? title
     }
 }
 

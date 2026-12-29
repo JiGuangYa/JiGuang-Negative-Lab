@@ -1160,6 +1160,8 @@ struct FilmPreviewView: View {
                 // jnl-feature: failures.open
                 // jnl-feature: shell.convert-import
                 Button(notice.title) { store.followExportNotice() }
+                    .accessibilityLabel(Text(verbatim: notice == .undo ? store.historyTitle(undo: true) : notice.title))
+                    .help(notice == .undo ? store.historyTitle(undo: true) : notice.title)
                     .buttonStyle(.plain)
                     .foregroundStyle(Color.accentColor)
                     .pointerStyle(.link)

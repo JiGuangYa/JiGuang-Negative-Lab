@@ -106,6 +106,7 @@ package struct AdjustmentControlSpec: Identifiable {
     package let tab: InspectorTab
     package let section: Section
     package let title: String
+    var editAction: EditAction { .init(titleKey, fallback: title) }
     package var titleKey: String {
         if id == .localExposure, format == .signedDecimal { return "inspector.localExposureLegacy" }
         return "inspector." + id.rawValue
@@ -205,8 +206,8 @@ package struct AdjustmentControlSpec: Identifiable {
         case .whites: store.setWhites(value)
         case .blacks: store.setBlacks(value)
         case .saturation: store.setSaturation(value)
-        case .highlightRollOff: store.updateAdjustment(\.highlightRollOff, value == 0 ? nil : value, actionName: title)
-        case .shadowRollOff: store.updateAdjustment(\.shadowRollOff, value == 0 ? nil : value, actionName: title)
+        case .highlightRollOff: store.updateAdjustment(\.highlightRollOff, value == 0 ? nil : value, actionName: editAction)
+        case .shadowRollOff: store.updateAdjustment(\.shadowRollOff, value == 0 ? nil : value, actionName: editAction)
         case .temperature: store.setTemperature(shown(value))
         case .tint: store.setTint(shown(value))
         case .gradeHue: store.setColorGradeHue(value, range: store.activeColorGradeRange)
@@ -225,7 +226,7 @@ package struct AdjustmentControlSpec: Identifiable {
         case .brushRadius: store.healBrushRadius = HealSpot.clampedRadius(exp(value))
         case .dustSensitivity: store.dustDetectionSensitivity = value
         case .chromaNoiseReduction:
-            store.updateAdjustment(\.chromaNoiseReduction, value == 0 ? nil : value, actionName: title)
+            store.updateAdjustment(\.chromaNoiseReduction, value == 0 ? nil : value, actionName: editAction)
         case .spotRadius: store.setSelectedHealSpotRadius(exp(value))
         case .spotFeather: store.setSelectedHealSpotFeather(value)
         case .spotOpacity: store.setSelectedHealSpotOpacity(value)

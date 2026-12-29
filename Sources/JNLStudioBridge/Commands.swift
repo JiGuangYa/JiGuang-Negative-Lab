@@ -529,8 +529,10 @@ extension StudioBridge {
                 break
             }
             switch c.action {
-            case .create: try run(.newPhotoAlbum)
-            case .collect: try run(.albumFromSelection)
+            case .create, .collect:
+                let command: StudioCommand = c.action == .collect ? .albumFromSelection : .newPhotoAlbum
+                let stem = c.stem.map { String($0.prefix(SmartAlbum.nameLimit - 4)) }
+                guard s.perform(command, albumStem: stem) else { throw StudioError.invalid }
             case .rename: try run(.renameAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
             case .delete: try run(.deleteAlbum, c.id.map(StudioCommand.Source.album) ?? .menu)
             case .toggle: try run(.toggleAlbum(id()))

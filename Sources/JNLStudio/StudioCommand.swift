@@ -499,6 +499,8 @@ package extension LibraryStore {
         case .retakes: return StudioMessage("retake.need", "本卷至少需要两张底片原片，不计虚拟副本和已分帧的底片。")
         case .reuse: return reuseRefusal
         case .filterRolls, .groupRolls: return canArrangeRolls ? nil : StudioMessage("studio.rollsTooFew", "图库里有两卷以上胶卷时才需要筛选和分组")
+        case .newAlbum, .editAlbum: return albumEditRefusal
+        case .deleteAlbum where selectedAlbum != nil: return albumEditRefusal
         case .arrange: return arrangeRefusal
         case .secondDisplay, .secondDisplayOn, .secondDisplayContent: return secondDisplayRefusal
         case .secondDisplayLock: return secondDisplay == nil ? StudioMessage("studio.secondDisplayClosed", "先在第二显示器显示照片") : StudioMessage("studio.selectFirst", "先选择一张照片")
@@ -816,8 +818,8 @@ package extension LibraryStore {
             up ? L10n.catalogueTitle("command.fineTune.temperature.up", fallback: "偏暖")
                 : L10n.catalogueTitle("command.fineTune.temperature.down", fallback: "偏冷")
         case .clearFilter: L10n.text("清除筛选")
-        case .undo: L10n.text("撤销")
-        case .redo: L10n.text("重做")
+        case .undo: historyTitle(undo: true)
+        case .redo: historyTitle(undo: false)
         case .sidebar: L10n.text("边栏")
         case .photoOnly: L10n.text("只留照片")
         case .settings: L10n.text("设置")
@@ -1075,7 +1077,7 @@ package extension LibraryStore {
     /// later click cannot redirect the command to another photo.
     @discardableResult
     func perform(_ command: StudioCommand, source: StudioCommand.Source = .menu,
-                 extending: Bool = false, stripState: FilmStripSplitState? = nil) -> Bool {
+                 extending: Bool = false, stripState: FilmStripSplitState? = nil, albumStem: String? = nil) -> Bool {
         guard canPerform(command, source: source) else {
             // A menu greys the item out; a key would do nothing without a word.
             guard source == .keyboard, let reason = refusal(of: command) else { return false }
@@ -1125,8 +1127,8 @@ package extension LibraryStore {
         case .deleteAlbum:
             if let album = photoAlbum(for: source) { deletePhotoAlbumWithConfirmation(album.id) }
             else if let album = album(for: source) { deleteAlbumWithConfirmation(album.id) }
-        case .newPhotoAlbum: newPhotoAlbum(collecting: false)
-        case .albumFromSelection: newPhotoAlbum(collecting: true)
+        case .newPhotoAlbum: newPhotoAlbum(collecting: false, stem: albumStem)
+        case .albumFromSelection: newPhotoAlbum(collecting: true, stem: albumStem)
         case .renameAlbum: if let album = photoAlbum(for: source) { renamePhotoAlbumWithPrompt(album.id) }
         case .toggleAlbum(let id): toggleAlbum(id)
         case .removeFromAlbum: removeSelectionFromAlbum()

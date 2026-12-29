@@ -87,7 +87,7 @@ package extension LibraryStore {
             }
             return false
         }
-        guard changes, registerUndo("编辑标题、说明和关键词", picture: false) else { return }
+        guard changes, registerUndo(.init(.words), picture: false) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 if let cleanTitle { asset.title = cleanTitle.isEmpty ? nil : cleanTitle }
@@ -107,7 +107,7 @@ package extension LibraryStore {
             guard asset.keywords?.contains(where: { $0.compare(old, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame || $0.lowercased().hasPrefix(old.lowercased() + "/") }) == true else { return nil }
             return asset.id
         }
-        guard !ids.isEmpty, registerUndo("重命名关键词", picture: false) else { return }
+        guard !ids.isEmpty, registerUndo(.init("words.rename", fallback: "重命名关键词", subject: new), picture: false) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 asset.keywords = Self.cleanKeywords((asset.keywords ?? []).map {
@@ -136,7 +136,7 @@ package extension LibraryStore {
             guard asset.keywords?.contains(where: { $0.compare(keyword, options: [.caseInsensitive, .widthInsensitive]) == .orderedSame || $0.lowercased().hasPrefix(keyword.lowercased() + "/") }) == true else { return nil }
             return asset.id
         }
-        guard !ids.isEmpty, registerUndo("删除关键词", picture: false) else { return }
+        guard !ids.isEmpty, registerUndo(.init(.deleteKeyword, subject: keyword), picture: false) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 asset.keywords = Self.cleanKeywords((asset.keywords ?? []).filter {
@@ -165,7 +165,7 @@ package extension LibraryStore {
             statusNotice = StudioMessage("words.sidecarNone", "没有附属 XMP（%@ 张）", results.count)
             return
         }
-        guard registerUndo("读取附属 XMP", picture: false) else { return }
+        guard registerUndo(.init(.readSidecar), picture: false) else { return }
         for (id, sidecar) in changed {
             mutateAsset(id) { asset in
                 if let rating = sidecar.rating { asset.rating = rating }

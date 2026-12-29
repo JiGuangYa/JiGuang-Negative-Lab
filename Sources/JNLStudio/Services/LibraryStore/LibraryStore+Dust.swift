@@ -105,7 +105,7 @@ package extension LibraryStore {
                   current.sourceCrop == asset.sourceCrop
             else { return }
             if let suggested { spot.source = suggested }
-            guard registerUndo(spot.isStroke ? "添加除尘笔刷" : "添加除尘点", changing: [asset.id], framing: true) else { return }
+            guard registerUndo(spot.isStroke ? .init(.addStroke) : .init(.addSpot), changing: [asset.id], framing: true) else { return }
             mutateAsset(asset.id) { stored in
                 var spots = stored.adjustments.resolvedHealSpots
                 guard spots.count < HealSpot.maximumCount else { return }
@@ -232,7 +232,7 @@ package extension LibraryStore {
         let spots = asset.adjustments.resolvedHealSpots
         let remaining = detectedOnly ? spots.filter { !$0.origin.isDetected } : []
         guard remaining.count != spots.count else { return }
-        guard registerUndo(detectedOnly ? "清除自动检测的除尘点" : "清除全部除尘点", changing: photoInView, framing: true) else { return }
+        guard registerUndo(detectedOnly ? "清除自动检测的除尘点" : .init(.clearDust), changing: photoInView, framing: true) else { return }
         mutateSelectedAsset { stored in
             stored.adjustments.healSpots = remaining.isEmpty ? nil : remaining
             stored.isEdited = true
@@ -304,7 +304,7 @@ package extension LibraryStore {
                         : result.channel == .infrared ? StudioMessage("studio.noIR", "红外通道未发现新的灰尘") : StudioMessage("studio.noDust", "未发现明显灰尘")
                     return
                 }
-                let actionName = result.channel == .infrared ? "红外除尘" : "检测灰尘候选"
+                let actionName: EditAction = result.channel == .infrared ? "红外除尘" : .init(.detect)
                 guard registerUndo(actionName, changing: [asset.id], framing: true) else { return }
                 mutateAsset(asset.id) { stored in
                     stored.adjustments.healSpots = stored.adjustments.resolvedHealSpots + added
@@ -452,7 +452,7 @@ package extension LibraryStore {
             if !locked.isEmpty { statusNotice = leftLocked(Array(locked)) }
             return
         }
-        guard count > 0, registerUndo("应用除尘候选", changing: Array(ids), framing: true) else { return }
+        guard count > 0, registerUndo(.init(.applyDust), changing: Array(ids), framing: true) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 asset.adjustments.healSpots = asset.adjustments.resolvedHealSpots.map { spot in
@@ -481,7 +481,7 @@ package extension LibraryStore {
             if !locked.isEmpty { statusNotice = leftLocked(Array(locked)) }
             return
         }
-        guard count > 0, registerUndo("丢弃除尘候选", changing: Array(ids), framing: true) else { return }
+        guard count > 0, registerUndo(.init(.discardDust), changing: Array(ids), framing: true) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 let kept = asset.adjustments.resolvedHealSpots.filter { !$0.needsReview }
@@ -533,7 +533,7 @@ package extension LibraryStore {
         healBrushRadius = HealSpot.clampedRadius(healBrushRadius * (larger ? 1.25 : 0.8))
     }
 
-    private func updateHealSpot(_ id: UUID, actionName: String, _ mutation: (inout HealSpot) -> Void) {
+    private func updateHealSpot(_ id: UUID, actionName: EditAction, _ mutation: (inout HealSpot) -> Void) {
         guard let selectedAssetID,
               let current = selectedAsset?.adjustments.resolvedHealSpots.first(where: { $0.id == id })
         else { return }
@@ -541,7 +541,7 @@ package extension LibraryStore {
         mutation(&proposed)
         proposed = proposed.clamped
         guard proposed != current else { return }
-        guard registerUndo(actionName, coalescing: "heal|\(selectedAssetID)|\(id)|\(actionName)", changing: photoInView, framing: true) else { return }
+        guard registerUndo(actionName, coalescing: "heal|\(selectedAssetID)|\(id)|\(actionName.message.text)", changing: photoInView, framing: true) else { return }
         isShowingOriginal = false
         mutateSelectedAsset { asset in
             var spots = asset.adjustments.resolvedHealSpots

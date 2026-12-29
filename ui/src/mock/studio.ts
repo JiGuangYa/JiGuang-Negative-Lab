@@ -6,6 +6,7 @@ import type {
   RigSummary,
   CurvePress,
   StudioCommand,
+  StudioPhrase,
   StudioState,
   FilmAsset,
   Preferences,
@@ -31,7 +32,7 @@ import type {
   SmartAlbum,
   SpeedEditControl,
 } from '../bridge/generated/studio'
-import { shortcutSpecs, archiveLimits, contactGrid, contactPage, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, cropOptions, stocks } from '../bridge/generated/spec'
+import { commands, controls, labels, editTitles, shortcutSpecs, archiveLimits, contactGrid, contactPage, snapshotLimits, defaults, fineTuneSteps, frame, full, maskLimit, ranges, ratios, cropOptions, stocks } from '../bridge/generated/spec'
 import { link, read, values, type Recipe } from './recipe'
 import {
   makeLibrary,
@@ -91,6 +92,11 @@ type Snapshot = { mark?: { log: Written[]; count: number } } & Pick<
   | 'activeDevelopmentPresetID'
   | 'missingOriginals'
   | 'photoAlbums'
+  | 'smartAlbums'
+  | 'selectedSection'
+  | 'selectedRollID'
+  | 'selectedAlbumID'
+  | 'albumOrder'
 >
 const snapshot = ({
   rolls,
@@ -103,6 +109,7 @@ const snapshot = ({
   presetAmount,
   missingOriginals,
   photoAlbums,
+  smartAlbums, selectedSection, selectedRollID, selectedAlbumID, albumOrder,
 }: StudioState): Snapshot => ({
   rolls,
   developmentPresets,
@@ -114,13 +121,19 @@ const snapshot = ({
   presetAmount,
   missingOriginals,
   photoAlbums,
+  smartAlbums, selectedSection, selectedRollID, selectedAlbumID, albumOrder,
 })
 // What was exported stays exported, whatever is undone.
 const write = (rolls: FilmRoll[], entries: Written[]) =>
   rolls.map((r) => ({ ...r, assets: r.assets.map((a) => entries.filter((x) => x.id === a.id).reduce((b, x) => ({ ...b, ...x.values }), a)) }))
-function restore(s: StudioState, { mark, ...entry }: Snapshot) {
+function restore(s: StudioState, { mark, ...entry }: Snapshot, redoing: boolean) {
+  const saved = redoing && entry.smartAlbums.find((album) => !s.smartAlbums.includes(album))
   const exports = new Map(s.rolls.flatMap((r) => r.assets).map((a) => [a.id, a.lastExport]))
   Object.assign(s, entry)
+  if (saved) {
+    s.selectedSection = 'smartAlbum'
+    s.selectedAlbumID = saved.id
+  }
   if (mark) s.rolls = write(s.rolls, mark.log.slice(mark.count))
   s.rolls = s.rolls.map((r) => ({
     ...r,
@@ -328,6 +341,23 @@ export function mock(q: URLSearchParams): Transport {
   let removal = 0
   const undo: Snapshot[] = [],
     redo: Snapshot[] = []
+  const title = (key: string, subject?: string): StudioPhrase[] => [
+    { key, arguments: [] },
+    ...(subject ? [{ key: 'studio.literal', arguments: [' · ' + subject] }] : []),
+  ]
+  /** Every edit, including one finished by a prompt, shares the same list. */
+  const remember = (nameParts: StudioPhrase[], before = state) => {
+    if (redo.length && removal > undo.length && nameParts[0]?.key !== editTitles.removeRoll) removal = 0
+    undo.push(taken(before))
+    redo.length = 0
+    group = undefined
+    const steps = (state.editHistory ?? []).slice(0, undo.length - 1)
+    steps.push({ id: id(), date: now(), name: studioText(nameParts), nameParts, position: undo.length })
+    if (undo.length <= 200) return steps
+    undo.shift()
+    if (removal) removal--
+    return steps.slice(1).map((step, i) => ({ ...step, position: i + 1 }))
+  }
   /** Studio renders the photos one after the other; `?sharing=ms` for each. */
   let sharing = 0,
     sharingStitching: number | undefined,
@@ -355,9 +385,7 @@ export function mock(q: URLSearchParams): Transport {
     const editor = state.preferences.editor!
     share(ids.length, () => {
       if (ids.length) {
-        undo.push(snapshot(state))
-        redo.length = 0
-        patch({ canUndo: true, canRedo: false })
+        patch({ editHistory: remember(title('undo.retouch')) })
       }
       const created: string[] = []
       let metadata = state.metadata, density = state.density
@@ -395,8 +423,7 @@ export function mock(q: URLSearchParams): Transport {
     share(100 / step, () => {
       const first = state.rolls.flatMap((r) => r.assets).find((x) => x.id === ids[0])
       if (!first) return
-      undo.push(snapshot(state))
-      redo.length = 0
+      const editHistory = remember(title('command.stitch'))
       const key = id(), filename = first.filename.replace(/\.[^.]+$/, '') + '-' + t('stitch.suffix') + '.tif'
       const whole: FilmAsset = {
         ...first, id: key, filename, url: first.url.replace(/[^/\\]+$/, filename), stitchedFrom: ids, stitchedInto: undefined,
@@ -410,7 +437,7 @@ export function mock(q: URLSearchParams): Transport {
         return { ...r, assets: at < 0 ? assets : assets.toSpliced(at + 1, 0, whole) }
       })
       patch({
-        rolls, canUndo: true, canRedo: false,
+        rolls, editHistory,
         metadata: { ...state.metadata, [key]: state.metadata[ids[0]] }, density: { ...state.density, [key]: state.density[ids[0]] },
         filteredAssets: state.filteredAssets.flatMap((x) => (x === ids[0] ? [x, key] : [x])),
         selectedAssetID: key, selectedAssetIDs: [key],
@@ -534,6 +561,8 @@ export function mock(q: URLSearchParams): Transport {
   if (state.selectedAssetID) places.set(collection(state), state.selectedAssetID)
   function publish(next: StudioState, refresh = false) {
     const previous = state
+    next = { ...next, editPosition: undo.length, canUndo: !!undo.length, canRedo: !!redo.length,
+      undoTarget: next.editHistory?.[undo.length - 1]?.nameParts, redoTarget: next.editHistory?.[undo.length]?.nameParts }
     const renderRevisions = { ...state.renderRevisions }
     for (const r of next.rolls) {
       const prior = state.rolls.find((old) => old.id === r.id)
@@ -958,9 +987,7 @@ export function mock(q: URLSearchParams): Transport {
       slides = state.rolls.flatMap((r) => r.assets).filter((a) => a.isSlide && ids.has(a.id)).length,
       skipped = untouched + (slides ? t('studio.skippedSlides', slides) : '')
     if (!items.length) return notice(t('noWork') + skipped)
-    undo.push(taken(state))
-    redo.length = 0
-    patch({ canUndo: true, canRedo: false })
+    patch({ editHistory: remember(title(editTitles.batch)) })
     let completed = 0
     left = []
     written = []
@@ -1068,10 +1095,10 @@ export function mock(q: URLSearchParams): Transport {
       made = source.assets.filter((x) => !x.trashedAt).map((x) => ({ ...x, id: id(), copyOf: undefined, sourceAssetID: undefined, url: 'D:/Rolls/' + name + '/' + x.filename }))
     const add = (offline: number) => {
       const lost = made.slice(made.length - offline).map((x) => x.id)
-      undo.push(snapshot(state))
+      const editHistory = remember(title('package.undo'))
       const roll = { ...source, id: id(), name, sourceFolder: 'D:/Rolls/' + name, assets: made }
       publish({ ...state, rolls: [...state.rolls, roll], metadata: { ...state.metadata, ...metadata(made) }, selectedRollID: roll.id, selectedSection: 'roll', selectedAssetID: made[0].id,
-        selectedAssetIDs: [made[0].id], missingOriginals: [...state.missingOriginals, ...(offline ? lost : [])], canUndo: true }, true)
+        selectedAssetIDs: [made[0].id], missingOriginals: [...state.missingOriginals, ...(offline ? lost : [])], editHistory }, true)
       notice(t('package.imported', name, made.length) + (offline ? t('package.offline', offline) : ''))
     }
     const missing = () => packagePrompt('missingTitle', ['2', name], [['missingDetail', [String(made.length - 2), String(made.length)]]], 'choose', 'later',
@@ -1122,6 +1149,8 @@ export function mock(q: URLSearchParams): Transport {
     const a = roll?.assets.find((a) => a.id === focus)
     let refresh = false,
       record = true
+    const operation = (editTitles as Record<string, string>)[c.type] ?? commands.find(({ id }) => id === c.type)?.title
+    let action = title(operation ?? 'inspector.develop')
     function change(fn: (a: FilmAsset) => Partial<FilmAsset>, ids = selected) {
       s.rolls = s.rolls.map((r) =>
         r.assets.some((item) => ids.has(item.id))
@@ -1271,9 +1300,6 @@ export function mock(q: URLSearchParams): Transport {
           if (c.skipped === 'convert') {
             const undeveloped = s.exportSkipped?.undeveloped ?? []
             patch(closed)
-            undo.push(snapshot(state))
-            redo.length = 0
-            patch({ canUndo: true, canRedo: false })
             return batch(undefined, undeveloped, () => beginExport(s.filteredAssets.filter((x) => all.includes(x)), false))
           }
           Object.assign(s, closed)
@@ -1426,6 +1452,7 @@ export function mock(q: URLSearchParams): Transport {
       }
 
       case 'fade': {
+        action = title(c.action === 'apply' ? editTitles.fadeGroup : 'command.restoreFade')
         const session = s.fade as Fade | undefined,
           channels = a?.adjustments.toneCurve,
           roll = s.rolls.find((r) => r.assets.some((x) => x.id === focus)),
@@ -1548,6 +1575,7 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'match': {
+        action = title(editTitles.match)
         clearInterval(printing)
         const photos = s.rolls.flatMap((r) => r.assets),
           outliers = s.consistency?.report.frames.filter((f) => f.issues.length).map((f) => f.id)
@@ -1628,6 +1656,7 @@ export function mock(q: URLSearchParams): Transport {
         return
       }
       case 'whiteSource': {
+        action = title(c.action === 'remove' ? editTitles.ownWhite : editTitles.whiteSource)
         const session = s.whiteSource as WhiteSource | undefined,
           roll = s.rolls.find((r) => (session && c.action !== 'open' ? r.id === session.rollID : c.rollID ? r.id === c.rollID : r.assets.some((x) => x.id === focus)))
         if (c.action === 'close') return patch({ whiteSource: undefined })
@@ -1668,6 +1697,7 @@ export function mock(q: URLSearchParams): Transport {
         return
       }
       case 'retakes': {
+        action = title('retake.trash')
         const session = s.retakes
         if (c.action === 'close') return patch({ retakes: undefined })
         if (c.action === 'open') {
@@ -1725,6 +1755,7 @@ export function mock(q: URLSearchParams): Transport {
         return
       }
       case 'scanRigs': {
+        action = title('rig.apply')
         if (c.action === 'close') return patch({ scanRigs: undefined })
         if (c.action === 'open') targetRig = c.rollID ?? roll?.id
         const target = s.rolls.find((r) => r.id === targetRig && !r.removedAt && !r.isSlide && !r.assets.some((x) => x.isSlide || x.sourceAssetID))
@@ -1856,6 +1887,7 @@ export function mock(q: URLSearchParams): Transport {
         return
       }
       case 'frameLog': {
+        action = title('record.edit')
         const log = s.frameLog
         const roll = s.rolls.find((r) => c.rollID ? r.id === c.rollID : log ? r.id === log.rollID : r.assets.some((x) => x.id === s.selectedAssetID))
         if (c.action === 'close') return patch({ frameLog: undefined })
@@ -1920,6 +1952,8 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'words': {
+        if (c.action === 'rename' || c.action === 'delete') action = title(c.action === 'rename' ? 'words.rename' : editTitles.deleteKeyword, c.action === 'rename' ? c.new : c.old)
+        else if (c.action === 'readSidecar') action = title(editTitles.readSidecar)
         const clean = (value: string) => value.split('/').map((x) => x.trim()).filter(Boolean).join('/') || undefined
         if (c.action === 'rename' && c.old && c.new) {
           const old = clean(c.old), next = clean(c.new)
@@ -1972,6 +2006,7 @@ export function mock(q: URLSearchParams): Transport {
         return patch({ shortcutOverrides: overrides, shortcutIssue: undefined })
       }
       case 'renameFiles': {
+        action = title('photo.rename')
         if (c.action === 'close') return patch({ renameDraft: undefined })
         const template = c.template ?? '{roll}-{seq}'
         const rows = []
@@ -2031,6 +2066,7 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'rollHistory': {
+        action = title('history.restore')
         if (c.action === 'close') return patch({ rollHistory: undefined })
         const draft = s.rollHistory
         if (c.action === 'open') {
@@ -2104,6 +2140,7 @@ export function mock(q: URLSearchParams): Transport {
         const next = s.filteredAssets.slice(s.filteredAssets.findLastIndex((x) => moving.has(x)) + 1)[0]
           ?? s.filteredAssets.findLast((x) => !moving.has(x))
         const name = target?.name ?? (c.name?.trim() || draft.name)
+        action = title(draft.isSplit ? 'studio.splitRoll' : 'studio.moveToRoll', name)
         s.rolls = s.rolls.map((r) => ({ ...r, assets: r.assets.filter((x) => !moving.has(x.id)) }))
         const goal: FilmRoll = target ? s.rolls.find((r) => r.id === target.id)! : { ...s.rolls[from], id: id(), name, rollNotes: undefined, processing: film.set(s.rolls[from].processing, 'sleeve', ''), assets: [] }
         if (!target) s.rolls.splice(from + 1, 0, goal)
@@ -2130,13 +2167,8 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'album': {
         const open = (albumDraft: StudioState['albumDraft']) => patch({ albumDraft })
-        const show = (values: Partial<StudioState>) => {
-          const next = browse({ ...s, albumDraft: undefined, searchText: '', ...values })
-          next.selectedAssetIDs = next.filteredAssets.slice(0, 1)
-          next.selectedAssetID = next.filteredAssets[0]
-          publish(next)
-        }
         if (c.action === 'cancel') return open(undefined)
+        if (s.protection === 'locked' || s.protection === 'damaged') return
         if (c.action === 'new') {
           const f = s.libraryFilter, rules = []
           const search = searchRules(s)
@@ -2149,17 +2181,38 @@ export function mock(q: URLSearchParams): Transport {
             rules.push({ ...newRule('state'), comparison: f.developmentState === 'converted' ? 'equals' as const : 'differs' as const })
           return open(draftState(s, { id: crypto.randomUUID().toUpperCase(), name: '', matchesAll: true, rules: rules.length ? rules : [newRule('rating')] }, true, search.leftOut))
         }
-        if (c.action === 'edit') return open(draftState(s, s.smartAlbums.find((x) => x.id === c.id)!, false))
+        if (c.action === 'edit') {
+          const album = s.smartAlbums.find((x) => x.id === c.id)
+          return album && open(draftState(s, album, false))
+        }
         if (c.action === 'change') {
-          const { album, isNew, leftOut } = s.albumDraft!
+          if (!s.albumDraft || c.album?.id !== s.albumDraft.album.id) return
+          const { album, isNew, leftOut } = s.albumDraft
           return open(draftState(s, { ...c.album!, rules: c.album!.rules.map((r) => adapt(r, album.rules.find((x) => x.id === r.id))) }, isNew, leftOut))
         }
-        const rest = s.smartAlbums.filter((x) => x.id !== (c.action === 'save' ? s.albumDraft!.album.id : c.id))
-        if (c.action === 'delete')
-          return show({ smartAlbums: rest, ...(s.selectedAlbumID === c.id && s.selectedSection === 'smartAlbum' ? { selectedSection: 'allPhotos' } : {}) })
-        const { album } = s.albumDraft!
+        if (c.action === 'delete') {
+          const album = s.smartAlbums.find((x) => x.id === c.id)
+          if (!album) return
+          const before = s.selectedAlbumID === c.id && s.selectedSection === 'smartAlbum'
+            ? { ...s, selectedSection: 'allPhotos' as const, selectedAlbumID: undefined } : s
+          const editHistory = remember(title('history.deleteSmartAlbum', album.name), before)
+          publish({ ...before, smartAlbums: s.smartAlbums.filter((x) => x !== album), editHistory, albumDraft: undefined }, true)
+          return notice(t('studio.albumDeleted', album.name))
+        }
+        if (!s.albumDraft?.canSave) return
+        const { album, isNew } = s.albumDraft
+        const old = s.smartAlbums.find((x) => x.id === album.id)
+        if (isNew === !!old) return
         const saved = { ...album, name: album.name.trim() || c.name!, rules: album.rules.filter(complete) }
-        show({ smartAlbums: [...rest, saved].sort((x, y) => x.name.localeCompare(y.name)), selectedSection: 'smartAlbum', selectedAlbumID: saved.id })
+        const sameRules = old && saved.matchesAll === old.matchesAll && JSON.stringify(saved.rules) === JSON.stringify(old.rules)
+        const editHistory = sameRules && old?.name === saved.name ? s.editHistory
+          : remember(title(!old ? 'history.newSmartAlbum' : sameRules ? 'history.renameSmartAlbum' : 'history.editSmartAlbum', saved.name))
+        const next = browse({ ...s, albumDraft: undefined, searchText: '', editHistory,
+          smartAlbums: [...s.smartAlbums.filter((x) => x !== old), saved].sort((x, y) => x.name.localeCompare(y.name)),
+          selectedSection: 'smartAlbum', selectedAlbumID: saved.id })
+        next.selectedAssetID = next.selectedAssetID ?? next.filteredAssets[0]
+        next.selectedAssetIDs = next.selectedAssetID ? [next.selectedAssetID] : []
+        publish(next)
         return notice(t('studio.albumSaved', saved.name))
       }
       case 'photoAlbum': {
@@ -2174,10 +2227,8 @@ export function mock(q: URLSearchParams): Transport {
           } })
         }
         /** One step back, whatever the album was before. */
-        const keep = (next: Partial<StudioState>, message?: string) => {
-          undo.push(taken(state))
-          redo.length = 0
-          const shown = browse({ ...state, ...next, editPosition: undo.length, canUndo: true, canRedo: false })
+        const keep = (key: string, subject: string, next: Partial<StudioState>, message?: string) => {
+          const shown = browse({ ...state, ...next, editHistory: remember(title(key, subject)) })
           if (!shown.selectedAssetID && shown.filteredAssets.length) {
             const gone = state.filteredAssets.indexOf(state.selectedAssetID!)
             shown.selectedAssetID = shown.filteredAssets[Math.min(Math.max(0, gone), shown.filteredAssets.length - 1)]
@@ -2191,22 +2242,26 @@ export function mock(q: URLSearchParams): Transport {
           case 'create':
           case 'collect': {
             const photos = c.action === 'collect' ? chosen : []
+            const stem = c.stem ?? t('studio.photoAlbumName')
+            let number = 1
+            while (s.photoAlbums.some((album) => album.name === stem + ' ' + number)) number++
+            const name = stem + ' ' + number
             return ask(photos.length ? 'collectAlbum' : 'newPhotoAlbum', photos.length ? [String(photos.length)] : [],
-              t('studio.photoAlbumName') + ' ' + (s.photoAlbums.length + 1), 'create', 'newPhotoAlbumText', (text) => {
-                const made = newAlbum(text.trim(), photos)
-                keep({ photoAlbums: [...state.photoAlbums, made], selectedSection: 'smartAlbum', selectedAlbumID: made.id, albumOrder: true, searchText: '' },
+              name, 'create', 'newPhotoAlbumText', (text) => {
+                const made = newAlbum(text.trim() || name, photos)
+                keep('studio.newPhotoAlbum', made.name, { photoAlbums: [...state.photoAlbums, made], selectedSection: 'smartAlbum', selectedAlbumID: made.id, albumOrder: true, searchText: '' },
                   photos.length ? t('studio.photoAlbumFilled', made.name, photos.length) : t('studio.photoAlbumCreated', made.name))
               })
           }
           case 'rename': {
             const target = album ?? own!
             return ask('renamePhotoAlbum', [], target.name, 'rename', undefined, (name) =>
-              keep({ photoAlbums: albumsOf(state).map((x) => (x.id === target.id ? { ...x, name } : x)) }, t('studio.photoAlbumRenamed', name)))
+              keep('studio.renamePhotoAlbum', name, { photoAlbums: albumsOf(state).map((x) => (x.id === target.id ? { ...x, name } : x)) }, t('studio.photoAlbumRenamed', name)))
           }
           case 'delete': {
             const target = album ?? own!
             return ask('removePhotoAlbum', [target.name], undefined, 'deleteAlbum', 'removePhotoAlbumText', () =>
-              keep({ photoAlbums: state.photoAlbums.filter((x) => x.id !== target.id), ...(own?.id === target.id && { selectedSection: 'allPhotos' as const }) },
+              keep('studio.deleteAlbum', target.name, { photoAlbums: state.photoAlbums.filter((x) => x.id !== target.id), ...(own?.id === target.id && { selectedSection: 'allPhotos' as const }) },
                 t('studio.photoAlbumDeleted', target.name)))
           }
           case 'toggle':
@@ -2214,10 +2269,10 @@ export function mock(q: URLSearchParams): Transport {
           case 'remove': {
             const target = album ?? own!, photos = c.action === 'add' ? dragged : chosen
             if (c.action === 'remove' || (c.action === 'toggle' && photos.every((x) => target.photos.includes(x))))
-              return keep({ photoAlbums: withPhotos(s, target.id, (all) => all.filter((x) => !photos.includes(x))) }, t('studio.removedFromAlbum', photos.length, target.name))
+              return keep('studio.removeFromAlbum', target.name, { photoAlbums: withPhotos(s, target.id, (all) => all.filter((x) => !photos.includes(x))) }, t('studio.removedFromAlbum', photos.length, target.name))
             const added = photos.filter((x) => !target.photos.includes(x))
             if (!added.length) return notice(t('studio.inAlbumAlready', target.name))
-            return keep({ photoAlbums: withPhotos(s, target.id, (all) => [...all, ...added]) }, t('studio.addedToAlbum', added.length, target.name))
+            return keep('studio.addToAlbum', target.name, { photoAlbums: withPhotos(s, target.id, (all) => [...all, ...added]) }, t('studio.addedToAlbum', added.length, target.name))
           }
           case 'arrange':
           case 'place': {
@@ -2230,7 +2285,7 @@ export function mock(q: URLSearchParams): Transport {
             const photoAlbums = withPhotos(s, own!.id, (all) => placed(all, c.action === 'place' ? dragged : chosen, target, after))
             if (photoAlbums.find((x) => x.id === own!.id)!.photos.join() === own!.photos.join())
               return c.action === 'arrange' ? notice(t(c.step === 'earlier' || c.step === 'first' ? 'studio.arrangeFirst' : 'studio.arrangeLast')) : undefined
-            return keep({ photoAlbums })
+            return keep('studio.arrangeAlbum', own!.name, { photoAlbums })
           }
           case 'roll': {
             const r = s.rolls.find((x) => x.id === c.id)!
@@ -2293,6 +2348,7 @@ export function mock(q: URLSearchParams): Transport {
       case 'densitometer':
         return patch({ densitometer: densitometer(s, c) })
       case 'consistency': {
+        action = title(c.action === 'range' ? 'command.sharedRange' : c.action === 'whites' ? 'command.rollWhites' : 'command.ownRange')
         const show = (ids: string[]) => {
           if (!ids.length) return
           if (!ids.every((id) => state.filteredAssets.includes(id)))
@@ -2545,6 +2601,7 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'cropDrag': {
+        action = title(editTitles.crop)
         if (!a || a.id !== c.id) return
         if (cropDrag?.group !== c.group)
           cropDrag = { group: c.group, crop: a.adjustments.crop, degrees: a.adjustments.straightenDegrees ?? 0 }
@@ -2564,6 +2621,12 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'mark': {
+        const { rating, colorLabel, isFavorite } = c.value
+        if (rating !== undefined)
+          action = rating ? [{ key: editTitles.rate, arguments: [String(rating)] }] : title(editTitles.clearRating)
+        if (colorLabel !== undefined)
+          action = colorLabel ? [{ key: editTitles.colorLabel, arguments: [''], argumentKeys: { 0: labels[colorLabel] } }] : title(editTitles.clearLabel)
+        if (isFavorite !== undefined) action = title(isFavorite ? editTitles.favorite : editTitles.unfavorite)
         change(() => c.value)
         refresh = true
         const visible = s.lightbox ? lightboxPhotos(s) : s.filteredAssets
@@ -2581,6 +2644,7 @@ export function mock(q: URLSearchParams): Transport {
           on = !c.unlock && !photos.every((x) => x.isLocked),
           targets = photos.filter((x) => !!x.isLocked !== on).map((x) => x.id)
         if (!targets.length) return
+        action = title(on ? 'command.lock' : 'command.unlock')
         change(() => ({ isLocked: on || undefined }), new Set(targets))
         const left = on ? ids.filter((x) => !developed(photo(s, x)!)).length : 0
         notice((ids.length === 1 ? t(on ? 'studio.lockedOne' : 'studio.unlockedOne') : t(on ? 'studio.lockedCount' : 'studio.unlockedCount', targets.length))
@@ -2677,6 +2741,7 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'paste': {
+        if (selected.size > 1) action = [{ key: editTitles.pasteMany, arguments: [String(selected.size)] }]
         const cb = s.adjustmentClipboard
         if (!cb || !c.groups.length) return
         s.pasteGroups = c.groups
@@ -2704,13 +2769,13 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'jumpToStep': {
         const target = s.editHistory?.find((step) => step.id === c.id)?.position
-        if (target === undefined) return
+        if (target === undefined || s.batch) return
         while (undo.length !== target) {
           const [from, to] = target < undo.length ? [undo, redo] : [redo, undo]
           const entry = from.pop()
           if (!entry) break
-          to.push(snapshot(s))
-          restore(s, entry)
+          to.push(taken(s))
+          restore(s, entry, from === redo)
         }
         refresh = true
         record = false
@@ -2728,9 +2793,12 @@ export function mock(q: URLSearchParams): Transport {
           s.batch = undefined
         }
         const copied = s.rolls.some((r) => r.assets.some((a) => a.url.startsWith(cardFolder + '/')))
-        restore(s, entry)
+        restore(s, entry, from === redo)
         if (copied && c.type === 'undo' && !s.rolls.some((r) => r.assets.some((a) => a.url.startsWith(cardFolder + '/')))) {
           notice(t('card.undo', cardFolder))
+        } else {
+          const target = c.type === 'undo' ? s.undoTarget : s.redoTarget
+          if (target) notice(t(c.type === 'undo' ? 'studio.undone' : 'studio.redone') + studioText(target))
         }
         s.greyPair = s.fade = undefined
         refresh = true
@@ -2738,6 +2806,7 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'import': {
+        action = title(c.rollID ? editTitles.importIntoRoll : editTitles.importFilm)
         if (!c.paths.length) return
         if (intake && !ready) throw Error(t('studio.importBusy'))
         if (/\.jnlroll$/i.test(c.paths[0])) return openPackage(c.paths[0])
@@ -2776,13 +2845,13 @@ export function mock(q: URLSearchParams): Transport {
             promptReply = (include, alternative) => {
               if (alternative) {
                 const n = { ...state }
-                undo.push(snapshot(state))
+                n.editHistory = remember(title(editTitles.restore))
                 recover(n, new Set(lost.map((x) => x.id)))
                 n.selectedSection = 'roll'
                 n.selectedRollID = n.rolls.find((r) => r.assets.some((x) => x.id === lost[0].id))!.id
                 n.selectedAssetID = lost[0].id
                 n.selectedAssetIDs = [lost[0].id]
-                publish({ ...n, canUndo: true }, true)
+                publish(n, true)
                 if (fresh.length) return run({ ...c, paths: fresh }, true, undefined, t('studio.restoredDuplicates', lost.length))
                 return notice(t('studio.restored', lost.length))
               }
@@ -2904,6 +2973,7 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'reset':
+        if (selected.size > 1) action = [{ key: editTitles.resetMany, arguments: [String(selected.size)] }]
         change((item) => {
           const policy = s.rolls.find((r) => r.assets.includes(item))?.rawOrientationPolicy
           const rotation =
@@ -2925,6 +2995,13 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       case 'adjust': {
+        const field = Object.keys(c.values)[0] ?? c.clear?.[0]
+        const control = controls.find(({ id }) => id === field || (field === 'preserveSprockets' && id === 'sprockets'))
+        const source = (editTitles as Record<string, string>)[field]
+        if (source || control) action = title(source ?? control!.title)
+        if (c.clear?.includes('colorGrading')) action = title(editTitles.clearGrading)
+        if (c.clear?.includes('colorLookID')) action = title(editTitles.removeLook)
+        if (c.values.densityCalibration) action = title(c.values.densityCalibration.whiteHeadroom !== undefined ? 'inspector.whiteHeadroom' : 'inspector.chartStrength')
         if (c.values.linkDevelopment !== undefined) return patch({ linkDevelopment: c.values.linkDevelopment })
         const amount = c.values.presetAmount
         if (amount !== undefined && blend) {
@@ -2987,6 +3064,7 @@ export function mock(q: URLSearchParams): Transport {
         return notice(t('studio.printMapSaved', file))
       }
       case 'testStrip': {
+        action = title('testStrip.title')
         if (!a) return
         if (c.action === 'open') return s.testStrip ? undefined : patch({ testStrip: openStrip(a.id, a.adjustments) })
         if (!s.testStrip) return
@@ -3003,6 +3081,7 @@ export function mock(q: URLSearchParams): Transport {
       case 'printerKeys':
         return patch({ printer: s.printer ? undefined : { isAtLimit: false, count: 0 } })
       case 'fineTune': {
+        action = title('inspector.' + c.control)
         if (!a) return
         const [min, max] = ranges[c.control],
           was = shownValue(c.control, a.adjustments[c.control]),
@@ -3015,6 +3094,7 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'speedEdit': {
+        action = title('inspector.' + c.control)
         const { control, group } = c, ids = [...selected].sort().join()
         if (!a || s.protection || s.selectedSection === 'trash') return
         const free = s.rolls.flatMap((r) => r.assets).filter((x) => selected.has(x.id) && !held(s, x.id)),
@@ -3039,6 +3119,7 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'aperture': {
+        if (!c.edge && !c.handle) action = title('command.automaticAperture')
         if (!a) return
         const { pixelWidth: width, pixelHeight: height } = s.metadata[a.id],
           now = around(pictureOf(a, { width, height }, 'whole').frame),
@@ -3140,6 +3221,7 @@ export function mock(q: URLSearchParams): Transport {
         if (s.batch) patch({ batch: { ...s.batch, isCancelling: true } })
         return
       case 'processing': {
+        action = title('processing.edit')
         const r = s.rolls.find((item) => item.id === c.rollID)!
         if (s.batch || s.selectedSection === 'trash' || ['locked', 'readonly', 'damaged'].includes(s.protection ?? '')) return
         let processing = r.processing
@@ -3159,6 +3241,7 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'rollArchive': {
+        action = title('studio.editRollArchive')
         const r = s.rolls.find((item) => item.id === c.rollID)
         if (!r || s.batch || s.selectedSection === 'trash' ||
             ['locked', 'readonly', 'damaged'].includes(s.protection ?? '')) return
@@ -3227,15 +3310,18 @@ export function mock(q: URLSearchParams): Transport {
               } else s.rolls = s.rolls.filter((x) => x !== r)
               if (s.selectedRollID === r.id) s.selectedRollID = next?.id
               if (open) choose(next ? next.assets.filter((x) => !x.trashedAt).slice(0, 1).map((x) => x.id) : [])
+              action = title(editTitles.removeRoll, r.name)
               removal = undo.length + 1
               notice(r.assets.length ? t('studio.removedRoll', r.name) : t('studio.removedEmptyRoll', r.name), 'undo')
             }
             break
           case 'rename':
             result.name = c.value!
+            action = title('studio.renameRoll', result.name)
             break
           case 'camera':
           case 'ignore': {
+            action = title(editTitles.rawPolicy)
             if (r.rawOrientationPolicy !== c.action) {
               const sign = c.action === 'ignore' ? -1 : 1
               result.assets = r.assets.map((a) => {
@@ -3256,20 +3342,24 @@ export function mock(q: URLSearchParams): Transport {
             break
           }
           case 'stock':
+            action = title(editTitles.filmStock)
             result.filmStock = c.value!
             break
           case 'relink':
+            action = title(editTitles.findOriginals)
             result.sourceFolder = c.value
             result.assets = r.assets.map((item) => ({ ...item, url: c.value + '/' + item.filename }))
             s.missingOriginals = s.missingOriginals.filter((key) => !r.assets.some((item) => item.id === key))
             notice(t('linked', r.name))
             break
           case 'clear':
+            action = title(editTitles.clearFlat)
             result.flatFieldProfile = undefined
             break
           case 'slide':
           case 'negative':
           case 'blackAndWhite': {
+            action = title(c.action === 'slide' ? 'command.treatAsSlide' : c.action === 'negative' ? 'command.treatAsNegative' : 'command.treatAsBlackAndWhite')
             const kind = c.action
             result.isSlide = kind === 'slide' || undefined
             result.isBlackAndWhite = kind === 'blackAndWhite' || undefined
@@ -3280,9 +3370,11 @@ export function mock(q: URLSearchParams): Transport {
           }
           case 'enable':
           case 'disable':
+            action = title(c.action === 'disable' ? editTitles.disableFlat : editTitles.enableFlat)
             result.flatFieldProfile = { ...r.flatFieldProfile!, isEnabled: c.action === 'enable' }
             break
           case 'flat':
+            action = title(editTitles.flat)
             s.lightCheck = mockLighting(c.value!)
             result.flatFieldProfile = {
               version: 1,
@@ -3338,6 +3430,8 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'sample': {
+        action = title(c.mode === 'neutralWhiteBalance' ? editTitles.sampleWhite : c.mode === 'colorChecker'
+          ? editTitles.colorChecker : c.mode === 'densityFilmBase' ? editTitles.densityFilmBase : editTitles.maximumDensity)
         const point = c.points[0],
           sample = {
             point,
@@ -3417,11 +3511,23 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'level': {
+        action = title(editTitles.straightenDegrees)
         const angle = (Math.atan2(-c.dy, c.dx) * 180) / Math.PI
         edit((d) => ({ straightenDegrees: (d.straightenDegrees ?? 0) + angle - Math.round(angle / 90) * 90 }), current)
         break
       }
       case 'heal': {
+        if (c.action === 'add') action = title((c.spot?.points.length ?? 0) > 1 ? editTitles.addStroke : editTitles.addSpot)
+        if (c.action === 'clear') action = title(editTitles.clearDust)
+        if (c.action === 'remove') action = title('heal.delete')
+        if (c.action === 'accept' || c.action === 'discard') action = title(c.action === 'accept' ? editTitles.applyDust : editTitles.discardDust)
+        if (c.action === 'removeDetected') action = title('heal.automatic')
+        if (c.action === 'repick' || c.action === 'source') action = title('heal.source')
+        if (c.action === 'move') action = title('canvas.spot')
+        if (c.action === 'properties') {
+          const field = Object.keys(c.values ?? {})[0]
+          action = title('heal.' + (field === 'isEnabled' ? 'enable' : field === 'mode' ? 'method' : field))
+        }
         const before = a?.adjustments.healSpots ?? []
         const spots = before.flatMap((h) => {
           if (c.action === 'clear' || (c.action === 'removeDetected' && h.origin !== 'manual')) return []
@@ -3494,7 +3600,9 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'preset': {
+        action = title(c.action === 'apply' ? 'command.applyPreset' : 'preset.' + c.action)
         const preset = s.developmentPresets.find((p) => p.id === c.id)
+        if (preset && !preset.isBuiltIn) action = title(action[0].key, c.name ?? preset.name)
         if (c.action === 'apply' && preset) {
           blend = { before: s.rolls, preset: preset.adjustments }
           s.presetAmount = 100
@@ -3556,6 +3664,7 @@ export function mock(q: URLSearchParams): Transport {
         }
         if (!state.adjustments.healSpots?.length) delete state.adjustments.healSpots
         const name = prefix(c.name?.trim() ?? '', snapshotLimits.name)
+        action = title(c.action === 'update' ? editTitles.updateSnapshot : 'snapshot.' + c.action, name || item?.name)
         if ((c.action === 'save' || c.action === 'rename') && (!name || list.some((x) => x.id !== c.id && x.name === name)))
           return notice(name ? t('studio.duplicateSnapshot', name) : t('studio.emptySnapshot'))
         if (c.action === 'apply' && item)
@@ -3580,6 +3689,7 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'look': {
+        action = title(c.action === 'delete' ? 'studio.deleteLUT' : c.id || c.action === 'import' ? 'command.applyLook' : editTitles.removeLook)
         let colorLookID = c.id
         if (c.action === 'import') {
           const item = look(c.paths![0])
@@ -3605,6 +3715,7 @@ export function mock(q: URLSearchParams): Transport {
         break
       }
       case 'template': {
+        action = title(c.action === 'import' ? 'split.import-templates' : 'split.' + c.action, c.name)
         const template = s.filmStripTemplates.find((item) => item.id === c.id)
         const layout = s.stripLayout
         if (c.action === 'export' && template) {
@@ -3844,17 +3955,10 @@ export function mock(q: URLSearchParams): Transport {
     s.rolls = shareFraming(s.rolls, state.rolls)
     const nextGroup = 'group' in c ? c.group : undefined
     if (record && (!nextGroup || nextGroup !== group)) {
-      undo.push(taken(state))
-      redo.length = 0
-      const name = c.type === 'adjust' ? Object.keys(c.values)[0] ?? t('inspector.develop') : c.type
-      s.editHistory = [...(s.editHistory ?? []).slice(0, undo.length - 1), { id: id(), date: now(), name, position: undo.length }]
-      if (undo.length > 200) {
-        undo.shift()
-        s.editHistory = s.editHistory.slice(1).map((step, i) => ({ ...step, position: i + 1 }))
-      }
+      s.editHistory = remember(action)
     }
     group = nextGroup
-    publish({ ...s, editPosition: undo.length, canUndo: undo.length > 0, canRedo: redo.length > 0 }, refresh)
+    publish(s, refresh)
   }
   // The simulated counterpart of LibraryStore.comparisonRender.
   function compared(a: FilmAsset, reference?: string): FilmAsset | undefined {

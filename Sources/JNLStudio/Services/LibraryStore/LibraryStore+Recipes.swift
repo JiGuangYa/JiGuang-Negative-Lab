@@ -360,7 +360,7 @@ package extension LibraryStore {
         let missing = recipeLacksColorLook
         isShowingOriginal = false
         isEditingFilmAperture = false
-        guard registerUndo("应用配方", changing: ids) else { return }
+        guard registerUndo(.init(.recipe), changing: ids) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 Self.apply(values, to: &asset)

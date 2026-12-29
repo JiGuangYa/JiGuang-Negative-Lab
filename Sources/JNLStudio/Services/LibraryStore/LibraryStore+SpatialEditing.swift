@@ -265,7 +265,7 @@ package extension LibraryStore {
         proposed.setManualAperture(aperture, on: level)
         guard !proposed.frame(on: level).isApproximatelyEqual(to: analysis.frame(on: level)) else { return }
         invalidateWhiteBalanceSampling()
-        guard registerUndo("手动画幅", coalescing: "aperture|\(asset.id)", changing: photoInView, framing: true) else { return }
+        guard registerUndo(.init(.aperture), coalescing: "aperture|\(asset.id)", changing: photoInView, framing: true) else { return }
         analysis.setManualAperture(aperture, on: level)
         if asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
             analysis.densityStatistics = nil
@@ -417,7 +417,7 @@ package extension LibraryStore {
         // A click on a mask handle without movement is not an edit.
         guard !proposed.clamped.isApproximatelyEqual(to: current.clamped) else { return }
         guard registerUndo(
-            L10n.text("调整径向蒙版"),
+            .init(.localAdjustments),
             coalescing: "local|\(selectedAssetID)|\(selectedLocalAdjustmentID)|\(control)", changing: photoInView
         ) else { return }
         isShowingOriginal = false

@@ -340,6 +340,8 @@ export function Inspector() {
             </fieldset>
           </>
         )}
+        {/* Library edits are still reachable with an empty or read-only photo selection. */}
+        {tab === 'develop' && <EditHistory />}
       </ScrollViewer>
     </div>
   )
@@ -664,26 +666,35 @@ function Develop({ a }: Photo) {
         )}
       </Group>
       </fieldset>
-      {/* Last, because it grows with every edit and would push the controls away. */}
-      <EditHistory />
     </div>
   )
 }
 function EditHistory() {
   const steps = useUI((s) => s.state.editHistory),
-    position = useUI((s) => s.state.editPosition ?? 0)
+    position = useUI((s) => s.state.editPosition ?? 0),
+    busy = useUI((s) => !!s.state.batch),
+    selected = useUI((s) => !!s.state.selectedAssetID)
+  if (!selected && !steps?.length) return null
   return (
     <div data-feature="inspector.history">
       <Group title="inspector.history">
         <div className={s.history}>
-          {steps?.slice().reverse().map((step) => (
-            <button key={step.id} className="ghost" aria-current={step.position === position}
-              data-future={step.position > position} onClick={() => command({ type: 'jumpToStep', id: step.id })}>
-              {step.position === position && <CheckmarkCircle20Filled />}
-              <span className="grow">{step.name}</span>
-              <time>{new Date((step.date + 978307200) * 1000).toLocaleTimeString(locale)}</time>
-            </button>
-          ))}
+          {busy && !!steps?.length && <small role="status">{t('studio.waitForBatch')}</small>}
+          {steps?.slice().reverse().map((step) => {
+            const name = studioText(step.nameParts)
+            const time = new Date((step.date + 978307200) * 1000).toLocaleTimeString(locale)
+            const future = step.position > position
+            return (
+              <button key={step.id} className="ghost" aria-current={step.position === position}
+                aria-label={[name, time, future && t('history.future')].filter(Boolean).join(' · ')}
+                data-tip={busy ? t('studio.waitForBatch') : name} disabled={busy}
+                data-future={future} onClick={() => command({ type: 'jumpToStep', id: step.id })}>
+                {step.position === position && <CheckmarkCircle20Filled aria-hidden />}
+                <span className="grow">{name}</span>
+                <time>{time}</time>
+              </button>
+            )
+          })}
         </div>
       </Group>
     </div>

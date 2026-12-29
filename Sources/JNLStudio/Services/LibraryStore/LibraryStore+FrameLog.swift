@@ -207,7 +207,7 @@ package extension LibraryStore {
             records[asset.familyID].map { stored($0) != asset.record } == true
         }
         guard canEditRecords, !affected.isEmpty, libraryWriter.canWrite(),
-              registerUndo(L10n.catalogueTitle("record.edit", fallback: "编辑拍摄记录")) else {
+              registerUndo(.init("record.edit", fallback: "编辑拍摄记录")) else {
             if let notice { report(notice) }
             return 0
         }

@@ -19,7 +19,7 @@ import {
   notice,
   waiting, held as holds,
 } from './store'
-import { t } from './i18n'
+import { studioText, t } from './i18n'
 import type {
   StudioCommand,
   FilmAsset,
@@ -352,6 +352,12 @@ function batchTitle(s: UI) {
 }
 /** The text of a row. One names the photo it takes its settings from. */
 export const rowLabel = (row: MenuRow) => {
+  if (row.command === 'undo' || row.command === 'redo') {
+    const { testStrip, undoTarget, redoTarget } = get().state
+    const action = row.command === 'undo' ? undoTarget : redoTarget
+    const target = row.command === 'undo' && testStrip ? t('testStrip.title') : action && studioText(action)
+    return target ? t('history.' + row.command, target) : t(rowTitle(row))
+  }
   if (row.command === 'convert') return convertTitle(get(), 'command.')
   if (row.command === 'batch') return batchTitle(get())
   const { state, assets } = get(),
@@ -590,9 +596,12 @@ export const arrangeRefusal = (s: UI) =>
 /** Why there is no photo on another display. */
 export const secondDisplayRefusal = (s: UI) =>
   !s.state.secondDisplay.displays.length ? t('studio.noSecondDisplay') : !current(s) ? t('studio.selectFirst') : undefined
+export const albumEditRefusal = ({ state }: UI) => state.albumEditRefusal ? studioText(state.albumEditRefusal)
+  : state.protection === 'locked' || state.protection === 'damaged' ? t('studio.locked') : undefined
 /** Why a menu row is greyed out, where that is not plain to see. */
 export const rowRefusal = (name: string, s: UI) =>
   name === 'second-display.lock' && !s.state.secondDisplay.isOpen ? t('studio.secondDisplayClosed')
+    : name === 'album.new' || name === 'album.edit' || (name === 'album.delete' && !ownAlbum(s)) ? albumEditRefusal(s)
     : name.startsWith('second-display.') ? secondDisplayRefusal(s)
       : steps[name] ? arrangeRefusal(s) : undefined
 /** The check mark of a menu row, or undefined for a plain command. */
@@ -698,7 +707,7 @@ export function can(name: string) {
     case 'second-display.lock':
       return state.secondDisplay.isOpen && (state.secondDisplay.isLocked || (!!a && !trash))
     case 'album.new':
-      return !busy && !state.protection && !state.tether?.session && !activeJobs()
+      return state.rolls.some(isActive) && !albumEditRefusal(s)
     case 'photo.rename':
       return !!a && !trash && !busy && !state.protection && !state.tether?.session && !activeJobs()
     case 'photo.show-roll':
@@ -710,9 +719,9 @@ export function can(name: string) {
     case 'yearbook.show':
       return state.rolls.length > 0
     case 'album.edit':
-      return state.selectedSection === 'smartAlbum' && !ownAlbum(s)
+      return state.selectedSection === 'smartAlbum' && !ownAlbum(s) && !albumEditRefusal(s)
     case 'album.delete':
-      return state.selectedSection === 'smartAlbum' && !state.protection
+      return state.selectedSection === 'smartAlbum' && (ownAlbum(s) ? !state.protection : !albumEditRefusal(s))
     case 'album.create':
       return state.rolls.some(isActive) && !state.protection
     case 'album.rename':
@@ -1415,8 +1424,9 @@ export function execute(name: string, keyboard = false) {
       return void command({ type: 'album', action: 'new' })
     case 'album.create':
     case 'album.collect':
+      return void command({ type: 'photoAlbum', action: name === 'album.create' ? 'create' : 'collect', stem: t('studio.photoAlbumName') })
     case 'album.remove':
-      return void command({ type: 'photoAlbum', action: name.slice(6) as 'create' })
+      return void command({ type: 'photoAlbum', action: 'remove' })
     case 'album.earlier':
     case 'album.later':
     case 'album.first':

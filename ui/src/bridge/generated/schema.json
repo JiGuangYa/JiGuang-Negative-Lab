@@ -3592,6 +3592,9 @@
     "PhotoAlbumCommand": {
       "type": "object",
       "properties": {
+        "stem": {
+          "type": "string"
+        },
         "action": {
           "$ref": "#/$defs/PhotoAlbumAction"
         },
@@ -5938,6 +5941,9 @@
             "type": {
               "const": "photoAlbum"
             },
+            "stem": {
+              "type": "string"
+            },
             "action": {
               "$ref": "#/$defs/PhotoAlbumAction"
             },
@@ -6641,6 +6647,12 @@
             "$ref": "#/$defs/SmartAlbum"
           }
         },
+        "albumEditRefusal": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "photoAlbums": {
           "type": "array",
           "items": {
@@ -6745,6 +6757,18 @@
         },
         "editPosition": {
           "type": "integer"
+        },
+        "undoTarget": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
+        "redoTarget": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
         },
         "canUndo": {
           "type": "boolean"
@@ -9332,6 +9356,12 @@
         "name": {
           "type": "string"
         },
+        "nameParts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StudioPhrase"
+          }
+        },
         "date": {
           "type": "number"
         },
@@ -9342,6 +9372,7 @@
       "required": [
         "id",
         "name",
+        "nameParts",
         "date",
         "position"
       ]

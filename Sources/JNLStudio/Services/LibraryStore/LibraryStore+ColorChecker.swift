@@ -160,7 +160,7 @@ package extension LibraryStore {
     }
 
     private func storeColorChart(_ result: ColorCheckerCalibrator.Result, for id: FilmAsset.ID) {
-        guard registerUndo("色卡校准", changing: [id]) else { return }
+        guard registerUndo(.init(.colorChecker), changing: [id]) else { return }
         mutateAsset(id) { stored in
             stored.adjustments.negativeConversionMethod = .densityV1
             // The chart settles the colour better than the roll can.
@@ -222,7 +222,7 @@ package extension LibraryStore {
               let rollIndex = rolls.firstIndex(where: { $0.assets.contains(where: { $0.id == source.id }) })
         else { return }
         let ids = changeable(rolls[rollIndex].assets.map(\.id).filter { $0 != source.id })
-        guard !ids.isEmpty, registerUndo("同步色卡校准到整卷", changing: ids) else { return }
+        guard !ids.isEmpty, registerUndo(.init(.syncChart), changing: ids) else { return }
         for id in ids {
             mutateAsset(id) { asset in
                 asset.adjustments.negativeConversionMethod = .densityV1

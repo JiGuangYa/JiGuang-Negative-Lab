@@ -839,6 +839,7 @@ export interface RollListCommand {
 export type RollListAction = "filter" | "group" | "toggle" | "open"
 export type RollGrouping = "none" | "year" | "stock"
 export interface PhotoAlbumCommand {
+  stem?: string
   action: PhotoAlbumAction
   id?: string
   photo?: string
@@ -1004,6 +1005,7 @@ export interface StudioState {
   rollList: RollList
   selectedAlbumID?: string
   smartAlbums: SmartAlbum[]
+  albumEditRefusal?: StudioPhrase[]
   photoAlbums: PhotoAlbumState[]
   albumOrder?: boolean
   albumDraft?: AlbumDraftState
@@ -1030,6 +1032,8 @@ export interface StudioState {
   presetAmount?: number
   editHistory?: EditStep[]
   editPosition?: number
+  undoTarget?: StudioPhrase[]
+  redoTarget?: StudioPhrase[]
   canUndo: boolean
   canRedo: boolean
   adjustmentClipboard?: AdjustmentClipboard
@@ -1692,6 +1696,7 @@ export interface CubeSummary {
 export interface EditStep {
   id: string
   name: string
+  nameParts: StudioPhrase[]
   date: number
   position: number
 }

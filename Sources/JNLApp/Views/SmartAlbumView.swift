@@ -197,6 +197,7 @@ struct SmartAlbumView: View {
     }
 
     private func result(_ draft: SmartAlbumDraft) -> String {
+        if let refusal = store.albumEditRefusal { return refusal.text }
         guard store.canSaveAlbumDraft else { return L10n.catalogueTitle("album.incomplete", fallback: "至少填写一个条件") }
         let count = store.photos(in: draft.album).count
         return count == 1 ? L10n.catalogueTitle("album.one", fallback: "符合 1 张照片")

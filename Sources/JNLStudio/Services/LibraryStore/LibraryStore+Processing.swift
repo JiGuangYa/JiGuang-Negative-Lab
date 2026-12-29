@@ -90,7 +90,7 @@ package extension LibraryStore {
         let stored = record.isEmpty ? nil : record
         guard canEditRecords, let index = rolls.firstIndex(where: { $0.id == rollID }), rolls[index].processing != stored,
               libraryWriter.canWrite(),
-              registerUndo(L10n.catalogueTitle("processing.edit", fallback: "编辑冲洗记录")) else { return }
+              registerUndo(.init("processing.edit", fallback: "编辑冲洗记录")) else { return }
         rolls[index].processing = stored
         saveLibrary()
         statusNotice = notice

@@ -11,6 +11,8 @@ An album collects photos from different rolls, such as “Kyoto” or “To prin
 ## Smart albums
 A [New smart album](app:command/newAlbum) fills itself by rules, for example every Portra 400 photo with four stars or more. “Save as album” turns a search into one.
 
+Creating, renaming, changing the rules or deleting a smart album each takes one step. Undo brings back a deleted album and its rules. You stay in All Photos if you were looking at that album.
+
 <!-- topic: words -->
 ## Title, caption and keywords
 Fill them in under [Title, caption and keywords](app:panel/words) on the Info page, for several photos at once if you like. Separate keywords with commas. “Place/Kyoto” makes levels. Right-click a keyword to rename or delete it in the whole library.
