@@ -725,6 +725,12 @@ extension StudioBridge {
         case .batch:
             if let id = try read(BatchCommand.self).rollID { await s.convertRoll(id) }
             else { try run(.batch) }
+        case .resolveImport:
+            let c = try read(ResolveImportCommand.self)
+            guard s.interruptedImport?.id == c.id, !s.isImporting, !s.isLibraryWriteProtected,
+                  c.discard || (s.interruptedImport?.canResume == true && !s.isBatchRunning)
+            else { throw StudioError.invalid }
+            await s.resolveImport(c.id, discard: c.discard)
         case .import:
             let c = try read(ImportCommand.self)
             guard !c.paths.isEmpty, !s.isBatchRunning else { throw StudioError.invalid }

@@ -483,6 +483,10 @@ export interface ImportCommand {
   paths: string[]
   rollID?: string
 }
+export interface ResolveImportCommand {
+  id: string
+  discard: boolean
+}
 export interface RollCommand {
   id: string
   action: RollAction
@@ -1097,6 +1101,7 @@ export interface StudioState {
   firstRollHint?: FirstRollHint
   firstRollReviewCount?: number
   libraryFolderURL: string
+  interruptedImport?: InterruptedImport
   recoveryBackupDate?: number
   archive: ArchiveStatus
   backupDate?: number
@@ -2293,6 +2298,14 @@ export interface SharePreparation {
   total: number
   stitching?: number
 }
+export interface InterruptedImport {
+  id: string
+  count: number
+  first: string
+  destination: string
+  separateRolls?: boolean
+  canResume: boolean
+}
 export interface ArchiveStatus {
   folder?: string
   last?: number
@@ -2385,6 +2398,7 @@ export interface Prompt {
   cancel: StudioPhrase[]
   initialText?: StudioPhrase[]
   warning: boolean
+  candidates?: string[]
 }
 export interface StudioError {
   code: string
@@ -2459,6 +2473,7 @@ export type StudioCommand =
   | ({ type: "detect" } & DetectCommand)
   | ({ type: "batch" } & BatchCommand)
   | ({ type: "import" } & ImportCommand)
+  | ({ type: "resolveImport" } & ResolveImportCommand)
   | ({ type: "roll" } & RollCommand)
   | ({ type: "preset" } & CatalogCommand)
   | ({ type: "look" } & CatalogCommand)

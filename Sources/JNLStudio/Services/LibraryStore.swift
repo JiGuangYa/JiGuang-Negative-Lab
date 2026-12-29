@@ -991,6 +991,12 @@ package final class LibraryStore {
     @ObservationIgnored package var importDelay: Duration = .milliseconds(400)
     /// Changes with every file, and is not observed for that reason.
     @ObservationIgnored var importState: ImportProgress?
+    package internal(set) var interruptedImport: InterruptedImport?
+    @ObservationIgnored var activeImportFile: ImportFile?
+    @ObservationIgnored var keepImportRequest = false
+    @ObservationIgnored var suspendImport = false
+    @ObservationIgnored var offeredImportRevision: SourceFileRevision?
+    @ObservationIgnored var stopImportAt: ((ImportCheckpoint) -> Bool)?
     @ObservationIgnored var importID: UUID?
     @ObservationIgnored var importTask: Task<Void, Never>?
     @ObservationIgnored var importPump: Task<Void, Never>?
@@ -1579,8 +1585,24 @@ package final class LibraryStore {
     /// can be cancelled without a trace.
     func runImport(_ urls: [URL], into targetRollID: UUID?, id: UUID) async {
         func isCancelled() -> Bool { importCancelled(id) }
-        let found = await Self.filesForImport(urls)
-        guard !isCancelled() else { return }
+        let resumed = activeImportFile != nil
+        do {
+            let found = try await beginImport(urls, into: targetRollID)
+            guard !isCancelled(), !interrupted(at: .prepared) else { return }
+            try await importFiles(found, source: urls.first, into: targetRollID, id: id)
+        } catch {
+            guard !isCancelled(), !(error is CancellationError) else { return }
+            if resumed { keepImportRequest = true }
+            if case ImportRequest.Failure.source(let url) = error {
+                alert = resumed ? .init("import.reconnect", "无法核对“%@”。请接回原磁盘并检查读取权限后继续。若文件已变动，请放弃这次导入，重新选择文件。", url.lastPathComponent) : .importUnavailable(url)
+            } else {
+                alert = requestError
+            }
+        }
+    }
+
+    private func importFiles(_ found: ImportFiles, source: URL?, into targetRollID: UUID?, id: UUID) async throws {
+        func isCancelled() -> Bool { importCancelled(id) }
         if let failure = found.failure { alert = failure; return }
         let intake = await prepareCard(found.files, roll: targetRollID.flatMap(activeRoll))
         guard !isCancelled(), let intake else { return }
@@ -1589,20 +1611,23 @@ package final class LibraryStore {
             statusNotice = StudioMessage("studio.import", "已导入 %@ 张", 0) + intake.detail
             return
         }
+        importState = ImportProgress()
+        importState?.activity = "import.checking"
         let originals = allAssets.filter { $0.trashedAt == nil }.map(\.url)
         let trashed = allAssets.filter { $0.trashedAt != nil }.map(\.url)
         let lookup = Task.detached(priority: .userInitiated) {
-            let duplicates = ImportDuplicates.find(in: files, originals: originals)
-            return (duplicates, ImportDuplicates.find(in: files.filter { !duplicates.contains($0) }, originals: trashed))
+            let duplicates = ImportDuplicates.matches(in: files, originals: originals)
+            return (duplicates, ImportDuplicates.matches(in: files.filter { duplicates[$0] == nil }, originals: trashed))
         }
-        let (duplicates, inTrash) = await withTaskCancellationHandler { await lookup.value } onCancel: { lookup.cancel() }
+        let (linked, removed) = await withTaskCancellationHandler { await lookup.value } onCancel: { lookup.cancel() }
+        let duplicates = Set(linked.keys), inTrash = Set(removed.keys)
         guard !isCancelled() else { return }
         guard !files.isEmpty else {
             alert = StudioMessage("studio.invalidImport", "没有找到支持的 RAW、JPEG、PNG、HEIC 或 TIFF 文件。")
             return
         }
 
-        let sourceFolder = intake.folder ?? urls.first.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
+        let sourceFolder = intake.folder ?? activeImportFile?.request.folder ?? source.flatMap { $0.hasDirectoryPath ? $0 : $0.deletingLastPathComponent() }
         let rollName = sourceFolder?.deletingPathExtension().lastPathComponent ?? L10n.text("新胶卷")
         var incoming = files
         let count = files.count { duplicates.contains($0) || inTrash.contains($0) }
@@ -1612,6 +1637,10 @@ package final class LibraryStore {
                 title: StudioMessage("studio.duplicates", "图库中已有 %@ 张照片", count),
                 accept: StudioMessage("studio.importAnyway", "仍然导入"),
                 cancel: StudioMessage("studio.skipDuplicates", "跳过重复照片"))
+            prompt.candidates = files.compactMap { file in
+                guard let existing = linked[file] ?? removed[file] else { return nil }
+                return file.standardizedFileURL == existing.standardizedFileURL ? file.path : file.path + "\n↔ " + existing.path
+            }
             let waiting = files.count(where: inTrash.contains)
             if waiting > 0 {
                 prompt.message = StudioMessage("studio.duplicatesInTrash", "其中 %@ 张在回收站里。", waiting)
@@ -1619,15 +1648,39 @@ package final class LibraryStore {
             }
             let answer = await askDuringImport(prompt)
             guard !isCancelled() else { return }
+            if answer == StudioPrompt.cancelImportAnswer {
+                cancelImport()
+                return
+            }
+            // The question can stay up while either side is changed or disconnected.
+            let compare = Task.detached(priority: .userInitiated) {
+                for (incoming, original) in linked.merging(removed, uniquingKeysWith: { first, _ in first }) {
+                    if Task.isCancelled { return false }
+                    if incoming.standardizedFileURL == original.standardizedFileURL { continue }
+                    guard let bytes = SourceFileRevision(incoming)?.size,
+                          (try? CardCopy.identical(incoming, original, bytes: bytes)) == true else { return false }
+                }
+                return true
+            }
+            let valid = await withTaskCancellationHandler { await compare.value } onCancel: { compare.cancel() }
+            guard !isCancelled() else { return }
+            guard valid else { alert = .importChanged; return }
             if answer == StudioPrompt.alternativeAnswer { restoring = await photosInTrash(of: inTrash) }
+            guard !isCancelled() else { return }
             if answer == nil || answer == StudioPrompt.alternativeAnswer {
                 incoming.removeAll { duplicates.contains($0) || inTrash.contains($0) }
             }
         }
         if incoming.isEmpty, !restoring.isEmpty {
+            activeImportFile?.request.restoredOnly = Array(restoring)
+            try await checkpoint()
+            if let request = activeImportFile?.request { try await checkOriginals(request) }
+            guard !isCancelled(), publishImport(rolls, restoring: restoring) else { return }
+            endImport(id)
             await restoreDuplicates(restoring)
             return
         }
+        activeImportFile?.request.restoredOnly = nil
         let notice = StudioMessage("studio.import", "已导入 %@ 张", incoming.count)
         var detail = !restoring.isEmpty ? StudioMessage("studio.restoredDuplicates", "，从回收站恢复 %@ 张", restoring.count)
             : count == 0 ? .empty : incoming.count == files.count
@@ -1637,12 +1690,18 @@ package final class LibraryStore {
         guard !incoming.isEmpty else { statusNotice = notice + detail; return }
         var groups = [ImportGroup(folder: sourceFolder ?? files[0].deletingLastPathComponent(), name: rollName, files: incoming)]
         if targetRollID == nil, case let folders = ImportGroup.groups(of: incoming), folders.count > 1 {
-            let answer = await askDuringImport(StudioPrompt(kind: .importFolders,
-                title: StudioMessage("studio.folders", "找到 %@ 个文件夹，共 %@ 张", folders.count, incoming.count),
-                accept: StudioMessage("studio.rollPerFolder", "每个文件夹一卷"),
-                alternative: StudioMessage("studio.singleRoll", "全部放进一卷")))
-            guard let answer else { return }
-            if answer != StudioPrompt.alternativeAnswer {
+            var split = activeImportFile?.request.split
+            if split == nil {
+                let answer = await askDuringImport(StudioPrompt(kind: .importFolders,
+                    title: StudioMessage("studio.folders", "找到 %@ 个文件夹，共 %@ 张", folders.count, incoming.count),
+                    accept: StudioMessage("studio.rollPerFolder", "每个文件夹一卷"),
+                    alternative: StudioMessage("studio.singleRoll", "全部放进一卷")))
+                guard let answer, !isCancelled() else { return }
+                split = answer != StudioPrompt.alternativeAnswer
+                activeImportFile?.request.split = split
+                try await checkpoint()
+            }
+            if split == true {
                 groups = folders
                 detail += StudioMessage("studio.intoRolls", "，分成 %@ 卷", folders.count)
             }
@@ -1653,16 +1712,11 @@ package final class LibraryStore {
                 groups = [ImportGroup(folder: left.folder, name: left.name, files: incoming)]
             }
         }
-        let assets = await readImport(groups.flatMap(\.files))
+        let assets = try await readCheckedImport(groups.flatMap(\.files))
         guard !isCancelled() else { return }
-        let check = Task.detached(priority: .userInitiated) {
-            intake.failureAfterReading(assets, offline: found.offline)
-        }
-        let failure = await withTaskCancellationHandler { await check.value } onCancel: { check.cancel() }
-        guard !isCancelled() else { return }
-        if let failure { alert = failure; return }
-        _ = await finishImport(assets, groups: groups, id: id, source: incoming.first, into: targetRollID,
-                               restoring: restoring, undoNotice: intake.undoNotice, detail: detail)
+        _ = try await finishImport(assets, groups: groups, id: id, source: incoming.first, into: targetRollID,
+                                   restoring: restoring, undoNotice: intake.undoNotice, detail: detail,
+                                   intake: intake, offline: found.offline)
     }
 
     private func importCancelled(_ id: UUID) -> Bool {
@@ -1701,11 +1755,31 @@ package final class LibraryStore {
     /// Interactive import and Shortcuts share the rig, undo, selection and save steps.
     func finishImport(
         _ assets: [FilmAsset], groups: [ImportGroup], id: UUID, source: URL?, into targetRollID: UUID? = nil,
-        restoring: Set<UUID> = [], undoNotice: StudioMessage? = nil, detail: StudioMessage = .empty, requiresWrite: Bool = false
-    ) async -> UUID? {
+        restoring: Set<UUID> = [], undoNotice: StudioMessage? = nil, detail: StudioMessage = .empty, requiresWrite: Bool = false,
+        intake: CardIntake? = nil, offline: Set<URL> = []
+    ) async throws -> UUID? {
         let notice = StudioMessage("studio.import", "已导入 %@ 张", assets.count)
         var detail = detail
         func isCancelled() -> Bool { importCancelled(id) }
+        // Flat-field validation and a batch can take minutes. Verify the
+        // complete set, including both card copies, after those waits.
+        func ready() async throws -> Bool {
+            guard let intake else { return !isCancelled() }
+            repeat {
+                await awaitBatch()
+                try Task.checkCancellation()
+                let request = activeImportFile?.request
+                let check = Task.detached(priority: .userInitiated) { () throws -> StudioMessage? in
+                    if let failure = intake.failureAfterReading(assets, offline: offline) { return failure }
+                    try request?.checkFiles()
+                    return nil
+                }
+                let failure = try await withTaskCancellationHandler { try await check.value } onCancel: { check.cancel() }
+                guard !isCancelled() else { return false }
+                if let failure { alert = failure; return false }
+            } while isBatchRunning
+            return true
+        }
         guard !isCancelled() else { return nil }
         await awaitBatch()
         let known = Set(targetRollID.flatMap(activeRoll)?.assets.map(\.id) ?? [])
@@ -1720,14 +1794,17 @@ package final class LibraryStore {
                 }
                 await awaitBatch()
             }
-            guard !isCancelled() else { return nil }
+            guard try await ready() else { return nil }
             guard let index = rolls.firstIndex(where: { $0.id == targetRollID && $0.removedAt == nil }),
                   rolls[index].flatFieldProfile == profile else {
                 alert = StudioMessage("studio.changed", "导入期间胶卷或平场已更改，请重新导入。")
                 return nil
             }
-            guard registerUndo(.init(.importIntoRoll), undoNotice: undoNotice) else { return nil }
-            rolls[index].appendImportedSources(assets)
+            var proposal = rolls
+            proposal[index].appendImportedSources(assets)
+            guard publishImport(proposal, restoring: restoring),
+                  registerUndo(.init(.importIntoRoll), undoNotice: undoNotice) else { return nil }
+            rolls[index] = proposal[index]
             selectedRollID = targetRollID
             importedPhotos = rolls[index].assets.map(\.id).filter { !known.contains($0) }
             importedOneRoll = false
@@ -1756,7 +1833,9 @@ package final class LibraryStore {
                 await awaitBatch()
                 guard !isCancelled() else { return nil }
             }
+            guard try await ready() else { return nil }
             guard !requiresWrite || (!isLibraryWriteProtected && libraryWriter.canWrite()) else { return nil }
+            guard publishImport(rolls + added, restoring: restoring) else { return nil }
             guard registerUndo(.init(.importFilm), undoNotice: undoNotice) else { return nil }
             firstRollID = rolls.isEmpty && added.count == 1 && !requiresWrite ? added.first?.id : nil
             rolls += added
@@ -1765,6 +1844,7 @@ package final class LibraryStore {
             importedOneRoll = added.count == 1
         }
         let importedID = selectedRollID
+        let committed = activeImportFile != nil
         endImport(id)
         takeFromTrash(restoring)
         selectedSection = .roll
@@ -1775,7 +1855,7 @@ package final class LibraryStore {
         selectionAnchorID = firstID
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
-        saveLibrary()
+        if !committed { saveLibrary() }
         recordEvent(.imported, source: source)
         statusNotice = notice + detail
         await showOpenedCollection(

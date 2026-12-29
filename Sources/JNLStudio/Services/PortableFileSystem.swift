@@ -122,6 +122,47 @@ extension FolderWatch {
     }
 }
 
+/// Re-read from the path, without Foundation's URL resource cache. Both
+/// timestamps matter when an editor preserves the last modification date.
+struct SourceFileRevision: Codable, Equatable, Sendable {
+    let device: UInt64
+    let inode: UInt64
+    let size: Int64
+    let modified: SIMD2<Int>
+    let changed: SIMD2<Int>
+
+    init?(_ url: URL) {
+        #if os(Windows)
+        guard let fd = try? WindowsFile.open(url.path, access: DWORD(FILE_READ_ATTRIBUTES)) else { return nil }
+        defer { CloseHandle(fd) }
+        guard let identity = try? FileIdentity(fd) else { return nil }
+        var sizeOnDisk = LARGE_INTEGER()
+        var basic = FILE_BASIC_INFO()
+        guard GetFileInformationByHandleEx(fd, FileBasicInfo, &basic, DWORD(MemoryLayout<FILE_BASIC_INFO>.size)),
+              basic.FileAttributes & DWORD(FILE_ATTRIBUTE_DIRECTORY) == 0,
+              GetFileSizeEx(fd, &sizeOnDisk) else { return nil }
+        device = UInt64(identity.volume)
+        inode = identity.index
+        size = sizeOnDisk.QuadPart
+        modified = SIMD2(Int(basic.LastWriteTime.QuadPart), 0)
+        changed = SIMD2(Int(basic.ChangeTime.QuadPart), 0)
+        #else
+        var info = stat()
+        guard stat(url.path, &info) == 0, (info.st_mode & S_IFMT) == S_IFREG else { return nil }
+        device = UInt64(truncatingIfNeeded: info.st_dev)
+        inode = UInt64(info.st_ino)
+        size = Int64(info.st_size)
+        #if canImport(Darwin)
+        modified = SIMD2(info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec)
+        changed = SIMD2(info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec)
+        #else
+        modified = SIMD2(info.st_mtim.tv_sec, info.st_mtim.tv_nsec)
+        changed = SIMD2(info.st_ctim.tv_sec, info.st_ctim.tv_nsec)
+        #endif
+        #endif
+    }
+}
+
 /// A file can be replaced without changing the library asset or its URL.
 package struct PreviewSourceIdentity: Equatable, Sendable {
     package let id: UUID
@@ -139,33 +180,12 @@ package struct PreviewSourceIdentity: Equatable, Sendable {
     package init?(_ asset: FilmAsset) {
         id = asset.id
         url = asset.url
-        #if os(Windows)
-        guard let fd = try? WindowsFile.open(url.path, access: DWORD(FILE_READ_ATTRIBUTES)) else { return nil }
-        defer { CloseHandle(fd) }
-        guard let identity = try? FileIdentity(fd) else { return nil }
-        var sizeOnDisk = LARGE_INTEGER()
-        var basic = FILE_BASIC_INFO()
-        guard GetFileInformationByHandleEx(fd, FileBasicInfo, &basic, DWORD(MemoryLayout<FILE_BASIC_INFO>.size)),
-              GetFileSizeEx(fd, &sizeOnDisk) else { return nil }
-        device = UInt64(identity.volume)
-        inode = identity.index
-        size = sizeOnDisk.QuadPart
-        modified = SIMD2(Int(basic.LastWriteTime.QuadPart), 0)
-        changed = SIMD2(Int(basic.ChangeTime.QuadPart), 0)
-        #else
-        var info = stat()
-        guard stat(asset.url.path, &info) == 0 else { return nil }
-        device = UInt64(truncatingIfNeeded: info.st_dev)
-        inode = UInt64(info.st_ino)
-        size = Int64(info.st_size)
-        #if canImport(Darwin)
-        modified = SIMD2(info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec)
-        changed = SIMD2(info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec)
-        #else
-        modified = SIMD2(info.st_mtim.tv_sec, info.st_mtim.tv_nsec)
-        changed = SIMD2(info.st_ctim.tv_sec, info.st_ctim.tv_nsec)
-        #endif
-        #endif
+        guard let file = SourceFileRevision(url) else { return nil }
+        device = file.device
+        inode = file.inode
+        size = file.size
+        modified = file.modified
+        changed = file.changed
         orientation = asset.rawSourceOrientation
         crop = asset.sourceCrop
         rawDecodeRevision = asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights
@@ -324,6 +344,10 @@ final class LibraryWriteLock: @unchecked Sendable {
         status.lost()
         return false
     }
+
+    /// A volume may allow catalog saves without supporting advisory locks.
+    /// An interrupted writer and a concurrent one are indistinguishable there.
+    var hasExclusiveAccess: Bool { identity != nil && isValid() }
 
     func isValid() -> Bool {
         mutex.withLock {
@@ -912,6 +936,34 @@ struct OriginalIdentity: Codable, Hashable {
         #endif
     }
 
+    /// If the directory became read-only, an existing request may still
+    /// permit an in-place cancellation. Check the open file, never follow a
+    /// link and never mark an inode with other names.
+    func retireRequest(at url: URL) throws {
+        #if os(Windows)
+        let handle = try WindowsFile.open(url.path, access: DWORD(GENERIC_WRITE) | DWORD(FILE_READ_ATTRIBUTES),
+                                          noFollow: true, exclusive: true)
+        defer { CloseHandle(handle) }
+        var info = BY_HANDLE_FILE_INFORMATION()
+        guard try FileIdentity(handle, rejectReparsePoint: true) == file,
+              GetFileInformationByHandle(handle, &info), info.nNumberOfLinks == 1 else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        var byte: UInt8 = 0, written: DWORD = 0
+        guard WriteFile(handle, &byte, 1, &written, nil), written == 1, FlushFileBuffers(handle) else {
+            throw WindowsFile.error()
+        }
+        #else
+        let fd = open(url.path, O_WRONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        defer { close(fd) }
+        var info = stat()
+        var byte: UInt8 = 0
+        guard fstat(fd, &info) == 0, info.st_dev == device, info.st_ino == inode, info.st_nlink == 1,
+              write(fd, &byte, 1) == 1, fsync(fd) == 0 else { throw CocoaError(.fileWriteNoPermission) }
+        #endif
+    }
+
     func move(_ from: URL, to: URL) throws {
         guard from.deletingLastPathComponent().path == to.deletingLastPathComponent().path,
               try Self(from) == self else { throw CocoaError(.fileReadNoPermission) }
@@ -934,6 +986,15 @@ struct OriginalIdentity: Codable, Hashable {
 
 /// Both paths must be siblings. Never fall back to a copy over the live file.
 enum VerifiedStorage {
+    /// Unlike FileManager.removeItem, this can never descend into a directory
+    /// substituted for a file between validation and cleanup.
+    static func removeFile(_ url: URL) throws {
+        #if os(Windows)
+        guard WindowsFile.withPath(url.path, { DeleteFileW($0) }) else { throw WindowsFile.error() }
+        #else
+        guard unlink(url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+        #endif
+    }
     static func cardVolume(_ folder: URL) -> URL? {
         #if os(Windows)
         var buffer = [WCHAR](repeating: 0, count: 32_768)

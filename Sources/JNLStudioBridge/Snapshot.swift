@@ -366,6 +366,7 @@ extension StudioBridge {
             queueProblem: s.exportPauseNotice?.parts,
             batch: s.isBatchRunning ? s.batchState : nil, sharing: s.sharePreparation, draggingOut: s.isDraggingOut ? true : nil, maskHint: s.showsMaskHint ? true : nil,
             firstRollHint: s.firstRollHint, firstRollReviewCount: s.firstRollReviewCount, libraryFolderURL: s.libraryFolderURL,
+            interruptedImport: s.isLibraryWriteProtected || s.isImporting ? nil : s.interruptedImport,
             recoveryBackupDate: s.libraryRecoveryInfo?.backupDate, archive: s.archive, backupDate: s.backupStatus.date, protection: protection,
             backupWarning: s.backupStatus.warning != nil,
             update: updater?.readyUpdate == nil || update == .checking ? update : .ready,

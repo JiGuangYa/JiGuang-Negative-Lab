@@ -19,9 +19,13 @@ package struct StudioPrompt {
     package var cancel = StudioMessage("studio.cancel", "取消")
     package var initialText: StudioMessage? = nil
     package var warning = false
+    /// File paths in selection order, including the linked path of a renamed copy.
+    package var candidates: [String]? = nil
 
     /// The reply for `alternative`. No name anyone types contains it.
     package static let alternativeAnswer = "\u{0}alternative"
+    /// Skipping matches and cancelling the entire import are different actions.
+    package static let cancelImportAnswer = "\u{0}cancelImport"
 }
 
 package enum StudioPanel {
@@ -43,6 +47,8 @@ package protocol StudioPlatformServices: AnyObject {
     var defaultExportFolder: URL? { get }
     /// nil means cancellation. Accepting a confirmation returns an empty string.
     func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void)
+    /// Release a pending import question after an explicit cancel.
+    func cancelImportPrompt()
     func choose(_ panel: StudioPanel) -> [URL]
     /// Never replace another recovery copy, even if two saves share a timestamp.
     func preserveCopy(of original: URL, at destination: URL) throws
@@ -88,6 +94,7 @@ package protocol StudioPlatformServices: AnyObject {
 }
 
 package extension StudioPlatformServices {
+    func cancelImportPrompt() {}
     var sourceProbe: SourceProbe { SourceProbe() }
     var isInFront: Bool { true }
     func notify(_ message: StudioMessage, opened: @escaping @MainActor @Sendable () -> Void, refused: @escaping @MainActor @Sendable () -> Void) { refused() }

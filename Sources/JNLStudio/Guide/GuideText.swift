@@ -113,13 +113,20 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 选[导入胶片](app:command/importPhotos)，或者把文件夹拖进窗口。
 
 - 一次选了几个文件夹时，可以每个文件夹一卷，也可以全部放进一卷。
-- RAW 和同名的 JPEG 只算一张，JNL 使用 RAW。
-- 图库里已有的照片会提示你。在回收站里的，可以直接恢复。
+- RAW 和同名的 JPEG 可以一起导入。“查找新照片”会优先选用 RAW。
+- 导入前会列出图库里已有的文件路径。改过名的副本会逐字节核对，内容完全一致才与原片并排列出。可以跳过重复照片、仍然导入，或从回收站恢复。选“取消导入”时，新照片也不会加入图库。一次选中的新文件即使内容相同也会一起保留。
 - 导入时可以随时取消，图库保持原样。
 
 如果导入时文件夹断开，请查看提示中的文件名，重新连接磁盘或恢复读取权限后再导入。
 
 JNL 只记住原片的位置，不会复制，也不会移动。原片文件夹改名后，JNL 会在附近有限范围内核对文件名、大小和已存信息，找到唯一结果时会在离线提示中给出“重新关联”。也可以随时打开[找回原片](topic:relink)。
+
+## 导入中断后
+重新打开这个图库，核对文件名、数量和目标位置。选**继续导入**，JNL 会重新核对原片和重复照片，沿用上次选的胶卷或分卷方式，复用未变动的文件信息，并重新读取当前的 XMP 附属文件。选**放弃导入**只会清除这次请求，原片和已核对的副本都会保留。取消导入也会清除请求。
+
+磁盘断开时，请接回原来的位置再继续。从存储卡拷入时，请再次确认保存位置。若原片或目标胶卷已经变动，请放弃这次导入，重新选择文件。图库被占用时，请先关闭其他写入图库的窗口再重新打开。
+
+在查找文件夹时中断、使用只读图库或不支持文件锁的存储位置、导入胶卷包或运行快捷指令时，没有可继续的文件清单。请先检查图库，再重新执行原来的操作。若提示导入记录损坏，请退出 JNL，将提示中指明的记录文件移到别处保留，再重新导入。
 
 <!-- topic: card -->
 ## 从存储卡导入
@@ -1028,13 +1035,20 @@ On Windows, reduced previews of newly imported linear DNG scans show the whole s
 Choose [Import film](app:command/importPhotos), or drop a folder on the window.
 
 - With several folders you can make one roll of each, or put everything into one.
-- A RAW file and a JPEG of the same name count as one photo. JNL uses the RAW file.
-- JNL tells you about photos that are already in the library. Those in the trash can be restored at once.
+- Keep RAW and JPEG pairs together. Both files can be imported. Find New Photos prefers RAW when both are present.
+- Before adding photos, JNL lists paths already in the library. A renamed copy appears beside its original only after every byte matches. Choose Skip duplicates, Import anyway or restore photos from the trash. Cancel import stops the whole selection, including new photos. Files new to the library stay together even if their contents match.
 - You can cancel at any time. The library then stays as it was.
 
 If a folder becomes unavailable while JNL reads it, reconnect the drive or restore read access, then import again. Check the filename in the alert.
 
 JNL remembers where the originals are. It does not copy or move them. If a roll folder is renamed, JNL checks nearby folders within a bounded range and offers “Relink” when the names, sizes and saved file information identify one place. You can always use [Finding originals](topic:relink).
+
+## After an interruption
+When you reopen this library, check the filename, count and destination. Choose **Resume import** to check the originals and review duplicates again. JNL remembers your roll or folder grouping and reuses unchanged file information. It reads the current XMP sidecars. **Discard import** clears the request and keeps every original and verified copy. Cancelling also clears the request.
+
+If media are missing, reconnect them in the same location and resume. For card copies, confirm the destinations again. If a file or the destination roll has changed, discard the request and select the files again. Close any other writer before reopening a locked library.
+
+The initial folder search, read-only libraries, storage without file locking, roll packages and Shortcuts actions have no resumable file list. Check the library and restart the original action. If JNL reports a damaged import record, quit and set that named record aside before trying again.
 
 <!-- topic: card -->
 ## From a memory card

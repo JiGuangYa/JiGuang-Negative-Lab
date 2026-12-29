@@ -876,7 +876,7 @@ package extension LibraryStore {
             }
         }
         return switch command {
-        case .importPhotos: !isBatchRunning && !isImporting
+        case .importPhotos: !isBatchRunning && !isImporting && interruptedImport == nil
         case .lightCheck: activeFlatFieldProfile?.isValid == true && !isImportingFlatField
         case .retakes: canFindRetakes(roll?.id)
         case .scanRigs: true
@@ -1044,7 +1044,7 @@ package extension LibraryStore {
         case .brushLarger: spatialEditingMode == .healSpots
         case .removeSpot: spatialEditingMode == .healSpots && selectedHealSpotID != nil
         case .relinkPhoto: false
-        case .importRoll: roll != nil && !isBatchRunning && !isImporting
+        case .importRoll: roll != nil && !isBatchRunning && !isImporting && interruptedImport == nil
         case .rawPolicy: roll != nil && !isBatchRunning
         case .convertRoll: !isBatchRunning && roll?.assets.contains { $0.trashedAt == nil && !$0.isDeveloped } == true
         case .exportRoll: roll.map { roll in roll.assets.contains { $0.trashedAt == nil } && !exportWaits(for: roll.assets) } == true

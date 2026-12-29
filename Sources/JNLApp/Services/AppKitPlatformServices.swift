@@ -45,9 +45,39 @@ final class AppKitPlatformServices: StudioPlatformServices {
         let field = request.initialText.map { NSTextField(string: $0.text) }
         field?.frame = NSRect(x: 0, y: 0, width: request.kind == .renameRoll || request.kind == .renameKeyword ? 280 : 300, height: 24)
         alert.accessoryView = field
+        if let candidates = request.candidates, !candidates.isEmpty {
+            // jnl-feature: shell.import-review
+            let label = safetyText("import.matches", "所选文件及对应的图库原片")
+            let list = NSTextView.scrollableTextView()
+            list.frame = NSRect(x: 0, y: 0, width: 420, height: min(210, 56 * CGFloat(candidates.count) + 32))
+            list.hasHorizontalScroller = false
+            if let text = list.documentView as? NSTextView {
+                text.isEditable = false
+                text.isSelectable = true
+                text.isRichText = false
+                text.textContainerInset = NSSize(width: 6, height: 6)
+                text.string = candidates.joined(separator: "\n\n")
+                text.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+                text.setAccessibilityLabel(label)
+            }
+            alert.informativeText += (alert.informativeText.isEmpty ? "" : "\n") + label
+            alert.accessoryView = list
+        }
         // jnl-feature: shell.duplicates
-        if request.kind == .duplicateImport || request.kind == .quitWithoutSaving || request.kind == .quitReadOnly {
+        if request.kind == .duplicateImport {
             // jnl-feature: shell.duplicates-trash
+            if let alternative = request.alternative { alert.addButton(withTitle: alternative.text) }
+            alert.addButton(withTitle: request.cancel.text)
+            alert.addButton(withTitle: request.accept.text)
+            alert.addButton(withTitle: L10n.catalogueTitle("command.cancelImport", fallback: "取消导入")).keyEquivalent = "\u{1b}"
+            switch alert.runModal() {
+            case .alertFirstButtonReturn: return request.alternative == nil ? nil : StudioPrompt.alternativeAnswer
+            case .alertSecondButtonReturn: return request.alternative == nil ? "" : nil
+            case .alertThirdButtonReturn where request.alternative != nil: return ""
+            default: return StudioPrompt.cancelImportAnswer
+            }
+        }
+        if request.kind == .quitWithoutSaving || request.kind == .quitReadOnly {
             if let alternative = request.alternative { alert.addButton(withTitle: alternative.text) }
             let cancel = alert.addButton(withTitle: request.cancel.text)
             alert.addButton(withTitle: request.accept.text)

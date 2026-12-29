@@ -121,6 +121,7 @@ export interface UI {
     title: string
     card?: boolean
     duplicates?: boolean
+    candidates?: string[]
     confirmLabel?: string
     cancelLabel?: string
     message?: string
@@ -403,6 +404,7 @@ export function connect(c: Client) {
       prompt: {
         card: p.title[0]?.key.startsWith('card.'),
         duplicates: p.title[0]?.key === 'studio.duplicates',
+        candidates: p.candidates,
         title: studioText(p.title),
         message: studioText(p.message),
         confirmLabel: studioText(p.accept),

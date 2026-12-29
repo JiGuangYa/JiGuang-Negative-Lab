@@ -541,6 +541,8 @@ export function canRoll(name: string, any = rollInView(get())) {
   const { batch, tether } = get().state,
     photos = r?.assets.filter((a) => !a.trashedAt) ?? []
   switch (name) {
+    case 'library.add':
+      return !!r && !batch && !get().importing && !get().state.interruptedImport
     case 'library.tether':
       return !!r && !tether?.session
     case 'library.history':
@@ -886,7 +888,7 @@ export function can(name: string) {
     case 'tether.setup':
       return true
     case 'shell.import':
-      return !busy && !s.importing
+      return !busy && !s.importing && !state.interruptedImport
     case 'archive.now':
       return !state.protection && !state.archive.pending && !state.archive.busy
     case 'archive.restore':

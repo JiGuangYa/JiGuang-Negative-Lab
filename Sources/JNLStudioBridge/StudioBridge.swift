@@ -147,6 +147,7 @@ package final class StudioBridge {
         for (_, _, task) in frames.values { task.cancel() }
         frames.removeAll()
         newest.removeAll()
+        store.interruptImport()
         platform.cancelPrompts()
     }
 

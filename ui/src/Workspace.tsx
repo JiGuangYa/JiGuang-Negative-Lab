@@ -241,6 +241,28 @@ function UpdateDownload() {
     </>
   )
 }
+function ImportReview() {
+  const request = useUI((s) => s.state.interruptedImport)
+  const batch = useUI((s) => !!s.state.batch)
+  if (!request) return null
+  const reason = t(!request.canResume ? 'import.changed' : batch ? 'studio.converting' : 'import.detail')
+  const resolve = (discard: boolean) => command({ type: 'resolveImport', id: request.id, discard })
+  return (
+    <div role="group" aria-label={t('shell.import-review')} className={s.notice} data-feature="shell.import-review"
+      onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') e.stopPropagation() }}>
+      <ArrowSync20Regular className="accent" />
+      <span className="grow" role="status">
+        <strong>{t('import.interrupted', request.count, request.first,
+          request.separateRolls ? t('studio.rollPerFolder') : request.destination)}</strong>
+        <br />
+        <span className="dim" id="import-review-reason">{reason}</span>
+      </span>
+      <B primary label={t('import.resume')} disabled={!request.canResume || batch} aria-describedby="import-review-reason"
+        title={reason} onClick={() => resolve(false)} />
+      <B label={t('import.discard')} onClick={() => resolve(true)} />
+    </div>
+  )
+}
 function Notices() {
   const state = useUI((s) => s.state),
     [hidden, hide] = useState(false)
@@ -250,6 +272,7 @@ function Notices() {
   const busy = state.restartBlocked ?? (!!state.batch || activeJobs())
   return (
     <>
+      {state.interruptedImport && !state.protection && <ImportReview />}
       {state.protection && state.rolls.length > 0 && (
         <div role="alert" className={s.notice} data-feature="protection.readonly">
           <Warning20Filled className="warn" />
