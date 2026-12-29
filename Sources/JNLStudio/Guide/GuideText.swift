@@ -113,7 +113,7 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 选[导入胶片](app:command/importPhotos)，或者把文件夹拖进窗口。
 
 - 一次选了几个文件夹时，可以每个文件夹一卷，也可以全部放进一卷。
-- RAW 和同名的 JPEG 可以一起导入。“查找新照片”会优先选用 RAW。
+- RAW 和同名的 JPEG 可以一起导入。[查找新照片](app:command/findNewPhotos)会优先选用 RAW。
 - 导入前会列出图库里已有的文件路径。改过名的副本会逐字节核对，内容完全一致才与原片并排列出。可以跳过重复照片、仍然导入，或从回收站恢复。选“取消导入”时，新照片也不会加入图库。一次选中的新文件即使内容相同也会一起保留。
 - 导入时可以随时取消，图库保持原样。
 
@@ -1035,7 +1035,7 @@ On Windows, reduced previews of newly imported linear DNG scans show the whole s
 Choose [Import film](app:command/importPhotos), or drop a folder on the window.
 
 - With several folders you can make one roll of each, or put everything into one.
-- Keep RAW and JPEG pairs together. Both files can be imported. Find New Photos prefers RAW when both are present.
+- Keep RAW and JPEG pairs together. Both files can be imported. [Find New Photos](app:command/findNewPhotos) prefers RAW when both are present.
 - Before adding photos, JNL lists paths already in the library. A renamed copy appears beside its original only after every byte matches. Choose Skip duplicates, Import anyway or restore photos from the trash. Cancel import stops the whole selection, including new photos. Files new to the library stay together even if their contents match.
 - You can cancel at any time. The library then stays as it was.
 

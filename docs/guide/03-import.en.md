@@ -4,7 +4,7 @@
 Choose [Import film](app:command/importPhotos), or drop a folder on the window.
 
 - With several folders you can make one roll of each, or put everything into one.
-- Keep RAW and JPEG pairs together. Both files can be imported. Find New Photos prefers RAW when both are present.
+- Keep RAW and JPEG pairs together. Both files can be imported. [Find New Photos](app:command/findNewPhotos) prefers RAW when both are present.
 - Before adding photos, JNL lists paths already in the library. A renamed copy appears beside its original only after every byte matches. Choose Skip duplicates, Import anyway or restore photos from the trash. Cancel import stops the whole selection, including new photos. Files new to the library stay together even if their contents match.
 - You can cancel at any time. The library then stays as it was.
 
