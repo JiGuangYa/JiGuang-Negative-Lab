@@ -169,6 +169,9 @@ package protocol StudioImageEngine: StudioSourceReader, StudioPrinter {
     /// The whole scan at full size in linear light, evened out by the flat
     /// field and nothing else, for joining it with others. Kept in `file`.
     func stitchShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> StitchShot
+    /// The untouched scene-linear scan for an exposure bracket. Unlike a
+    /// developed preview this retains float headroom and clipping evidence.
+    func exposureBracketShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> ExposureBracketShot
     /// A colour-managed channel of the full, undeveloped scan, top row first.
     func lightPlane(for asset: FilmAsset, channel: Int, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> SameViewPlane
     /// The most pixels a scan may have to be opened on this computer.
@@ -192,6 +195,10 @@ package extension StudioImageEngine {
 
     func lightPlane(for asset: FilmAsset, channel: Int, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> SameViewPlane {
         throw SameViewProblem.partial
+    }
+
+    func exposureBracketShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) async throws -> ExposureBracketShot {
+        throw ExposureBracketProblem.partial
     }
 
     func page(

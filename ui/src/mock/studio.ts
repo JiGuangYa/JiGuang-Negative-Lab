@@ -79,7 +79,7 @@ import * as film from './processing'
 import { yearbook } from './yearbook'
 import { dayOf, rollList } from './rollList'
 import { rank } from '../palette'
-import { balanceable, developed, filmKind, monochrome, fixedDustPhotos, neutralTones, sharesRange, shownValue, stitchable, threeLightShots, type FilmKind } from '../film'
+import { balanceable, developed, filmKind, monochrome, fixedDustPhotos, neutralTones, sharesRange, shownValue, stitchable, threeLightShots, exposureBracketShots, type FilmKind } from '../film'
 import { exposures, MockTrack, parse, recordState, rows, text } from './frameLog'
 
 /** What the batch wrote after a snapshot; undo of an edit keeps it. */
@@ -374,7 +374,7 @@ export function mock(q: URLSearchParams): Transport {
   let sharing = 0,
     sharingStitching: number | undefined,
     dragging = false
-  const share = (total: number, done: () => void, stitching?: number, threeLight?: number) => {
+  const share = (total: number, done: () => void, stitching?: number, threeLight?: number, exposureBracket?: number) => {
     clearInterval(sharing)
     sharingStitching = stitching
     const each = Number(q.get('sharing') ?? 0)
@@ -383,9 +383,9 @@ export function mock(q: URLSearchParams): Transport {
       return done()
     }
     let completed = 0
-    patch({ sharing: { completed, total, stitching, threeLight } })
+    patch({ sharing: { completed, total, stitching, threeLight, exposureBracket } })
     sharing = window.setInterval(() => {
-      if (++completed < total) return patch({ sharing: { completed, total, stitching, threeLight } })
+      if (++completed < total) return patch({ sharing: { completed, total, stitching, threeLight, exposureBracket } })
       clearInterval(sharing)
       sharingStitching = undefined
       patch({ sharing: undefined })
@@ -2870,6 +2870,35 @@ export function mock(q: URLSearchParams): Transport {
       case 'stitch':
         if (stitchable(s)) stitch(s.filteredAssets.filter((x) => s.selectedAssetIDs.includes(x)))
         return
+      case 'exposureBracket': {
+        if (c.action === 'open') {
+          const shots = exposureBracketShots(s)
+          if (!shots) return notice(t('bracket.select'))
+          return patch({ exposureBracketDraft: { id: id(), ids: shots.map((a) => a.id), names: shots.map((a) => a.filename), minimumShots: 2, maximumShots: 3 } })
+        }
+        const draft = s.exposureBracketDraft
+        if (!draft || c.id !== draft.id) return
+        if (c.action === 'close') return patch({ exposureBracketDraft: undefined })
+        const source = state.rolls.find((roll) => roll.assets.some((a) => a.id === draft.ids[0]))
+        if (!source || !draft.ids.every((id) => source.assets.some((a) => a.id === id && !a.trashedAt))) return patch({ exposureBracketDraft: undefined })
+        patch({ exposureBracketDraft: undefined })
+        share(100, () => {
+          const first = source.assets.find((a) => a.id === draft.ids[0])!
+          const filename = first.filename.replace(/\.[^.]+$/, '') + '-ExposureBracket.tif'
+          const key = id(), metadata = { ...state.metadata }, density = { ...state.density }
+          metadata[key] = metadata[first.id]; density[key] = density[first.id]
+          const made: FilmAsset = { ...first, id: key, url: first.url.replace(/[^/\\]+$/, filename), filename,
+            isConverted: false, isEdited: false, isSlide: undefined, isBlackAndWhite: undefined,
+            adjustments: { ...defaults, rotationQuarterTurns: first.adjustments.rotationQuarterTurns, isHorizontallyFlipped: first.adjustments.isHorizontallyFlipped },
+            filmAnalysis: undefined, snapshots: undefined, isLocked: undefined, lastExport: undefined,
+            rawSourceOrientation: undefined, rawEXIFOrientation: undefined, stitchedInto: undefined, threeLightFrom: undefined, exposureBracketFrom: draft.ids }
+          const editHistory = remember(title('windows.bracket.title')), created = [made.id]
+          patch({ rolls: state.rolls.map((r) => r === source ? { ...r, assets: [...r.assets, made] } : r), editHistory, canUndo: true, canRedo: false,
+            metadata, density, selectedAssetID: made.id, selectedAssetIDs: created, filteredAssets: [...state.filteredAssets, made.id] })
+          notice(t('bracket.done', draft.ids.length, filename, first.originalFileInfo?.width ?? 0, first.originalFileInfo?.height ?? 0))
+        }, undefined, undefined, draft.ids.length)
+        return
+      }
       case 'dragOut': {
         if (c.place === 'inside') return
         dragging = !!c.id
@@ -2890,7 +2919,7 @@ export function mock(q: URLSearchParams): Transport {
         const wasStitching = sharingStitching != null
         sharingStitching = undefined
         patch({ sharing: undefined })
-        return notice(t(s.sharing?.threeLight ? 'rgb.cancelled' : wasStitching ? 'studio.stitchCancelled' : 'studio.shareCancelled'))
+        return notice(t(s.sharing?.exposureBracket ? 'bracket.cancelled' : s.sharing?.threeLight ? 'rgb.cancelled' : wasStitching ? 'studio.stitchCancelled' : 'studio.shareCancelled'))
       case 'copy':
         if (a) {
           patch({

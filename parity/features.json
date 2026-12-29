@@ -9283,6 +9283,18 @@
     ]
   },
   {
+    "id": "photo.exposure-bracket",
+    "area": "photo",
+    "titleZh": "合成包围曝光底片",
+    "titleEn": "Combine two or three exposure captures into a linear negative",
+    "mac": "Sources/JNLApp/Views/ExposureBracketView.swift#ExposureBracketView",
+    "windows": "ui/src/ExposureBracket.tsx#ExposureBracket",
+    "tests": [
+      "Tests/JNLCoreTests/ExposureBracketTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "photo.stitch",
     "area": "photo",
     "titleZh": "拼接翻拍",

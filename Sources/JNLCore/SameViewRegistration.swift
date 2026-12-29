@@ -20,6 +20,17 @@ public struct SameViewPlane: Sendable {
         guard data.count == width * height * 4 else { throw SameViewProblem.partial }
     }
 
+    public init(width: Int, height: Int, peak: Float, values: [Float]) throws {
+        guard width > 0, height > 0, values.count == width * height,
+              values.allSatisfy({ $0.isFinite && $0 >= 0 }), peak.isFinite, peak > 0 else {
+            throw SameViewProblem.partial
+        }
+        self.width = width
+        self.height = height
+        self.peak = peak
+        self.data = values.withUnsafeBytes { Data($0) }
+    }
+
     func read<T>(_ body: (UnsafeBufferPointer<Float>) throws -> T) rethrows -> T {
         try data.withUnsafeBytes { try body($0.bindMemory(to: Float.self)) }
     }

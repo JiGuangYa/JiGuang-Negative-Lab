@@ -551,6 +551,7 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           {offline && <Action data-feature="library.relink" {...target('relinkPhoto')} />}
           <Action data-feature="inspector.frame.split" {...target('split')} />
           <Action menu data-feature="photo.three-light" aria-description={can('photo.three-light') ? undefined : rowRefusal('photo.three-light', get())} {...target('threeLight')} />
+          <Action menu data-feature="photo.exposure-bracket" aria-description={can('photo.exposure-bracket') ? undefined : rowRefusal('photo.exposure-bracket', get())} {...target('exposureBracket')} />
           {can('photo.stitch') && <Action menu data-feature="photo.stitch" {...target('stitch')} />}
           <Action menu data-feature="version.create" {...target('virtualCopy')} />
           <Action menu data-feature="contact.reveal" {...target('reveal')} />

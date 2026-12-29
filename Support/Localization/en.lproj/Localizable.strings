@@ -3503,3 +3503,34 @@
 "windows.rgb.partial" = "Could not read a complete exposure. Wait for the transfer to finish and check the files.";
 "windows.rgb.busy" = "Finish or cancel the current operation first.";
 "windows.rgb.select" = "Select 1 to 12 triplets of whole originals from one roll and folder.";
+
+/* Exposure bracket negatives */
+"command.exposureBracket" = "Combine exposure bracket…";
+"windows.photo.exposure-bracket" = "Combine exposure bracket…";
+"windows.bracket.title" = "Combine exposure bracket";
+"windows.bracket.hint" = "Select two or three whole captures of the same negative. JNL previews file identities, measures overlapping linear detail, and keeps shadows and highlights.";
+"windows.bracket.identity" = "Whole original";
+"windows.bracket.measure" = "Before writing, JNL registers small translations and rotations in scene-linear float data, validates exposure ratios, and rejects movement, clipping, flat, dim, unrelated, or same-exposure frames. Originals, edits, and settings stay unchanged.";
+"windows.bracket.combine" = "Combine";
+"windows.bracket.combineHelp" = "Measure and write a new linear negative";
+"windows.bracket.progress" = "Combining %@ exposure captures";
+"windows.bracket.done" = "Combined %@ exposure captures as “%@”, %@ × %@ pixels";
+"windows.bracket.cancelled" = "Exposure bracket cancelled";
+"windows.bracket.failure" = "Could not combine exposure bracket: %@";
+"windows.bracket.changed" = "An original or roll changed. Check the files and select again.";
+"windows.bracket.space" = "Free space on the originals and temporary disks, then try again.";
+"windows.bracket.count" = "Select two or three whole captures of one negative.";
+"windows.bracket.size" = "Exposure brackets need whole originals with the same dimensions.";
+"windows.bracket.dim" = "%@ has too little reliable linear detail. Check the exposure and light.";
+"windows.bracket.clipped" = "%@ is almost entirely clipped. Keep a darker capture.";
+"windows.bracket.flat" = "%@ is too flat to measure its exposure.";
+"windows.bracket.unrelated" = "The selected captures are not the same negative.";
+"windows.bracket.sameExposure" = "The selected captures do not differ enough in exposure.";
+"windows.bracket.incompatible" = "Colour or exposure ratios disagree between the captures.";
+"windows.bracket.moved" = "The negative moved or changed locally between captures.";
+"windows.bracket.partial" = "Could not read a complete exposure-bracket original. Try again.";
+"windows.bracket.large" = "The combined result is too large to write.";
+"windows.bracket.photo" = "Exposure-bracket negative";
+"bracket.suffix" = "Exposure bracket";
+"windows.bracket.busy" = "Finish or cancel the current operation first.";
+"windows.bracket.select" = "Select two or three whole originals from one roll and folder.";

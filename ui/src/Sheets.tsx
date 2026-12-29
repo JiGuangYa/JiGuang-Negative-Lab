@@ -53,6 +53,7 @@ import { Album } from './Albums'
 import { FilmStock } from './FilmStock'
 import { NewPhotos } from './NewPhotos'
 import { ThreeLight } from './ThreeLight'
+import { ExposureBracket } from './ExposureBracket'
 import { LibraryCheckSettings } from './LibraryCheckSettings'
 import { MoveRoll } from './MoveRoll'
 import { Yearbook } from './Yearbook'
@@ -1403,6 +1404,8 @@ export function Sheets() {
       return <RollHistorySheet />
     case 'threeLight':
       return <ThreeLight />
+    case 'exposureBracket':
+      return <ExposureBracket />
     case 'newPhotos':
       return <NewPhotos />
     case 'movePhotos':

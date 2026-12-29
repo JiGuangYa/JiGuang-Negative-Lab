@@ -684,6 +684,16 @@ extension StudioBridge {
                 guard let id = c.id, let orders = c.orders, let gains = c.gains,
                       s.combineThreeLight(id, orders: orders, gains: gains) else { throw StudioError.invalid }
             }
+        case .exposureBracket:
+            let c = try read(ExposureBracketCommand.self)
+            switch c.action {
+            case .open: try run(.exposureBracket)
+            case .close:
+                guard let id = c.id, s.exposureBracketDraft?.id == id else { throw StudioError.invalid }
+                s.closeExposureBracket()
+            case .combine:
+                guard let id = c.id, s.combineExposureBracket(id) else { throw StudioError.invalid }
+            }
         case .chooseEditor: s.chooseExternalEditor()
         case .dragOut:
             let c = try read(DragOutCommand.self)

@@ -45,6 +45,21 @@ export function threeLightShots(state: StudioState) {
   return photos.sort((a, b) => a.filename.localeCompare(b.filename, undefined, { numeric: true }))
 }
 
+/** Two or three whole captures of one negative at distinct exposure. */
+export function exposureBracketShots(state: StudioState) {
+  const chosen = new Set(state.selectedAssetIDs)
+  if (chosen.size < 2 || chosen.size > 3 || state.sharing || state.exposureBracketDraft ||
+      state.protection || state.batch || state.selectedSection === 'trash') return
+  const roll = state.rolls.find((r) => r.assets.some((a) => chosen.has(a.id)))
+  const photos = roll?.assets.filter((a) => chosen.has(a.id)) ?? []
+  if (photos.length !== chosen.size ||
+    new Set(photos.map((a) => a.url.replace(/[^/\\]+$/, ''))).size !== 1 ||
+    new Set(photos.map((a) => a.url)).size !== photos.length ||
+    photos.some((a) => a.copyOf || a.sourceCrop || a.retouchedFrom || a.stitchedFrom || a.threeLightFrom || a.exposureBracketFrom ||
+      a.trashedAt || state.missingOriginals.includes(a.id))) return
+  return photos
+}
+
 /** Two to nine whole shots, as stitchRefusal in Swift. */
 export function stitchable(state: StudioState) {
   const chosen = new Set(state.selectedAssetIDs)
@@ -69,6 +84,7 @@ export const spokenName = (a: FilmAsset, at: { index: number; count: number; rol
     at.offline && t('contact.offline'),
     a.stitchedFrom && t('contact.stitched'),
     a.threeLightFrom && t('rgb.photo'),
+    a.exposureBracketFrom && t('bracket.photo'),
     at.part && t('contact.stitch-part'),
     a.retouchedFrom ? t('contact.retouched') : a.isSlide ? t('slide') : !developed(a) && t('contact.negative'),
     ...(at.scan ?? []),

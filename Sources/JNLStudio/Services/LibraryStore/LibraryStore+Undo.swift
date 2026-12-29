@@ -241,7 +241,7 @@ package extension LibraryStore {
             retrySideFiles()
         }
         let displayedURL = previewAssetID.flatMap { asset(withID: $0)?.url }
-        let retouched = isUndoing ? allAssets.filter { $0.isRetouched || $0.isStitched || $0.threeLightFrom != nil } : []
+        let retouched = isUndoing ? allAssets.filter { $0.isRetouched || $0.isStitched || $0.threeLightFrom != nil || $0.exposureBracketFrom != nil } : []
         rolls = keepingExports(keepingArrivals(batchLog.replaying(on: snapshot.rolls, since: snapshot.batch), since: snapshot.takenAt))
         if let previewAssetID, asset(withID: previewAssetID)?.url != displayedURL {
             clearPreview(message: .history(isUndoing, actionName))

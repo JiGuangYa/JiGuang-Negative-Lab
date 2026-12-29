@@ -822,6 +822,39 @@ actor ImagePipeline: StudioSourceReader {
         return try writer.finish()
     }
 
+    /// Full float32 scene-linear RGB for an exposure bracket. The readback is
+    /// kept separate from `stitchShot` because the latter intentionally stores
+    /// a compact square-root cache for panorama work.
+    func exposureBracketShot(for asset: FilmAsset, flatFieldProfile: FlatFieldProfile?, in file: URL) throws -> ExposureBracketShot {
+        guard asset.sourceCrop == nil, let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB) else {
+            throw ExposureBracketProblem.partial
+        }
+        defer { context.clearCaches() }
+        let image = try preparedSource(for: asset, flatFieldProfile: flatFieldProfile, maxDimension: nil,
+                                       rawDecodeRevision: .extendedHighlights).image
+        let extent = image.extent.integral
+        let width = Int(extent.width), height = Int(extent.height), rows = 128
+        let writer = try ExposureBracketShotWriter(width: width, height: height, file: file)
+        for top in stride(from: 0, to: height, by: rows) {
+            try Task.checkCancellation()
+            let count = min(rows, height - top)
+            var pixels = [Float](repeating: 0, count: width * count * 4)
+            try autoreleasepool {
+                try pixels.withUnsafeMutableBytes { bytes in
+                    let target = CIRenderDestination(bitmapData: bytes.baseAddress!, width: width, height: count,
+                                                     bytesPerRow: width * 16, format: .RGBAf)
+                    target.colorSpace = space
+                    target.isFlipped = true
+                    let region = CGRect(x: extent.minX, y: extent.maxY - CGFloat(top + count), width: extent.width, height: CGFloat(count))
+                    let task = try context.startTask(toRender: image, from: region, to: target, at: .zero)
+                    _ = try task.waitUntilCompleted()
+                }
+            }
+            try pixels.withUnsafeBufferPointer { try writer.append($0) }
+        }
+        return try writer.finish()
+    }
+
     /// A 10%-trimmed patch statistic rejects small dust spots, scratches and
     /// illuminated sprocket pixels that would bias CIAreaAverage.
     private func trimmedLinearMean(of image: CIImage, in rect: CGRect) throws -> RGBValue? {

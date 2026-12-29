@@ -234,7 +234,8 @@ extension StudioBridge {
                       suggestions: albumSuggestions(for: draft.album), leftOut: draft.leftOut)
             },
             yearbook: s.yearbook, renameDraft: s.renameDraft, moveDraft: s.moveDraft, stockDraft: s.stockDraft, newPhotosDraft: s.newPhotosDraft,
-            threeLightDraft: s.threeLightDraft, threeLightRefusal: s.threeLightRefusal?.parts, rollHistory: s.rollHistory,
+            threeLightDraft: s.threeLightDraft, threeLightRefusal: s.threeLightRefusal?.parts,
+            exposureBracketDraft: s.exposureBracketDraft, exposureBracketRefusal: s.exposureBracketRefusal?.parts, rollHistory: s.rollHistory,
             filmStocks: s.filmStockChoices,
             processingSource: s.selectedAssetRoll.flatMap { s.processingSource(for: $0.id)?.name }, releaseNotes: s.releaseNotes,
             libraryFilter: s.libraryFilter, sortOrder: s.sortOrder, filteredAssets: s.filteredAssets.map(\.id),

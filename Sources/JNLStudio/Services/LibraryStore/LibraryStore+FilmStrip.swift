@@ -329,6 +329,7 @@ package extension LibraryStore {
                 child.retouchedFrom = source.retouchedFrom
                 child.stitchedFrom = source.stitchedFrom
                 child.threeLightFrom = source.threeLightFrom
+                child.exposureBracketFrom = source.exposureBracketFrom
                 child.isBlackAndWhite = source.isBlackAndWhite
                 child.otherMonochrome = source.otherMonochrome
                 return child
