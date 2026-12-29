@@ -2369,11 +2369,11 @@ package final class LibraryStore {
         case nil: nil
         }
         PreviewTrace.record("enqueue \(generation) \(caller) delay=\(duration ?? .zero)")
-        let rest = delay == .run ? restAfterRun : { try? await Task.sleep(for: $0) }
+        let rest = restAfterRun
         let task = Task { [weak self] in
             if let duration {
                 PreviewTrace.record("sleep \(generation)")
-                await rest(duration)
+                if delay == .run { await rest(duration) } else { try? await Task.sleep(for: duration) }
                 PreviewTrace.record("wake \(generation) cancelled=\(Task.isCancelled)")
             }
             guard let self, generation == previewGeneration else { return }
