@@ -26,6 +26,10 @@ export interface Events extends HostEvents {
   "studio.prompt": Prompt
   "studio.error": StudioError
 }
+export interface CopyCheckCommand {
+  action: CopyCheckAction
+}
+export type CopyCheckAction = "open" | "latest" | "focus" | "blank" | "cancel" | "close"
 export interface LightCheckCommand {
   action: LightCheckAction
   labels?: Record<string, string>
@@ -1089,6 +1093,7 @@ export interface StudioState {
   printMap?: PrintMapState
   printMapSettings: PrintMapSettings
   autoLevel?: AutoLevelState
+  copyCheck?: CopyCheck
   lightCheck?: LightCheck
   fixedDust?: FixedDustState
   whiteSource?: WhiteSourceState
@@ -2077,6 +2082,17 @@ export interface LevelLineState {
   x2: number
   y2: number
 }
+export interface CopyCheck {
+  assetID: string
+  filename: string
+  total: number
+  completed: number
+  unreadable: number
+  compared?: number
+  result?: string
+  locations: string[]
+  differenceEV?: string
+}
 export interface LightCheck {
   name: string
   columns: number
@@ -2466,6 +2482,7 @@ export interface StudioError {
 export type ColorLook = LookSummary
 export type ExportJob = JobSummary
 export type StudioCommand =
+  | ({ type: "copyCheck" } & CopyCheckCommand)
   | ({ type: "lightCheck" } & LightCheckCommand)
   | ({ type: "fixedDust" } & FixedDustCommand)
   | ({ type: "whiteSource" } & WhiteSourceCommand)

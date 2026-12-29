@@ -123,6 +123,27 @@
     }
   },
   "$defs": {
+    "CopyCheckCommand": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/CopyCheckAction"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "CopyCheckAction": {
+      "enum": [
+        "open",
+        "latest",
+        "focus",
+        "blank",
+        "cancel",
+        "close"
+      ]
+    },
     "LightCheckCommand": {
       "type": "object",
       "properties": {
@@ -3956,6 +3977,21 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "copyCheck"
+            },
+            "action": {
+              "$ref": "#/$defs/CopyCheckAction"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "lightCheck"
             },
             "action": {
@@ -7025,6 +7061,9 @@
         },
         "autoLevel": {
           "$ref": "#/$defs/AutoLevelState"
+        },
+        "copyCheck": {
+          "$ref": "#/$defs/CopyCheck"
         },
         "lightCheck": {
           "$ref": "#/$defs/LightCheck"
@@ -10994,6 +11033,49 @@
         "y1",
         "x2",
         "y2"
+      ]
+    },
+    "CopyCheck": {
+      "type": "object",
+      "properties": {
+        "assetID": {
+          "type": "string"
+        },
+        "filename": {
+          "type": "string"
+        },
+        "total": {
+          "type": "integer"
+        },
+        "completed": {
+          "type": "integer"
+        },
+        "unreadable": {
+          "type": "integer"
+        },
+        "compared": {
+          "type": "integer"
+        },
+        "result": {
+          "type": "string"
+        },
+        "locations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "differenceEV": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "assetID",
+        "filename",
+        "total",
+        "completed",
+        "unreadable",
+        "locations"
       ]
     },
     "LightCheck": {

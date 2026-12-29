@@ -312,6 +312,7 @@ extension StudioBridge {
             },
             printMapSettings: s.printMapSettings,
             autoLevel: autoLevelState(),
+            copyCheck: s.copyCheck,
             lightCheck: s.lightCheck,
             fixedDust: fixedDustState(),
             whiteSource: s.whiteSource.map { panel in

@@ -94,6 +94,13 @@ JNL 把翻拍或扫描的底片变成正片。原片始终留在原处，JNL 不
 
 已经由扫描软件转成正片的文件，请选[按反转片处理](app:command/treatAsSlide)，不要再去一次色罩。
 
+<!-- topic: copy-check -->
+## 检查翻拍台
+选择一张原片，打开**画幅 → 边角对焦与照明**，也可以展开[底片厚薄](app:command/negativeHealth)。先核实画格边界，把片夹、齿孔和片边都留在外面。方位以窗口中显示的文件为准，跟随旋转和镜像，按裁剪前的完整画格显示。两项检查都不会更改照片或平场校准。
+
+- **对比本卷**会比较各角与中心、对角的细节，看至少三张不同的画格是否反复在同一个角或相邻两角出现细节减弱。请保持翻拍设置一致，同一照片的多个版本只算一次。柔焦人像、颗粒、分辨率低、过曝或细节不足都可能让检查无法判断。换用四周也有细节的不同画面再试。检查底片是否平整、相机与片夹是否平行，再对着颗粒对焦。仅凭重复出现的现象无法确定原因。
+- **按空白画格测光**只用于空片夹对着光源拍摄的照片。选中这张照片，确认画格边界，必要时手动设置。检查在画格中间 75% 的范围内对比两侧亮度，相差至少 0.30 EV 时指出较暗的一侧。对称暗角会相互抵消。请将光源居中，检查柔光板后重测。平滑的景物也可能像空白画格，不要用有景物的照片判断背光。
+
 <!-- topic: strips -->
 ## 一张扫描里有好几格
 选[分割长条底片](app:command/split)。JNL 会找出每一格，也可以套用分帧模板，或者自己拖动边界。分割只记录画格的位置，原片不会被切开。
@@ -613,6 +620,8 @@ JNL 不直接控制相机。它盯着一个文件夹，相机软件把照片存�
 - 同时拍 RAW 和 JPEG 时，JNL 只收 RAW。
 - 最新一张过曝、欠曝或者可能失焦时会提醒你，趁底片还在片夹里可以重拍。
 
+在联机栏的**联机翻拍选项 → 边角对焦与照明**中检查最新一张，即使你正在看之前的照片。窗口打开后会固定显示这张照片的文件名。要检查之后收到的照片，请重新打开窗口。[可以对比多张细节丰富的画格，也可以拍空片夹测光](02-scanner.zh-Hans.md)。随时可以取消，不影响收片和导出。
+
 再选一次同一个命令就会结束，已经收进来的照片都留在图库里。
 
 <!-- topic: tether-export -->
@@ -1043,6 +1052,13 @@ The result is a new TIFF beside the originals. The shots stay as they are, and b
 - If the scanner has an infrared channel, save it in the TIFF. JNL uses it to [remove dust](10-dust.en.md).
 
 If the software has already made a positive, choose [Treat as slide film](app:command/treatAsSlide). Do not develop it again.
+
+<!-- topic: copy-check -->
+## Check a copy stand
+Select a scan and open **Frame → Corner focus and lighting**, or expand [Negative Density](app:command/negativeHealth). Verify the film aperture first. Keep the holder, perforations and borders outside it. The positions follow the named frame’s rotation and mirror before the final crop. Neither check edits the photo or changes flat-field calibration.
+
+- **Compare roll** looks for the same weaker corner or pair of adjacent corners across at least three different, detailed scans made with the same setup. It compares each corner with the center and opposite corner. Versions of one photo count once. A soft portrait, grain, low resolution, clipping or missing detail may leave too little evidence. Try different subjects with detail across the frame. Check film flatness and camera alignment, then refocus on the grain. A repeated pattern alone cannot identify the cause.
+- **Measure as blank** is only for a scan of the empty holder over the light. Select that file and confirm the aperture, setting it manually if needed. The check compares opposite sides across the middle 75% of the aperture. A difference of 0.30 EV or more gives the darker side. Symmetric lens falloff cancels out. Center the light, check the diffuser and measure again. A smooth scene can resemble a blank. Never use a photograph to judge the light.
 
 <!-- topic: strips -->
 ## Several frames in one scan
@@ -1562,6 +1578,8 @@ JNL does not control the camera. It watches a folder, and takes in every photo t
 - “Develop like the previous photo” keeps the roll even.
 - If you shoot RAW and JPEG together, JNL takes only the RAW file.
 - JNL warns you if the newest copy is overexposed, underexposed or perhaps out of focus, while the film is still in the holder.
+
+In the capture bar, open **Tethered capture options → Corner focus and lighting** to check the latest file, even if you are viewing an earlier one. The filename stays fixed while the panel is open. Reopen it after the next capture. [Compare several detailed frames or measure an empty gate](02-scanner.en.md). Cancel at any time. Capture and export continue.
 
 Choose the same command again to stop. The photos stay in the library.
 

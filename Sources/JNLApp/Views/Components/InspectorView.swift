@@ -228,6 +228,7 @@ struct InspectorView: View {
                 sprocketSection.disabled(store.inspectorEditingDisabled).guidePanel(.sprockets, revealed)
                 Divider()
             }
+            if store.selectedSection != .trash { CopyCheckButton().textControlSize(.small) }
             flatFieldSection.disabled(store.inspectorEditingDisabled || store.isBatchRunning).guidePanel(.flatField, revealed)
         // jnl-feature: inspector.info
         case .info:

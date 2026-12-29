@@ -1753,6 +1753,31 @@ export function mock(q: URLSearchParams): Transport {
         refresh = true
         break
       }
+      case 'copyCheck': {
+        if (c.action === 'close') return patch({ copyCheck: undefined })
+        if (c.action === 'open' || c.action === 'latest') {
+          const target = c.action === 'latest' ? s.rolls.flatMap((r) => r.assets).find((p) => p.id === tethered.photo) : a
+          if (!target) return
+          return patch({ copyCheck: {
+            assetID: target.id, filename: target.filename, total: 0, completed: 0, locations: [], unreadable: 0,
+          } })
+        }
+        if (!s.copyCheck) return
+        const { assetID, filename } = s.copyCheck
+        const base = { assetID, filename, completed: 0, locations: [], unreadable: 0 }
+        if (c.action === 'cancel') return patch({ copyCheck: { ...base, total: 0, result: 'copyCheck.cancelled' } })
+        const blank = c.action === 'blank', total = blank ? 1 : 6
+        const check = { ...base, total }
+        patch({ copyCheck: check })
+        window.setTimeout(() => {
+          if (state.copyCheck !== check) return
+          const reading = blank
+            ? { locations: ['copyCheck.left'], differenceEV: '0.46', result: 'copyCheck.dimmer' }
+            : { locations: ['copyCheck.topLeft'], compared: total, result: 'copyCheck.weaker' }
+          patch({ copyCheck: { ...check, completed: total, ...reading } })
+        }, 600)
+        return
+      }
       case 'lightCheck': {
         if (c.action === 'close') return patch({ lightCheck: undefined })
         if (c.action === 'open') return patch({ lightCheck: mockLighting(roll!.flatFieldProfile!.sourceFilename) })

@@ -775,6 +775,7 @@ struct StudioState: Codable {
     let printMap: PrintMapState?
     let printMapSettings: PrintMapSettings
     let autoLevel: AutoLevelState?
+    let copyCheck: CopyCheck?
     let lightCheck: LightCheck?
     let fixedDust: FixedDustState?
     let whiteSource: WhiteSourceState?
@@ -855,6 +856,14 @@ struct ScanRigState: Codable {
     let progress: ImportProgress?
 }
 
+enum CopyCheckAction: String, Codable {
+    case open, latest, focus, blank, cancel, close
+}
+
+struct CopyCheckCommand: Codable {
+    let action: CopyCheckAction
+}
+
 enum LightCheckAction: String, Codable {
     case open, compare, save, close
 }
@@ -889,7 +898,7 @@ struct ScanRigsCommand: Codable {
 }
 
 enum CommandName: String, Codable {
-    case lightCheck
+    case copyCheck, lightCheck
     case fixedDust, whiteSource
     case retakes
     case scanRigs

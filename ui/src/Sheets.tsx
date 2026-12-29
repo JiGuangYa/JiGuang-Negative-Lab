@@ -42,6 +42,7 @@ import { WebAlbum } from './WebAlbum'
 import { Level } from './Level'
 import { FixedDust } from './FixedDust'
 import { WhiteSource } from './WhiteSource'
+import { CopyCheckPanel } from './CopyCheck'
 import { LightCheckPanel } from './LightCheck'
 import { Retakes } from './Retakes'
 import { ScanRigs } from './ScanRigs'
@@ -1373,6 +1374,8 @@ export function Sheets() {
       return <WebAlbum />
     case 'level':
       return <Level />
+    case 'copyCheck':
+      return <CopyCheckPanel />
     case 'lightCheck':
       return <LightCheckPanel />
     case 'whiteSource':
