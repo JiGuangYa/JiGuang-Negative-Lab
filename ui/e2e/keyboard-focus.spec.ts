@@ -201,3 +201,22 @@ test('a focused lightbox control survives idle time and Space opens its flyout',
   await page.keyboard.press('Escape')
   await expect(chosen).toBeFocused()
 })
+
+test('the split sheet remembers its opener across the disabled analysis phase', async ({ page }) => {
+  await load(page, 'lang=en')
+  await page.keyboard.press('r')
+  await page.keyboard.press('Escape')
+  const split = feature(page, 'inspector.frame.split')
+  // Real Studio disables Split while it measures the strip, before the
+  // dialog exists. Reproduce that focus loss even with the immediate mock.
+  await split.evaluate((button: HTMLButtonElement) => {
+    button.addEventListener('click', () => {
+      button.disabled = true
+      button.disabled = false
+    }, { once: true })
+  })
+  await split.press('Enter')
+  await expect(feature(page, 'split.save')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(split).toBeFocused()
+})

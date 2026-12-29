@@ -377,25 +377,29 @@ export function Workspace() {
     // The panes keep their own state and widths meanwhile.
     alone = useUI((s) => s.photoOnly && !isEmpty(s)),
     lightbox = useUI((s) => !!s.state.lightbox),
+    sheetOpen = useUI((s) => !!s.sheet),
     error = useUI((s) => s.error),
     prompt = useUI((s) => s.prompt),
     guide = useUI((s) => !!s.guide)
-  // Capture before the workspace becomes inert. The lightbox's own unmount
-  // still runs while it is inert, so restore here after the layout commits.
+  // Capture before the workspace becomes inert. A command that waits for
+  // Studio (e.g. Split strip) may also disable its button before showModal
+  // can remember it. Only intervene when native restoration left no focus.
+  const covered = lightbox || sheetOpen
   const previous = useRef<HTMLElement>(undefined)
   const wasOpen = useRef(false)
   useLayoutEffect(() => {
-    const closing = wasOpen.current && !lightbox
-    wasOpen.current = lightbox
+    const closing = wasOpen.current && !covered
+    wasOpen.current = covered
     if (!closing || document.activeElement !== document.body) return
     const old = previous.current
+    if (!old) return
     const selected = '[data-feature="contact.select"][data-focus=true]'
     const target = old?.matches('[data-feature="contact.select"]')
       ? old.closest('[data-feature="contact.grid"]')?.querySelector<HTMLElement>(selected) : old
     target?.focus({ preventScroll: true })
     if (document.activeElement === document.body)
       (document.querySelector<HTMLElement>(selected) ?? document.querySelector<HTMLElement>('nav button'))?.focus()
-  }, [lightbox])
+  }, [covered])
   useEffect(() => {
     // The original's key shows it while it is held; a tap switches.
     let held: number | undefined
