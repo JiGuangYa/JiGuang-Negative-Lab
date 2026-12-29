@@ -169,11 +169,8 @@ package struct PreviewRenderFingerprint: Equatable {
         analysis = isConverted ? render.analysis : nil
         colorLookImportedAt = render.colorLookImportedAt
         flatFieldRevision = render.flatFieldRenderRevision
-        if let reference = render.rollDensityReference, let statistics = analysis?.densityStatistics,
-           reference.applies(to: statistics, flatFieldRevision: flatFieldRevision) {
-            rollBase = reference.filmBaseLinear
-        } else {
-            rollBase = nil
+        rollBase = analysis?.densityStatistics.flatMap {
+            render.rollDensityReference?.base(for: $0, flatFieldRevision: render.flatFieldRenderRevision)
         }
     }
 }

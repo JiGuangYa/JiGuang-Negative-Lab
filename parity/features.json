@@ -5871,6 +5871,20 @@
     ]
   },
   {
+    "id": "consistency.base-exposure",
+    "area": "consistency",
+    "titleZh": "翻拍曝光变化时共用片基与单独计算原因",
+    "titleEn": "Share the base across copy exposures and explain skipped frames",
+    "mac": "Sources/JNLApp/Views/Components/ConsistencyView.swift#consistencyNotes",
+    "windows": "ui/src/Consistency.tsx#Consistency",
+    "tests": [
+      "Tests/JNLCoreTests/WholeRollOddFramesTests.swift",
+      "Tests/JNLRenderTests/MeasurementTests.swift",
+      "Tests/JNLStudioTests/WholeRollOddFramesStoreTests.swift",
+      "ui/e2e/parity.spec.ts"
+    ]
+  },
+  {
     "id": "consistency.measuring",
     "area": "consistency",
     "titleZh": "后台测量进度",

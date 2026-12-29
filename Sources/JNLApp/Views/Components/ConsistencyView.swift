@@ -83,6 +83,7 @@ struct ConsistencyView: View {
                 if session.lights == nil {
                     ForEach(Array(store.consistencyNotes.dropFirst().enumerated()), id: \.offset) { _, note in
                         // jnl-feature: consistency.exposure-hint
+                        // jnl-feature: consistency.base-exposure
                         Text(note.text)
                             .font(.caption)
                             .foregroundStyle(.secondary)

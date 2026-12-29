@@ -70,7 +70,8 @@ struct WholeRollOddFramesTests {
             filmBaseSource: border ? .filmBorder : .frameHighlight,
             apertureHighlightLinear: border ? nil : scan(darkScene),
             shadowLinear: scan(darkScene),
-            middleLinear: scan(middleScene)
+            middleLinear: scan(middleScene),
+            rollBaseRevision: DensityStatistics.currentRollBaseRevision
         )
         return FilmAnalysis(
             aperture: NormalizedRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8),
@@ -347,10 +348,12 @@ struct WholeRollOddFramesTests {
                     }
                     return value
                 }
-                var errors: [Double] = [], shared = 0
+                var errors: [Double] = [], shared = 0, verified = 0
                 for crop in frames where !crop.border {
                     let reference = RollDensityReference.make(from: frames.map(\.analysis), flatFieldRevision: nil,
                                                               scanSession: crop.analysis.densityStatistics?.scanSession)
+                    if let reference, LinearDensityAnalyzer.agrees(reference.filmBaseLinear,
+                        crop.film.unexposed.scaled(by: crop.scanGain), tolerance: 1e-12) { verified += 1 }
                     if DensityDevelopmentProfile(analysis: crop.analysis, rollReference: reference).filmBaseOrigin == .roll {
                         shared += 1
                     }
@@ -363,7 +366,16 @@ struct WholeRollOddFramesTests {
                 let p95 = errors.sorted()[Int(ceil(0.95 * Double(errors.count))) - 1]
                 let metrics = [mean, p95].map { String(format: "%.6f", $0) }.joined(separator: " | ")
                 rows.append("| \(name) | \(patch) | \(shared)/10 | \(metrics) |")
-                #expect(shared == (tags ? 10 : 0), "\(name), patch \(patch)")
+                #expect(verified == (tags ? 10 : 0), "\(name), patch \(patch)")
+                let fallbackCount = name == "constant" ? 10 : name == "step" ? 5 : 0
+                #expect(shared == (tags && patch == 21 ? 10 : fallbackCount))
+                let before: [String: [(Double, Double)]] = [
+                    "constant": [(21.858895, 31.967668), (21.804398, 31.967668), (18.221090, 27.034127)],
+                    "step": [(16.247579, 29.333740), (15.828681, 29.333740), (19.708303, 37.647018)],
+                    "variable": [(10.636262, 15.317722), (9.852963, 21.514020), (21.195515, 43.997942)]
+                ]
+                let baseline = try #require(before[tags ? name : "variable"])[23 - patch]
+                #expect(mean <= baseline.0 + 0.00001 && p95 <= baseline.1 + 0.00001)
             }
         }
         if let path = ProcessInfo.processInfo.environment["JNL_BASE_REPORT"] {
@@ -371,7 +383,65 @@ struct WholeRollOddFramesTests {
         }
     }
 
-    @Test("Known issue: a scanner exposure step loses one shared reference")
+    @Test("Only measured exposure can carry the roll colour to an unbordered frame")
+    func exposureEvidence() throws {
+        func tagged(_ gain: Double, border: Bool = true) -> FilmAnalysis {
+            var result = frame(index: 0, border: border, scanGain: gain, darkScene: ColorChecker.referenceLinear[21]).analysis
+            result.densityStatistics?.scanSession = DensityScanSession(
+                camera: "Camera", exposureTimeSeconds: gain / 100, apertureFNumber: 8, isoSpeed: 100)
+            return result
+        }
+        let borders = [0.3, 0.5, 0.7, 0.9].map { tagged($0) }
+        let crop = tagged(0.6, border: false)
+        let stats = try #require(crop.densityStatistics)
+        let session = try #require(stats.scanSession)
+        func reference(_ frames: [FilmAnalysis], _ target: DensityScanSession? = nil) -> RollDensityReference? {
+            RollDensityReference.make(from: frames, flatFieldRevision: nil, scanSession: target ?? session)
+        }
+        let ref = try #require(reference(borders))
+        let expected = SimulatedFilm().unexposed.scaled(by: 0.6)
+        #expect(LinearDensityAnalyzer.agrees(ref.filmBaseLinear, expected, tolerance: 1e-12))
+        #expect(ref.applies(to: stats, flatFieldRevision: nil))
+        #expect(!ref.applies(to: stats, flatFieldRevision: UUID()))
+        var wrong = stats
+        wrong.apertureHighlightLinear = expected.scaled(by: 1.5)
+        #expect(!ref.applies(to: wrong, flatFieldRevision: nil))
+        wrong = stats
+        wrong.rollBaseRevision = nil
+        #expect(!ref.applies(to: wrong, flatFieldRevision: nil))
+        let scans = (borders + [crop]).map { RollScan(id: UUID(), number: 1, statistics: $0.densityStatistics) }
+        let shared = try #require(SharedDensityRange(scans, flatFieldRevision: nil))
+        #expect(shared.anchors(for: stats, isBlackAndWhite: false)?.base == ref.filmBaseLinear)
+        #expect(shared.anchors(for: wrong, isBlackAndWhite: false) == nil)
+        #expect(try JSONDecoder().decode(SharedDensityRange.self, from: JSONEncoder().encode(shared)) == shared)
+
+        for index in 0..<7 {
+            var bad = borders
+            switch index {
+            case 0: bad[0].densityStatistics?.scanSession?.exposureTimeSeconds = 0.006
+            case 1: bad[0].densityStatistics?.scanSession?.isoSpeed = 200
+            case 2: bad[0].densityStatistics?.scanSession?.apertureFNumber = 4
+            case 3: bad[0].densityStatistics?.filmBaseLinear.red *= 0.6
+            case 4: bad[0].densityStatistics?.scanSession?.isoSpeed = nil
+            case 5: bad = Array(repeating: borders[0], count: 4)
+            default: bad = bad.map { item in
+                var other = item
+                other.densityStatistics?.scanSession?.camera = "Other"
+                return other
+            }
+            }
+            #expect(reference(bad)?.applies(to: stats, flatFieldRevision: nil) != true, "case \(index)")
+            let badScans = (bad + [crop]).map { RollScan(id: UUID(), number: 1, statistics: $0.densityStatistics) }
+            let range = SharedDensityRange(badScans, flatFieldRevision: nil)
+            #expect(range?.anchors(for: stats, isBlackAndWhite: false) == nil, "case \(index)")
+        }
+        var missing = stats
+        missing.scanSession?.isoSpeed = nil
+        #expect(reference(borders, missing.scanSession)?.applies(to: missing, flatFieldRevision: nil) != true)
+        #expect(shared.anchors(for: missing, isBlackAndWhite: false) == nil)
+    }
+
+    @Test("A scanner exposure step keeps the shared colour and range")
     func exposureStepKnownIssue() throws {
         let baseline = (0..<15).map { index in
             frame(index: index, border: index % 3 != 0, scene: Self.scenes[index % Self.scenes.count], light: Self.warmLight)
@@ -381,22 +451,24 @@ struct WholeRollOddFramesTests {
                   scene: Self.scenes[index % Self.scenes.count], light: Self.warmLight, label: "scan-step")
         }
         let changed = references(baseline + odd)
-        withKnownIssue("Frame-by-frame scan exposure changes currently reject the shared base") {
-            #expect(changed.base != nil)
-            #expect(changed.shared != nil)
+        #expect(changed.base != nil)
+        #expect(changed.shared != nil)
+        #expect(changed.shared?.setups.first?.frames == 20)
+        for crop in baseline + odd where !crop.border {
+            let stats = try #require(crop.analysis.densityStatistics)
+            #expect(changed.shared?.anchors(for: stats, isBlackAndWhite: false) == nil)
+            #expect(changed.base?.applies(to: stats, flatFieldRevision: nil) == false)
         }
     }
 
     @Test("Real Windows base values compare by exposure factor and channel ratio")
     func realExposureEvidence() throws {
         let roll107 = [0.36, 0.32, 0.35, 0.39, 0.32, 0.33, 0.34, 0.35, 0.43, 0.31, 0.30, 0.31, 0.19, 0.19, 0.20, 0.32, 0.30, 0.30, 0.29, 0.29, 0.30, 0.32, 0.25, 0.27, 0.30, 0.34, 0.38, 0.26, 0.35, 0.34, 0.33, 0.28, 0.34, 0.25, 0.30]
-        withKnownIssue("The real rolls span more than the 8% absolute-base rule") {
-            #expect(RollDensityReference.make(
-                from: (0..<roll107.count).map { index in
-                    frame(index: index, border: true, scanGain: roll107[index] / SimulatedFilm().unexposed.green).analysis
-                }, flatFieldRevision: nil
-            ) != nil)
-        }
+        #expect(RollDensityReference.make(
+            from: (0..<roll107.count).map { index in
+                frame(index: index, border: true, scanGain: roll107[index] / SimulatedFilm().unexposed.green).analysis
+            }, flatFieldRevision: nil
+        ) != nil)
     }
 
     @Test("Borderless factor error is measured against today's fallback")

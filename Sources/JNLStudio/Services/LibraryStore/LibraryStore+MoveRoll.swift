@@ -293,6 +293,7 @@ private final class RollBases {
     let roll: FilmRoll
     let revision: UUID?
     private struct Key: Hashable {
+        var kind: FilmKind?
         var session: DensityScanSession?
         var rawDecodeRevision: RawDecodeRevision
     }
@@ -307,9 +308,9 @@ private final class RollBases {
     func rendered(for asset: FilmAsset) -> RollDensityReference? {
         let session = asset.filmAnalysis?.densityStatistics?.scanSession
         let rawDecodeRevision = asset.filmAnalysis?.effectiveRawDecodeRevision ?? .extendedHighlights
-        let key = Key(session: session, rawDecodeRevision: rawDecodeRevision)
+        let key = Key(kind: asset.rollBaseKind, session: session, rawDecodeRevision: rawDecodeRevision)
         let reference = references[key] ?? LibraryStore.makeRollDensityReference(
-            in: roll, revision: revision, session: session, rawDecodeRevision: rawDecodeRevision
+            in: roll, revision: revision, session: session, rawDecodeRevision: rawDecodeRevision, kind: asset.rollBaseKind
         )
         references[key] = .some(reference)
         return LibraryStore.renderedReference(reference, for: asset)

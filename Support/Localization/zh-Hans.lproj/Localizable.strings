@@ -1470,6 +1470,9 @@
 "windows.consistency.table" = "以表格显示";
 "windows.consistency.measuring" = "正在测量 %@ 张…";
 "windows.consistency.even" = "整卷一致，没有异常画格";
+"consistency.baseExposure" = "%@ 张没有片边，无法用快门和 ISO 核实翻拍曝光，单独计算片基";
+"consistency.baseShadows" = "%@ 张没有片边，跨曝光共用片基可能让暗部变灰，已保留原片基";
+"consistency.baseSetup" = "%@ 张的片基或翻拍条件与整卷不符，单独计算";
 "consistency.exposureHint" = "翻拍曝光有变化：%@";
 "consistency.exposure-short" = "翻拍曝光有变化";
 "consistency.lampApertureAdvice" = "，检查灯箱预热，并用胶带固定光圈环";

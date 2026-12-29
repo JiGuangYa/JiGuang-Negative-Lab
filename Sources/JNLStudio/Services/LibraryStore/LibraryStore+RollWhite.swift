@@ -44,8 +44,13 @@ package extension LibraryStore {
                                           maximumDensity: calibration?.maximumDensity.flatMap { $0.isRollWhite == true ? $0 : nil })
                 let own = calibration?.withoutRollWhite
                 var next = RollAnchors()
+                let measured = analysis.densityStatistics
+                let needsBase = measured?.rollBaseRevision == DensityStatistics.currentRollBaseRevision
+                    && measured?.filmBaseSource == .frameHighlight
                 if let shared, own?.hasAnyManualReference != true, own?.hasColorChartCalibration != true, shared.leftOut?.contains(asset.id) != true,
-                   let anchors = analysis.densityStatistics.flatMap({ shared.anchors(for: $0, isBlackAndWhite: asset.isBlackAndWhite == true, white: roll.borrowedWhite?.ratio) }) {
+                   let anchors = measured.flatMap({ shared.anchors(for: $0, isBlackAndWhite: asset.isBlackAndWhite == true, white: roll.borrowedWhite?.ratio) }),
+                   !needsBase || (profile.filmBaseOrigin == .roll &&
+                       (rollDensityReference(for: asset)?.exposureVerified != true || profile.baseLinear == anchors.base)) {
                     next = RollAnchors(filmBase: reference(anchors.base, asset), maximumDensity: reference(anchors.maximum, asset))
                 } else if !resets, current.filmBase != nil, shared == nil {
                     // Moved here with the range of another roll.
@@ -68,13 +73,20 @@ package extension LibraryStore {
     /// one sees the dyes differently.
     internal func measuredFrames(of roll: FilmRoll) -> [[(asset: FilmAsset, analysis: FilmAnalysis)]] {
         let revision = roll.flatFieldProfile?.effectiveRenderRevision
-        struct Setup: Hashable { let camera: String?, isBlackAndWhite: Bool }
+        struct Setup: Hashable {
+            let camera: String?
+            let isBlackAndWhite: Bool
+            let revision: RawDecodeRevision
+            let aperture: Double?
+        }
         var groups: [Setup: [(asset: FilmAsset, analysis: FilmAnalysis)]] = [:]
         for asset in roll.assets where asset.trashedAt == nil && asset.isConverted && asset.isSlide != true
             && asset.adjustments.resolvedNegativeConversionMethod == .densityV1 {
             guard let analysis = asset.filmAnalysis, let statistics = analysis.densityStatistics,
                   statistics.filmBaseSource != nil, analysis.sourceFlatFieldRevision == revision else { continue }
-            groups[Setup(camera: statistics.scanSession?.camera, isBlackAndWhite: asset.isBlackAndWhite == true), default: []].append((asset, analysis))
+            let key = Setup(camera: statistics.scanSession?.camera, isBlackAndWhite: asset.isBlackAndWhite == true,
+                            revision: analysis.effectiveRawDecodeRevision, aperture: statistics.scanSession?.apertureFNumber)
+            groups[key, default: []].append((asset, analysis))
         }
         return Array(groups.values)
     }

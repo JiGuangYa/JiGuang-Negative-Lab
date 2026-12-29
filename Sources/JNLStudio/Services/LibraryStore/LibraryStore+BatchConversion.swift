@@ -124,12 +124,13 @@ package extension LibraryStore {
             batchState.currentFilename = asset.filename
 
             do {
+                let reference = renderedRollDensityReference(for: asset)
                 let frame = try await pipeline.mounting(filmEdge(around: asset)) {
                     try await pipeline.thumbnailFrame(
                         for: asset,
                         colorLook: colorLook(for: asset),
                         flatFieldProfile: flatFieldProfile(for: asset),
-                        rollDensityReference: renderedRollDensityReference(for: asset), maxDimension: 240
+                        rollDensityReference: reference, maxDimension: 240
                     )
                 }
                 if Task.isCancelled { break }
@@ -154,7 +155,9 @@ package extension LibraryStore {
                     renderedAsset.isConverted = true
                     renderedAsset.isEdited = true
                     renderedAsset.filmAnalysis = frame.analysisToSave
-                    if thumbnailFingerprint(for: renderedAsset) == thumbnailFingerprint(for: storedAsset) {
+                    var rendered = thumbnailFingerprint(for: renderedAsset)
+                    rendered.rollDensityReference = reference
+                    if rendered == thumbnailFingerprint(for: storedAsset) {
                         cacheThumbnail(frame.image, for: storedAsset)
                     } else {
                         await loadThumbnail(for: storedAsset)

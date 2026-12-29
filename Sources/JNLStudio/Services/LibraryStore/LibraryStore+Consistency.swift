@@ -5,6 +5,7 @@ import JNLCore
 package struct ConsistencySession: Equatable, Sendable {
     package let rollID: UUID
     package fileprivate(set) var report: RollConsistencyReport
+    package fileprivate(set) var baseNotes: [StudioMessage] = []
     /// Frames that are still to be measured.
     package fileprivate(set) var pending: Int
     /// Developed frames without a white of their own that could take the roll's.
@@ -71,9 +72,10 @@ package extension LibraryStore {
 
     /// The result in a sentence, followed by what may have caused it.
     var consistencyNotes: [StudioMessage] {
-        guard let report = consistency?.report else { return [] }
+        guard let consistency else { return [] }
+        let report = consistency.report
         guard report.measuredCount > 0 || report.exposureHint != nil else {
-            return [StudioMessage("consistency.tooFew", "至少要有 3 张用同一台相机翻拍的画格才能比较")]
+            return [StudioMessage("consistency.tooFew", "至少要有 3 张用同一台相机翻拍的画格才能比较")] + consistency.baseNotes
         }
         let outliers = report.outliers
         var notes = switch outliers.count {
@@ -90,8 +92,38 @@ package extension LibraryStore {
         if let hint = report.exposureHint {
             notes.append(StudioMessage("consistency.exposureHint", "翻拍曝光有变化：%@", exposureHintDetail(hint)))
         }
-        let colourless = activeRoll(consistency?.rollID).map(consistencyAssets)?.count { $0.isBlackAndWhite == true } ?? 0
+        notes += consistency.baseNotes
+        let colourless = activeRoll(consistency.rollID).map(consistencyAssets)?.count { $0.isBlackAndWhite == true } ?? 0
         if colourless > 0 { notes.append(StudioMessage("consistency.blackAndWhite", "%@ 张黑白负片不比较偏色", colourless)) }
+        return notes
+    }
+
+    private func baseNotes(of roll: FilmRoll) -> [StudioMessage] {
+        var exposure = 0, shadows = 0, setup = 0
+        let shared = sharesRange(roll) ? roll.sharedRange : nil
+        for asset in consistencyAssets(of: roll) where asset.isConverted {
+            guard let analysis = asset.filmAnalysis, let stats = analysis.densityStatistics,
+                  stats.rollBaseRevision == DensityStatistics.currentRollBaseRevision,
+                  asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
+                  asset.adjustments.densityCalibration?.hasAnyManualReference != true,
+                  shared?.leftOut?.contains(asset.id) != true else { continue }
+            if stats.filmBaseSource == .frameHighlight, renderedRollDensityReference(for: asset) == nil {
+                if rollDensityReference(for: asset)?.exposureVerified == true { shadows += 1 }
+                else { exposure += 1 }
+            } else if let shared, shared.anchors(for: stats, isBlackAndWhite: asset.isBlackAndWhite == true) == nil {
+                setup += 1
+            }
+        }
+        var notes = [StudioMessage]()
+        if exposure > 0 {
+            notes.append(StudioMessage("consistency.baseExposure", "%@ 张没有片边，无法用快门和 ISO 核实翻拍曝光，单独计算片基", exposure))
+        }
+        if shadows > 0 {
+            notes.append(StudioMessage("consistency.baseShadows", "%@ 张没有片边，跨曝光共用片基可能让暗部变灰，已保留原片基", shadows))
+        }
+        if setup > 0 {
+            notes.append(StudioMessage("consistency.baseSetup", "%@ 张的片基或翻拍条件与整卷不符，单独计算", setup))
+        }
         return notes
     }
 
@@ -256,7 +288,7 @@ package extension LibraryStore {
                      isBlackAndWhite: asset.isBlackAndWhite == true)
         }
         let report = RollConsistencyReport(scans)
-        let session = ConsistencySession(rollID: roll.id, report: report,
+        let session = ConsistencySession(rollID: roll.id, report: report, baseNotes: baseNotes(of: roll),
                                          pending: pending ?? missingConsistency(of: roll).count,
                                          withoutWhite: rollAnchors(of: roll).values.count(where: \.isWhite),
                                          range: sharedRangeSummary(of: roll),

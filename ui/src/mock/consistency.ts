@@ -97,6 +97,7 @@ export function consistency(roll: FilmRoll, selected: string | undefined, pendin
       : [outliers.length === 1 ? note('consistency.foundOne') : note('consistency.found', String(outliers.length))]
   if (outliers.some((f) => f.issues.some((i) => i.endsWith('Base')))) notes.push(note('consistency.flicker'))
   notes.push(note('consistency.exposureHint', '约 0.6 档（快门 1/80–1/200）'))
+  if (photos.length >= 8) notes.push(note('consistency.baseExposure', '1'))
   const colourless = photos.filter((a) => a.isBlackAndWhite).length
   if (colourless) notes.push(note('consistency.blackAndWhite', String(colourless)))
   const family = roll.assets.find((a) => a.id === selected),

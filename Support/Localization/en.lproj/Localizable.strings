@@ -1470,6 +1470,9 @@
 "windows.consistency.table" = "Show as a table";
 "windows.consistency.measuring" = "Measuring %@ frames…";
 "windows.consistency.even" = "The roll is even. No outliers";
+"consistency.baseExposure" = "Frames without an edge kept their own base because shutter speed and ISO could not confirm exposure (%@).";
+"consistency.baseShadows" = "Frames without an edge kept their own base to avoid lifting shadows across exposures (%@).";
+"consistency.baseSetup" = "Frames measured separately because the film base or copy settings differ (%@).";
 "consistency.exposureHint" = "Exposure changed: %@";
 "consistency.exposure-short" = "Roll exposure changed";
 "consistency.lampApertureAdvice" = ", let the lamp warm up and tape the aperture ring";

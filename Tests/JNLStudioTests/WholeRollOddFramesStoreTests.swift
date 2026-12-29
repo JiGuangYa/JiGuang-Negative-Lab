@@ -105,6 +105,77 @@ struct WholeRollOddFramesStoreTests {
         #expect(store.rolls[0].assets[5].adjustments.densityCalibration?.filmBase?.isRollWhite == true)
     }
 
+    @Test("Fresh scans share the measured colour, only verified crops join the range")
+    func changingExposureSharesOnlyVerifiedFrames() async throws {
+        let gains = [0.35, 0.51, 0.69, 0.76, 0.58, 0.42, 0.62]
+        let scans = gains.enumerated().map { index, gain -> DensityStatistics in
+            var stats = Self.scan(index, scanGain: gain, border: index < 4, shadow: index == 6 ? 0.5 : 1.05)
+            stats.rollBaseRevision = DensityStatistics.currentRollBaseRevision
+            stats.scanSession = DensityScanSession(camera: "Camera", exposureTimeSeconds: gain / 100,
+                                                   apertureFNumber: 8, isoSpeed: index == 5 ? nil : 100)
+            return stats
+        }
+        let library = try await library(scans)
+        defer { library.close() }
+        let store = library.store, frames = store.rolls[0].assets
+        let ref = try #require(store.renderedRollDensityReference(for: frames[4]))
+        #expect(abs(ref.filmBaseLinear.green - 0.55 * gains[4]) < 1e-12)
+        let source = try #require(PreviewSourceIdentity(frames[4]))
+        let rendered = PreviewRenderFingerprint(source: source, render: store.thumbnailFingerprint(for: frames[4]))
+        #expect(rendered.rollBase == ref.filmBaseLinear)
+        for frame in frames.suffix(2) { #expect(store.renderedRollDensityReference(for: frame) == nil) }
+        store.toggleSharedRange()
+        let assets = store.rolls[0].assets
+        #expect(assets[4].adjustments.densityCalibration?.filmBase?.linearRGB == ref.filmBaseLinear)
+        #expect(assets[4].adjustments.densityCalibration?.maximumDensity?.isRollWhite == true)
+        for frame in assets.suffix(2) { #expect(frame.adjustments.densityCalibration == nil) }
+        store.showConsistency()
+        let notes = store.consistencyNotes.compactMap { $0.parts.first?.key }
+        #expect(notes.contains("consistency.baseExposure") && notes.contains("consistency.baseShadows"))
+        store.endConsistency()
+        library.history.undo()
+        #expect(store.rolls[0].sharedRange == nil && store.rolls[0].assets == frames)
+    }
+
+    @Test("Opening a pre-update library keeps its anchors until explicit reanalysis")
+    func legacyExposureLibrary() async throws {
+        let gains = [0.35, 0.51, 0.69, 0.76, 0.58, 0.42]
+        let scans = gains.enumerated().map { index, gain -> DensityStatistics in
+            var stats = Self.scan(index, scanGain: gain, border: index < 4, shadow: 1.05)
+            stats.rawDecodeRevision = .extendedHighlights
+            stats.scanSession = DensityScanSession(camera: "Camera", exposureTimeSeconds: gain / 100, apertureFNumber: 8, isoSpeed: 100)
+            return stats
+        }
+        let library = try await DarkroomLibrary(scans.indices.map { "F\($0).png" }) { assets in
+            for index in assets.indices {
+                var analysis = FilmAnalysis.fallback
+                analysis.densityStatistics = scans[index]
+                analysis.rawDecodeRevision = .extendedHighlights
+                assets[index].filmAnalysis = analysis
+                assets[index].adjustments.negativeConversionMethod = .densityV1
+            }
+        }
+        defer { library.close() }
+        let store = library.store, assets = store.rolls[0].assets
+        let data = try Data(contentsOf: library.root.appendingPathComponent("library.json"))
+        #expect(!String(decoding: data, as: UTF8.self).contains("rollBaseRevision"))
+        for frame in assets.suffix(2) {
+            #expect(store.renderedRollDensityReference(for: frame) == nil)
+            var fresh = try #require(frame.filmAnalysis?.densityStatistics)
+            fresh.rollBaseRevision = DensityStatistics.currentRollBaseRevision
+            await library.engine.record(developed: fresh, forFile: frame.filename)
+        }
+        #expect(assets.map { $0.filmAnalysis?.densityStatistics } == scans.map(Optional.some))
+        store.measureAgain([assets[4].id, assets[5].id])
+        await store.awaitBatch()
+        let saved = try library.saved()
+        for frame in saved.suffix(2) {
+            #expect(frame.filmAnalysis?.densityStatistics?.rollBaseRevision == DensityStatistics.currentRollBaseRevision)
+            #expect(store.renderedRollDensityReference(for: frame) != nil)
+        }
+        #expect(saved.prefix(4).map(\.filmAnalysis) == assets.prefix(4).map(\.filmAnalysis))
+    }
+
     @Test("Store keeps black-and-white and slides out of colour roll balance")
     func mixedFilmKinds() async throws {
         let scans = (0..<6).map { Self.scan($0) }

@@ -123,6 +123,39 @@ extension MeasurementTests {
         #expect(throws: RenderError.invalidFlatField) { try Renderer.render(request) }
     }
 
+    @Test func exposureFitUsedForFreshAndCachedDensities() throws {
+        func settings(_ gain: Double) -> DensityScanSession {
+            DensityScanSession(camera: "Camera", exposureTimeSeconds: gain / 100, apertureFNumber: 8, isoSpeed: 100)
+        }
+        let borders = [0.4, 0.6, 0.8].map { gain -> FilmAnalysis in
+            var analysis = testAnalysis()
+            analysis.rawDecodeRevision = .extendedHighlights
+            analysis.densityStatistics?.rawDecodeRevision = .extendedHighlights
+            analysis.densityStatistics?.scanSession = settings(gain)
+            analysis.densityStatistics?.filmBaseSource = .filmBorder
+            analysis.densityStatistics?.filmBaseLinear = RGBValue(red: gain, green: gain * 0.7, blue: gain * 0.4)
+            return analysis
+        }
+        let settings = settings(0.7)
+        let ref = try #require(RollDensityReference.make(from: borders, flatFieldRevision: nil, scanSession: settings))
+        let pixels: [Pixel] = (0..<(160 * 96)).map { index in
+            let x = Float(index % 160) / 160 * 0.03 + 0.01
+            return Pixel(x, x * 0.7, x * 0.4, 1)
+        }
+        var request = RenderRequest(source: try LinearImage(width: 160, height: 96, pixels: pixels), target: .thumbnail())
+        request.scanSession = settings
+        request.rollReference = ref
+        let measured = try Renderer.analyze(request)
+        #expect(measured.densityStatistics?.maximumDensityBaseLinear == ref.filmBaseLinear)
+        #expect(Renderer.canReuse(measured, adjustments: request.adjustments, revision: nil, reference: ref))
+        var legacy = measured
+        legacy.densityStatistics?.rollBaseRevision = nil
+        legacy.densityStatistics?.maximumDensityBaseLinear = nil
+        #expect(Renderer.canReuse(legacy, adjustments: request.adjustments, revision: nil, reference: ref))
+        request.scanSession?.isoSpeed = nil
+        #expect(try Renderer.analyze(request).densityStatistics?.maximumDensityBaseLinear == nil)
+    }
+
     @Test func rollRefreshAndRemoval() throws {
         var r = RenderRequest(source: try testScan(160, 96), adjustments: .neutral, target: .thumbnail())
         let initial = try Renderer.analyze(r)
