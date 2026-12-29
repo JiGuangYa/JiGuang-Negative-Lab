@@ -3251,3 +3251,6 @@
 "shortcuts.destination" = "輸出資料夾";
 "shortcuts.importFailed" = "無法儲存新膠卷，請在 JNL 中檢查圖庫。";
 "shortcuts.folderRequired" = "請選擇 JNL 能存取的資料夾。";
+"windows.automation.cli" = "從命令列顯影";
+"windows.automation.shortcuts-export" = "用 PowerShell 顯影並輸出";
+"windows.automation.shortcuts-import" = "將資料夾匯入為一卷";

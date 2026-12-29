@@ -3250,3 +3250,6 @@
 "shortcuts.destination" = "导出文件夹";
 "shortcuts.importFailed" = "未能保存新胶卷，请在 JNL 中检查图库。";
 "shortcuts.folderRequired" = "请选择 JNL 能访问的文件夹。";
+"windows.automation.cli" = "从命令行去色罩";
+"windows.automation.shortcuts-export" = "用 PowerShell 去色罩并导出";
+"windows.automation.shortcuts-import" = "将文件夹导入为一卷";

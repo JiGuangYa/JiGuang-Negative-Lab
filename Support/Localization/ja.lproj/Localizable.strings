@@ -3251,3 +3251,6 @@
 "shortcuts.destination" = "書き出し先フォルダ";
 "shortcuts.importFailed" = "新しいロールを保存できませんでした。JNL でライブラリを確認してください。";
 "shortcuts.folderRequired" = "JNL がアクセスできるフォルダを選んでください。";
+"windows.automation.cli" = "コマンドラインで現像";
+"windows.automation.shortcuts-export" = "PowerShell で現像して書き出す";
+"windows.automation.shortcuts-import" = "フォルダを 1 ロールとして読み込む";

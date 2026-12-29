@@ -3250,3 +3250,6 @@
 "shortcuts.destination" = "Export Folder";
 "shortcuts.importFailed" = "Could not save the new roll. Check the library in JNL.";
 "shortcuts.folderRequired" = "Choose a folder that JNL can access.";
+"windows.automation.cli" = "Develop from the command line";
+"windows.automation.shortcuts-export" = "Develop and export in PowerShell";
+"windows.automation.shortcuts-import" = "Import a folder as one roll";
