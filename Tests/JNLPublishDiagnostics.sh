@@ -33,6 +33,7 @@ cat > Package.swift <<'EOF'
 import PackageDescription
 let package = Package(name: "Fixture", targets: [
     .executableTarget(name: "JiGuangNegativeLab", path: "Sources/JNLApp", exclude: ["Kernels"]),
+    .executableTarget(name: "jnl", path: "Sources/JNLCommandLine"),
     .executableTarget(name: "jnl-studio-cli", path: "Sources/JNLStudioCLI")
 ])
 EOF
@@ -41,6 +42,8 @@ print 'enum UpdateConfiguration { static let publicKey = "0123456789abcdef012345
 print 'print(UpdateConfiguration.publicKey)' > Sources/JNLApp/main.swift
 mkdir -p Sources/JNLStudioCLI
 print 'print("cli")' > Sources/JNLStudioCLI/main.swift
+mkdir -p Sources/JNLCommandLine
+print 'print("0.2.0")' > Sources/JNLCommandLine/main.swift
 cat > scripts/update-signing.swift <<'EOF'
 precondition(CommandLine.arguments.last == "public-key")
 print("0123456789abcdef0123456789abcdef0123456789A=")
@@ -109,6 +112,8 @@ pack_with_plist() {
 }
 
 scripts/build-app.sh release >/dev/null
+codesign --verify --strict "$app/Contents/MacOS/jnl"
+[[ "$("$app/Contents/MacOS/jnl" --version)" == "0.2.0" ]]
 app_plist="$app/Contents/Info.plist"
 if [[ "$(plutil -extract JNLSourceCommit raw -expect string -o - "$app_plist")" != "$second" ]] \
     || plutil -type JNLSourceDirty "$app_plist" >/dev/null 2>&1; then
