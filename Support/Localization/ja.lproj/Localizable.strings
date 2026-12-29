@@ -3244,3 +3244,10 @@
 "cli.input" = "読み込める写真がありません。";
 "cli.original" = "書き出すと入力ファイルが上書きされます。";
 "cli.exists" = "書き出し先に同名のファイルがあります。";
+
+/* Shortcuts */
+"shortcuts.develop" = "現像して書き出す";
+"shortcuts.import" = "フォルダを読み込む";
+"shortcuts.destination" = "書き出し先フォルダ";
+"shortcuts.importFailed" = "新しいロールを保存できませんでした。JNL でライブラリを確認してください。";
+"shortcuts.folderRequired" = "JNL がアクセスできるフォルダを選んでください。";

@@ -1492,17 +1492,8 @@ package final class LibraryStore {
     /// The work behind `importURLs`. Until the photos are in the library it
     /// can be cancelled without a trace.
     func runImport(_ urls: [URL], into targetRollID: UUID?, id: UUID) async {
-        func isCancelled() -> Bool {
-            guard Task.isCancelled else { return false }
-            endImport(id)
-            statusNotice = StudioMessage("studio.importCancelled", "已取消导入")
-            return true
-        }
-        let search = Task.detached(priority: .userInitiated) {
-            urls.flatMap(Self.expandURL).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
-                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        }
-        let found = await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+        func isCancelled() -> Bool { importCancelled(id) }
+        let found = await Self.filesForImport(urls)
         guard !isCancelled() else { return }
         let intake = await prepareCard(found, roll: targetRollID.flatMap(activeRoll))
         guard !isCancelled(), let intake else { return }
@@ -1576,7 +1567,34 @@ package final class LibraryStore {
             }
         }
         let assets = await readImport(groups.flatMap(\.files))
-        guard !isCancelled() else { return }
+        _ = await finishImport(assets, groups: groups, id: id, source: incoming.first, into: targetRollID,
+                               restoring: restoring, undoNotice: intake.undoNotice, detail: detail)
+    }
+
+    private func importCancelled(_ id: UUID) -> Bool {
+        guard Task.isCancelled else { return false }
+        endImport(id)
+        statusNotice = StudioMessage("studio.importCancelled", "已取消导入")
+        return true
+    }
+
+    nonisolated static func filesForImport(_ urls: [URL]) async -> [URL] {
+        let search = Task.detached(priority: .userInitiated) {
+            urls.flatMap(Self.expandURL).filter { StudioGeometry.supportedExtensions.contains($0.pathExtension.lowercased()) }
+                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        }
+        return await withTaskCancellationHandler { await search.value } onCancel: { search.cancel() }
+    }
+
+    /// Interactive import and Shortcuts share the rig, undo, selection and save steps.
+    func finishImport(
+        _ assets: [FilmAsset], groups: [ImportGroup], id: UUID, source: URL?, into targetRollID: UUID? = nil,
+        restoring: Set<UUID> = [], undoNotice: StudioMessage? = nil, detail: StudioMessage = .empty, requiresWrite: Bool = false
+    ) async -> UUID? {
+        let notice = StudioMessage("studio.import", "已导入 %@ 张", assets.count)
+        var detail = detail
+        func isCancelled() -> Bool { importCancelled(id) }
+        guard !isCancelled() else { return nil }
         await awaitBatch()
         let known = Set(targetRollID.flatMap(activeRoll)?.assets.map(\.id) ?? [])
         if let targetRollID {
@@ -1586,23 +1604,23 @@ package final class LibraryStore {
                     try await pipeline.validateFlatFieldProfile(profile, for: Set(assets.map(FlatFieldSource.init)), materializationDimension: 96)
                 } catch {
                     alert = .failure(error)
-                    return
+                    return nil
                 }
                 await awaitBatch()
             }
-            guard !isCancelled() else { return }
+            guard !isCancelled() else { return nil }
             guard let index = rolls.firstIndex(where: { $0.id == targetRollID && $0.removedAt == nil }),
                   rolls[index].flatFieldProfile == profile else {
                 alert = StudioMessage("studio.changed", "导入期间胶卷或平场已更改，请重新导入。")
-                return
+                return nil
             }
-            guard registerUndo("导入胶片到本卷", undoNotice: intake.undoNotice) else { return }
+            guard registerUndo("导入胶片到本卷", undoNotice: undoNotice) else { return nil }
             rolls[index].appendImportedSources(assets)
             selectedRollID = targetRollID
             importedPhotos = rolls[index].assets.map(\.id).filter { !known.contains($0) }
             importedOneRoll = false
         } else {
-            guard !isCancelled() else { return }
+            guard !isCancelled() else { return nil }
             var added: [FilmRoll] = [], rest = assets[...]
             let rig = scanRigs.current.map(preparedRig)
             var skipped = false
@@ -1614,7 +1632,7 @@ package final class LibraryStore {
                     roll.flatFieldProfile = await checkedProfile(rig, photos: roll.assets) { i, name in
                         importState = ImportProgress(completed: offset + i, total: assets.count, filename: name)
                     }
-                    guard !isCancelled() else { return }
+                    guard !isCancelled() else { return nil }
                     skipped = skipped || (rig.profile != nil && roll.flatFieldProfile == nil)
                     for i in roll.assets.indices { rig.apply(to: &roll.assets[i]) }
                 }
@@ -1624,14 +1642,16 @@ package final class LibraryStore {
             if let rig {
                 detail += rigNotice(rig, skipped: skipped)
                 await awaitBatch()
-                guard !isCancelled() else { return }
+                guard !isCancelled() else { return nil }
             }
-            guard registerUndo("导入胶片", undoNotice: intake.undoNotice) else { return }
+            guard !requiresWrite || (!isLibraryWriteProtected && libraryWriter.canWrite()) else { return nil }
+            guard registerUndo("导入胶片", undoNotice: undoNotice) else { return nil }
             rolls += added
             selectedRollID = added.first?.id
             importedPhotos = added.flatMap { $0.assets.map(\.id) }
             importedOneRoll = added.count == 1
         }
+        let importedID = selectedRollID
         endImport(id)
         takeFromTrash(restoring)
         selectedSection = .roll
@@ -1643,7 +1663,7 @@ package final class LibraryStore {
         isShowingOriginal = false
         thumbnails.removeAll(keepingCapacity: true)
         saveLibrary()
-        recordEvent(.imported, source: incoming.first)
+        recordEvent(.imported, source: source)
         statusNotice = notice + detail
         await showOpenedCollection(
             firstID: firstID,
@@ -1655,6 +1675,7 @@ package final class LibraryStore {
             await awaitBatch()
             convertImport()
         }
+        return importedID
     }
 
     /// One photo at once; several as a batch of those that are not done yet.

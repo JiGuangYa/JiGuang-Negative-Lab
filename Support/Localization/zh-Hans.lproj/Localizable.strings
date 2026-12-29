@@ -3243,3 +3243,10 @@
 "cli.input" = "未找到可读取的照片。";
 "cli.original" = "导出会覆盖输入文件。";
 "cli.exists" = "导出文件已存在。";
+
+/* Shortcuts */
+"shortcuts.develop" = "去色罩并导出";
+"shortcuts.import" = "导入文件夹";
+"shortcuts.destination" = "导出文件夹";
+"shortcuts.importFailed" = "未能保存新胶卷，请在 JNL 中检查图库。";
+"shortcuts.folderRequired" = "请选择 JNL 能访问的文件夹。";

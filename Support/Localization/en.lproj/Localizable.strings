@@ -3243,3 +3243,10 @@
 "cli.input" = "No readable photo found.";
 "cli.original" = "The output would replace an input file.";
 "cli.exists" = "Output file already exists.";
+
+/* Shortcuts */
+"shortcuts.develop" = "Develop and Export";
+"shortcuts.import" = "Import Folder";
+"shortcuts.destination" = "Export Folder";
+"shortcuts.importFailed" = "Could not save the new roll. Check the library in JNL.";
+"shortcuts.folderRequired" = "Choose a folder that JNL can access.";

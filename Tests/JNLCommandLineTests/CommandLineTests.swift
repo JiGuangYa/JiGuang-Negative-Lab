@@ -53,7 +53,7 @@ struct CommandLineTests {
     }
 
     // A 24-bit BMP, generated without platform codecs. Each row is 4-byte aligned.
-    private func fixture() throws -> URL {
+    func fixture() throws -> URL {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let folder = root.appendingPathComponent("scans", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

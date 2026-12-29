@@ -77,11 +77,11 @@ package struct FileDevelopment: Sendable {
         return text("windows." + key, preset.name)
     }
 
-    package func preset(_ argument: String?) throws -> Preset? {
+    package func preset(_ argument: String?, allowFile: Bool = true) throws -> Preset? {
         guard let argument else { return nil }
         let file = URL(fileURLWithPath: argument)
         var isDirectory: ObjCBool = false
-        let fromFile = FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory) && !isDirectory.boolValue
+        let fromFile = allowFile && FileManager.default.fileExists(atPath: file.path, isDirectory: &isDirectory) && !isDirectory.boolValue
         let matches = fromFile ? try read(file) : try presets().filter { item in
             [name(item), item.name].contains { $0.caseInsensitiveCompare(argument) == .orderedSame }
         }

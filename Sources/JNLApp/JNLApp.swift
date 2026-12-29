@@ -1,5 +1,6 @@
 import JNLStudio
 import AppKit
+import AppIntents
 import JNLCore
 import SwiftUI
 
@@ -80,8 +81,14 @@ final class JNLApplicationDelegate: NSObject, NSApplicationDelegate {
 // jnl-feature: shell.about
 struct JiGuangNegativeLabApp: App {
     @NSApplicationDelegateAdaptor(JNLApplicationDelegate.self) private var appDelegate
-    @State private var store = LibraryStore()
+    @State private var store: LibraryStore
     @State private var updater = UpdateController()
+
+    init() {
+        let library = LibraryStore()
+        _store = State(initialValue: library)
+        AppDependencyManager.shared.add(dependency: library)
+    }
 
     var body: some Scene {
         Window("JiGuang Negative Lab", id: "library") {
