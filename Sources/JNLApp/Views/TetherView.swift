@@ -74,10 +74,11 @@ struct TetherView: View {
                     Section(text("tether.each", "每收到一张")) {
                         TetherOptions(settings: $store.tetherSettings)
                     }
+                    Section { TetherExportOptions() }
                 }
                 .formStyle(.grouped)
-                .scrollDisabled(true)
-                .fixedSize(horizontal: false, vertical: true)
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: CGFloat(560).withText)
 
                 HStack {
                     Spacer()
@@ -108,7 +109,7 @@ struct TetherView: View {
                 Label(
                     problem == .missing
                         ? text("tether.problem.missing", "这个文件夹打不开，请另选一个")
-                        : text("tether.problem.exportFolder", "这是导出文件夹，请另选一个"),
+                        : TetherExportProblem.overlap.title,
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .foregroundStyle(.orange)
@@ -140,6 +141,77 @@ private struct TetherOptions: View {
     }
 }
 
+// jnl-feature: tether.export
+private struct TetherExportOptions: View {
+    @Environment(LibraryStore.self) private var store
+    var menu = false
+
+    var body: some View {
+        @Bindable var store = store
+        let problem = store.tetherExportProblem
+        Toggle(text("tether.export", "自动导出"), isOn: Binding(
+            get: { store.tetherAutoExports }, set: { store.setTetherAutoExport($0) }
+        ))
+        .disabled(problem != nil)
+        if let problem {
+            Text(problem.title).font(.caption).foregroundStyle(.secondary)
+        }
+        Picker(text("tether.plan", "导出方案"), selection: $store.tetherSettings.exportPlanID) {
+            Text(text("tether.currentRecipe", "当前设置 · %@", ExportPlan.suggestedName(for: store.exportRecipe)))
+                .tag(UUID?.none)
+            ForEach(store.exportPlans.plans) { plan in
+                Text(verbatim: plan.name).tag(Optional(plan.id))
+            }
+        }
+        Picker(text("windows.export.same-name", "同名文件"), selection: $store.exportSameName) {
+            ForEach(StudioOptions.sameNamePolicies) { Text($0.title).tag($0) }
+        }
+        let folder = store.exportDestinationFolder
+        let path = folder.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? text("tether.noFolder", "尚未选择")
+        if menu {
+            Button(text("windows.export.folder", "保存位置") + " · " + path + "…") { store.chooseExportDestinationFolder() }
+        } else {
+            LabeledContent {
+                Button(text(folder == nil ? "tether.choose" : "tether.change", folder == nil ? "选择…" : "更改…")) {
+                    store.chooseExportDestinationFolder()
+                }
+            } label: {
+                Text(text("windows.export.folder", "保存位置"))
+                Text(verbatim: path).lineLimit(1).truncationMode(.middle).help(path)
+            }
+        }
+    }
+}
+
+private struct TetherExportBar: View {
+    @Environment(LibraryStore.self) private var store
+    let progress: TetherExports
+
+    var body: some View {
+        let changed = store.staleTetherExports.count
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 10) {
+                Text(text("tether.exported", "已导出 %@ 张", progress.exported))
+                Text(text("tether.exportFailed", "失败 %@ 张", progress.failed))
+                    .foregroundStyle(progress.failed > 0 ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                Spacer(minLength: 0)
+                if changed > 0 {
+                    Text(text("tether.outdated", "%@ 张待更新", changed))
+                    Button(text("tether.reexport", "重新导出")) { store.reexportTetherChanges() }
+                        .buttonStyle(.glass)
+                        .disabled(store.tetherExportProblem != nil)
+                }
+            }
+            .monospacedDigit()
+            if let problem = progress.stopped {
+                Label(text("tether.exportStopped", "自动导出已停止") + " · " + problem.title, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            }
+        }
+        .padding(.bottom, 7)
+    }
+}
+
 /// Above the photo for as long as photos may come in.
 struct TetherBar: View {
     @Environment(LibraryStore.self) private var store
@@ -147,8 +219,34 @@ struct TetherBar: View {
     let session: TetherSession
 
     var body: some View {
+        VStack(spacing: 0) {
+            receiving.frame(height: 40)
+            if store.tetherAutoExports || session.exports.hasActivity {
+                TetherExportBar(progress: session.exports)
+            }
+        }
+        .textControlSize(.small)
+        .font(.callout)
+        .padding(.leading, 12)
+        .padding(.trailing, 8)
+        .background(AppTheme.canvas)
+        .overlay(alignment: .bottom) { Divider() }
+        .onChange(of: session.received) { old, new in
+            if new > old, store.tetherSettings.playsSound { NSSound(named: "Tink")?.play() }
+        }
+        .task {
+            // The camera software is in front; the folder is looked at anyway.
+            let activity = ProcessInfo.processInfo.beginActivity(
+                options: .userInitiatedAllowingIdleSystemSleep, reason: "Receiving photos"
+            )
+            defer { ProcessInfo.processInfo.endActivity(activity) }
+            while !Task.isCancelled { try? await Task.sleep(for: .seconds(3_600)) }
+        }
+    }
+
+    private var receiving: some View {
         @Bindable var store = store
-        HStack(spacing: 10) {
+        return HStack(spacing: 10) {
             // jnl-feature: tether.status
             HStack(spacing: 8) {
                 Image(systemName: session.isOffline ? "exclamationmark.triangle.fill" : "circle.fill")
@@ -195,6 +293,8 @@ struct TetherBar: View {
             Menu {
                 TetherOptions(settings: $store.tetherSettings)
                 Divider()
+                TetherExportOptions(menu: true)
+                Divider()
                 Button(text("tether.reveal", "在访达中显示文件夹")) { store.platform.reveal(session.folder) }
             } label: {
                 Label(text("windows.tether.options", "联机翻拍选项"), systemImage: "slider.horizontal.3")
@@ -208,24 +308,6 @@ struct TetherBar: View {
             Button(text("windows.tether.stop", "结束")) { store.stopTether() }
                 .buttonStyle(.glass)
                 .help(text("tether.stopHelp", "结束联机翻拍（⌘T）"))
-        }
-        .textControlSize(.small)
-        .font(.callout)
-        .padding(.leading, 12)
-        .padding(.trailing, 8)
-        .frame(height: 40)
-        .background(AppTheme.canvas)
-        .overlay(alignment: .bottom) { Divider() }
-        .onChange(of: session.received) { old, new in
-            if new > old, store.tetherSettings.playsSound { NSSound(named: "Tink")?.play() }
-        }
-        .task {
-            // The camera software is in front; the folder is looked at anyway.
-            let activity = ProcessInfo.processInfo.beginActivity(
-                options: .userInitiatedAllowingIdleSystemSleep, reason: "Receiving photos"
-            )
-            defer { ProcessInfo.processInfo.endActivity(activity) }
-            while !Task.isCancelled { try? await Task.sleep(for: .seconds(3_600)) }
         }
     }
 

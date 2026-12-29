@@ -527,6 +527,7 @@ package final class LibraryStore {
     }
     package var exportDestinationFolder: URL? {
         didSet {
+            tetherDestinationChanged()
             // QA/diagnostic overrides must never leak into saved preferences.
             guard storage.exportDestination == nil else { return }
             platform.defaults.set(exportDestinationFolder?.path, forKey: Self.exportFolderDefaultsKey)
@@ -615,9 +616,14 @@ package final class LibraryStore {
     package var tetherSettings: TetherSettings {
         didSet {
             guard oldValue != tetherSettings else { return }
+            // Starter plans have fresh IDs until first saved.
+            if tetherSettings.exportPlanID != nil, oldValue.exportPlanID != tetherSettings.exportPlanID {
+                platform.defaults.set(try? JSONEncoder().encode(exportPlans), forKey: Self.exportPlansDefaultsKey)
+            }
             platform.defaults.set(try? JSONEncoder().encode(tetherSettings), forKey: Self.tetherDefaultsKey)
         }
     }
+    var tetherDestinationProblem: TetherExportProblem?
     @ObservationIgnored var tetherWatch = FolderWatch()
     @ObservationIgnored var tetherTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// When photos came in that no undo step knows about.
@@ -2530,6 +2536,7 @@ package final class LibraryStore {
                     == asset.adjustments.resolvedNegativeConversionMethod {
                     mutateAsset(asset.id) { $0.filmAnalysis = analysis }
                     takeAwaitedRollWhites()
+                    exportMeasuredArrival(asset.id)
                     saveLibrary()
                 }
                 // A temporary editing variant or a changed input must never
@@ -2724,6 +2731,7 @@ package final class LibraryStore {
                     }
                     mutateAsset(assetID) { $0.filmAnalysis = analysis }
                     takeAwaitedRollWhites()
+                    exportMeasuredArrival(asset.id)
                     saveLibrary()
                     var rendered = fingerprint
                     rendered.analysis = analysis

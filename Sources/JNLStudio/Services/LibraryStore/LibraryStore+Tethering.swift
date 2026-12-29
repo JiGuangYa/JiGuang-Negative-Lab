@@ -11,6 +11,9 @@ package struct TetherSettings: Codable, Equatable, Sendable {
     package var followsNewest = true
     /// Look at the film, not at the screen: a sound says the photo is in.
     package var playsSound = true
+    /// Absent in earlier settings and when switched off.
+    package var autoExport: Bool?
+    package var exportPlanID: UUID?
 
     package init() {}
 }
@@ -35,7 +38,7 @@ package struct TetherDraft: Equatable, Sendable {
     }
 
     package fileprivate(set) var folder: URL?
-    package fileprivate(set) var problem: TetherProblem?
+    package internal(set) var problem: TetherProblem?
     /// Photos already in the folder that the library does not have.
     package fileprivate(set) var existing = 0
     package var includesExisting = false
@@ -80,6 +83,7 @@ package struct TetherSession: Equatable, Sendable {
     package fileprivate(set) var pending = 0
     package fileprivate(set) var isOffline = false
     package fileprivate(set) var failures: [Failure] = []
+    package internal(set) var exports = TetherExports()
 
     package var status: TetherStatus { isOffline ? .offline : pending > 0 ? .receiving : .waiting }
 }
@@ -99,6 +103,8 @@ package extension LibraryStore {
         guard tether == nil else { return }
         let roll = activeRoll(rollID ?? selectedRollID).map { TetherDraft.Target(id: $0.id, name: $0.name) }
         tetherDraft = TetherDraft(roll: roll, usesRoll: rollID != nil && roll != nil)
+        if tetherExportPlan == nil { tetherSettings.exportPlanID = nil }
+        refreshTetherDestination()
         if let path = platform.defaults.string(forKey: Self.tetherFolderDefaultsKey) {
             let folder = URL(fileURLWithPath: path, isDirectory: true)
             if FileManager.default.fileExists(atPath: folder.path) { setTetherFolder(folder) }
@@ -117,12 +123,13 @@ package extension LibraryStore {
         tetherDraft?.existing = 0
         tetherDraft?.includesExisting = false
         tetherDraft?.files = []
-        guard folder.standardizedFileURL.path != exportDestinationFolder?.standardizedFileURL.path else {
+        guard !conflictsWithExports(folder) else {
             // Every export would come back as a new negative.
             tetherDraft?.problem = .exportFolder
             return nil
         }
         tetherDraft?.problem = nil
+        refreshTetherDestination()
         let exports = exportDestinationFolder
         return Task { [weak self] in
             let files = await Self.look(in: folder, leavingOut: exports)
@@ -145,6 +152,8 @@ package extension LibraryStore {
     @discardableResult
     func startTether() -> Task<Void, Never>? {
         guard tether == nil, let draft = tetherDraft, draft.canStart, let folder = draft.folder else { return nil }
+        guard !conflictsWithExports(folder) else { tetherDraft?.problem = .exportFolder; return nil }
+        refreshTetherDestination()
         platform.defaults.set(folder.path, forKey: Self.tetherFolderDefaultsKey)
         tetherDraft = nil
         let target = draft.usesRoll ? draft.roll : nil
@@ -154,6 +163,7 @@ package extension LibraryStore {
         session.rollID = target?.id
         if target == nil { session.rig = scanRigs.current.map(preparedRig) }
         tether = session
+        tetherWatch = FolderWatch(known: allAssets.map(\.url))
         recordEvent(.tethered)
         let id = session.id, takesAll = draft.includesExisting, seen = draft.files
         let task = Task { [weak self] in
@@ -220,32 +230,37 @@ package extension LibraryStore {
 
     private func watchTetherFolder(_ id: UUID, takingAll: Bool, seen: [URL]) async {
         guard let folder = tether?.folder, let began = tether?.began else { return }
-        var known = allAssets.map(\.url)
         if !takingAll {
             // A slow drive takes a while to list. What was written since the
             // session began is its first photo, not an old one. The clock of a
             // file is coarse: two seconds on FAT, some milliseconds on Windows.
             let existing = await Self.look(in: folder, leavingOut: exportDestinationFolder) ?? []
-            known += seen + existing.filter { $0.modified < began - 2 }.map(\.url)
+            guard !Task.isCancelled, tether?.id == id else { return }
+            for url in seen + existing.filter({ $0.modified < began - 2 }).map(\.url) { tetherWatch.finish(url) }
         }
-        tetherWatch = FolderWatch(known: known)
         while !Task.isCancelled {
             try? await Task.sleep(for: tetherInterval)
             let files = await Self.look(in: folder, leavingOut: exportDestinationFolder)
-            guard !Task.isCancelled, let session = tether, session.id == id else { return }
-            guard let files else {
-                if !session.isOffline { tether?.isOffline = true }
-                continue
-            }
-            if session.isOffline {
-                tether?.isOffline = false
-                checkSources()
-            }
-            let ready = tetherWatch.ready(files, at: .now)
-            countPending()
-            guard !ready.isEmpty else { continue }
-            await receive(ready, for: id)
+            await pollTether(files, at: .now, for: id)
         }
+    }
+
+    /// One directory listing and its clock reading. A disconnect keeps the
+    /// watcher and the export ledger of this session intact.
+    internal func pollTether(_ files: [WatchedFile]?, at now: Date, for id: UUID) async {
+        guard !Task.isCancelled, let session = tether, session.id == id else { return }
+        if tetherSettings.autoExport == true { refreshTetherDestination() }
+        guard let files else {
+            if !session.isOffline { tether?.isOffline = true }
+            return
+        }
+        if session.isOffline {
+            tether?.isOffline = false
+            checkSources()
+        }
+        let ready = tetherWatch.ready(files, at: now)
+        countPending()
+        if !ready.isEmpty { await receive(ready, for: id) }
     }
 
     private func countPending() {
@@ -328,6 +343,7 @@ package extension LibraryStore {
         tether?.received += ids.count
         tether?.receivedIDs.formUnion(ids)
         tether?.latestID = newest
+        registerTetherExports(roll.assets[count...], after: session.received)
         countPending()
         let follows = canShowArrival(in: session) && (isFirst || isShowing(roll: roll.id))
             && (!isShowing(roll: roll.id) || filteredAssets.contains { $0.id == newest })
@@ -340,8 +356,11 @@ package extension LibraryStore {
             statusNotice = statusNotice + rigNotice(initialRig, skipped: initialRig.profile != nil && initialProfile == nil)
         }
         // The analysis of every frame counts for the film base of the roll.
-        for id in ids where !Task.isCancelled && id != selectedAssetID {
-            if let asset = asset(withID: id) { await loadThumbnail(for: asset) }
+        for photo in ids where !Task.isCancelled && tether?.id == id {
+            if photo != selectedAssetID, let asset = asset(withID: photo) { await loadThumbnail(for: asset) }
+            // Slides have no negative analysis. Also handles an analysis
+            // already supplied by another renderer.
+            exportMeasuredArrival(photo)
         }
     }
 

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { GuideLink } from './Guide'
 import { Folder20Regular, Options20Regular, Warning16Regular, Warning20Filled } from '@fluentui/react-icons'
 import { B, below, Check, Menu, Pick, Sheet, type Position } from './design/Controls'
-import type { TetherCommand, TetherSettings } from './bridge/generated/studio'
+import { sameNamePolicies } from './bridge/generated/spec'
+import type { TetherCommand, TetherSettings, TetherState } from './bridge/generated/studio'
 import { t } from './i18n'
 import { command, useUI } from './store'
 import s from './Tether.module.css'
@@ -31,6 +32,49 @@ function Toggles({ settings }: { settings: TetherSettings }) {
   )
 }
 
+function ExportOptions({ tether }: { tether: TetherState }) {
+  const plans = useUI((u) => u.state.exportPlans.plans)
+  const policy = useUI((u) => u.state.exportSameName)
+  const { settings, destination, exportProblem } = tether
+  const reason = exportProblem && t('tether.exportProblem.' + exportProblem)
+  return (
+    <>
+      <Check
+        data-feature="tether.export"
+        value={tether.autoExports}
+        disabled={!!reason}
+        hint={reason}
+        title={reason}
+        change={(value) => send({ action: 'settings', settings: { ...settings, autoExport: value || undefined } })}
+      />
+      <Pick
+        label={t('tether.plan')}
+        value={settings.exportPlanID ?? ''}
+        options={['', ...plans.map((p) => p.id)]}
+        format={(id) => plans.find((p) => p.id === id)?.name ?? t('tether.currentRecipe', tether.recipeName)}
+        change={(id) => send({ action: 'settings', settings: { ...settings, exportPlanID: id || undefined } })}
+      />
+      <Pick
+        label={t('export.same-name')}
+        value={policy}
+        options={sameNamePolicies}
+        format={(v) => t('sameName.' + v)}
+        change={(sameName) => send({ action: 'settings', settings, sameName })}
+      />
+      <div className={'row ' + s.folder}>
+        <Folder20Regular />
+        <span className="grow">
+          {t('export.folder')}
+          <small className="cut" data-tip={destination}>{destination ?? t('tether.noFolder')}</small>
+        </span>
+        <B label={t('tether.destination')} onClick={() => send({ action: 'destination' })}>
+          {t(destination ? 'tether.change' : 'tether.choose')}
+        </B>
+      </div>
+    </>
+  )
+}
+
 /** Where the camera's software saves to, and what happens to each photo. */
 export function Tether() {
   const rig = useUI((u) => u.state.defaultRigName)
@@ -45,6 +89,7 @@ export function Tether() {
   return (
     <Sheet
       data-feature="tether.setup"
+      width={680}
       extra={<GuideLink topic="tether" />}
       title={t('tether.title')}
       close={close}
@@ -89,7 +134,7 @@ export function Tether() {
           )}
         </section>
         <small className={s.hint}>{t('tether.hint')}</small>
-        <section>
+        <section className={s.paired}>
           {!draft.usesRoll && rig && <small>{t('rig.default', rig)}</small>}
           {draft.roll !== undefined && (
             <Pick
@@ -117,8 +162,11 @@ export function Tether() {
           )}
         </section>
         <h2>{t('tether.each')}</h2>
-        <section>
+        <section className={s.paired}>
           <Toggles settings={tether.settings} />
+        </section>
+        <section className={s.outputs}>
+          <ExportOptions tether={tether} />
         </section>
       </div>
     </Sheet>
@@ -163,54 +211,81 @@ export function TetherBar() {
   const { status, failures, unseen, warnings } = session
   return (
     <div className={s.bar} data-status={status}>
-      <span className={s.status} data-feature="tether.status" role="status" data-tip={session.folder}>
-        {status === 'offline' ? <Warning20Filled className="warn" /> : <i />}
-        <strong className="cut">{session.roll}</strong>
-        <span className="cut">
-          {status === 'offline' || status === 'receiving'
-            ? t('tether.' + status)
-            : count
-              ? t('tether.received', count)
-              : t('tether.waiting')}
+      <div className={s.receiving}>
+        <span className={s.status} data-feature="tether.status" role="status" data-tip={session.folder}>
+          {status === 'offline' ? <Warning20Filled className="warn" /> : <i />}
+          <strong className="cut">{session.roll}</strong>
+          <span className="cut">
+            {status === 'offline' || status === 'receiving'
+              ? t('tether.' + status)
+              : count
+                ? t('tether.received', count)
+                : t('tether.waiting')}
+          </span>
         </span>
-      </span>
-      {failures.length > 0 && (
-        <span
-          className={'warn cut ' + s.failed}
-          data-feature="tether.failures"
-          data-tip={failures
-            .slice(-8)
-            .map((f) => f.filename + ' · ' + t('tether.failure.' + f.reason))
-            .join('\n')}
-        >
-          {t('tether.failed', failures.length)}
-        </span>
-      )}
-      {warnings && (
-        <span className={'cut ' + s.scan} data-feature="tether.scan-warning" role="status" data-tip={[...warnings.map((x) => t('scan.' + x)), t('tether.scanHint')].join('\n')}>
-          <Warning16Regular />
-          {warnings.map((x) => t('scan.brief.' + x)).join(' · ')}
-        </span>
-      )}
-      <span className="grow" />
-      {count > 0 && (
+        {failures.length > 0 && (
+          <span
+            className={'warn cut ' + s.failed}
+            data-feature="tether.failures"
+            data-tip={failures
+              .slice(-8)
+              .map((f) => f.filename + ' · ' + t('tether.failure.' + f.reason))
+              .join('\n')}
+          >
+            {t('tether.failed', failures.length)}
+          </span>
+        )}
+        {warnings && (
+          <span className={'cut ' + s.scan} data-feature="tether.scan-warning" role="status" data-tip={[...warnings.map((x) => t('scan.' + x)), t('tether.scanHint')].join('\n')}>
+            <Warning16Regular />
+            {warnings.map((x) => t('scan.brief.' + x)).join(' · ')}
+          </span>
+        )}
+        <span className="grow" />
+        {count > 0 && (
+          <B
+            data-feature="tether.newest"
+            className={unseen ? s.unseen : ''}
+            label={unseen ? t('tether.unseen', unseen) : t('tether.newest')}
+            onClick={() => send({ action: 'newest' })}
+          />
+        )}
         <B
-          data-feature="tether.newest"
-          className={unseen ? s.unseen : ''}
-          label={unseen ? t('tether.unseen', unseen) : t('tether.newest')}
-          onClick={() => send({ action: 'newest' })}
+          data-feature="tether.options"
+          icon={<Options20Regular />}
+          active={!!menu}
+          onClick={(e) => open(menu ? undefined : below(e.currentTarget))}
         />
+        <B data-feature="tether.stop" title={t('tether.stopHelp')} onClick={() => send({ action: 'stop' })} />
+      </div>
+      {(tether.autoExports || session.exported > 0 || session.exportFailed > 0 || session.stopped) && (
+        <div className={s.exports} role="status">
+          <span>{t('tether.exported', session.exported)}</span>
+          <span className={session.exportFailed ? 'warn' : ''}>{t('tether.exportFailed', session.exportFailed)}</span>
+          {session.outdated > 0 && (
+            <>
+              <span className="grow" />
+              <span>{t('tether.outdated', session.outdated)}</span>
+              <B
+                label={t('tether.reexport')}
+                disabled={!!tether.exportProblem}
+                title={tether.exportProblem && t('tether.exportProblem.' + tether.exportProblem)}
+                onClick={() => send({ action: 'reexport' })}
+              />
+            </>
+          )}
+          {session.stopped && (
+            <span className="warn">{t('tether.exportStopped')} · {t('tether.exportProblem.' + session.stopped)}</span>
+          )}
+        </div>
       )}
-      <B
-        data-feature="tether.options"
-        icon={<Options20Regular />}
-        active={!!menu}
-        onClick={(e) => open(menu ? undefined : below(e.currentTarget))}
-      />
-      <B data-feature="tether.stop" title={t('tether.stopHelp')} onClick={() => send({ action: 'stop' })} />
       {menu && (
         <Menu point={menu} close={() => open(undefined)}>
           <Toggles settings={tether.settings} />
+          <hr />
+          <div className={s.exportOptions}>
+            <ExportOptions tether={tether} />
+          </div>
           <hr />
           <B label={t('tether.reveal')} onClick={() => send({ action: 'reveal' })} />
         </Menu>

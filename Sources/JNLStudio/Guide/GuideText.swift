@@ -538,6 +538,14 @@ JNL 不直接控制相机。它盯着一个文件夹，相机软件把照片存�
 - 最新一张过曝、欠曝或者可能失焦时会提醒你，趁底片还在片夹里可以重拍。
 
 再选一次同一个命令就会结束，已经收进来的照片都留在图库里。
+
+<!-- topic: tether-export -->
+## 边拍边导出
+打开“自动去色罩”，选一个能写入的导出文件夹，再选当前设置或一个已存的导出方案。监视和导出文件夹不能相同，也不能互相包含。检查同名文件的处理方式，再打开“自动导出”。
+
+每张新照片首次分析完成后就会加入导出队列。联机栏显示已导出和失败的张数。如果整卷的片基、白点或共用密度范围改变了照片的样子，联机栏会提示有几张需要更新。点“重新导出”只更新这几张，仍按选好的方式处理同名文件。
+
+磁盘已满或找不到导出文件夹时，自动导出会停止，收片照常。检查队列后，可以在联机翻拍选项里重新打开自动导出。结束联机翻拍后，队列里的照片会继续导出。
 """#)
 
     private static let chinese17 = Chapter(id: "17-backup-moving", text: #"""
@@ -1388,6 +1396,14 @@ JNL does not control the camera. It watches a folder, and takes in every photo t
 - JNL warns you if the newest copy is overexposed, underexposed or perhaps out of focus, while the film is still in the holder.
 
 Choose the same command again to stop. The photos stay in the library.
+
+<!-- topic: tether-export -->
+## Export as you shoot
+Turn on “Convert negatives”, choose a writable export folder and select the current recipe or one saved export plan. Keep the watched folder and the export folder separate, with neither inside the other. Check what to do if a file exists, then turn on “Auto export”.
+
+Each new photo joins the export queue once its first analysis finishes. The bar counts exports and failures. If the roll’s film base, white point or shared range changes a picture, the bar counts it as out of date. Choose “Export again” to update just those photos using the same file conflict rule.
+
+A full disk or a missing folder stops auto export. Photos keep coming in. Check the queue, then turn auto export back on in the capture options. Ending capture lets queued files finish.
 """#)
 
     private static let english17 = Chapter(id: "17-backup-moving", text: #"""

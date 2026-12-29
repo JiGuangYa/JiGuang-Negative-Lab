@@ -8019,6 +8019,19 @@
     ]
   },
   {
+    "id": "tether.export",
+    "area": "tether",
+    "titleZh": "联机翻拍自动导出",
+    "titleEn": "Auto export during tethered capture",
+    "mac": "Sources/JNLApp/Views/TetherView.swift#TetherExportOptions",
+    "windows": "ui/src/Tether.tsx#ExportOptions",
+    "tests": [
+      "Tests/JNLStudioTests/TetherExportTests.swift",
+      "Tests/JNLStudioBridgeTests/TetherExportBridgeTests.swift",
+      "ui/e2e/tether.spec.ts"
+    ]
+  },
+  {
     "id": "tether.sound",
     "area": "tether",
     "titleZh": "收到照片时播放提示音",

@@ -282,7 +282,12 @@ extension StudioBridge {
                 if let includesExisting = c.includesExisting { s.tetherDraft?.includesExisting = includesExisting }
             case .settings:
                 guard let settings = c.settings else { throw StudioError.invalid }
+                let changed = s.tetherSettings.autoExport != settings.autoExport
                 s.tetherSettings = settings
+                if changed { s.setTetherAutoExport(settings.autoExport == true) }
+                if let policy = c.sameName { s.exportSameName = policy }
+            case .destination: s.chooseExportDestinationFolder()
+            case .reexport: s.reexportTetherChanges()
             case .start: s.startTether()
             case .stop: s.stopTether()
             case .newest: s.showNewestTethered()
@@ -777,7 +782,9 @@ extension StudioBridge {
             let assets = c.ids.compactMap(s.asset(id:))
             guard assets.count == c.ids.count else { throw StudioError.invalid }
             if let reason = s.exportQueueProtectionNotice { throw StudioError.localized("readonly", reason) }
-            s.exportDestinationFolder = try path(c.folder)
+            let folder = try path(c.folder)
+            guard s.acceptExportFolder(folder) else { return }
+            s.exportDestinationFolder = folder
             s.exportRecipe = c.recipe.normalized
             if let policy = c.sameName { s.exportSameName = policy }
             if !assets.isEmpty { s.enqueueExportDraft(photos: assets) }
