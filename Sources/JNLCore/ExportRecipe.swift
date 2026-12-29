@@ -125,7 +125,13 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         didSet { if picture == .finished { picture = nil } }
     }
 
-    public var isFlatMaster: Bool { picture == .flatMaster }
+    /// Separate flag so existing JPEG, TIFF and flat master recipes retain
+    /// their wire representation. Only concrete jobs fix the encoding.
+    public var linearDNG: Bool?
+
+    public var isLinearDNG: Bool { linearDNG == true }
+    public var isFlatMaster: Bool { picture == .flatMaster && !isLinearDNG }
+    public var isNegativeMaster: Bool { isFlatMaster || isLinearDNG }
 
     /// TIFF tag 270 is technical information, independent of catalogue XMP.
     public var imageDescription: String? {
@@ -150,7 +156,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         frame: ExportFrame? = nil,
         sharpening: ExportSharpening? = nil,
         printSize: ExportPrintSize? = nil,
-        picture: ExportPicture? = nil
+        picture: ExportPicture? = nil,
+        linearDNG: Bool? = nil
     ) {
         self.format = format
         self.bitDepth = bitDepth
@@ -164,7 +171,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         self.frame = frame
         self.sharpening = sharpening
         self.printSize = printSize
-        self.picture = picture == .flatMaster ? picture : nil
+        self.linearDNG = linearDNG == true ? true : nil
+        self.picture = linearDNG != true && picture == .flatMaster ? picture : nil
     }
 
     public var resolvedEmbedsMetadata: Bool { embedsMetadata ?? true }
@@ -208,11 +216,11 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     /// free-form values safe to persist and use as filenames.
     public var normalized: ExportRecipe {
         var value = normalizedDraft
-        if value.isFlatMaster {
+        if value.isNegativeMaster {
             value.format = .tiff
             value.bitDepth = .sixteen
             value.colorSpace = .sRGB // Primaries only. The transfer curve is identity.
-            value.filenameSuffix = "-flat"
+            value.filenameSuffix = value.isLinearDNG ? "-negative" : "-flat"
             value.grayscale = nil
             value.sharpening = nil
             value.frame = nil
@@ -224,7 +232,8 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
     /// switch. Only a concrete export job bakes in the fixed encoding above.
     public var normalizedDraft: ExportRecipe {
         var value = self
-        if value.picture == .finished { value.picture = nil }
+        if value.linearDNG == false { value.linearDNG = nil }
+        if value.picture == .finished || value.isLinearDNG { value.picture = nil }
         if value.grayscale == false { value.grayscale = nil }
         if value.format == .jpeg {
             value.bitDepth = .eight
@@ -241,13 +250,13 @@ public struct ExportRecipe: Codable, Hashable, Sendable {
         return value
     }
 
-    public var fileExtension: String { format.fileExtension }
+    public var fileExtension: String { isLinearDNG ? "dng" : format.fileExtension }
 
     /// Grading and looks follow the monochrome conversion. All film edge
     /// tones and the non-white gallery boards contain some colour as well.
     /// Keep the selected RGB space for every ineligible picture.
     public func forOutput(_ adjustments: FilmAdjustments, isConverted: Bool, hasColorLook: Bool) -> Self {
-        if isFlatMaster { return normalized }
+        if isNegativeMaster { return normalized }
         guard grayscale == true else { return self }
         var result = self
         let a = adjustments.rendered

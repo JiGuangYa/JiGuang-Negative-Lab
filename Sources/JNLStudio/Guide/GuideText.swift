@@ -514,6 +514,12 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 
 要在别的软件里调色，在“画面”中选“平光母片”。JNL 只为已去色罩的负片写出文件名以 `-flat.tif` 结尾的 16 位 TIFF。保留画框、裁剪、拉直、旋转和除尘，略去白平衡、影调、曲线、混色、调色、LUT、蒙版、黑白调色、锐化和留白。打开时保留嵌入的密度配置文件。将母片存成方案，切回“成品”选 JPEG，再勾选母片方案，即可一次导出两份。
 
+要在其他 RAW 软件里反转底片，在“画面”中选“线性负片 DNG”。JNL 按已去色罩负片的取景生成一份 `-negative.dng`，打开时仍是负像。保留平场校正、除尘、裁剪、拉直、方向和所选尺寸，略去反转、调色、片边、留白和锐化。反转片、外修副本和未去色罩的画格会跳过。
+
+16 位 RGB 记录的是解码后的线性扫描光量，采用 sRGB 原色和 D65 白点。它无法还原传感器原始采样或拍摄时的场景，也没有套用平光 TIFF 的光学密度变换。白点以上预留一档，超出 0 至 2 的数值会被截断。若软件忽略 +1 EV 的基准曝光，请手动增加一档。比较效果前请关闭自动影调。每边须为 22 至 64000 像素，文件须小于 4 GiB。
+
+**This product includes DNG technology under license by Adobe.**
+
 下次用同样的设置，选[按上次设置导出](app:command/exportPrevious)。
 
 <!-- topic: print-size -->
@@ -1435,6 +1441,12 @@ Choose **Preview JPEG at 100%** to inspect the first ready photo with the main J
 The sample’s byte count covers the complete JPEG. JNL estimates the other files by output dimensions, with rough figures for extra plans and different colour modes. Grain and detail can change the result. Totals round up to whole kB (1,000 bytes), exclude same-name skips and flag missing sizes. The separate disk-space check accounts for replaced files. Preview is unavailable above 100 million source or output pixels, above 128 MiB per JPEG or when memory is tight. The platform’s scan limit also applies.
 
 For grading in another app, choose **Picture → Flat master**. JNL writes a 16-bit TIFF ending in `-flat.tif` for each developed negative. It keeps framing, crop, straightening, rotation and dust repairs. It skips white balance, tone, curves, the mixer, grading, LUTs, masks, black-and-white toning, sharpening and margins. Keep the embedded density profile when opening it. To get both files, save the master as a plan, switch back to **Finished**, choose JPEG and tick the master plan.
+
+To invert a scan in another RAW developer, choose **Picture → Linear negative DNG**. JNL uses the framing of each developed negative and saves a new `-negative.dng`. The file still looks negative. It keeps flat-field correction, dust repairs, crop, straightening, orientation and the selected size. It omits inversion, colour edits, film edges, margins and sharpening. Slides, retouched copies and undeveloped frames are skipped.
+
+The 16-bit RGB samples store linear scan light in sRGB primaries (D65). The scanner or camera decoder has already interpreted the input. The original sensor mosaic and the scene in front of the film cannot be recovered. Unlike the flat TIFF, this file contains no optical density transform. JNL reserves one stop above white. Values outside 0–2 are clipped. If your developer ignores the +1 EV baseline, raise exposure one stop. Disable automatic tone adjustments before comparing applications. Each side must be 22–64,000 pixels and the file must fit below 4 GiB.
+
+**This product includes DNG technology under license by Adobe.**
 
 Next time, [Export with Previous Settings](app:command/exportPrevious) does the same again.
 

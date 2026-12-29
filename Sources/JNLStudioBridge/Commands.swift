@@ -823,6 +823,9 @@ extension StudioBridge {
                 publish()
                 return
             }
+            if s.includesLinearDNG(c.recipe) {
+                guard s.isShowingExportSetup, c.ids == s.exportDraftAssets.map(\.id) else { throw StudioError.invalid }
+            }
             guard s.useExportDestination(folder) else { return }
             s.exportRecipe = c.recipe.normalizedDraft
             if let policy = c.sameName { s.exportSameName = policy }

@@ -66,13 +66,20 @@ package enum WindowsImageEncoder {
         let recipe = recipe.forOutput(input.adjustments, isConverted: input.isConverted && !input.isSlide, hasColorLook: input.colorLook != nil)
         let gray = recipe.grayscale == true
         request.target = .export(recipe)
-        let profile = recipe.outputProfile
         let rows = 64
         var writer: OpaquePointer?
         var catalog = recipe.embedded(metadata)
         let dated = catalog?.originalTime != nil
         let camera = try (kind == 0 || (kind == 1 && dated) ? sourceURL : nil).map { try CameraEXIF(source: $0) }
         if dated, let scan = camera?.scanTime { catalog?.digitizedAt = scan }
+        if recipe.isLinearDNG {
+            return try LinearDNG.write(to: url, source: sourceURL, recipe: recipe, metadata: catalog, version: version) { append in
+                try Renderer.streamExport(request, tileRows: rows) { y, tile in
+                    try append(y, tile.width, tile.height, tile.data)
+                }
+            }
+        }
+        let profile = recipe.outputProfile
         var exif = Data()
         func check(_ status: Int32) throws {
             // These HRESULTs come specifically from writing the destination.

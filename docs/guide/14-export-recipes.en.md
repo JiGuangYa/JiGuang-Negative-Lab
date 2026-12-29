@@ -24,6 +24,12 @@ The sample’s byte count covers the complete JPEG. JNL estimates the other file
 
 For grading in another app, choose **Picture → Flat master**. JNL writes a 16-bit TIFF ending in `-flat.tif` for each developed negative. It keeps framing, crop, straightening, rotation and dust repairs. It skips white balance, tone, curves, the mixer, grading, LUTs, masks, black-and-white toning, sharpening and margins. Keep the embedded density profile when opening it. To get both files, save the master as a plan, switch back to **Finished**, choose JPEG and tick the master plan.
 
+To invert a scan in another RAW developer, choose **Picture → Linear negative DNG**. JNL uses the framing of each developed negative and saves a new `-negative.dng`. The file still looks negative. It keeps flat-field correction, dust repairs, crop, straightening, orientation and the selected size. It omits inversion, colour edits, film edges, margins and sharpening. Slides, retouched copies and undeveloped frames are skipped.
+
+The 16-bit RGB samples store linear scan light in sRGB primaries (D65). The scanner or camera decoder has already interpreted the input. The original sensor mosaic and the scene in front of the film cannot be recovered. Unlike the flat TIFF, this file contains no optical density transform. JNL reserves one stop above white. Values outside 0–2 are clipped. If your developer ignores the +1 EV baseline, raise exposure one stop. Disable automatic tone adjustments before comparing applications. Each side must be 22–64,000 pixels and the file must fit below 4 GiB.
+
+**This product includes DNG technology under license by Adobe.**
+
 Next time, [Export with Previous Settings](app:command/exportPrevious) does the same again.
 
 <!-- topic: print-size -->

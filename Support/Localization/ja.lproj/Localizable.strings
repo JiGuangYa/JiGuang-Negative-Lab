@@ -482,6 +482,12 @@
 "windows.export.flatMaster" = "フラットマスター";
 "windows.export.flatHint" = "16ビット濃度TIFF（-flat）固定。ホワイトバランス、階調、カーブ、ミキサー、カラー調整、LUT、マスク、白黒調色、シャープネス、余白は適用しません。";
 "windows.export.flatProfile" = "JNL Flat Density";
+"windows.export.linearDNG" = "リニアネガ DNG";
+"windows.export.linear-dng" = "現像済みネガを反転前の 16 ビット画像として書き出します。切り抜きと除塵は反映し、色調整とフレームは省きます。";
+"windows.export.dngProfile" = "リニア sRGB";
+"windows.studio.skippedNegatives" = "現像済みのネガのみ書き出せます。%@ 枚をスキップしました。";
+"windows.studio.negativeSize" = "リニア DNG は各辺が 22～64,000 ピクセル、容量が 4 GiB 未満である必要があります。切り抜きかサイズを調整してください。";
+"windows.studio.negativeChanged" = "元の画像が変わりました。確認してから書き出しキューに再度追加してください。";
 "windows.studio.skippedMasters" = "フラットマスターは現像済みのネガのみです。%@ 枚をスキップしました。";
 "windows.export.fileCount" = "合計 %@ ファイル";
 "windows.export.archive" = "16 bit TIFF で保管";

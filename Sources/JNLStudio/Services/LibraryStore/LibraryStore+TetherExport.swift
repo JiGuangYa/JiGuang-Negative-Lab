@@ -274,7 +274,7 @@ package extension LibraryStore {
         guard !scope.ready.isEmpty else { return }
         let recipe = tetherRecipe.normalized
         // A slide has no master. The bar counts it instead of passing over it.
-        let withoutMaster = recipe.isFlatMaster ? scope.ready.filter { !$0.canExportMaster } : []
+        let withoutMaster = recipe.isNegativeMaster ? scope.ready.filter { !$0.canExportMaster } : []
         tether?.exports.failures.formUnion(withoutMaster.map(\.id))
         enqueueExports(
             scope.ready, recipe: recipe, folder: folder, masterSkips: withoutMaster.count, tetherSequences: session.exports.sequences

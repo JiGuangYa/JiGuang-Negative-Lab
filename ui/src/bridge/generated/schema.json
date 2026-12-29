@@ -519,6 +519,9 @@
         },
         "picture": {
           "$ref": "#/$defs/ExportPicture"
+        },
+        "linearDNG": {
+          "type": "boolean"
         }
       },
       "required": [

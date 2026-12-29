@@ -1170,9 +1170,15 @@ actor ImagePipeline: StudioSourceReader {
             maxDimension: (recipe.maxLongEdge ?? recipe.printSize?.longEdge).map { CGFloat(recipe.frame == nil ? $0 : $0 / 2) },
             colorLook: colorLook,
             rollDensityReference: rollDensityReference,
-            flatMaster: recipe.isFlatMaster
+            flatMaster: recipe.isFlatMaster, linearDNG: recipe.isLinearDNG
         )
         if let step = rendered.missingStep { throw ImagePipelineError.missingRenderStep(step) }
+        if recipe.isLinearDNG {
+            let image = rendered.image
+            let scale = recipe.downscaleFactor(width: image.extent.width, height: image.extent.height)
+            return try writeNegative(resizedForExport(image, scale: scale), to: destination, source: asset.url,
+                                     recipe: recipe, metadata: metadata)
+        }
         let gray = recipe.grayscale == true
         let colorSpace: CGColorSpace
         if recipe.isFlatMaster {
@@ -1255,6 +1261,47 @@ actor ImagePipeline: StudioSourceReader {
             try Task.checkCancellation()
             guard try write(nil) else { throw ImagePipelineError.renderFailed }
             return metadata == nil
+        }
+    }
+
+    /// Halve linear light before the unsigned conversion. The DNG baseline
+    /// restores one stop, including clear film brighter than nominal white.
+    private func writeNegative(_ image: CIImage, to file: URL, source: URL, recipe: ExportRecipe, metadata: ExportMetadata?) throws -> Bool {
+        // Use float intermediates here so the 16-bit scan is not rounded
+        // through a half-float display graph. Leave the preview context alone.
+        let context = CIContext(options: [
+            .workingColorSpace: analysisColorSpace,
+            .workingFormat: CIFormat.RGBAf,
+            .cacheIntermediates: false
+        ])
+        let output = image.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: 0.5, y: 0, z: 0, w: 0),
+            "inputGVector": CIVector(x: 0, y: 0.5, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: 0.5, w: 0)
+        ])
+        let bounds = output.extent.integral
+        let width = Int(bounds.width), height = Int(bounds.height)
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        return try LinearDNG.write(to: file, source: source, recipe: recipe, metadata: metadata, version: version) { append in
+            for first in stride(from: 0, to: height, by: 128) {
+                try Task.checkCancellation()
+                let count = min(128, height - first)
+                let region = CGRect(x: bounds.minX, y: bounds.maxY - CGFloat(first + count),
+                                    width: CGFloat(width), height: CGFloat(count))
+                var data = Data(count: width * count * 8)
+                try autoreleasepool {
+                    try data.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+                        let target = CIRenderDestination(bitmapData: bytes.baseAddress!, width: width, height: count,
+                                                        bytesPerRow: width * 8, format: .RGBA16)
+                        target.colorSpace = analysisColorSpace
+                        target.isFlipped = true
+                        target.isDithered = false
+                        let task = try context.startTask(toRender: output, from: region, to: target, at: .zero)
+                        _ = try task.waitUntilCompleted()
+                    }
+                }
+                try append(first, width, count, data)
+            }
         }
     }
 
@@ -1729,12 +1776,13 @@ actor ImagePipeline: StudioSourceReader {
         colorLook: ColorLook? = nil,
         forceAnalysis: Bool = false,
         rollDensityReference: RollDensityReference? = nil,
-        flatMaster: Bool = false
+        flatMaster: Bool = false,
+        linearDNG: Bool = false
     ) throws -> ProcessedFrame {
         var asset = asset
-        if flatMaster {
+        if flatMaster || linearDNG {
             guard asset.canExportMaster else { throw ImagePipelineError.renderFailed }
-            asset.adjustments = asset.adjustments.forFlatMaster
+            asset.adjustments = linearDNG ? asset.adjustments.forLinearNegative : asset.adjustments.forFlatMaster
         }
         let colorLook = asset.adjustments.pausedSections?.contains(.lut) == true ? nil : colorLook
         asset.adjustments = asset.adjustments.rendered
@@ -1778,7 +1826,7 @@ actor ImagePipeline: StudioSourceReader {
         let framing = source.framing(of: asset, analysis)
         let uprightSource = levelled(healedSource, framing.canvas)
         var image = uprightSource
-        if let resolved = analysis {
+        if let resolved = analysis, !linearDNG {
             image = developNegative(
                 image,
                 analysis: resolved.onCanvas(framing.aperture),
@@ -1793,7 +1841,7 @@ actor ImagePipeline: StudioSourceReader {
 
         let adjustments = framing.canvas == nil ? asset.adjustments : asset.adjustments.afterLevelling
         let aperture = framing.edited
-        if !flatMaster {
+        if !flatMaster && !linearDNG {
             image = finishedDevelopment(image, asset: asset, adjustments: adjustments, aperture: aperture,
                                         canvas: framing.canvas, analysis: analysis, colorLook: colorLook,
                                         sourceFlatFieldRevision: sourceFlatFieldRevision, status: status)

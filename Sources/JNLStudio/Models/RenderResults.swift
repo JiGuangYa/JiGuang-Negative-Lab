@@ -4,6 +4,7 @@ import JNLCore
 package enum ImagePipelineError: StudioMessageError {
     case unsupportedImage(URL)
     case renderFailed
+    case negativeSize, negativeChanged
     case whiteBalanceRequiresConversion
     case invalidWhiteBalanceSample
     case whiteBalanceSampleOutsideAperture
@@ -24,6 +25,8 @@ package enum ImagePipelineError: StudioMessageError {
         switch self {
         case .unsupportedImage(let url): StudioMessage("studio.unsupported", "无法读取图像：%@", url.lastPathComponent)
         case .renderFailed: StudioMessage("studio.render", "图像渲染失败")
+        case .negativeSize: StudioMessage("studio.negativeSize", "线性 DNG 的每边须在 22 至 64000 像素之间，文件须小于 4 GiB。请调整裁剪或尺寸。")
+        case .negativeChanged: StudioMessage("studio.negativeChanged", "导出前后原片有变化。请检查原片，再重新加入导出队列。")
         case .whiteBalanceRequiresConversion: StudioMessage("studio.balanceFirst", "请先完成去色罩，再取样白平衡")
         case .invalidWhiteBalanceSample: StudioMessage("studio.badSample", "该区域过暗或已过曝，请选择有细节的中性区域")
         case .whiteBalanceSampleOutsideAperture: StudioMessage("studio.outside", "白平衡只能在主体画幅内取样")

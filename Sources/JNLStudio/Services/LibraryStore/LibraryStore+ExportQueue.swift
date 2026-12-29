@@ -134,6 +134,7 @@ package extension LibraryStore {
     /// A legacy negative also uses density for a master. Only the probe
     /// changes method. The queue and export history keep the original edits.
     internal func exportRollDensityReference(for asset: FilmAsset, recipe: ExportRecipe) -> RollDensityReference? {
+        if recipe.isLinearDNG { return nil }
         var probe = asset
         if recipe.isFlatMaster { probe.adjustments.negativeConversionMethod = .densityV1 }
         return renderedRollDensityReference(for: probe)
@@ -153,7 +154,7 @@ package extension LibraryStore {
             guard !scope.ready.isEmpty else {
                 cancelExportSetup()
                 if wantsMaster, !scope.skipped.undeveloped.isEmpty {
-                    statusNotice = .skippedMasters(undeveloped.union(scope.skipped.undeveloped).count)
+                    statusNotice = .skippedMasters(undeveloped.union(scope.skipped.undeveloped).count, includesDNG: includesLinearDNG(exportRecipe))
                     return
                 }
                 alert = StudioMessage("studio.noReadyExport", "没有可导出的照片，请检查原片和去色罩状态。")
@@ -188,7 +189,7 @@ package extension LibraryStore {
         }
         if requests.isEmpty, masterSkips > 0 {
             if !automatic { cancelExportSetup() }
-            statusNotice = .skippedMasters(masterSkips)
+            statusNotice = .skippedMasters(masterSkips, includesDNG: includesLinearDNG(recipe))
             return
         }
         let policy = exportSameName
@@ -290,10 +291,11 @@ package extension LibraryStore {
         guard !jobs.isEmpty else {
             if !automatic { cancelExportSetup() }
             statusNotice = StudioMessage("studio.allSkipped", "同名文件都已存在，没有需要导出的照片")
-            if masterSkips > 0 { statusNotice += .literal(" · ") + .skippedMasters(masterSkips) }
+            if masterSkips > 0 { statusNotice += .literal(" · ") + .skippedMasters(masterSkips, includesDNG: includesLinearDNG(recipe)) }
             return
         }
         pendingMasterSkips += masterSkips
+        if masterSkips > 0, includesLinearDNG(recipe) { pendingDNGSkips = true }
         // The photos without a conversion are already among the skipped masters.
         let skippedPhotos = quick
             ? (masterPlanCount(for: recipe) > 0 ? exportDraftSkipped.offline.count : exportDraftSkipped.ids.count) : 0
@@ -310,7 +312,7 @@ package extension LibraryStore {
             : StudioMessage("studio.queuedFiles", "已加入导出队列：%@ 个文件", jobs.count))
             + (skipped > 0 ? StudioMessage("studio.sameNameSkipped", "，跳过 %@ 个已有文件", skipped) : .empty)
         if skippedPhotos > 0 { statusNotice += StudioMessage("studio.skippedPhotos", "，跳过 %@ 张未去色罩或离线的照片", skippedPhotos) }
-        if masterSkips > 0 { statusNotice += .literal(" · ") + .skippedMasters(masterSkips) }
+        if masterSkips > 0 { statusNotice += .literal(" · ") + .skippedMasters(masterSkips, includesDNG: includesLinearDNG(recipe)) }
         if let exportPauseNotice { statusNotice = exportPauseNotice }
         startExportQueueIfNeeded()
     }
@@ -525,6 +527,7 @@ package extension LibraryStore {
         if pendingExportCount == 0 {
             quickExportSkipped = 0
             pendingMasterSkips = 0
+            pendingDNGSkips = false
         }
         statusNotice = pendingExportCount == 0
             ? StudioMessage("studio.queueSavePending", "导出队列未保存，已完成的文件仍保留。请检查磁盘空间和写入权限后重试保存。")
@@ -557,7 +560,7 @@ package extension LibraryStore {
             // gets the roll base now, independent of what was browsed.
             let pending = exportJobs[index]
             if pending.tetherSessionID == nil, pending.rollDensityReference == nil,
-               pending.asset.isConverted,
+               pending.asset.isConverted, !pending.recipe.isLinearDNG,
                pending.recipe.isFlatMaster || pending.asset.adjustments.resolvedNegativeConversionMethod == .densityV1,
                pending.asset.filmAnalysis?.densityStatistics?.hasOwnFilmBorder != true,
                let location = location(of: pending.asset.id) {
@@ -623,6 +626,7 @@ package extension LibraryStore {
             var freeWhileStaged: Int?
             do {
                 try checkTetherDestination(of: job)
+                try job.checkNegativeSource()
                 // Never recreate the mount point of an unplugged disk.
                 if !ExportPause.isDirectory(job.destinationURL.deletingLastPathComponent()) {
                     throw CocoaError(.fileNoSuchFile)
@@ -666,6 +670,7 @@ package extension LibraryStore {
                 while true {
                     try checkTetherDestination(of: exportJobs[current])
                     if replacement != nil, !mayStillReplace(exportJobs[current]) { replacement = nil }
+                    try job.checkNegativeSource()
                     if try output.commit(
                         to: exportJobs[current].destinationURL, replacing: replacement, canPublish: libraryWriter.canWrite
                     ) { break }
@@ -707,7 +712,7 @@ package extension LibraryStore {
                 lastExportedFile = exportJobs[current].destinationURL
                 // Starts with what was known before rendering (a missing LUT).
                 var warnings = [job.failureMessage].compactMap { $0 }
-                if job.asset.wantsRollEdge, edge == nil {
+                if !job.recipe.isLinearDNG, job.asset.wantsRollEdge, edge == nil {
                     warnings.append(L10n.catalogueTitle("filmEdge.exportedBare", fallback: "本卷还没有选片边，照片没有带片边"))
                 }
                 if !metadataWritten {
@@ -768,8 +773,9 @@ package extension LibraryStore {
             statusNotice = StudioMessage("studio.allSkipped", "同名文件都已存在，没有需要导出的照片")
         }
         if pendingExportCount == 0, pendingMasterSkips > 0 {
-            statusNotice += .literal(" · ") + .skippedMasters(pendingMasterSkips)
+            statusNotice += .literal(" · ") + .skippedMasters(pendingMasterSkips, includesDNG: pendingDNGSkips)
             pendingMasterSkips = 0
+            pendingDNGSkips = false
         }
         if pendingExportCount == 0, quickExportSkipped > 0 {
             statusNotice += StudioMessage("studio.skippedPhotos", "，跳过 %@ 张未去色罩或离线的照片", quickExportSkipped)
@@ -1013,7 +1019,7 @@ package extension LibraryStore {
     var exportFilenamePreview: String {
         let recipe = exportRecipe.normalized
         let photos = exportDraftAssets.isEmpty ? [selectedAsset].compactMap { $0 } : exportDraftAssets
-        guard let i = photos.firstIndex(where: { !recipe.isFlatMaster || $0.canExportMaster }) else { return "" }
+        guard let i = photos.firstIndex(where: { !recipe.isNegativeMaster || $0.canExportMaster }) else { return "" }
         let asset = photos[i]
         var number = i + 1
         if i > 0, usesRollFolders, let roll = location(of: asset.id)?.roll {

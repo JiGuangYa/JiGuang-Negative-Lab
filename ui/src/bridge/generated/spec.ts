@@ -2481,6 +2481,14 @@ export const depths = [
   8,
   16
 ] as const
+export const dngEncoding = {
+  "bitDepth": 16,
+  "colorSpace": "sRGB",
+  "filenameSuffix": "-negative",
+  "format": "tiff",
+  "jpegQuality": 0.95,
+  "linearDNG": true
+} as const
 export const editTitles = {
   "addSpot": "source.添加除尘点",
   "addStroke": "source.添加除尘笔刷",
@@ -2550,7 +2558,8 @@ export const editTitles = {
 }
 export const exportPictures = [
   "finished",
-  "flatMaster"
+  "flatMaster",
+  "linearDNG"
 ] as const
 export const filmEdgeFormats = [
   "perforated35",

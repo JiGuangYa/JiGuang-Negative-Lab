@@ -186,7 +186,7 @@ extension FolderWatch {
 
 /// Re-read from the path, without Foundation's URL resource cache. Both
 /// timestamps matter when an editor preserves the last modification date.
-struct SourceFileRevision: Codable, Equatable, Sendable {
+struct SourceFileRevision: Codable, Hashable, Sendable {
     let device: UInt64
     let inode: UInt64
     let size: Int64
@@ -531,7 +531,7 @@ struct ExportFile: Sendable {
         claim = try StagingClaim(jobID)
         // Startup may have missed the pre-attempt layout on an offline volume.
         let legacy = folder.appendingPathComponent(stem + image).path
-        if Self.regularFileDate(legacy) != nil { Self.removeFile(legacy) }
+        if !job.recipe.isLinearDNG, Self.regularFileDate(legacy) != nil { Self.removeFile(legacy) }
         #if os(Windows)
         let handle = try WindowsFile.open(temporaryURL.path, access: UInt32(GENERIC_WRITE), disposition: UInt32(CREATE_NEW))
         CloseHandle(handle)
@@ -931,10 +931,14 @@ struct ExportFile: Sendable {
                 // The outer XMP UUID is random. Older queues embedded XMP
                 // directly into the destination, before staging was added.
                 let target = parts(of: name, after: ".jnl-metadata-")?.suffix
-                // JNL only ever stages JPEG and TIFF output. Anything else
-                // with a similar name is not ours to delete, however old.
-                guard isStagedOutput(target ?? name) else { continue }
                 let owner = parts(of: target ?? name, after: prefix)
+                // DNG can itself be a camera original. No legacy DNG staging
+                // or XMP pass exists. Recognize only our precise attempt name.
+                if !isStagedOutput(target ?? name) {
+                    guard target == nil, let owner,
+                          parts(of: owner.suffix, after: "")?.suffix == "image.dng",
+                          jobs.contains(where: { $0.id == owner.id && $0.recipe.isLinearDNG }) else { continue }
+                }
                 let path = folder.appendingPathComponent(name).path
                 guard let modified = regularFileDate(path) else { continue }
                 if let owner {

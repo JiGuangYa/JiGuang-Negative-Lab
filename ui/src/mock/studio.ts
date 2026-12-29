@@ -57,7 +57,7 @@ import { drawnFrame, guideLines, pictureOf, place } from './geometry'
 import { around } from '../bridge/picture'
 import { clamp } from '../design/Controls'
 import { presetText, studioText, t } from '../i18n'
-import { filename, canExportMaster, outputRecipe, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
+import { filename, canExportMaster, includesDNG, negativeMaster, outputRecipe, component, degrees, frameNumber, prefix, spot } from '../bridge/helpers'
 import { canShareRange, consistency, lightGroups, rangeRole, shareRange, withoutWhite } from './consistency'
 import { densitometer, reading } from './densitometer'
 import { negative } from './negative'
@@ -796,7 +796,7 @@ export function mock(q: URLSearchParams): Transport {
               message: [
                 { key: bad ? 'studio.failed' : 'studio.done', arguments: [String(bad ? exported.failed : exported.completed)] },
                 ...(exported.skippedMasters ? [{ key: 'studio.literal', arguments: [' · '] },
-                  { key: 'studio.skippedMasters', arguments: [String(exported.skippedMasters)] }] : []),
+                  { key: skipKey(state.exportRecipe), arguments: [String(exported.skippedMasters)] }] : []),
               ],
               action: offered,
             },
@@ -814,9 +814,12 @@ export function mock(q: URLSearchParams): Transport {
   let left: FailedPhoto[] = []
   /** The files on the pretended disk. */
   const disk = new Set<string>()
+  function skipKey(recipe: ExportRecipe) {
+    return includesDNG(recipe, state.exportPlans) ? 'studio.skippedNegatives' : 'studio.skippedMasters'
+  }
   function skippedMasters(ids: string[], recipe: ExportRecipe) {
     const { plans, selected } = state.exportPlans
-    if (recipe.picture !== 'flatMaster' && !plans.some((p) => selected.includes(p.id) && p.recipe.picture === 'flatMaster')) return 0
+    if (!negativeMaster(recipe) && !plans.some((p) => selected.includes(p.id) && negativeMaster(p.recipe))) return 0
     const keys = new Set(ids)
     return state.rolls.flatMap((r) => r.assets).filter((a) => keys.has(a.id) && !canExportMaster(a)).length
   }
@@ -847,7 +850,7 @@ export function mock(q: URLSearchParams): Transport {
         asset = r.assets.find((a) => a.id === key)!,
         name = names.get(r.id)
       if (!output) counts.set(r.id, (counts.get(r.id) ?? 0) + 1)
-      if (recipe.picture === 'flatMaster' && !canExportMaster(asset)) return []
+      if (negativeMaster(recipe) && !canExportMaster(asset)) return []
       const base = folder + (name ? '/' + name : '') + destination.slice(folder.length) + '/' +
         filename(asset, r, sequences?.get(key) ?? (name ? counts.get(r.id)! : index + 1), recipe)
       let url = base,
@@ -928,6 +931,7 @@ export function mock(q: URLSearchParams): Transport {
         else if (exportTargets(ids, recipe, folder, policy).some((f) => f.outcome === 'replaced')) reason = 'studio.reviewReplace'
         else {
           const omitted = skippedMasters([...ids, ...undeveloped], recipe)
+          if (includesDNG(recipe, state.exportPlans)) patch({ exportDraftIDs: ids })
           if (omitted) patch({ exportSkipped: { undeveloped, offline } })
           run({ type: 'export', ids, recipe, folder, sameName: policy })
           if (!omitted && undeveloped.length + offline.length) notice(t('studio.queued', ids.length) + t('studio.skippedPhotos', undeveloped.length + offline.length))
@@ -948,7 +952,7 @@ export function mock(q: URLSearchParams): Transport {
       })
     if (undeveloped.length) {
       if (quick && previous && skippedMasters(undeveloped, previous.recipe))
-        return notice(t('studio.skippedMasters', undeveloped.length))
+        return notice(t(skipKey(previous.recipe), undeveloped.length))
       if (!offersConversion) return
       promptReply = (accepted) => {
         if (accepted) batch(undefined, undeveloped, () => beginExport(ids, false))
@@ -3852,8 +3856,8 @@ export function mock(q: URLSearchParams): Transport {
         if (c.action === 'update') return change({ recipe: c.recipe! })
         if (c.action === 'rename') return change({ name: plans.find((p) => p.id === c.id)!.name + ' 2' })
         if (c.action === 'delete') return save({ plans: plans.filter((p) => p.id !== c.id), selected: selected.filter((x) => x !== c.id) })
-        const { format, bitDepth, maxLongEdge, printSize, picture } = outputRecipe(c.recipe!)
-        const name = [picture === 'flatMaster' && t('export.flatMaster'), format.toUpperCase(), format === 'tiff' && bitDepth + '-bit', maxLongEdge && maxLongEdge + ' px', printSize && printTitle(printSize)].filter(Boolean).join(' ')
+        const { format, bitDepth, maxLongEdge, printSize, picture, linearDNG } = outputRecipe(c.recipe!)
+        const name = [picture === 'flatMaster' && t('export.flatMaster'), linearDNG ? 'DNG' : format.toUpperCase(), format === 'tiff' && bitDepth + '-bit', maxLongEdge && maxLongEdge + ' px', printSize && printTitle(printSize)].filter(Boolean).join(' ')
         return save({ plans: [...plans, { id: id(), name, recipe: c.recipe! }] })
       }
       case 'export': {
@@ -3862,6 +3866,8 @@ export function mock(q: URLSearchParams): Transport {
           if (folder !== c.folder) throw Error(t('studio.exportFolderChanged'))
           return patch({ exportSettingsFolder: undefined, exportDestinationFolder: folder, exportRecipe: c.recipe })
         }
+        if (includesDNG(c.recipe, s.exportPlans) && c.ids.join() !== s.exportDraftIDs?.join())
+          throw Error(t('studio.negativeChanged'))
         folderBeforePick = undefined
         const policy = c.sameName ?? s.exportSameName
         const jobs = queueJobs(c.ids, c.recipe, c.folder, policy)
@@ -3869,9 +3875,9 @@ export function mock(q: URLSearchParams): Transport {
         if (jobs.length) {
           previous = { recipe: c.recipe, folder: c.folder, policy }
           exported.skippedMasters += omitted
-        } else if (omitted) notice(t('studio.skippedMasters', omitted))
+        } else if (omitted) notice(t(skipKey(c.recipe), omitted))
         patch({
-          previousExportSummary: previous ? [previous.recipe.picture === 'flatMaster' ? t('export.flatMaster') : previous.recipe.format.toUpperCase(), previous.recipe.maxLongEdge && previous.recipe.maxLongEdge + ' px']
+          previousExportSummary: previous ? [previous.recipe.linearDNG ? t('export.linearDNG') : previous.recipe.picture === 'flatMaster' ? t('export.flatMaster') : previous.recipe.format.toUpperCase(), previous.recipe.maxLongEdge && previous.recipe.maxLongEdge + ' px']
             .filter(Boolean).join(' ') + ' → ' + previous.folder.split('/').pop() : undefined,
           exportDraftIDs: undefined,
           exportSkipped: undefined,

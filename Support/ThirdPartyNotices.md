@@ -1,5 +1,12 @@
 # Third-party notices
 
+## Adobe Digital Negative (DNG)
+
+**This product includes DNG technology under license by Adobe.**
+
+The shared LinearRaw writer implements the [published DNG specification](https://helpx.adobe.com/camera-raw/desktop/dng-and-file-formats/digital-negative.html#dng-specification-patent-license).
+No Adobe SDK or converter is included.
+
 ## Application icon
 
 Since 0.17.0 the application icon (`Support/AppIcon.icon`, a layered Icon
