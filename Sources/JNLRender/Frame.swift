@@ -83,3 +83,14 @@ public extension RenderedPixels {
         try FrameArtwork(picture: width, height, frame: frame, lines: lines, text: text).around(self)
     }
 }
+
+public extension RenderedPixels {
+    /// A JPEG already developed and decoded with its embedded profile.
+    /// Only convert it to the bridge's display space; no render or resize.
+    init(exportProof tile: LinearImage) throws {
+        self = try Renderer.encode(tile.width, tile.height, .displayP3, .eight) { x, y in
+            let p = tile.pixels[y * tile.width + x]
+            return SIMD3(p.x, p.y, p.z)
+        }
+    }
+}

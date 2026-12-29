@@ -1,0 +1,33 @@
+.proof,
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.proof {
+  gap: 8px;
+  padding: 12px 16px;
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: var(--card-radius);
+}
+.name {
+  overflow-wrap: anywhere;
+}
+.stage {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  overflow: auto;
+  background: #141414;
+  color: #eee;
+  border: 1px solid var(--hair);
+  border-radius: 4px;
+}
+.stage canvas {
+  image-rendering: pixelated;
+}
+.stage + .lines {
+  min-height: 40px;
+}

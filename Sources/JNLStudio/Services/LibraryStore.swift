@@ -110,6 +110,7 @@ package final class LibraryStore {
     package var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
+            if exportProof != nil { cancelExportProof() }
             cachedSelection = nil
             originalHold = nil
             speedEditSession = nil
@@ -153,6 +154,7 @@ package final class LibraryStore {
     package var selectedAssetIDs: Set<UUID> = [] {
         didSet {
             guard oldValue != selectedAssetIDs else { return }
+            if exportProof != nil { cancelExportProof() }
             cachedSelection = nil
             presetBlend = nil
         }
@@ -543,6 +545,7 @@ package final class LibraryStore {
         didSet {
             // Settings › 导出 edits must survive a quit without exporting.
             guard oldValue != exportRecipe, !isLoadingExportQueue else { return }
+            if exportProofRecipe != nil, exportProofRecipe != exportRecipe.normalized { cancelExportProof() }
             guard canWriteExportQueue else { return }
             hasUnwrittenExportChanges = true
             exportRecipeSaveTask?.cancel()
@@ -574,7 +577,9 @@ package final class LibraryStore {
             platform.defaults.set(exportDestinationFolder?.path, forKey: Self.exportFolderDefaultsKey)
         }
     }
-    package var isShowingExportSetup = false
+    package var isShowingExportSetup = false {
+        didSet { if !isShowingExportSetup { cancelExportProof() } }
+    }
     package var isShowingExportQueue = false
     /// See `LibraryStore+ContactSheet.swift`.
     package internal(set) var contactSheet: ContactSheetSession?
@@ -789,7 +794,17 @@ package final class LibraryStore {
     @ObservationIgnored private var pendingThumbnailID: UUID?
     @ObservationIgnored var batchTask: Task<Void, Never>? { didSet { updateActivity() } }
     @ObservationIgnored var exportQueueTask: Task<Void, Never>? { didSet { updateActivity() } }
-    package var exportDraftAssets: [FilmAsset] = []
+    package var exportDraftAssets: [FilmAsset] = [] {
+        didSet { if exportProof != nil { cancelExportProof() } }
+    }
+    package internal(set) var exportProof: ExportProofState?
+    package internal(set) var exportProofImage: StudioImage?
+    var exportProjection: ExportProjection?
+    var exportProofRecipe: ExportRecipe?
+    @ObservationIgnored var exportProofSample: ExportProofSample?
+    @ObservationIgnored var exportProofTask: Task<Void, Never>?
+    @ObservationIgnored var proofDelay = Duration.milliseconds(240)
+    let proofLane = ExportProofLane()
     /// What was asked for as well but cannot be exported yet.
     package var exportDraftSkipped = ExportSkipped()
     /// See `LibraryStore+SameName.swift`.
@@ -1053,16 +1068,21 @@ package final class LibraryStore {
         recordEvent(.started, detail: ProcessInfo.processInfo.operatingSystemVersionString)
         libraryWriter.observeLockLoss { [weak self] in
             self?.exportQueueTask?.cancel()
+            self?.interruptExportProof(.locked)
             self?.updateDockBadge()
         }
         displays = platform.displays
         platform.observeDisplays { [weak self] in self?.displaysDidChange() }
         platform.observeSourceChanges { [weak self] in
             self?.checkSources()
+            self?.verifyExportProofSource()
             self?.backupIfDue()
             Task { [weak self] in await self?.refreshRetouched() }
         }
-        platform.observeMemoryPressure { [weak self] in self?.dropPages() }
+        platform.observeMemoryPressure { [weak self] in
+            self?.dropPages()
+            self?.interruptExportProof(.busy)
+        }
         startup = Task { [weak self] in await self?.bootstrap() }
     }
 

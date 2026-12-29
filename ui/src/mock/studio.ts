@@ -216,6 +216,7 @@ export function mock(q: URLSearchParams): Transport {
   const release = { version: '0.29.0', lines: [t('windows.inspector.frame.fit'), t('windows.canvas.guide')] }
   if (q.has('updated')) state.releaseNotes = release
   const rendering = new Set<string>()
+  let proofRecipe: ExportRecipe | undefined
   let negativeOpen = false, measuring: number | undefined, measureTimer = 0
   const measured = new Set<string>()
   let contactPhotos: string[] = []
@@ -608,6 +609,15 @@ export function mock(q: URLSearchParams): Transport {
       state.densitometer = densitometer(moved ? { ...state, densitometer: { ...state.densitometer, spots: [] } } : state)
     }
     const seen = photos.find((x) => x.id === state.selectedAssetID)
+    if (state.exportDraftIDs) {
+      state.exportProofBlock = state.protection === 'locked' || state.protection === 'readonly' || state.protection === 'damaged'
+        ? 'locked' : state.batch || state.exportJobs.some((j) => j.status === 'queued' || j.status === 'running')
+          ? 'busy' : state.missingOriginals.includes(state.exportDraftIDs[0]) ? 'offline' : undefined
+    } else {
+      state.exportProofBlock = undefined
+      state.exportProof = undefined
+      state.exportProofEstimate = undefined
+    }
     if (state.lightbox || state.exportDraftIDs || !seen || !(seen.isConverted || seen.isSlide) || monochrome(seen)) state.castView = undefined
     readNegative()
     if (state.lightbox) {
@@ -822,8 +832,17 @@ export function mock(q: URLSearchParams): Transport {
       used.add(url)
       const grayscale = grayOutput(asset, recipe)
       const resolved: ExportRecipe = { ...recipe, grayscale, colorSpace: grayscale ? 'sRGB' : recipe.colorSpace }
-      return [{ asset, r, recipe: resolved, url, outcome, wantsGray: recipe.grayscale }]
+      return [{ asset, r, recipe: resolved, url, outcome, wantsGray: recipe.grayscale, output }]
     }))
+  }
+  function proofEstimate(recipe: ExportRecipe, folder: string, policy: SameNamePolicy, bytes: number) {
+    const targets = exportTargets(state.exportDraftIDs ?? [], recipe, folder, policy)
+    const written = targets.filter((f) => f.outcome !== 'skipped')
+    const total = written.reduce((n, f) => n + (!f.output ? bytes : f.recipe.format === 'jpeg' ? 280000 : 3240000), 0)
+    return {
+      files: written.length, skipped: targets.length - written.length, sampleSkipped: targets[0]?.outcome === 'skipped',
+      missing: 0, rough: written.filter((f) => f.output).length, kilobytes: Math.ceil(total / 1000),
+    }
   }
   function queueJobs(ids: string[], settings: ExportRecipe, folder: string, policy: SameNamePolicy, sequences?: Map<string, number>) {
     const jobs: ExportJob[] = []
@@ -1267,6 +1286,31 @@ export function mock(q: URLSearchParams): Transport {
           : photos?.map((item) => item.id) ?? s.selectedAssetIDs
         return beginExport(ids, true, c.previous)
       }
+      case 'exportProof': {
+        if (!c.recipe) {
+          if (s.exportProof?.token !== c.token) return
+          proofRecipe = undefined
+          return patch({ exportProof: undefined, exportProofEstimate: undefined })
+        }
+        if (c.recipe.format !== 'jpeg' || !c.assetID || s.exportDraftIDs?.[0] !== c.assetID) return
+        const sample = photo(s, c.assetID)
+        if (!sample) return
+        proofRecipe = c.recipe
+        // The browser demo has a fixed scan and a simulated file size.
+        // Only a native host can provide an export proof.
+        const fullWidth = Math.min(900, c.recipe.maxLongEdge ?? 900), fullHeight = Math.round(fullWidth * 2 / 3)
+        const width = Math.min(320, fullWidth), height = Math.min(192, fullHeight)
+        const left = Math.round((fullWidth - width) * (c.x ?? 0.5)), top = Math.round((fullHeight - height) * (c.y ?? 0.5))
+        const bytes = Math.round(fullWidth * fullHeight * (0.08 + c.recipe.jpegQuality ** 3) * (c.recipe.sharpening ? 1.08 : 1))
+        const grayscale = !!grayOutput(sample, c.recipe)
+        return patch({
+          exportProof: { token: c.token, info: {
+            assetID: c.assetID, bytes, grayscale, colorSpace: grayscale ? 'sRGB' : c.recipe.colorSpace,
+            crop: { fullWidth, fullHeight, width, height, left, top },
+          } },
+          exportProofEstimate: proofEstimate(c.recipe, s.exportDestinationFolder, s.exportSameName, bytes),
+        })
+      }
       case 'checkExport': {
         const folder = c.chooseFolder ? 'D:/Studio' : c.folder
         if (c.chooseFolder) {
@@ -1281,6 +1325,7 @@ export function mock(q: URLSearchParams): Transport {
         return patch({
           ...(c.chooseFolder && { exportDestinationFolder: folder }),
           exportSameName: policy,
+          exportProofEstimate: s.exportProof?.info && proofEstimate(c.recipe, folder, policy, s.exportProof.info.bytes),
           exportPreflight: {
             folderExample: s.exportPlans.usesRollFolders ? files[s.exportPlans.selected.length]?.url.slice(folder.length + 1) : undefined,
             files: written.length,
@@ -3899,6 +3944,8 @@ export function mock(q: URLSearchParams): Transport {
       rendering.add(key)
       return
     }
+    if (request.proofToken && request.proofToken !== state.exportProof?.token)
+      return receive({ v: 1, kind: 'response', id: key, ok: false, error: { code: 'cancelled', message: 'exportProof' } })
     const shown = request.photoPrint ? printPhotos[request.page ?? 0] : request.assetID
     const r = state.rolls.find((r) => r.assets.some((a) => a.id === shown))!,
       a = r.assets.find((a) => a.id === shown)!
@@ -3913,6 +3960,7 @@ export function mock(q: URLSearchParams): Transport {
       request,
       key,
       ...payload(asset, r),
+      proof: request.proofToken && { recipe: proofRecipe, crop: state.exportProof?.info?.crop },
       map: request.printMap && mapText(asset, r, state.printMapSettings.seconds),
       card: request.recipe === 'card' && state.recipe && {
         name: state.recipe.name, film: state.recipe.filmStock, note: state.recipe.note, link: state.recipe.link, hint: t('recipe.hint'),

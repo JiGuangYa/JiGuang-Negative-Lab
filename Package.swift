@@ -172,6 +172,14 @@ targets.append(
 
 #if os(macOS) || os(Windows)
 products.append(.executable(name: "jnl", targets: ["JNLCommandLine"]))
+var proofTests: [Target.Dependency] = ["JNLCore", "JNLStudio", "JNLStudioBridge", "JNLRender"]
+#if os(macOS)
+proofTests.append("JNLApp")
+#else
+proofTests += ["JNLWindowsImage", "JNLWindowsCodecs"]
+#endif
+targets.append(.testTarget(name: "JNLExportProofTests", dependencies: proofTests))
+
 var commandDependencies: [Target.Dependency] = ["JNLCore", "JNLStudio"]
 var commandTests: [Target.Dependency] = ["JNLCommandLine", "JNLCore", "JNLStudio"]
 var commandResources: [Resource] = [.embedInCode("../../VERSION"), .embedInCode("command.json")]

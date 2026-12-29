@@ -279,6 +279,28 @@ struct CoreImageStudioEngine: StudioImageEngine {
         )
     }
 
+    func readExportProof(_ jpeg: Data, x: Double, y: Double) throws -> (ExportProofCrop, StudioImage) {
+        try autoreleasepool {
+            let options = [kCGImageSourceShouldCache: false] as CFDictionary
+            guard let source = CGImageSourceCreateWithData(jpeg as CFData, options),
+                  CGImageSourceGetType(source) == UTType.jpeg.identifier as CFString,
+                  let image = CGImageSourceCreateImageAtIndex(source, 0, options) else { throw ExportProofFailure.failed }
+            let crop = try ExportProofCrop(width: image.width, height: image.height, x: x, y: y)
+            let region = CGRect(x: crop.left, y: crop.top, width: crop.width, height: crop.height)
+            // Force the decode here. A lazy subimage would keep the whole
+            // JPEG around and could still need to decode it on the UI thread.
+            guard let tile = image.cropping(to: region),
+                  let bitmap = CGContext(data: nil, width: crop.width, height: crop.height, bitsPerComponent: 8,
+                    bytesPerRow: crop.width * 4, space: CGColorSpace(name: CGColorSpace.displayP3)!,
+                    bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { throw ExportProofFailure.failed }
+            bitmap.interpolationQuality = .none
+            bitmap.draw(tile, in: CGRect(origin: .zero, size: region.size))
+            guard CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete,
+                  let detail = bitmap.makeImage() else { throw ExportProofFailure.failed }
+            return (crop, StudioImage(detail))
+        }
+    }
+
     func suggestHealSource(
         for asset: FilmAsset,
         spot: HealSpot,

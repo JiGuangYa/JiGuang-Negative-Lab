@@ -1053,7 +1053,7 @@ package extension LibraryStore {
     }
 
     /// Independent of the selection and its screen sort. Copies share one second.
-    private func filmOrderForExport(_ photos: [FilmAsset]) -> [UUID: Int] {
+    internal func filmOrderForExport(_ photos: [FilmAsset]) -> [UUID: Int] {
         let wanted = Set(photos.compactMap { asset in
             asset.record?.exposedAt?.count == 10 ? location(of: asset.id)?.roll : nil
         })

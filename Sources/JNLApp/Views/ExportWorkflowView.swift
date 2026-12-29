@@ -134,6 +134,10 @@ struct ExportSetupView: View {
                     ExportSharpeningPickers(sharpening: encoding.sharpening)
                         .disabled(flat)
 
+                    if store.exportRecipe.normalized.format == .jpeg, let sample = store.exportDraftAssets.first {
+                        ExportProofView(asset: sample).id(sample.id)
+                    }
+
                     TextField("文件名后缀", text: encoding.filenameSuffix)
                         .disabled(flat)
                         .accessibilityHint("添加在原文件名和扩展名之间")

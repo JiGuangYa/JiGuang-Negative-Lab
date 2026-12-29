@@ -910,3 +910,28 @@ test('first roll photo export reveals its JPEG without developing the other nega
   await click(page, 'library.unconverted')
   await expect(page.locator('[data-feature="contact.select"]')).toHaveCount(2)
 })
+
+for (const language of ['en', 'zh-Hans', 'zh-Hant', 'ja']) {
+  test('JPEG export proof is opt-in and moves by keyboard · ' + language, async ({ page }) => {
+    await load(page, 'lang=' + language)
+    await page.keyboard.press('Control+Shift+e')
+    await click(page, 'export.share')
+    const proof = feature(page, 'export.proof')
+    await expect(proof.locator('canvas')).toHaveCount(0)
+    const toggle = proof.getByRole('button').first()
+    await expect(toggle).toBeVisible()
+    await toggle.press('Space')
+    const image = proof.getByRole('img')
+    await expect(image).toBeVisible()
+    await expect(image).toHaveAccessibleName(/100%/)
+    const position = proof.getByRole('slider')
+    await expect(position).toHaveCount(2)
+    await position.first().press('Home')
+    await position.last().press('End')
+    await expect(image).toHaveAccessibleName(/0, 408/)
+    await toggle.press('Space')
+    await expect(image).toHaveCount(0)
+    await expect(feature(page, 'export.setup')).toBeVisible()
+    await page.keyboard.press('Escape')
+  })
+}

@@ -164,6 +164,7 @@ package struct PixelRequest: Codable, Sendable {
     package let printMap: Bool?
     /// A photo in the open matching panel.
     package let match: MatchPicture?
+    package var proofToken: UUID?
 }
 
 enum Appearance: String, Codable {
@@ -738,6 +739,9 @@ struct StudioState: Codable {
     let exportSkipped: ExportSkipped?
     let exportSameName: SameNamePolicy
     let exportPreflight: ExportPreflight?
+    let exportProof: ExportProofState?
+    let exportProofBlock: ExportProofFailure?
+    let exportProofEstimate: ExportProofEstimate?
     let exportRecipe: ExportRecipe
     let exportPlans: ExportPlans
     let exportDestinationFolder: String
@@ -880,7 +884,7 @@ enum CommandName: String, Codable {
     case fixedDust, whiteSource
     case retakes
     case scanRigs
-    case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport
+    case photo, crop, cropDrag, resetGeometry, prepareExport, checkExport, cancelExport, exportProof
     case firstRoll
     case select, browse, mark, lock, adjust, aperture, convert, treatAsSlide, treatAsNegative, treatAsBlackAndWhite, reanalyze, autoBalance, rollHeadroom, match, greyPair, fade, reset, undo, redo
     case archive
@@ -1722,6 +1726,16 @@ struct CheckExportCommand: Codable {
     let sameName: SameNamePolicy?
     /// Open the native picker. A normal preflight never changes consent.
     let chooseFolder: Bool?
+}
+
+/// No folder and no write authority. Omitting the recipe cancels just this token.
+struct ExportProofCommand: Codable {
+    let token: UUID
+    let recipe: ExportRecipe?
+    let assetID: UUID?
+    let renderRevision: Int?
+    let x: Double?
+    let y: Double?
 }
 
 struct CancelExportCommand: Codable {

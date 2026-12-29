@@ -498,6 +498,10 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 - JPEG 只有 8 位。
 - 还没有去色罩的和离线的照片会跳过，并列出来。
 
+选择**以 100% 预览 JPEG**，按主配方查看第一张可以导出的照片。JNL 用实际导出设置生成一份临时 JPEG，再打开它。每个输出像素对应一个屏幕像素。拖动水平和垂直滑块，或用 Tab 键选中滑块后按方向键移动。坐标从左上角算起。调整品质、尺寸或锐化，比较同一处细节。关闭预览即可取消，不会加入队列或写入导出文件夹。
+
+样片显示整份 JPEG 的实际字节数。其余文件按输出尺寸估算，附加方案和不同色彩模式采用粗略估算。颗粒和细节会影响文件大小。合计向上取整到 kB（1,000 字节），不计同名跳过的文件，尺寸未知时会提示。磁盘空间另行检查，会考虑被替换的文件。原片或输出超过一亿像素、JPEG 超过 128 MiB、内存不足或超过系统扫描件上限时无法预览。
+
 要在别的软件里调色，在“画面”中选“平光母片”。JNL 只为已去色罩的负片写出文件名以 `-flat.tif` 结尾的 16 位 TIFF。保留画框、裁剪、拉直、旋转和除尘，略去白平衡、影调、曲线、混色、调色、LUT、蒙版、黑白调色、锐化和留白。打开时保留嵌入的密度配置文件。将母片存成方案，切回“成品”选 JPEG，再勾选母片方案，即可一次导出两份。
 
 下次用同样的设置，选[按上次设置导出](app:command/exportPrevious)。
@@ -1405,6 +1409,10 @@ Select photos and choose [Export current photo](app:command/exportSelection).
 - JNL never enlarges a photo. If the original is smaller, its own size is used.
 - JPEG always has 8 bits.
 - Photos that are not developed or are offline are skipped and listed.
+
+Choose **Preview JPEG at 100%** to inspect the first ready photo with the main JPEG recipe. JNL encodes one temporary file with the actual export settings and reopens it. Each output pixel occupies one display pixel. Use the horizontal and vertical sliders or focus them with Tab and press the arrow keys. Coordinates start at the top left. Adjust quality, size or sharpening to compare the same part of the picture. Close the preview to cancel. Nothing enters the queue or the export folder.
+
+The sample’s byte count covers the complete JPEG. JNL estimates the other files by output dimensions, with rough figures for extra plans and different colour modes. Grain and detail can change the result. Totals round up to whole kB (1,000 bytes), exclude same-name skips and flag missing sizes. The separate disk-space check accounts for replaced files. Preview is unavailable above 100 million source or output pixels, above 128 MiB per JPEG or when memory is tight. The platform’s scan limit also applies.
 
 For grading in another app, choose **Picture → Flat master**. JNL writes a 16-bit TIFF ending in `-flat.tif` for each developed negative. It keeps framing, crop, straightening, rotation and dust repairs. It skips white balance, tone, curves, the mixer, grading, LUTs, masks, black-and-white toning, sharpening and margins. Keep the embedded density profile when opening it. To get both files, save the master as a plan, switch back to **Finished**, choose JPEG and tick the master plan.
 

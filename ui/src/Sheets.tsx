@@ -33,6 +33,7 @@ import { date } from './Inspector'
 import { Split } from './Split'
 import { GuideLink } from './Guide'
 import { FrameSettings } from './ExportFrame'
+import { ExportProof } from './ExportProof'
 import { PrintSize, printTitle } from './PrintSize'
 import { ContactSheet } from './ContactSheet'
 import { PhotoPrint } from './PhotoPrint'
@@ -230,7 +231,7 @@ function Recipe({ settings = false }: { settings?: boolean }) {
     photos = ids.join()
   useEffect(() => {
     if (open) checkExport()
-  }, [open, draft, folder, photos, state.exportPlans])
+  }, [open, draft, folder, photos, JSON.stringify(state.exportPlans)])
   // Leaving the tab and closing Settings both unmount this recipe.
   useEffect(() => () => {
     if (settingsPick.current) void command({ type: 'cancelExport', settings: true })
@@ -368,6 +369,9 @@ function Recipe({ settings = false }: { settings?: boolean }) {
             change={(jpegQuality) => { if (!flat) update({ jpegQuality }) }}
           />
         </fieldset>
+      )}
+      {open && a && d.format === 'jpeg' && (
+        <ExportProof key={[photos, state.selectedAssetID, state.selectedAssetIDs.join()].join('/')} recipe={draft} asset={a} />
       )}
       <Check
         data-feature="export.grayscale"
