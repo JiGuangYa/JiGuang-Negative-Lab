@@ -59,7 +59,13 @@ struct CommandLineProcessTests {
         child.standardError = err
         let done = DispatchGroup()
         let stdout = Mutex(Data()), stderr = Mutex(Data())
+        done.enter()
+        child.terminationHandler = { _ in done.leave() }
         try child.run()
+        #if os(macOS)
+        // Do not take a Process lock on the thread that must drain stdout.
+        let pid = child.processIdentifier
+        #endif
         // Reading to EOF on one pipe first can deadlock once the other is full.
         DispatchQueue.global().async(group: done) {
             let data = err.fileHandleForReading.readDataToEndOfFile()
@@ -72,18 +78,16 @@ struct CommandLineProcessTests {
                 data = pipe.readData(ofLength: 1)
                 if consumer == .close { try? pipe.close() }
                 #if os(macOS)
-                if consumer == .interrupt, !data.isEmpty {
-                    #expect(kill(child.processIdentifier, SIGINT) == 0)
-                }
+                if consumer == .interrupt, !data.isEmpty { _ = kill(pid, SIGINT) }
                 #endif
             }
             if consumer != .close { data.append(pipe.readDataToEndOfFile()) }
             stdout.withLock { $0 = data }
         }
-        DispatchQueue.global().async(group: done) { child.waitUntilExit() }
         guard done.wait(timeout: .now() + 90) == .success else {
-            if child.isRunning { child.terminate() }
-            throw FileDevelopment.Failure("Timed out waiting for jnl or one of its pipes")
+            let running = child.isRunning
+            if running { child.terminate() }
+            throw FileDevelopment.Failure("Timed out waiting for jnl or one of its pipes (running: \(running))")
         }
         #expect(child.terminationReason == .exit)
         let result = Run(status: child.terminationStatus, stdout: stdout.withLock { $0 }, stderr: stderr.withLock { $0 })
