@@ -723,6 +723,9 @@ test('every inventoried feature reaches the DOM in a user-facing workflow', asyn
   await next('filmEdge=source')
   await tab(page, 'frame')
   await expect(feature(page, 'frame.roll-edge').first()).toBeVisible()
+  const edgeFormat = feature(page, 'frame.roll-edge-format')
+  await edgeFormat.selectOption('unperforated120')
+  await expect(edgeFormat).toHaveValue('unperforated120')
   await collect()
   // Its originals are offline, so there is no picture for `load` to wait for.
   await page.goto('/?mock=1&renamedFolder')

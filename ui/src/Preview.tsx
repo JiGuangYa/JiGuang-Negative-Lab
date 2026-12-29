@@ -141,7 +141,7 @@ function FilmEdge({ mount: { canvas, pictureFrame: f, film, paper, holes } }: { 
         background: film,
       }}
     >
-      <path d={holes} fill={paper} />
+      {holes && <path d={holes} fill={paper} />}
     </svg>
   )
 }

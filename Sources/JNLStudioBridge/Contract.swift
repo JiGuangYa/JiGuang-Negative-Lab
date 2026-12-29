@@ -1034,11 +1034,14 @@ struct FilmEdgeCommand: Codable {
     let action: FilmEdgeAction
     let sourceID: UUID?
     let choice: FilmEdgeChoice?
+    let format: FilmEdgeFormat?
 }
 
 struct FilmEdgeState: Codable {
     let measurement: FilmEdgeMeasurementStatus
     let sourceAssetID: UUID?
+    let sourceFormat: FilmEdgeFormat?
+    let blocked: String?
     let sourceAvailable: Bool
     /// Frames of the roll that can lend their edge, the likely ones first.
     let candidates: [UUID]

@@ -84,7 +84,9 @@ struct FilmPerforations: Hashable, Sendable {
             let open = least.map { $0 >= light * share }
             let holes = blobs(open, width, height)
             for sideways in [false, true] {
-                let rows = self.rows(sideways ? holes.map(\.turned) : holes)
+                // A half frame may show only three whole holes on each
+                // side. Only the edge reader checks for a matching pair.
+                let rows = self.rows(sideways ? holes.map(\.turned) : holes, minimum: includeOutlines ? 3 : minimumRow)
                 guard !rows.isEmpty else { continue }
                 // Not beside a gap in the holder, which may shine on it.
                 var found = open.map { _ in false }
@@ -94,9 +96,9 @@ struct FilmPerforations: Hashable, Sendable {
                 }
                 guard let ring = clearFilm(pixels, beside: found, light: open, width, height, isMasked: false, allowance: allowance) else { continue }
                 let picture = limits(rows, along: sideways ? height : width, across: sideways ? width : height, sideways: sideways)
-                let frameContour = includeOutlines ? traceFrameContour(
-                    aperture ?? picture, luminance: least, width: width, height: height
-                ) : nil
+                let frameContour = includeOutlines ? aperture.flatMap {
+                    traceFrameContour($0, luminance: least, width: width, height: height)
+                } : nil
                 return FilmPerforations(
                     base: ring.base, baseSampleCount: ring.count,
                     pictureLimits: picture,
@@ -112,6 +114,63 @@ struct FilmPerforations: Hashable, Sendable {
     }
 
     // MARK: Holes
+
+    /// Locate rows on a bounded grid, then trace each hole on the original
+    /// samples. A large scan never needs another full-size RGB image, a
+    /// sorted channel and several full-size masks just to find its rows.
+    static func measuredHoles(
+        _ rgba: UnsafeBufferPointer<Float>, width: Int, height: Int
+    ) throws -> [FilmEdgeHole] {
+        let step = max(1, max(width, height) / 480)
+        let w = width / step, h = height / step
+        var grid = [Float](repeating: 1, count: w * h * 4)
+        for y in 0..<h {
+            try Task.checkCancellation()
+            for x in 0..<w {
+                let i = ((y * step + step / 2) * width + x * step + step / 2) * 4
+                let j = (y * w + x) * 4
+                grid[j] = rgba[i]
+                grid[j + 1] = rgba[i + 1]
+                grid[j + 2] = rgba[i + 2]
+            }
+        }
+        guard let film = find(rgba: grid, width: w, height: h, includeOutlines: true, aperture: nil),
+              film.outlines.count >= 6 else { return [] }
+        let size = FilmEdgePixelSize(width: width, height: height)
+        var result = [FilmEdgeHole]()
+        for candidate in film.outlines {
+            try Task.checkCancellation()
+            let box = candidate.bounds
+            // The locator may be out by one cell on either side. Keep
+            // another eight native pixels for the local film reference.
+            let left = Int((box.x * Double(w)).rounded()) * step - step
+            let top = Int(((1 - box.maxY) * Double(h)).rounded()) * step - step
+            let right = Int((box.maxX * Double(w)).rounded()) * step + step
+            let bottom = Int(((1 - box.y) * Double(h)).rounded()) * step + step
+            guard left > 0, top > 0, right < width, bottom < height else { continue }
+            let x0 = max(0, left - 8), y0 = max(0, top - 8)
+            let columns = min(width, right + 8) - x0, rows = min(height, bottom + 8) - y0
+            let blob = Blob(minX: left - x0, maxX: right - x0 - 1, minY: top - y0, maxY: bottom - y0 - 1, area: 0)
+            var light = [Double]()
+            light.reserveCapacity(rows * columns)
+            for y in y0..<y0 + rows {
+                for x in x0..<x0 + columns {
+                    let i = (y * width + x) * 4
+                    light.append(Double(min(rgba[i], rgba[i + 1], rgba[i + 2])))
+                }
+            }
+            let threshold = localThreshold(for: blob, luminance: light, width: columns, height: rows)
+            let points = traceContour(blob, width: columns, height: rows, luminance: light,
+                                      threshold: threshold, allowsBoxFallback: false)
+            let contour = points.map {
+                normalizedPoint(x: Double(x0) + $0.x * Double(columns), y: Double(y0) + (1 - $0.y) * Double(rows),
+                                width: width, height: height)
+            }
+            let hole = FilmEdgeHole(contour: contour, pixelSize: size)
+            if hole.isValid { result.append(hole) }
+        }
+        return result
+    }
 
     private struct Blob {
         var minX: Int, maxX: Int, minY: Int, maxY: Int, area: Int
@@ -191,7 +250,7 @@ struct FilmPerforations: Hashable, Sendable {
     /// are sub-pixel linear interpolations, then a short-defect median smooth
     /// and Ramer–Douglas–Peucker simplification keep the stored outline small.
     private static func traceContour(
-        _ blob: Blob, width: Int, height: Int, luminance: [Double], threshold: Double
+        _ blob: Blob, width: Int, height: Int, luminance: [Double], threshold: Double, allowsBoxFallback: Bool = true
     ) -> [NormalizedPoint] {
         func value(_ x: Int, _ y: Int) -> Double {
             return luminance[y * width + x]
@@ -216,6 +275,7 @@ struct FilmPerforations: Hashable, Sendable {
             }
         }
         if points.count < 8 {
+            guard allowsBoxFallback else { return [] }
             let minX = Double(blob.minX), maxX = Double(blob.maxX + 1)
             let minY = Double(blob.minY), maxY = Double(blob.maxY + 1)
             return [
@@ -397,14 +457,14 @@ struct FilmPerforations: Hashable, Sendable {
 
     /// Up to two rows of equal holes at equal distances, the one with the
     /// smaller y first.
-    private static func rows(_ blobs: [Blob]) -> [[Blob]] {
+    private static func rows(_ blobs: [Blob], minimum: Int) -> [[Blob]] {
         func isLike(_ a: Double, _ b: Double, _ share: Double) -> Bool { abs(a - b) <= share * max(a, b) }
         var found: [(holes: [Blob], pitch: Double)] = []
         for seed in blobs {
             let holes = blobs.filter {
                 abs($0.y - seed.y) <= 0.4 * seed.height && isLike($0.width, seed.width, 0.35) && isLike($0.height, seed.height, 0.35)
             }.sorted { $0.x < $1.x }
-            guard holes.count >= minimumRow else { continue }
+            guard holes.count >= minimum else { continue }
             let steps = zip(holes.dropFirst(), holes).map { $0.x - $1.x }
             let pitch = LinearDensityAnalyzer.median(steps)
             let width = LinearDensityAnalyzer.median(holes.map(\.width))

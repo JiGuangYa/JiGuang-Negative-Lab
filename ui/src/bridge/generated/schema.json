@@ -3278,6 +3278,9 @@
         },
         "choice": {
           "$ref": "#/$defs/FilmEdgeChoice"
+        },
+        "format": {
+          "$ref": "#/$defs/FilmEdgeFormat"
         }
       },
       "required": [
@@ -3290,6 +3293,12 @@
         "clearSource",
         "setChoice",
         "cancelMeasurement"
+      ]
+    },
+    "FilmEdgeFormat": {
+      "enum": [
+        "perforated35",
+        "unperforated120"
       ]
     },
     "PrintMapCommand": {
@@ -5620,6 +5629,9 @@
             },
             "choice": {
               "$ref": "#/$defs/FilmEdgeChoice"
+            },
+            "format": {
+              "$ref": "#/$defs/FilmEdgeFormat"
             }
           },
           "required": [
@@ -7555,6 +7567,9 @@
         },
         "matte": {
           "$ref": "#/$defs/FilmEdgeMatte"
+        },
+        "filmBounds": {
+          "$ref": "#/$defs/NormalizedRect"
         },
         "frameContour": {
           "type": "array",
@@ -10270,6 +10285,12 @@
           "$ref": "#/$defs/FilmEdgeMeasurementStatus"
         },
         "sourceAssetID": {
+          "type": "string"
+        },
+        "sourceFormat": {
+          "$ref": "#/$defs/FilmEdgeFormat"
+        },
+        "blocked": {
           "type": "string"
         },
         "sourceAvailable": {

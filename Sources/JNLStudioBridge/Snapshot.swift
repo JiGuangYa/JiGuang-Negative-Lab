@@ -296,6 +296,7 @@ extension StudioBridge {
             },
             filmEdge: s.selectedAssetRoll.map { roll in
                 .init(measurement: s.filmEdgeMeasurement, sourceAssetID: roll.filmEdgeSource?.assetID,
+                      sourceFormat: roll.filmEdgeSource?.format, blocked: s.filmEdgeBlock?.rawValue,
                       sourceAvailable: s.filmEdgeSourceAvailable, candidates: s.selectedAsset?.wantsRollEdge == true ? s.filmEdgeCandidates.map(\.id) : [])
             },
             filmEdgeMount: filmEdgeMountState(),

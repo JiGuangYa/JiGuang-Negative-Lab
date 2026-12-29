@@ -150,8 +150,10 @@ actor TestEngine: StudioImageEngine {
     func record(edge: FilmEdgeSourceSnapshot, forFile name: String) { edges[name] = edge }
     @TaskLocal static var beforeEdge: (@MainActor @Sendable () async -> Void)?
     func measureFilmEdgeSource(
-        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+        for asset: FilmAsset, aperture: NormalizedRect, format: FilmEdgeFormat,
+        progress: @Sendable (Double) -> Void
     ) async throws -> FilmEdgeDetector.SourceMeasurement {
+        progress(0.6)
         await Self.beforeEdge?()
         guard let edge = edges[asset.sourceFilename] else { throw FilmEdgeDetector.SourceFailure.noWholeHolesOnBothSides }
         return .init(snapshot: edge, reliable: edge.frameContour != nil)

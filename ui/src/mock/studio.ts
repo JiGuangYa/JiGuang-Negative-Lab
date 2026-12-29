@@ -428,6 +428,8 @@ export function mock(q: URLSearchParams): Transport {
       ? [{ key: 'mono.paperAdvice', arguments: ['1', '1.32', '130'] }] : undefined
   }
   readNegative()
+  // Keep the fixture on the roll, so switching rolls and undo restore its source too.
+  type EdgeRoll = FilmRoll & { mockEdge?: StudioState['filmEdge'] }
   /** `?filmEdge`: the first photo wants the film of its roll. A value names the state of the source. */
   const edgeMode = q.get('filmEdge')
   if (edgeMode !== null) {
@@ -438,20 +440,27 @@ export function mock(q: URLSearchParams): Transport {
       assets: r.assets.map((a) => a.id === state.selectedAssetID
         ? { ...a, isConverted: true, isSlide: false, adjustments: { ...a.adjustments, filmEdgeChoice: 'roll' as const, preserveSprockets: false } } : a),
     })
-    state.filmEdge = {
+    const current = state.rolls.find((r) => r.id === roll.id) as EdgeRoll
+    current.mockEdge = {
       measurement: edgeMode === 'measuring' ? { phase: 'measuring', progress: 0 }
         : ['', 'source', 'offline'].includes(edgeMode) ? { phase: 'idle', progress: 0 } : { phase: 'refused', progress: 0, reason: edgeMode },
       sourceAssetID: edgeMode === 'source' || edgeMode === 'offline' ? source?.id : undefined,
+      sourceFormat: edgeMode === 'source' || edgeMode === 'offline' ? 'perforated35' : undefined,
       sourceAvailable: edgeMode === 'source', candidates: [],
     }
   }
   /** The roll's film, as Studio lays it out around a picture. */
   function rollEdge(s: StudioState, a: FilmAsset, picture: { width: number; height: number }): Partial<StudioState> {
-    const wants = a.isConverted && !a.isSlide && a.adjustments.filmEdgeChoice === 'roll', base = s.filmEdge ?? { measurement: { phase: 'idle' as const, progress: 0 }, sourceAvailable: false, candidates: [] }
-    const roll = s.rolls.find((r) => r.assets.includes(a))
-    const filmEdge = { ...base, candidates: wants ? roll!.assets.filter((x) => x.isConverted && !x.isSlide && !x.trashedAt).map((x) => x.id) : [] }
+    const wants = a.isConverted && !a.isSlide && a.adjustments.filmEdgeChoice === 'roll'
+    const roll = s.rolls.find((r) => r.assets.includes(a)) as EdgeRoll
+    const base = roll?.mockEdge ?? { measurement: { phase: 'idle' as const, progress: 0 }, sourceAvailable: false, candidates: [] }
+    const blocked = s.protection && s.protection !== 'saveFailed' ? 'readOnly' : undefined
+    const filmEdge = { ...base, blocked, candidates: wants ? roll.assets.filter((x) => x.isConverted && !x.isSlide && !x.trashedAt && !x.sourceCrop).map((x) => x.id) : [] }
     if (!wants || !base.sourceAssetID) return { filmEdge, filmEdgeMount: undefined }
-    const wide = picture.width >= picture.height, frame = { x: 0.03, y: 0.16, width: 0.94, height: 0.68 }
+    const plain = base.sourceFormat === 'unperforated120'
+    const wide = picture.width >= picture.height, frame = plain
+      ? { x: 0.035, y: 0.05, width: 0.93, height: 0.9 }
+      : { x: 0.03, y: 0.16, width: 0.94, height: 0.68 }
     const box = (x: number, y: number) => {
       const [l, u, w, h] = wide ? [x, y, 5, 8] : [y, x, 8, 5]
       return `M${l} ${u}L${l + w} ${u}L${l + w} ${u + h}L${l} ${u + h}Z`
@@ -462,7 +471,7 @@ export function mock(q: URLSearchParams): Transport {
     return { filmEdge, filmEdgeMount: {
       canvas: { width: Math.round(picture.width / pictureFrame.width), height: Math.round(picture.height / pictureFrame.height) },
       pictureFrame, tone: a.adjustments.borderTone, film, paper,
-      holes: Array.from({ length: 8 }, (_, i) => box(4 + i * 12.5, 4) + box(4 + i * 12.5, 88)).join(''),
+      holes: plain ? '' : Array.from({ length: 8 }, (_, i) => box(4 + i * 12.5, 4) + box(4 + i * 12.5, 88)).join(''),
     } }
   }
   if (q.has('exposureHint') && state.rolls[0])
@@ -2143,13 +2152,25 @@ export function mock(q: URLSearchParams): Transport {
       }
       case 'filmEdge': {
         const known = s.filmEdge ?? { measurement: { phase: 'idle' as const, progress: 0 }, sourceAvailable: false, candidates: [] }
+        if (!roll || known.blocked) return
         if (c.action === 'setChoice') {
-          edit(() => ({ filmEdgeChoice: c.choice, preserveSprockets: c.choice === 'own' }), selected)
+          const targets = new Set([...(s.linkDevelopment ? selected : [focus!])].filter((id) => !photo(s, id)?.isSlide))
+          edit(() => ({ filmEdgeChoice: c.choice, preserveSprockets: c.choice === 'own' }), targets)
           break
         }
-        if (c.action === 'cancelMeasurement') return patch({ filmEdge: { ...known, measurement: { phase: 'cancelled', progress: 0 } } })
         const chosen = c.action === 'chooseSource'
-        return patch({ filmEdge: { ...known, measurement: { phase: chosen ? 'ready' : 'idle', progress: +chosen }, sourceAssetID: chosen ? c.sourceID : undefined, sourceAvailable: chosen } })
+        const candidate = roll.assets.find((x) => x.id === c.sourceID)
+        if (chosen && (!candidate || !candidate.isConverted || candidate.isSlide || candidate.trashedAt || candidate.sourceCrop)) return
+        const cancelled = c.action === 'cancelMeasurement'
+        const offline = chosen && s.missingOriginals.includes(c.sourceID!)
+        record = !cancelled && !offline
+        const mockEdge: EdgeRoll['mockEdge'] = cancelled || offline
+          ? { ...known, measurement: { phase: cancelled ? 'cancelled' : 'refused', progress: 0, reason: offline ? 'offline' : undefined } }
+          : { ...known, measurement: { phase: chosen ? 'ready' : 'idle', progress: +chosen },
+              sourceFormat: chosen ? c.format ?? 'perforated35' : undefined,
+              sourceAssetID: chosen ? c.sourceID : undefined, sourceAvailable: chosen }
+        s.rolls = s.rolls.map((r) => r === roll ? { ...r, mockEdge } : r)
+        break
       }
       case 'negative': {
         clearTimeout(measureTimer)

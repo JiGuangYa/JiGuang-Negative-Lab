@@ -164,6 +164,7 @@ package extension LibraryStore {
                 recipe: recipe,
                 metadata: signedMetadata(exportMetadata(for: asset, exposureIndex: indices[asset.familyID]), date: now)
             )
+            if asset.wantsRollEdge { job.filmEdge = .init(source: filmEdge(around: asset)) }
             job.tetherSessionID = automatic ? tether?.id : nil
             job.exportRoot = folder.standardizedFileURL
             job.requestedName = request.baseName
@@ -490,7 +491,7 @@ package extension LibraryStore {
                 }
                 guard libraryWriter.canWrite() else { throw CancellationError() }
                 encoding = true
-                let edge = filmEdge(around: job.asset)
+                let edge = filmEdge(for: job)
                 let metadataWritten = try await exportPipeline.mounting(edge) {
                     try await exportPipeline.export(
                         asset: job.asset,

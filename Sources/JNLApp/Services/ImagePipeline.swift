@@ -252,7 +252,7 @@ actor ImagePipeline: StudioSourceReader {
             source, asset: asset, maxDimension: maxDimension, colorLook: colorLook,
             rollDensityReference: rollDensityReference
         )
-        return try makeCGImage(rendered.image, maxDimension: maxDimension)
+        return try finishedCGImage(rendered.image, asset: asset, maxDimension: maxDimension)
     }
 
     func releaseVariants() { variantSource = nil }
@@ -997,7 +997,8 @@ actor ImagePipeline: StudioSourceReader {
     }
 
     func measureFilmEdgeSource(
-        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+        for asset: FilmAsset, aperture: NormalizedRect, format: FilmEdgeFormat,
+        progress: @Sendable (Double) -> Void = { _ in }
     ) throws -> FilmEdgeDetector.SourceMeasurement {
         defer { context.clearCaches() }
         try Task.checkCancellation()
@@ -1011,16 +1012,17 @@ actor ImagePipeline: StudioSourceReader {
         let extent = prepared.image.extent.integral
         try Task.checkCancellation()
         let width = max(1, Int(extent.width)), height = max(1, Int(extent.height))
+        progress(0.25)
         var rgba = [Float](repeating: 0, count: width * height * 4)
         let space = CGColorSpace(name: CGColorSpace.extendedLinearSRGB)!
         context.render(prepared.image, toBitmap: &rgba, rowBytes: width * 16, bounds: extent,
                        format: .RGBAf, colorSpace: space)
         try Task.checkCancellation()
+        progress(0.6)
         return try FilmEdgeDetector.measureSource(
             rgba: rgba, width: width, height: height, aperture: aperture,
             assetID: asset.id, fingerprint: asset.filmEdgeFingerprint,
-            isSlide: asset.isSlide == true, is35mmFullFrame: true, isInsideRoll: true,
-            minimumLongEdge: minimumLongEdge
+            isSlide: asset.isSlide == true, format: format
         )
     }
 
@@ -2897,10 +2899,13 @@ actor ImagePipeline: StudioSourceReader {
             else { throw ImagePipelineError.missingRenderStep("片边合成") }
             return CIImage(color: color).cropped(to: canvas)
         }
-        let holes = CIImage(bitmapData: Data(mount.paper()), bytesPerRow: mount.canvas.width, size: canvas.size, format: .R8, colorSpace: nil)
-        let film = try plain(tone.linearPaperColor).applyingFilter("CIBlendWithRedMask", parameters: [
-            kCIInputBackgroundImageKey: try plain(tone.linearBorderColor), kCIInputMaskImageKey: holes
-        ])
+        var film = try plain(tone.linearBorderColor)
+        if !mount.holes.isEmpty {
+            let holes = CIImage(bitmapData: Data(mount.paper()), bytesPerRow: mount.canvas.width, size: canvas.size, format: .R8, colorSpace: nil)
+            film = try plain(tone.linearPaperColor).applyingFilter("CIBlendWithRedMask", parameters: [
+                kCIInputBackgroundImageKey: film, kCIInputMaskImageKey: holes
+            ])
+        }
         // Core Image counts rows from the bottom.
         let place = CGAffineTransform(
             translationX: CGFloat(mount.pictureX) - picture.extent.minX,

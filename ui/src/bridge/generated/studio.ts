@@ -762,8 +762,10 @@ export interface FilmEdgeCommand {
   action: FilmEdgeAction
   sourceID?: string
   choice?: FilmEdgeChoice
+  format?: FilmEdgeFormat
 }
 export type FilmEdgeAction = "chooseSource" | "clearSource" | "setChoice" | "cancelMeasurement"
+export type FilmEdgeFormat = "perforated35" | "unperforated120"
 export interface PrintMapCommand {
   action: PrintMapAction
   settings?: PrintMapSettings
@@ -1250,6 +1252,7 @@ export interface FilmEdgeSourceSnapshot {
   corners: NormalizedPoint[]
   sourceSize: FilmEdgePixelSize
   matte?: FilmEdgeMatte
+  filmBounds?: NormalizedRect
   frameContour?: NormalizedPoint[]
   frameContourWasFallback: boolean
 }
@@ -1930,6 +1933,8 @@ export type NegativeVerdict = "thin" | "darkScene" | "normal" | "dense" | "veryD
 export interface FilmEdgeState {
   measurement: FilmEdgeMeasurementStatus
   sourceAssetID?: string
+  sourceFormat?: FilmEdgeFormat
+  blocked?: string
   sourceAvailable: boolean
   candidates: string[]
 }

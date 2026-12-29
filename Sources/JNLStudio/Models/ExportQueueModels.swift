@@ -171,6 +171,12 @@ package struct ExportJob: Identifiable, Codable, Hashable, Sendable {
     /// Automatic roll film base at enqueue time. Optional so queue documents
     /// written before it existed decode unchanged.
     package var rollDensityReference: RollDensityReference?
+    /// An empty snapshot freezes a roll that had no source. No snapshot
+    /// means an older job that still resolves its edge at render time.
+    struct QueuedEdge: Codable, Hashable, Sendable {
+        let source: FilmEdgeSourceSnapshot?
+    }
+    var filmEdge: QueuedEdge?
     package var destinationURL: URL
     /// The requested name and folder before collision handling, for moving a waiting batch.
     var exportRoot: URL?
@@ -278,11 +284,11 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
     }
 
     private enum CodingKeys: CodingKey {
-        case schemaVersion, lastRecipe, jobs, pause, previous, colorLooks, flatFieldProfiles
+        case schemaVersion, lastRecipe, jobs, pause, previous, colorLooks, flatFieldProfiles, filmEdges
     }
 
     private enum ReferenceKeys: CodingKey {
-        case colorLookKey, flatFieldKey
+        case colorLookKey, flatFieldKey, filmEdgeKey
     }
 
     package func encode(to encoder: Encoder) throws {
@@ -298,6 +304,7 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
 
         var looks = SnapshotTable<ColorLook>()
         var profiles = SnapshotTable<FlatFieldProfile>()
+        var edges = SnapshotTable<FilmEdgeSourceSnapshot>()
         var entries = container.nestedUnkeyedContainer(forKey: .jobs)
         for var job in jobs {
             let entry = entries.superEncoder()
@@ -310,10 +317,15 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
                 try references.encode(profiles.key(for: profile), forKey: .flatFieldKey)
                 job.flatFieldProfile = nil
             }
+            if let edge = job.filmEdge?.source {
+                try references.encode(edges.key(for: edge, id: edge.assetID), forKey: .filmEdgeKey)
+                job.filmEdge = nil
+            }
             try job.encode(to: entry)
         }
         try container.encode(looks.values.mapValues(StoredLook.init), forKey: .colorLooks)
         try container.encode(profiles.values, forKey: .flatFieldProfiles)
+        if !edges.values.isEmpty { try container.encode(edges.values, forKey: .filmEdges) }
     }
 
     package init(from decoder: Decoder) throws {
@@ -330,6 +342,8 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
         let looks = try container.decodeIfPresent([String: StoredLook].self, forKey: .colorLooks)?
             .compactMapValues { try? $0.unpacked() } ?? [:]
         let profiles = try container.decodeIfPresent([String: FlatFieldProfile].self, forKey: .flatFieldProfiles) ?? [:]
+        let edges = try container.decodeIfPresent([String: FilmEdgeSourceSnapshot].self, forKey: .filmEdges)?
+            .filter { $0.value.isValid && $0.value.isWithinStorageBudget } ?? [:]
         var entries = try container.nestedUnkeyedContainer(forKey: .jobs)
         jobs = []
         while !entries.isAtEnd {
@@ -346,6 +360,14 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
                 let key = try? references.decode(String.self, forKey: .flatFieldKey)
                 job.flatFieldProfile = key.flatMap { profiles[$0] }
                 if job.flatFieldProfile == nil { missing.append(L10n.text("平场")) }
+            }
+            if references.contains(.filmEdgeKey) {
+                let key = try? references.decode(String.self, forKey: .filmEdgeKey)
+                if let edge = key.flatMap({ edges[$0] }) {
+                    job.filmEdge = .init(source: edge)
+                } else {
+                    missing.append(L10n.catalogueTitle("filmEdge.choice", fallback: "片边"))
+                }
             }
             if !missing.isEmpty {
                 job.status = .failed
@@ -380,11 +402,15 @@ package struct ExportQueueDocument: Codable, Hashable, Sendable {
 
 /// Use the ID to avoid hashing the entire grid for every job. The same ID
 /// can have several versions, so only a full value match shares a key.
-private struct SnapshotTable<Value: Identifiable & Equatable> where Value.ID == UUID {
+private struct SnapshotTable<Value: Equatable> {
     private(set) var values: [String: Value] = [:]
 
-    mutating func key(for value: Value) -> String {
-        let base = value.id.uuidString
+    mutating func key(for value: Value) -> String where Value: Identifiable, Value.ID == UUID {
+        key(for: value, id: value.id)
+    }
+
+    mutating func key(for value: Value, id: UUID) -> String {
+        let base = id.uuidString
         var key = base
         var version = 1
         while let stored = values[key] {

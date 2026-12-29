@@ -427,6 +427,7 @@ package final class LibraryStore {
     /// Reading the film edge of a frame for its roll.
     package internal(set) var filmEdgeMeasurement = FilmEdgeMeasurementStatus()
     @ObservationIgnored package var filmEdgeMeasurementTask: Task<Void, Never>?
+    @ObservationIgnored var filmEdgeMeasurementID: UUID?
     package var statusNotice = StudioMessage("studio.ready", "准备就绪") {
         didSet {
             noticeTime = .now
@@ -575,7 +576,7 @@ package final class LibraryStore {
             platform.defaults.set(try? JSONEncoder().encode(photoPrintSettings), forKey: Self.photoPrintDefaultsKey)
         }
     }
-    @ObservationIgnored var photoPrintPicture: (id: UUID, edge: Int, raster: PrintRaster)?
+    @ObservationIgnored var photoPrintPicture: (id: UUID, film: String?, edge: Int, raster: PrintRaster)?
     @ObservationIgnored var photoPrintTask: Task<Void, Never>? { didSet { updateActivity() } }
     /// See `LibraryStore+PrintMap.swift`.
     package internal(set) var printMap: PrintMapSession?

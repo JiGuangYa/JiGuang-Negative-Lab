@@ -2455,8 +2455,14 @@ struct FilmEdgeSourceButton: View {
     let asset: FilmAsset
 
     var body: some View {
-        if asset.isConverted, asset.isSlide != true {
-            Button(L10n.catalogueTitle("filmEdge.usePhoto", fallback: "本卷用这张的片边")) { store.measureFilmEdgeSource(asset.id) }
+        if asset.isConverted, asset.isSlide != true, asset.sourceCrop == nil {
+            Group {
+                Button(L10n.catalogueTitle("filmEdge.usePhoto", fallback: "本卷用这张的片边")) { store.measureFilmEdgeSource(asset.id) }
+                Button(L10n.catalogueTitle("filmEdge.usePhoto120", fallback: "本卷用这张 120 的片边")) {
+                    store.measureFilmEdgeSource(asset.id, format: .unperforated120)
+                }
+            }
+            .disabled(store.filmEdgeBlock != nil || store.isSourceMissing(asset))
         }
     }
 }

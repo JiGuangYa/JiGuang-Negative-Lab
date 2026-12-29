@@ -243,25 +243,20 @@ package final class PortableEngine: StudioImageEngine {
     }
 
     package func measureFilmEdgeSource(
-        for asset: FilmAsset, aperture: NormalizedRect, minimumLongEdge: Int
+        for asset: FilmAsset, aperture: NormalizedRect, format: FilmEdgeFormat,
+        progress: @Sendable (Double) -> Void = { _ in }
     ) async throws -> FilmEdgeDetector.SourceMeasurement {
         let request = try await cache.request(asset, nil, nil, nil, nil, keeping: false)
         try Task.checkCancellation()
         let image = request.source
-        var rgba = [Float](repeating: 0, count: image.pixels.count * 4)
-        for (index, pixel) in image.pixels.enumerated() {
-            let offset = index * 4
-            rgba[offset] = pixel.x
-            rgba[offset + 1] = pixel.y
-            rgba[offset + 2] = pixel.z
-            rgba[offset + 3] = pixel.w
+        progress(0.6)
+        return try image.pixels.withUnsafeBytes { bytes in
+            try FilmEdgeDetector.measureSource(
+                buffer: bytes.bindMemory(to: Float.self), width: image.width, height: image.height,
+                aperture: aperture, assetID: asset.id, fingerprint: asset.filmEdgeFingerprint,
+                isSlide: asset.isSlide == true, format: format
+            )
         }
-        return try FilmEdgeDetector.measureSource(
-            rgba: rgba, width: image.width, height: image.height, aperture: aperture,
-            assetID: asset.id, fingerprint: asset.filmEdgeFingerprint,
-            isSlide: asset.isSlide == true, is35mmFullFrame: true, isInsideRoll: true,
-            minimumLongEdge: minimumLongEdge
-        )
     }
 
     package func metadata(for url: URL) async -> ImageMetadata {

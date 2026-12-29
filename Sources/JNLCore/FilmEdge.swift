@@ -279,16 +279,19 @@ public struct FilmEdgeOutline: Codable, Equatable, Hashable, Sendable {
     }
 }
 
-/// The one public entry point for the shared hole test. T7 can replace the
-/// luminance classifier inside `FilmPerforations.find` without changing either
-/// renderer or the picker.
+/// A command option, never a stored adjustment. A scan without holes must
+/// be identified by the photographer before it is considered for 120.
+public enum FilmEdgeFormat: String, CaseIterable, Codable, Sendable {
+    case perforated35
+    case unperforated120
+}
+
 public enum FilmEdgeDetector {
-    /// Detection is deliberately refused for a thumbnail. Roll snapshots must
-    /// come from a real decode whose long edge has at least 3000 pixels. Small
-    /// synthetic rasters can opt out explicitly in tests.
+    /// Low-level contour inspection. Only measureSource verifies a roll
+    /// source. Small synthetic rasters can opt out of this size check.
     public static func outlines(
         rgba: [Float], width: Int, height: Int, aperture: NormalizedRect,
-        minimumLongEdge: Int = 3_000
+        minimumLongEdge: Int = minimumScanLongEdge
     ) -> FilmEdgeOutline? {
         guard max(width, height) >= minimumLongEdge else { return nil }
         guard let film = FilmPerforations.find(
@@ -316,6 +319,14 @@ public enum FilmEdgeDetector {
         case outsideRoll
         case noWholeHolesOnBothSides
         case noBelievableAperture
+        case noClearFilm
+        case wrongFormat
+        case noCandidate
+        case sourceChanged
+        case readOnly
+        case offline
+        case busy
+        case tooComplex
     }
 
     public struct SourceMeasurement: Codable, Equatable, Hashable, Sendable {
@@ -335,62 +346,6 @@ public enum FilmEdgeDetector {
             self.searchBandPixels = searchBandPixels
         }
     }
-
-    /// Measures a real, full-frame roll source from a linear RGBA decode.  It
-    /// intentionally has no file or actor dependencies so both render engines
-    /// run exactly the same acceptance rules.
-    public static func measureSource(
-        rgba: [Float], width: Int, height: Int, aperture: NormalizedRect,
-        assetID: UUID, fingerprint: String, isSlide: Bool = false,
-        is35mmFullFrame: Bool = true, isInsideRoll: Bool = true,
-        minimumLongEdge: Int = 3_000
-    ) throws -> SourceMeasurement {
-        guard max(width, height) >= minimumLongEdge else { throw SourceFailure.insufficientResolution }
-        guard !isSlide else { throw SourceFailure.slide }
-        guard is35mmFullFrame else { throw SourceFailure.not35mmFullFrame }
-        guard isInsideRoll else { throw SourceFailure.outsideRoll }
-        let frame = aperture.clamped()
-        // Normalized width and height are fractions of different pixel axes.
-        // Compare their pixel extents, otherwise a 3:2 frame in a 6048×4024
-        // scan can be mistaken for a square opening.
-        let frameAspect = max(
-            frame.width * Double(width) / max(frame.height * Double(height), 0.000_001),
-            frame.height * Double(height) / max(frame.width * Double(width), 0.000_001)
-        )
-        guard frame.width >= 0.25, frame.height >= 0.25, frame.width <= 0.98, frame.height <= 0.98,
-              frameAspect > 1.15, frameAspect < 1.85 else {
-            throw SourceFailure.noBelievableAperture
-        }
-        guard let outline = outlines(rgba: rgba, width: width, height: height,
-                                     aperture: frame, minimumLongEdge: minimumLongEdge),
-              outline.holes.count >= 4 else {
-            throw SourceFailure.noWholeHolesOnBothSides
-        }
-        let outside = outline.holes.map(\.center)
-        let horizontal = outside.filter { $0.y < frame.y || $0.y > frame.maxY }.count
-        let vertical = outside.filter { $0.x < frame.x || $0.x > frame.maxX }.count
-        guard horizontal >= 2 || vertical >= 2 else { throw SourceFailure.noWholeHolesOnBothSides }
-        let corners = outline.frameCorners
-        let snapshot = FilmEdgeSourceSnapshot(
-            assetID: assetID, fingerprint: fingerprint, corners: corners,
-            sourceSize: .init(width: width, height: height),
-            matte: .init(size: .init(width: width, height: height), holes: outline.holes),
-            frameContour: outline.frameContour,
-            frameContourWasFallback: outline.frameContourWasFallback
-        )
-        let error = outline.frameContour.map { contour in
-            let points = contour.map { p in
-                min(
-                    min(abs(p.x - frame.x), abs(p.x - frame.maxX)) * Double(width),
-                    min(abs(p.y - frame.y), abs(p.y - frame.maxY)) * Double(height)
-                )
-            }
-            return points.sorted()[points.count / 2]
-        }
-        return SourceMeasurement(snapshot: snapshot, reliable: !outline.frameContourWasFallback,
-                                 frameErrorPixels: error, searchBandPixels: 11)
-    }
-
 }
 
 /// The roll-level reference needed to reproduce a selected edge. The source
@@ -404,6 +359,10 @@ public struct FilmEdgeSourceSnapshot: Codable, Equatable, Hashable, Sendable {
     public var corners: [NormalizedPoint]
     public var sourceSize: FilmEdgePixelSize
     public var matte: FilmEdgeMatte?
+    /// Only present on a measured 120 negative. The outer limit of clear
+    /// film in the scan, excluding holder and bare light. No hole matte.
+    public var filmBounds: NormalizedRect?
+    public var format: FilmEdgeFormat { filmBounds == nil ? .perforated35 : .unperforated120 }
     /// A traced picture boundary when it was reliable. The fallback status is
     /// persisted so an export can explain why a quadrilateral was used.
     public var frameContour: [NormalizedPoint]?
@@ -415,6 +374,7 @@ public struct FilmEdgeSourceSnapshot: Codable, Equatable, Hashable, Sendable {
         corners: [NormalizedPoint],
         sourceSize: FilmEdgePixelSize,
         matte: FilmEdgeMatte? = nil,
+        filmBounds: NormalizedRect? = nil,
         frameContour: [NormalizedPoint]? = nil,
         frameContourWasFallback: Bool = true
     ) {
@@ -423,18 +383,27 @@ public struct FilmEdgeSourceSnapshot: Codable, Equatable, Hashable, Sendable {
         self.corners = corners
         self.sourceSize = sourceSize
         self.matte = matte
+        self.filmBounds = filmBounds
         self.frameContour = frameContour
         self.frameContourWasFallback = frameContourWasFallback
     }
 
     /// Changes whenever a photo mounted in this edge would look different.
     public var identity: String {
+        // Match the six decimal places on disk before forming the existing
+        // five-place key. Rounding directly can change the key on reload.
+        func stored(_ value: Double) -> Double { (value * 1_000_000).rounded() / 1_000_000 }
+        if let filmBounds {
+            let bounds = [filmBounds.x, filmBounds.y, filmBounds.width, filmBounds.height]
+            let shape = (corners.flatMap { [$0.x, $0.y] }.map(stored) + bounds).map { String($0.bitPattern) }
+            return ([assetID.uuidString, "120", String(sourceSize.width), String(sourceSize.height)] + shape).joined(separator: ",")
+        }
         let numbers = corners.flatMap { [$0.x, $0.y] } + (matte?.holes ?? []).flatMap { [$0.bounds.x, $0.bounds.y, $0.bounds.width, $0.bounds.height] }
-        return ([assetID.uuidString] + numbers.map { String(Int(($0 * 100_000).rounded())) }).joined(separator: ",")
+        return ([assetID.uuidString] + numbers.map { String(Int((stored($0) * 100_000).rounded())) }).joined(separator: ",")
     }
 
     private enum CodingKeys: String, CodingKey {
-        case assetID, fingerprint, corners, sourceSize, matte, frameContour, frameContourWasFallback
+        case assetID, fingerprint, corners, sourceSize, matte, filmBounds, frameContour, frameContourWasFallback
     }
 
     public init(from decoder: Decoder) throws {
@@ -444,6 +413,7 @@ public struct FilmEdgeSourceSnapshot: Codable, Equatable, Hashable, Sendable {
         corners = try values.decode([NormalizedPoint].self, forKey: .corners)
         sourceSize = try values.decode(FilmEdgePixelSize.self, forKey: .sourceSize)
         matte = try values.decodeIfPresent(FilmEdgeMatte.self, forKey: .matte)
+        filmBounds = try values.decodeIfPresent(NormalizedRect.self, forKey: .filmBounds)
         frameContour = try values.decodeIfPresent([NormalizedPoint].self, forKey: .frameContour)
         frameContourWasFallback = try values.decodeIfPresent(Bool.self, forKey: .frameContourWasFallback)
             ?? (frameContour == nil)
@@ -458,13 +428,20 @@ public struct FilmEdgeSourceSnapshot: Codable, Equatable, Hashable, Sendable {
         try values.encode(roundedCorners, forKey: .corners)
         try values.encode(sourceSize, forKey: .sourceSize)
         try values.encodeIfPresent(matte, forKey: .matte)
+        try values.encodeIfPresent(filmBounds, forKey: .filmBounds)
         let roundedFrame: [NormalizedPoint]? = frameContour?.map { NormalizedPoint(x: rounded($0.x), y: rounded($0.y)) }
         try values.encodeIfPresent(roundedFrame, forKey: .frameContour)
         try values.encode(frameContourWasFallback, forKey: .frameContourWasFallback)
     }
 
     public var isValid: Bool {
-        sourceSize.isValid && corners.count == 4 && corners.allSatisfy { point in
+        if let bounds = filmBounds {
+            guard matte == nil, !frameContourWasFallback, frameContour == corners,
+                  bounds.x >= 0, bounds.y >= 0, bounds.maxX <= 1.000001, bounds.maxY <= 1.000001,
+                  corners.allSatisfy({ $0.x > bounds.x && $0.x < bounds.maxX && $0.y > bounds.y && $0.y < bounds.maxY })
+            else { return false }
+        }
+        return sourceSize.isValid && corners.count == 4 && corners.allSatisfy { point in
             point.x.isFinite && point.y.isFinite
         } && (frameContour != nil || frameContourWasFallback)
             && (frameContour == nil || (frameContour!.count >= 3 && frameContour!.allSatisfy { $0.x.isFinite && $0.y.isFinite }))

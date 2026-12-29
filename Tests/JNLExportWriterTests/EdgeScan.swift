@@ -1,0 +1,1 @@
+../JNLCoreTests/Support/EdgeScan.swift

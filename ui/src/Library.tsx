@@ -450,6 +450,8 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
   const removed = useUI((s) => (s.state.selectedAssetIDs.includes(a.id) ? s.state.selectedAssetIDs : [a.id]).some((id) => s.rollFor.get(id)?.removedAt))
   const [enabled, setEnabled] = useState<string[]>([])
   const offline = useUI((s) => missingIn(s.state).has(a.id))
+  const edgeBlock = useUI((s) => s.state.filmEdge?.blocked)
+  const edgeIssue = offline ? t('filmEdge.reason.offline') : edgeBlock && t('filmEdge.reason.' + edgeBlock)
   const changed = useUI((s) =>
     (s.state.selectedAssetIDs.includes(a.id) ? s.state.selectedAssetIDs : [a.id]).some((id) => s.state.changedExports.includes(id)),
   )
@@ -531,12 +533,13 @@ export function FrameMenu({ a }: { a: FilmAsset }) {
           <Action menu data-feature="edit.reuse" label={rowLabel({ command: 'reuse' })} {...target('reuse')} />
           <Action menu data-feature="inspector.develop.auto-balance" {...target('autoBalance')} />
           <Action menu data-feature="match.show" {...target('matchReference')} />
-          {a.isConverted && !a.isSlide && (
-            <B
-              role="menuitem"
-              label={t('filmEdge.usePhoto')}
-              onClick={() => void command({ type: 'filmEdge', action: 'chooseSource', sourceID: a.id })}
-            />
+          {a.isConverted && !a.isSlide && !a.sourceCrop && (
+            <>
+              <B role="menuitem" label={t('filmEdge.usePhoto')} disabled={!!edgeIssue} title={edgeIssue}
+                onClick={() => void command({ type: 'filmEdge', action: 'chooseSource', sourceID: a.id })} />
+              <B role="menuitem" label={t('filmEdge.usePhoto120')} disabled={!!edgeIssue} title={edgeIssue}
+                onClick={() => void command({ type: 'filmEdge', action: 'chooseSource', sourceID: a.id, format: 'unperforated120' })} />
+            </>
           )}
           <SubMenu name="output">
             <Action menu data-feature="edit.external" label={rowLabel({ command: 'externalEdit' })} {...target('externalEdit')} />

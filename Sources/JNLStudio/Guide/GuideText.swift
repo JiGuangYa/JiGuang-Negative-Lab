@@ -172,9 +172,16 @@ JNL 会问你要不要先把文件拷到硬盘。选“拷到硬盘再导入”�
 
 - **无**：只留画面，导出裁剪后的区域。
 - **原片**：留下这张自己的片边和齿孔，裁去的部分用边框色遮住。
-- **本卷**：在画面四周放上本卷另一张画格的片边和齿孔，画面本身不变。适合翻拍时没有拍到齿孔的照片。
+- **本卷**会把从一张负片上实测的片边加到本卷选了“本卷”的照片上，按所选边框色显示，保留裁剪后的完整画面。
 
-选“本卷”后，先选一张上下两排齿孔都拍全的画格，整卷共用它的片边。预览、缩略图、导出和打印都带片边，对比时只显示画面。导出时设的长边把片边算在内。
+选择或更换来源前，先选“片边格式”。请用已去色罩的单张负片原片，横竖都可以。原片长边至少 1024 像素、短边至少 320 像素，画面短边至少 256 像素，每边至少露出 8 像素的透明片基。
+
+- **35 毫米**支持全幅、半格和宽幅。要拍到两排齿孔，每排至少有三个完整的孔。只描出实际拍到的齿孔。
+- **120 胶卷**只用于确定是 120 的无齿孔负片，支持 6×4.5、6×6、6×7、6×9、6×12 和 6×17。请拍全画面和四边的透明片基。片基无色时，两侧还要拍到胶片外的背光。软件测量片边宽度，排除片夹，不加齿孔。35 毫米画格缺了齿孔也不会自动切换成 120。
+
+遇到片边太淡、被片夹挡住或没拍全的情况，先检查画幅边界，必要时重新翻拍，多留一点片边，或换一张。取消或读取失败时保留原来的片边。来源离线后，已存储的片边仍可用。
+
+预览、缩略图、试条、导出和打印都带片边，对比时只显示画面。导出尺寸把片边算在内，已加入队列的照片沿用入队时的片边。
 """#)
 
     private static let chinese5 = Chapter(id: "05-negative", text: #"""
@@ -1058,9 +1065,16 @@ After developing, press `R` or choose [Crop](app:command/crop).
 
 - **None**: only the picture, exported as cropped.
 - **Own**: keeps this frame’s own film edge and sprocket holes. The border color covers what is cropped away.
-- **Roll**: puts the film edge and sprocket holes of another frame of this roll around the picture. The picture stays the same. Use it for photos scanned without their holes.
+- **Roll** adds the edge measured on one negative to the photos set to “Roll”. It keeps the cropped picture intact and uses your chosen border color.
 
-With “Roll”, first choose a frame that shows both rows of sprocket holes in full. The whole roll shares its edge. The preview, thumbnails, exports and prints show it; comparisons show only the picture. A long edge set for the export includes the film edge.
+Set “Read edge as” before choosing or changing the source. Use a developed, single-frame scan with at least 1024 pixels on the long side and 320 on the short side, in either orientation. The picture inside must be at least 256 pixels on its shorter side. Leave at least 8 pixels of clear film around each side.
+
+- **35 mm** accepts full, half and panoramic frames. Include both rows of sprocket holes. Each row needs at least three complete holes in the scan. JNL traces the holes it sees.
+- **120 film** is for a known unperforated negative in 6×4.5, 6×6, 6×7, 6×9, 6×12 or 6×17. Show clear film on all four sides. If the base is neutral, also include a strip of light beyond both film edges. JNL measures the margins and leaves out the holder. The result has no holes. A missing row on a 35 mm scan never switches the format to 120.
+
+If the edge is too faint, covered by a holder or cut off, check the aperture first. Try a wider scan or another negative if needed. Cancelling or failing a measurement keeps the previous edge. A saved edge still works when its source is offline.
+
+The preview, thumbnails, test strip, exports and prints show the edge. Comparisons show only the picture. Export size includes the edge. Jobs already in the queue keep the edge selected when they were added.
 """#)
 
     private static let english5 = Chapter(id: "05-negative", text: #"""

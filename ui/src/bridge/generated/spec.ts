@@ -2485,6 +2485,10 @@ export const exportPictures = [
   "finished",
   "flatMaster"
 ] as const
+export const filmEdgeFormats = [
+  "perforated35",
+  "unperforated120"
+] as const
 export const filters = [
   "none",
   "yellow",
