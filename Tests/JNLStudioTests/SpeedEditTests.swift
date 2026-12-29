@@ -81,6 +81,8 @@ struct SpeedEditTests {
         // Nothing happens on one tap of a free letter.
         #expect(store.pressSpeedEdit("e") && store.releaseSpeedEdit("e"))
         #expect(store.selectedAsset?.adjustments.exposure == 0.8)
+        // Both taps belong to one pair, even if the test was suspended.
+        store.speedEditTap?.at = .now
         #expect(store.pressSpeedEdit("e") && store.releaseSpeedEdit("e"))
         #expect(store.selectedAsset?.adjustments.exposure == FilmAdjustments().exposure)
         store.perform(.undo)

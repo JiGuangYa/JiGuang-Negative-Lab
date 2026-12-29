@@ -110,6 +110,13 @@ struct TetheringTests {
         try Data("shot \(name)".utf8).write(to: folder.appendingPathComponent(name))
     }
 
+    /// The camera opens its first file, then fills it once the watch has
+    /// actually seen it. An empty file cannot be imported.
+    private func beginShot(_ name: String, in folder: URL, store: LibraryStore) async throws {
+        try Data().write(to: folder.appendingPathComponent(name))
+        try await waitUntil { store.tether?.pending == 1 }
+    }
+
     /// Selecting follows only when nothing was edited just now.
     private func rest(_ store: LibraryStore) { store.lastUndoRegistration = .distantPast }
 
@@ -128,7 +135,7 @@ struct TetheringTests {
         store.beginTether(into: try #require(store.rolls.first?.id))
         await store.setTetherFolder(folder)?.value
         store.startTether()
-        try await Task.sleep(for: .milliseconds(100))
+        try await beginShot("F0.nef", in: folder, store: store)
         for index in 0...count { try shoot("F\(index).nef", into: folder) }
         try await waitUntil { store.tether?.received == count + 1 }
     }
@@ -136,7 +143,7 @@ struct TetheringTests {
     @Test("Tethered exposure warnings use only this session", arguments: [3, 5, 20])
     func newestBaseChangeWarnsAfterEarlierFrames(_ earlier: Int) async throws {
         let (library, folder) = try await library()
-        defer { library.close() }
+        defer { library.store.stopTether(); library.close() }
         let store = library.store
         try await receive(earlier, in: folder, store: store)
         let ids = try #require(store.tether?.receivedIDs), newest = try #require(store.tether?.latestID)
@@ -218,8 +225,7 @@ struct TetheringTests {
         #expect(store.tetherDraft == nil && store.tether?.status == .waiting && store.blocksUpdateRestart)
         // An empty session leaves nothing behind.
         #expect(store.rolls.count == 1)
-        try await Task.sleep(for: .milliseconds(100))
-
+        try await beginShot("F01.nef", in: folder, store: store)
         try shoot("F01.nef", into: folder)
         try await waitUntil { store.tether?.received == 1 && store.selectedAsset?.filename == "F01.nef" }
         #expect(store.rolls.count == 2 && store.selectedRoll?.name == "Portra 400")
@@ -250,18 +256,20 @@ struct TetheringTests {
         try await waitUntil { store.selectedAsset?.filename == "F03.nef" }
         #expect(FrameOrientation(store.selectedAsset!.adjustments) == FrameOrientation(turns: 2, flipped: true))
 
+        let watch = try #require(store.tetherTask)
         store.perform(.tether)
         #expect(store.tether == nil && !store.blocksUpdateRestart)
         #expect(store.statusNotice.parts.first?.key == "studio.tetherDone")
         try shoot("F04.nef", into: folder)
-        try await Task.sleep(for: .milliseconds(150))
+        try #require(watch.isCancelled)
+        await watch.value
         #expect(store.selectedRoll?.assets.count == 3)
         #expect(try library.saved().map(\.filename) == ["A.png", "F01.nef", "F02.nef", "F03.nef"])
     }
 
     @Test func shotsJoinARollOfSlidesAsSlides() async throws {
         let (library, folder) = try await library()
-        defer { library.close() }
+        defer { library.store.stopTether(); library.close() }
         let store = library.store, roll = store.rolls[0].id
         store.perform(.treatAsSlide, source: .roll(roll))
         store.setExposure(0.4)
@@ -271,7 +279,7 @@ struct TetheringTests {
         try await waitUntil { store.tetherDraft?.canStart == true }
         #expect(store.tetherDraft?.usesRoll == true)
         store.startTether()
-        try await Task.sleep(for: .milliseconds(100))
+        try await beginShot("S01.nef", in: folder, store: store)
         try shoot("S01.nef", into: folder)
         try await waitUntil { store.selectedAsset?.filename == "S01.nef" }
         #expect(store.selectedAsset?.isSlide == true && store.selectedAsset?.isConverted == false)
@@ -297,7 +305,12 @@ struct TetheringTests {
         let shot = folder.appendingPathComponent("F01.nef")
         try FileManager.default.setAttributes([.modificationDate: Date.now - 1.9], ofItemAtPath: shot.path)
         try await waitUntil { store.tether?.received == 1 }
-        try await Task.sleep(for: .milliseconds(100))
+        // Two unchanged listings would admit any file that was still eligible.
+        let id = try #require(store.tether?.id)
+        for _ in 0..<2 {
+            let files = try #require(FolderWatch.files(in: folder))
+            await store.pollTether(files, at: .now, for: id)
+        }
         #expect(store.tether?.received == 1 && store.selectedRoll?.assets.map(\.filename) == ["F01.nef"])
         store.stopTether()
         try await library.settle()
@@ -312,7 +325,7 @@ struct TetheringTests {
         await store.setTetherFolder(folder)?.value
         store.startTether()
         #expect(!store.canPerform(.tether, source: .roll(roll)))
-        try await Task.sleep(for: .milliseconds(100))
+        try await beginShot("F01.nef", in: folder, store: store)
 
         let exposure = library.asset.adjustments.exposure
         store.setExposure(0.5)
@@ -348,7 +361,7 @@ struct TetheringTests {
         await store.setTetherFolder(folder)?.value
         store.tetherDraft?.name = "  第 12 卷 "
         store.startTether()
-        try await Task.sleep(for: .milliseconds(100))
+        try await beginShot("F01.nef", in: folder, store: store)
         try shoot("F01.nef", into: folder)
         // An edit from before the session does not hold its first photo back.
         try await waitUntil { store.tether?.received == 1 && store.selectedAsset?.filename == "F01.nef" }

@@ -116,6 +116,29 @@ final class TestPlatform: StudioPlatformServices {
     func observeSourceChanges(_ refresh: @escaping @MainActor @Sendable () -> Void) { self.refresh = refresh }
 }
 
+/// Hold a fake renderer at the same boundary where the native diagnostics
+/// interrupt Core Image. Resuming a cancelled task is intentional because
+/// late results must still be rejected by the store.
+@MainActor
+final class RenderPause {
+    var isWaiting: Bool { continuation != nil }
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var released = false
+    private(set) var wasCancelled = false
+
+    func pause() async {
+        guard !released, continuation == nil else { return }
+        await withCheckedContinuation { continuation = $0 }
+        wasCancelled = Task.isCancelled
+    }
+
+    func resume() {
+        released = true
+        continuation?.resume()
+        continuation = nil
+    }
+}
+
 /// Small deterministic frames exercise store ordering and geometry without a
 /// native decoder. Pixel quality is covered by the real pipeline diagnostics.
 actor TestEngine: StudioImageEngine {

@@ -15,15 +15,22 @@ struct CastViewStoreTests {
         let library = try await DarkroomLibrary(["A.png", "B.png"])
         defer { library.close() }
         let store = library.store, start = library.asset, steps = store.editPosition
+        // Keep the key and the pre-press state recorded by the store.
+        func held(for duration: Duration) throws {
+            let hold = try #require(store.castHold)
+            store.castHold = CastHold(key: hold.key, since: .now - duration, before: hold.before)
+        }
         #expect(store.routeShortcut("g") && store.isCastViewOn && store.isOn(.castView) == true)
+        try held(for: .zero)
         #expect(store.routeShortcutRelease("g") && store.isCastViewOn)
         #expect(store.routeShortcut("g") && !store.isCastViewOn)
+        try held(for: .zero)
         store.routeShortcutRelease("g")
 
         store.routeShortcut("g")
         store.routeShortcut("g", repeating: true)
         #expect(store.isCastViewOn)
-        try await Task.sleep(for: .milliseconds(400))
+        try held(for: .milliseconds(400))
         #expect(store.routeShortcutRelease("g") && !store.isCastViewOn)
         // The window loses the key while it is down.
         store.routeShortcut("g")

@@ -95,8 +95,9 @@ struct PrinterKeyTests {
         #expect(abs(now.exposure - start.exposure - 0.15) < 1e-9 && store.printer?.changed == .exposure)
         #expect(store.spatialEditingMode == .none, "Q is not the dust brush here")
         // A held key runs on, but not as fast as the keyboard repeats.
+        store.printerHold?.last = .now
         #expect(store.routeShortcut("q", repeating: true) && abs(now.exposure - start.exposure - 0.15) < 1e-9)
-        try await Task.sleep(for: .milliseconds(100))
+        store.printerHold?.last = .now - .milliseconds(100)
         #expect(store.routeShortcut("q", repeating: true) && abs(now.exposure - start.exposure - 0.3) < 1e-9)
         store.routeShortcutRelease("q")
         #expect(store.editPosition == steps + 1)

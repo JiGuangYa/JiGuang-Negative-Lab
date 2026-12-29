@@ -185,13 +185,16 @@ struct HabitTests {
         let store = library.store
         // A tap switches and stays.
         #expect(store.routeShortcut("\\") && store.isShowingOriginal)
+        // Date each key-down relative to its release, however long the test took.
+        store.originalHeldSince? = .now
         #expect(store.routeShortcutRelease("\\") && store.isShowingOriginal)
         store.routeShortcut("\\")
+        store.originalHeldSince? = .now
         store.routeShortcutRelease("\\")
         #expect(!store.isShowingOriginal)
         // Held: key repeats do not flicker, the release returns.
         store.routeShortcut("\\")
-        try await Task.sleep(for: LibraryStore.holdDuration + .milliseconds(60))
+        store.originalHeldSince? = .now - LibraryStore.holdDuration - .milliseconds(60)
         #expect(store.routeShortcut("\\", repeating: true) && store.isShowingOriginal)
         store.routeShortcutRelease("\\")
         #expect(!store.isShowingOriginal)
