@@ -1932,6 +1932,21 @@
         "paths"
       ]
     },
+    "ResolveImportCommand": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "discard": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "discard"
+      ]
+    },
     "RollCommand": {
       "type": "object",
       "properties": {
@@ -4850,6 +4865,25 @@
           "type": "object",
           "properties": {
             "type": {
+              "const": "resolveImport"
+            },
+            "id": {
+              "type": "string"
+            },
+            "discard": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "discard"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
               "const": "roll"
             },
             "id": {
@@ -6805,6 +6839,9 @@
         },
         "libraryFolderURL": {
           "type": "string"
+        },
+        "interruptedImport": {
+          "$ref": "#/$defs/InterruptedImport"
         },
         "recoveryBackupDate": {
           "type": "number"
@@ -11534,6 +11571,36 @@
         "total"
       ]
     },
+    "InterruptedImport": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "count": {
+          "type": "integer"
+        },
+        "first": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "separateRolls": {
+          "type": "boolean"
+        },
+        "canResume": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "count",
+        "first",
+        "destination",
+        "canResume"
+      ]
+    },
     "ArchiveStatus": {
       "type": "object",
       "properties": {
@@ -11907,6 +11974,12 @@
         },
         "warning": {
           "type": "boolean"
+        },
+        "candidates": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [

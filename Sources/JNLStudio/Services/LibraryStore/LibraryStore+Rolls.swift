@@ -181,7 +181,9 @@ package extension LibraryStore {
     internal func photosInTrash(of files: Set<URL>) async -> Set<UUID> {
         let trashed = allAssets.filter { $0.trashedAt != nil }
         let urls = trashed.map(\.url), wanted = Array(files)
-        let found = await Task.detached(priority: .userInitiated) { ImportDuplicates.find(in: urls, originals: wanted) }.value
+        let lookup = Task.detached(priority: .userInitiated) { ImportDuplicates.find(in: urls, originals: wanted) }
+        let found = await withTaskCancellationHandler { await lookup.value } onCancel: { lookup.cancel() }
+        guard !Task.isCancelled else { return [] }
         let photos = trashed.filter { found.contains($0.url) }
         let last = Dictionary(photos.map { ($0.url, $0.trashedAt!) }, uniquingKeysWith: max)
         return Set(photos.filter { last[$0.url]!.timeIntervalSince($0.trashedAt!) < 5 && asset(withID: $0.id)?.trashedAt != nil }.map(\.id))

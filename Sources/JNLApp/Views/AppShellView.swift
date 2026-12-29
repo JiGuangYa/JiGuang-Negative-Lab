@@ -3,6 +3,46 @@ import AppKit
 import JNLCore
 import SwiftUI
 
+// jnl-feature: shell.import-review
+private struct ImportReview: View {
+    @Environment(LibraryStore.self) private var store
+    let request: InterruptedImport
+
+    var body: some View {
+        let title = String(format: safetyText("import.interrupted", "导入中断 · %@ 个文件 · %@ → %@"),
+                           String(request.count), request.first,
+                           request.separateRolls == true ? safetyText("studio.rollPerFolder", "每个文件夹一卷") : request.destination)
+        HStack(spacing: 12) {
+            Image(systemName: "arrow.clockwise.circle").foregroundStyle(.tint).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: title).font(.headline).lineLimit(2).truncationMode(.middle).help(title)
+                Text(verbatim: reason).font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            Button(safetyText("import.resume", "继续导入")) {
+                Task { await store.resolveImport(request.id, discard: false) }
+            }
+            .buttonStyle(.glassProminent)
+            .disabled(!request.canResume || store.isBatchRunning)
+            .accessibilityHint(reason)
+            Button(safetyText("import.discard", "放弃导入")) {
+                Task { await store.resolveImport(request.id, discard: true) }
+            }
+            .buttonStyle(.glass)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(safetyText("shell.import-review", "检查导入内容"))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
+    }
+
+    private var reason: String {
+        if !request.canResume { return safetyText("import.changed", "图库已更改，请放弃这次导入后重新选择文件。") }
+        if store.isBatchRunning { return safetyText("studio.converting", "请等批量去色罩完成后继续。") }
+        return safetyText("import.detail", "继续时会重新核对原片。放弃导入会保留原片和已核对的副本。")
+    }
+}
+
 /// The main window: a native three-column split view (source list, contact
 /// sheet, preview) with a trailing inspector and a unified Liquid Glass toolbar.
 struct AppShellView: View {
@@ -117,6 +157,11 @@ struct AppShellView: View {
                 }
         }
         .navigationSplitViewStyle(.balanced)
+        .safeAreaInset(edge: .top) {
+            if let request = store.interruptedImport, !store.isImporting, !store.isLibraryWriteProtected {
+                ImportReview(request: request)
+            }
+        }
         // jnl-feature: workspace.search
         .searchable(text: $store.searchText, placement: .toolbar,
                     prompt: Text(L10n.catalogueTitle("windows.workspace.search", fallback: "搜索照片、胶卷或拍摄档案")))

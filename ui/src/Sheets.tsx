@@ -1416,7 +1416,7 @@ export function Prompt() {
   const prompt = useUI((s) => s.prompt),
     error = useUI((s) => s.error),
     [text, set] = useState(prompt?.name ?? '')
-  const leads = !!prompt?.alternativeLabel
+  const leads = !!prompt?.alternativeLabel || !!prompt?.duplicates
   useEffect(() => {
     // The dialog begins at its close button. Of three ways, Enter takes the
     // one that is marked.
@@ -1428,6 +1428,10 @@ export function Prompt() {
   const dismiss = () => {
     ui({ prompt: undefined, error: undefined })
     prompt.cancel?.()
+  }
+  const cancelImport = () => {
+    ui({ prompt: undefined, error: undefined })
+    void command({ type: 'cancelImport' })
   }
   const submit = () => {
     if (prompt.name !== undefined && !text.trim()) return
@@ -1441,14 +1445,15 @@ export function Prompt() {
   return (
     <Sheet
       title={prompt.title}
-      close={dismiss}
-      width={prompt.card ? 540 : 440}
+      close={prompt.duplicates ? cancelImport : dismiss}
+      width={prompt.candidates?.length ? (alternative ? 670 : 560) : prompt.card ? 540 : 440}
       onEnter={prompt.duplicates ? alternative ?? dismiss : submit}
       footer={prompt.duplicates ? (
         <>
           {alternative && <B primary data-feature="shell.duplicates-trash" label={prompt.alternativeLabel} onClick={alternative} />}
           <B primary={!alternative} data-feature="shell.duplicates" label={prompt.cancelLabel} onClick={dismiss} />
           <B label={prompt.confirmLabel} onClick={submit} />
+          <B data-feature="shell.cancel-import" label={t('shell.cancel-import')} onClick={cancelImport} />
         </>
       ) : (
         <>
@@ -1472,6 +1477,14 @@ export function Prompt() {
       {prompt.card
         ? <p data-feature="shell.card-import" style={{ overflowWrap: 'anywhere' }}>{prompt.message}</p>
         : prompt.message && <p>{prompt.message}</p>}
+      {!!prompt.candidates?.length && (
+        <section data-feature="shell.import-review">
+          <p>{t('import.matches')}</p>
+          <ul aria-label={t('import.matches')} className={s.candidates} tabIndex={0}>
+            {prompt.candidates.map((path, index) => <li key={index}>{path}</li>)}
+          </ul>
+        </section>
+      )}
       {prompt.name !== undefined && (
         <input
           autoFocus

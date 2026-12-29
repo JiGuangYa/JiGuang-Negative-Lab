@@ -47,6 +47,7 @@ package extension LibraryStore {
     }
 
     func importURLs(_ urls: [URL], into targetRollID: UUID? = nil) async {
+        await startup?.value
         let urls = urls.filter { !isOwnDrag($0) }
         guard !urls.isEmpty else { return }
         guard !refuseDuringBatch("导入"), !refuseDuringImport() else { return }
@@ -70,6 +71,7 @@ package extension LibraryStore {
         let failed = Failure(L10n.catalogueTitle("shortcuts.importFailed", fallback: "Could not save the new roll."))
         let empty = Failure(L10n.catalogueTitle("cli.input", fallback: "No readable photo found."))
         if isImporting { throw Failure(importRefusal.text) }
+        if interruptedImport != nil { throw Failure(StudioMessage.pendingImport.text) }
         if isBatchRunning { throw Failure(L10n.catalogueTitle("windows.studio.converting", fallback: "Batch conversion is running.")) }
         guard !isLibraryWriteProtected, libraryWriter.canWrite() else {
             throw Failure(libraryLockMessage ?? L10n.catalogueTitle("windows.studio.locked", fallback: "Read-only library"))
@@ -96,7 +98,7 @@ package extension LibraryStore {
                 }
                 try Task.checkCancellation()
                 let group = ImportGroup(folder: root, name: root.deletingPathExtension().lastPathComponent, files: files)
-                let added = await finishImport(assets, groups: [group], id: id, source: files.first, requiresWrite: true)
+                let added = try await finishImport(assets, groups: [group], id: id, source: files.first, requiresWrite: true)
                 guard let added, let roll = activeRoll(added), roll.assets.count == files.count,
                       flushPendingSave(), !isLibraryWriteProtected, !hasUnwrittenLibraryChanges else {
                     try Task.checkCancellation()
@@ -115,7 +117,13 @@ package extension LibraryStore {
         importID = id
         importState = ImportProgress()
         isImporting = true
-        let task = Task { await operation(id) }
+        let task = Task {
+            await operation(id)
+            if importID == id {
+                if Task.isCancelled { statusNotice = .init("studio.importCancelled", "已取消导入") }
+                endImport(id)
+            }
+        }
         importTask = task
         // Written a few times a second at most, however fast the files are.
         importPump = Task { [weak self, importDelay] in
@@ -132,13 +140,27 @@ package extension LibraryStore {
     /// Nothing is in the library yet, so there is nothing to take back.
     func cancelImport() {
         guard isImporting else { return }
+        suspendImport = false
         importTask?.cancel()
+        platform.cancelImportPrompt()
         importState?.isCancelling = true
         importProgress?.isCancelling = true
     }
 
+    /// A dropped transport has supplied no answer. In particular, dismissing
+    /// the pending question must not silently authorize "Skip duplicates".
+    func interruptImport() {
+        guard isImporting, importTask?.isCancelled != true else { return }
+        suspendImport = true
+        importTask?.cancel()
+    }
+
     /// Two imports at once would ask about duplicates neither has added yet.
     internal func refuseDuringImport() -> Bool {
+        if interruptedImport != nil {
+            alert = .pendingImport
+            return true
+        }
         guard isImporting else { return false }
         alert = importRefusal
         return true
@@ -151,6 +173,7 @@ package extension LibraryStore {
     /// The photos are in, or never will be. What follows only shows them.
     internal func endImport(_ id: UUID) {
         guard importID == id else { return }
+        closeImportRequest()
         importID = nil
         importPump?.cancel()
         importPump = nil

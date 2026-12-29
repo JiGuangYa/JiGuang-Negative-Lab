@@ -106,8 +106,12 @@ struct CardCopy: Sendable {
 
     /// Compare every byte, including EOF, rather than a sampled fingerprint.
     /// Two bounded buffers suffice even for a multi-gigabyte scan.
-    private static func identical(_ source: URL, _ copy: URL, bytes: Int64) throws -> Bool {
-        guard try size(copy) == bytes else { return false }
+    static func identical(_ source: URL, _ copy: URL, bytes: Int64,
+                          afterBlock: () throws -> Void = {}) throws -> Bool {
+        try Task.checkCancellation()
+        guard bytes > 0, try size(copy) == bytes,
+              let left = SourceFileRevision(source), left.size == bytes,
+              let right = SourceFileRevision(copy), right.size == bytes else { return false }
         let original = try FileHandle(forReadingFrom: source)
         defer { try? original.close() }
         let disk = try FileHandle(forReadingFrom: copy)
@@ -119,10 +123,13 @@ struct CardCopy: Sendable {
             guard let block = try original.read(upToCount: count), !block.isEmpty,
                   try disk.read(upToCount: block.count) == block else { return false }
             remaining -= Int64(block.count)
+            try afterBlock()
         }
         let more = try original.read(upToCount: 1)
         let extra = try disk.read(upToCount: 1)
+        try Task.checkCancellation()
         return more?.isEmpty != false && extra?.isEmpty != false
+            && SourceFileRevision(source) == left && SourceFileRevision(copy) == right
     }
 
     func copy(_ source: URL, beforeVerify: (URL) throws -> Void = { _ in }) throws -> URL {

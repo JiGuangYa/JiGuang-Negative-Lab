@@ -62,6 +62,7 @@ struct Prompt: Codable {
     let cancel: [StudioPhrase]
     let initialText: [StudioPhrase]?
     let warning: Bool
+    let candidates: [String]?
 }
 
 struct Progress: Codable {
@@ -788,6 +789,7 @@ struct StudioState: Codable {
     /// The line that explains the orange mask, under the first roll.
     let maskHint: Bool?
     let libraryFolderURL: URL
+    let interruptedImport: InterruptedImport?
     let recoveryBackupDate: Date?
     let archive: ArchiveStatus
     let backupDate: Date?
@@ -883,7 +885,7 @@ enum CommandName: String, Codable {
     case archive
     case findOriginals, copy, trash, restore, restoreRoll, empty, cancelBatch, cancelImport, cancelShare, copyPhotos, externalEdit, stitch, chooseEditor, dragOut, syncDensity, syncChart, recommend
     case rotateLeft, rotateRight, flip, dismissWarning, checkUpdates, hideUpdate, restartUpdate, paste, sample
-    case heal, level, detect, batch, `import`, roll, preset, look, template, split, preferences
+    case heal, level, detect, batch, `import`, resolveImport, roll, preset, look, template, split, preferences
     case export, queue, recover, analyzeStrip, editStrip, rollArchive, processing, snapshot, virtualCopy, contactSheet, photoPrint, recipe, consistency, lightbox, frameLog, words, album, yearbook, webAlbum, exportPlan, densitometer, autoLevel, tether
     case castView, negative, filmEdge, printMap, burnEdges, movePhotos, filmStock, rollHistory, newPhotos, explain, rollList, photoAlbum, reuse, printerKeys, fineTune, speedEdit, testStrip, jumpToStep, renameFiles, shortcut, whatsNew, closeNotes, revealLog, failures, openPlace, goToRoll, secondDisplay
 }
@@ -1604,6 +1606,11 @@ struct DetectCommand: Codable {
 
 struct BatchCommand: Codable {
     let rollID: UUID?
+}
+
+struct ResolveImportCommand: Codable {
+    let id: UUID
+    let discard: Bool
 }
 
 struct ImportCommand: Codable {

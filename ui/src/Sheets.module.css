@@ -259,6 +259,25 @@
   padding: 18px 12px;
   text-align: center;
 }
+.candidates {
+  max-height: min(32vh, 260px);
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  background: var(--card);
+  border: 1px solid var(--hair);
+  border-radius: var(--card-radius);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.candidates li {
+  padding: 8px 12px;
+}
+.candidates li + li {
+  border-top: 1px solid var(--hair);
+}
 .cause {
   align-items: flex-start;
   padding: 12px;

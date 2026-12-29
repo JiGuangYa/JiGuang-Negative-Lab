@@ -51,6 +51,8 @@ package final class LibraryWriter: @unchecked Sendable {
         let rolls: [FilmRoll]
         let allowsBackup: Bool
         var lookNames: [String: String] = [:]
+        /// Only the atomic import snapshot depends on this exact request.
+        var importRevision: SourceFileRevision?
     }
 
     private let queue = DispatchQueue(label: "com.jiguang.negative-lab.library-writer", qos: .utility)
@@ -70,6 +72,7 @@ package final class LibraryWriter: @unchecked Sendable {
 
     @MainActor private var installing = false
     func holdsLock() -> Bool { lock.isValid() }
+    func ownsImports() -> Bool { lock.hasExclusiveAccess }
 
     /// No side file can be used or written during a partial restore.
     @MainActor func installPending(_ storage: LibraryStorageLocations) async -> Bool {
@@ -190,7 +193,11 @@ package final class LibraryWriter: @unchecked Sendable {
             guard lock.isValid() else { throw CocoaError(.fileWriteNoPermission) }
             try FileManager.default.removeItem(at: journal.url)
         } else {
-            try VerifiedStorage.write(data, to: url, allowed: lock.isValid)
+            try VerifiedStorage.write(data, to: url, allowed: {
+                guard lock.isValid() else { return false }
+                guard let expected = snapshot.importRevision else { return true }
+                return lock.hasExclusiveAccess && SourceFileRevision(url.appendingPathExtension("import")) == expected
+            })
             if hasJournal, lock.isValid() { try? FileManager.default.removeItem(at: journal.url) }
         }
         // A failed fold must still be pending on the next settle, even if
@@ -198,6 +205,7 @@ package final class LibraryWriter: @unchecked Sendable {
         journal.stop()
         writtenGeneration = snapshot.generation
         saved = snapshot
+        saved?.importRevision = nil
         if data.count >= journalThreshold { journal.start(after: data, rolls: snapshot.rolls) }
         // After a load failure the backup may be the only good copy left.
         if snapshot.allowsBackup { backUpIfNeeded(data, rolls: snapshot.rolls, looks: snapshot.lookNames) }

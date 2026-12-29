@@ -8507,6 +8507,20 @@
     ]
   },
   {
+    "id": "shell.import-review",
+    "area": "shell",
+    "titleZh": "检查重复照片和恢复中断的导入",
+    "titleEn": "Review matches and resume an interrupted import",
+    "mac": "Sources/JNLApp/Views/AppShellView.swift#ImportReview",
+    "windows": "ui/src/Workspace.tsx#ImportReview",
+    "tests": [
+      "Tests/JNLStudioTests/ImportRecoveryTests.swift",
+      "Tests/JNLStudioBridgeTests/ImportReviewBridgeTests.swift",
+      "ui/e2e/parity.spec.ts",
+      "ui/e2e-real/import-review.spec.ts"
+    ]
+  },
+  {
     "id": "shell.duplicates",
     "area": "shell",
     "titleZh": "检查重复照片",
@@ -8515,6 +8529,7 @@
     "windows": "ui/src/Sheets.tsx#Prompt",
     "tests": [
       "Tests/JNLStudioTests/ImportDuplicateTests.swift",
+      "Tests/JNLStudioTests/ImportContentTests.swift",
       "ui/e2e/library-tools.spec.ts"
     ]
   },

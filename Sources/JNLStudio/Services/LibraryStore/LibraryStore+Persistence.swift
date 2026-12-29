@@ -49,6 +49,7 @@ package extension LibraryStore {
         loadPhotoAlbums()
         loadExportQueue()
         loadLibrary()
+        await checkInterruptedImport()
         recordExportsFromQueue()
         await checkSourcesAtLaunch()
         if !rolls.isEmpty {
@@ -453,6 +454,26 @@ package extension LibraryStore {
         }
         return unwrittenSideFiles.isEmpty && !hasUnwrittenExportChanges
             && (!hasUnwrittenLibraryChanges || isLibraryWriteProtected)
+    }
+
+    /// Commit the complete proposal before installing the undo step or
+    /// announcing success. A failed attempt leaves every existing edit and
+    /// its pending save in place. No suspension between the two publications.
+    internal func commitImport(_ proposal: [FilmRoll], request: SourceFileRevision? = nil) -> Bool {
+        guard !isLibraryWriteProtected, libraryWriter.canWrite() else { return false }
+        librarySaveGeneration += 1
+        let snapshot = LibraryWriter.Snapshot(generation: librarySaveGeneration, rolls: proposal,
+            allowsBackup: didReadLibraryIntact, lookNames: backupLookNames, importRevision: request)
+        switch libraryWriter.writeAndWait(snapshot) {
+        case .success:
+            pendingSaveTask?.cancel()
+            pendingSaveTask = nil
+            finishLibrarySave(.success(()))
+            return true
+        case .failure(let error):
+            alert = StudioMessage("studio.saveLibrary", "图库保存失败：%@", error.localizedDescription)
+            return false
+        }
     }
 
     private func writeLibrary(synchronously: Bool = true) {

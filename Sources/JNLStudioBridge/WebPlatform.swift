@@ -64,7 +64,7 @@ package final class WebPlatform: StudioPlatformServices {
     var report: ((Error) -> Void)?
     var present: ((Prompt) -> Void)?
     var scriptReply: ((StudioPrompt) -> String?)?
-    private var prompts: [(Prompt, (String?) -> Void)] = []
+    private var prompts: [(Prompt, (String?) -> Void, StudioPrompt.Kind)] = []
 
     package init(environment: [String: String], root: URL, defaults: UserDefaults,
                  choose: @escaping (StudioPanel) throws -> [URL],
@@ -87,8 +87,9 @@ package final class WebPlatform: StudioPlatformServices {
     package func prompt(_ request: StudioPrompt, reply: @escaping @MainActor (String?) -> Void) {
         if let scriptReply { reply(scriptReply(request)); return }
         let dto = Prompt(id: UUID(), title: request.title.parts, message: request.message.parts, accept: request.accept.parts,
-                         alternative: request.alternative?.parts, cancel: request.cancel.parts, initialText: request.initialText?.parts, warning: request.warning)
-        prompts.append((dto, reply))
+                         alternative: request.alternative?.parts, cancel: request.cancel.parts, initialText: request.initialText?.parts, warning: request.warning,
+                         candidates: request.candidates)
+        prompts.append((dto, reply, request.kind))
         if prompts.count == 1 { present?(dto) }
     }
 
@@ -102,10 +103,17 @@ package final class WebPlatform: StudioPlatformServices {
         if let next { present?(next.0) }
     }
 
+    package func cancelImportPrompt() {
+        guard let index = prompts.firstIndex(where: { [.cardImport, .duplicateImport, .importFolders].contains($0.2) }) else { return }
+        let waiting = prompts.remove(at: index)
+        waiting.1(nil)
+        if index == 0, let next = prompts.first { present?(next.0) }
+    }
+
     func cancelPrompts() {
         let pending = prompts
         prompts.removeAll()
-        for (_, reply) in pending { reply(nil) }
+        for (_, reply, _) in pending { reply(nil) }
     }
 
     package func choose(_ panel: StudioPanel) -> [URL] {

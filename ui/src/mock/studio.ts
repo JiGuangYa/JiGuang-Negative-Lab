@@ -215,6 +215,12 @@ export function mock(q: URLSearchParams): Transport {
     receive: Receive
   const release = { version: '0.29.0', lines: [t('windows.inspector.frame.fit'), t('windows.canvas.guide')] }
   if (q.has('updated')) state.releaseNotes = release
+  const interrupted = ['D:/Scans/Recovered/Renamed.tif', 'D:/Scans/Recovered/Next.tif']
+  const original = state.rolls[0]?.assets[0]?.url
+  if (q.has('interruptedImport')) {
+    state.interruptedImport = { id: id(), count: interrupted.length, first: 'Renamed.tif',
+      destination: 'Recovered', canResume: q.get('interruptedImport') !== 'changed' }
+  }
   const rendering = new Set<string>()
   let negativeOpen = false, measuring: number | undefined, measureTimer = 0
   const measured = new Set<string>()
@@ -2631,8 +2637,14 @@ export function mock(q: URLSearchParams): Transport {
         record = false
         break
       }
+      case 'resolveImport':
+        if (s.interruptedImport?.id !== c.id || (!c.discard && (s.batch || !s.interruptedImport.canResume))) return
+        patch({ interruptedImport: undefined })
+        if (c.discard) return notice(t('import.discarded'))
+        return run({ type: 'import', paths: interrupted })
       case 'import': {
         if (!c.paths.length) return
+        if (state.interruptedImport) throw Error(t('import.pending'))
         if (intake && !ready) throw Error(t('studio.importBusy'))
         if (/\.jnlroll$/i.test(c.paths[0])) return openPackage(c.paths[0])
         if (!checked && c.paths.some((path) => path.toLowerCase().includes('/dcim/'))) {
@@ -2663,7 +2675,10 @@ export function mock(q: URLSearchParams): Transport {
         }
         if (!checked) {
           const known = new Set(s.rolls.flatMap((r) => r.assets.map((a) => a.url)))
-          const fresh = c.paths.filter((path) => !known.has(path))
+          // The fixture identifies a byte-for-byte copy without reading the local disk.
+          const match = (path: string) => known.has(path) ? path
+            : path === interrupted[0] && original && known.has(original) ? original : undefined
+          const fresh = c.paths.filter((path) => !match(path))
           const count = c.paths.length - fresh.length
           const lost = s.rolls.flatMap((r) => r.assets).filter((x) => x.trashedAt && c.paths.includes(x.url))
           if (count) {
@@ -2687,6 +2702,10 @@ export function mock(q: URLSearchParams): Transport {
             }
             receive({ v: 1, kind: 'event', event: 'studio.prompt', payload: {
               id: id(), title: [{ key: 'studio.duplicates', arguments: [String(count)] }],
+              candidates: c.paths.flatMap((path) => {
+                const other = match(path)
+                return other ? [other === path ? path : path + '\n↔ ' + other] : []
+              }),
               message: lost.length ? [{ key: 'studio.duplicatesInTrash', arguments: [String(lost.length)] }] : [],
               alternative: lost.length ? [{ key: 'studio.restoreDuplicates', arguments: [String(lost.length)] }] : undefined,
               accept: [{ key: 'studio.importAnyway', arguments: [] }], cancel: [{ key: 'studio.skipDuplicates', arguments: [] }], warning: false,
@@ -2708,7 +2727,7 @@ export function mock(q: URLSearchParams): Transport {
           return
         }
         if (!ready) return readSlowly(c.paths, () => run(c, true, split ?? false, detail, true))
-        const added = (split ? parts : [['', c.paths] as const]).map(([folder, paths]) =>
+        const added = (split || parts.length === 1 ? parts : [['', c.paths] as const]).map(([folder, paths]) =>
           makeRoll(folder.split('/').pop() || t('imported', s.rolls.length + 1), 0, paths.length, paths as string[]))
         if (!c.rollID && defaultRig) {
           for (const [i, roll] of added.entries()) added[i] = useRig(roll, defaultRig)
@@ -3024,7 +3043,10 @@ export function mock(q: URLSearchParams): Transport {
       case 'batch':
         return batch(c.rollID)
       case 'cancelImport':
-        if (!intake) return
+        if (!intake) {
+          promptReply = undefined
+          return notice(t('studio.importCancelled'))
+        }
         intake = { ...intake, isCancelling: true }
         return receive({ v: 1, kind: 'event', event: 'studio.importing', payload: { progress: intake } })
       case 'cancelBatch':
