@@ -110,6 +110,7 @@ package final class LibraryStore {
     package var selectedAssetID: UUID? {
         didSet {
             guard oldValue != selectedAssetID else { return }
+            cachedSelection = nil
             speedEditSession = nil
             presetBlend = nil
             if printer?.changed != nil { printer = PrinterKeys() }
@@ -149,7 +150,11 @@ package final class LibraryStore {
         }
     }
     package var selectedAssetIDs: Set<UUID> = [] {
-        didSet { if oldValue != selectedAssetIDs { presetBlend = nil } }
+        didSet {
+            guard oldValue != selectedAssetIDs else { return }
+            cachedSelection = nil
+            presetBlend = nil
+        }
     }
     package var selectedSection: LibrarySection = .roll {
         didSet { if oldValue != selectedSection { invalidateVisibleAssets() } }
@@ -871,6 +876,9 @@ package final class LibraryStore {
     /// the cached value is returned.
     @ObservationIgnored private var cachedVisibleAssets: [FilmAsset]?
     @ObservationIgnored private var cachedCounts: LibraryCounts?
+    /// Commands repeatedly ask about the same selection. Keep only the current
+    /// result, materializing photos in grid order when a caller needs them.
+    @ObservationIgnored private var cachedSelection: (ids: Set<UUID>, assets: [FilmAsset]?)?
     private var visibleAssetsRevision = 0
     /// `fileExists` is a syscall that can stall on sleeping or disconnected
     /// volumes; views ask for it per cell, so answers are kept. They are
@@ -1057,9 +1065,18 @@ package final class LibraryStore {
     package var selectedAssets: [FilmAsset] {
         let ids = effectiveSelectionIDs
         guard !ids.isEmpty else { return [] }
-        let visible = filteredAssets.filter { ids.contains($0.id) }
-        if visible.count == ids.count { return visible }
-        return allAssets.filter { ids.contains($0.id) }
+        if let assets = cachedSelection?.assets { return assets }
+        let visible = filteredAssets
+        let assets: [FilmAsset]
+        if visible.count == ids.count, visible.allSatisfy({ ids.contains($0.id) }) {
+            // Select All shares the grid's storage, even in a very large library.
+            assets = visible
+        } else {
+            let shown = visible.filter { ids.contains($0.id) }
+            assets = shown.count == ids.count ? shown : rolls.flatMap { $0.assets.filter { ids.contains($0.id) } }
+        }
+        cachedSelection?.assets = assets
+        return assets
     }
 
     package var selectedAssetCount: Int { selectedAssets.count }
@@ -2924,14 +2941,25 @@ package final class LibraryStore {
     /// search or filter has hidden; the previewed photo stays actionable even
     /// when an edit (e.g. a rating below the filter) just hid it.
     package var effectiveSelectionIDs: Set<UUID> {
-        let base = selectedAssetIDs.isEmpty
-            ? Set(selectedAssetID.map { [$0] } ?? [])
-            : selectedAssetIDs
-        guard !base.isEmpty else { return [] }
-        let visible = Set(filteredAssets.map(\.id))
-        let shown = base.intersection(visible)
-        if !shown.isEmpty { return shown }
-        return selectedAssetID.map { [$0] } ?? []
+        // Observe all three inputs even when the previous reader did the work.
+        let selected = selectedAssetIDs, primary = selectedAssetID
+        _ = visibleAssetsRevision
+        if let cachedSelection { return cachedSelection.ids }
+        var ids = selected
+        // A lone primary is actionable whether or not it is still visible.
+        if !selected.isEmpty, selected.count != 1 || selected.first != primary {
+            // Intersect in one pass, keeping at most the selected IDs.
+            let visible = filteredAssets
+            ids = []
+            ids.reserveCapacity(min(visible.count, selected.count))
+            for photo in visible where selected.contains(photo.id) {
+                ids.insert(photo.id)
+                if ids.count == selected.count { break }
+            }
+        }
+        if ids.isEmpty, let primary { ids.insert(primary) }
+        cachedSelection = (ids, nil)
+        return ids
     }
 
     /// Drops selected photos that a new search or filter hides, and moves the
@@ -3210,6 +3238,7 @@ package final class LibraryStore {
 
     internal func invalidateVisibleAssets() {
         cachedVisibleAssets = nil
+        cachedSelection = nil
         cachedCounts = nil
         firstPhotos = [:]
         visibleAssetsRevision &+= 1
