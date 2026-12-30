@@ -86,7 +86,7 @@ export function FrameSequence({ draft, printed }: { draft: FrameSequenceState; p
           <div className={s.preview}>
             <canvas ref={canvas} aria-label={t('sequence.preview')} hidden={shown < 0 || failed || !!problem} />
             {failed && <span role="alert">{t('unavailable')}</span>}
-            {problem && <span role="alert">{studioText(problem)}</span>}
+            {problem && <span role="alert" data-sequence-failure={problem[0]?.key}>{studioText(problem)}</span>}
             {!failed && !problem && shown !== revision && <progress aria-label={t('sequence.preview')} />}
           </div>
           {draft.width && draft.height && <span role="status">{draft.width} × {draft.height} px</span>}

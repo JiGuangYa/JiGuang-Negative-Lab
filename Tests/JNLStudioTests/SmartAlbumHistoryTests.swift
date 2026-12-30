@@ -110,6 +110,9 @@ extension SmartAlbumHistoryTests {
         let store = library.store, gate = RenderPause()
         let first = store.selectedAssetID
         store.newAlbum(rules: [.init(.filename, .contains, "B")])
+        // The startup loader may already have current thumbnails. Remove the
+        // cache so this explicit load is guaranteed to cross the renderer gate.
+        store.thumbnails.removeAll()
         let loading = Task { @MainActor in
             await TestEngine.$beforeThumbnail.withValue({ _ in await gate.pause() }) {
                 await store.loadThumbnails()
@@ -119,10 +122,10 @@ extension SmartAlbumHistoryTests {
         try await waitFor { gate.isWaiting }
         let writing = Task { @MainActor in await store.saveAlbumDraft(name: "Second") }
         try await waitFor { library.history.canUndo }
+        #expect(await writing.value)
         library.undo()
         gate.resume()
         await loading.value
-        #expect(await writing.value)
         #expect(store.smartAlbums.isEmpty && store.selectedSection == .roll && store.selectedAssetID == first)
         #expect(store.statusNotice.parts.first?.key == "studio.undone")
         #expect(library.history.canRedo)

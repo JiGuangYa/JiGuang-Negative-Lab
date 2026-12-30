@@ -25,10 +25,23 @@ test('Studio queues the combined picture with the preview dimensions', async () 
     const dialog = page.getByRole('dialog')
     await click(dialog, 'sequence.compose')
     await expect(dialog.locator('canvas')).toBeVisible()
-    await dialog.getByRole('listitem').first().getByRole('button').last().press('Space')
-    await expect(dialog.getByText('02-negative.bmp', { exact: true })).toBeVisible()
+    const later = dialog.getByRole('listitem').first().getByRole('button').last()
+    await expect(later).toBeEnabled({ timeout: 30000 })
+    await later.press('Space')
+    await expect(dialog.getByRole('listitem').first()).toContainText('02-negative.bmp')
     const format = dialog.getByLabel(translate(lang, 'export.format'), { exact: true })
-    await expect(format).toBeEnabled({ timeout: 300000 })
+    try {
+      await expect(format).toBeEnabled({ timeout: 30000 })
+    } catch (error) {
+      const diagnostic = {
+        dialogText: await dialog.innerText().catch(() => ''),
+        failures: await dialog.locator('[data-sequence-failure]').evaluateAll((nodes) =>
+          nodes.map((node) => ({ key: node.getAttribute('data-sequence-failure'), text: node.textContent })),
+        ).catch(() => []),
+      }
+      console.error('frame-sequence diagnostic ' + JSON.stringify(diagnostic))
+      throw error
+    }
     await format.selectOption('tiff')
     await expect(format).toHaveValue('tiff')
     const save = dialog.getByRole('button', { name: translate(lang, 'sequence.export') })

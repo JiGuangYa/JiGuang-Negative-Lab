@@ -69,6 +69,7 @@ package extension LibraryStore {
         let task = Task { [weak self] in
             guard let self else { return }
             defer { if photoPrint?.sequence?.token == draft.token { photoPrintTask = nil } }
+            var phase = "inputs"
             do {
                 let engine = exportPipeline
                 let inputs = photos.map { asset in
@@ -76,13 +77,15 @@ package extension LibraryStore {
                                   reference: self.renderedRollDensityReference(for: asset), edge: self.filmEdge(around: asset))
                 }
                 var headers = [SequenceInput.Header]()
-                for input in inputs {
+                for (index, input) in inputs.enumerated() {
+                    phase = "header[\(index)]"
                     guard !platform.isShortOfMemory else { throw SequenceFailure.tooLarge }
                     headers.append(try await input.header(engine))
                 }
-                for (input, header) in zip(inputs, headers) {
+                for (index, (input, header)) in zip(inputs, headers).enumerated() {
                     try Task.checkCancellation()
                     guard header.revision == SourceFileRevision(input.asset.url) else { throw SequenceFailure.changed }
+                    phase = "thumbnail[\(index)]"
                     let tile = try await engine.mounting(input.edge) {
                         try await engine.thumbnailFrame(for: input.asset, colorLook: input.look, flatFieldProfile: input.flat,
                             rollDensityReference: input.reference, maxDimension: 1024)
@@ -91,10 +94,12 @@ package extension LibraryStore {
                     guard max(tile.image.width, tile.image.height) <= FrameSequenceSettings.previewEdge else {
                         throw SequenceFailure.tooLarge
                     }
+                    phase = "raster[\(index)]"
                     let raster = try await Task.detached(priority: .userInitiated) { try engine.raster(tile.image) }.value
                     try Task.checkCancellation()
                     guard photoPrint?.sequence?.token == draft.token, header.revision == SourceFileRevision(input.asset.url)
                     else { throw SequenceFailure.changed }
+                    phase = "store[\(index)]"
                     var asset = input.asset
                     asset.snapshots = nil
                     asset.lastExport = nil
@@ -110,8 +115,14 @@ package extension LibraryStore {
                         flatRevision: input.flat?.effectiveRenderRevision, reference: input.reference, edgeID: input.edge?.identity,
                         size: .init(width: Int(full.width), height: Int(full.height)))
                     sequencePictures[asset.id] = raster
-                    photoPrint?.sequence?.frames[asset.id] = frame
-                    photoPrint?.sequence?.prepared += 1
+                    // Publish the preparation count with the complete value-type
+                    // session so every host can observe the progress transition.
+                    guard var session = photoPrint, var sequence = session.sequence,
+                          sequence.token == draft.token else { throw SequenceFailure.changed }
+                    sequence.frames[asset.id] = frame
+                    sequence.prepared += 1
+                    session.sequence = sequence
+                    photoPrint = session
                 }
                 // Start large sets at a safe, explicit long edge. Full size
                 // remains available when a change of direction makes it fit.
@@ -123,6 +134,19 @@ package extension LibraryStore {
             } catch {
                 guard photoPrint?.sequence?.token == draft.token else { return }
                 sequencePictures.removeAll()
+                let reason: String = if let failure = error as? SequenceFailure {
+                    failure.notice.parts.first?.key ?? "sequence.failure"
+                } else if let message = error as? StudioMessageError {
+                    message.notice.parts.first?.key ?? String(describing: type(of: error))
+                } else if error is CancellationError {
+                    "cancelled"
+                } else {
+                    String(describing: type(of: error))
+                }
+                if ProcessInfo.processInfo.environment["JNL_E2E"] == "1" {
+                    FileHandle.standardError.write(Data("sequence preparation failure phase=\(phase) reason=\(reason)\n".utf8))
+                }
+                PreviewTrace.record("sequence preparation failure phase=\(phase) reason=\(reason)")
                 if Task.isCancelled { endPhotoPrint() }
                 else { photoPrint?.sequence?.failure = .failure(error) }
             }
