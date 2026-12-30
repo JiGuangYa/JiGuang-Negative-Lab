@@ -1,3 +1,4 @@
+#include "WIC.hpp"
 #include "CJNLWindowsImage.h"
 
 #include <lcms2.h>
