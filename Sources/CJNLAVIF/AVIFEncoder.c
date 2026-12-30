@@ -35,6 +35,14 @@ int32_t jnl_avif_encode_rgba(
     avifPixelFormat pixel_format = grayscale ? AVIF_PIXEL_FORMAT_YUV400 : AVIF_PIXEL_FORMAT_YUV444;
     avifImage *image = avifImageCreate(width, height, bits, pixel_format);
     if (!image) return -2;
+    // The embedded ICC profile ('prof') is authoritative for primaries and
+    // transfer curve (including Adobe RGB and Gray which have no CICP code).
+    // Declare the exact BT.601 full-range YUV matrix used by avifImageRGBToYUV
+    // so decoders never guess BT.709 for HD color images.
+    image->colorPrimaries = AVIF_COLOR_PRIMARIES_UNSPECIFIED;
+    image->transferCharacteristics = AVIF_TRANSFER_CHARACTERISTICS_UNSPECIFIED;
+    image->matrixCoefficients = grayscale ? AVIF_MATRIX_COEFFICIENTS_UNSPECIFIED : AVIF_MATRIX_COEFFICIENTS_BT601;
+    image->yuvRange = AVIF_RANGE_FULL;
 
     avifResult result = AVIF_RESULT_OK;
     if (icc && icc_length) result = avifImageSetProfileICC(image, icc, icc_length);
@@ -123,7 +131,7 @@ int32_t jnl_avif_encode_rgba(
         avifImageDestroy(image);
         return -2;
     }
-    encoder->quality = (int)(quality < 0 ? 0 : quality > 1 ? 100 : quality * 100.0f + 0.5f);
+    encoder->quality = (int)(!(quality >= 0.0f) ? 0 : quality > 1.0f ? 100 : quality * 100.0f + 0.5f);
     encoder->qualityAlpha = encoder->quality;
     encoder->speed = 6;
 

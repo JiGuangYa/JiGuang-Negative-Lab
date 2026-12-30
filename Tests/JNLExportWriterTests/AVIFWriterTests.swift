@@ -8,6 +8,19 @@ import Testing
 
 @Suite(.serialized)
 struct AVIFWriterTests {
+    private func nclxBox(_ bytes: Data) -> (cp: UInt16, tc: UInt16, mc: UInt16, fullRange: Bool)? {
+        let marker = Array("colrnclx".utf8)
+        guard bytes.count >= 15 else { return nil }
+        for offset in 0...(bytes.count - 15) where Array(bytes[offset..<(offset + 8)]) == marker {
+            let cp = UInt16(bytes[offset + 8]) << 8 | UInt16(bytes[offset + 9])
+            let tc = UInt16(bytes[offset + 10]) << 8 | UInt16(bytes[offset + 11])
+            let mc = UInt16(bytes[offset + 12]) << 8 | UInt16(bytes[offset + 13])
+            let fullRange = (bytes[offset + 14] & 0x80) != 0
+            return (cp, tc, mc, fullRange)
+        }
+        return nil
+    }
+
     private func pixelDepths(_ bytes: Data) -> [UInt8] {
         let marker = Array("pixi".utf8)
         guard bytes.count >= 13 else { return [] }
@@ -110,7 +123,9 @@ struct AVIFWriterTests {
             #expect(try await ImagePipeline().export(asset: FilmAsset(url: input), to: file, recipe: recipe))
             let bytes = try Data(contentsOf: file)
             #expect(pixelDepths(bytes) == Array(repeating: UInt8(depth), count: 3))
-            #expect(bytes.range(of: Data("prof".utf8)) != nil)
+            #expect(bytes.range(of: ICCProfile.data(for: .displayP3)) != nil)
+            let nclx = try #require(nclxBox(bytes))
+            #expect(nclx.cp == 2 && nclx.tc == 2 && nclx.mc == 6 && nclx.fullRange)
             #expect(bytes.range(of: Data("xmpmeta".utf8)) == nil)
 
             let source = try #require(CGImageSourceCreateWithURL(file as CFURL, nil))
@@ -150,7 +165,10 @@ struct AVIFWriterTests {
                                               embedsMetadata: false, grayscale: true)
                 #expect(try await pipeline.export(asset: asset, to: avif, recipe: avifRecipe, metadata: nil))
                 #expect(try await pipeline.export(asset: asset, to: tiff, recipe: tiffRecipe, metadata: nil))
-                #expect(try Data(contentsOf: avif).range(of: ICCProfile.gray) != nil)
+                let avifBytes = try Data(contentsOf: avif)
+                #expect(avifBytes.range(of: ICCProfile.gray) != nil)
+                let nclx = try #require(nclxBox(avifBytes))
+                #expect(nclx.cp == 2 && nclx.tc == 2 && nclx.mc == 2 && nclx.fullRange)
                 let avifValues = try graySamples(avif, patchWidth: patchWidth, count: 4)
                 let tiffValues = try graySamples(tiff, patchWidth: patchWidth, count: 4)
                 let tolerance = depth == 10 ? 4 : 3
