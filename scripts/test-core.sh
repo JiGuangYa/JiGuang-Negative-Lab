@@ -229,6 +229,7 @@ $swift_compiler \
   -parse-as-library \
   -package-name JNL -lJNLStudio \
   "$project_dir/Sources/JNLApp/Services/ImagePipeline.swift" \
+  "$project_dir/Sources/JNLApp/Services/AVIFEncoder.swift" \
   "$kernel_resources" \
   "$project_dir/Tests/JNLRenderFixtures.swift" \
   "$project_dir/Tests/JNLKernelRenderDiagnostics.swift" \
