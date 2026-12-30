@@ -518,7 +518,7 @@ package final class LibraryStore {
             if selectedAsset != nil { Task { await renderSelectedPreview() } }
         }
     }
-    @ObservationIgnored package var softProofError: SoftProofError?
+    package var softProofError: SoftProofError?
     /// See `LibraryStore+CastView.swift`. Never saved.
     package var showsCastView = false
     @ObservationIgnored var castHold: CastHold?
@@ -3820,11 +3820,12 @@ package extension LibraryStore {
                       acceptsDetail(input, source: base.sourceIdentity) else { return }
                 if !input.original, softProofSettings.enabled,
                    let url = softProofSettings.profileURL,
-                   let profile = try? SoftProofProfile.read(url) {
-                    detailPreviewImage = try detailPipeline.softProof(
-                        base.image, profile: profile, intent: softProofSettings.intent,
-                        gamutWarning: softProofSettings.gamutWarning
-                    )
+                   let profile = try? SoftProofProfile.read(url),
+                   let proofed = try? detailPipeline.softProof(
+                       base.image, profile: profile, intent: softProofSettings.intent,
+                       gamutWarning: softProofSettings.gamutWarning
+                   ) {
+                    detailPreviewImage = proofed
                 } else {
                     detailPreviewImage = base.image
                 }

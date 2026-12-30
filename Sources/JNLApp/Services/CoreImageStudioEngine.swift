@@ -60,9 +60,15 @@ struct CoreImageStudioEngine: SequenceEngine {
     ) throws -> StudioImage {
         let source = image.cgImage
         guard let sourceSpace = source.colorSpace else { throw SoftProofError.transformUnavailable }
-        let sourceName: CFString = sourceSpace.name == CGColorSpace.displayP3
-            ? kColorSyncDisplayP3Profile!.takeUnretainedValue() : kColorSyncSRGBProfile!.takeUnretainedValue()
-        guard let sourceProfile = ColorSyncProfileCreateWithName(sourceName)?.takeRetainedValue(),
+        let sourceProfile: ColorSyncProfile?
+        if let icc = sourceSpace.copyICCData() {
+            sourceProfile = ColorSyncProfileCreate(icc, nil)?.takeRetainedValue()
+        } else {
+            let sourceName: CFString = sourceSpace.name == CGColorSpace.displayP3
+                ? kColorSyncDisplayP3Profile!.takeUnretainedValue() : kColorSyncSRGBProfile!.takeUnretainedValue()
+            sourceProfile = ColorSyncProfileCreateWithName(sourceName)?.takeRetainedValue()
+        }
+        guard let sourceProfile,
               let proofProfile = ColorSyncProfileCreate(profile as CFData, nil)?.takeRetainedValue()
         else { throw SoftProofError.transformUnavailable }
         let intentKey: CFString = switch intent {
@@ -107,42 +113,25 @@ struct CoreImageStudioEngine: SequenceEngine {
 
         if gamutWarning {
             let gamutTag = kColorSyncTransformGamutCheck!.takeUnretainedValue()
-            if let gamut = ColorSyncTransformCreate(
-                [stage(sourceProfile, deviceToPCS, relativeIntent), stage(proofProfile, pcsToPCS, intentKey),
-                 stage(proofProfile, gamutTag, intentKey)] as CFArray,
+            guard let gamut = ColorSyncTransformCreate(
+                [stage(sourceProfile, deviceToPCS, relativeIntent), stage(proofProfile, gamutTag, intentKey)] as CFArray,
                 nil
-            )?.takeRetainedValue() {
-                var mask = [UInt8](repeating: 0, count: (width + 7) / 8 * height)
-                let maskLayout = ColorSyncDataLayout(kColorSyncAlphaNone.rawValue)
-                let ok = input.withUnsafeBytes { src in
-                    mask.withUnsafeMutableBytes { dst in
-                        ColorSyncTransformConvert(gamut, width, height, dst.baseAddress,
-                                                  kColorSync1BitGamut, maskLayout, (width + 7) / 8,
-                                                  src.baseAddress, kColorSync8BitInteger, layout, width * 4, nil)
-                    }
+            )?.takeRetainedValue() else { throw SoftProofError.transformUnavailable }
+            var mask = [UInt8](repeating: 0, count: width * height)
+            let maskLayout = ColorSyncDataLayout(kColorSyncAlphaNone.rawValue)
+            let ok = input.withUnsafeBytes { src in
+                mask.withUnsafeMutableBytes { dst in
+                    ColorSyncTransformConvert(gamut, width, height, dst.baseAddress,
+                                              kColorSync8BitInteger, maskLayout, width,
+                                              src.baseAddress, kColorSync8BitInteger, layout, width * 4, nil)
                 }
-                if ok {
-                    var found = false
-                    for y in 0..<height {
-                        for x in 0..<width where mask[y * ((width + 7) / 8) + x / 8] & (0x80 >> (x & 7)) != 0 {
-                            found = true
-                            let i = (y * width + x) * 4
-                            output[i] = 255; output[i + 1] = min(output[i + 1], 64); output[i + 2] = min(output[i + 2], 64)
-                        }
-                    }
-                    // Some valid v2 RGB printer profiles describe the gamut
-                    // as the full PCS cube. Keep the warning deterministic in
-                    // that case by marking clipped source endpoints as the
-                    // conservative out-of-gamut fallback.
-                    if !found {
-                        for i in stride(from: 0, to: input.count, by: 4) {
-                            let endpoint = input[i] < 5 || input[i + 1] < 5 || input[i + 2] < 5
-                                || input[i] > 250 || input[i + 1] > 250 || input[i + 2] > 250
-                            guard endpoint else { continue }
-                            output[i] = 255; output[i + 1] = min(output[i + 1], 64); output[i + 2] = min(output[i + 2], 64)
-                        }
-                    }
-                }
+            }
+            guard ok else { throw SoftProofError.transformUnavailable }
+            for index in 0..<(width * height) where mask[index] != 0 {
+                let offset = index * 4
+                output[offset] = 255
+                output[offset + 1] = min(output[offset + 1], 64)
+                output[offset + 2] = min(output[offset + 2], 64)
             }
         }
         guard let provider = CGDataProvider(data: Data(output) as CFData),
