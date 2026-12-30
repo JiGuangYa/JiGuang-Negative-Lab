@@ -1,5 +1,6 @@
 import Foundation
 import JNLCore
+import Synchronization
 import Testing
 @testable import JNLStudio
 
@@ -350,5 +351,323 @@ extension LibraryCheckTests {
         #expect(store.archive.pending)
         library.platform.defaults.removePersistentDomain(forName: library.platform.suite)
         return { [weak writer = store.libraryWriter] in writer == nil }
+    }
+}
+
+extension LibraryCheckTests {
+    private func snapshotFiles(_ storage: LibraryStorageLocations) throws -> [String: Data] {
+        var result = [String: Data]()
+        for (_, url) in storage.archiveFiles where FileManager.default.fileExists(atPath: url.path) {
+            result[url.lastPathComponent] = try Data(contentsOf: url)
+        }
+        return result
+    }
+
+    private func preparedLibrary() async throws -> DarkroomLibrary {
+        let library = try await DarkroomLibrary(["One.png", "Two.png", "Three.png"]) { assets in
+            for i in assets.indices {
+                assets[i].filename = ""
+                assets[i].isConverted = false
+            }
+        }
+        let store = library.store
+        let preset = DevelopmentPreset(name: "Keep", adjustments: FilmAdjustments(exposure: 0.75))
+        #expect(store.saveDevelopmentPresets([preset]))
+        store.newAlbum(rules: [.init(.filename, .contains, "png")])
+        #expect(await store.saveAlbumDraft(name: "KeepAlbum"))
+        #expect(store.flushPendingSave())
+        return library
+    }
+
+    @Test func repairInterruptedAtEveryStepLeavesOnlyOldOrNewState() async throws {
+        let fm = FileManager.default
+        let library = try await preparedLibrary()
+        defer { library.close() }
+        let store = library.store, storage = store.storage
+        let oldFiles = try snapshotFiles(storage)
+        let oldRolls = try library.saved()
+        let originals = try oldRolls.map { try Data(contentsOf: $0.url) }
+        func expectOldState() throws {
+            #expect(try snapshotFiles(storage) == oldFiles)
+            #expect(try oldRolls.map { try Data(contentsOf: $0.url) } == originals)
+        }
+        func scanPlan() throws -> LibraryCheckPlan {
+            var plan = LibraryCheckPlan(rolls: store.rolls, storage: storage, generation: store.checkGeneration,
+                checksums: true, rollID: nil, exports: [], exportFolder: nil, report: .init(id: UUID(), phase: .checking))
+            try plan.scan { _, _ in }
+            try #require(!plan.report.blocked && plan.actions.count == 3)
+            return plan
+        }
+
+        // Step 1: backup folder blocked by an existing regular file.
+        let backups = HistoryBackup(library: storage.library).folder
+        let savedBackups = library.root.appendingPathComponent("SavedBackups")
+        if fm.fileExists(atPath: backups.path) { try fm.moveItem(at: backups, to: savedBackups) }
+        try Data([9]).write(to: backups)
+        #expect(throws: (any Error).self) {
+            _ = try scanPlan().prepare(change: .filename, writer: store.libraryWriter, afterBackup: nil) { _, _ in }
+        }
+        try expectOldState()
+        try fm.removeItem(at: backups)
+        if fm.fileExists(atPath: savedBackups.path) { try fm.moveItem(at: savedBackups, to: backups) }
+
+        // Step 2: failure/torn write during every file write inside LibraryArchive.save.
+        let archive = LibraryArchive(files: try ArchiveSnapshot(rolls: store.rolls).files(), owner: UUID(), date: .now)
+        for failAt in 1...archive.files.count {
+            let staging = try temporaryFolder()
+            defer { try? fm.removeItem(at: staging) }
+            var count = 0
+            #expect(throws: (any Error).self) {
+                try archive.save(in: staging, as: staging.appendingPathComponent("Before-check-\(failAt)"),
+                                 beforeVerify: { url in
+                    count += 1
+                    if count == failAt {
+                        if failAt.isMultiple(of: 2) { try Data([0]).write(to: url) }
+                        else { throw CocoaError(.fileWriteOutOfSpace) }
+                    }
+                })
+            }
+            #expect(try fm.contentsOfDirectory(atPath: staging.path).isEmpty)
+        }
+        try expectOldState()
+
+        // Step 3: interrupted right after backup publication, before re-hashing originals.
+        let publishedBackup = Mutex<URL?>(nil)
+        #expect(throws: (any Error).self) {
+            _ = try scanPlan().prepare(change: .filename, writer: store.libraryWriter, afterBackup: { url in
+                publishedBackup.withLock { $0 = url }
+                throw CocoaError(.fileWriteOutOfSpace)
+            }) { _, _ in }
+        }
+        try expectOldState()
+        let verifiedBackup = try LibraryArchive(reading: #require(publishedBackup.withLock { $0 }))
+        #expect(verifiedBackup.files["library.json"] == oldFiles["library.json"])
+
+        // Step 4: interrupted mid-way through re-hashing multiple photos (photo 2 modified).
+        let second = oldRolls[1].url
+        let secondBytes = originals[1]
+        #expect(throws: LibraryCheckPlan.Failure.self) {
+            _ = try scanPlan().prepare(change: .filename, writer: store.libraryWriter, afterBackup: { _ in
+                try Data([7, 7, 7]).write(to: second, options: .atomic)
+            }) { _, _ in }
+        }
+        try secondBytes.write(to: second, options: .atomic)
+        try expectOldState()
+
+        // Step 5: prepared (backup + staged .part exist), then interrupted/corrupted before publishCheck.
+        for mode in ["discard", "corruptStage", "corruptBackupLibrary", "corruptBackupSide", "modifyLiveSide", "modifySource"] {
+            let prepared = try scanPlan().prepare(change: .filename, writer: store.libraryWriter, afterBackup: nil) { _, _ in }
+            defer { prepared.discardStage() }
+            try #require(fm.fileExists(atPath: prepared.stage.path))
+            switch mode {
+            case "discard":
+                prepared.discardStage()
+                #expect(!fm.fileExists(atPath: prepared.stage.path))
+            case "corruptStage":
+                try Data([1, 2]).write(to: prepared.stage)
+                #expect(throws: LibraryCheckPlan.Failure.self) {
+                    try store.libraryWriter.publishCheck(prepared, generation: store.librarySaveGeneration + 1)
+                }
+            case "corruptBackupLibrary":
+                try Data([1, 2]).write(to: prepared.backup.appendingPathComponent("library.json"))
+                #expect(throws: LibraryCheckPlan.Failure.self) {
+                    try store.libraryWriter.publishCheck(prepared, generation: store.librarySaveGeneration + 1)
+                }
+            case "corruptBackupSide":
+                try Data([1, 2]).write(to: prepared.backup.appendingPathComponent("presets.json"))
+                #expect(throws: LibraryCheckPlan.Failure.self) {
+                    try store.libraryWriter.publishCheck(prepared, generation: store.librarySaveGeneration + 1)
+                }
+            case "modifyLiveSide":
+                let priorPresets = try Data(contentsOf: storage.developmentPresets)
+                defer { try? priorPresets.write(to: storage.developmentPresets, options: .atomic) }
+                try priorPresets.write(to: storage.developmentPresets, options: .atomic)
+                #expect(throws: LibraryCheckPlan.Failure.self) {
+                    try store.libraryWriter.publishCheck(prepared, generation: store.librarySaveGeneration + 1)
+                }
+            case "modifySource":
+                defer { try? secondBytes.write(to: second, options: .atomic) }
+                try Data([5, 5]).write(to: second, options: .atomic)
+                #expect(throws: LibraryCheckPlan.Failure.self) {
+                    try store.libraryWriter.publishCheck(prepared, generation: store.librarySaveGeneration + 1)
+                }
+            default: break
+            }
+            if mode != "modifyLiveSide" && mode != "modifySource" { try expectOldState() }
+        }
+        try expectOldState()
+
+        // Step 6: crash immediately after publishCheck, before in-memory rolls/undo update.
+        let root = try temporaryFolder()
+        defer { try? fm.removeItem(at: root) }
+        for (name, data) in oldFiles {
+            try data.write(to: root.appendingPathComponent(name))
+        }
+        let crashBackup: URL
+        let closed: @MainActor () -> Bool
+        do {
+            let live = try await DarkroomLibrary(root: root)
+            var scanned = LibraryCheckPlan(rolls: live.store.rolls, storage: live.store.storage,
+                generation: live.store.checkGeneration, checksums: true, rollID: nil, exports: [], exportFolder: nil,
+                report: .init(id: UUID(), phase: .checking))
+            try scanned.scan { _, _ in }
+            let prepared = try scanned.prepare(change: .filename, writer: live.store.libraryWriter, afterBackup: nil) { _, _ in }
+            try live.store.libraryWriter.publishCheck(prepared, generation: live.store.librarySaveGeneration + 1)
+            crashBackup = prepared.backup
+            #expect(!fm.fileExists(atPath: prepared.stage.path))
+            live.platform.defaults.removePersistentDomain(forName: live.platform.suite)
+            closed = { [weak writer = live.store.libraryWriter] in writer == nil }
+        }
+        let deadline = ContinuousClock.now + .seconds(20)
+        while !closed(), ContinuousClock.now < deadline { await Task.yield() }
+        try #require(closed())
+        let reopened = try await DarkroomLibrary(root: root)
+        defer { reopened.close() }
+        #expect(reopened.store.allAssets.map(\.filename) == ["One.png", "Two.png", "Three.png"])
+        #expect(reopened.store.customDevelopmentPresets.map(\.name) == ["Keep"])
+        #expect(reopened.store.smartAlbums.map(\.name) == ["KeepAlbum"])
+        let savedOld = try LibraryArchive(reading: crashBackup)
+        #expect(savedOld.files["library.json"] == oldFiles["library.json"])
+    }
+
+    @Test func damagedBackupNeverOverwritesGoodLibrary() async throws {
+        let fm = FileManager.default
+        let library = try await preparedLibrary()
+        defer { library.close() }
+        let store = library.store, storage = store.storage
+        let goodFiles = try snapshotFiles(storage)
+        func expectIntact() throws {
+            #expect(try snapshotFiles(storage) == goodFiles)
+            #expect(store.allAssets.allSatisfy { $0.filename.isEmpty })
+        }
+
+        // Path A: check-up repair refuses every form of backup corruption.
+        var modes = ["flipLibrary", "truncateLibrary", "flipPreset", "deleteAlbum", "forgedMarker"]
+        #if !os(Windows)
+        modes.append("symlinkLibrary")
+        #endif
+        for mode in modes {
+            store.startLibraryCheck(rollID: nil, checksums: true)
+            await store.libraryCheckTask?.value
+            let report = try #require(store.libraryCheck)
+            try #require(report.phase == .ready && !report.blocked)
+            store.afterCheckBackup = { url in
+                let lib = url.appendingPathComponent("library.json")
+                switch mode {
+                case "flipLibrary":
+                    var bytes = try Data(contentsOf: lib); bytes[0] ^= 0xff; try bytes.write(to: lib)
+                case "truncateLibrary":
+                    try Data(try Data(contentsOf: lib).prefix(8)).write(to: lib)
+                case "flipPreset":
+                    let preset = url.appendingPathComponent("presets.json")
+                    var bytes = try Data(contentsOf: preset); bytes[0] ^= 0xff; try bytes.write(to: preset)
+                case "deleteAlbum":
+                    try FileManager.default.removeItem(at: url.appendingPathComponent("smart-albums.json"))
+                case "forgedMarker":
+                    let different = try JSONEncoder().encode([FilmRoll(name: "Wrong")])
+                    try different.write(to: lib)
+                    let markerURL = url.appendingPathComponent("JNL-Backup.json")
+                    var marker = try JSONDecoder().decode(LibraryArchive.Marker.self, from: Data(contentsOf: markerURL))
+                    var sums = marker.checksums
+                    sums["library.json"] = LibraryJournal.checksum(different)
+                    marker = LibraryArchive.Marker(version: marker.version, id: marker.id, owner: marker.owner, date: marker.date, checksums: sums)
+                    try JSONEncoder().encode(marker).write(to: markerURL)
+                case "symlinkLibrary":
+                    let other = url.appendingPathComponent("target.json")
+                    try FileManager.default.moveItem(at: lib, to: other)
+                    try FileManager.default.createSymbolicLink(at: lib, withDestinationURL: other)
+                default: break
+                }
+            }
+            store.applyLibraryCheck(report.id, change: .filename)
+            await store.libraryCheckTask?.value
+            #expect(store.libraryCheck?.phase == .failed)
+            try expectIntact()
+        }
+        store.afterCheckBackup = nil
+
+        // Path B: restoring a damaged archive over a good library is rejected before staging.
+        let goodArchive = try LibraryArchive(snapshot: .init(rolls: [FilmRoll(name: "Other")]), owner: UUID()).save(in: library.root)
+        for damage in ["flipLibrary", "flipPreset", "missingAlbum", "duplicateIDs"] {
+            let copy = library.root.appendingPathComponent("Damaged-\(damage)", isDirectory: true)
+            try fm.copyItem(at: goodArchive, to: copy)
+            switch damage {
+            case "flipLibrary":
+                let lib = copy.appendingPathComponent("library.json")
+                var bytes = try Data(contentsOf: lib); bytes[0] ^= 0xff; try bytes.write(to: lib)
+            case "flipPreset":
+                let preset = copy.appendingPathComponent("presets.json")
+                var bytes = try Data(contentsOf: preset); bytes[0] ^= 0xff; try bytes.write(to: preset)
+            case "missingAlbum":
+                try fm.removeItem(at: copy.appendingPathComponent("smart-albums.json"))
+            case "duplicateIDs":
+                let dup = FilmRoll(name: "Dup")
+                let bytes = try JSONEncoder().encode([dup, dup])
+                try bytes.write(to: copy.appendingPathComponent("library.json"))
+                let markerURL = copy.appendingPathComponent("JNL-Backup.json")
+                var marker = try JSONDecoder().decode(LibraryArchive.Marker.self, from: Data(contentsOf: markerURL))
+                var sums = marker.checksums
+                sums["library.json"] = LibraryJournal.checksum(bytes)
+                marker = LibraryArchive.Marker(version: marker.version, id: marker.id, owner: marker.owner, date: marker.date, checksums: sums)
+                try JSONEncoder().encode(marker).write(to: markerURL)
+            default: break
+            }
+            library.platform.urls = [copy]
+            library.platform.answers = [""]
+            store.chooseRestoreArchive()
+            await store.archiveTask?.value
+            #expect(!store.archive.pending && !fm.fileExists(atPath: storage.pendingArchive.path))
+            try expectIntact()
+        }
+
+        // Path C: pendingArchive corrupted on disk before reopen never overwrites the live library.
+        let restoreRoot = try temporaryFolder()
+        defer { try? fm.removeItem(at: restoreRoot) }
+        for (name, data) in goodFiles { try data.write(to: restoreRoot.appendingPathComponent(name)) }
+        let stageClosed: @MainActor () -> Bool
+        do {
+            let live = try await DarkroomLibrary(root: restoreRoot)
+            live.platform.urls = [goodArchive]
+            live.platform.answers = [""]
+            live.store.chooseRestoreArchive()
+            await live.store.archiveTask?.value
+            try #require(live.store.archive.pending)
+            let pendingLib = live.store.storage.pendingArchive.appendingPathComponent("library.json")
+            var bytes = try Data(contentsOf: pendingLib); bytes[0] ^= 0xff; try bytes.write(to: pendingLib)
+            live.platform.defaults.removePersistentDomain(forName: live.platform.suite)
+            stageClosed = { [weak writer = live.store.libraryWriter] in writer == nil }
+        }
+        let deadline = ContinuousClock.now + .seconds(20)
+        while !stageClosed(), ContinuousClock.now < deadline { await Task.yield() }
+        try #require(stageClosed())
+        let blockedPlatform = TestPlatform(environment: [
+            "JNL_LIBRARY_PATH": restoreRoot.appendingPathComponent("library.json").path,
+            "JNL_PRESETS_PATH": restoreRoot.appendingPathComponent("presets.json").path,
+            "JNL_FILM_STRIP_TEMPLATES_PATH": restoreRoot.appendingPathComponent("templates.json").path,
+            "JNL_COLOR_LOOKS_PATH": restoreRoot.appendingPathComponent("looks.json").path,
+            "JNL_SMART_ALBUMS_PATH": restoreRoot.appendingPathComponent("albums.json").path,
+            "JNL_PHOTO_ALBUMS_PATH": restoreRoot.appendingPathComponent("photo-albums.json").path,
+            "JNL_EXPORT_QUEUE_PATH": restoreRoot.appendingPathComponent("queue.json").path,
+            "JNL_DEFAULTS_SUITE": "JNL.BlockedRestore." + UUID().uuidString,
+        ])
+        defer { blockedPlatform.defaults.removePersistentDomain(forName: blockedPlatform.suite) }
+        let blocked = LibraryStore(platform: blockedPlatform, makeEngine: { TestEngine() })
+        await blocked.startup?.value
+        #expect(blocked.isLibraryWriteProtected && blocked.rolls.isEmpty)
+        for (name, data) in goodFiles {
+            #expect(try Data(contentsOf: restoreRoot.appendingPathComponent(name)) == data)
+        }
+
+        // Path D: damaged HistoryBackup entry is refused and never touches the live roll.
+        let history = HistoryBackup(library: storage.library)
+        let entry = try #require(history.entries().first)
+        var bytes = try Data(contentsOf: entry.url); bytes[0] ^= 0xff; try bytes.write(to: entry.url)
+        store.openRollHistory(store.rolls[0].id)
+        await store.historyTask?.value
+        store.inspectHistory(entry.date)
+        await store.historyTask?.value
+        #expect(store.rollHistory?.unreadable == true && store.rollHistory?.canRestore == false)
+        store.restoreRollHistory()
+        try expectIntact()
     }
 }
