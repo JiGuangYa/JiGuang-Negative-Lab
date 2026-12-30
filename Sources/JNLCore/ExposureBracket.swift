@@ -171,48 +171,139 @@ public enum ExposureBracketNegative {
 
         let outputURL = file
         let width = registration.width, height = registration.height
-        let summary = try scanMergedRange(shots, measurements: measurements, registration: registration) {
-            progress(0.35 + 0.30 * $0)
-        }
-        let maximum = summary.maximum
-        guard maximum.isFinite, maximum > 0 else { throw ExposureBracketProblem.signal }
-        let scale = 1 / max(1, Double(maximum))
-        let output = try LinearTIFF(width: width, height: height, file: outputURL, info: normalizedInfo(info, measurements: measurements, scale: scale), linearSRGB: true, exclusive: true)
-        try didCreate()
-        let factor = Float(scale * 65535)
-        for top in stride(from: 0, to: height, by: 64) {
+        return try withShotViews(shots, measurements: measurements) { views, shotCount in
+            let summary = try scanMergedRange(width: width, height: height, views: views, count: shotCount,
+                                              registration: registration) {
+                progress(0.35 + 0.30 * $0)
+            }
+            let maximum = summary.maximum
+            guard maximum.isFinite, maximum > 0 else { throw ExposureBracketProblem.signal }
+            let scale = 1 / max(1, Double(maximum))
+            let output = try LinearTIFF(width: width, height: height, file: outputURL, info: normalizedInfo(info, measurements: measurements, scale: scale), linearSRGB: true, exclusive: true)
+            try didCreate()
+            let factor = Float(scale * 65535)
+            let stripHeight = 64
+            var fullStrip = [UInt16](repeating: 0, count: min(stripHeight, height) * width * 3)
+            for top in stride(from: 0, to: height, by: stripHeight) {
+                try Task.checkCancellation()
+                let rows = min(stripHeight, height - top)
+                let needed = rows * width * 3
+                if fullStrip.count != needed { fullStrip = [UInt16](repeating: 0, count: needed) }
+                try fullStrip.withUnsafeMutableBufferPointer { buffer in
+                    let base = UnsafeSendable(value: buffer.baseAddress!)
+                    try stitchParallel(rows) { row in
+                        let y = top + row
+                        let dst = base.value + row * width * 3
+                        for x in 0..<width {
+                            let value = mergedPixel(x: x, y: y, views: views, count: shotCount, registration: registration).value
+                            let at = x * 3
+                            dst[at] = UInt16(max(0, min(65535, (value.x * factor).rounded())))
+                            dst[at + 1] = UInt16(max(0, min(65535, (value.y * factor).rounded())))
+                            dst[at + 2] = UInt16(max(0, min(65535, (value.z * factor).rounded())))
+                        }
+                    }
+                }
+                try output.append(fullStrip)
+                progress(0.65 + 0.35 * Double(top + rows) / Double(height))
+            }
             try Task.checkCancellation()
-            let rows = min(64, height - top)
-            var strip = [UInt16](repeating: 0, count: rows * width * 3)
-            for row in 0..<rows {
-                let y = top + row
-                for x in 0..<width {
-                    let value = mergedPixel(x: x, y: y, shots: shots, measurements: measurements, registration: registration).value
-                    let at = (row * width + x) * 3
-                    strip[at] = UInt16(max(0, min(65535, (value.x * factor).rounded())))
-                    strip[at + 1] = UInt16(max(0, min(65535, (value.y * factor).rounded())))
-                    strip[at + 2] = UInt16(max(0, min(65535, (value.z * factor).rounded())))
+            try output.finish()
+            return ExposureBracketResult(registration: registration, measurements: measurements, scale: scale,
+                                         retainedPixels: summary.retained, retainedFraction: Double(summary.retained) / Double(width * height))
+        }
+    }
+
+    private struct ShotView: @unchecked Sendable {
+        let pixels: UnsafePointer<Float>
+        let width: Int
+        let height: Int
+        let maxX: Double
+        let maxY: Double
+        let gain: Float
+        let peak: Float
+        let low: Float
+        let ceiling: Float
+        let span: Float
+
+        init(_ shot: ExposureBracketShot, base: UnsafePointer<Float>, gain: Double) {
+            self.pixels = base
+            self.width = shot.width
+            self.height = shot.height
+            self.maxX = Double(shot.width - 1)
+            self.maxY = Double(shot.height - 1)
+            self.gain = Float(gain)
+            self.peak = shot.peak
+            let low = max(shot.peak * ExposureBracketNegative.lowFraction, 1e-7)
+            let ceiling = ExposureBracketNegative.clipCeiling(in: shot)
+            self.low = low
+            self.ceiling = ceiling
+            self.span = max(1e-6, min(ceiling, shot.peak) - low)
+        }
+
+        @inline(__always)
+        func sampled(x: Double, y: Double) -> SIMD3<Float>? {
+            guard x >= 0, y >= 0, x <= maxX, y <= maxY else { return nil }
+            let i = min(width - 2, max(0, Int(x))), j = min(height - 2, max(0, Int(y)))
+            let dx = Float(x - Double(i)), dy = Float(y - Double(j))
+            let a = (j * width + i) * 3, b = ((j + 1) * width + i) * 3
+            let p = pixels
+            let p00 = SIMD3(p[a], p[a + 1], p[a + 2])
+            let p10 = SIMD3(p[a + 3], p[a + 4], p[a + 5])
+            let p01 = SIMD3(p[b], p[b + 1], p[b + 2])
+            let p11 = SIMD3(p[b + 3], p[b + 4], p[b + 5])
+            let top = p00 + (p10 - p00) * dx
+            let bottom = p01 + (p11 - p01) * dx
+            return top + (bottom - top) * dy
+        }
+    }
+
+    private struct PixelSample {
+        var value: SIMD3<Float> = .zero
+        var weight: Float = 0
+        var reliable: Bool = false
+    }
+
+    private static func withShotViews<R>(
+        _ shots: [ExposureBracketShot], measurements: [ExposureBracketMeasurement],
+        _ body: ((ShotView, ShotView, ShotView?), Int) throws -> R
+    ) throws -> R {
+        try shots[0].read { b0 in
+            guard let p0 = b0.baseAddress else { throw ExposureBracketProblem.partial }
+            let v0 = ShotView(shots[0], base: p0, gain: measurements[0].gain)
+            return try shots[1].read { b1 in
+                guard let p1 = b1.baseAddress else { throw ExposureBracketProblem.partial }
+                let v1 = ShotView(shots[1], base: p1, gain: measurements[1].gain)
+                if shots.count == 2 {
+                    return try body((v0, v1, nil), 2)
+                }
+                return try shots[2].read { b2 in
+                    guard let p2 = b2.baseAddress else { throw ExposureBracketProblem.partial }
+                    let v2 = ShotView(shots[2], base: p2, gain: measurements[2].gain)
+                    return try body((v0, v1, v2), 3)
                 }
             }
-            try output.append(strip)
-            progress(0.65 + 0.35 * Double(top + rows) / Double(height))
         }
-        try Task.checkCancellation()
-        try output.finish()
-        return ExposureBracketResult(registration: registration, measurements: measurements, scale: scale,
-                                     retainedPixels: summary.retained, retainedFraction: Double(summary.retained) / Double(width * height))
     }
 
     private static func align(_ shots: [ExposureBracketShot], progress: (Double) -> Void) throws -> SameViewRegistration {
         let planes = try shots.map { shot in
-            var luminance = [Float](repeating: 0, count: shot.width * shot.height)
-            shot.read { source in
-                for i in 0..<luminance.count {
-                    let at = i * 3
-                    luminance[i] = max(0, source[at] * 0.2126 + source[at + 1] * 0.7152 + source[at + 2] * 0.0722)
+            let w = shot.width, h = shot.height
+            var luminance = [Float](repeating: 0, count: w * h)
+            try shot.read { source in
+                guard let srcBase = source.baseAddress else { throw ExposureBracketProblem.partial }
+                let src = UnsafeSendable(value: srcBase)
+                try luminance.withUnsafeMutableBufferPointer { dstBuf in
+                    let dst = UnsafeSendable(value: dstBuf.baseAddress!)
+                    try stitchParallel(h) { y in
+                        let rowStart = y * w
+                        for x in 0..<w {
+                            let i = rowStart + x, at = i * 3
+                            dst.value[i] = max(0, src.value[at] * 0.2126 + src.value[at + 1] * 0.7152 + src.value[at + 2] * 0.0722)
+                        }
+                    }
                 }
             }
-            return try SameViewPlane(width: shot.width, height: shot.height, peak: shot.peak, values: luminance)
+            return try SameViewPlane(width: w, height: h, peak: shot.peak, values: luminance)
         }
         do {
             return try SameViewRegistration.align(planes, progress: progress)
@@ -228,51 +319,131 @@ public enum ExposureBracketNegative {
         }
     }
 
-    private static func scanMergedRange(_ shots: [ExposureBracketShot], measurements: [ExposureBracketMeasurement],
+    private static func scanMergedRange(width: Int, height: Int, views: (ShotView, ShotView, ShotView?), count: Int,
                                         registration: SameViewRegistration, progress: (Double) -> Void) throws -> (maximum: Float, retained: Int) {
-        let width = registration.width, height = registration.height
         var maximum: Float = 0, retained = 0
-        for y in 0..<height {
+        let stripHeight = 64
+        var rowMaxima = [Float](repeating: 0, count: stripHeight)
+        var rowRetained = [Int](repeating: 0, count: stripHeight)
+        for top in stride(from: 0, to: height, by: stripHeight) {
             try Task.checkCancellation()
-            for x in 0..<width {
-                let merged = mergedPixel(x: x, y: y, shots: shots, measurements: measurements, registration: registration)
-                maximum = max(maximum, max(merged.value.x, merged.value.y, merged.value.z))
-                if merged.retained { retained += 1 }
+            let rows = min(stripHeight, height - top)
+            try rowMaxima.withUnsafeMutableBufferPointer { maxBuf in
+                try rowRetained.withUnsafeMutableBufferPointer { retBuf in
+                    let maxPtr = UnsafeSendable(value: maxBuf.baseAddress!)
+                    let retPtr = UnsafeSendable(value: retBuf.baseAddress!)
+                    try stitchParallel(rows) { row in
+                        let y = top + row
+                        var localMax: Float = 0
+                        var localRetained = 0
+                        for x in 0..<width {
+                            let merged = mergedPixel(x: x, y: y, views: views, count: count, registration: registration)
+                            localMax = max(localMax, max(merged.value.x, merged.value.y, merged.value.z))
+                            if merged.retained { localRetained += 1 }
+                        }
+                        maxPtr.value[row] = localMax
+                        retPtr.value[row] = localRetained
+                    }
+                }
             }
-            progress(Double(y + 1) / Double(height))
+            for row in 0..<rows {
+                maximum = max(maximum, rowMaxima[row])
+                retained += rowRetained[row]
+            }
+            progress(Double(top + rows) / Double(height))
         }
         return (maximum, retained)
     }
 
-    private static func mergedPixel(x: Int, y: Int, shots: [ExposureBracketShot],
-                                    measurements: [ExposureBracketMeasurement],
+    @inline(__always)
+    private static func mergedPixel(x: Int, y: Int, views: (ShotView, ShotView, ShotView?), count: Int,
                                     registration: SameViewRegistration) -> (value: SIMD3<Float>, retained: Bool) {
         let targetX = Double(x + registration.left), targetY = Double(y + registration.top)
-        var samples = [(value: SIMD3<Float>, weight: Float, reliable: Bool)]()
-        samples.reserveCapacity(shots.count)
-        for index in shots.indices {
+        var s0 = PixelSample(), s1 = PixelSample(), s2 = PixelSample()
+        var n = 0
+        var hasReliable = false
+        for index in 0..<count {
+            let view = index == 0 ? views.0 : (index == 1 ? views.1 : views.2!)
             let p = registration.source(index, x: targetX, y: targetY)
-            guard let sample = shots[index].sampled(x: p.x, y: p.y) else { continue }
-            let normalized = sample * Float(measurements[index].gain)
+            guard let sample = view.sampled(x: p.x, y: p.y) else { continue }
+            let normalized = sample * view.gain
             let lum = normalized.x * 0.2126 + normalized.y * 0.7152 + normalized.z * 0.0722
             let rawLum = sample.x * 0.2126 + sample.y * 0.7152 + sample.z * 0.0722
             guard normalized.x.isFinite, normalized.y.isFinite, normalized.z.isFinite, rawLum > 0 else { continue }
-            let good = isReliable(sample, in: shots[index])
-            var weight = reliability(sample, in: shots[index])
+            let maxCh = max(sample.x, max(sample.y, sample.z))
+            let good = rawLum.isFinite && rawLum > view.low && maxCh < view.ceiling
+            var weight: Float
+            if view.peak <= 0 {
+                weight = 0
+            } else if rawLum <= view.low || maxCh >= view.ceiling {
+                weight = 0.05
+            } else {
+                let lower = min(1, (rawLum - view.low) / view.span * 2)
+                let upper = view.ceiling.isFinite ? min(1, (view.ceiling - maxCh) / view.span * 2) : 1
+                weight = max(0.05, min(lower, upper))
+            }
             if lum <= 0 { weight = 0 }
-            samples.append((normalized, weight, good))
+            let entry = PixelSample(value: normalized, weight: weight, reliable: good)
+            if good { hasReliable = true }
+            if n == 0 { s0 = entry }
+            else if n == 1 { s1 = entry }
+            else { s2 = entry }
+            n += 1
         }
-        guard !samples.isEmpty else { return (.zero, false) }
+        guard n > 0 else { return (.zero, false) }
         // Exclude clipped or noise-floor shots whenever any exposure has an unclipped sample.
-        let preferred = samples.filter(\.reliable)
-        let pool = preferred.isEmpty ? samples : preferred
-        let ordered = pool.sorted { ($0.value.x + $0.value.y + $0.value.z) < ($1.value.x + $1.value.y + $1.value.z) }
-        let middle = ordered[ordered.count / 2].value
-        let inliers = ordered.filter { distance($0.value, middle) <= max(0.00001, 0.35 * max(middle.x, middle.y, middle.z)) }
-        let use = inliers.isEmpty ? [ordered[ordered.count / 2]] : inliers
-        let total = use.reduce(Float.zero) { $0 + $1.weight }
-        let value = total > 0 ? use.reduce(SIMD3<Float>.zero) { $0 + $1.value * $1.weight } / total : use[0].value
-        return (value, use.count >= 2)
+        if hasReliable {
+            var kept = 0
+            if s0.reliable { kept = 1 }
+            if n >= 2, s1.reliable {
+                if kept == 0 { s0 = s1 }
+                kept += 1
+            }
+            if n == 3, s2.reliable {
+                if kept == 0 { s0 = s2 } else if kept == 1 { s1 = s2 }
+                kept += 1
+            }
+            n = kept
+        }
+        @inline(__always) func brightness(_ s: PixelSample) -> Float { s.value.x + s.value.y + s.value.z }
+        if n >= 2, brightness(s1) < brightness(s0) { swap(&s0, &s1) }
+        if n == 3, brightness(s2) < brightness(s1) {
+            swap(&s1, &s2)
+            if brightness(s1) < brightness(s0) { swap(&s0, &s1) }
+        }
+        let midSample = n == 1 ? s0 : s1
+        let middle = midSample.value
+        let limit = max(0.00001, 0.35 * max(middle.x, middle.y, middle.z))
+        var total: Float = 0
+        var weighted = SIMD3<Float>.zero
+        var firstValue = SIMD3<Float>.zero
+        var useCount = 0
+        if distance(s0.value, middle) <= limit {
+            firstValue = s0.value
+            total += s0.weight
+            weighted += s0.value * s0.weight
+            useCount = 1
+        }
+        if n >= 2, distance(s1.value, middle) <= limit {
+            if useCount == 0 { firstValue = s1.value }
+            total += s1.weight
+            weighted += s1.value * s1.weight
+            useCount += 1
+        }
+        if n == 3, distance(s2.value, middle) <= limit {
+            if useCount == 0 { firstValue = s2.value }
+            total += s2.weight
+            weighted += s2.value * s2.weight
+            useCount += 1
+        }
+        if useCount == 0 {
+            firstValue = midSample.value
+            total = midSample.weight
+            weighted = midSample.value * midSample.weight
+            useCount = 1
+        }
+        let value = total > 0 ? weighted / total : firstValue
+        return (value, useCount >= 2)
     }
 
     private static func measure(_ shot: ExposureBracketShot, against reference: ExposureBracketShot, frame: Int,
@@ -322,19 +493,6 @@ public enum ExposureBracketNegative {
         let maxCh = max(sample.x, max(sample.y, sample.z))
         let low = max(shot.peak * lowFraction, 1e-7)
         return rawLum.isFinite && rawLum > low && maxCh < clipCeiling(in: shot)
-    }
-
-    private static func reliability(_ sample: SIMD3<Float>, in shot: ExposureBracketShot) -> Float {
-        guard shot.peak > 0 else { return 0 }
-        let rawLum = sample.x * 0.2126 + sample.y * 0.7152 + sample.z * 0.0722
-        let maxCh = max(sample.x, max(sample.y, sample.z))
-        let low = max(shot.peak * lowFraction, 1e-7)
-        let ceiling = clipCeiling(in: shot)
-        if rawLum <= low || maxCh >= ceiling { return 0.05 }
-        let span = max(1e-6, min(ceiling, shot.peak) - low)
-        let lower = min(1, (rawLum - low) / span * 2)
-        let upper = ceiling.isFinite ? min(1, (ceiling - maxCh) / span * 2) : 1
-        return max(0.05, min(lower, upper))
     }
 
     private static func reliable(_ value: Float, in shot: ExposureBracketShot) -> Bool {

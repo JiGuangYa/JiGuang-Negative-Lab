@@ -141,6 +141,37 @@ struct ExposureBracketTests {
         }
     }
 
+    @Test("parallel strip merge is deterministic across partial strips and stops on cancellation")
+    func parallelDeterminismAndCancellation() async throws {
+        let w = 160, h = 130
+        var scene = scale(synthetic(width: w, height: h), 0.35)
+        for y in 48..<80 {
+            for x in 64..<96 {
+                let at = (y * w + x) * 3
+                scene[at] = 2.0; scene[at + 1] = 2.0; scene[at + 2] = 2.0
+            }
+        }
+        let mid = try ExposureBracketShot(width: w, height: h, values: scale(scene, 1.0, clip: 1.0), clippedFraction: 0.08)
+        let bright = try ExposureBracketShot(width: w, height: h, values: scale(scene, 2.0, clip: 1.0), clippedFraction: 0.12)
+        let dark = try ExposureBracketShot(width: w, height: h, values: scale(scene, 0.25, clip: 1.0), clippedFraction: 0)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("jnl-bracket-det-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+
+        let a = folder.appendingPathComponent("a.tif"), b = folder.appendingPathComponent("b.tif")
+        _ = try ExposureBracketNegative.write([mid, bright, dark], to: a)
+        _ = try ExposureBracketNegative.write([mid, bright, dark], to: b)
+        #expect(try Data(contentsOf: a) == Data(contentsOf: b))
+
+        let c = folder.appendingPathComponent("cancelled.tif")
+        let task = Task.detached {
+            try ExposureBracketNegative.write([mid, dark], to: c, progress: { step in
+                if step >= 0.35 { withUnsafeCurrentTask { $0?.cancel() } }
+            })
+        }
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
+    }
+
     private func readRGB16(_ file: URL, width: Int, height: Int) throws -> [UInt16] {
         let data = try Data(contentsOf: file)
         try #require(data.count >= 8 + width * height * 6)
