@@ -23,6 +23,7 @@ built without a dynamic codec or operating-system Store component.
 |---|---|---|---|
 | [libavif](https://github.com/AOMediaCodec/libavif/tree/v1.2.1) | v1.2.1 | `9c859c7c12ccb0f407511bfe303e6a7247f5f6738f54852662c6df8048daddf4` | `Support/AVIF-Licenses/libavif-LICENSE.txt` |
 | [libaom](https://aomedia.googlesource.com/aom/+/refs/tags/v3.9.1) | v3.9.1 | `1e86d8a5ab7b901e94bab535808964ad430bb4b3b916e2a1c49a3afabfa22dfd` | `Support/AVIF-Licenses/libaom-LICENSE.txt` and `libaom-PATENTS.txt` |
+| Committed macOS arm64 `libavif.a` | generated from the rows above | `9d5c3bbca041e424769f540e121954b67d383025f092c8537848b979aa0b4104` | `Vendor/AVIF/macos-arm64/libavif.a` |
 
 The compiled source graph also includes the BSD libyuv conversion routines,
 fastfeat (BSD-3-Clause), vector (MIT) and x86inc (MIT-style) files. Their

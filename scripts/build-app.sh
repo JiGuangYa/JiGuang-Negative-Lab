@@ -11,6 +11,15 @@ macos_dir="$contents_dir/MacOS"
 resources_dir="$contents_dir/Resources"
 
 cd "$project_dir"
+# SwiftPM links the committed encoder archive directly. Verify its pinned
+# digest before compiling so a stale or altered binary cannot enter the app.
+avif_archive="$project_dir/Vendor/AVIF/macos-arm64/libavif.a"
+avif_archive_sha='9d5c3bbca041e424769f540e121954b67d383025f092c8537848b979aa0b4104'
+[[ -f "$avif_archive" ]] || { print -u2 'Missing committed libavif archive'; exit 1; }
+[[ "$(shasum -a 256 "$avif_archive" | awk '{print $1}')" == "$avif_archive_sha" ]] || {
+    print -u2 'Unexpected committed libavif archive checksum'
+    exit 1
+}
 # Pin both identifiers before compilation. APP_BUILD still supports Git-free test builds.
 source_commit=$(git rev-parse --verify 'HEAD^{commit}' 2>/dev/null || true)
 if [[ -n "$source_commit" ]]; then

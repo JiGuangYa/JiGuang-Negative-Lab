@@ -9,6 +9,7 @@ vendor_dir="$project_dir/Vendor/AVIF"
 archive="$vendor_dir/macos-arm64/libavif.a"
 libavif_sha='9c859c7c12ccb0f407511bfe303e6a7247f5f6738f54852662c6df8048daddf4'
 libaom_sha='1e86d8a5ab7b901e94bab535808964ad430bb4b3b916e2a1c49a3afabfa22dfd'
+archive_sha='9d5c3bbca041e424769f540e121954b67d383025f092c8537848b979aa0b4104'
 
 [[ "$(uname -m)" == arm64 ]] || { print -u2 'AVIF macOS build requires arm64'; exit 1; }
 command -v cmake >/dev/null || { print -u2 'cmake is required'; exit 1; }
@@ -24,7 +25,6 @@ command -v cmake >/dev/null || { print -u2 'cmake is required'; exit 1; }
     print -u2 'Unexpected libaom source checksum'
     exit 1
 }
-
 build_root=$(mktemp -d "${TMPDIR:-/tmp}/jnl-avif.XXXXXX")
 trap 'rm -rf "$build_root"' EXIT
 mkdir -p "$build_root/libavif-1.2.1/ext/aom"
@@ -44,6 +44,10 @@ cmake --build "$build_root/libavif-1.2.1/build" --target avif_static --parallel 
 
 [[ -f "$build_root/libavif-1.2.1/build/libavif.a" ]] || {
     print -u2 'libavif static archive was not produced'
+    exit 1
+}
+[[ "$(shasum -a 256 "$build_root/libavif-1.2.1/build/libavif.a" | awk '{print $1}')" == "$archive_sha" ]] || {
+    print -u2 'Rebuilt libavif archive checksum does not match the pinned binary'
     exit 1
 }
 mkdir -p "${archive:h}"

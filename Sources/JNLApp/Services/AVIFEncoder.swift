@@ -20,15 +20,17 @@ enum AVIFEncoder {
         try Task.checkCancellation()
         let bits = recipe.resolvedAVIFBitDepth
         let gray = recipe.grayscale == true
-        let format: CIFormat = bits == 10 ? .RGBA16 : .RGBA8
+        let format: CIFormat = gray ? (bits == 10 ? .L16 : .L8) : (bits == 10 ? .RGBA16 : .RGBA8)
         guard let cg = context.createCGImage(image, from: image.extent, format: format,
                                              colorSpace: colorSpace, deferred: false),
               let provider = cg.dataProvider,
               let raw = provider.data else { throw ImagePipelineError.renderFailed }
         let width = cg.width, height = cg.height
-        let channels = bits == 10 ? 8 : 4
-        let rowBytes = width * channels
-        guard cg.bytesPerRow >= rowBytes, CFDataGetLength(raw) >= cg.bytesPerRow * height else {
+        let bytesPerSample = bits == 10 ? 2 : 1
+        let sourceChannels = gray ? 1 : 4
+        let sourceRowBytes = width * sourceChannels * bytesPerSample
+        let rowBytes = width * 4 * bytesPerSample
+        guard cg.bytesPerRow >= sourceRowBytes, CFDataGetLength(raw) >= cg.bytesPerRow * height else {
             throw ImagePipelineError.renderFailed
         }
         var pixels = Data(count: rowBytes * height)
@@ -37,7 +39,26 @@ enum AVIFEncoder {
             let source = CFDataGetBytePtr(raw)!
             for y in 0..<height {
                 if y.isMultiple(of: 64) { try Task.checkCancellation() }
-                target.advanced(by: y * rowBytes).copyMemory(from: source + y * cg.bytesPerRow, byteCount: rowBytes)
+                let sourceRow = source + y * cg.bytesPerRow
+                let targetRow = target.advanced(by: y * rowBytes)
+                if gray {
+                    for x in 0..<width {
+                        let sample = sourceRow.advanced(by: x * bytesPerSample)
+                        let pixel = targetRow.advanced(by: x * 4 * bytesPerSample)
+                        for channel in 0..<3 {
+                            pixel.advanced(by: channel * bytesPerSample)
+                                .copyMemory(from: sample, byteCount: bytesPerSample)
+                        }
+                        if bits == 10 {
+                            pixel.advanced(by: 3 * bytesPerSample)
+                                .assumingMemoryBound(to: UInt16.self).pointee = UInt16.max
+                        } else {
+                            pixel.advanced(by: 3).assumingMemoryBound(to: UInt8.self).pointee = 255
+                        }
+                    }
+                } else {
+                    targetRow.copyMemory(from: sourceRow, byteCount: rowBytes)
+                }
             }
         }
         let profile = recipe.outputProfile

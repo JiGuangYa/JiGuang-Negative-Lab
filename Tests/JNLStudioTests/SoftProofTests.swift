@@ -16,7 +16,7 @@ struct SoftProofTests {
 
     @Test func legalV2ProfileMayHaveZeroIDAndNoChad() throws {
         var bytes = [UInt8](profile(withChad: false))
-        bytes[84..<100] = repeatElement(0, count: 16)
+        bytes.replaceSubrange(84..<100, with: repeatElement(UInt8(0), count: 16))
         try SoftProofProfile.validate(Data(bytes))
     }
 
@@ -27,6 +27,21 @@ struct SoftProofTests {
         bytes = [UInt8](profile().dropLast(8))
         #expect(throws: SoftProofError.self) { try SoftProofProfile.validate(Data(bytes)) }
     }
+
+    #if os(macOS)
+    @Test func systemGenericCMYKProfileLoads() throws {
+        let candidates = [
+            URL(fileURLWithPath: "/System/Library/ColorSync/Profiles/Generic CMYK Profile.icc"),
+            URL(fileURLWithPath: "/Library/ColorSync/Profiles/Generic CMYK Profile.icc")
+        ]
+        guard let url = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else {
+            #expect(Bool(false), "macOS Generic CMYK profile is unavailable")
+            return
+        }
+        let data = try SoftProofProfile.read(url)
+        #expect(data.count >= 132)
+    }
+    #endif
 
     @Test func movedProfileIsReportedBeforeTransform() {
         let url = FileManager.default.temporaryDirectory

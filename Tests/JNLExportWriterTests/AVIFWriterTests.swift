@@ -35,6 +35,36 @@ struct AVIFWriterTests {
         #expect(CGImageDestinationFinalize(destination))
     }
 
+    private func makeSaturatedPatches(_ url: URL, patchWidth: Int = 24, height: Int = 24) throws {
+        let colors: [(CGFloat, CGFloat, CGFloat)] = [
+            (1, 0, 0), (0, 1, 0), (0, 0, 1), (0.78, 0.46, 0.32)
+        ]
+        let context = try #require(CGContext(data: nil, width: patchWidth * colors.count, height: height,
+                                             bitsPerComponent: 8, bytesPerRow: patchWidth * colors.count * 4,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        for (index, color) in colors.enumerated() {
+            context.setFillColor(red: color.0, green: color.1, blue: color.2, alpha: 1)
+            context.fill(CGRect(x: index * patchWidth, y: 0, width: patchWidth, height: height))
+        }
+        let destination = try #require(CGImageDestinationCreateWithURL(url as CFURL, "public.jpeg" as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, try #require(context.makeImage()),
+                                   [kCGImageDestinationLossyCompressionQuality: 1] as CFDictionary)
+        #expect(CGImageDestinationFinalize(destination))
+    }
+
+    private func graySamples(_ url: URL, patchWidth: Int, count: Int) throws -> [UInt8] {
+        let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let context = try #require(CGContext(data: nil, width: image.width, height: image.height,
+                                             bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        return (0..<count).map { pixels[((patchWidth / 2) + $0 * patchWidth) * 4] }
+    }
+
     @Test func writesEightAndTenBitProfilesAndHonoursMetadataPrivacy() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
@@ -95,6 +125,40 @@ struct AVIFWriterTests {
             let pixels = try #require(context.data).assumingMemoryBound(to: UInt8.self)
             #expect(Int(pixels[0]) + 24 < Int(pixels[(image.width - 1) * 4]))
             #expect(Int(pixels[2]) > Int(pixels[(image.width - 1) * 4 + 2]) + 24)
+        }
+    }
+
+    @Test func grayscaleAVIFMatchesTIFFForSaturatedPatches() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let input = root.appendingPathComponent("patches.jpg")
+        let patchWidth = 24
+        try makeSaturatedPatches(input, patchWidth: patchWidth)
+        var asset = FilmAsset(url: input)
+        asset.adjustments.monochrome = MonochromeSettings()
+        let pipeline = ImagePipeline()
+        for colorSpace in [ExportColorSpace.displayP3, .adobeRGB1998] {
+            for depth in [8, 10] {
+                let avif = root.appendingPathComponent("gray-\(colorSpace)-\(depth).avif")
+                let tiff = root.appendingPathComponent("gray-\(colorSpace)-\(depth).tif")
+                let avifRecipe = ExportRecipe(format: .avif, bitDepth: .eight, colorSpace: colorSpace,
+                                              jpegQuality: 1, avifBitDepth: depth, embedsMetadata: false, grayscale: true)
+                let tiffRecipe = ExportRecipe(format: .tiff,
+                                              bitDepth: depth == 10 ? .sixteen : .eight,
+                                              colorSpace: colorSpace, jpegQuality: 1,
+                                              embedsMetadata: false, grayscale: true)
+                #expect(try await pipeline.export(asset: asset, to: avif, recipe: avifRecipe, metadata: nil))
+                #expect(try await pipeline.export(asset: asset, to: tiff, recipe: tiffRecipe, metadata: nil))
+                #expect(try Data(contentsOf: avif).range(of: ICCProfile.gray) != nil)
+                let avifValues = try graySamples(avif, patchWidth: patchWidth, count: 4)
+                let tiffValues = try graySamples(tiff, patchWidth: patchWidth, count: 4)
+                let tolerance = depth == 10 ? 4 : 3
+                for (index, pair) in zip(avifValues, tiffValues).enumerated() {
+                    #expect(abs(Int(pair.0) - Int(pair.1)) <= tolerance,
+                            "\(colorSpace) depth \(depth) patch \(index) AVIF/TIFF gray mismatch")
+                }
+            }
         }
     }
 }

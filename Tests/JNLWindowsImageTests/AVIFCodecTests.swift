@@ -81,4 +81,49 @@ struct AVIFCodecTests {
             }
         }
     }
+
+    @Test func grayscaleAVIFUsesTheNeutralRendererChannel() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let patchWidth = 24, height = 24
+        let colors: [SIMD4<Float>] = [
+            SIMD4(1, 0, 0, 1), SIMD4(0, 1, 0, 1), SIMD4(0, 0, 1, 1), SIMD4(0.58, 0.18, 0.08, 1)
+        ]
+        let source = try LinearImage(width: patchWidth * colors.count, height: height,
+                                     pixels: (0..<(patchWidth * colors.count * height)).map {
+                                         colors[($0 % (patchWidth * colors.count)) / patchWidth]
+                                     })
+        var request = RenderRequest(source: source, isConverted: false)
+        request.adjustments.monochrome = MonochromeSettings()
+        for depth in [8, 10] {
+            let avif = root.appendingPathComponent("gray-\(depth).avif")
+            let tiff = root.appendingPathComponent("gray-\(depth).tif")
+            let avifRecipe = ExportRecipe(format: .avif, colorSpace: .displayP3, jpegQuality: 1,
+                                          avifBitDepth: depth, embedsMetadata: false, grayscale: true)
+            let tiffRecipe = ExportRecipe(format: .tiff, bitDepth: depth == 10 ? .sixteen : .eight,
+                                          colorSpace: .displayP3, jpegQuality: 1,
+                                          embedsMetadata: false, grayscale: true)
+            #expect(try WindowsImageEncoder.export(request, to: avif, recipe: avifRecipe, metadata: nil))
+            #expect(try WindowsImageEncoder.export(request, to: tiff, recipe: tiffRecipe, metadata: nil))
+            #expect(try Data(contentsOf: avif).range(of: ICCProfile.gray) != nil)
+            do {
+                let avifPixels = try WindowsImageDecoder.decode(url: avif)
+                let tiffPixels = try WindowsImageDecoder.decode(url: tiff)
+                #expect(avifPixels.width == tiffPixels.width && avifPixels.height == tiffPixels.height)
+                let tolerance: Float = depth == 10 ? 0.03 : 0.04
+                for (avifPixel, tiffPixel) in zip(avifPixels.pixels, tiffPixels.pixels) {
+                    #expect(abs(avifPixel.x - tiffPixel.x) <= tolerance)
+                    #expect(abs(avifPixel.x - avifPixel.y) <= tolerance)
+                    #expect(abs(avifPixel.y - avifPixel.z) <= tolerance)
+                }
+            } catch {
+                // WIC installations without an AV1 decoder still prove the
+                // export path and metadata. The macOS reader covers pixels.
+                let bytes = try Data(contentsOf: avif)
+                #expect(bytes.range(of: Data("avif".utf8)) != nil || bytes.range(of: Data("av01".utf8)) != nil)
+                print("WIC AV1 decoder unavailable for grayscale depth \(depth): \(error)")
+            }
+        }
+    }
 }
