@@ -156,30 +156,7 @@ public enum ExposureBracketNegative {
         }
         guard shots.allSatisfy({ $0.clippedFraction < 0.98 }) else { throw ExposureBracketProblem.clipped }
 
-        let planes = try shots.map { shot in
-            var luminance = [Float](repeating: 0, count: shot.width * shot.height)
-            shot.read { source in
-                for i in 0..<luminance.count {
-                    let at = i * 3
-                    luminance[i] = max(0, source[at] * 0.2126 + source[at + 1] * 0.7152 + source[at + 2] * 0.0722)
-                }
-            }
-            return try SameViewPlane(width: shot.width, height: shot.height, peak: shot.peak,
-                                     values: luminance)
-        }
-        let registration: SameViewRegistration
-        do {
-            registration = try SameViewRegistration.align(planes) { progress(0.18 * $0) }
-        } catch let problem as SameViewProblem {
-            switch problem {
-            case .count: throw ExposureBracketProblem.count
-            case .size: throw ExposureBracketProblem.size
-            case .moved: throw ExposureBracketProblem.moved
-            case .ambiguous: throw ExposureBracketProblem.unrelated
-            case .signal, .clipped: throw ExposureBracketProblem.signal
-            case .partial, .calibration: throw ExposureBracketProblem.invalid
-            }
-        }
+        let registration = try align(shots) { progress(0.18 * $0) }
         guard registration.width >= 64, registration.height >= 64 else { throw ExposureBracketProblem.moved }
 
         var measurements = [ExposureBracketMeasurement(gain: 1, exposureEV: 0, samples: 0, residualEV: 0)]
@@ -187,15 +164,17 @@ public enum ExposureBracketNegative {
             let measured: ExposureBracketMeasurement
             measured = try measure(shots[index], against: first, frame: index, registration: registration)
             measurements.append(measured)
-            progress(0.18 + 0.22 * Double(index) / Double(shots.count - 1))
+            progress(0.18 + 0.17 * Double(index) / Double(shots.count - 1))
         }
         let span = measurements.map(\.exposureEV).max()! - measurements.map(\.exposureEV).min()!
         guard span >= minimumExposureSpan else { throw ExposureBracketProblem.sameExposure }
 
         let outputURL = file
         let width = registration.width, height = registration.height
-        let provisional = try merge(shots, measurements: measurements, registration: registration, progress: progress)
-        let maximum = provisional.maximum
+        let summary = try scanMergedRange(shots, measurements: measurements, registration: registration) {
+            progress(0.35 + 0.30 * $0)
+        }
+        let maximum = summary.maximum
         guard maximum.isFinite, maximum > 0 else { throw ExposureBracketProblem.signal }
         let scale = 1 / max(1, Double(maximum))
         let output = try LinearTIFF(width: width, height: height, file: outputURL, info: normalizedInfo(info, measurements: measurements, scale: scale), linearSRGB: true, exclusive: true)
@@ -208,7 +187,7 @@ public enum ExposureBracketNegative {
             for row in 0..<rows {
                 let y = top + row
                 for x in 0..<width {
-                    let value = provisional.values[y * width + x]
+                    let value = mergedPixel(x: x, y: y, shots: shots, measurements: measurements, registration: registration).value
                     let at = (row * width + x) * 3
                     strip[at] = UInt16(max(0, min(65535, (value.x * factor).rounded())))
                     strip[at + 1] = UInt16(max(0, min(65535, (value.y * factor).rounded())))
@@ -216,18 +195,84 @@ public enum ExposureBracketNegative {
                 }
             }
             try output.append(strip)
-            progress(0.4 + 0.6 * Double(top + rows) / Double(height))
+            progress(0.65 + 0.35 * Double(top + rows) / Double(height))
         }
         try Task.checkCancellation()
         try output.finish()
         return ExposureBracketResult(registration: registration, measurements: measurements, scale: scale,
-                                     retainedPixels: provisional.retained, retainedFraction: Double(provisional.retained) / Double(width * height))
+                                     retainedPixels: summary.retained, retainedFraction: Double(summary.retained) / Double(width * height))
     }
 
-    private struct Merge: Sendable {
-        let values: [SIMD3<Float>]
-        let maximum: Float
-        let retained: Int
+    private static func align(_ shots: [ExposureBracketShot], progress: (Double) -> Void) throws -> SameViewRegistration {
+        let planes = try shots.map { shot in
+            var luminance = [Float](repeating: 0, count: shot.width * shot.height)
+            shot.read { source in
+                for i in 0..<luminance.count {
+                    let at = i * 3
+                    luminance[i] = max(0, source[at] * 0.2126 + source[at + 1] * 0.7152 + source[at + 2] * 0.0722)
+                }
+            }
+            return try SameViewPlane(width: shot.width, height: shot.height, peak: shot.peak, values: luminance)
+        }
+        do {
+            return try SameViewRegistration.align(planes, progress: progress)
+        } catch let problem as SameViewProblem {
+            switch problem {
+            case .count: throw ExposureBracketProblem.count
+            case .size: throw ExposureBracketProblem.size
+            case .moved: throw ExposureBracketProblem.moved
+            case .ambiguous: throw ExposureBracketProblem.unrelated
+            case .signal, .clipped: throw ExposureBracketProblem.signal
+            case .partial, .calibration: throw ExposureBracketProblem.invalid
+            }
+        }
+    }
+
+    private static func scanMergedRange(_ shots: [ExposureBracketShot], measurements: [ExposureBracketMeasurement],
+                                        registration: SameViewRegistration, progress: (Double) -> Void) throws -> (maximum: Float, retained: Int) {
+        let width = registration.width, height = registration.height
+        var maximum: Float = 0, retained = 0
+        for y in 0..<height {
+            try Task.checkCancellation()
+            for x in 0..<width {
+                let merged = mergedPixel(x: x, y: y, shots: shots, measurements: measurements, registration: registration)
+                maximum = max(maximum, max(merged.value.x, merged.value.y, merged.value.z))
+                if merged.retained { retained += 1 }
+            }
+            progress(Double(y + 1) / Double(height))
+        }
+        return (maximum, retained)
+    }
+
+    private static func mergedPixel(x: Int, y: Int, shots: [ExposureBracketShot],
+                                    measurements: [ExposureBracketMeasurement],
+                                    registration: SameViewRegistration) -> (value: SIMD3<Float>, retained: Bool) {
+        let targetX = Double(x + registration.left), targetY = Double(y + registration.top)
+        var samples = [(value: SIMD3<Float>, weight: Float, reliable: Bool)]()
+        samples.reserveCapacity(shots.count)
+        for index in shots.indices {
+            let p = registration.source(index, x: targetX, y: targetY)
+            guard let sample = shots[index].sampled(x: p.x, y: p.y) else { continue }
+            let normalized = sample * Float(measurements[index].gain)
+            let lum = normalized.x * 0.2126 + normalized.y * 0.7152 + normalized.z * 0.0722
+            let rawLum = sample.x * 0.2126 + sample.y * 0.7152 + sample.z * 0.0722
+            guard normalized.x.isFinite, normalized.y.isFinite, normalized.z.isFinite, rawLum > 0 else { continue }
+            let good = isReliable(sample, in: shots[index])
+            var weight = reliability(sample, in: shots[index])
+            if lum <= 0 { weight = 0 }
+            samples.append((normalized, weight, good))
+        }
+        guard !samples.isEmpty else { return (.zero, false) }
+        // Exclude clipped or noise-floor shots whenever any exposure has an unclipped sample.
+        let preferred = samples.filter(\.reliable)
+        let pool = preferred.isEmpty ? samples : preferred
+        let ordered = pool.sorted { ($0.value.x + $0.value.y + $0.value.z) < ($1.value.x + $1.value.y + $1.value.z) }
+        let middle = ordered[ordered.count / 2].value
+        let inliers = ordered.filter { distance($0.value, middle) <= max(0.00001, 0.35 * max(middle.x, middle.y, middle.z)) }
+        let use = inliers.isEmpty ? [ordered[ordered.count / 2]] : inliers
+        let total = use.reduce(Float.zero) { $0 + $1.weight }
+        let value = total > 0 ? use.reduce(SIMD3<Float>.zero) { $0 + $1.value * $1.weight } / total : use[0].value
+        return (value, use.count >= 2)
     }
 
     private static func measure(_ shot: ExposureBracketShot, against reference: ExposureBracketShot, frame: Int,
@@ -266,49 +311,6 @@ public enum ExposureBracketNegative {
         let gain = pow(2, middle)
         guard gain.isFinite, gain > 0.01, gain < 100 else { throw ExposureBracketProblem.incompatible }
         return ExposureBracketMeasurement(gain: gain, exposureEV: -middle, samples: logs.count, residualEV: residual)
-    }
-
-    private static func merge(_ shots: [ExposureBracketShot], measurements: [ExposureBracketMeasurement],
-                              registration: SameViewRegistration, progress: (Double) -> Void) throws -> Merge {
-        let width = registration.width, height = registration.height
-        var values = [SIMD3<Float>](repeating: .zero, count: width * height)
-        var maximum: Float = 0, retained = 0
-        for y in 0..<height {
-            try Task.checkCancellation()
-            for x in 0..<width {
-                let targetX = Double(x + registration.left), targetY = Double(y + registration.top)
-                var samples = [(value: SIMD3<Float>, weight: Float, reliable: Bool)]()
-                for index in shots.indices {
-                    let p = registration.source(index, x: targetX, y: targetY)
-                    guard let sample = shots[index].sampled(x: p.x, y: p.y) else { continue }
-                    let normalized = sample * Float(measurements[index].gain)
-                    let lum = normalized.x * 0.2126 + normalized.y * 0.7152 + normalized.z * 0.0722
-                    let rawLum = sample.x * 0.2126 + sample.y * 0.7152 + sample.z * 0.0722
-                    guard normalized.x.isFinite, normalized.y.isFinite, normalized.z.isFinite, rawLum > 0 else { continue }
-                    let good = isReliable(sample, in: shots[index])
-                    var weight = reliability(sample, in: shots[index])
-                    if lum <= 0 { weight = 0 }
-                    samples.append((normalized, weight, good))
-                }
-                guard !samples.isEmpty else { continue }
-                // Exclude clipped or noise-floor shots whenever any exposure has an unclipped sample.
-                let preferred = samples.filter(\.reliable)
-                let pool = preferred.isEmpty ? samples : preferred
-                let ordered = pool.sorted { ($0.value.x + $0.value.y + $0.value.z) < ($1.value.x + $1.value.y + $1.value.z) }
-                let middle = ordered[ordered.count / 2].value
-                let inliers = ordered.filter { distance($0.value, middle) <= max(0.00001, 0.35 * max(middle.x, middle.y, middle.z)) }
-                let use = inliers.isEmpty ? [ordered[ordered.count / 2]] : inliers
-                let total = use.reduce(Float.zero) { $0 + $1.weight }
-                let value: SIMD3<Float>
-                if total > 0 { value = use.reduce(SIMD3<Float>.zero) { $0 + $1.value * $1.weight } / total }
-                else { value = use[0].value }
-                values[y * width + x] = value
-                maximum = max(maximum, max(value.x, value.y, value.z))
-                if use.count >= 2 { retained += 1 }
-            }
-            progress(0.4 * Double(y + 1) / Double(height))
-        }
-        return Merge(values: values, maximum: maximum, retained: retained)
     }
 
     private static func clipCeiling(in shot: ExposureBracketShot) -> Float {

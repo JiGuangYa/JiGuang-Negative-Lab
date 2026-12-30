@@ -123,6 +123,24 @@ struct ExposureBracketTests {
         #expect(abs(twoOrangeR - 1.3) < 0.05, "2-shot single-channel red got \(twoOrangeR) expected 1.3")
     }
 
+    @Test("progress is monotonic across alignment, scan and streamed output")
+    func progressIsMonotonic() throws {
+        let w = 160, h = 128
+        let truth = synthetic(width: w, height: h)
+        let dark = scale(truth, 0.25)
+        let a = try ExposureBracketShot(width: w, height: h, values: dark)
+        let b = try ExposureBracketShot(width: w, height: h, values: truth)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("jnl-bracket-prog-\(UUID().uuidString).tif")
+        defer { try? FileManager.default.removeItem(at: file) }
+        var steps = [Double]()
+        _ = try ExposureBracketNegative.write([a, b], to: file, progress: { steps.append($0) })
+        #expect(steps.count >= 4)
+        #expect(steps.first ?? -1 >= 0 && steps.last ?? 0 >= 0.99)
+        for i in 1..<steps.count {
+            #expect(steps[i] >= steps[i - 1], "progress regressed from \(steps[i - 1]) to \(steps[i]) at index \(i)")
+        }
+    }
+
     private func readRGB16(_ file: URL, width: Int, height: Int) throws -> [UInt16] {
         let data = try Data(contentsOf: file)
         try #require(data.count >= 8 + width * height * 6)
