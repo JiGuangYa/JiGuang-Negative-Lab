@@ -34,7 +34,8 @@ struct AVIFCodecTests {
             try #require(wrote)
             let image = try WindowsImageDecoder.decode(url: url)
             #expect(image.width == 17 && image.height == 11)
-            #expect(Data(contentsOf: url).range(of: Data("xmpmeta".utf8)) == nil)
+            let bytes = try Data(contentsOf: url)
+            #expect(bytes.range(of: Data("xmpmeta".utf8)) == nil)
         }
     }
 
